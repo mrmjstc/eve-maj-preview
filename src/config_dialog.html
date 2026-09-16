@@ -78,9 +78,11 @@
                 <div class="tab-item advanced-tab" data-tab="resources">
                     <span class="tab-glyph" aria-hidden="true">▤</span><span data-i18n="tab.resources.title">resource overlay</span>
                 </div>
-                <div class="tab-item" data-tab="advanced" style="display: none;">
+                <!-- Advanced tab is currently hidden - see the matching comment around its panel-content further down.
+                <div class="tab-item advanced-tab" data-tab="advanced">
                     <span class="tab-glyph" aria-hidden="true">▼</span><span data-i18n="tab.advanced.title">advanced</span>
                 </div>
+                -->
             </div>
 
             <div id="content-panel">
@@ -172,7 +174,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.general.section.logging.heading">Logging</h3>
-                            <span class="scope-chip" data-i18n="common.scopeGlobal">all profiles</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeGlobal">all profiles</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.general.section.logging.hint">How much detail is written to the log file.</p>
 
@@ -186,13 +191,17 @@
                                     <option value="err" data-i18n="field.logLevel.option.err">Error</option>
                                 </select>
                             </div>
+                            <p class="hint hint-extra" data-i18n="field.logLevel.hint">Debug is verbose and mainly useful for troubleshooting; Warning/Error only record problems.</p>
                         </div>
                     </div>
 
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.general.section.scanning.heading">Scanning</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.general.section.scanning.hint">How often to check for new EVE windows.</p>
 
@@ -201,20 +210,25 @@
                                 <label for="scanInterval" data-i18n="field.scanInterval.label">Scan Interval (s)</label>
                                 <input type="number" id="scanInterval" min="0.1" max="10" step="0.1">
                             </div>
+                            <p class="hint hint-extra" data-i18n="field.scanInterval.hint">Lower values pick up new or closed clients faster, at the cost of slightly more CPU usage.</p>
                         </div>
                     </div>
 
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.general.section.window-filters.heading">Window Filters</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.general.section.window-filters.hint">Configure which applications to track. Each filter can match by window class name and executable name.</p>
-                        
+
                         <label>
                             <input type="checkbox" id="windowFiltersEnabled" onchange="toggleWindowFilters()">
                             <span class="label-body" data-i18n="field.windowFiltersEnabled.label">Enable Window Filters</span>
                         </label>
+                        <p class="hint hint-extra" data-i18n="field.windowFiltersEnabled.hint">When off, only EVE Online client windows are tracked.</p>
 
                         <div id="windowFiltersOptions">
                             <div id="windowFiltersList" class="list-container">
@@ -658,7 +672,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.thumbnails.section.border-configuration.heading">Borders</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.thumbnails.section.border-configuration.hint">Draw a styled border around thumbnails based on their focus state.</p>
 
@@ -672,6 +689,7 @@
                                 <input type="checkbox" id="assignUniqueCharacterColors" onchange="toggleUniqueCharacterColors()">
                                 <span class="label-body" data-i18n="field.assignUniqueCharacterColors.label">Unique Character Border Colors</span>
                             </label>
+                            <p class="hint hint-extra" data-i18n="field.assignUniqueCharacterColors.hint">Auto-generates a color per character name, overriding the Focused/Inactive Color settings below.</p>
                             <div>
                                 <div>
                                     <h4 data-i18n="tab.thumbnails.section.focused-border.heading">Focused Border</h4>
@@ -763,6 +781,7 @@
                             <input type="checkbox" id="applyOpacityToOverlayTexts">
                             <span class="label-body" data-i18n="field.applyOpacityToOverlayTexts.label">Apply Opacity to Overlay Texts</span>
                         </label>
+                        <p class="hint hint-extra" data-i18n="field.applyOpacityToOverlayTexts.hint">Also fades the name/badge/combat/mining/bounty/resource overlay text and backgrounds with the Opacity slider above; otherwise they stay fully opaque.</p>
                         <label>
                             <input type="checkbox" id="activeThumbnailHidden">
                             <span class="label-body" data-i18n="field.activeThumbnailHidden.label">Hide Active Thumbnail</span>
@@ -806,10 +825,15 @@
                                 <span class="label-body" data-i18n="field.snappingThumbnailEdges.label">Snap to Thumbnail Edges</span>
                             </label>
                             <label>
+                                <input type="checkbox" id="snappingGhostPositions">
+                                <span class="label-body" data-i18n="field.snappingGhostPositions.label">Snap to Other Characters' Ghost Positions</span>
+                            </label>
+                            <p class="hint hint-extra" data-i18n="field.snappingGhostPositions.hint">Also snaps to other characters' saved positions while dragging.</p>
+                            <label>
                                 <input type="checkbox" id="snappingShowGhostBorders">
                                 <span class="label-body" data-i18n="field.snappingShowGhostBorders.label">Show Ghost Position Borders</span>
                             </label>
-                            <p class="hint hint-extra" data-i18n="field.snappingShowGhostBorders.hint">Also snaps to other characters' saved positions while dragging.</p>
+                            <p class="hint hint-extra" data-i18n="field.snappingShowGhostBorders.hint">Outlines every other character's saved position on screen while you drag.</p>
                             <div class="binding-list">
                                 <div class="binding">
                                     <label for="snappingThreshold" data-i18n="field.snappingThreshold.label">Snapping Threshold (px)</label>
@@ -912,7 +936,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.characters.section.per-character-configuration.heading">Character List</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.characters.section.per-character-configuration.hint">Customize each character's saved position, size, border color, display name, and jump-to hotkey. Characters are added automatically when detected.</p>
 
@@ -924,7 +951,7 @@
                         <div id="charactersList" class="list-container">
                             <!-- Characters will be dynamically populated here -->
                         </div>
-                        
+
                         <div class="button-row">
                             <button type="button" onclick="addCharacter()" data-i18n="button.add-character.label">+ Add Character</button>
                             <button type="button" id="populateCharactersBtn" onclick="populateCharactersFromClients()" data-i18n="common.populateFromClients">↻ Populate from Open Clients</button>
@@ -952,6 +979,10 @@
                             <span class="label-body" data-i18n="field.autoRegisterProtocol.label">Auto-Register Protocol Handler</span>
                         </label>
                         <p class="hint hint-extra"><span data-i18n="field.autoRegisterProtocol.hint">Needed once for links like evemajpreview://cycle-next to work from other apps.</span> <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CONFIGURATION.md#protocol-handler" onclick="return openExternalLink(event)" class="external-link">Learn more</a></p>
+                        <label>
+                            <input type="checkbox" id="disableUpdateChecksToggle">
+                            <span class="label-body" data-i18n="field.disableUpdateChecksToggle.label">Disable Update Checks</span>
+                        </label>
                     </div>
 
                     <div class="section">
@@ -1115,7 +1146,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.hotkey-groups.section.groups.heading">Hotkey Groups</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.hotkey-groups.section.groups.hint">Groups of characters you can cycle through with hotkeys. List members here, or assign them live.</p>
 
@@ -1158,7 +1192,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.hotkeys.section.window-actions.heading">Window Actions</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.hotkeys.section.window-actions.hint">Minimize, close, hide thumbnails, toggle auto-minimize, or send every window back to its saved position.</p>
 
@@ -1168,7 +1205,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.hotkeys.section.cycling.heading">Special Cycling</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.hotkeys.section.cycling.hint">Step through the characters this profile sets apart - the excluded ones, or the ones that recently notified.</p>
 
@@ -1250,6 +1290,10 @@
                 </div>
 
                 <div class="panel-content" data-panel="notifications">
+                    <div id="notificationsChatlogGate" class="gate-notice">
+                        <span class="label-body" data-i18n="tab.notifications.chatlogGate.message">Notifications requires Log Monitoring enabled to read logs and trigger alerts.</span>
+                    </div>
+
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.notifications.section.notification-system.heading">Notification System</h3>
@@ -1333,16 +1377,14 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.notifications.section.text-to-speech.heading">Text-to-Speech</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.notifications.section.text-to-speech.hint">Speak alerts aloud using the Windows system voice. Enable individual event types below in the "TTS" column.</p>
 
                         <div id="ttsSection">
-                            <label>
-                                <input type="checkbox" id="ttsEnabled" onchange="toggleTtsOptions()">
-                                <span class="label-body" data-i18n="field.ttsEnabled.label">Enable Text-to-Speech</span>
-                            </label>
-
                             <div id="ttsOptions">
                                 <label>
                                     <input type="checkbox" id="ttsSpeakCharacterName" onchange="toggleTtsDisplayNameOption()">
@@ -1353,6 +1395,7 @@
                                     <input type="checkbox" id="ttsUseDisplayName">
                                     <span class="label-body" data-i18n="field.ttsUseDisplayName.label">Speak Display Name Instead of Character Name</span>
                                 </label>
+                                <p class="hint hint-extra" data-i18n="field.ttsUseDisplayName.hint">Only takes effect while Prefix Spoken Alerts with the Character Name is also on.</p>
 
                                 <div class="row">
                                     <div class="column binding-list-compact">
@@ -1372,6 +1415,7 @@
                                                 <span id="ttsRateValue">0</span>
                                             </div>
                                         </div>
+                                        <p class="hint hint-extra" data-i18n="field.ttsRate.hint">0 is normal speaking speed; negative is slower, positive is faster.</p>
                                     </div>
                                 </div>
                             </div>
@@ -1381,7 +1425,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.notifications.section.event-type-configuration.heading">Event Alerts</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.notifications.section.event-type-configuration.hint">Per-event notification, suppression, speech, and border behavior. Select an event on the left to edit it.</p>
 
@@ -1575,7 +1622,10 @@
                     <div class="section advanced-section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.chatlog.section.polling-performance.heading">Polling &amp; Performance</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
 
                         <label>
@@ -1587,6 +1637,7 @@
                                 <label for="chatlogPollInterval" data-i18n="field.chatlogPollInterval.label">Poll Interval (s)</label>
                                 <input type="number" id="chatlogPollInterval" min="0.1" max="5" step="0.1">
                             </div>
+                            <p class="hint hint-extra" data-i18n="field.chatlogPollInterval.hint">How often each log file is checked for new lines, before any idle backoff kicks in.</p>
                         </div>
 
                         <div class="binding-list">
@@ -1594,6 +1645,7 @@
                                 <label for="chatlogIdleThreshold" data-i18n="field.chatlogIdleThreshold.label">Idle Threshold (polls)</label>
                                 <input type="number" id="chatlogIdleThreshold" min="1" max="1000" step="1">
                             </div>
+                            <p class="hint hint-extra" data-i18n="field.chatlogIdleThreshold.hint">Consecutive empty polls of a log file before its interval starts backing off.</p>
                         </div>
 
                         <div class="binding-list">
@@ -1601,6 +1653,7 @@
                                 <label for="chatlogMaxPollMultiplier" data-i18n="field.chatlogMaxPollMultiplier.label">Max Poll Multiplier</label>
                                 <input type="number" id="chatlogMaxPollMultiplier" min="1" max="32">
                             </div>
+                            <p class="hint hint-extra" data-i18n="field.chatlogMaxPollMultiplier.hint">Caps how much slower an idle file's interval can back off to; resets to 1x as soon as it has new lines again.</p>
                         </div>
                     </div>
                 </div>
@@ -1609,7 +1662,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.combat.section.combat-dps-overlay.heading">Combat Overlay Settings</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.combat.section.combat-dps-overlay.hint">Displays incoming and outgoing DPS below each thumbnail, calculated from EVE gamelogs. Requires chatlog monitoring to be enabled.</p>
 
@@ -1621,9 +1677,10 @@
                         <div id="combatOptions">
                             <div class="binding-list">
                                 <div class="binding">
-                                    <label for="combatWindowSeconds" data-i18n="field.combatWindowSeconds.label">DPS Window (seconds)</label>
+                                    <label for="combatWindowSeconds" data-i18n="field.combatWindowSeconds.label">Window (seconds)</label>
                                     <input type="number" id="combatWindowSeconds" min="1" max="3600">
                                 </div>
+                                <p class="hint hint-extra" data-i18n="field.combatWindowSeconds.hint">The rolling look-back period DPS is averaged over, not how often the number updates.</p>
                             </div>
 
                             <div class="binding-list">
@@ -1638,6 +1695,7 @@
                                     <label for="combatDamageAlertExcludedWeapons" data-i18n="field.combatDamageAlertExcludedWeapons.label">Exclude Weapons</label>
                                     <input type="text" id="combatDamageAlertExcludedWeapons" placeholder="e.g. Smartbomb, Warp Scrambler" data-i18n-placeholder="field.combatDamageAlertExcludedWeapons.placeholder">
                                 </div>
+                                <p class="hint hint-extra" data-i18n="field.combatDamageAlertExcludedWeapons.hint">Case-insensitive, comma-separated name matches. Only suppresses the Taking Damage alert - excluded hits still count toward the DPS shown above.</p>
                             </div>
 
                             <div class="row hidden-by-layout-preview">
@@ -1647,6 +1705,11 @@
                                     <label>
                                         <input type="checkbox" id="combatShowIncoming">
                                         <span class="label-body" data-i18n="field.combatShowIncoming.label">Show Incoming Damage</span>
+                                    </label>
+
+                                    <label>
+                                        <input type="checkbox" id="combatIncomingShowPrefix">
+                                        <span class="label-body" data-i18n="field.combatIncomingShowPrefix.label">Show IN: Prefix</span>
                                     </label>
 
                                     <div class="binding-list">
@@ -1669,7 +1732,7 @@
                                             </div>
                                         </div>
                                         <div class="binding">
-                                            <label for="combatIncomingColor" data-i18n="field.combatIncomingColor.label">Color</label>
+                                            <label for="combatIncomingColor" data-i18n="common.textColorLabel">Text Color</label>
                                             <input type="color" id="combatIncomingColor" data-default-color="#FF4444">
                                         </div>
                                         <div class="binding">
@@ -1710,6 +1773,11 @@
                                         <span class="label-body" data-i18n="field.combatShowOutgoing.label">Show Outgoing Damage</span>
                                     </label>
 
+                                    <label>
+                                        <input type="checkbox" id="combatOutgoingShowPrefix">
+                                        <span class="label-body" data-i18n="field.combatOutgoingShowPrefix.label">Show OUT: Prefix</span>
+                                    </label>
+
                                     <div class="binding-list">
                                         <div class="binding">
                                             <label for="combatOutgoingPosition" data-i18n="common.positionLabel">Position</label>
@@ -1730,7 +1798,7 @@
                                             </div>
                                         </div>
                                         <div class="binding">
-                                            <label for="combatOutgoingColor" data-i18n="field.combatOutgoingColor.label">Color</label>
+                                            <label for="combatOutgoingColor" data-i18n="common.textColorLabel">Text Color</label>
                                             <input type="color" id="combatOutgoingColor" data-default-color="#44FF44">
                                         </div>
                                         <div class="binding">
@@ -1773,7 +1841,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.mining.section.mining-rate-overlay.heading">Mining Overlay Settings</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.mining.section.mining-rate-overlay.hint">Displays m3 mined per second on each thumbnail, calculated from EVE gamelogs. Requires chatlog monitoring to be enabled.</p>
 
@@ -1788,6 +1859,7 @@
                                     <label for="miningWindowSeconds" data-i18n="field.miningWindowSeconds.label">Window (seconds)</label>
                                     <input type="number" id="miningWindowSeconds" min="1" max="3600">
                                 </div>
+                                <p class="hint hint-extra" data-i18n="field.miningWindowSeconds.hint">The rolling look-back period the m3/s rate is averaged over, not how often the number updates.</p>
                             </div>
 
                             <div class="binding-list">
@@ -1854,6 +1926,7 @@
                                 <input type="checkbox" id="miningShowIskRate" onchange="toggleMiningOptions()">
                                 <span class="label-body" data-i18n="field.miningShowIskRate.label">Show ISK Rate</span>
                             </label>
+                            <p class="hint hint-extra" data-i18n="field.miningShowIskRate.hint">Valued using the prices set in Ore / Ice / Gas Prices below - fetch or fill those in first, or this reads 0.</p>
 
                             <div id="miningIskRateOptions" class="binding-list">
                                 <div class="binding">
@@ -1864,18 +1937,27 @@
                                     </select>
                                 </div>
                             </div>
+
+                            <label>
+                                <input type="checkbox" id="miningShowPrefix">
+                                <span class="label-body" data-i18n="field.miningShowPrefix.label">Show M: Prefix</span>
+                            </label>
                         </div>
                     </div>
 
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.mining.section.alerts.heading">Alerts</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.mining.section.alerts.hint">Notifications triggered by mining laser activity. Requires Text Overlays above to be enabled.</p>
 
                         <div id="miningAlertsOptions">
                             <h4 data-i18n="tab.mining.section.laser-idle-alert.heading">Laser Idle Alert</h4>
+                            <p class="hint hint-extra" data-i18n="tab.mining.section.laser-idle-alert.hint">Fires when fewer than Event Threshold mining hits occur within Detection Window - a slowdown, not full silence.</p>
 
                             <div class="binding-list">
                                 <div class="binding">
@@ -1892,6 +1974,7 @@
                             </div>
 
                             <h4 data-i18n="tab.mining.section.mining-stopped-alert.heading">Mining Stopped Alert</h4>
+                            <p class="hint hint-extra" data-i18n="tab.mining.section.mining-stopped-alert.hint">Fires once mining has been completely silent for the Silence Window; rearms as soon as mining resumes.</p>
 
                             <div class="binding-list">
                                 <div class="binding">
@@ -1928,7 +2011,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.bounty.section.bounty-rate-overlay.heading">Bounty Overlay Settings</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.bounty.section.bounty-rate-overlay.hint">Displays ISK bounty payouts per minute/hour on each thumbnail, calculated from EVE gamelogs. Requires chatlog monitoring to be enabled.</p>
 
@@ -1943,6 +2029,7 @@
                                     <label for="bountyWindowSeconds" data-i18n="field.bountyWindowSeconds.label">Window (seconds)</label>
                                     <input type="number" id="bountyWindowSeconds" min="1" max="3600">
                                 </div>
+                                <p class="hint hint-extra" data-i18n="field.bountyWindowSeconds.hint">The rolling look-back period the ISK/s rate is averaged over, not how often the number updates.</p>
                             </div>
 
                             <div class="binding-list">
@@ -2014,6 +2101,11 @@
                                     </select>
                                 </div>
                             </div>
+
+                            <label>
+                                <input type="checkbox" id="bountyShowPrefix">
+                                <span class="label-body" data-i18n="field.bountyShowPrefix.label">Show ISK: Prefix</span>
+                            </label>
                         </div>
                     </div>
 
@@ -2023,7 +2115,10 @@
                     <div class="section">
                         <div class="section-heading">
                             <h3 data-i18n="tab.resources.section.resource-usage-overlay.heading">Resource Usage Overlay Settings</h3>
-                            <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                            <div class="section-heading-actions">
+                                <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
+                                <button class="button-icon hint-toggle" type="button" onclick="toggleSectionHint(this)" data-i18n-title="common.showHintTitle" title="Show hint">?</button>
+                            </div>
                         </div>
                         <p class="hint" data-i18n="tab.resources.section.resource-usage-overlay.hint">Displays each client's CPU%, RAM, and VRAM usage on its thumbnail, sampled directly from Windows rather than from EVE's logs.</p>
 
@@ -2037,6 +2132,7 @@
                                 <input type="checkbox" id="resourcesShowCpu">
                                 <span class="label-body" data-i18n="field.resourcesShowCpu.label">Show CPU %</span>
                             </label>
+                            <p class="hint hint-extra" data-i18n="field.resourcesShowCpu.hint">That EVE client process's own usage, not total system CPU.</p>
                             <label>
                                 <input type="checkbox" id="resourcesShowRam">
                                 <span class="label-body" data-i18n="field.resourcesShowRam.label">Show RAM</span>
@@ -2045,6 +2141,7 @@
                                 <input type="checkbox" id="resourcesShowVram">
                                 <span class="label-body" data-i18n="field.resourcesShowVram.label">Show VRAM</span>
                             </label>
+                            <p class="hint hint-extra" data-i18n="field.resourcesShowVram.hint">Only counts video memory that EVE client's own process has allocated, not the GPU's total usage.</p>
 
                             <div class="binding-list">
                                 <div class="binding">
@@ -2110,7 +2207,8 @@
 
                 </div>
 
-                <div class="panel-content" data-panel="advanced" style="display: none;">
+                <!-- Advanced tab: fully wired (see THUMBNAIL_STATE_OVERRIDES / applyStateOverridesToForm/FromForm in config_dialog.js, and getStateConfig in config.zig/painter.zig) but hidden, sidebar entry included, pending a decision on whether to expose it. Uncomment this panel, its sidebar tab-item above, and the matching JS to re-enable.
+                <div class="panel-content advanced-tab-panel" data-panel="advanced">
                     <div class="section">
                         <h3 data-i18n="tab.advanced.section.state-overrides.heading">State Overrides</h3>
                         <p class="hint" data-i18n="tab.advanced.section.state-overrides.hint">Configure visual appearance for each thumbnail state. Leave fields empty to use default values.</p>
@@ -2139,10 +2237,6 @@
                                         <input type="number" id="stateActiveBorderWidth" min="1" max="50" placeholder="Default" data-i18n-placeholder="field.stateActiveBorderWidth.placeholder">
                                     </div>
                                     <div class="binding">
-                                        <label for="stateActiveOpacity" data-i18n="common.opacityLabel">Opacity (0-255)</label>
-                                        <input type="number" id="stateActiveOpacity" min="0" max="255" placeholder="Default" data-i18n-placeholder="field.stateActiveOpacity.placeholder">
-                                    </div>
-                                    <div class="binding">
                                         <label for="stateActiveBorderStyle" data-i18n="common.borderStyleLabel">Border Style</label>
                                         <select id="stateActiveBorderStyle">
                                             <option value="" data-i18n="field.stateActiveBorderStyle.option.default">Default</option>
@@ -2157,15 +2251,15 @@
                                     </div>
                                     <div class="binding">
                                         <label for="stateActiveBorderColor" data-i18n="common.borderColorLabel">Border Color</label>
-                                        <input type="color" id="stateActiveBorderColor">
+                                        <input type="color" id="stateActiveBorderColor" data-optional-color="true" data-default-color="#606060">
                                     </div>
                                     <div class="binding">
                                         <label for="stateActiveTextColor" data-i18n="common.textColorLabel">Text Color</label>
-                                        <input type="color" id="stateActiveTextColor">
+                                        <input type="color" id="stateActiveTextColor" data-optional-color="true" data-default-color="#FFFFFF">
                                     </div>
                                     <div class="binding">
                                         <label for="stateActiveTextBgColor" data-i18n="common.textBgColorLabel">Text Background Color</label>
-                                        <input type="color" id="stateActiveTextBgColor">
+                                        <input type="color" id="stateActiveTextBgColor" data-optional-color="true" data-default-color="#000000">
                                     </div>
                                 </div>
                             </div>
@@ -2195,10 +2289,6 @@
                                         <input type="number" id="stateInactiveBorderWidth" min="1" max="50" placeholder="Default" data-i18n-placeholder="field.stateInactiveBorderWidth.placeholder">
                                     </div>
                                     <div class="binding">
-                                        <label for="stateInactiveOpacity" data-i18n="common.opacityLabel">Opacity (0-255)</label>
-                                        <input type="number" id="stateInactiveOpacity" min="0" max="255" placeholder="Default" data-i18n-placeholder="field.stateInactiveOpacity.placeholder">
-                                    </div>
-                                    <div class="binding">
                                         <label for="stateInactiveBorderStyle" data-i18n="common.borderStyleLabel">Border Style</label>
                                         <select id="stateInactiveBorderStyle">
                                             <option value="" data-i18n="field.stateInactiveBorderStyle.option.default">Default</option>
@@ -2213,15 +2303,15 @@
                                     </div>
                                     <div class="binding">
                                         <label for="stateInactiveBorderColor" data-i18n="common.borderColorLabel">Border Color</label>
-                                        <input type="color" id="stateInactiveBorderColor">
+                                        <input type="color" id="stateInactiveBorderColor" data-optional-color="true" data-default-color="#606060">
                                     </div>
                                     <div class="binding">
                                         <label for="stateInactiveTextColor" data-i18n="common.textColorLabel">Text Color</label>
-                                        <input type="color" id="stateInactiveTextColor">
+                                        <input type="color" id="stateInactiveTextColor" data-optional-color="true" data-default-color="#FFFFFF">
                                     </div>
                                     <div class="binding">
                                         <label for="stateInactiveTextBgColor" data-i18n="common.textBgColorLabel">Text Background Color</label>
-                                        <input type="color" id="stateInactiveTextBgColor">
+                                        <input type="color" id="stateInactiveTextBgColor" data-optional-color="true" data-default-color="#000000">
                                     </div>
                                 </div>
                             </div>
@@ -2251,10 +2341,6 @@
                                         <input type="number" id="stateAlertBorderWidth" min="1" max="50" placeholder="Default" data-i18n-placeholder="field.stateAlertBorderWidth.placeholder">
                                     </div>
                                     <div class="binding">
-                                        <label for="stateAlertOpacity" data-i18n="common.opacityLabel">Opacity (0-255)</label>
-                                        <input type="number" id="stateAlertOpacity" min="0" max="255" placeholder="Default" data-i18n-placeholder="field.stateAlertOpacity.placeholder">
-                                    </div>
-                                    <div class="binding">
                                         <label for="stateAlertBorderStyle" data-i18n="common.borderStyleLabel">Border Style</label>
                                         <select id="stateAlertBorderStyle">
                                             <option value="" data-i18n="field.stateAlertBorderStyle.option.default">Default</option>
@@ -2269,15 +2355,15 @@
                                     </div>
                                     <div class="binding">
                                         <label for="stateAlertBorderColor" data-i18n="common.borderColorLabel">Border Color</label>
-                                        <input type="color" id="stateAlertBorderColor">
+                                        <input type="color" id="stateAlertBorderColor" data-optional-color="true" data-default-color="#606060">
                                     </div>
                                     <div class="binding">
                                         <label for="stateAlertTextColor" data-i18n="common.textColorLabel">Text Color</label>
-                                        <input type="color" id="stateAlertTextColor">
+                                        <input type="color" id="stateAlertTextColor" data-optional-color="true" data-default-color="#FFFFFF">
                                     </div>
                                     <div class="binding">
                                         <label for="stateAlertTextBgColor" data-i18n="common.textBgColorLabel">Text Background Color</label>
-                                        <input type="color" id="stateAlertTextBgColor">
+                                        <input type="color" id="stateAlertTextBgColor" data-optional-color="true" data-default-color="#000000">
                                     </div>
                                 </div>
                             </div>
@@ -2307,10 +2393,6 @@
                                         <input type="number" id="stateMinimizedBorderWidth" min="1" max="50" placeholder="Default" data-i18n-placeholder="field.stateMinimizedBorderWidth.placeholder">
                                     </div>
                                     <div class="binding">
-                                        <label for="stateMinimizedOpacity" data-i18n="common.opacityLabel">Opacity (0-255)</label>
-                                        <input type="number" id="stateMinimizedOpacity" min="0" max="255" placeholder="Default" data-i18n-placeholder="field.stateMinimizedOpacity.placeholder">
-                                    </div>
-                                    <div class="binding">
                                         <label for="stateMinimizedBorderStyle" data-i18n="common.borderStyleLabel">Border Style</label>
                                         <select id="stateMinimizedBorderStyle">
                                             <option value="" data-i18n="field.stateMinimizedBorderStyle.option.default">Default</option>
@@ -2325,15 +2407,15 @@
                                     </div>
                                     <div class="binding">
                                         <label for="stateMinimizedBorderColor" data-i18n="common.borderColorLabel">Border Color</label>
-                                        <input type="color" id="stateMinimizedBorderColor">
+                                        <input type="color" id="stateMinimizedBorderColor" data-optional-color="true" data-default-color="#606060">
                                     </div>
                                     <div class="binding">
                                         <label for="stateMinimizedTextColor" data-i18n="common.textColorLabel">Text Color</label>
-                                        <input type="color" id="stateMinimizedTextColor">
+                                        <input type="color" id="stateMinimizedTextColor" data-optional-color="true" data-default-color="#FFFFFF">
                                     </div>
                                     <div class="binding">
                                         <label for="stateMinimizedTextBgColor" data-i18n="common.textBgColorLabel">Text Background Color</label>
-                                        <input type="color" id="stateMinimizedTextBgColor">
+                                        <input type="color" id="stateMinimizedTextBgColor" data-optional-color="true" data-default-color="#000000">
                                     </div>
                                 </div>
                             </div>
@@ -2363,10 +2445,6 @@
                                         <input type="number" id="stateDraggingBorderWidth" min="1" max="50" placeholder="Default" data-i18n-placeholder="field.stateDraggingBorderWidth.placeholder">
                                     </div>
                                     <div class="binding">
-                                        <label for="stateDraggingOpacity" data-i18n="common.opacityLabel">Opacity (0-255)</label>
-                                        <input type="number" id="stateDraggingOpacity" min="0" max="255" placeholder="Default" data-i18n-placeholder="field.stateDraggingOpacity.placeholder">
-                                    </div>
-                                    <div class="binding">
                                         <label for="stateDraggingBorderStyle" data-i18n="common.borderStyleLabel">Border Style</label>
                                         <select id="stateDraggingBorderStyle">
                                             <option value="" data-i18n="field.stateDraggingBorderStyle.option.default">Default</option>
@@ -2381,15 +2459,15 @@
                                     </div>
                                     <div class="binding">
                                         <label for="stateDraggingBorderColor" data-i18n="common.borderColorLabel">Border Color</label>
-                                        <input type="color" id="stateDraggingBorderColor">
+                                        <input type="color" id="stateDraggingBorderColor" data-optional-color="true" data-default-color="#606060">
                                     </div>
                                     <div class="binding">
                                         <label for="stateDraggingTextColor" data-i18n="common.textColorLabel">Text Color</label>
-                                        <input type="color" id="stateDraggingTextColor">
+                                        <input type="color" id="stateDraggingTextColor" data-optional-color="true" data-default-color="#FFFFFF">
                                     </div>
                                     <div class="binding">
                                         <label for="stateDraggingTextBgColor" data-i18n="common.textBgColorLabel">Text Background Color</label>
-                                        <input type="color" id="stateDraggingTextBgColor">
+                                        <input type="color" id="stateDraggingTextBgColor" data-optional-color="true" data-default-color="#000000">
                                     </div>
                                 </div>
                             </div>
@@ -2397,6 +2475,7 @@
 
                     </div>
                 </div>
+                -->
             </div>
         </div>
 
@@ -2416,7 +2495,7 @@
                     <span class="indicator-dot">●</span> <span data-i18n="misc.unsaved-changes">Unsaved changes</span>
                 </span>
                 <button id="save-config-btn" class="button-primary" onclick="saveConfiguration()" data-i18n="button.save-configuration.label">Save</button>
-                <button class="button-outline" onclick="closeDialog()" data-i18n="button.close-dialog.label">Close</button>
+                <button id="close-dialog-btn" class="button-outline" onclick="closeDialog()" data-i18n="button.close-dialog.label">Close</button>
             </div>
         </div>
     </div>
@@ -2444,6 +2523,18 @@
                 <button id="live-switch-modal-live" class="button-primary" data-i18n="button.live-switch-modal-live.label">Make It Live</button>
                 <button id="live-switch-modal-edit" class="button-outline" data-i18n="button.live-switch-modal-edit.label">Just Edit</button>
                 <button id="live-switch-modal-cancel" class="button-outline" data-i18n="common.cancel">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="unsaved-close-modal" class="modal">
+        <div class="modal-content">
+            <h3 data-i18n="misc.unsaved-close-heading">Unsaved Changes</h3>
+            <p style="margin: 0 0 12px 0;" data-i18n="misc.unsaved-close-hint">You have unsaved changes. Save them before closing, or close without saving?</p>
+            <div class="modal-buttons">
+                <button id="unsaved-close-modal-save" class="button-primary" data-i18n="button.unsaved-close-modal-save.label">Save</button>
+                <button id="unsaved-close-modal-discard" class="button-danger" data-i18n="button.unsaved-close-modal-discard.label">Discard</button>
+                <button id="unsaved-close-modal-cancel" class="button-outline" data-i18n="common.cancel">Cancel</button>
             </div>
         </div>
     </div>

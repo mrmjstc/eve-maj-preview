@@ -16,6 +16,7 @@ const main_mod = @import("main.zig");
 const log = @import("log.zig");
 const slog = log.scoped("painter");
 const tts = @import("tts.zig");
+const sound = @import("sound.zig");
 
 const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
@@ -1152,8 +1153,8 @@ pub const Painter = struct {
             self.trackNotifiedCharacter(thumbnail.character_name);
             self.pushNotificationHistory(source_hwnd, thumbnail.character_name, notification_text, notification_type);
 
-            // Speaks the same phrase the visual notification shows, gated by the master switch plus this type's own opt-in.
-            if (self.config.thumbnail.notifications.tts_enabled and type_config.tts_enabled) {
+            // Speaks the same phrase the visual notification shows; self-contained, no global master switch.
+            if (type_config.tts_enabled) {
                 tts.setVoiceSettings(self.config.thumbnail.notifications.tts_volume, self.config.thumbnail.notifications.tts_rate);
                 if (self.config.thumbnail.notifications.tts_speak_character_name and thumbnail.character_name.len > 0) {
                     const spoken_name = if (self.config.thumbnail.notifications.tts_use_display_name)
@@ -1165,6 +1166,13 @@ pub const Painter = struct {
                     tts.speakAlert(spoken);
                 } else {
                     tts.speakAlert(notification_text);
+                }
+            }
+
+            // Self-contained too, like TTS above - there is no global sound master switch or shared volume.
+            if (type_config.sound_enabled) {
+                if (type_config.sound_path) |path| {
+                    sound.playAlert(path, type_config.sound_volume);
                 }
             }
 
@@ -3583,9 +3591,11 @@ fn renderThumbnailOverlay(thumbnail: *ThumbnailWindow, settings: RenderSettings,
             const f = try painter.getCachedFont(.combat, dpi, combat_cfg.incoming_font_name, scalePixels(combat_cfg.incoming_font_size, dpi_scale), combat_cfg.incoming_font_weight);
             _ = win32.SelectObject(overlay.mem_dc, f);
             dps_in_text = if (thumbnail.last_incoming_dps) |dps|
-                std.fmt.bufPrint(&dps_in_buf, "IN: {d:.0}", .{dps}) catch "IN: ---"
-            else
-                "IN: ??";
+                (if (combat_cfg.incoming_show_prefix)
+                    std.fmt.bufPrint(&dps_in_buf, "IN: {d:.0}", .{dps}) catch "IN: ---"
+                else
+                    std.fmt.bufPrint(&dps_in_buf, "{d:.0}", .{dps}) catch "---")
+            else if (combat_cfg.incoming_show_prefix) "IN: ??" else "??";
             dps_in_dims = measureText(overlay.mem_dc, dps_in_text);
             dps_in_pos = calculateTextPosition(combat_cfg.incoming_position, dps_in_dims.width, dps_in_dims.height, overlay.width, overlay.height, combat_cfg.incoming_offset_x, combat_cfg.incoming_offset_y);
             draw_lines[draw_line_count] = .{ .font = f, .text = dps_in_text, .render_pos = dps_in_pos, .bg_pos = dps_in_pos, .bg_dims = dps_in_dims, .color = combat_cfg.incoming_color, .bg_color = settings.combat_incoming_bg_color };
@@ -3596,9 +3606,11 @@ fn renderThumbnailOverlay(thumbnail: *ThumbnailWindow, settings: RenderSettings,
             const f = try painter.getCachedFont(.combat_outgoing, dpi, combat_cfg.outgoing_font_name, scalePixels(combat_cfg.outgoing_font_size, dpi_scale), combat_cfg.outgoing_font_weight);
             _ = win32.SelectObject(overlay.mem_dc, f);
             dps_out_text = if (thumbnail.last_outgoing_dps) |dps|
-                std.fmt.bufPrint(&dps_out_buf, "OUT: {d:.0}", .{dps}) catch "OUT: ---"
-            else
-                "OUT: ??";
+                (if (combat_cfg.outgoing_show_prefix)
+                    std.fmt.bufPrint(&dps_out_buf, "OUT: {d:.0}", .{dps}) catch "OUT: ---"
+                else
+                    std.fmt.bufPrint(&dps_out_buf, "{d:.0}", .{dps}) catch "---")
+            else if (combat_cfg.outgoing_show_prefix) "OUT: ??" else "??";
             dps_out_dims = measureText(overlay.mem_dc, dps_out_text);
             dps_out_pos = calculateTextPosition(combat_cfg.outgoing_position, dps_out_dims.width, dps_out_dims.height, overlay.width, overlay.height, combat_cfg.outgoing_offset_x, combat_cfg.outgoing_offset_y);
             draw_lines[draw_line_count] = .{ .font = f, .text = dps_out_text, .render_pos = dps_out_pos, .bg_pos = dps_out_pos, .bg_dims = dps_out_dims, .color = combat_cfg.outgoing_color, .bg_color = settings.combat_outgoing_bg_color };
@@ -3633,9 +3645,12 @@ fn renderThumbnailOverlay(thumbnail: *ThumbnailWindow, settings: RenderSettings,
                 std.fmt.bufPrint(&raw_buf, "{d:.0}", .{rate_per_min}) catch "---";
             var comma_buf: [16]u8 = undefined;
             const formatted = insertThousandsSeparators(&comma_buf, raw);
-            mining_text = std.fmt.bufPrint(&mining_buf, "M: {s} m3/min", .{formatted}) catch "M: ---";
+            mining_text = if (mining_cfg.show_prefix)
+                std.fmt.bufPrint(&mining_buf, "M: {s} m3/min", .{formatted}) catch "M: ---"
+            else
+                std.fmt.bufPrint(&mining_buf, "{s} m3/min", .{formatted}) catch "---";
         } else {
-            mining_text = "M: ?? m3/min";
+            mining_text = if (mining_cfg.show_prefix) "M: ?? m3/min" else "?? m3/min";
         }
         mining_dims = measureText(overlay.mem_dc, mining_text);
 
@@ -3701,9 +3716,15 @@ fn renderThumbnailOverlay(thumbnail: *ThumbnailWindow, settings: RenderSettings,
         if (thumbnail.last_bounty_isk_rate) |isk_rate| {
             var isk_buf: [16]u8 = undefined;
             const isk_abbrev = formatIskAbbrev(&isk_buf, isk_rate * period_secs);
-            bounty_text = std.fmt.bufPrint(&bounty_buf, "B: {s} ISK/{s}", .{ isk_abbrev, unit_suffix }) catch "B: ---";
+            bounty_text = if (bounty_cfg.show_prefix)
+                std.fmt.bufPrint(&bounty_buf, "ISK: {s} ISK/{s}", .{ isk_abbrev, unit_suffix }) catch "ISK: ---"
+            else
+                std.fmt.bufPrint(&bounty_buf, "{s} ISK/{s}", .{ isk_abbrev, unit_suffix }) catch "---";
         } else {
-            bounty_text = std.fmt.bufPrint(&bounty_buf, "B: ?? ISK/{s}", .{unit_suffix}) catch "B: ---";
+            bounty_text = if (bounty_cfg.show_prefix)
+                std.fmt.bufPrint(&bounty_buf, "ISK: ?? ISK/{s}", .{unit_suffix}) catch "ISK: ---"
+            else
+                std.fmt.bufPrint(&bounty_buf, "?? ISK/{s}", .{unit_suffix}) catch "---";
         }
         bounty_dims = measureText(overlay.mem_dc, bounty_text);
         bounty_pos = calculateTextPosition(bounty_cfg.position, bounty_dims.width, bounty_dims.height, overlay.width, overlay.height, bounty_cfg.offset_x, bounty_cfg.offset_y);

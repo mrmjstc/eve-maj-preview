@@ -106,6 +106,8 @@ let pendingCharacterNames = new Map();
 let defaultConfig = null;
 let webuiReady = false;
 let hasUnsavedChanges = false;
+// Value-based snapshot from the last markAsSaved() call; null until the initial load finishes. See hasRealUnsavedChanges().
+let savedFormFingerprint = null;
 
 // Server-truth min/max bounds keyed by CONFIG_SCHEMA's dotted path, in Config.zig's validate() units.
 let VALIDATION_RANGES = {};
@@ -258,7 +260,6 @@ async function restoreProfileBackup(filename, displayName) {
             }
         } else {
             showStatus(t('status.mockCopyPrefix') + filename + t('status.mockCopyMiddle') + sanitizedName, 'info');
-            setTimeout(() => hideStatus(), 3000);
         }
     } catch (error) {
         logError('Failed to restore profile backup:', error);
@@ -307,6 +308,7 @@ const CONFIG_SCHEMA = [
     { id: 'snappingThreshold', path: 'snapping.threshold' },
     { id: 'snappingScreenEdges', path: 'snapping.screenEdges' },
     { id: 'snappingThumbnailEdges', path: 'snapping.thumbnailEdges' },
+    { id: 'snappingGhostPositions', path: 'snapping.ghostPositions' },
     { id: 'snappingShowGhostBorders', path: 'snapping.showGhostPositionBorders' },
 
     { id: 'thumbWidth', path: 'thumbnail.width' },
@@ -412,11 +414,12 @@ const CONFIG_SCHEMA = [
     { id: 'hotkeyPreviousNotified', path: 'hotkeys.hotkeyPreviousNotified', transform: 'vkhex' },
     { id: 'hotkeySuspend', path: 'hotkeys.hotkeySuspend', transform: 'vkhex' },
 
+    // State Overrides section is currently hidden in the dialog (see config_dialog.html) - these are disabled along with it.
     // "active" is intentionally not here - unchecking it must write null (defer to activeThumbnailHidden), not false; see applySpecialFields*.
-    { id: 'stateInactiveShow', path: 'thumbnail.inactive.showThumbnail' },
-    { id: 'stateAlertShow', path: 'thumbnail.alert.showThumbnail' },
-    { id: 'stateMinimizedShow', path: 'thumbnail.minimized.showThumbnail' },
-    { id: 'stateDraggingShow', path: 'thumbnail.dragging.showThumbnail' },
+    // { id: 'stateInactiveShow', path: 'thumbnail.inactive.showThumbnail' },
+    // { id: 'stateAlertShow', path: 'thumbnail.alert.showThumbnail' },
+    // { id: 'stateMinimizedShow', path: 'thumbnail.minimized.showThumbnail' },
+    // { id: 'stateDraggingShow', path: 'thumbnail.dragging.showThumbnail' },
 
     { id: 'notificationsEnabled', path: 'thumbnail.notifications.enabled' },
     { id: 'notificationPosition', path: 'thumbnail.notifications.position' },
@@ -426,7 +429,6 @@ const CONFIG_SCHEMA = [
     { id: 'notificationFontSize', path: 'thumbnail.notifications.font_size' },
     { id: 'notificationFontWeight', path: 'thumbnail.notifications.font_weight' },
     { id: 'notifSuppressClickDuration', path: 'thumbnail.notifications.suppress_click_duration_ms', transform: 'ms' },
-    { id: 'ttsEnabled', path: 'thumbnail.notifications.tts_enabled' },
     { id: 'ttsVolume', path: 'thumbnail.notifications.tts_volume', default: 100 },
     { id: 'ttsRate', path: 'thumbnail.notifications.tts_rate', default: 0 },
     { id: 'ttsUseDisplayName', path: 'thumbnail.notifications.tts_use_display_name', default: false },
@@ -460,6 +462,8 @@ const CONFIG_SCHEMA = [
     { id: 'combatIncomingOffsetY', path: 'combat.incoming_offset_y' },
     { id: 'combatOutgoingOffsetX', path: 'combat.outgoing_offset_x' },
     { id: 'combatOutgoingOffsetY', path: 'combat.outgoing_offset_y' },
+    { id: 'combatIncomingShowPrefix', path: 'combat.incoming_show_prefix' },
+    { id: 'combatOutgoingShowPrefix', path: 'combat.outgoing_show_prefix' },
     { id: 'combatDamageAlertExcludedWeapons', path: 'combat.damage_alert_excluded_weapons', default: '' },
 
     { id: 'miningEnabled', path: 'mining.enabled' },
@@ -474,6 +478,7 @@ const CONFIG_SCHEMA = [
     { id: 'miningOffsetY', path: 'mining.offset_y' },
     { id: 'miningShowIskRate', path: 'mining.show_isk_rate' },
     { id: 'miningIskRateUnit', path: 'mining.isk_rate_unit' },
+    { id: 'miningShowPrefix', path: 'mining.show_prefix' },
     { id: 'miningIdleAlertWindowSeconds', path: 'mining.idle_alert_window_seconds' },
     { id: 'miningIdleAlertThreshold', path: 'mining.idle_alert_threshold' },
     { id: 'miningStoppedAlertWindowSeconds', path: 'mining.stopped_alert_window_seconds' },
@@ -489,6 +494,7 @@ const CONFIG_SCHEMA = [
     { id: 'bountyOffsetX', path: 'bounty.offset_x' },
     { id: 'bountyOffsetY', path: 'bounty.offset_y' },
     { id: 'bountyIskRateUnit', path: 'bounty.isk_rate_unit' },
+    { id: 'bountyShowPrefix', path: 'bounty.show_prefix' },
 
     { id: 'resourcesEnabled', path: 'resources.enabled' },
     { id: 'resourcesShowCpu', path: 'resources.show_cpu' },
@@ -638,6 +644,65 @@ const BG_COLOR_FIELDS = [
     { colorId: 'resourcesBgColor', opacityId: 'resourcesBgOpacity', path: 'resources.bg_color' },
 ];
 
+/* State Overrides section is currently hidden in the dialog (see config_dialog.html) - kept here, correct and working, in case it gets re-enabled later.
+// The 5 thumbnail states the Advanced tab's "State Overrides" accordions can override; idPrefix matches
+// the HTML (e.g. stateActiveBorderWidth) and key matches the Zig config (thumbnail.active.borderWidth).
+// showThumbnail isn't listed here - Active's is a special case (see applySpecialFieldsFromForm) and the
+// other four are plain CONFIG_SCHEMA entries, since only these six fields need the nullable handling below.
+const THUMBNAIL_STATE_OVERRIDES = [
+    { idPrefix: 'stateActive', key: 'active' },
+    { idPrefix: 'stateInactive', key: 'inactive' },
+    { idPrefix: 'stateAlert', key: 'alert' },
+    { idPrefix: 'stateMinimized', key: 'minimized' },
+    { idPrefix: 'stateDragging', key: 'dragging' },
+];
+
+// Mirrors setFieldValue for a nullable data-optional-color swatch: shows its data-default-color placeholder
+// and marks it cleared when unset, matching the "Clear to Default" convention resolveOptionalColor() reads back.
+function setOptionalColorField(fieldId, value) {
+    const field = document.getElementById(fieldId);
+    if (!field) return;
+    if (value === null || value === undefined) {
+        field.value = field.dataset.defaultColor || '#000000';
+        field.dataset.cleared = 'true';
+        field.title = t('common.notSetInheritingColor');
+    } else {
+        field.value = zigColorToHtml(value);
+        delete field.dataset.cleared;
+        field.removeAttribute('title');
+    }
+    syncSwatchHexInput(field);
+}
+
+function applyStateOverridesToForm() {
+    THUMBNAIL_STATE_OVERRIDES.forEach(({ idPrefix, key }) => {
+        const override = currentConfig.thumbnail?.[key] || {};
+        setCheckboxValue(`${idPrefix}ShowBorder`, override.showBorder);
+        setFieldValue(`${idPrefix}BorderWidth`, override.borderWidth);
+        setFieldValue(`${idPrefix}BorderStyle`, override.borderStyle);
+        setOptionalColorField(`${idPrefix}BorderColor`, override.borderColor);
+        setOptionalColorField(`${idPrefix}TextColor`, override.textColor);
+        setOptionalColorField(`${idPrefix}TextBgColor`, override.textBgColor);
+    });
+}
+
+// showBorder is saved as a plain true/false (not preserved as null/"inherit") once touched - same
+// simplification already used by the Inactive/Alert/Minimized/Dragging showThumbnail checkboxes here.
+function applyStateOverridesFromForm() {
+    THUMBNAIL_STATE_OVERRIDES.forEach(({ idPrefix, key }) => {
+        if (!currentConfig.thumbnail[key]) currentConfig.thumbnail[key] = {};
+        const override = currentConfig.thumbnail[key];
+
+        override.showBorder = getFieldValue(`${idPrefix}ShowBorder`);
+        override.borderWidth = getNullableFieldValue(`${idPrefix}BorderWidth`);
+        override.borderStyle = getFieldValue(`${idPrefix}BorderStyle`) || null;
+        override.borderColor = resolveOptionalColor(document.getElementById(`${idPrefix}BorderColor`), override.borderColor != null);
+        override.textColor = resolveOptionalColor(document.getElementById(`${idPrefix}TextColor`), override.textColor != null);
+        override.textBgColor = resolveOptionalColor(document.getElementById(`${idPrefix}TextBgColor`), override.textBgColor != null);
+    });
+}
+*/
+
 // Fields that can't be expressed as a single {id, path} pair: composite values, asymmetric load/save, or non-trivial defaults.
 function applySpecialFieldsToForm() {
     setFieldValue('startX', currentConfig.display?.startX);
@@ -658,15 +723,12 @@ function applySpecialFieldsToForm() {
     const exclusionOverlayOpacityPercent = opacityToPercent(zigColorAlpha(currentConfig.thumbnail?.exclusionOverlayColor));
     setFieldValue('exclusionOverlayOpacity', exclusionOverlayOpacityPercent);
 
-    setCheckboxValue('stateActiveShow', currentConfig.thumbnail?.active?.showThumbnail);
+    // State Overrides section is currently hidden in the dialog - see config_dialog.html.
+    // setCheckboxValue('stateActiveShow', currentConfig.thumbnail?.active?.showThumbnail);
+    // applyStateOverridesToForm();
 
     setCheckboxValue('ttsSpeakCharacterName', currentConfig.thumbnail?.notifications?.tts_speak_character_name !== false);
     setFieldValue('notifCycleRetention', currentConfig.thumbnail?.notifications?.notified_cycle_retention_seconds ?? 30);
-
-    const advancedModeEnabled = !!currentConfig.advancedMode;
-    setCheckboxValue('advancedModeToggle', advancedModeEnabled);
-    document.body.classList.toggle('advanced-mode', advancedModeEnabled);
-    buildSectionNav();
 
     setCheckboxValue('regionFitEnabled', currentConfig.display?.layoutMode === 'RegionFit');
 }
@@ -682,14 +744,14 @@ function applySpecialFieldsFromForm() {
 
     currentConfig.thumbnail.exclusionOverlayColor = zigColorWithAlpha(getFieldValue('exclusionOverlayColor'), percentToOpacity(getFieldValue('exclusionOverlayOpacity')));
 
-    if (!currentConfig.thumbnail.active) currentConfig.thumbnail.active = {};
-    currentConfig.thumbnail.active.showThumbnail = getFieldValue('stateActiveShow') ? true : null;
+    // State Overrides section is currently hidden in the dialog - see config_dialog.html.
+    // if (!currentConfig.thumbnail.active) currentConfig.thumbnail.active = {};
+    // currentConfig.thumbnail.active.showThumbnail = getFieldValue('stateActiveShow') ? true : null;
+    // applyStateOverridesFromForm();
 
     const rawRetention = parseInt(document.getElementById('notifCycleRetention').value, 10) || 30;
     currentConfig.thumbnail.notifications.notified_cycle_retention_seconds =
         clampToValidationRange('thumbnail.notifications.notified_cycle_retention_seconds', rawRetention);
-
-    currentConfig.advancedMode = getFieldValue('advancedModeToggle');
 }
 
 // Mirrors any range slider's value into its data-value-target span, covering all offset/opacity sliders without a per-slider handler.
@@ -708,11 +770,10 @@ async function waitForWebUI() {
         if (typeof webui !== 'undefined' && webui.call) {
             try {
                 await webui.call('getConfigData');
-                console.log('WebUI connection verified after', attempts * 100, 'ms');
                 webuiReady = true;
                 return true;
             } catch (error) {
-                console.log('WebUI not ready yet, attempt', attempts + 1);
+                // Not ready yet; retry below.
             }
         }
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -739,6 +800,7 @@ function markAsSaved() {
     if (indicator) {
         indicator.style.display = 'none';
     }
+    savedFormFingerprint = computeFormFingerprint();
 }
 
 // Delegated (not per-element) so rows added later at runtime are covered without needing to re-run this after every dynamic list rebuild.
@@ -750,6 +812,23 @@ function isTrackedFormElement(element) {
 function isChangeEventType(element) {
     return element.type === 'checkbox' || element.type === 'radio' ||
         element.type === 'color' || element.tagName === 'SELECT';
+}
+
+// Value-based snapshot of every tracked field. Unlike hasUnsavedChanges (a one-way latch set by any input/change event),
+// this tells a real edit apart from a value that got toggled back to what it was - e.g. a checkbox clicked on then off.
+function computeFormFingerprint() {
+    const parts = [];
+    document.querySelectorAll('input, select, textarea').forEach((el) => {
+        if (!isTrackedFormElement(el)) return;
+        const value = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+        parts.push(el.id + '=' + value);
+    });
+    return parts.join('\n');
+}
+
+// null savedFormFingerprint means the initial load hasn't finished yet, so nothing can be "unsaved" yet either.
+function hasRealUnsavedChanges() {
+    return savedFormFingerprint !== null && computeFormFingerprint() !== savedFormFingerprint;
 }
 
 function setupChangeDetection() {
@@ -795,14 +874,14 @@ const THUMBNAIL_PREVIEW_FIELD_IDS = [
     'combatIncomingFontSize', 'combatIncomingFontName', 'combatIncomingFontWeight',
     'combatOutgoingFontSize', 'combatOutgoingFontName', 'combatOutgoingFontWeight',
     'combatIncomingOffsetX', 'combatIncomingOffsetY', 'combatOutgoingOffsetX', 'combatOutgoingOffsetY',
-    'combatDamageAlertExcludedWeapons',
+    'combatIncomingShowPrefix', 'combatOutgoingShowPrefix', 'combatDamageAlertExcludedWeapons',
     'miningEnabled', 'miningWindowSeconds', 'miningUpdateIntervalMs', 'miningPosition', 'miningColor',
     'miningFontSize', 'miningFontName', 'miningFontWeight', 'miningOffsetX', 'miningOffsetY',
-    'miningBgColor', 'miningBgOpacity', 'miningShowIskRate', 'miningIskRateUnit',
+    'miningBgColor', 'miningBgOpacity', 'miningShowIskRate', 'miningIskRateUnit', 'miningShowPrefix',
     'miningIdleAlertWindowSeconds', 'miningIdleAlertThreshold', 'miningStoppedAlertWindowSeconds',
     'bountyEnabled', 'bountyWindowSeconds', 'bountyUpdateIntervalMs', 'bountyPosition', 'bountyColor',
     'bountyFontSize', 'bountyFontName', 'bountyFontWeight', 'bountyOffsetX', 'bountyOffsetY',
-    'bountyBgColor', 'bountyBgOpacity', 'bountyIskRateUnit',
+    'bountyBgColor', 'bountyBgOpacity', 'bountyIskRateUnit', 'bountyShowPrefix',
     'resourcesEnabled', 'resourcesShowCpu', 'resourcesShowRam', 'resourcesShowVram', 'resourcesUpdateIntervalMs',
     'resourcesPosition', 'resourcesColor', 'resourcesFontSize', 'resourcesFontName', 'resourcesFontWeight',
     'resourcesOffsetX', 'resourcesOffsetY', 'resourcesBgColor', 'resourcesBgOpacity',
@@ -928,6 +1007,8 @@ function buildThumbnailPreviewPatch(includePositions = false) {
             incoming_offset_y: getFieldValue('combatIncomingOffsetY'),
             outgoing_offset_x: getFieldValue('combatOutgoingOffsetX'),
             outgoing_offset_y: getFieldValue('combatOutgoingOffsetY'),
+            incoming_show_prefix: getFieldValue('combatIncomingShowPrefix'),
+            outgoing_show_prefix: getFieldValue('combatOutgoingShowPrefix'),
             damage_alert_excluded_weapons: getFieldValue('combatDamageAlertExcludedWeapons'),
         },
         mining: {
@@ -944,6 +1025,7 @@ function buildThumbnailPreviewPatch(includePositions = false) {
             offset_y: getFieldValue('miningOffsetY'),
             show_isk_rate: getFieldValue('miningShowIskRate'),
             isk_rate_unit: getFieldValue('miningIskRateUnit'),
+            show_prefix: getFieldValue('miningShowPrefix'),
             idle_alert_window_seconds: getFieldValue('miningIdleAlertWindowSeconds'),
             idle_alert_threshold: getFieldValue('miningIdleAlertThreshold'),
             stopped_alert_window_seconds: getFieldValue('miningStoppedAlertWindowSeconds'),
@@ -961,6 +1043,7 @@ function buildThumbnailPreviewPatch(includePositions = false) {
             offset_x: getFieldValue('bountyOffsetX'),
             offset_y: getFieldValue('bountyOffsetY'),
             isk_rate_unit: getFieldValue('bountyIskRateUnit'),
+            show_prefix: getFieldValue('bountyShowPrefix'),
         },
         resources: {
             enabled: getFieldValue('resourcesEnabled'),
@@ -1006,7 +1089,7 @@ function buildHotkeyGroupBadgesPreviewPatch() {
 }
 
 // A color counts as "set" if it was already set on load, or the user changed it from the #000000 default; "Clear to Default" sets dataset.cleared to override this.
-function resolveOptionalCharacterColor(input, hadValue) {
+function resolveOptionalColor(input, hadValue) {
     if (!input || input.dataset.cleared === 'true') return null;
     const changed = input.value.toUpperCase() !== '#000000';
     return (hadValue || changed) ? htmlColorToZig(input.value) : null;
@@ -1044,13 +1127,13 @@ function buildCharacterOverridesPreviewPatch(includePositions = false) {
         const h = height ? (parseInt(height.value) || null) : null;
         const thumbnailSize = (w || h) ? { width: w, height: h } : null;
 
-        const activeOut = resolveOptionalCharacterColor(activeColor, !!(char.borderColors && char.borderColors.activeBorderColor));
-        const inactiveOut = resolveOptionalCharacterColor(inactiveColor, !!(char.borderColors && char.borderColors.inactiveBorderColor));
+        const activeOut = resolveOptionalColor(activeColor, !!(char.borderColors && char.borderColors.activeBorderColor));
+        const inactiveOut = resolveOptionalColor(inactiveColor, !!(char.borderColors && char.borderColors.inactiveBorderColor));
         const borderColors = (activeOut || inactiveOut)
             ? { activeBorderColor: activeOut, inactiveBorderColor: inactiveOut }
             : null;
 
-        const nameColorOut = resolveOptionalCharacterColor(nameColor, !!char.nameColor);
+        const nameColorOut = resolveOptionalColor(nameColor, !!char.nameColor);
 
         const entry = { name: char.name, displayName, hideThumbnail, thumbnailSize, borderColors, nameColor: nameColorOut, opacity };
         if (includePositions && char.position) entry.position = char.position;
@@ -1103,8 +1186,6 @@ function setupThumbnailPreview() {
 }
 
 document.addEventListener('DOMContentLoaded', async function() {
-    console.log('Config dialog initialized');
-
     applyTranslations();
     renderHotkeyBindings();
     populateLanguageSelect();
@@ -1230,12 +1311,14 @@ function switchTab(panelId) {
     if (panelId === 'characters') alignDetailPanelNameLabel('charactersList');
     // A no-op on panels with no .binding-list, so every tab can share this call rather than listing each one.
     alignBindingLabelColumns(`.panel-content[data-panel="${panelId}"]`);
+    // Hotkey inputs on the panel just made visible read a real clientWidth for the first time - recheck their placeholder fit.
+    updateHotkeyPlaceholders();
 
     setActiveSection(null);
 }
 
 // Tabs whose sections are too few/short to be worth a sidebar sub-list.
-const TABS_WITHOUT_SUBHEADERS = ['about', 'characters', 'chatlog', 'hotkey-groups', 'resources'];
+const TABS_WITHOUT_SUBHEADERS = ['about', 'characters', 'chatlog', 'hotkey-groups', 'resources', 'combat', 'bounty'];
 
 // IDs/labels are derived from each section's h3[data-i18n] rather than hand-maintained, so they can't drift out of sync as sections are added/removed.
 function buildSectionNav() {
@@ -1299,11 +1382,66 @@ function setActiveSection(section) {
     }
 }
 
-function closeDialog() {
+async function closeDialog() {
+    if (hasRealUnsavedChanges()) {
+        const choice = await showUnsavedCloseModal();
+        if (choice === 'cancel') return;
+        if (choice === 'save') {
+            await saveConfiguration();
+            // Save can fail (validation, hotkey conflict) without throwing - the fingerprint still
+            // won't match the saved baseline in that case, so don't close out from under the error.
+            if (hasRealUnsavedChanges()) return;
+        }
+    }
+    doCloseDialog();
+}
+
+function doCloseDialog() {
     if (typeof webui !== 'undefined') {
         webui.call('closeDialog');
     }
 }
+
+function showUnsavedCloseModal() {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('unsaved-close-modal');
+        const saveBtn = document.getElementById('unsaved-close-modal-save');
+        const discardBtn = document.getElementById('unsaved-close-modal-discard');
+        const cancelBtn = document.getElementById('unsaved-close-modal-cancel');
+
+        // All .modal elements share the same z-index, so DOM order decides who paints on top; re-parent to the end of <body> to stay above other open modals.
+        document.body.appendChild(modal);
+        modal.classList.add('show');
+
+        const handle = (choice) => {
+            cleanup();
+            resolve(choice);
+        };
+        const handleSave = () => handle('save');
+        const handleDiscard = () => handle('discard');
+        const handleCancel = () => handle('cancel');
+
+        const cleanup = () => {
+            modal.classList.remove('show');
+            saveBtn.removeEventListener('click', handleSave);
+            discardBtn.removeEventListener('click', handleDiscard);
+            cancelBtn.removeEventListener('click', handleCancel);
+        };
+
+        saveBtn.addEventListener('click', handleSave);
+        discardBtn.addEventListener('click', handleDiscard);
+        cancelBtn.addEventListener('click', handleCancel);
+    });
+}
+
+// Best-effort guard for the native title-bar close button / Alt+F4, which don't go through closeDialog() above.
+// Browsers (and Chromium-based webviews) show their own fixed dialog here - the returnValue text itself is ignored by modern engines, only whether it's set matters.
+window.addEventListener('beforeunload', (e) => {
+    if (hasRealUnsavedChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
 
 // Polls whether the main app process is running, so the status indicator reflects it being closed/reopened while this dialog stays open.
 const MAIN_APP_STATUS_POLL_MS = 3000;
@@ -1414,7 +1552,6 @@ async function loadAppVersion() {
 }
 
 async function loadConfigurationFromBackend() {
-    console.log('Loading configuration from backend...');
     showStatus(t('status.loadingConfig'), 'info');
 
     try {
@@ -1424,7 +1561,6 @@ async function loadConfigurationFromBackend() {
             populateFormFields();
             markAsSaved();
             showStatus(t('status.loaded'), 'success');
-            setTimeout(() => hideStatus(), 3000);
         } else {
             logWarn('WebUI not available');
         }
@@ -1517,7 +1653,7 @@ function populateFormFields() {
     toggleUniqueCharacterNameColors();
     toggleClientListOptions();
     toggleAutoMinimizeOptions();
-    toggleTtsOptions();
+    toggleTtsDisplayNameOption();
     toggleNotificationOptions();
     toggleChatlogOptions();
     toggleCombatOptions();
@@ -1539,8 +1675,6 @@ function populateFormFields() {
     populateNotificationTypes();
 
     refreshOverlayLayoutPreview();
-
-    console.log('Form fields populated');
 }
 
 function setFieldValue(fieldId, value) {
@@ -1581,6 +1715,10 @@ function opacityToPercent(value) {
 
 function percentToOpacity(percent) {
     return Math.round(Math.max(0, Math.min(100, percent)) / 100 * 255);
+}
+
+function soundFileBaseName(path) {
+    return path ? path.split(/[\\/]/).pop() : '';
 }
 
 // Mirrors applyConfigSchemaFromForm()'s 'ms' transform, for fields (e.g. update_interval_ms) whose DOM value is fractional seconds.
@@ -1645,8 +1783,6 @@ async function loadProfileList() {
                 option.textContent = t('common.defaultProfileLabel');
                 profileSelect.appendChild(option);
             }
-            
-            console.log('Loaded', data.profiles.length, 'profiles');
         }
     } catch (error) {
         logError('Failed to load profile list:', error);
@@ -1685,7 +1821,6 @@ async function switchProfile(deferLivePush = false, forceLive = false) {
         // choice === 'edit' -> leave liveConfirmedProfile as-is, so preview stays suppressed until confirmed live or saved.
     }
 
-    console.log('Switching to profile:', selectedProfile);
     showStatus(t('status.switchingToProfilePrefix') + selectedProfile.replace(/\.json$/, '') + '...', 'info');
 
     try {
@@ -1701,13 +1836,11 @@ async function switchProfile(deferLivePush = false, forceLive = false) {
 
                 showStatus(t('status.profileSwitchedSuccess'), 'success');
                 await loadConfigurationFromBackend();
-                setTimeout(() => hideStatus(), 3000);
             } else {
                 showStatus(t('status.switchProfileFailedPrefix') + (result.error || t('status.unknownError')), 'error');
             }
         } else {
             showStatus(t('status.mockSwitchPrefix') + selectedProfile, 'info');
-            setTimeout(() => hideStatus(), 3000);
         }
     } catch (error) {
         logError('Failed to switch profile:', error);
@@ -1783,7 +1916,6 @@ async function createNewProfile() {
             }
         } else {
             showStatus(t('status.mockCreateProfilePrefix') + sanitizedName, 'info');
-            setTimeout(() => hideStatus(), 3000);
         }
     } catch (error) {
         logError('Failed to create profile:', error);
@@ -1831,7 +1963,6 @@ async function copyCurrentProfile() {
             }
         } else {
             showStatus(t('status.mockCopyPrefix') + currentProfile + t('status.mockCopyMiddle') + sanitizedName, 'info');
-            setTimeout(() => hideStatus(), 3000);
         }
     } catch (error) {
         logError('Failed to copy profile:', error);
@@ -3561,13 +3692,11 @@ function deleteCurrentProfile() {
                     await populateProfileSwitchHotkeys();
 
                     showStatus(t('status.profileDeletedSuccess'), 'success');
-                    setTimeout(() => hideStatus(), 3000);
                 } else {
                     showStatus(t('status.deleteProfileFailedPrefix') + (result.error || t('status.unknownError')), 'error');
                 }
             } else {
                 showStatus(t('status.mockDeletePrefix') + currentProfile, 'info');
-                setTimeout(() => hideStatus(), 3000);
             }
         } catch (error) {
             logError('Failed to delete profile:', error);
@@ -3592,13 +3721,11 @@ function resetCurrentProfile() {
                 if (result.success) {
                     await loadConfigurationFromBackend();
                     showStatus(t('status.profileResetDone').replace('{name}', currentDisplayName), 'success');
-                    setTimeout(() => hideStatus(), 5000);
                 } else {
                     showStatus(t('status.resetProfileFailedPrefix') + (result.error || t('status.unknownError')), 'error');
                 }
             } else {
                 showStatus(t('status.mockResetPrefix') + currentProfile, 'info');
-                setTimeout(() => hideStatus(), 3000);
             }
         } catch (error) {
             logError('Failed to reset profile:', error);
@@ -3625,7 +3752,6 @@ async function saveConfiguration() {
 }
 
 async function saveConfigurationImpl() {
-    console.log('Saving configuration...');
     showStatus(t('status.savingConfig'), 'info');
 
     if (currentConfig) {
@@ -3662,6 +3788,7 @@ async function saveConfigurationImpl() {
         currentGlobalSettings.cycleAllClientsRespectExclusions = getFieldValue('cycleAllClientsRespectExclusions');
         currentGlobalSettings.runOnStartup = getFieldValue('runOnStartup');
         currentGlobalSettings.autoRegisterProtocol = getFieldValue('autoRegisterProtocol');
+        currentGlobalSettings.disableUpdateChecks = getFieldValue('disableUpdateChecksToggle');
         currentGlobalSettings.hotkeyCycleNotLoggedInForward = getFieldValue('hotkeyCycleNotLoggedInForward') || null;
         currentGlobalSettings.hotkeyCycleNotLoggedInBackward = getFieldValue('hotkeyCycleNotLoggedInBackward') || null;
         currentGlobalSettings.hotkeyReturnToLastApp = getFieldValue('hotkeyReturnToLastApp') || null;
@@ -3687,7 +3814,6 @@ async function saveConfigurationImpl() {
 
             if (result.success) {
                 showStatus(t('status.configSavedSuccess'), 'success');
-                setTimeout(() => hideStatus(), 3000);
                 // Saving always pushes this profile live (see saveConfig's reloadProfileInMainApp()), so live preview can resume for it.
                 liveConfirmedProfile = dialogEditingProfile;
                 deletedCharacterNames.clear();
@@ -3699,9 +3825,7 @@ async function saveConfigurationImpl() {
                 markAsSaved();
             }
         } else {
-            console.log('Would save:', currentConfig);
             showStatus(t('status.configSavedMock'), 'success');
-            setTimeout(() => hideStatus(), 3000);
             markAsSaved();
         }
     } catch (error) {
@@ -3710,17 +3834,27 @@ async function saveConfigurationImpl() {
     }
 }
 
+let statusHideTimer = null;
+const STATUS_HIDE_DELAY_MS = 10000;
+
 function showStatus(message, type) {
     const statusEl = document.getElementById('status-message');
     statusEl.textContent = message;
     statusEl.className = 'status-message ' + type;
     // flex, not block - .status-message's align-items only takes effect on a flex box.
     statusEl.style.display = 'flex';
+
+    if (statusHideTimer) clearTimeout(statusHideTimer);
+    statusHideTimer = setTimeout(hideStatus, STATUS_HIDE_DELAY_MS);
 }
 
 function hideStatus() {
     const statusEl = document.getElementById('status-message');
     statusEl.style.display = 'none';
+    if (statusHideTimer) {
+        clearTimeout(statusHideTimer);
+        statusHideTimer = null;
+    }
 }
 
 // Mirrors the Zig-side writeVirtualKey() in virtual_keys.zig - keep these two in sync.
@@ -3842,7 +3976,7 @@ const HOTKEY_BINDINGS = [
             { id: 'hotkeyMinimizeAll', labelKey: 'field.hotkeyMinimizeAll.label', exampleKey: 'field.hotkeyMinimizeAll.placeholder' },
             { id: 'hotkeyCloseAll', labelKey: 'field.hotkeyCloseAll.label', exampleKey: 'field.hotkeyCloseAll.placeholder' },
             { id: 'hotkeyToggleVisibility', labelKey: 'field.hotkeyToggleVisibility.label', exampleKey: 'field.hotkeyToggleVisibility.placeholder' },
-            { id: 'hotkeyToggleAutoMinimize', labelKey: 'field.hotkeyToggleAutoMinimize.label', exampleKey: 'field.hotkeyToggleAutoMinimize.placeholder' },
+            { id: 'hotkeyToggleAutoMinimize', labelKey: 'field.hotkeyToggleAutoMinimize.label', exampleKey: 'field.hotkeyToggleAutoMinimize.placeholder', hintKey: 'field.hotkeyToggleAutoMinimize.hint' },
             { id: 'hotkeyMoveToSavedPositions', labelKey: 'field.hotkeyMoveToSavedPositions.label', exampleKey: 'field.hotkeyMoveToSavedPositions.placeholder' },
         ],
     },
@@ -3853,11 +3987,11 @@ const HOTKEY_BINDINGS = [
                 { id: 'hotkeyPreviousExcluded', exampleKey: 'common.hotkeyExampleOpenBracket' },
                 { id: 'hotkeyNextExcluded', exampleKey: 'common.hotkeyExampleCloseBracket' },
             ] },
-            { labelKey: 'field.pair.notifiedCharacters.label', pair: [
+            { labelKey: 'field.pair.notifiedCharacters.label', hintKey: 'tab.hotkeys.section.cycling.notified-hint', pair: [
                 { id: 'hotkeyPreviousNotified', exampleKey: 'field.hotkeyPreviousNotified.placeholder' },
                 { id: 'hotkeyCycleNotified', exampleKey: 'field.hotkeyCycleNotified.placeholder' },
             ] },
-            { id: 'hotkeyToggleExclusion', labelKey: 'field.hotkeyToggleExclusion.label', exampleKey: 'field.hotkeyToggleExclusion.placeholder' },
+            { id: 'hotkeyToggleExclusion', labelKey: 'field.hotkeyToggleExclusion.label', exampleKey: 'field.hotkeyToggleExclusion.placeholder', hintKey: 'field.hotkeyToggleExclusion.hint' },
         ],
     },
     {
@@ -3882,7 +4016,7 @@ const HOTKEY_BINDINGS = [
                 { id: 'hotkeyCycleAllClientsBackward', exampleKey: 'common.hotkeyExampleOpenBracket' },
                 { id: 'hotkeyCycleAllClientsForward', exampleKey: 'common.hotkeyExampleCloseBracket' },
             ] },
-            { labelKey: 'field.pair.notLoggedInClients.label', pair: [
+            { labelKey: 'field.pair.notLoggedInClients.label', hintKey: 'field.pair.notLoggedInClients.hint', pair: [
                 { id: 'hotkeyCycleNotLoggedInBackward', exampleKey: 'field.hotkeyCycleNotLoggedInBackward.placeholder' },
                 { id: 'hotkeyCycleNotLoggedInForward', exampleKey: 'field.hotkeyCycleNotLoggedInForward.placeholder' },
             ] },
@@ -3909,11 +4043,14 @@ function renderHotkeyBindingRow(row) {
         : renderHotkeyBindingField(row, row);
     const firstId = row.pair ? row.pair[0].id : row.id;
 
+    const hint = row.hintKey ? `<p class="hint hint-extra">${t(row.hintKey)}</p>` : '';
+
     return `
         <div class="binding${row.pair ? ' binding-paired' : ''}">
             <label for="${firstId}">${t(row.labelKey)}</label>
             <div class="binding-control">${fields}</div>
         </div>
+        ${hint}
     `;
 }
 
@@ -3959,6 +4096,28 @@ function renderHotkeyBindings() {
 // Every hotkey <input> carries the shared "hotkey-input" class so conflicts can be found across all of them without hardcoding each field's id.
 function getAllHotkeyInputs() {
     return Array.from(document.querySelectorAll('input.hotkey-input'));
+}
+
+let hotkeyPlaceholderMeasureCtx = null;
+
+function hotkeyTextWidth(input, text) {
+    if (!hotkeyPlaceholderMeasureCtx) hotkeyPlaceholderMeasureCtx = document.createElement('canvas').getContext('2d');
+    const style = getComputedStyle(input);
+    hotkeyPlaceholderMeasureCtx.font = `${style.fontSize} ${style.fontFamily}`;
+    return hotkeyPlaceholderMeasureCtx.measureText(text).width;
+}
+
+// Narrow fields (e.g. the compact App Hotkeys column) can't fit "Click to bind" - fall back to "Bind..." rather than
+// letting it clip. Skips 'recording', which is managing its own placeholder ("Waiting for input...") right now.
+function updateHotkeyPlaceholders() {
+    const full = t('common.hotkeyClickToBind');
+    const short = t('common.hotkeyBindShort');
+    getAllHotkeyInputs().forEach(input => {
+        if (input.classList.contains('recording')) return;
+        const style = getComputedStyle(input);
+        const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        input.placeholder = hotkeyTextWidth(input, full) <= available ? full : short;
+    });
 }
 
 function normalizeHotkeyValue(value) {
@@ -4038,6 +4197,7 @@ function updateHotkeyConflictHighlights() {
     conflicts.forEach(inputs => inputs.forEach(input => input.classList.add('hotkey-conflict')));
     refreshCharacterHotkeyBadges();
     refreshHotkeyKeycaps();
+    updateHotkeyPlaceholders();
     return conflicts;
 }
 
@@ -4816,7 +4976,10 @@ function setAccordionExpanded(accordion, expanded) {
     accordion.classList.toggle('expanded', expanded);
     accordion.querySelector('.accordion-header')?.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     // .accordion-content is display:none while collapsed, so its .binding-lists could only be measured now that expanding makes them visible.
-    if (expanded) alignBindingLabelColumns('.panel-content[data-panel="advanced"]');
+    if (expanded) {
+        alignBindingLabelColumns('.panel-content[data-panel="advanced"]');
+        updateHotkeyPlaceholders();
+    }
 }
 
 function toggleAccordionEl(header) {
@@ -4891,6 +5054,7 @@ function populateWindowFilters() {
                     <div class="detail-field">
                         <label for="filter_${index}_classes">${t('dynamic.windowFilter.classesLabel')}</label>
                         <input type="text" id="filter_${index}_classes" value="${escapeHtml((filter.class_names || []).join(', '))}" placeholder="${t('dynamic.windowFilter.classesPlaceholder')}">
+                        <p class="hint hint-extra">${t('dynamic.windowFilter.classesHint')}</p>
                     </div>
                     <div class="detail-field">
                         <label for="filter_${index}_exes">${t('dynamic.windowFilter.exesLabel')}</label>
@@ -5262,6 +5426,7 @@ function populateCharacters() {
                 <div class="detail-field">
                     <label for="char_${index}_displayName">${t('dynamic.character.displayNameLabel')}</label>
                     <input type="text" id="char_${index}_displayName" value="${char.displayName || ''}" placeholder="${t('dynamic.character.displayNamePlaceholder')}">
+                    <p class="hint hint-extra">${t('dynamic.character.displayNameHint')}</p>
                 </div>
                 <div class="detail-field">
                     <label for="char_${index}_hotkey">${t('common.hotkeyLabel')}</label>
@@ -5274,6 +5439,7 @@ function populateCharacters() {
                         <span class="detail-size-x">&times;</span>
                         <input type="number" id="char_${index}_height" value="${char.thumbnailSize?.height || ''}" placeholder="${t('dynamic.character.heightPlaceholder')}" min="50" max="2160">
                     </div>
+                    <p class="hint hint-extra">${t('dynamic.character.thumbnailSizeHint')}</p>
                 </div>
                 <div class="detail-field">
                     <label for="char_${index}_opacity">${t('dynamic.character.opacityLabel')}</label>
@@ -5281,8 +5447,9 @@ function populateCharacters() {
                         <input type="range" id="char_${index}_opacity" min="20" max="100" value="${char.opacity != null ? opacityToPercent(char.opacity) : opacityToPercent(currentConfig.thumbnail.thumbnailOpacity)}" data-value-target="char_${index}_opacityValue">
                         <span id="char_${index}_opacityValue">${char.opacity != null ? opacityToPercent(char.opacity) : opacityToPercent(currentConfig.thumbnail.thumbnailOpacity)}</span>%
                     </div>
+                    <p class="hint hint-extra">${t('dynamic.character.opacityHint')}</p>
                 </div>
-                <div class="detail-field detail-field-top">
+                <div class="detail-field">
                     <label>${t('dynamic.character.borderColorsHeading')}</label>
                     <div class="detail-checks detail-color-rows">
                         <div class="color-row">
@@ -5291,12 +5458,22 @@ function populateCharacters() {
                                 <input type="color" id="char_${index}_activeColor" data-optional-color="true" ${!char.borderColors?.activeBorderColor ? `data-cleared="true" title="${t('common.notSetInheritingColor')}"` : ''} value="${zigColorToHtml(char.borderColors?.activeBorderColor) || '#FFFF00'}">
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks detail-color-rows">
                         <div class="color-row">
                             <span class="label-body">${t('dynamic.character.inactiveBorderColorLabel')}</span>
                             <div class="swatch-wrap">
                                 <input type="color" id="char_${index}_inactiveColor" data-optional-color="true" ${!char.borderColors?.inactiveBorderColor ? `data-cleared="true" title="${t('common.notSetInheritingColor')}"` : ''} value="${zigColorToHtml(char.borderColors?.inactiveBorderColor) || '#606060'}">
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks detail-color-rows">
                         <div class="color-row">
                             <span class="label-body">${t('field.characterNameColor.label')}</span>
                             <div class="swatch-wrap">
@@ -5305,25 +5482,45 @@ function populateCharacters() {
                         </div>
                     </div>
                 </div>
-                <div class="detail-field detail-field-top">
+                <div class="detail-field">
                     <label>${t('dynamic.character.behaviorHeading')}</label>
                     <div class="detail-checks">
                         <label>
                             <input type="checkbox" id="char_${index}_excludeMinimize" ${char.excludeFromMinimize ? 'checked' : ''}>
                             <span class="label-body">${t('dynamic.character.excludeMinimizeLabel')}</span>
                         </label>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks">
                         <label>
                             <input type="checkbox" id="char_${index}_excludeCloseAll" ${char.excludeFromCloseAll ? 'checked' : ''}>
                             <span class="label-body">${t('dynamic.character.excludeCloseAllLabel')}</span>
                         </label>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks">
                         <label>
                             <input type="checkbox" id="char_${index}_excludeAutoMove" ${char.excludeFromAutoMove ? 'checked' : ''}>
                             <span class="label-body">${t('dynamic.character.excludeAutoMoveLabel')}</span>
                         </label>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks">
                         <label>
                             <input type="checkbox" id="char_${index}_hideThumbnail" ${char.hideThumbnail ? 'checked' : ''}>
                             <span class="label-body">${t('dynamic.character.hideThumbnailLabel')}</span>
                         </label>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks">
                         <label>
                             <input type="checkbox" id="char_${index}_notificationsMuted" ${char.notificationsMuted ? 'checked' : ''}>
                             <span class="label-body">${t('dynamic.character.muteNotificationsLabel')}</span>
@@ -5337,6 +5534,7 @@ function populateCharacters() {
                         <button type="button" class="button-icon button-icon-danger" id="char_${index}_clearWindowPositionBtn" onclick="confirmClearCharacterWindowPosition(${index})" title="${t('dynamic.character.clearWindowPositionButton')}" aria-label="${t('dynamic.character.clearWindowPositionButton')}">&times;</button>
                         <button type="button" onclick="setCharacterWindowPosition(${index})">${t('dynamic.character.setWindowPositionButton')}</button>
                     </div>
+                    <p class="hint hint-extra">${t('dynamic.character.windowPositionHint')}</p>
                 </div>
             </div>
         </div>
@@ -5506,7 +5704,6 @@ async function applyUltraPotatoMode() {
             message = t('status.ultraPotatoAlreadySet').replace('{n}', String(alreadySet));
         }
         showStatus(message, 'success');
-        setTimeout(() => hideStatus(), 3000);
     } catch (error) {
         logError('Failed to apply Ultra Potato Mode:', error);
         showStatus(t('status.ultraPotatoFailedPrefix') + error.message, 'error');
@@ -5729,7 +5926,6 @@ async function populateCharactersFromClients() {
         } else {
             showStatus(t('status.allClientsInList'), 'info');
         }
-        setTimeout(() => hideStatus(), 3000);
     } catch (error) {
         logError('Failed to populate characters from open clients:', error);
         showStatus(t('status.scanClientsFailedPrefix') + error.message, 'error');
@@ -5879,13 +6075,13 @@ function saveCharacters() {
             char.thumbnailSize = null;
         }
         
-        const activeOut = resolveOptionalCharacterColor(activeColor, !!(char.borderColors && char.borderColors.activeBorderColor));
-        const inactiveOut = resolveOptionalCharacterColor(inactiveColor, !!(char.borderColors && char.borderColors.inactiveBorderColor));
+        const activeOut = resolveOptionalColor(activeColor, !!(char.borderColors && char.borderColors.activeBorderColor));
+        const inactiveOut = resolveOptionalColor(inactiveColor, !!(char.borderColors && char.borderColors.inactiveBorderColor));
         char.borderColors = (activeOut || inactiveOut)
             ? { activeBorderColor: activeOut, inactiveBorderColor: inactiveOut }
             : null;
 
-        char.nameColor = resolveOptionalCharacterColor(nameColor, !!char.nameColor);
+        char.nameColor = resolveOptionalColor(nameColor, !!char.nameColor);
     });
 }
 
@@ -5945,6 +6141,7 @@ function populateHotkeyGroups() {
                 <div class="detail-field">
                     <label for="hkgroup_${index}_assign">${t('dynamic.hotkeyGroup.assignKeyLabel')}</label>
                     <div class="field-row">${renderHotkeyInputHtml(`hkgroup_${index}_assign`, vkHexToFriendly(group.assignKey) || '', t('dynamic.hotkeyGroup.assignPlaceholder'))}</div>
+                    <p class="hint hint-extra">${t('dynamic.hotkeyGroup.assignKeyHint')}</p>
                 </div>
                 <div class="detail-field detail-field-top">
                     <label>${t('dynamic.hotkeyGroup.behaviorHeading')}</label>
@@ -6225,7 +6422,6 @@ async function fillHotkeyGroupFromClients(index) {
             scrollHotkeyGroupCharsToEnd(index);
             showStatus(t('status.addedCharactersToGroup').replace('{n}', toAdd.length), 'success');
         }
-        setTimeout(() => hideStatus(), 3000);
     } catch (error) {
         logError('Failed to fill hotkey group from open clients:', error);
         showStatus(t('status.scanClientsFailedPrefix') + error.message, 'error');
@@ -6313,22 +6509,35 @@ async function loadGlobalSettingsFromBackend() {
     setCheckboxValue('cycleAllClientsRespectExclusions', currentGlobalSettings.cycleAllClientsRespectExclusions);
     setCheckboxValue('runOnStartup', currentGlobalSettings.runOnStartup);
     setCheckboxValue('autoRegisterProtocol', currentGlobalSettings.autoRegisterProtocol);
+    setCheckboxValue('disableUpdateChecksToggle', currentGlobalSettings.disableUpdateChecks);
     setFieldValue('hotkeyCycleNotLoggedInForward', vkHexToFriendly(currentGlobalSettings.hotkeyCycleNotLoggedInForward));
     setFieldValue('hotkeyCycleNotLoggedInBackward', vkHexToFriendly(currentGlobalSettings.hotkeyCycleNotLoggedInBackward));
     setFieldValue('hotkeyReturnToLastApp', vkHexToFriendly(currentGlobalSettings.hotkeyReturnToLastApp));
 
     setCheckboxValue('alwaysOnTopToggle', currentGlobalSettings.alwaysOnTop);
 
+    const advancedModeEnabled = !!currentGlobalSettings.advancedMode;
+    setCheckboxValue('advancedModeToggle', advancedModeEnabled);
+    document.body.classList.toggle('advanced-mode', advancedModeEnabled);
+    buildSectionNav();
+
     refreshCharacterPortraits();
+
+    // loadConfigurationFromBackend() and this function fire concurrently at startup (see the comment
+    // near refreshCharacterPortraits), so whichever finishes last must be the one to set the saved
+    // baseline - otherwise a fingerprint taken before this function's fields were populated would
+    // make the close-guard think they're an unsaved edit.
+    markAsSaved();
 }
 
-// Per-profile (currentConfig.advancedMode), not global - see applySpecialFieldsToForm/FromForm.
+// Preference lives in global.settings.json so it applies across all profiles.
 function toggleAdvancedMode() {
     const enabled = document.getElementById('advancedModeToggle').checked;
     document.body.classList.toggle('advanced-mode', enabled);
     buildSectionNav();
 
-    if (currentConfig) currentConfig.advancedMode = enabled;
+    if (!currentGlobalSettings) currentGlobalSettings = {};
+    currentGlobalSettings.advancedMode = enabled;
 
     // If an advanced-only tab was open when Advanced Mode got turned off, its sidebar entry just vanished - move to the always-visible About tab.
     if (!enabled) {
@@ -6676,7 +6885,6 @@ async function fetchOrePrices() {
     } finally {
         isFetchingOrePrices = false;
         if (btn) btn.disabled = false;
-        setTimeout(() => hideStatus(), 4000);
     }
 }
 
@@ -6780,12 +6988,14 @@ function populateNotificationTypes() {
                             <input type="number" class="detail-number-input" id="notif_${notifType.key}_duration" min="0" max="60" step="0.1"
                                    value="${config.duration_ms && config.duration_ms > 0 ? config.duration_ms / 1000 : 5}">
                         </div>
+                        <p class="hint hint-extra">${t('tab.notifications.detail.duration.hint')}</p>
                         <div class="field-row">
                             <label for="notif_${notifType.key}_throttle" title="${t('tab.notifications.table.throttle.title')}">${t('tab.notifications.table.throttle.heading')}</label>
                             <input type="number" class="detail-number-input" id="notif_${notifType.key}_throttle" min="0" max="300" step="1"
                                    title="${t('tab.notifications.table.throttle.title')}"
                                    value="${config.throttle_ms !== undefined ? config.throttle_ms / 1000 : 10}">
                         </div>
+                        <p class="hint hint-extra">${t('tab.notifications.detail.throttle.hint')}</p>
                     </div>
                 </div>
                 <div class="detail-field detail-field-top">
@@ -6796,15 +7006,23 @@ function populateNotificationTypes() {
                                    ${config.suppress_when_focused ? 'checked' : ''}>
                             <span class="label-body">${t('tab.notifications.detail.suppress-focused.heading')}</span>
                         </label>
+                        <p class="hint hint-extra">${t('tab.notifications.detail.suppress-focused.hint')}</p>
                         <label title="${t('tab.notifications.table.suppress-clicked.title')}">
                             <input type="checkbox" id="notif_${notifType.key}_suppressClicked"
                                    ${config.suppress_when_clicked ? 'checked' : ''}>
                             <span class="label-body">${t('tab.notifications.detail.suppress-clicked.heading')}</span>
                         </label>
+                        <p class="hint hint-extra">${t('tab.notifications.detail.suppress-clicked.hint')}</p>
                         <label title="${t('tab.notifications.table.speech.title')}">
                             <input type="checkbox" id="notif_${notifType.key}_tts"
                                    ${config.tts_enabled ? 'checked' : ''}>
                             <span class="label-body">${t('tab.notifications.detail.speech.heading')}</span>
+                        </label>
+                        <label title="${t('tab.notifications.table.sound.title')}">
+                            <input type="checkbox" id="notif_${notifType.key}_soundEnabled"
+                                   ${config.sound_enabled ? 'checked' : ''}
+                                   onchange="toggleNotifSoundEnabled('${notifType.key}')">
+                            <span class="label-body">${t('tab.notifications.detail.sound.heading')}</span>
                         </label>
                         <label title="${t('tab.notifications.table.border-show.title')}">
                             <input type="checkbox" id="notif_${notifType.key}_showBorder"
@@ -6819,7 +7037,7 @@ function populateNotificationTypes() {
                         </label>
                     </div>
                 </div>
-                <div class="detail-field detail-field-top">
+                <div class="detail-field">
                     <label>${t('dynamic.character.borderColorsHeading')}</label>
                     <div class="detail-checks detail-color-rows">
                         <div class="color-row">
@@ -6842,6 +7060,11 @@ function populateNotificationTypes() {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="detail-checks detail-color-rows">
                         <div class="color-row">
                             <span class="label-body">${t('tab.notifications.detail.border-color.heading')}</span>
                             <div class="notif-cell-inline">
@@ -6862,6 +7085,28 @@ function populateNotificationTypes() {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label>${t('tab.notifications.detail.sound.pathLabel')}</label>
+                    <div class="field-row">
+                        <input type="text" id="notif_${notifType.key}_soundPath" readonly
+                               data-full-path="${config.sound_path || ''}"
+                               value="${soundFileBaseName(config.sound_path)}"
+                               title="${config.sound_path || ''}"
+                               placeholder="${t('tab.notifications.detail.sound.noFile')}">
+                        <button type="button" class="btn-nowrap" id="notif_${notifType.key}_soundBrowseBtn" onclick="browseSoundFile('${notifType.key}')">${t('common.browse')}</button>
+                        <button type="button" class="button-icon button-icon-danger" id="notif_${notifType.key}_soundClearBtn" onclick="clearSoundFile('${notifType.key}')" title="${t('tab.notifications.detail.sound.clear')}">&times;</button>
+                    </div>
+                </div>
+                <div class="detail-field">
+                    <label></label>
+                    <div class="field-row">
+                        <label for="notif_${notifType.key}_soundVolume">${t('field.soundVolume.label')}</label>
+                        <input type="range" id="notif_${notifType.key}_soundVolume" min="0" max="100"
+                               value="${config.sound_volume ?? 100}" data-value-target="notif_${notifType.key}_soundVolumeValue">
+                        <span id="notif_${notifType.key}_soundVolumeValue">${config.sound_volume ?? 100}</span>
+                        <button type="button" class="btn-nowrap" id="notif_${notifType.key}_soundTestBtn" onclick="testSound('${notifType.key}')">${t('tab.notifications.detail.sound.test')}</button>
                     </div>
                 </div>
             </div>
@@ -6899,17 +7144,32 @@ function toggleNotificationTypeEnabled(typeKey) {
     const borderColorInput = document.getElementById(`notif_${typeKey}_borderColor`);
     const textColorEnabledCheckbox = document.getElementById(`notif_${typeKey}_textColorEnabled`);
     const textColorInput = document.getElementById(`notif_${typeKey}_textColor`);
+    const soundEnabledCheckbox = document.getElementById(`notif_${typeKey}_soundEnabled`);
+    const soundPathInput = document.getElementById(`notif_${typeKey}_soundPath`);
+    const soundBrowseBtn = document.getElementById(`notif_${typeKey}_soundBrowseBtn`);
+    const soundClearBtn = document.getElementById(`notif_${typeKey}_soundClearBtn`);
+    const soundTestBtn = document.getElementById(`notif_${typeKey}_soundTestBtn`);
+    const soundVolumeInput = document.getElementById(`notif_${typeKey}_soundVolume`);
 
     const isEnabled = enabledCheckbox && enabledCheckbox.checked;
-    const ttsMasterEnabled = document.getElementById('ttsEnabled');
-    const isTtsAvailable = isEnabled && ttsMasterEnabled && ttsMasterEnabled.checked;
 
     if (durationInput) durationInput.disabled = !isEnabled;
     if (suppressFocusedCheckbox) suppressFocusedCheckbox.disabled = !isEnabled;
     if (suppressClickedCheckbox) suppressClickedCheckbox.disabled = !isEnabled;
     if (throttleInput) throttleInput.disabled = !isEnabled;
-    if (ttsCheckbox) ttsCheckbox.disabled = !isTtsAvailable;
+    // TTS is self-contained too (no global master switch to also check).
+    if (ttsCheckbox) ttsCheckbox.disabled = !isEnabled;
     if (showBorderCheckbox) showBorderCheckbox.disabled = !isEnabled;
+    // Sound alert is self-contained as well.
+    if (soundEnabledCheckbox) soundEnabledCheckbox.disabled = !isEnabled;
+    // The checkbox only gates whether the alert fires for real - picking/clearing/testing a file and setting its
+    // volume are always allowed while the type is enabled, regardless of the checkbox (browseSoundFile() checks
+    // it automatically once a file is set).
+    if (soundPathInput) soundPathInput.disabled = !isEnabled;
+    if (soundBrowseBtn) soundBrowseBtn.disabled = !isEnabled;
+    if (soundClearBtn) soundClearBtn.disabled = !isEnabled;
+    if (soundTestBtn) soundTestBtn.disabled = !isEnabled;
+    if (soundVolumeInput) soundVolumeInput.disabled = !isEnabled;
     // Text color isn't tied to the border - it renders whenever the notification is enabled, regardless of border visibility.
     if (textColorEnabledCheckbox) textColorEnabledCheckbox.disabled = !isEnabled;
     if (textColorInput) textColorInput.disabled = !isEnabled;
@@ -6921,6 +7181,10 @@ function toggleNotificationTypeEnabled(typeKey) {
 }
 
 function toggleNotifShowBorder(typeKey) {
+    toggleNotificationTypeEnabled(typeKey);
+}
+
+function toggleNotifSoundEnabled(typeKey) {
     toggleNotificationTypeEnabled(typeKey);
 }
 
@@ -7110,7 +7374,7 @@ function toggleUniqueCharacterColors() {
     const inactiveBorderColorOptions = document.getElementById('inactiveBorderColorOptions');
 
     if (uniqueColorsCheckbox) {
-        // Inactive border color is per-character too (see resolveOptionalCharacterColor) -
+        // Inactive border color is per-character too (see resolveOptionalColor) -
         // it dims along with the focused field instead of staying interactive while overridden.
         focusedBorderColorOptions?.classList.toggle('is-disabled', uniqueColorsCheckbox.checked);
         inactiveBorderColorOptions?.classList.toggle('is-disabled', uniqueColorsCheckbox.checked);
@@ -7168,7 +7432,7 @@ const OVERLAY_LAYOUT_ELEMENTS = [
         ] },
     { chipId: 'overlayChip_systemName', showId: 'showSystemName', positionId: 'systemNamePosition', offsetXId: 'systemNameOffsetX', offsetYId: 'systemNameOffsetY', colorId: 'systemNameColor', alsoRequiresIds: ['showText'],
         uniqueColorsId: 'useUniqueSystemColors', fontNameId: 'systemNameFontName', fontWeightId: 'systemNameFontWeight', fontSizeId: 'systemNameFontSize',
-        bgColorId: 'systemNameBgColor', bgOpacityId: 'systemNameBgOpacity',
+        bgColorId: 'systemNameBgColor', bgOpacityId: 'systemNameBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.systemNameTitle', popoverFields: [
             { type: 'checkbox', id: 'showSystemName', labelKey: 'field.showSystemName.label' },
             { type: 'checkbox', id: 'useUniqueSystemColors', labelKey: 'field.useUniqueSystemColors.label', disables: 'systemNameColor' },
@@ -7194,7 +7458,7 @@ const OVERLAY_LAYOUT_ELEMENTS = [
         ] },
     { chipId: 'overlayChip_notification', showId: 'notificationsEnabled', positionId: 'notificationPosition', offsetXId: 'notificationOffsetX', offsetYId: 'notificationOffsetY', colorId: 'characterNameColor', alsoRequiresIds: ['showText'],
         fontNameId: 'notificationFontName', fontWeightId: 'notificationFontWeight', fontSizeId: 'notificationFontSize',
-        bgColorId: 'notificationBgColor', bgOpacityId: 'notificationBgOpacity',
+        bgColorId: 'notificationBgColor', bgOpacityId: 'notificationBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.notificationTitle', popoverFields: [
             { type: 'checkbox', id: 'notificationsEnabled', labelKey: 'dynamic.overlay.showNotificationsLabel' },
             { type: 'font-name', id: 'notificationFontName', labelKey: 'common.fontNameLabel' },
@@ -7205,11 +7469,12 @@ const OVERLAY_LAYOUT_ELEMENTS = [
         ] },
     { chipId: 'overlayChip_combatIncoming', showId: 'combatShowIncoming', positionId: 'combatIncomingPosition', offsetXId: 'combatIncomingOffsetX', offsetYId: 'combatIncomingOffsetY', colorId: 'combatIncomingColor', alsoRequiresIds: ['combatEnabled', 'showText'],
         fontNameId: 'combatIncomingFontName', fontWeightId: 'combatIncomingFontWeight', fontSizeId: 'combatIncomingFontSize',
-        bgColorId: 'combatIncomingBgColor', bgOpacityId: 'combatIncomingBgOpacity',
+        bgColorId: 'combatIncomingBgColor', bgOpacityId: 'combatIncomingBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.incomingDpsTitle', popoverFields: [
             { type: 'checkbox', id: 'combatEnabled', labelKey: 'dynamic.overlay.enableCombatOverlaysLabel' },
             { type: 'checkbox', id: 'combatShowIncoming', labelKey: 'field.combatShowIncoming.label' },
-            { type: 'color', id: 'combatIncomingColor', labelKey: 'field.combatIncomingColor.label' },
+            { type: 'checkbox', id: 'combatIncomingShowPrefix', labelKey: 'field.combatIncomingShowPrefix.label' },
+            { type: 'color', id: 'combatIncomingColor', labelKey: 'common.textColorLabel' },
             { type: 'font-name', id: 'combatIncomingFontName', labelKey: 'common.fontNameLabel' },
             { type: 'number', id: 'combatIncomingFontSize', labelKey: 'dynamic.overlay.fontSizeLabel', min: 6, max: 72 },
             { type: 'font-weight', id: 'combatIncomingFontWeight', labelKey: 'common.fontWeightLabel' },
@@ -7218,11 +7483,12 @@ const OVERLAY_LAYOUT_ELEMENTS = [
         ] },
     { chipId: 'overlayChip_combatOutgoing', showId: 'combatShowOutgoing', positionId: 'combatOutgoingPosition', offsetXId: 'combatOutgoingOffsetX', offsetYId: 'combatOutgoingOffsetY', colorId: 'combatOutgoingColor', alsoRequiresIds: ['combatEnabled', 'showText'],
         fontNameId: 'combatOutgoingFontName', fontWeightId: 'combatOutgoingFontWeight', fontSizeId: 'combatOutgoingFontSize',
-        bgColorId: 'combatOutgoingBgColor', bgOpacityId: 'combatOutgoingBgOpacity',
+        bgColorId: 'combatOutgoingBgColor', bgOpacityId: 'combatOutgoingBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.outgoingDpsTitle', popoverFields: [
             { type: 'checkbox', id: 'combatEnabled', labelKey: 'dynamic.overlay.enableCombatOverlaysLabel' },
             { type: 'checkbox', id: 'combatShowOutgoing', labelKey: 'field.combatShowOutgoing.label' },
-            { type: 'color', id: 'combatOutgoingColor', labelKey: 'field.combatOutgoingColor.label' },
+            { type: 'checkbox', id: 'combatOutgoingShowPrefix', labelKey: 'field.combatOutgoingShowPrefix.label' },
+            { type: 'color', id: 'combatOutgoingColor', labelKey: 'common.textColorLabel' },
             { type: 'font-name', id: 'combatOutgoingFontName', labelKey: 'common.fontNameLabel' },
             { type: 'number', id: 'combatOutgoingFontSize', labelKey: 'dynamic.overlay.fontSizeLabel', min: 6, max: 72 },
             { type: 'font-weight', id: 'combatOutgoingFontWeight', labelKey: 'common.fontWeightLabel' },
@@ -7232,9 +7498,10 @@ const OVERLAY_LAYOUT_ELEMENTS = [
     { chipId: 'overlayChip_mining', showId: 'miningEnabled', positionId: 'miningPosition', offsetXId: 'miningOffsetX', offsetYId: 'miningOffsetY', colorId: 'miningColor',
         alsoRequiresIds: ['showText'],
         fontNameId: 'miningFontName', fontWeightId: 'miningFontWeight', fontSizeId: 'miningFontSize',
-        bgColorId: 'miningBgColor', bgOpacityId: 'miningBgOpacity',
+        bgColorId: 'miningBgColor', bgOpacityId: 'miningBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.miningRateTitle', popoverFields: [
             { type: 'checkbox', id: 'miningEnabled', labelKey: 'dynamic.overlay.showMiningRateLabel' },
+            { type: 'checkbox', id: 'miningShowPrefix', labelKey: 'field.miningShowPrefix.label' },
             { type: 'color', id: 'miningColor', labelKey: 'common.textColorLabel' },
             { type: 'font-name', id: 'miningFontName', labelKey: 'common.fontNameLabel' },
             { type: 'number', id: 'miningFontSize', labelKey: 'dynamic.overlay.fontSizeLabel', min: 6, max: 72 },
@@ -7245,9 +7512,10 @@ const OVERLAY_LAYOUT_ELEMENTS = [
     { chipId: 'overlayChip_bounty', showId: 'bountyEnabled', positionId: 'bountyPosition', offsetXId: 'bountyOffsetX', offsetYId: 'bountyOffsetY', colorId: 'bountyColor',
         alsoRequiresIds: ['showText'],
         fontNameId: 'bountyFontName', fontWeightId: 'bountyFontWeight', fontSizeId: 'bountyFontSize',
-        bgColorId: 'bountyBgColor', bgOpacityId: 'bountyBgOpacity',
+        bgColorId: 'bountyBgColor', bgOpacityId: 'bountyBgOpacity', requiresChatlog: true,
         popoverTitleKey: 'dynamic.overlay.bountyRateTitle', popoverFields: [
             { type: 'checkbox', id: 'bountyEnabled', labelKey: 'dynamic.overlay.showBountyRateLabel' },
+            { type: 'checkbox', id: 'bountyShowPrefix', labelKey: 'field.bountyShowPrefix.label' },
             { type: 'color', id: 'bountyColor', labelKey: 'common.textColorLabel' },
             { type: 'font-name', id: 'bountyFontName', labelKey: 'common.fontNameLabel' },
             { type: 'number', id: 'bountyFontSize', labelKey: 'dynamic.overlay.fontSizeLabel', min: 6, max: 72 },
@@ -7597,6 +7865,17 @@ function openOverlayPopover(def, chip) {
 
     title.textContent = t(def.popoverTitleKey);
     body.innerHTML = '';
+
+    if (def.requiresChatlog && !document.getElementById('chatlogEnabled')?.checked) {
+        const gateNotice = document.createElement('div');
+        gateNotice.className = 'gate-notice show';
+        const message = document.createElement('span');
+        message.className = 'label-body';
+        message.textContent = t('dynamic.overlay.chatlogGateMessage');
+        gateNotice.appendChild(message);
+        body.appendChild(gateNotice);
+    }
+
     def.popoverFields.forEach(f => body.appendChild(buildOverlayPopoverField(f, def)));
     def.popoverFields.forEach(f => {
         if (f.type === 'checkbox' && f.disables) {
@@ -7738,6 +8017,7 @@ function initOverlayLayoutPreview() {
     document.getElementById('thumbSizeSlider')?.addEventListener('input', refreshOverlayLayoutPreview);
     window.addEventListener('resize', refreshOverlayLayoutPreview);
     window.addEventListener('resize', () => fitHotkeyGroupCharsList(selectedHotkeyGroupIndex));
+    window.addEventListener('resize', updateHotkeyPlaceholders);
 
     // Turning sync on (or loading a profile while it's already on) unifies every element to Character Name's current styling.
     document.getElementById('syncOverlayStyling')?.addEventListener('change', function () {
@@ -7809,40 +8089,28 @@ function toggleNotificationOptions() {
     }
 }
 
-function toggleTtsOptions() {
-    const ttsEnabled = document.getElementById('ttsEnabled');
-    const ttsOptions = document.getElementById('ttsOptions');
-
-    if (ttsEnabled && ttsOptions) {
-        const isEnabled = ttsEnabled.checked;
-        ttsOptions.classList.toggle('is-disabled', !isEnabled);
-
-        const inputs = ttsOptions.querySelectorAll('input');
-        inputs.forEach(input => {
-            input.disabled = !isEnabled;
-        });
-    }
-
-    toggleTtsDisplayNameOption();
-
-    // The per-type "TTS" checkboxes only matter when the master switch is on.
-    if (typeof NOTIFICATION_TYPES !== 'undefined') {
-        NOTIFICATION_TYPES.forEach(nt => toggleNotificationTypeEnabled(nt.key));
-    }
-}
-
 // Use Display Name only matters when the character name is actually spoken.
 function toggleTtsDisplayNameOption() {
-    const ttsEnabled = document.getElementById('ttsEnabled');
     const speakCharacterName = document.getElementById('ttsSpeakCharacterName');
     const useDisplayName = document.getElementById('ttsUseDisplayName');
     if (useDisplayName) {
-        useDisplayName.disabled = !(ttsEnabled && ttsEnabled.checked && speakCharacterName && speakCharacterName.checked);
+        useDisplayName.disabled = !(speakCharacterName && speakCharacterName.checked);
     }
 }
 
 function toggleChatlogOptions() {
     applyOptionToggle('chatlogEnabled', 'chatlogOptions');
+    toggleChatlogGateNotice('notificationsChatlogGate');
+}
+
+// Notifications are driven by chatlog/gamelog parsing, so it's worth flagging
+// up front rather than leaving a checkbox that silently does nothing.
+function toggleChatlogGateNotice(gateNoticeId) {
+    const chatlogEnabled = document.getElementById('chatlogEnabled');
+    const gateNotice = document.getElementById(gateNoticeId);
+    if (!chatlogEnabled || !gateNotice) return;
+
+    gateNotice.classList.toggle('show', !chatlogEnabled.checked);
 }
 
 function initCombatShowRequiresEnabled() {
@@ -7885,8 +8153,6 @@ function toggleTravelOptions() {
 }
 
 async function browseLogDir(webuiMethod, inputId, label) {
-    console.log(`Browsing for ${label} directory...`);
-
     try {
         if (typeof webui !== 'undefined') {
             const result = await webui.call(webuiMethod);
@@ -7912,6 +8178,55 @@ function browseGamelogDir() {
     return browseLogDir('browseGamelogDir', 'gamelogDir', 'gamelog');
 }
 
+async function browseSoundFile(typeKey) {
+    try {
+        if (typeof webui === 'undefined') {
+            logWarn('WebUI not available for browsing sound file');
+            return;
+        }
+        const result = await webui.call('browseSoundFile');
+        if (result && result !== '') {
+            const input = document.getElementById(`notif_${typeKey}_soundPath`);
+            if (input) {
+                input.value = soundFileBaseName(result);
+                input.title = result;
+                input.dataset.fullPath = result;
+            }
+            const enabledCheckbox = document.getElementById(`notif_${typeKey}_soundEnabled`);
+            if (enabledCheckbox) enabledCheckbox.checked = true;
+            toggleNotificationTypeEnabled(typeKey);
+        }
+    } catch (error) {
+        logError('Failed to browse sound file:', error);
+    }
+}
+
+function clearSoundFile(typeKey) {
+    const input = document.getElementById(`notif_${typeKey}_soundPath`);
+    if (input) {
+        input.value = '';
+        input.title = '';
+        input.dataset.fullPath = '';
+    }
+}
+
+async function testSound(typeKey) {
+    const input = document.getElementById(`notif_${typeKey}_soundPath`);
+    const path = input ? input.dataset.fullPath : '';
+    if (!path) return;
+    const volumeInput = document.getElementById(`notif_${typeKey}_soundVolume`);
+    const volume = volumeInput ? volumeInput.value : '100';
+    try {
+        if (typeof webui === 'undefined') {
+            logWarn('WebUI not available for testing sound');
+            return;
+        }
+        await webui.call('testSoundFile', path, volume);
+    } catch (error) {
+        logError('Failed to test sound:', error);
+    }
+}
+
 function saveNotificationTypes() {
     if (!currentConfig.thumbnail) currentConfig.thumbnail = {};
     if (!currentConfig.thumbnail.notifications) currentConfig.thumbnail.notifications = {};
@@ -7928,6 +8243,9 @@ function saveNotificationTypes() {
         const suppressClicked = document.getElementById(`notif_${notifType.key}_suppressClicked`);
         const throttle = document.getElementById(`notif_${notifType.key}_throttle`);
         const ttsTypeEnabled = document.getElementById(`notif_${notifType.key}_tts`);
+        const soundTypeEnabled = document.getElementById(`notif_${notifType.key}_soundEnabled`);
+        const soundPath = document.getElementById(`notif_${notifType.key}_soundPath`);
+        const soundVolume = document.getElementById(`notif_${notifType.key}_soundVolume`);
 
         if (!enabled) return;
 
@@ -7950,6 +8268,10 @@ function saveNotificationTypes() {
         config.throttle_ms = Math.round(throttleValue);
 
         config.tts_enabled = ttsTypeEnabled ? ttsTypeEnabled.checked : false;
+
+        config.sound_enabled = soundTypeEnabled ? soundTypeEnabled.checked : false;
+        config.sound_path = soundPath && soundPath.dataset.fullPath ? soundPath.dataset.fullPath : null;
+        config.sound_volume = soundVolume ? parseInt(soundVolume.value, 10) : 100;
 
         const showBorder = document.getElementById(`notif_${notifType.key}_showBorder`);
         config.show_border = showBorder ? showBorder.checked : false;

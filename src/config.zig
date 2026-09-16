@@ -361,6 +361,7 @@ pub const GlobalSettings = struct {
     runOnStartup: bool,
     autoRegisterProtocol: bool,
     alwaysOnTop: bool,
+    advancedMode: bool,
     language: []const u8,
     oreTable: std.ArrayList(OrePriceEntry),
     needs_free: bool,
@@ -386,6 +387,7 @@ pub const GlobalSettings = struct {
             .runOnStartup = false,
             .autoRegisterProtocol = true,
             .alwaysOnTop = true,
+            .advancedMode = false,
             .language = "en",
             .oreTable = std.ArrayList(OrePriceEntry).empty,
             .needs_free = false,
@@ -619,6 +621,7 @@ pub const GlobalSettings = struct {
         runOnStartup: bool = false,
         autoRegisterProtocol: bool = true,
         alwaysOnTop: bool = true,
+        advancedMode: bool = false,
         language: []const u8 = "en",
         oreTable: []const OrePriceEntry.Wire = &.{},
     };
@@ -662,6 +665,7 @@ pub const GlobalSettings = struct {
             .runOnStartup = self.runOnStartup,
             .autoRegisterProtocol = self.autoRegisterProtocol,
             .alwaysOnTop = self.alwaysOnTop,
+            .advancedMode = self.advancedMode,
             .language = self.language,
             .oreTable = ore,
         };
@@ -688,6 +692,7 @@ pub const GlobalSettings = struct {
         settings.runOnStartup = w.runOnStartup;
         settings.autoRegisterProtocol = w.autoRegisterProtocol;
         settings.alwaysOnTop = w.alwaysOnTop;
+        settings.advancedMode = w.advancedMode;
 
         for (w.profileSwitchHotkeys) |item_wire| {
             try settings.profileSwitchHotkeys.append(allocator, try ProfileSwitchHotkey.fromWire(item_wire, allocator));
@@ -1110,6 +1115,8 @@ pub const CombatConfig = struct {
     incoming_offset_y: i32 = 0,
     outgoing_offset_x: i32 = 0,
     outgoing_offset_y: i32 = 0,
+    incoming_show_prefix: bool = true,
+    outgoing_show_prefix: bool = true,
     // Comma-separated, case-insensitive substring match against the parsed weapon name (see activity_tracker.parseCombatLine/isWeaponExcluded); matching hits still count toward DPS stats, just don't retrigger the Taking Damage alert.
     damage_alert_excluded_weapons: []const u8 = "",
 
@@ -1170,6 +1177,8 @@ pub const CombatConfig = struct {
         incoming_offset_y: i32 = (CombatConfig{}).incoming_offset_y,
         outgoing_offset_x: i32 = (CombatConfig{}).outgoing_offset_x,
         outgoing_offset_y: i32 = (CombatConfig{}).outgoing_offset_y,
+        incoming_show_prefix: bool = (CombatConfig{}).incoming_show_prefix,
+        outgoing_show_prefix: bool = (CombatConfig{}).outgoing_show_prefix,
         damage_alert_excluded_weapons: []const u8 = (CombatConfig{}).damage_alert_excluded_weapons,
     };
 
@@ -1196,6 +1205,8 @@ pub const CombatConfig = struct {
             .incoming_offset_y = self.incoming_offset_y,
             .outgoing_offset_x = self.outgoing_offset_x,
             .outgoing_offset_y = self.outgoing_offset_y,
+            .incoming_show_prefix = self.incoming_show_prefix,
+            .outgoing_show_prefix = self.outgoing_show_prefix,
             .damage_alert_excluded_weapons = self.damage_alert_excluded_weapons,
         };
     }
@@ -1230,6 +1241,8 @@ pub const CombatConfig = struct {
             .incoming_offset_y = w.incoming_offset_y,
             .outgoing_offset_x = w.outgoing_offset_x,
             .outgoing_offset_y = w.outgoing_offset_y,
+            .incoming_show_prefix = w.incoming_show_prefix,
+            .outgoing_show_prefix = w.outgoing_show_prefix,
             .damage_alert_excluded_weapons = damage_alert_excluded_weapons,
         };
     }
@@ -1254,6 +1267,7 @@ pub const MiningConfig = struct {
     stopped_alert_window_seconds: u32 = 60,
     show_isk_rate: bool = true,
     isk_rate_unit: IskRateUnit = .hour,
+    show_prefix: bool = true,
 
     pub const WINDOW_SECONDS_MIN: u32 = 1;
     pub const WINDOW_SECONDS_MAX: u32 = 3600;
@@ -1309,6 +1323,7 @@ pub const MiningConfig = struct {
         stopped_alert_window_seconds: u32 = (MiningConfig{}).stopped_alert_window_seconds,
         show_isk_rate: bool = (MiningConfig{}).show_isk_rate,
         isk_rate_unit: IskRateUnit = (MiningConfig{}).isk_rate_unit,
+        show_prefix: bool = (MiningConfig{}).show_prefix,
     };
 
     pub fn toWire(self: MiningConfig) Wire {
@@ -1329,6 +1344,7 @@ pub const MiningConfig = struct {
             .stopped_alert_window_seconds = self.stopped_alert_window_seconds,
             .show_isk_rate = self.show_isk_rate,
             .isk_rate_unit = self.isk_rate_unit,
+            .show_prefix = self.show_prefix,
         };
     }
 
@@ -1350,6 +1366,7 @@ pub const MiningConfig = struct {
             .stopped_alert_window_seconds = w.stopped_alert_window_seconds,
             .show_isk_rate = w.show_isk_rate,
             .isk_rate_unit = w.isk_rate_unit,
+            .show_prefix = w.show_prefix,
         };
     }
 };
@@ -1368,6 +1385,7 @@ pub const BountyConfig = struct {
     offset_x: i32 = 0,
     offset_y: i32 = 0,
     isk_rate_unit: IskRateUnit = .hour,
+    show_prefix: bool = true,
 
     pub const WINDOW_SECONDS_MIN: u32 = 1;
     pub const WINDOW_SECONDS_MAX: u32 = 3600;
@@ -1409,6 +1427,7 @@ pub const BountyConfig = struct {
         offset_x: i32 = (BountyConfig{}).offset_x,
         offset_y: i32 = (BountyConfig{}).offset_y,
         isk_rate_unit: IskRateUnit = (BountyConfig{}).isk_rate_unit,
+        show_prefix: bool = (BountyConfig{}).show_prefix,
     };
 
     pub fn toWire(self: BountyConfig) Wire {
@@ -1425,6 +1444,7 @@ pub const BountyConfig = struct {
             .offset_x = self.offset_x,
             .offset_y = self.offset_y,
             .isk_rate_unit = self.isk_rate_unit,
+            .show_prefix = self.show_prefix,
         };
     }
 
@@ -1442,6 +1462,7 @@ pub const BountyConfig = struct {
             .offset_x = w.offset_x,
             .offset_y = w.offset_y,
             .isk_rate_unit = w.isk_rate_unit,
+            .show_prefix = w.show_prefix,
         };
     }
 };
@@ -1579,8 +1600,13 @@ pub const NotificationTypeConfig = struct {
     show_border: bool = false,
     // Flashes on/off a few times on start, then settles into an always-on border; no effect when show_border is false.
     flash_border: bool = false,
-    // Also requires the global NotificationConfig.tts_enabled master switch.
+    // Self-contained - there is no global TTS master switch.
     tts_enabled: bool = false,
+    // Self-contained too - there is no global sound master switch either.
+    sound_enabled: bool = false,
+    // Absolute path to a .wav/.mp3 file; may be set while sound_enabled is false so the picked file isn't lost by unchecking.
+    sound_path: ?[]const u8 = null,
+    sound_volume: u8 = 100,
 
     pub const Wire = struct {
         enabled: bool = (NotificationTypeConfig{}).enabled,
@@ -1593,6 +1619,9 @@ pub const NotificationTypeConfig = struct {
         show_border: bool = (NotificationTypeConfig{}).show_border,
         flash_border: bool = (NotificationTypeConfig{}).flash_border,
         tts_enabled: bool = (NotificationTypeConfig{}).tts_enabled,
+        sound_enabled: bool = (NotificationTypeConfig{}).sound_enabled,
+        sound_path: ?[]const u8 = null,
+        sound_volume: u8 = (NotificationTypeConfig{}).sound_volume,
     };
 
     pub fn toWire(self: NotificationTypeConfig) Wire {
@@ -1607,10 +1636,13 @@ pub const NotificationTypeConfig = struct {
             .show_border = self.show_border,
             .flash_border = self.flash_border,
             .tts_enabled = self.tts_enabled,
+            .sound_enabled = self.sound_enabled,
+            .sound_path = self.sound_path,
+            .sound_volume = self.sound_volume,
         };
     }
 
-    pub fn fromWire(w: Wire) NotificationTypeConfig {
+    pub fn fromWire(w: Wire, allocator: std.mem.Allocator) !NotificationTypeConfig {
         return .{
             .enabled = w.enabled,
             .duration_ms = w.duration_ms,
@@ -1622,7 +1654,14 @@ pub const NotificationTypeConfig = struct {
             .show_border = w.show_border,
             .flash_border = w.flash_border,
             .tts_enabled = w.tts_enabled,
+            .sound_enabled = w.sound_enabled,
+            .sound_path = if (w.sound_path) |sp| try allocator.dupe(u8, sp) else null,
+            .sound_volume = w.sound_volume,
         };
+    }
+
+    pub fn deinit(self: *NotificationTypeConfig, allocator: std.mem.Allocator) void {
+        if (self.sound_path) |p| allocator.free(p);
     }
 };
 
@@ -1646,7 +1685,10 @@ pub const TypeConfigMapWire = struct {
             const ntype = std.meta.stringToEnum(types.NotificationType, entry.key_ptr.*) orelse continue;
             const type_wire = try std.json.parseFromValue(NotificationTypeConfig.Wire, allocator, entry.value_ptr.*, opts);
             defer type_wire.deinit();
-            result.map.set(ntype, type_wire.value);
+            var wire_value = type_wire.value;
+            // type_wire owns an arena freed by the defer above; re-dupe with the outer allocator so sound_path outlives it.
+            if (wire_value.sound_path) |sp| wire_value.sound_path = try allocator.dupe(u8, sp);
+            result.map.set(ntype, wire_value);
         }
         return result;
     }
@@ -1664,8 +1706,6 @@ pub const NotificationConfig = struct {
 
     suppress_click_duration_ms: u32 = 2000,
 
-    // A given alert only speaks when this master switch AND its NotificationTypeConfig.tts_enabled are both true.
-    tts_enabled: bool = false,
     tts_volume: u8 = 100,
     tts_rate: i8 = 0,
     tts_speak_character_name: bool = true,
@@ -1697,7 +1737,6 @@ pub const NotificationConfig = struct {
         font_weight: types.FontWeight = NotificationConfig.init().font_weight,
         bg_color: Argb = .{ .value = NotificationConfig.init().bg_color },
         suppress_click_duration_ms: u32 = NotificationConfig.init().suppress_click_duration_ms,
-        tts_enabled: bool = NotificationConfig.init().tts_enabled,
         tts_volume: u8 = NotificationConfig.init().tts_volume,
         tts_rate: i8 = NotificationConfig.init().tts_rate,
         tts_speak_character_name: bool = NotificationConfig.init().tts_speak_character_name,
@@ -1722,7 +1761,6 @@ pub const NotificationConfig = struct {
             .font_weight = self.font_weight,
             .bg_color = .{ .value = self.bg_color },
             .suppress_click_duration_ms = self.suppress_click_duration_ms,
-            .tts_enabled = self.tts_enabled,
             .tts_volume = self.tts_volume,
             .tts_rate = self.tts_rate,
             .tts_speak_character_name = self.tts_speak_character_name,
@@ -1736,7 +1774,7 @@ pub const NotificationConfig = struct {
         var map: std.enums.EnumArray(types.NotificationType, NotificationTypeConfig) = .initFill(.{});
         inline for (std.meta.fields(types.NotificationType)) |f| {
             const ntype = @field(types.NotificationType, f.name);
-            map.set(ntype, NotificationTypeConfig.fromWire(w.type_configs.map.get(ntype)));
+            map.set(ntype, try NotificationTypeConfig.fromWire(w.type_configs.map.get(ntype), allocator));
         }
         return .{
             .enabled = w.enabled,
@@ -1748,7 +1786,6 @@ pub const NotificationConfig = struct {
             .font_weight = w.font_weight,
             .bg_color = w.bg_color.value,
             .suppress_click_duration_ms = w.suppress_click_duration_ms,
-            .tts_enabled = w.tts_enabled,
             .tts_volume = w.tts_volume,
             .tts_rate = w.tts_rate,
             .tts_speak_character_name = w.tts_speak_character_name,
@@ -1831,7 +1868,6 @@ pub const Config = struct {
     resources: ResourcesConfig,
     travel: TravelConfig,
     accentColor: u32 = DEFAULT_ACCENT_COLOR,
-    advancedMode: bool = false,
 
     windowFilters: std.ArrayList(WindowFilter),
 
@@ -1879,7 +1915,6 @@ pub const Config = struct {
         resources: ResourcesConfig.Wire = .{},
         travel: TravelConfig = .{},
         accentColor: Argb = .{ .value = DEFAULT_ACCENT_COLOR },
-        advancedMode: bool = false,
         windowFilters: []const WindowFilter = &.{WindowFilter.DEFAULT},
         characters: []const CharacterConfig.Wire = &.{},
         systemColors: []const SystemColor.Wire = &.{},
@@ -1939,7 +1974,6 @@ pub const Config = struct {
             .resources = self.resources.toWire(),
             .travel = self.travel,
             .accentColor = .{ .value = self.accentColor },
-            .advancedMode = self.advancedMode,
             .windowFilters = window_filters,
             .characters = chars,
             .systemColors = sys_colors,
@@ -1986,7 +2020,6 @@ pub const Config = struct {
         cfg.resources = try ResourcesConfig.fromWire(w.resources, allocator);
         cfg.travel = w.travel;
         cfg.accentColor = w.accentColor.value;
-        cfg.advancedMode = w.advancedMode;
         cfg.requireEveFocus = w.hotkeys.requireEveFocus;
         cfg.resetGroupIndexOnNonGroupFocus = w.hotkeys.resetGroupIndexOnNonGroupFocus;
         cfg.allowHotkeyAutoRepeat = w.hotkeys.allowHotkeyAutoRepeat;
@@ -2223,6 +2256,7 @@ pub const Config = struct {
         pub const OFFSET_MIN: i32 = -500;
         pub const OFFSET_MAX: i32 = 500;
         pub const TTS_VOLUME_MAX: u8 = 100;
+        pub const SOUND_VOLUME_MAX: u8 = 100;
         /// SAPI native range.
         pub const TTS_RATE_MIN: i8 = -10;
         pub const TTS_RATE_MAX: i8 = 10;
@@ -2320,6 +2354,10 @@ pub const Config = struct {
                 }
                 if (type_config.throttle_ms > NOTIFICATION_THROTTLE_MS_MAX) {
                     type_config.throttle_ms = NOTIFICATION_THROTTLE_MS_MAX;
+                    changed = true;
+                }
+                if (type_config.sound_volume > SOUND_VOLUME_MAX) {
+                    type_config.sound_volume = SOUND_VOLUME_MAX;
                     changed = true;
                 }
                 if (changed) self.notifications.type_configs.set(ntype, type_config);
@@ -3096,9 +3134,6 @@ pub const Config = struct {
         if (obj.get("suppress_click_duration_ms")) |v| {
             if (v == .integer) notif.suppress_click_duration_ms = std.math.cast(u32, v.integer) orelse notif.suppress_click_duration_ms;
         }
-        if (obj.get("tts_enabled")) |v| {
-            if (v == .bool) notif.tts_enabled = v.bool;
-        }
         if (obj.get("tts_volume")) |v| {
             if (v == .integer) {
                 if (std.math.cast(u8, v.integer)) |val| notif.tts_volume = val;
@@ -3118,7 +3153,6 @@ pub const Config = struct {
         if (obj.get("notified_cycle_retention_seconds")) |v| {
             if (v == .integer) notif.notified_cycle_retention_seconds = std.math.cast(u32, v.integer) orelse notif.notified_cycle_retention_seconds;
         }
-
         if (obj.get("type_configs")) |type_configs_val| {
             if (type_configs_val == .object) {
                 inline for (std.meta.fields(types.NotificationType)) |field| {
@@ -3144,6 +3178,17 @@ pub const Config = struct {
                             }
                             if (type_val.object.get("tts_enabled")) |v| {
                                 if (v == .bool) type_config.tts_enabled = v.bool;
+                            }
+                            if (type_val.object.get("sound_enabled")) |v| {
+                                if (v == .bool) type_config.sound_enabled = v.bool;
+                            }
+                            if (type_val.object.get("sound_volume")) |v| {
+                                if (v == .integer) {
+                                    if (std.math.cast(u8, v.integer)) |val| type_config.sound_volume = val;
+                                }
+                            }
+                            if (type_val.object.get("sound_path")) |v| {
+                                try updateOwnedOptionalString(allocator, &type_config.sound_path, v);
                             }
                             if (type_val.object.get("show_border")) |v| {
                                 if (v == .bool) type_config.show_border = v.bool;
@@ -3179,6 +3224,20 @@ pub const Config = struct {
         const old = field.*;
         field.* = try allocator.dupe(u8, v.string);
         allocator.free(old);
+    }
+
+    fn updateOwnedOptionalString(allocator: std.mem.Allocator, field: *?[]const u8, v: std.json.Value) !void {
+        if (v == .string) {
+            if (field.*) |old| {
+                if (std.mem.eql(u8, old, v.string)) return;
+            }
+            const new_value = try allocator.dupe(u8, v.string);
+            if (field.*) |old| allocator.free(old);
+            field.* = new_value;
+        } else if (v == .null) {
+            if (field.*) |old| allocator.free(old);
+            field.* = null;
+        }
     }
 
     pub fn parseJsonCombatConfig(combat: *CombatConfig, obj: std.json.ObjectMap, allocator: std.mem.Allocator) !void {
@@ -3253,6 +3312,12 @@ pub const Config = struct {
         if (obj.get("outgoing_offset_y")) |v| {
             if (v == .integer) combat.outgoing_offset_y = std.math.cast(i32, v.integer) orelse combat.outgoing_offset_y;
         }
+        if (obj.get("incoming_show_prefix")) |v| {
+            if (v == .bool) combat.incoming_show_prefix = v.bool;
+        }
+        if (obj.get("outgoing_show_prefix")) |v| {
+            if (v == .bool) combat.outgoing_show_prefix = v.bool;
+        }
         if (obj.get("damage_alert_excluded_weapons")) |v| {
             try updateOwnedString(allocator, &combat.damage_alert_excluded_weapons, v);
         }
@@ -3313,6 +3378,9 @@ pub const Config = struct {
                 mining.isk_rate_unit = std.meta.stringToEnum(IskRateUnit, v.string) orelse .hour;
             }
         }
+        if (obj.get("show_prefix")) |v| {
+            if (v == .bool) mining.show_prefix = v.bool;
+        }
     }
 
     pub fn parseJsonBountyConfig(bounty: *BountyConfig, obj: std.json.ObjectMap, allocator: std.mem.Allocator) !void {
@@ -3357,6 +3425,9 @@ pub const Config = struct {
             if (v == .string) {
                 bounty.isk_rate_unit = std.meta.stringToEnum(IskRateUnit, v.string) orelse .hour;
             }
+        }
+        if (obj.get("show_prefix")) |v| {
+            if (v == .bool) bounty.show_prefix = v.bool;
         }
     }
 
@@ -3748,7 +3819,6 @@ pub const Config = struct {
             .resources = .{},
             .travel = .{},
             .accentColor = DEFAULT_ACCENT_COLOR,
-            .advancedMode = false,
             .windowFilters = default_filters,
             .characters = std.ArrayList(CharacterConfig).empty,
             .systemColors = std.ArrayList(SystemColor).empty,
@@ -4111,6 +4181,11 @@ pub const Config = struct {
         freeFontNameIfOwned(allocator, self.display.listViewFontName);
         freeFontNameIfOwned(allocator, self.display.notifInfoPanelFontName);
 
+        var type_config_it = self.thumbnail.notifications.type_configs.iterator();
+        while (type_config_it.next()) |entry| {
+            entry.value.deinit(allocator);
+        }
+
         for (self.characters.items) |*char| {
             char.deinit(allocator);
         }
@@ -4232,6 +4307,10 @@ pub const Config = struct {
         freeFontNameIfOwned(allocator, self.thumbnail.systemNameFontName);
         freeFontNameIfOwned(allocator, self.thumbnail.quickGroupBadgeFontName);
         freeFontNameIfOwned(allocator, self.thumbnail.notifications.font_name);
+        var old_type_config_it = self.thumbnail.notifications.type_configs.iterator();
+        while (old_type_config_it.next()) |entry| {
+            entry.value.deinit(allocator);
+        }
         self.thumbnail = new_thumb;
 
         freeFontNameIfOwned(allocator, self.combat.incoming_font_name);

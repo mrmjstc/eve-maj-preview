@@ -8,6 +8,7 @@ const scout = @import("scout.zig");
 const ultra_potato = @import("ultra_potato.zig");
 const esi_prices = @import("esi_prices.zig");
 const update = @import("update.zig");
+const sound = @import("sound.zig");
 const log = @import("log.zig");
 
 const slog = log.scoped("config_dialog");
@@ -18,20 +19,48 @@ const config_js = @embedFile("config_dialog.js");
 const layout_preview_jpg = @embedFile("assets/layout_preview.jpg");
 
 const catalog_en = @embedFile("lang/en.json");
+const catalog_de = @embedFile("lang/de.json");
+const catalog_ru = @embedFile("lang/ru.json");
+const catalog_zh = @embedFile("lang/zh.json");
+const catalog_pt = @embedFile("lang/pt.json");
+const catalog_es = @embedFile("lang/es.json");
+const catalog_fr = @embedFile("lang/fr.json");
+const catalog_pl = @embedFile("lang/pl.json");
 
 /// Add a language by dropping src/lang/xx.json, embedding it above, and adding one variant here plus one arm each in `catalog()` and `displayName()`.
 const SupportedLang = enum {
     en,
+    de,
+    ru,
+    zh,
+    pt,
+    es,
+    fr,
+    pl,
 
     fn catalog(self: SupportedLang) []const u8 {
         return switch (self) {
             .en => catalog_en,
+            .de => catalog_de,
+            .ru => catalog_ru,
+            .zh => catalog_zh,
+            .pt => catalog_pt,
+            .es => catalog_es,
+            .fr => catalog_fr,
+            .pl => catalog_pl,
         };
     }
 
     fn displayName(self: SupportedLang) []const u8 {
         return switch (self) {
             .en => "English",
+            .de => "Deutsch",
+            .ru => "Русский",
+            .zh => "简体中文",
+            .pt => "Português",
+            .es => "Español",
+            .fr => "Français",
+            .pl => "Polski",
         };
     }
 };
@@ -190,6 +219,8 @@ fn mainImpl(init: std.process.Init) !void {
     _ = try win.bind("resetProfile", resetProfile);
     _ = try win.bind("browseChatlogDir", browseChatlogDir);
     _ = try win.bind("browseGamelogDir", browseGamelogDir);
+    _ = try win.bind("browseSoundFile", browseSoundFile);
+    _ = try win.bind("testSoundFile", testSoundFile);
     _ = try win.bind("setCharacterWindowPosition", setCharacterWindowPosition);
     _ = try win.bind("clearCharacterWindowPosition", clearCharacterWindowPosition);
     _ = try win.bind("setAllCharacterWindowPositions", setAllCharacterWindowPositions);
@@ -2034,6 +2065,39 @@ fn browseChatlogDir(e: *webui.Event) void {
 
 fn browseGamelogDir(e: *webui.Event) void {
     browseDirAndReturn(e, "Select Gamelog Directory");
+}
+
+fn browseSoundFile(e: *webui.Event) void {
+    const allocator = g_allocator;
+
+    const owner: ?win32.HWND = if (e.getWindow().win32GetHwnd()) |hwnd| @ptrCast(hwnd) else |_| null;
+    const selected_path = win32.showFilePicker(allocator, "Select Sound File", "Audio Files (*.wav, *.mp3)", "*.wav;*.mp3", owner) catch {
+        e.returnString("");
+        return;
+    };
+
+    if (selected_path) |path| {
+        defer allocator.free(path);
+        const path_z = allocator.dupeZ(u8, path) catch {
+            e.returnString("");
+            return;
+        };
+        defer allocator.free(path_z);
+        e.returnString(path_z);
+    } else {
+        e.returnString("");
+    }
+}
+
+// Plays directly rather than via sound.zig's worker queue - only one test can run at a time here.
+fn testSoundFile(e: *webui.Event) void {
+    const path = e.getStringAt(0);
+    const volume_str = e.getStringAt(1);
+    const volume = std.fmt.parseInt(u8, volume_str, 10) catch 100;
+
+    sound.playBlocking(g_allocator, path, volume) catch |err| {
+        slog.warn("Test sound playback failed for '{s}': {}", .{ path, err });
+    };
 }
 
 /// Bound to config_dialog.js's window.onerror/unhandledrejection handlers and its

@@ -854,6 +854,22 @@ input[type="checkbox"]:disabled + .label-body {
     pointer-events: none;
 }
 
+.gate-notice {
+    display: none;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-lg);
+    background: rgba(var(--color-accent-rgb), 0.12);
+    color: var(--color-text);
+}
+
+.gate-notice.show {
+    display: flex;
+}
+
 .hint {
     color: var(--color-muted);
     font-size: var(--fs-label);
@@ -1640,6 +1656,15 @@ body:not(.advanced-mode) .panel-content.advanced-tab-panel {
     margin: 0;
 }
 
+/* Spans both grid columns instead of sizing #overlayPopoverBody's narrow "auto"
+   label column to fit the notice text - stretches to the popover's actual
+   width (set by its other rows) rather than the message's own content width. */
+#overlayPopoverBody .gate-notice {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-bottom: 0;
+}
+
 .overlay-popover-range-control {
     display: flex;
     align-items: center;
@@ -1889,11 +1914,12 @@ label + .binding-list {
     display: block;
 }
 
-/* .binding-list and .binding-list-compact are 2-column grids and .binding uses
-   display:contents, so a trailing hint-extra needs an explicit span or it
-   lands narrow in column 1. */
+/* .binding-list, .binding-list-compact and .detail-form are 2-column grids and
+   their row wrappers use display:contents, so a trailing hint-extra needs an
+   explicit span or it lands narrow in column 1. */
 .binding-list > .hint-extra,
-.binding-list-compact > .hint-extra {
+.binding-list-compact > .hint-extra,
+.detail-field > .hint-extra {
     grid-column: 1 / -1;
 }
 
@@ -2764,12 +2790,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Duration/Limit fields in the Event Alerts detail form hold a couple of
-   digits - the base input[type=number] rule's width:100% (or .field-row's
-   flex:1, when nested in one to sit under the checkbox it depends on) would
-   otherwise stretch them the full width of the detail-form's control column. */
-.detail-number-input {
-    width: 70px;
-    flex: none;
+   digits - right-aligned like the Colors rows' swatches, and no wider than
+   those. flex-shrink stays 1 (not the more obvious flex:none) so the field
+   still yields on a narrow panel instead of forcing a horizontal scrollbar;
+   the selector below (not just the bare class) is needed to outrank
+   .field-row > input:not([type="color"])'s flex:1 at equal specificity. */
+.field-row > input.detail-number-input {
+    flex: 0 1 110px;
+    margin-left: auto;
 }
 
 /* The index chip and the remove button bracket the card, so they take the same
