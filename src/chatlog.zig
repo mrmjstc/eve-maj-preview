@@ -152,6 +152,7 @@ pub const LogFileState = struct {
     u16_buffer: std.ArrayList(u16),
     system_name_buffer: std.ArrayList(u8),
     excessive_data_warnings: u32 = 0,
+    long_line_warnings: u32 = 0,
 
     pub fn deinit(self: *LogFileState, allocator: std.mem.Allocator) void {
         allocator.free(self.file_path);
@@ -178,7 +179,6 @@ pub const ChatlogMonitor = struct {
     combat_tracker: ?*activity_mod.CombatTracker = null,
     mining_tracker: ?*activity_mod.MiningTracker = null,
     bounty_tracker: ?*activity_mod.BountyTracker = null,
-    // Borrowed from Config, not Painter - set only while the worker is stopped, like combat_tracker.
     damage_alert_excluded_weapons: []const u8 = "",
     idle_poll_threshold: u32 = 20,
     max_poll_multiplier: u8 = 8,
@@ -187,7 +187,6 @@ pub const ChatlogMonitor = struct {
     pending_scan_index: usize = 0,
     pending_chatlog_signaled: bool = false,
     pending_gamelog_signaled: bool = false,
-    // Owned snapshot of character names for the in-progress scan; immune to Scout.windows reordering mid-scan.
     pending_scan_names: std.ArrayList([]u8) = .empty,
     worker_thread: ?std.Thread = null,
     command_queue: EventQueue(ChatlogCommand),
@@ -196,6 +195,7 @@ pub const ChatlogMonitor = struct {
     should_exit: std.atomic.Value(bool),
     threading_enabled: bool = false,
     pending_characters: std.StringHashMap(void),
+    pending_characters_mutex: std.Io.Mutex,
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, chatlog_dir: []const u8, gamelog_dir: []const u8, painter_ref: ?*painter_mod.Painter, scout_ref: ?*scout_mod.Scout, global_settings_ref: ?*config_mod.GlobalSettings, idle_poll_threshold: u32, max_poll_multiplier: u8, poll_interval_ms: u32) !*ChatlogMonitor {
         if (!std.unicode.utf8ValidateSlice(chatlog_dir)) {
@@ -239,6 +239,7 @@ pub const ChatlogMonitor = struct {
         monitor.should_exit = std.atomic.Value(bool).init(false);
         monitor.threading_enabled = false;
         monitor.pending_characters = std.StringHashMap(void).init(allocator);
+        monitor.pending_characters_mutex = .init;
         monitor.poll_interval_ms = poll_interval_ms;
 
         monitor.chatlog_watcher = monitor.setupDirectoryWatcher(chatlog_dir);
@@ -349,8 +350,11 @@ pub const ChatlogMonitor = struct {
                     self.removeCharacter(char_name);
                 },
                 .resolve_character_id => |data| {
-                    const needs_lookup = if (self.global_settings) |gs| !gs.characterIdMap.contains(data.name) else false;
-                    if (!needs_lookup) continue;
+                    const already_cached = if (self.global_settings) |gs| gs.hasCharacterId(data.name) catch |err| blk: {
+                        slog.err("Worker: failed to check character ID cache for {s}: {}", .{ data.name, err });
+                        break :blk false;
+                    } else false;
+                    if (already_cached) continue;
 
                     slog.debug("Worker: Resolving character ID for {s}", .{data.name});
                     if (self.findChatlogForCharacter(data.name)) |path| {
@@ -445,6 +449,9 @@ pub const ChatlogMonitor = struct {
     /// Queues a command for the worker thread if threading is enabled, otherwise does the I/O synchronously.
     pub fn addCharacter(self: *ChatlogMonitor, character_name: []const u8) !void {
         if (self.threading_enabled) {
+            try self.pending_characters_mutex.lock(self.io);
+            defer self.pending_characters_mutex.unlock(self.io);
+
             if (self.pending_characters.contains(character_name)) return;
 
             const cmd = ChatlogCommand{
@@ -475,7 +482,10 @@ pub const ChatlogMonitor = struct {
 
     /// Backfills a character's ID from existing log files without monitoring them (unlike addCharacter); worker-thread only.
     pub fn resolveCharacterId(self: *ChatlogMonitor, character_name: []const u8) !void {
-        if (!self.threading_enabled) return;
+        if (!self.threading_enabled) {
+            slog.debug("Skipping ID backfill for {s}: threading disabled", .{character_name});
+            return;
+        }
 
         const cmd = ChatlogCommand{
             .resolve_character_id = .{
@@ -525,6 +535,25 @@ pub const ChatlogMonitor = struct {
     fn addLogFile(self: *ChatlogMonitor, file_path: []const u8, character_name: []const u8, is_chatlog: bool) !void {
         if (self.monitored_paths.contains(file_path)) {
             return;
+        }
+
+        var i: usize = 0;
+        while (i < self.log_files.items.len) {
+            const state = &self.log_files.items[i];
+            if (state.is_chatlog == is_chatlog and std.mem.eql(u8, state.character_name, character_name)) {
+                slog.info("Log rotated for {s} ({s}): {s} -> {s}", .{
+                    character_name,
+                    if (is_chatlog) "chatlog" else "gamelog",
+                    state.file_path,
+                    file_path,
+                });
+
+                _ = self.monitored_paths.remove(state.file_path);
+                var removed = self.log_files.orderedRemove(i);
+                removed.deinit(self.allocator);
+            } else {
+                i += 1;
+            }
         }
 
         {
@@ -749,6 +778,9 @@ pub const ChatlogMonitor = struct {
             const time_budget_ns = 2 * std.time.ns_per_ms;
             _ = try self.checkNewLogFiles(character_names, time_budget_ns);
         } else {
+            try self.pending_characters_mutex.lock(self.io);
+            defer self.pending_characters_mutex.unlock(self.io);
+
             // Phase 2: Send commands to worker thread
             for (closed_windows) |cw| {
                 if (self.pending_characters.fetchRemove(cw.character_name)) |entry| {
@@ -925,8 +957,9 @@ pub const ChatlogMonitor = struct {
             self.queueSystemUpdate(state.character_name, m.system, m.event_ts, false);
 
             // No need to free - m.system is a borrowed slice from system_name_buffer
+        } else if (file_stat.size > MAX_BACKWARD_SCAN_BYTES) {
+            slog.warn("No system found for {s} within the last {} bytes of {s}; initial system name unavailable until next channel change or jump", .{ state.character_name, MAX_BACKWARD_SCAN_BYTES, state.file_path });
         }
-        // Not found: nothing to seed from yet. Skip to EOF either way.
 
         state.position = file_stat.size;
     }
@@ -1175,7 +1208,15 @@ pub const ChatlogMonitor = struct {
             state.has_bom = false;
         }
 
-        if (clean_line.len < MIN_LINE_LENGTH or clean_line.len > MAX_LINE_LENGTH) {
+        if (clean_line.len < MIN_LINE_LENGTH) {
+            return;
+        }
+
+        if (clean_line.len > MAX_LINE_LENGTH) {
+            state.long_line_warnings += 1;
+            if (state.long_line_warnings <= 3 or state.long_line_warnings % 100 == 0) {
+                slog.warn("Dropping line ({} bytes, over the {}-byte cap) for {s} (warning #{})", .{ clean_line.len, MAX_LINE_LENGTH, state.character_name, state.long_line_warnings });
+            }
             return;
         }
 
@@ -1889,7 +1930,11 @@ pub const ChatlogMonitor = struct {
     ) ?[]u8 {
         // Fast path: character ID already cached from a previous match.
         if (self.global_settings) |gs| {
-            if (gs.characterIdMap.get(char_name)) |id| {
+            if (gs.getCharacterId(self.allocator, char_name) catch |err| blk: {
+                slog.warn("Failed to look up cached character ID for {s}: {}", .{ char_name, err });
+                break :blk null;
+            }) |id| {
+                defer self.allocator.free(id);
                 if (self.findNewestMatchingId(dir_path, is_chatlog, id)) |path| {
                     return path;
                 }

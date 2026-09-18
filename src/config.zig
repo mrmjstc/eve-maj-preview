@@ -357,6 +357,7 @@ pub const GlobalSettings = struct {
     hotkeyCycleNotLoggedInBackward: ?u32,
     hotkeyReturnToLastApp: ?u32,
     characterIdMap: std.StringHashMap([]const u8),
+    characterIdMapMutex: std.Io.Mutex,
     disableUpdateChecks: bool,
     runOnStartup: bool,
     autoRegisterProtocol: bool,
@@ -383,6 +384,7 @@ pub const GlobalSettings = struct {
             .hotkeyCycleNotLoggedInBackward = null,
             .hotkeyReturnToLastApp = null,
             .characterIdMap = std.StringHashMap([]const u8).init(allocator),
+            .characterIdMapMutex = .init,
             .disableUpdateChecks = false,
             .runOnStartup = false,
             .autoRegisterProtocol = true,
@@ -496,7 +498,7 @@ pub const GlobalSettings = struct {
     }
 
     /// Caller owns the returned slice.
-    pub fn toJsonString(self: *const GlobalSettings, allocator: std.mem.Allocator) ![]u8 {
+    pub fn toJsonString(self: *GlobalSettings, allocator: std.mem.Allocator) ![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
         defer arena.deinit();
         const wire = try self.toWire(arena.allocator());
@@ -507,7 +509,7 @@ pub const GlobalSettings = struct {
         });
     }
 
-    pub fn save(self: *const GlobalSettings) !void {
+    pub fn save(self: *GlobalSettings) !void {
         const json = try self.toJsonString(self.allocator);
         defer self.allocator.free(json);
 
@@ -517,7 +519,7 @@ pub const GlobalSettings = struct {
     }
 
     /// Log all global settings for debugging; same line-per-JSON-line approach as Config.logSettings -- see that method's doc comment for why.
-    pub fn logSettings(self: *const GlobalSettings) void {
+    pub fn logSettings(self: *GlobalSettings) void {
         const json = self.toJsonString(self.allocator) catch |err| {
             slog.warn("Failed to serialize global settings for logging: {}", .{err});
             return;
@@ -549,24 +551,43 @@ pub const GlobalSettings = struct {
     }
 
     pub fn updateCharacterId(self: *GlobalSettings, character_name: []const u8, character_id: []const u8) !void {
-        if (self.characterIdMap.get(character_name)) |existing_id| {
-            if (std.mem.eql(u8, existing_id, character_id)) {
-                return;
+        {
+            try self.characterIdMapMutex.lock(g_io);
+            defer self.characterIdMapMutex.unlock(g_io);
+
+            if (self.characterIdMap.get(character_name)) |existing_id| {
+                if (std.mem.eql(u8, existing_id, character_id)) {
+                    return;
+                }
             }
-        }
 
-        const name_copy = try self.allocator.dupe(u8, character_name);
-        errdefer self.allocator.free(name_copy);
-        const id_copy = try self.allocator.dupe(u8, character_id);
-        errdefer self.allocator.free(id_copy);
+            const name_copy = try self.allocator.dupe(u8, character_name);
+            errdefer self.allocator.free(name_copy);
+            const id_copy = try self.allocator.dupe(u8, character_id);
+            errdefer self.allocator.free(id_copy);
 
-        if (try self.characterIdMap.fetchPut(name_copy, id_copy)) |old_entry| {
-            self.allocator.free(old_entry.key);
-            self.allocator.free(old_entry.value);
+            if (try self.characterIdMap.fetchPut(name_copy, id_copy)) |old_entry| {
+                self.allocator.free(old_entry.key);
+                self.allocator.free(old_entry.value);
+            }
         }
 
         slog.info("Cached character ID: {s} -> {s}", .{ character_name, character_id });
         try self.save();
+    }
+
+    pub fn hasCharacterId(self: *GlobalSettings, character_name: []const u8) !bool {
+        try self.characterIdMapMutex.lock(g_io);
+        defer self.characterIdMapMutex.unlock(g_io);
+        return self.characterIdMap.contains(character_name);
+    }
+
+    /// Caller owns the returned slice.
+    pub fn getCharacterId(self: *GlobalSettings, allocator: std.mem.Allocator, character_name: []const u8) !?[]const u8 {
+        try self.characterIdMapMutex.lock(g_io);
+        defer self.characterIdMapMutex.unlock(g_io);
+        const id = self.characterIdMap.get(character_name) orelse return null;
+        return try allocator.dupe(u8, id);
     }
 
     pub fn enumerateProfiles(allocator: std.mem.Allocator) !std.ArrayList([]const u8) {
@@ -626,7 +647,7 @@ pub const GlobalSettings = struct {
         oreTable: []const OrePriceEntry.Wire = &.{},
     };
 
-    pub fn toWire(self: *const GlobalSettings, allocator: std.mem.Allocator) !Wire {
+    pub fn toWire(self: *GlobalSettings, allocator: std.mem.Allocator) !Wire {
         const psh = try allocator.alloc(ProfileSwitchHotkey.Wire, self.profileSwitchHotkeys.items.len);
         for (self.profileSwitchHotkeys.items, 0..) |item, i| psh[i] = item.toWire();
 
@@ -639,12 +660,18 @@ pub const GlobalSettings = struct {
         const ore = try allocator.alloc(OrePriceEntry.Wire, self.oreTable.items.len);
         for (self.oreTable.items, 0..) |item, i| ore[i] = item.toWire();
 
-        const entries = try allocator.alloc(StringMapWire.Entry, self.characterIdMap.count());
-        var it = self.characterIdMap.iterator();
-        var i: usize = 0;
-        while (it.next()) |entry| : (i += 1) {
-            entries[i] = .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* };
-        }
+        const entries = blk: {
+            try self.characterIdMapMutex.lock(g_io);
+            defer self.characterIdMapMutex.unlock(g_io);
+
+            const e = try allocator.alloc(StringMapWire.Entry, self.characterIdMap.count());
+            var it = self.characterIdMap.iterator();
+            var i: usize = 0;
+            while (it.next()) |entry| : (i += 1) {
+                e[i] = .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* };
+            }
+            break :blk e;
+        };
 
         return .{
             .lastUsedProfile = self.lastUsedProfile,
@@ -2600,7 +2627,7 @@ pub const Config = struct {
         layoutMode: types.LayoutMode = .Custom,
         regionFitDirection: types.RegionFitDirection = .RowFirst_LTR_TTB,
 
-        /// Physical pixels, absolute (like saved positions); null until captured via "Define Thumbnail Space".
+        /// Physical pixels, absolute (like saved positions); null until captured via "Start Region Selection".
         regionX: ?i32 = null,
         regionY: ?i32 = null,
         regionWidth: ?i32 = null,
@@ -2608,6 +2635,18 @@ pub const Config = struct {
         regionFitOrder: types.RegionFitOrder = .Characters,
         /// Whether a logout moves a thumbnail to the end of the grid, or leaves it in place until another reflow.
         regionFitReorderLoggedOut: bool = true,
+        /// Whether "Start Region Selection" temporarily hides visible thumbnails so they don't obscure the drag-to-select overlay.
+        hideThumbnailsDuringRegionSelect: bool = true,
+
+        /// A separate auto-fit holding area for not-yet-logged-in "EVE" placeholders; coexists with RegionFit by carving them out of that grid entirely.
+        notLoggedInSpaceEnabled: bool = false,
+        /// Physical pixels, absolute (like regionX/Y); null until captured via "Start Region Selection".
+        notLoggedInSpaceX: ?i32 = null,
+        notLoggedInSpaceY: ?i32 = null,
+        notLoggedInSpaceWidth: ?i32 = null,
+        notLoggedInSpaceHeight: ?i32 = null,
+        /// Independent of RegionFit's `spacing`, so each Thumbnail Space can be tuned separately.
+        notLoggedInSpaceSpacing: i32 = 0,
 
         monitorIndex: ?u32 = null,
         useMonitorWorkArea: bool = true,
@@ -2663,11 +2702,25 @@ pub const Config = struct {
                 self.spacing = SPACING_MAX;
             }
 
+            if (self.notLoggedInSpaceSpacing < SPACING_MIN) self.notLoggedInSpaceSpacing = SPACING_MIN;
+            if (self.notLoggedInSpaceSpacing > SPACING_MAX) {
+                slog.warn("Not-logged-in space spacing {} too large, clamping to {}", .{ self.notLoggedInSpaceSpacing, SPACING_MAX });
+                self.notLoggedInSpaceSpacing = SPACING_MAX;
+            }
+
             if (self.regionX) |*x| {
                 if (x.* < START_X_MIN) x.* = START_X_MIN;
                 if (x.* > START_X_MAX) x.* = START_X_MAX;
             }
             if (self.regionY) |*y| {
+                if (y.* < START_Y_MIN) y.* = START_Y_MIN;
+                if (y.* > START_Y_MAX) y.* = START_Y_MAX;
+            }
+            if (self.notLoggedInSpaceX) |*x| {
+                if (x.* < START_X_MIN) x.* = START_X_MIN;
+                if (x.* > START_X_MAX) x.* = START_X_MAX;
+            }
+            if (self.notLoggedInSpaceY) |*y| {
                 if (y.* < START_Y_MIN) y.* = START_Y_MIN;
                 if (y.* > START_Y_MAX) y.* = START_Y_MAX;
             }
@@ -2732,6 +2785,7 @@ pub const Config = struct {
         enableDragging: bool = true,
         animationStyle: types.AnimationStyle = .NoAnimation,
         clickTrigger: types.ClickTrigger = .MouseDown,
+        clickThrough: bool = false,
     };
 
     pub const AutoMinimizeConfig = struct {
@@ -2759,7 +2813,9 @@ pub const Config = struct {
         autoMinimizeExcluded: bool = false,
     };
 
-    pub const CloseAllConfig = struct {};
+    pub const CloseAllConfig = struct {
+        excludeLoginScreenClients: bool = false,
+    };
 
     /// Expand %VAR% patterns in a path string. Caller owns the returned slice.
     fn expandEnvironmentVariables(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
@@ -3542,6 +3598,43 @@ pub const Config = struct {
         if (obj.get("regionFitReorderLoggedOut")) |v| {
             if (v == .bool) display.regionFitReorderLoggedOut = v.bool;
         }
+        if (obj.get("hideThumbnailsDuringRegionSelect")) |v| {
+            if (v == .bool) display.hideThumbnailsDuringRegionSelect = v.bool;
+        }
+        if (obj.get("notLoggedInSpaceEnabled")) |v| {
+            if (v == .bool) display.notLoggedInSpaceEnabled = v.bool;
+        }
+        if (obj.get("notLoggedInSpaceX")) |v| {
+            if (v == .integer) {
+                display.notLoggedInSpaceX = std.math.cast(i32, v.integer) orelse display.notLoggedInSpaceX;
+            } else if (v == .null) {
+                display.notLoggedInSpaceX = null;
+            }
+        }
+        if (obj.get("notLoggedInSpaceY")) |v| {
+            if (v == .integer) {
+                display.notLoggedInSpaceY = std.math.cast(i32, v.integer) orelse display.notLoggedInSpaceY;
+            } else if (v == .null) {
+                display.notLoggedInSpaceY = null;
+            }
+        }
+        if (obj.get("notLoggedInSpaceWidth")) |v| {
+            if (v == .integer) {
+                display.notLoggedInSpaceWidth = std.math.cast(i32, v.integer) orelse display.notLoggedInSpaceWidth;
+            } else if (v == .null) {
+                display.notLoggedInSpaceWidth = null;
+            }
+        }
+        if (obj.get("notLoggedInSpaceHeight")) |v| {
+            if (v == .integer) {
+                display.notLoggedInSpaceHeight = std.math.cast(i32, v.integer) orelse display.notLoggedInSpaceHeight;
+            } else if (v == .null) {
+                display.notLoggedInSpaceHeight = null;
+            }
+        }
+        if (obj.get("notLoggedInSpaceSpacing")) |v| {
+            if (v == .integer) display.notLoggedInSpaceSpacing = std.math.cast(i32, v.integer) orelse display.notLoggedInSpaceSpacing;
+        }
         if (obj.get("monitorIndex")) |v| {
             if (v == .integer) {
                 if (std.math.cast(u32, v.integer)) |val| display.monitorIndex = val;
@@ -4111,6 +4204,7 @@ pub const Config = struct {
 
             .@"display.spacing" = Range{ .min = DisplayConfig.SPACING_MIN, .max = DisplayConfig.SPACING_MAX },
             .@"display.newThumbnailSpacing" = Range{ .min = DisplayConfig.SPACING_MIN, .max = DisplayConfig.SPACING_MAX },
+            .@"display.notLoggedInSpaceSpacing" = Range{ .min = DisplayConfig.SPACING_MIN, .max = DisplayConfig.SPACING_MAX },
             .@"display.monitorIndex" = Range{ .min = 0, .max = DisplayConfig.MONITOR_INDEX_MAX },
             .@"display.listViewColumns" = Range{ .min = DisplayConfig.LIST_VIEW_COLUMNS_MIN, .max = DisplayConfig.LIST_VIEW_COLUMNS_MAX },
             .@"display.listViewFontSize" = Range{ .min = DisplayConfig.LIST_VIEW_FONT_SIZE_MIN, .max = DisplayConfig.LIST_VIEW_FONT_SIZE_MAX },
@@ -4266,6 +4360,7 @@ pub const Config = struct {
         const new_spacing = fresh.display.spacing;
         const new_layout_mode = fresh.display.layoutMode;
         const new_region_fit_direction = fresh.display.regionFitDirection;
+        const new_hide_thumbnails_during_region_select = fresh.display.hideThumbnailsDuringRegionSelect;
         const new_new_thumbnail_spacing = fresh.display.newThumbnailSpacing;
         const new_monitor_index = fresh.display.monitorIndex;
         const new_use_monitor_work_area = fresh.display.useMonitorWorkArea;
@@ -4274,6 +4369,12 @@ pub const Config = struct {
         const new_region_y = fresh.display.regionY;
         const new_region_width = fresh.display.regionWidth;
         const new_region_height = fresh.display.regionHeight;
+        const new_not_logged_in_space_enabled = fresh.display.notLoggedInSpaceEnabled;
+        const new_not_logged_in_space_x = fresh.display.notLoggedInSpaceX;
+        const new_not_logged_in_space_y = fresh.display.notLoggedInSpaceY;
+        const new_not_logged_in_space_width = fresh.display.notLoggedInSpaceWidth;
+        const new_not_logged_in_space_height = fresh.display.notLoggedInSpaceHeight;
+        const new_not_logged_in_space_spacing = fresh.display.notLoggedInSpaceSpacing;
 
         // Index-matched, like applyGroupBadgePreviewFromJson.
         for (self.hotkeyGroups.items, 0..) |*group, group_index| {
@@ -4349,6 +4450,7 @@ pub const Config = struct {
         self.display.spacing = new_spacing;
         self.display.layoutMode = new_layout_mode;
         self.display.regionFitDirection = new_region_fit_direction;
+        self.display.hideThumbnailsDuringRegionSelect = new_hide_thumbnails_during_region_select;
         self.display.newThumbnailSpacing = new_new_thumbnail_spacing;
         self.display.monitorIndex = new_monitor_index;
         self.display.useMonitorWorkArea = new_use_monitor_work_area;
@@ -4357,6 +4459,12 @@ pub const Config = struct {
         self.display.regionY = new_region_y;
         self.display.regionWidth = new_region_width;
         self.display.regionHeight = new_region_height;
+        self.display.notLoggedInSpaceEnabled = new_not_logged_in_space_enabled;
+        self.display.notLoggedInSpaceX = new_not_logged_in_space_x;
+        self.display.notLoggedInSpaceY = new_not_logged_in_space_y;
+        self.display.notLoggedInSpaceWidth = new_not_logged_in_space_width;
+        self.display.notLoggedInSpaceHeight = new_not_logged_in_space_height;
+        self.display.notLoggedInSpaceSpacing = new_not_logged_in_space_spacing;
     }
 
     /// Live-preview only: per-group badge flags in the config dialog's group order, matched to the running groups by index.

@@ -303,6 +303,7 @@ const CONFIG_SCHEMA = [
     { id: 'enableDragging', path: 'interaction.enableDragging' },
     { id: 'animationStyle', path: 'interaction.animationStyle' },
     { id: 'clickTrigger', path: 'interaction.clickTrigger' },
+    { id: 'clickThrough', path: 'interaction.clickThrough' },
 
     { id: 'snappingEnabled', path: 'snapping.enabled' },
     { id: 'snappingThreshold', path: 'snapping.threshold' },
@@ -373,6 +374,13 @@ const CONFIG_SCHEMA = [
     { id: 'regionHeight', path: 'display.regionHeight', transform: 'nullable' },
     { id: 'regionFitOrder', path: 'display.regionFitOrder' },
     { id: 'regionFitReorderLoggedOut', path: 'display.regionFitReorderLoggedOut' },
+    { id: 'hideThumbnailsDuringRegionSelect', path: 'display.hideThumbnailsDuringRegionSelect', default: true },
+    { id: 'notLoggedInSpaceEnabled', path: 'display.notLoggedInSpaceEnabled', default: false },
+    { id: 'notLoggedInSpaceSpacing', path: 'display.notLoggedInSpaceSpacing' },
+    { id: 'notLoggedInSpaceX', path: 'display.notLoggedInSpaceX', transform: 'nullable' },
+    { id: 'notLoggedInSpaceY', path: 'display.notLoggedInSpaceY', transform: 'nullable' },
+    { id: 'notLoggedInSpaceWidth', path: 'display.notLoggedInSpaceWidth', transform: 'nullable' },
+    { id: 'notLoggedInSpaceHeight', path: 'display.notLoggedInSpaceHeight', transform: 'nullable' },
     { id: 'monitorIndex', path: 'display.monitorIndex', transform: 'nullable' },
     { id: 'useMonitorWorkArea', path: 'display.useMonitorWorkArea' },
     { id: 'honorSavedPositions', path: 'display.honorSavedPositions' },
@@ -398,6 +406,8 @@ const CONFIG_SCHEMA = [
 
     { id: 'enableShiftClickExclude', path: 'exclusion.enableShiftClickExclude' },
     { id: 'autoMinimizeExcludedCharacters', path: 'exclusion.autoMinimizeExcluded' },
+
+    { id: 'closeAllExcludeLoginScreenClients', path: 'closeAll.excludeLoginScreenClients' },
 
     { id: 'requireEveFocus', path: 'hotkeys.requireEveFocus' },
     { id: 'resetGroupIndexOnNonGroupFocus', path: 'hotkeys.resetGroupIndexOnNonGroupFocus' },
@@ -861,7 +871,8 @@ const THUMBNAIL_PREVIEW_FIELD_IDS = [
     'notifInfoPanelWidth', 'notifInfoPanelHeight', 'notifInfoPanelMaxRows', 'notifInfoPanelShowTimestamp', 'notifInfoPanelShowCategoryFilters',
     'notifInfoPanelOpacity', 'notifInfoPanelFontName', 'notifInfoPanelFontSize', 'notifInfoPanelFontWeight',
     'spacing', 'newThumbnailSpacing', 'layoutMode', 'regionFitDirection',
-    'regionFitEnabled', 'regionFitOrder', 'regionFitReorderLoggedOut', 'regionX', 'regionY', 'regionWidth', 'regionHeight',
+    'regionFitEnabled', 'regionFitOrder', 'regionFitReorderLoggedOut', 'hideThumbnailsDuringRegionSelect', 'regionX', 'regionY', 'regionWidth', 'regionHeight',
+    'notLoggedInSpaceEnabled', 'notLoggedInSpaceSpacing', 'notLoggedInSpaceX', 'notLoggedInSpaceY', 'notLoggedInSpaceWidth', 'notLoggedInSpaceHeight',
     'monitorIndex', 'useMonitorWorkArea', 'honorSavedPositions',
     'notificationsEnabled', 'notificationPosition', 'notificationOffsetX', 'notificationOffsetY',
     'notificationFontName', 'notificationFontSize', 'notificationFontWeight',
@@ -966,10 +977,17 @@ function buildThumbnailPreviewPatch(includePositions = false) {
             regionFitDirection: getFieldValue('regionFitDirection'),
             regionFitOrder: getFieldValue('regionFitOrder'),
             regionFitReorderLoggedOut: getFieldValue('regionFitReorderLoggedOut'),
+            hideThumbnailsDuringRegionSelect: getFieldValue('hideThumbnailsDuringRegionSelect'),
             regionX: getNullableFieldValue('regionX'),
             regionY: getNullableFieldValue('regionY'),
             regionWidth: getNullableFieldValue('regionWidth'),
             regionHeight: getNullableFieldValue('regionHeight'),
+            notLoggedInSpaceEnabled: getFieldValue('notLoggedInSpaceEnabled'),
+            notLoggedInSpaceSpacing: getFieldValue('notLoggedInSpaceSpacing'),
+            notLoggedInSpaceX: getNullableFieldValue('notLoggedInSpaceX'),
+            notLoggedInSpaceY: getNullableFieldValue('notLoggedInSpaceY'),
+            notLoggedInSpaceWidth: getNullableFieldValue('notLoggedInSpaceWidth'),
+            notLoggedInSpaceHeight: getNullableFieldValue('notLoggedInSpaceHeight'),
             monitorIndex: getNullableFieldValue('monitorIndex'),
             useMonitorWorkArea: getFieldValue('useMonitorWorkArea'),
             honorSavedPositions: getFieldValue('honorSavedPositions'),
@@ -1484,10 +1502,11 @@ function stopRegionSelectPolling(button) {
     hideStatus();
 }
 
-async function startRegionSelectFlow() {
+// buttonId/fieldIds let the same drag-to-select overlay feed either RegionFit or notLoggedInSpace.
+async function startRegionSelectFlow(buttonId = 'defineRegionButton', fieldIds = { x: 'regionX', y: 'regionY', width: 'regionWidth', height: 'regionHeight' }) {
     if (typeof webui === 'undefined' || regionSelectPollTimer) return;
 
-    const button = document.getElementById('defineRegionButton');
+    const button = document.getElementById(buttonId);
 
     try {
         const { success, error } = JSON.parse(await webui.call('startRegionSelect'));
@@ -1522,14 +1541,14 @@ async function startRegionSelectFlow() {
             stopRegionSelectPolling(button);
             if (result.cancelled) return;
 
-            setFieldValue('regionX', result.x);
-            setFieldValue('regionY', result.y);
-            setFieldValue('regionWidth', result.width);
-            setFieldValue('regionHeight', result.height);
-            currentConfig.display.regionX = result.x;
-            currentConfig.display.regionY = result.y;
-            currentConfig.display.regionWidth = result.width;
-            currentConfig.display.regionHeight = result.height;
+            setFieldValue(fieldIds.x, result.x);
+            setFieldValue(fieldIds.y, result.y);
+            setFieldValue(fieldIds.width, result.width);
+            setFieldValue(fieldIds.height, result.height);
+            currentConfig.display[fieldIds.x] = result.x;
+            currentConfig.display[fieldIds.y] = result.y;
+            currentConfig.display[fieldIds.width] = result.width;
+            currentConfig.display[fieldIds.height] = result.height;
             markAsChanged();
             scheduleThumbnailPreview();
         } catch (err) {
@@ -1640,6 +1659,7 @@ function populateFormFields() {
     toggleAspectRatioSlider();
     toggleSnappingOptions();
     toggleRegionFitOptions();
+    toggleNotLoggedInSpaceOptions();
     toggleNotifInfoPanelOptions();
     toggleShiftClickExcludeOptions();
     toggleBorderOptions();
@@ -1651,6 +1671,7 @@ function populateFormFields() {
     toggleQuickGroupBadgeOptions();
     toggleUniqueSystemColors();
     toggleUniqueCharacterNameColors();
+    toggleClickThroughOptions();
     toggleClientListOptions();
     toggleAutoMinimizeOptions();
     toggleTtsDisplayNameOption();
@@ -3973,8 +3994,8 @@ const HOTKEY_BINDINGS = [
     {
         containerId: 'windowActionBindings',
         rows: [
-            { id: 'hotkeyMinimizeAll', labelKey: 'field.hotkeyMinimizeAll.label', exampleKey: 'field.hotkeyMinimizeAll.placeholder' },
             { id: 'hotkeyCloseAll', labelKey: 'field.hotkeyCloseAll.label', exampleKey: 'field.hotkeyCloseAll.placeholder' },
+            { id: 'hotkeyMinimizeAll', labelKey: 'field.hotkeyMinimizeAll.label', exampleKey: 'field.hotkeyMinimizeAll.placeholder' },
             { id: 'hotkeyToggleVisibility', labelKey: 'field.hotkeyToggleVisibility.label', exampleKey: 'field.hotkeyToggleVisibility.placeholder' },
             { id: 'hotkeyToggleAutoMinimize', labelKey: 'field.hotkeyToggleAutoMinimize.label', exampleKey: 'field.hotkeyToggleAutoMinimize.placeholder', hintKey: 'field.hotkeyToggleAutoMinimize.hint' },
             { id: 'hotkeyMoveToSavedPositions', labelKey: 'field.hotkeyMoveToSavedPositions.label', exampleKey: 'field.hotkeyMoveToSavedPositions.placeholder' },
@@ -7249,6 +7270,10 @@ function toggleSnappingOptions() {
     applyOptionToggle('snappingEnabled', 'snappingOptions');
 }
 
+function toggleNotLoggedInSpaceOptions() {
+    applyOptionToggle('notLoggedInSpaceEnabled', 'notLoggedInSpaceOptions');
+}
+
 function toggleNotifInfoPanelOptions() {
     applyOptionToggle('showNotifInfoPanel', 'notifInfoPanelOptions');
 }
@@ -8050,6 +8075,10 @@ function toggleInverseOption(checkboxId, optionsId) {
 
 function toggleUniqueSystemColors() {
     toggleInverseOption('useUniqueSystemColors', 'systemNameColorOption');
+}
+
+function toggleClickThroughOptions() {
+    toggleInverseOption('clickThrough', 'clickThroughOptions');
 }
 
 function toggleUniqueCharacterNameColors() {
