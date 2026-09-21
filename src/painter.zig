@@ -72,6 +72,8 @@ pub const NotificationHistoryEntry = struct {
 /// Cap on simultaneously stacked notifications per thumbnail; kept small since the overlay is drawn onto a small thumbnail bitmap.
 const MAX_STACKED_NOTIFICATIONS: usize = 3;
 
+const TEST_NOTIFICATION_PERMANENT_FALLBACK_MS: u32 = 5000;
+
 /// One resolved (text, color) line of the stacked notification block; built by createRenderSettings, drawn by renderThumbnailOverlay.
 const NotificationLine = struct {
     text: []const u8 = "",
@@ -230,6 +232,8 @@ pub const ThumbnailWindow = struct {
     cached_overlay: ?gdi_overlay.OverlayBitmap = null,
 
     visibility_state: state_mod.VisibilityState = .Visible,
+    /// Set while a Test Notification has force-shown a hidden thumbnail; restored once its notifications clear.
+    test_restore_visibility: ?state_mod.VisibilityState = null,
     /// When checkAutoMinimize's delay should count from; refreshed every tick this thumbnail is Active or Minimized, left untouched otherwise so its frozen value is the moment it last became eligible.
     inactive_since: win32.Ticks = .{},
     /// Edge-detector so a minimize/restore with no accompanying focus change still marks this dirty for repaint.
@@ -334,6 +338,14 @@ const NotifiedCharacterEntry = struct {
     notified_at_ms: win32.Ticks,
 };
 
+/// Re-checked after login because EVE can reposition its own window while still loading.
+const PendingAutoMove = struct {
+    hwnd: win32.HWND,
+    target: config_mod.Position,
+    last_move: win32.Ticks,
+    checks_left: u8,
+};
+
 /// One saved-position outline for the drag-time ghost overlay; `names` is the comma-joined list of every character sharing that exact rect.
 pub const GhostGroup = struct {
     rect: win32.RECT,
@@ -369,6 +381,7 @@ pub const Painter = struct {
     notified_queue: std.ArrayList(NotifiedCharacterEntry) = .empty,
     /// Thumbnails hideThumbnailsForRegionSelect hid, so restoreThumbnailsAfterRegionSelect only re-shows exactly those (not ones already manually hidden beforehand).
     region_select_hidden_hwnds: std.ArrayList(win32.HWND) = .empty,
+    pending_auto_moves: std.ArrayList(PendingAutoMove) = .empty,
     /// Ring buffer of the last NOTIF_HISTORY_CAPACITY notifications shown, across all characters, newest overwrites oldest; feeds notif_info_window.
     notification_history: [NOTIF_HISTORY_CAPACITY]NotificationHistoryEntry = undefined,
     notification_history_head: usize = 0,
@@ -594,6 +607,7 @@ pub const Painter = struct {
         for (self.notified_queue.items) |entry| self.allocator.free(entry.character_name);
         self.notified_queue.deinit(self.allocator);
         self.region_select_hidden_hwnds.deinit(self.allocator);
+        self.pending_auto_moves.deinit(self.allocator);
         self.hwnd_to_thumbnail_index.deinit();
         self.last_focused_by_monitor.deinit();
         self.thumbnail_hwnd_to_index.deinit();
@@ -1220,28 +1234,11 @@ pub const Painter = struct {
             self.trackNotifiedCharacter(thumbnail.character_name);
             self.pushNotificationHistory(source_hwnd, thumbnail.character_name, notification_text, notification_type);
 
-            // Speaks the same phrase the visual notification shows; self-contained, no global master switch.
-            if (type_config.tts_enabled) {
-                tts.setVoiceSettings(self.config.thumbnail.notifications.tts_volume, self.config.thumbnail.notifications.tts_rate);
-                if (self.config.thumbnail.notifications.tts_speak_character_name and thumbnail.character_name.len > 0) {
-                    const spoken_name = if (self.config.thumbnail.notifications.tts_use_display_name)
-                        thumbnail.cached_display_name
-                    else
-                        thumbnail.character_name;
-                    var speak_buf: [256]u8 = undefined;
-                    const spoken = std.fmt.bufPrint(&speak_buf, "{s}, {s}", .{ spoken_name, notification_text }) catch notification_text;
-                    tts.speakAlert(spoken);
-                } else {
-                    tts.speakAlert(notification_text);
-                }
-            }
-
-            // Self-contained too, like TTS above - there is no global sound master switch or shared volume.
-            if (type_config.sound_enabled) {
-                if (type_config.sound_path) |path| {
-                    sound.playAlert(path, type_config.sound_volume);
-                }
-            }
+            const spoken_name: ?[]const u8 = if (self.config.thumbnail.notifications.tts_speak_character_name and thumbnail.character_name.len > 0)
+                (if (self.config.thumbnail.notifications.tts_use_display_name) thumbnail.cached_display_name else thumbnail.character_name)
+            else
+                null;
+            self.playAlertEffects(type_config, notification_text, spoken_name);
 
             slog.debug("Queued notification for {s}: [{s}] {s} (border_color_override: {?})", .{ thumbnail.character_name, @tagName(notification_type), notification_text, type_config.border_color });
             return;
@@ -1249,6 +1246,81 @@ pub const Painter = struct {
 
         // Window not found - this can happen if thumbnail hasn't been created yet
         slog.debug("Window 0x{x} not found for notification update (thumbnail may not exist yet)", .{@intFromPtr(source_hwnd)});
+    }
+
+    /// Speaks the same phrase the visual notification shows and plays its sound; both are self-contained, with no global master switch or shared volume.
+    fn playAlertEffects(self: *Painter, type_config: config_mod.NotificationTypeConfig, text: []const u8, spoken_name: ?[]const u8) void {
+        if (type_config.tts_enabled) {
+            tts.setVoiceSettings(self.config.thumbnail.notifications.tts_volume, self.config.thumbnail.notifications.tts_rate);
+            if (spoken_name) |name| {
+                var speak_buf: [256]u8 = undefined;
+                const spoken = std.fmt.bufPrint(&speak_buf, "{s}, {s}", .{ name, text }) catch text;
+                tts.speakAlert(spoken);
+            } else {
+                tts.speakAlert(text);
+            }
+        }
+
+        if (type_config.sound_enabled) {
+            if (type_config.sound_path) |path| {
+                sound.playAlert(path, type_config.sound_volume);
+            }
+        }
+    }
+
+    /// Config dialog's "Test Notification": bypasses every suppression, force-shows hidden thumbnails for its duration, and skips history/cycle tracking; alerts play once rather than per thumbnail.
+    pub fn showTestNotification(
+        self: *Painter,
+        notification_type: types.NotificationType,
+        notification_text: []const u8,
+        type_config: config_mod.NotificationTypeConfig,
+    ) !void {
+        const now = win32.Ticks.now();
+        // A permanent (0) duration would never clear a test.
+        const duration_ms = if (type_config.duration_ms == 0) TEST_NOTIFICATION_PERMANENT_FALLBACK_MS else type_config.duration_ms;
+
+        for (self.thumbnails.items) |*thumbnail| {
+            self.pushNotification(thumbnail, .{
+                .text = try self.allocator.dupe(u8, notification_text),
+                .notification_type = notification_type,
+                .start_time = now,
+                .duration_ms = duration_ms,
+                .suppress_when_focused = type_config.suppress_when_focused,
+                .suppress_when_clicked = type_config.suppress_when_clicked,
+                .border_color_override = type_config.border_color,
+                .text_color_override = type_config.text_color,
+                .show_border = type_config.show_border,
+                .flash_border = type_config.flash_border,
+            });
+
+            // The alert blocks re-hiding, so the thumbnail stays up until updateNotifications() restores it.
+            if (!thumbnail.isVisible()) {
+                if (thumbnail.test_restore_visibility == null) thumbnail.test_restore_visibility = thumbnail.visibility_state;
+                thumbnail.setVisibility(.Visible);
+                self.renderThumbnailLogged(thumbnail, "test notification show");
+            }
+        }
+
+        self.playAlertEffects(type_config, notification_text, null);
+    }
+
+    /// Puts a thumbnail that a Test Notification force-showed back to its prior visibility.
+    fn restoreVisibilityAfterTest(self: *Painter, thumbnail: *ThumbnailWindow) void {
+        const prior = thumbnail.test_restore_visibility orelse return;
+        thumbnail.test_restore_visibility = null;
+
+        // Focus or the setting may have changed during the test, in which case auto-hiding no longer applies.
+        const restored: state_mod.VisibilityState = switch (prior) {
+            .HiddenAutomatic => if (self.config.thumbnail.hideWhenNoEveFocus and !self.isEveWindowForeground()) .HiddenAutomatic else .Visible,
+            else => prior,
+        };
+        thumbnail.setVisibility(restored);
+        self.renderThumbnailLogged(thumbnail, "test notification restore");
+    }
+
+    fn isEveWindowForeground(self: *const Painter) bool {
+        const foreground_hwnd = win32.GetForegroundWindow() orelse return false;
+        return self.hwnd_to_thumbnail_index.contains(foreground_hwnd);
     }
 
     /// Flags characters behind the group's current system by more than config.travel.window_seconds.
@@ -1546,6 +1618,8 @@ pub const Painter = struct {
                 // May still be sized from a previous RegionFit grid cell, so resize explicitly.
                 hdwp = win32.DeferWindowPos(hdwp, thumbnail.hwnd, win32.HWND_NOTOPMOST, pos.x, pos.y, nl.grid.cell_width, nl.grid.cell_height, win32.SWP_NOZORDER | win32.SWP_NOACTIVATE) orelse return;
                 hdwp = win32.DeferWindowPos(hdwp, thumbnail.text_hwnd, win32.HWND_TOPMOST, pos.x, pos.y, nl.grid.cell_width, nl.grid.cell_height, win32.SWP_NOACTIVATE) orelse return;
+                const props = makeThumbnailProps(nl.grid.cell_width, nl.grid.cell_height, win32.DWM_TNP_RECTDESTINATION);
+                _ = win32.DwmUpdateThumbnailProperties(thumbnail.thumbnail_id, &props);
                 continue;
             }
 
@@ -1724,6 +1798,10 @@ pub const Painter = struct {
                 thumbnail.needs_render = true;
             }
 
+            if (thumbnail.test_restore_visibility != null and thumbnail.active_notifications[0] == null) {
+                self.restoreVisibilityAfterTest(thumbnail);
+            }
+
             // Force a render each tick so the newest entry's alternating on/off flash phases actually paint.
             if (thumbnail.active_notifications[0]) |notif| {
                 if (notif.flash_border and now.elapsedSince(notif.start_time) < NOTIFICATION_FLASH_TOTAL_MS) {
@@ -1784,9 +1862,9 @@ pub const Painter = struct {
                 // RegionFit ignores the saved spot; the reflow below places it correctly instead.
                 if (thumbnail.win32_enabled and !isRegionFitActive(&self.config.display)) {
                     if (self.config.getCharacterPosition(change.new_name)) |saved_pos| {
-                        const thumb_size = self.getThumbnailSize(change.new_name, self.thumbnails.items.len, null);
-                        _ = win32.SetWindowPos(thumbnail.hwnd, win32.HWND_NOTOPMOST, saved_pos.x, saved_pos.y, thumb_size.width, thumb_size.height, win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-                        _ = win32.SetWindowPos(thumbnail.text_hwnd, win32.HWND_TOPMOST, saved_pos.x, saved_pos.y, thumb_size.width, thumb_size.height, win32.SWP_NOACTIVATE);
+                        _ = win32.SetWindowPos(thumbnail.hwnd, win32.HWND_NOTOPMOST, saved_pos.x, saved_pos.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+                        _ = win32.SetWindowPos(thumbnail.text_hwnd, win32.HWND_TOPMOST, saved_pos.x, saved_pos.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+                        self.resizeThumbnailIfNeeded(thumbnail, null);
                         slog.info("Moved {s} thumbnail to saved position: ({}, {})", .{ change.new_name, saved_pos.x, saved_pos.y });
                     } else {
                         slog.debug("No saved thumbnail position for {s}, keeping current location", .{change.new_name});
@@ -1797,6 +1875,7 @@ pub const Painter = struct {
                 if (self.config.autoMovePosition.enabled and !self.config.isExcludedFromAutoMove(change.new_name)) {
                     if (self.config.getCharacterWindowPosition(change.new_name)) |window_pos| {
                         manager_mod.moveClientToPosition(thumbnail.source_hwnd, window_pos);
+                        self.queueAutoMoveVerification(thumbnail.source_hwnd, window_pos);
                         slog.info("Auto-moved {s} client window to saved position: ({}, {})", .{ change.new_name, window_pos.x, window_pos.y });
                     } else {
                         slog.debug("No saved window position for {s}, auto-move-on-login skipped", .{change.new_name});
@@ -1850,6 +1929,65 @@ pub const Painter = struct {
         return region_fit_active and (any_login_rank_change or (any_logout_rank_change and self.config.display.regionFitReorderLoggedOut));
     }
 
+    /// Callers gate on their own setting; only the per-character exclusion is checked here.
+    pub fn moveClientToSavedPosition(self: *Painter, hwnd: win32.HWND, character_name: []const u8) void {
+        if (self.config.isExcludedFromAutoMove(character_name)) return;
+        const pos = self.config.getCharacterWindowPosition(character_name) orelse return;
+        manager_mod.moveClientToPosition(hwnd, pos);
+        self.queueAutoMoveVerification(hwnd, pos);
+        slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, pos.x, pos.y });
+    }
+
+    fn queueAutoMoveVerification(self: *Painter, hwnd: win32.HWND, pos: config_mod.Position) void {
+        if (self.config.autoMovePosition.verifyCount == 0) return;
+        const entry = PendingAutoMove{
+            .hwnd = hwnd,
+            .target = manager_mod.clampToVirtualScreen(pos),
+            .last_move = win32.Ticks.now(),
+            .checks_left = self.config.autoMovePosition.verifyCount,
+        };
+        for (self.pending_auto_moves.items) |*existing| {
+            if (existing.hwnd == hwnd) {
+                existing.* = entry;
+                return;
+            }
+        }
+        self.pending_auto_moves.append(self.allocator, entry) catch |err| {
+            slog.warn("Failed to queue auto-move verification: {}", .{err});
+        };
+    }
+
+    fn verifyPendingAutoMoves(self: *Painter) void {
+        const now = win32.Ticks.now();
+        var i: usize = 0;
+        while (i < self.pending_auto_moves.items.len) {
+            const entry = &self.pending_auto_moves.items[i];
+            if (!win32.isWindow(entry.hwnd) or entry.checks_left == 0) {
+                _ = self.pending_auto_moves.swapRemove(i);
+                continue;
+            }
+            if (now.elapsedSince(entry.last_move) < self.config.autoMovePosition.verifyIntervalMs) {
+                i += 1;
+                continue;
+            }
+
+            entry.checks_left -= 1;
+            entry.last_move = now;
+
+            var rect: win32.RECT = undefined;
+            if (!win32.toBool(win32.GetWindowRect(entry.hwnd, &rect))) {
+                slog.warn("Auto-move verification: GetWindowRect failed", .{});
+                _ = self.pending_auto_moves.swapRemove(i);
+                continue;
+            }
+            if (rect.left != entry.target.x or rect.top != entry.target.y) {
+                slog.info("Client drifted to ({}, {}) after auto-move, re-applying ({}, {})", .{ rect.left, rect.top, entry.target.x, entry.target.y });
+                manager_mod.moveClientToPosition(entry.hwnd, entry.target);
+            }
+            i += 1;
+        }
+    }
+
     /// Syncs thumbnail title text against Scout's latest scan, independent of character-name changes.
     fn syncThumbnailTitles(self: *Painter, eve_windows: []const scout_mod.EveWindow) void {
         for (eve_windows) |eve_window| {
@@ -1876,6 +2014,9 @@ pub const Painter = struct {
                     continue;
                 };
                 created_new = true;
+                if (self.config.autoMovePosition.enabled) {
+                    self.moveClientToSavedPosition(eve_window.hwnd, eve_window.character_name);
+                }
             }
         }
 
@@ -1888,6 +2029,7 @@ pub const Painter = struct {
         self.updateThumbnailStates();
         self.checkAutoMinimize();
         needs_region_reflow = self.applyNameChanges(name_changes, eve_windows) or needs_region_reflow;
+        self.verifyPendingAutoMoves();
         self.syncThumbnailTitles(eve_windows);
 
         // createThumbnail seeds title/character_name from eve_window, so new thumbnails need no re-sync.
@@ -2636,12 +2778,6 @@ pub const Painter = struct {
     }
 
     pub fn createThumbnail(self: *Painter, eve_window: *const scout_mod.EveWindow, initial_system_name: []const u8) !void {
-        if (self.config.autoMovePosition.enabled and !self.config.isExcludedFromAutoMove(eve_window.character_name)) {
-            if (self.config.getCharacterWindowPosition(eve_window.character_name)) |pos| {
-                manager_mod.moveClientToPosition(eve_window.hwnd, pos);
-            }
-        }
-
         if (self.config.display.viewMode != .Thumbnails) {
             return self.createTrackingOnlyEntry(eve_window, initial_system_name);
         }
