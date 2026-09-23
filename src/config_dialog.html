@@ -764,7 +764,7 @@
 
                         <div id="borderOptions">
                             <label>
-                                <input type="checkbox" id="assignUniqueCharacterColors" onchange="toggleUniqueCharacterColors()">
+                                <input type="checkbox" id="useUniqueCharacterBorderColors" onchange="toggleUniqueCharacterColors()">
                                 <span class="label-body" data-i18n="field.assignUniqueCharacterColors.label">Unique Character Border Colors</span>
                             </label>
                             <p class="hint hint-extra" data-i18n="field.assignUniqueCharacterColors.hint">Auto-generates a color per character name, overriding the Focused/Inactive Color settings below.</p>
@@ -1000,7 +1000,7 @@
                             <h3 data-i18n="tab.overlay-text.section.system-color-overrides.heading">System Colors</h3>
                             <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
                         </div>
-                        <p class="hint" data-i18n="tab.overlay-text.section.system-color-overrides.hint">Define custom colors for specific solar systems (only used when Unique System Colors is enabled).</p>
+                        <p class="hint" data-i18n="tab.overlay-text.section.system-color-overrides.hint">Define custom colors for specific solar systems. These take priority over Unique System Colors and the default color. Separate names with commas; * matches any text, ? any character, # any digit (e.g. J######).</p>
                         
                         <div id="systemColorsList" class="list-container">
                             <!-- System colors will be dynamically populated here -->
@@ -1349,6 +1349,11 @@
                             <span class="scope-chip" data-i18n="common.scopeProfile">profile</span>
                         </div>
                         <p class="hint" data-i18n="tab.hotkeys.section.system.hint">Suspends or resumes every hotkey. This one always works, even while the rest are suspended.</p>
+
+                        <label>
+                            <input type="checkbox" id="suspendHotkeyNotification">
+                            <span class="label-body" data-i18n="field.suspendHotkeyNotification.label">Show Notification When Toggled</span>
+                        </label>
 
                         <div class="binding-list" id="suspendBindings"></div>
                     </div>

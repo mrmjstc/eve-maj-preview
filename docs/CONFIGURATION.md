@@ -878,6 +878,7 @@ Detects a tracked character falling behind while the rest of the group jumps tog
   "hotkeys": {
     "requireEveFocus": false,
     "allowHotkeyAutoRepeat": false,
+    "suspendHotkeyNotification": true,
     "hotkeyMinimizeAll": null,
     "hotkeyCloseAll": null,
     "hotkeyToggleVisibility": null,
@@ -898,6 +899,8 @@ Detects a tracked character falling behind while the rest of the group jumps tog
 **resetGroupIndexOnNonGroupFocus**: Reset a hotkey group's cycle position when focus leaves that group
 
 **allowHotkeyAutoRepeat**: When `false` (default), holding a keyboard hotkey down fires its action once; when `true`, Windows' key-repeat re-fires it while held. Mouse-button hotkeys always fire once per click regardless (mouse buttons don't auto-repeat).
+
+**suspendHotkeyNotification**: When `true` (default), pressing **hotkeySuspend** shows a tray balloon notification announcing whether hotkeys are now suspended or resumed.
 
 **Global Hotkeys**: Set to a virtual key code string (e.g., `"F9"`, `"F10"`, `"0x70"`), a modifier combo (e.g., `"Ctrl+F9"`, `"Alt+Shift+F1"`, `"LWin+M"`), or `null` to disable
 - **hotkeyMinimizeAll**: Minimize all EVE client windows
@@ -1093,13 +1096,18 @@ Define custom colors for specific solar systems:
 ```json
 {
   "systemColors": [
-    { "systemName": "Jita", "color": "0xFFD700" },
-    { "systemName": "Amarr", "color": "0xFFD700" },
-    { "systemName": "Rancer", "color": "0xFF0000" },
-    { "systemName": "Amamake", "color": "0xFF0000" }
+    { "systemName": "Jita, Amarr", "color": "0xFFD700" },
+    { "systemName": "Rancer, Amamake", "color": "0xFF0000" },
+    { "systemName": "J######", "color": "0x00BFFF" }
   ]
 }
 ```
+
+`systemName` is a comma-separated list of names and patterns. Matching ignores case and leading/trailing spaces around each name. Patterns support `*` (any text), `?` (any one character) and `#` (any one digit), so `J######` matches every wormhole system but not `Jita`.
+
+> **Note**: An exact name always beats a pattern, regardless of row order; otherwise the first matching row wins.
+
+With `useUniqueSystemColors` on, systems without an override get an automatically assigned color: the palette color farthest from your overrides and every other assigned color. `useUniqueCharacterNameColors` does the same for character names, and `useUniqueCharacterBorderColors` for the focused border (a character's own `borderColors.activeBorderColor` wins); a character gets one stored color used for both, avoiding every character's own `nameColor` and active border color. Assignments are kept for the 64 most recently seen systems and 64 most recently seen characters in `colors.json` next to the `profiles` folder (shared by all profiles), written when the last EVE client closes or the app exits; delete the file to reassign them.
 
 > **Note**: The key is `systemName`, not `name` - an entry using the wrong key will fail to load and abort loading the entire profile.
 
