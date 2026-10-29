@@ -1,26 +1,49 @@
+//! The notification-area icon and its right-click menu.
 const std = @import("std");
-const win32 = @import("win32.zig");
+const win32 = @import("platform/win32.zig");
 const config_mod = @import("config.zig");
-const log = @import("log.zig");
 const update = @import("update.zig");
-const manager_mod = @import("manager.zig");
-const hotkeys_mod = @import("hotkeys.zig");
-const painter_mod = @import("painter.zig");
-const main_mod = @import("main.zig");
-const slog = log.scoped("tray");
+const actions = @import("clients/actions.zig");
+const app_mod = @import("app.zig");
+const knots_host = @import("dialog/knots/host.zig");
+const scout = @import("clients/scout.zig");
+const alert_effects = @import("notifications/alert_effects.zig");
+const log = @import("log.zig");
 
-// Global state for pending profile switch (accessed by menu handler)
-pub var g_pending_profile_name: ?[]const u8 = null;
-var g_profile_list_cache: ?std.ArrayList([]const u8) = null;
+const App = app_mod.App;
+const slog = log.Scoped("tray");
+
+/// Keeps profile item IDs inside their range above IDM_PROFILE_BASE.
+const MAX_PROFILE_ITEMS = 1000;
+
+/// Keeps each group submenu's item IDs inside their range above its base.
+const MAX_GROUP_ITEMS = 1000;
+
+/// How often a missing icon is added again, in case Explorer's TaskbarCreated never arrives.
+const RETRY_INTERVAL_MS: u64 = 5000;
+
+/// An item in one of the group submenus.
+const GroupCommand = struct {
+    group_index: usize,
+    action: actions.GroupAction,
+};
 
 pub const TrayIcon = struct {
     hwnd: win32.HWND,
     nid: win32.NOTIFYICONDATAA,
     allocator: std.mem.Allocator,
     owns_icon: bool,
+    /// The profiles the menu last listed, which a profile item's ID indexes into; owned, freed by freeProfiles.
+    profiles: std.ArrayList([]const u8) = .empty,
+    /// False until the notification area takes the icon, which it can't at logon or while Explorer restarts.
+    is_shown: bool = false,
+    last_show_attempt: win32.Ticks = .{},
+    /// Explorer's TaskbarCreated message, or 0 if it couldn't be registered.
+    taskbar_created_message: win32.UINT = 0,
 
+    /// Fails only without an icon to show; a notification area that isn't ready yet is retried.
     pub fn init(allocator: std.mem.Allocator, hwnd: win32.HWND) !TrayIcon {
-        var tray = TrayIcon{
+        var tray: TrayIcon = .{
             .hwnd = hwnd,
             .nid = std.mem.zeroes(win32.NOTIFYICONDATAA),
             .allocator = allocator,
@@ -33,27 +56,17 @@ pub const TrayIcon = struct {
         tray.nid.uFlags = win32.NIF_MESSAGE | win32.NIF_ICON | win32.NIF_TIP;
         tray.nid.uCallbackMessage = win32.WM_TRAYICON;
 
-        const icon_path = "icon.ico";
-        const custom_icon = win32.LoadImageA(
-            null,
-            icon_path,
-            win32.IMAGE_ICON,
-            16,
-            16,
-            win32.LR_LOADFROMFILE,
-        );
-
-        tray.nid.hIcon = if (custom_icon) |icon| blk: {
+        const app_icon = win32.LoadImageA(win32.GetModuleHandleA(null), @ptrFromInt(win32.APP_ICON_ID), win32.IMAGE_ICON, 16, 16, 0);
+        tray.nid.hIcon = if (app_icon) |icon| blk: {
             tray.owns_icon = true;
             break :blk @ptrCast(icon);
         } else blk: {
-            slog.warn("Failed to load custom tray icon, using default", .{});
+            slog.warn("Failed to load the app icon for the tray, using the default", .{});
             break :blk win32.LoadIconA(null, win32.IDI_APPLICATION) orelse {
                 slog.err("Failed to load application icon", .{});
                 return error.LoadIconFailed;
             };
         };
-
         errdefer if (tray.owns_icon) {
             _ = win32.DestroyIcon(tray.nid.hIcon);
         };
@@ -62,63 +75,80 @@ pub const TrayIcon = struct {
         @memcpy(tray.nid.szTip[0..tip.len], tip);
         tray.nid.szTip[tip.len] = 0;
 
-        if (win32.Shell_NotifyIconA(win32.NIM_ADD, &tray.nid) == 0) {
-            slog.err("Failed to add system tray icon", .{});
-            return error.AddTrayIconFailed;
+        tray.listenForTaskbarCreated();
+        tray.show();
+        if (tray.is_shown) {
+            slog.debug("System tray icon created", .{});
+        } else {
+            slog.warn("Failed to add the system tray icon, retrying until the notification area is ready", .{});
         }
-
-        slog.debug("System tray icon created", .{});
         return tray;
     }
 
     pub fn deinit(self: *TrayIcon) void {
-        _ = win32.Shell_NotifyIconA(win32.NIM_DELETE, &self.nid);
-
-        if (self.owns_icon) {
-            _ = win32.DestroyIcon(self.nid.hIcon);
-        }
-
-        if (g_profile_list_cache) |*profiles| {
-            for (profiles.items) |profile| {
-                self.allocator.free(profile);
-            }
-            profiles.deinit(self.allocator);
-            g_profile_list_cache = null;
-        }
-
+        if (self.is_shown) _ = win32.Shell_NotifyIconA(win32.NIM_DELETE, &self.nid);
+        if (self.owns_icon) _ = win32.DestroyIcon(self.nid.hIcon);
+        self.freeProfiles();
         slog.debug("System tray icon removed", .{});
     }
 
-    /// Show a Windows tray balloon notification; `title`/`text` are truncated to fit szInfoTitle/szInfo (63/255 bytes) if longer.
-    pub fn showBalloon(self: *TrayIcon, title: []const u8, text: []const u8, info_flags: win32.DWORD) void {
-        const title_len = @min(title.len, self.nid.szInfoTitle.len - 1);
-        @memcpy(self.nid.szInfoTitle[0..title_len], title[0..title_len]);
-        self.nid.szInfoTitle[title_len] = 0;
+    /// Explorer sends TaskbarCreated when it starts or restarts with an empty notification area; false for any other message.
+    pub fn handleTaskbarCreated(self: *TrayIcon, msg: win32.UINT) bool {
+        if (self.taskbar_created_message == 0 or msg != self.taskbar_created_message) return false;
+        self.show();
+        if (self.is_shown) {
+            slog.info("Added the system tray icon again for a restarted Explorer", .{});
+        } else {
+            slog.warn("Failed to add the system tray icon for a restarted Explorer, retrying", .{});
+        }
+        return true;
+    }
 
-        const text_len = @min(text.len, self.nid.szInfo.len - 1);
-        @memcpy(self.nid.szInfo[0..text_len], text[0..text_len]);
-        self.nid.szInfo[text_len] = 0;
+    /// From the tick: adds a missing icon at most every RETRY_INTERVAL_MS.
+    pub fn retryIfMissing(self: *TrayIcon, now: win32.Ticks) void {
+        if (self.is_shown or now.elapsedSince(self.last_show_attempt) < RETRY_INTERVAL_MS) return;
+        self.show();
+        if (self.is_shown) slog.info("Added the system tray icon", .{});
+    }
 
-        self.nid.dwInfoFlags = info_flags;
-        self.nid.uFlags |= win32.NIF_INFO;
+    /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
+    fn show(self: *TrayIcon) void {
+        self.last_show_attempt = win32.Ticks.now();
+        self.is_shown = win32.toBool(win32.Shell_NotifyIconA(win32.NIM_ADD, &self.nid)) or
+            win32.toBool(win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.nid));
+    }
 
-        if (win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.nid) == 0) {
-            slog.warn("Failed to show tray balloon notification", .{});
+    fn listenForTaskbarCreated(self: *TrayIcon) void {
+        self.taskbar_created_message = win32.RegisterWindowMessageA("TaskbarCreated");
+        if (self.taskbar_created_message == 0) {
+            slog.warn("Failed to register for Explorer restarts, so a lost tray icon comes back by retry only: error {d}", .{win32.GetLastError()});
+            return;
+        }
+        // An elevated app otherwise never receives it from the unelevated Explorer.
+        if (!win32.toBool(win32.ChangeWindowMessageFilterEx(self.hwnd, self.taskbar_created_message, win32.MSGFLT_ALLOW, null))) {
+            slog.warn("Failed to allow Explorer's restart message through, so a lost tray icon may come back by retry only: error {d}", .{win32.GetLastError()});
         }
     }
 
-    pub fn handleTrayMessage(self: *TrayIcon, lParam: win32.LPARAM, current_profile: []const u8, config: *const config_mod.Config, hotkey_manager: ?*hotkeys_mod.HotkeyManager, painter: ?*painter_mod.Painter) void {
+    fn freeProfiles(self: *TrayIcon) void {
+        for (self.profiles.items) |profile| self.allocator.free(profile);
+        self.profiles.deinit(self.allocator);
+        self.profiles = .empty;
+    }
+
+    pub fn handleTrayMessage(self: *TrayIcon, lParam: win32.LPARAM, app: *App) void {
         if (lParam == win32.WM_RBUTTONUP) {
-            self.showContextMenu(current_profile, config, hotkey_manager, painter);
+            self.showContextMenu(app);
         } else if (lParam == win32.WM_LBUTTONDBLCLK) {
             slog.info("Opening configuration dialog from system tray double-click", .{});
-            openConfigDialog();
+            knots_host.open();
         }
     }
 
-    fn showContextMenu(self: *TrayIcon, current_profile: []const u8, config: *const config_mod.Config, hotkey_manager: ?*hotkeys_mod.HotkeyManager, painter: ?*painter_mod.Painter) void {
-        var cursor_pos: win32.POINT = undefined;
-        if (win32.GetCursorPos(&cursor_pos) == 0) {
+    fn showContextMenu(self: *TrayIcon, app: *App) void {
+        const config = &app.store.live;
+        var cursor_position: win32.POINT = undefined;
+        if (!win32.toBool(win32.GetCursorPos(&cursor_position))) {
             slog.err("Failed to get cursor position", .{});
             return;
         }
@@ -129,289 +159,182 @@ pub const TrayIcon = struct {
         };
         defer _ = win32.DestroyMenu(menu);
 
-        const profile_submenu = win32.CreatePopupMenu() orelse {
+        // Destroyed along with `menu`.
+        const profile_menu = win32.CreatePopupMenu() orelse {
             slog.err("Failed to create profile submenu", .{});
             return;
         };
-        // Submenu is destroyed automatically when the parent menu is destroyed.
+        self.appendProfiles(app.io, profile_menu, config.profile_name);
 
-        const profiles = config_mod.GlobalSettings.enumerateProfiles(self.allocator) catch |err| blk: {
-            slog.err("Failed to enumerate profiles: {}", .{err});
-            break :blk std.ArrayList([]const u8).empty;
-        };
-
-        if (g_profile_list_cache) |*old_profiles| {
-            for (old_profiles.items) |profile| {
-                self.allocator.free(profile);
-            }
-            old_profiles.deinit(self.allocator);
-        }
-        g_profile_list_cache = profiles;
-
-        for (profiles.items, 0..) |profile, i| {
-            // Safety limit - keeps IDs within the IDM_PROFILE_BASE range.
-            if (i < 1000) {
-                const menu_id: u16 = win32.IDM_PROFILE_BASE + @as(u16, @intCast(i));
-                const profile_z = self.allocator.dupeZ(u8, profile) catch |err| {
-                    slog.warn("Failed to copy profile name '{s}' for tray menu: {}", .{ profile, err });
-                    continue;
-                };
-                defer self.allocator.free(profile_z);
-
-                const flags: u32 = if (std.mem.eql(u8, profile, current_profile))
-                    win32.MF_STRING | win32.MF_CHECKED
-                else
-                    win32.MF_STRING;
-
-                _ = win32.AppendMenuA(profile_submenu, flags, menu_id, profile_z.ptr);
-            }
-        }
-
-        if (profiles.items.len == 0) {
-            _ = win32.AppendMenuA(profile_submenu, win32.MF_STRING, 0, "(No profiles found)");
-        }
-
-        _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(profile_submenu), "Load Profile");
+        _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(profile_menu), "Load Profile");
         _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_OPEN_CONFIG, "Open Configuration...");
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
 
-        const dragging_flags: u32 = if (config.interaction.enableDragging)
-            win32.MF_STRING | win32.MF_CHECKED
-        else
-            win32.MF_STRING;
-        _ = win32.AppendMenuA(menu, dragging_flags, win32.IDM_TOGGLE_DRAGGING, "Enable Dragging");
-
-        const auto_minimize_flags: u32 = if (config.autoMinimize.enabled)
-            win32.MF_STRING | win32.MF_CHECKED
-        else
-            win32.MF_STRING;
-        _ = win32.AppendMenuA(menu, auto_minimize_flags, win32.IDM_TOGGLE_AUTO_MINIMIZE, "Enable Auto-Minimize");
-
-        const travel_mode_flags: u32 = if (config.travel.enabled)
-            win32.MF_STRING | win32.MF_CHECKED
-        else
-            win32.MF_STRING;
-        _ = win32.AppendMenuA(menu, travel_mode_flags, win32.IDM_TOGGLE_TRAVEL_MODE, "Enable Travel Mode");
-
-        const visibility_flags: u32 = if (config.display.viewMode == .Nothing)
-            win32.MF_STRING | win32.MF_GRAYED
-        else if (painter) |p| blk: {
-            // Check if thumbnails are currently visible (check first thumbnail)
-            const is_visible = if (p.thumbnails.items.len > 0)
-                p.thumbnails.items[0].visibility_state == .Visible
-            else
-                // No thumbnails: default to visible state.
-                true;
-            break :blk if (is_visible) win32.MF_STRING | win32.MF_CHECKED else win32.MF_STRING;
-        } else win32.MF_STRING;
-        _ = win32.AppendMenuA(menu, visibility_flags, win32.IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
+        const thumbnail_set = app.thumbnail_set;
+        appendChecked(menu, config.interaction.enableDragging, win32.IDM_TOGGLE_DRAGGING, "Enable Dragging");
+        appendChecked(menu, app.auto_minimizer.isEnabled(config), win32.IDM_TOGGLE_AUTO_MINIMIZE, "Enable Auto-Minimize");
+        appendChecked(menu, config.travel.enabled, win32.IDM_TOGGLE_TRAVEL_MODE, "Enable Travel Mode");
+        if (config.display.viewMode == .Nothing) {
+            _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, win32.IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
+        } else {
+            appendChecked(menu, if (thumbnail_set) |p| p.thumbnailsShown() else false, win32.IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
+        }
         _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_RESTORE_SAVED_POSITIONS, "Restore Saved Positions");
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
 
-        const history_panel_visible = if (painter) |p| p.isNotifInfoPanelVisible() else config.display.showNotifInfoPanel;
-        const history_panel_flags: u32 = if (history_panel_visible)
-            win32.MF_STRING | win32.MF_CHECKED
-        else
-            win32.MF_STRING;
-        _ = win32.AppendMenuA(menu, history_panel_flags, win32.IDM_TOGGLE_NOTIF_HISTORY, "Show History Panel");
+        appendChecked(menu, app.notifications.panel.isVisible(config, scout.anyCharacterLoggedIn(app.scout.getWindows())), win32.IDM_TOGGLE_NOTIF_HISTORY, "Show Notification History");
         _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_CLEAR_NOTIF_HISTORY, "Clear Notification History");
+        appendChecked(menu, alert_effects.isMuted(), win32.IDM_TOGGLE_ALERT_MUTE, "Mute Audio Alerts");
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
 
-        if (hotkey_manager) |hkm| {
-            const suspend_flags: u32 = if (hkm.areHotkeysSuspended())
-                win32.MF_STRING | win32.MF_CHECKED
-            else
-                win32.MF_STRING;
-            _ = win32.AppendMenuA(menu, suspend_flags, win32.IDM_SUSPEND_HOTKEYS, "Suspend Hotkeys");
+        if (app.hotkey_manager) |manager| {
+            appendChecked(menu, manager.areHotkeysSuspended(), win32.IDM_SUSPEND_HOTKEYS, "Suspend Hotkeys");
             _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
         }
 
-        if (update.g_update_status.isAvailable()) {
-            slog.debug("Adding update menu item", .{});
+        if (update.g_update_status.isAvailable(app.io)) {
             _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_UPDATE, "Update Available!");
             _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
         }
 
         _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_CLOSE_ALL_CLIENTS, "Close All Clients");
+        self.appendGroupMenu(menu, config.hotkeyGroups.items, win32.IDM_MINIMIZE_GROUP_BASE, "Minimize Group");
+        self.appendGroupMenu(menu, config.hotkeyGroups.items, win32.IDM_CLOSE_GROUP_BASE, "Close Group");
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
         _ = win32.AppendMenuA(menu, win32.MF_STRING, win32.IDM_EXIT, "Exit");
 
-        // Required to make menu disappear when clicking outside
+        // Without this the menu stays open when clicking elsewhere.
         _ = win32.SetForegroundWindow(self.hwnd);
-
-        _ = win32.TrackPopupMenu(
-            menu,
-            win32.TPM_RIGHTBUTTON | win32.TPM_BOTTOMALIGN,
-            cursor_pos.x,
-            cursor_pos.y,
-            0,
-            self.hwnd,
-            null,
-        );
+        _ = win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON | win32.TPM_BOTTOMALIGN, cursor_position.x, cursor_position.y, 0, self.hwnd, null);
     }
 
-    /// Saves `config` to its current profile file, logging (but not propagating) any failure.
-    fn saveCurrentProfile(config: *const config_mod.Config, allocator: std.mem.Allocator, context: []const u8) void {
-        config.saveCurrentProfile(allocator) catch |err| {
-            slog.err("Failed to save config after toggling {s}: {}", .{ context, err });
+    /// Re-reads the profiles, so the list matches the folder each time the menu opens.
+    fn appendProfiles(self: *TrayIcon, io: std.Io, profile_menu: win32.HMENU, current_profile: []const u8) void {
+        self.freeProfiles();
+        self.profiles = config_mod.listProfiles(self.allocator, io) catch |err| blk: {
+            slog.err("Failed to enumerate profiles: {}", .{err});
+            break :blk .empty;
         };
+
+        if (self.profiles.items.len == 0) {
+            _ = win32.AppendMenuA(profile_menu, win32.MF_STRING, 0, "(No profiles found)");
+            return;
+        }
+        const shown = self.profiles.items[0..@min(self.profiles.items.len, MAX_PROFILE_ITEMS)];
+        for (shown, 0..) |profile, i| {
+            const profile_z = self.allocator.dupeSentinel(u8, profile, 0) catch |err| {
+                slog.warn("Failed to copy profile name '{s}' for tray menu: {}", .{ profile, err });
+                continue;
+            };
+            defer self.allocator.free(profile_z);
+            appendChecked(profile_menu, std.mem.eql(u8, profile, current_profile), win32.IDM_PROFILE_BASE + i, profile_z);
+        }
     }
 
-    pub fn handleMenuCommand(command_id: u16, config: *config_mod.Config, allocator: std.mem.Allocator, hotkey_manager: ?*hotkeys_mod.HotkeyManager) bool {
-        if (command_id == win32.IDM_EXIT) {
-            slog.info("Exit requested from system tray", .{});
-            win32.PostQuitMessage(0);
-            return true;
+    /// Each item's ID is `id_base` plus its group index.
+    fn appendGroupMenu(self: *const TrayIcon, menu: win32.HMENU, groups: []const config_mod.HotkeyGroupConfig, id_base: usize, label: [*:0]const u8) void {
+        if (groups.len == 0) {
+            _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, 0, label);
+            return;
         }
-
-        if (command_id == win32.IDM_TOGGLE_DRAGGING) {
-            config.interaction.enableDragging = !config.interaction.enableDragging;
-            const state = if (config.interaction.enableDragging) "enabled" else "disabled";
-            slog.info("Thumbnail dragging toggled: {s}", .{state});
-            saveCurrentProfile(config, allocator, "dragging");
-            return true;
+        // Destroyed along with `menu`.
+        const group_menu = win32.CreatePopupMenu() orelse {
+            slog.err("Failed to create the '{s}' submenu", .{std.mem.span(label)});
+            return;
+        };
+        for (groups[0..@min(groups.len, MAX_GROUP_ITEMS)], 0..) |*group, i| {
+            var name_buf: [config_mod.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+            const name_z = self.allocator.dupeSentinel(u8, group.displayName(&name_buf, i), 0) catch |err| {
+                slog.warn("Failed to copy group name '{s}' for tray menu: {}", .{ group.name, err });
+                continue;
+            };
+            defer self.allocator.free(name_z);
+            _ = win32.AppendMenuA(group_menu, win32.MF_STRING, id_base + i, name_z);
         }
-
-        if (command_id == win32.IDM_OPEN_CONFIG) {
-            slog.info("Opening configuration dialog from system tray", .{});
-            openConfigDialog();
-            return true;
-        }
-
-        if (command_id == win32.IDM_TOGGLE_AUTO_MINIMIZE) {
-            // Toggle the auto-minimize setting temporarily (not saved)
-            config.autoMinimize.enabled = !config.autoMinimize.enabled;
-            const state = if (config.autoMinimize.enabled) "enabled" else "disabled";
-            slog.info("Auto-minimize toggled: {s}", .{state});
-            return true;
-        }
-
-        if (command_id == win32.IDM_TOGGLE_TRAVEL_MODE) {
-            config.travel.enabled = !config.travel.enabled;
-            const state = if (config.travel.enabled) "enabled" else "disabled";
-            slog.info("Travel Mode toggled: {s}", .{state});
-            saveCurrentProfile(config, allocator, "Travel Mode");
-            return true;
-        }
-
-        if (command_id == win32.IDM_TOGGLE_VISIBILITY) {
-            slog.info("Toggle visibility requested from system tray", .{});
-            if (main_mod.g_timer_hwnd) |hwnd| {
-                _ = win32.PostMessageA(hwnd, win32.WM_TOGGLE_VISIBILITY, 0, 0);
-            } else {
-                slog.err("Timer window not available for toggle visibility", .{});
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_TOGGLE_NOTIF_HISTORY) {
-            slog.info("Toggle history panel requested from system tray", .{});
-            if (painter_mod.g_painter_ptr) |painter_ptr| {
-                painter_ptr.toggleNotifInfoPanel();
-                saveCurrentProfile(config, allocator, "history panel");
-            } else {
-                slog.err("Painter not available for toggle history panel", .{});
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_CLEAR_NOTIF_HISTORY) {
-            slog.info("Clear notification history requested from system tray", .{});
-            if (painter_mod.g_painter_ptr) |painter_ptr| {
-                painter_ptr.clearNotificationHistory();
-            } else {
-                slog.err("Painter not available for clear notification history", .{});
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_SUSPEND_HOTKEYS) {
-            if (hotkey_manager) |hkm| {
-                hkm.handleSuspendHotkeysRequest();
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_RESTORE_SAVED_POSITIONS) {
-            slog.info("Restore saved positions requested from system tray", .{});
-            if (hotkey_manager) |hkm| {
-                hkm.handleMoveToSavedPositionsRequest();
-            } else {
-                slog.err("Hotkey manager not available for restore saved positions", .{});
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_CLOSE_ALL_CLIENTS) {
-            slog.info("Close all clients requested from system tray", .{});
-            if (main_mod.g_scout_ptr) |scout_ptr| {
-                manager_mod.closeAllClients(scout_ptr.getWindows(), config);
-            } else {
-                slog.err("Scout not available for close all clients", .{});
-            }
-            return true;
-        }
-
-        if (command_id == win32.IDM_UPDATE) {
-            slog.info("Opening releases page from tray menu", .{});
-            update.openReleasesPage();
-            return true;
-        }
-
-        if (command_id >= win32.IDM_PROFILE_BASE and command_id < win32.IDM_PROFILE_BASE + 1000) {
-            const profile_idx = command_id - win32.IDM_PROFILE_BASE;
-
-            if (g_profile_list_cache) |profiles| {
-                if (profile_idx < profiles.items.len) {
-                    const selected_profile = profiles.items[profile_idx];
-                    slog.info("Profile selected from menu: {s}", .{selected_profile});
-
-                    g_pending_profile_name = selected_profile;
-
-                    if (main_mod.g_timer_hwnd) |hwnd| {
-                        _ = win32.PostMessageA(hwnd, win32.WM_SWITCH_PROFILE, 0, 0);
-                    } else {
-                        slog.err("Timer window not available for profile switch", .{});
-                    }
-
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(group_menu), label);
     }
 
-    pub fn takePendingProfileName() ?[]const u8 {
-        const result = g_pending_profile_name;
-        g_pending_profile_name = null;
-        return result;
+    pub fn handleMenuCommand(self: *const TrayIcon, command_id: u16, app: *App) void {
+        if (command_id >= win32.IDM_PROFILE_BASE and command_id < win32.IDM_PROFILE_BASE + MAX_PROFILE_ITEMS) {
+            const index = command_id - win32.IDM_PROFILE_BASE;
+            if (index >= self.profiles.items.len) return;
+            slog.info("Profile selected from menu: {s}", .{self.profiles.items[index]});
+            app.requestProfileSwitch(self.profiles.items[index]);
+            return;
+        }
+        if (groupCommand(command_id)) |command| {
+            slog.info("Group {s} requested from system tray", .{@tagName(command.action)});
+            actions.applyToGroup(app.scout.getWindows(), &app.store.live, app.store.live.hotkeyGroups.items, command.group_index, command.action);
+            return;
+        }
+
+        const config = &app.store.live;
+        switch (command_id) {
+            win32.IDM_EXIT => {
+                slog.info("Exit requested from system tray", .{});
+                app_mod.requestExit();
+            },
+            win32.IDM_OPEN_CONFIG => {
+                slog.info("Opening configuration dialog from system tray", .{});
+                knots_host.open();
+            },
+            win32.IDM_TOGGLE_DRAGGING => app.toggleDragging(),
+            win32.IDM_TOGGLE_AUTO_MINIMIZE => app.toggleAutoMinimize(),
+            win32.IDM_TOGGLE_TRAVEL_MODE => app.toggleTravelMode(),
+            win32.IDM_TOGGLE_VISIBILITY => {
+                slog.info("Toggle visibility requested from system tray", .{});
+                const thumbnail_set = app.thumbnail_set orelse {
+                    slog.err("Failed to toggle visibility: the thumbnail set isn't ready", .{});
+                    return;
+                };
+                thumbnail_set.toggleAllThumbnailsVisibility();
+            },
+            win32.IDM_TOGGLE_NOTIF_HISTORY => {
+                slog.info("Toggle history panel requested from system tray", .{});
+                app.toggleNotificationHistory();
+            },
+            win32.IDM_CLEAR_NOTIF_HISTORY => {
+                slog.info("Clear notification history requested from system tray", .{});
+                app.notifications.history.clear();
+            },
+            win32.IDM_TOGGLE_ALERT_MUTE => alert_effects.toggleMuted(),
+            win32.IDM_SUSPEND_HOTKEYS => {
+                if (app.hotkey_manager) |manager| manager.runGlobalAction(.suspend_hotkeys);
+            },
+            win32.IDM_RESTORE_SAVED_POSITIONS => {
+                slog.info("Restore saved positions requested from system tray", .{});
+                const manager = app.hotkey_manager orelse {
+                    slog.err("Failed to restore saved positions: the hotkey manager isn't ready", .{});
+                    return;
+                };
+                manager.runGlobalAction(.move_to_saved_positions);
+            },
+            win32.IDM_CLOSE_ALL_CLIENTS => {
+                slog.info("Close all clients requested from system tray", .{});
+                actions.closeAllClients(app.scout.getWindows(), config, &app.exclusions);
+            },
+            win32.IDM_UPDATE => {
+                slog.info("Opening releases page from tray menu", .{});
+                update.openReleasesPage(app.io);
+            },
+            else => {},
+        }
     }
 };
 
-/// Launch config.exe, which is installed alongside the main executable
-fn openConfigDialog() void {
-    var exe_dir_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const exe_dir = win32.selfExeDirPath(&exe_dir_buf) catch {
-        slog.err("Failed to determine executable directory", .{});
-        return;
-    };
-
-    var dir_z_buf: [std.fs.max_path_bytes + 1]u8 = undefined;
-    const exe_dir_z = std.fmt.bufPrintZ(&dir_z_buf, "{s}", .{exe_dir}) catch {
-        slog.err("Executable directory path too long", .{});
-        return;
-    };
-
-    var path_buf: [std.fs.max_path_bytes + 16]u8 = undefined;
-    const config_exe_path = std.fmt.bufPrintZ(&path_buf, "{s}\\config.exe", .{exe_dir}) catch {
-        slog.err("Failed to build config.exe path", .{});
-        return;
-    };
-
-    slog.info("Launching configuration dialog: {s}", .{config_exe_path});
-
-    if (!win32.shellOpen(config_exe_path.ptr, exe_dir_z.ptr)) {
-        slog.err("Failed to launch config.exe", .{});
+/// Null when `command_id` is outside both group submenus' ranges.
+fn groupCommand(command_id: u16) ?GroupCommand {
+    if (command_id >= win32.IDM_MINIMIZE_GROUP_BASE and command_id < win32.IDM_MINIMIZE_GROUP_BASE + MAX_GROUP_ITEMS) {
+        return .{ .group_index = command_id - win32.IDM_MINIMIZE_GROUP_BASE, .action = .minimize };
     }
+    if (command_id >= win32.IDM_CLOSE_GROUP_BASE and command_id < win32.IDM_CLOSE_GROUP_BASE + MAX_GROUP_ITEMS) {
+        return .{ .group_index = command_id - win32.IDM_CLOSE_GROUP_BASE, .action = .close };
+    }
+    return null;
+}
+
+fn appendChecked(menu: win32.HMENU, is_checked: bool, id: usize, label: [*:0]const u8) void {
+    var flags: u32 = win32.MF_STRING;
+    if (is_checked) flags |= win32.MF_CHECKED;
+    _ = win32.AppendMenuA(menu, flags, id, label);
 }

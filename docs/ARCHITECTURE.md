@@ -1,135 +1,280 @@
 # Architecture
 
-A map of how the ~20k lines in `src/` fit together. This covers module responsibilities, ownership, threading, and control flow - not configuration (see [CONFIGURATION.md](CONFIGURATION.md)) or the build (see [BUILDING.md](BUILDING.md)).
+How `src/` fits together. Settings are in [CONFIGURATION.md](CONFIGURATION.md), the build in [BUILDING.md](BUILDING.md), code style in `.claude/STYLE.md`.
 
-Line numbers are call-outs to orient you, not guarantees - they will drift as the code changes.
+## Overview
 
-## Two binaries, one `src/`
+- One executable, `eve-maj-preview.exe`, root `src/main.zig`. Windows subsystem; a console opens only at log level `debug`.
+- The configuration window runs in-process on the main thread (knots, Vulkan). `zig build config` runs the app with `--config`.
+- `zig build test` runs `src/tests.zig`, which lists every module with tests. Tests build in Debug.
+- knots is vendored in `deps/knots/`; local changes are marked `EVE-Maj patch` and listed in its `PATCHES.md`.
 
-`build.zig` defines two independent executables that both compile against the same `src/` tree:
+## Files on disk
 
-- **`eve-maj-preview.exe`** - entry point `main.zig`, the actual thumbnail/hotkey/notification app.
-- **`config.exe`** - entry point `config_dialog.zig`, a [zig-webui](https://github.com/webui-dev/zig-webui) window around embedded `config_dialog.html/css/js` for editing profile JSON without hand-editing files.
+All relative to the exe folder (`main.zig` sets the cwd there).
 
-They are not spawned from a shared root - `config.exe` is launched as a child process via `ShellExecuteA` when the user opens it from the tray menu (`tray.zig` `openConfigDialog`). Once running, the two processes are independent and talk over Win32 IPC: `config_dialog.zig` locates the running main app with `FindWindowA` against the timer window's class name (`"EVE_TIMER_CLASS"`), then sends commands via `WM_COPYDATA`/`WM_PROTOCOL_HOTKEY` (see [protocol.zig](#protocolzig-and-cross-process-control)). This is how live profile switching and live thumbnail-appearance preview from the config dialog reach the running app. That channel is one-way (dialog → app); the one case needing a reply - the main app publishing the rect a user just drag-selected on screen for the Thumbnail Space region - instead uses a small named shared-memory mapping the dialog polls (`protocol.RegionSelectResult`), since building a second `WM_COPYDATA`-style window in the dialog process for a single reply value wasn't worth it.
+| Path | Contents | Owner |
+|---|---|---|
+| `profiles/<name>.json` | Per-profile `Config` | `config/profiles.zig` |
+| `profiles/global.settings.json` | `GlobalConfig` | `config/global.zig` |
+| `profiles/backup/` | Profiles deleted, reset, imported over, unreadable or backed up from the Backups tab, `<unix time>_<name>` | `config/profiles.zig` |
+| `data/colors.json` | Generated system/character colours | `config/auto_colors.zig` |
+| `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
+| `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
+| `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB | `log.zig` |
+| `logs/eve-maj-crash.dmp` | Minidump of the latest crash | `crash.zig` |
 
-Both binaries import `config.zig` as a shared model layer for profile JSON - neither owns it.
+`config/files.zig`'s `migrateLegacyLayout` moves files older versions kept beside the exe into `data/` and `logs/`.
 
 ## Startup (`main.zig`)
 
-`main()` → `mainImpl()` does, in order:
+1. Set per-monitor DPI awareness, install crash handlers.
+2. Parse arguments (`arguments.zig`: `--profile`/`-p`, `--config`, `--protocol <url>`).
+3. `--protocol`: forward to the running instance over `WM_COPYDATA` and exit. Done before the single-instance check.
+4. Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If taken, send `evemajpreview://config` to the running instance and exit.
+5. Load bundled fonts, `GlobalConfig`, `CharacterIds`, language, then the profile into a `ProfileStore`.
+6. Build subsystems in dependency order: notification center → `Scout` → `ThumbnailSet` → `ChatlogMonitor` (worker stopped) → activity `Trackers` → start the chatlog worker.
+7. Create the hidden timer window, focus hook, tray icon, update check thread.
+8. Scan windows, populate thumbnails, add characters to the chatlog monitor.
+9. Start the hotkey hook thread, create the `HotkeyManager`, install the focus grant, start the tick timer.
+10. Run the `GetMessageA` loop.
 
-1. Install crash handling: vectored exception handler, unhandled exception filter, a `panic` override that writes to `eve-maj.log`, and minidump support.
-2. Check for `--protocol <url>` **before** the single-instance check, so protocol commands work even when another instance is already running - see [protocol.zig](#protocolzig-and-cross-process-control).
-3. Acquire a named mutex (`Global\EVE-Maj-Preview-SingleInstance`) to enforce single instance.
-4. Load `GlobalSettings`, then the per-profile `Config` (default or `--profile`/`-p`).
-5. Auto-register the `evemajpreview://` protocol handler if configured.
-6. Construct subsystems in dependency order: `Scout` → `Painter` → `ChatlogMonitor` → `CombatTracker`/`MiningTracker` (wired into the monitor) → **then** start the chatlog worker thread, only once the trackers exist for it to feed.
-7. Register the hidden timer window (`WndProc` = `timerWindowProc`), `TrayIcon`, and a detached background thread for `UpdateChecker`.
-8. Initial window scan and thumbnail creation, `HotkeyManager` setup, `SetTimer` at `config.timer.scanIntervalMs`.
-9. Enter the classic `GetMessageA`/`TranslateMessage`/`DispatchMessageA` loop.
+Each step's `defer` sits right after it, so teardown is the reverse order. `app.g_app` is set first and cleared last.
 
-`timerWindowProc` is the app's central message dispatcher: tray clicks, `WM_TIMER` (→ `onTimerTick`, see below), `WM_HOTKEY`, profile switches, and incoming `WM_COPYDATA` from `config.exe` or a second CLI invocation.
+## `App` (`app.zig`)
 
-## The central state owner: `Painter`, not `state.zig`
+Owns every long-lived subsystem. Main thread only.
 
-Despite the name, `state.zig` is not an app-state struct - it's ~70 lines defining two enums (`VisibilityState`, `ThumbnailState`) plus the legal-transition helpers (`transitionVisibility`/`tryTransitionVisibility`) that enforce them for `VisibilityState`; `ThumbnailState` is a plain style-lookup key with no transition logic of its own (see `ThumbnailWindow.effectiveRenderState` below). Likewise `manager.zig` is just a handful of standalone window actions (`minimizeAllClients`, `closeAllClients`, `moveAllClientsToSavedPositions`, `moveClientToPosition`) - it holds no state and is not a main-loop orchestrator.
+| Field | Lifetime |
+|---|---|
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `exclusions`, `notifications` (`NotificationCenter`), `focus`, `trackers`, tray | Whole run |
+| `auto_minimizer` | Whole run; reset when a different profile loads |
+| `thumbnail_set`, `hotkey_manager`, `chatlog_monitor` | Rebuilt on reload; heap pointers |
+| `list_window` | Built and torn down with `thumbnail_set`; `ClientList` and `ThumbnailsAndList` modes only |
 
-The actual central mutable-state owner is **`Painter`** (`painter.zig`, 3700+ lines - the largest file in the project). It owns:
+Rules:
 
-- The thumbnail collection: `thumbnails: ArrayList(ThumbnailWindow)` plus HWND→index hashmaps for O(1) lookup.
-- The full thumbnail lifecycle: `createThumbnail`, `destroyThumbnailResources`, `cleanupClosedThumbnails`.
-- Per-tick reconciliation of scan results into thumbnail state: `update()`.
-- Notifications, including triggering TTS: `showNotification`, `updateNotifications`.
-- Travel Mode's left-behind detection: `checkTravelLeftBehind`, called on a throttled ~2s cadence from `onTimerTick`. Compares each `ThumbnailWindow.system_name` (not jump-timestamp order) to find the group's current system, so a straggler who catches up is never mistakenly flagged just because their jump landed last - see [CONFIGURATION.md](CONFIGURATION.md#travel-mode).
-- Actual pixel rendering: `renderThumbnail` (diffs cached `RenderSettings` to skip redundant redraws) → `renderThumbnailOverlay` → a family of private GDI-drawing helpers (`drawBorder`, `drawExclusionOverlay`, `drawSparkLine`, `renderText`, ...) that make up roughly the other third of the file.
-- DPS/mining chart data feeding into the overlay, and drag-snap "ghost group" preview overlays.
+- Rebuilt subsystems are read from `App` each time, never cached elsewhere.
+- State that must survive a rebuild lives on `App` (exclusions, notification history, auto-minimize toggle).
+- `HotkeyManager` holds `*App`. `ThumbnailSet` borrows only the store, exclusions and the notification center's history and notified queue (`dispatch.Records`). App passes in its window procs and destroy hook, so `thumbnail/` imports no input or panel code.
 
-Each tracked character is a `ThumbnailWindow`: `hwnd`/`text_hwnd`/`thumbnail_id`, `source_hwnd`, cached display strings/colors, `visibility_state`, and the `cached_render_settings` used for render skipping. Its render state (Active/Inactive/Alert/Minimized/Dragging) isn't stored - `effectiveRenderState()` derives it live on each render from focus (`Painter.active_source_hwnd`), `isWindowIconic`, active notifications, and drag state. In `ClientList`/`Nothing` view modes, `hwnd`/`text_hwnd` are sentinel values rather than real windows - see [list_view.zig](#other-subsystems).
+Reload entry points:
 
-## Window discovery → rendering pipeline
+| Call | Trigger | Effect |
+|---|---|---|
+| `requestProfileSwitch` → `WM_SWITCH_PROFILE` → `switchProfile` | Tray, hotkey | Deferred to the next message-loop turn |
+| `switchProfile` | Protocol, dialog | Loads the profile, then `restartSubsystems` |
+| `applySavedSettings` | Dialog Save | `restartSubsystems` with the same store |
+| `onLiveProfileEdited` | Every dialog edit | Restyle/reflow; rebuilds the thumbnail set only on a view-mode change |
 
-**`scout.zig`**'s `Scout` owns discovery. `scanForEveWindows()` drives `EnumWindows`, filtering each window by class name against `config.windowFilters` (cheap pre-filter) before checking the process executable path (cached per-PID). `trinityWindow`-class windows get a character name parsed from the title; other filters use their configured `name`. Three `SetWinEventHook`s (`EVENT_OBJECT_NAMECHANGE`/`CREATE`/`DESTROY`) catch window lifecycle events between polls; `Scout.update()` reconciles these with the periodic full rescan.
+`restartSubsystems` runs the steps from `control/restart_plan.zig` (pure, tested): which subsystems are kept, paused or rebuilt, in what order, and what to bring back up if a step fails. A kept chatlog worker is paused until the new trackers are wired in. A new store is built before anything is torn down, so a load failure leaves the running profile intact.
 
-Rendering is split three ways:
+## Main thread messages
 
-- **`win32.zig`** - Win32 constants, `extern` declarations (including the `DwmRegisterThumbnail`/`DwmUpdateThumbnailProperties` family), struct layouts, plus small helpers built directly on those bindings with no app-specific knowledge (window title/class/exe-path lookups, `shellOpen`, the COM `showFolderPicker`). No EVE- or config-aware logic.
-- **`painter.zig`** - the DWM integration and orchestration (above). `createThumbnail()` creates a borderless layered popup window, calls `DwmRegisterThumbnail` to bind the EVE client's live DWM thumbnail into it, then creates a *second* layered window stacked on top for GDI-drawn overlay content (border, text, notifications). Each visible thumbnail is therefore two HWNDs, not one.
-- **`gdi_overlay.zig`** - the shared GDI leaf module: `OverlayBitmap` (a top-down DIBSection selected into a memory DC), alpha-fixup helpers for GDI text output, pixel-buffer `fillRect`, buffer-truncating `toBufZ`/`measureTextWidth`/`truncateTextToFit`, `registerWindowClass` (the common `WNDCLASSEXA` registration boilerplate), and the draggable-panel trio `panelHeaderHitTest`/`beginPanelDrag`/`updatePanelDragRect` shared by `list_view.zig`'s and `notif_info_view.zig`'s WM_NCHITTEST/WM_ENTERSIZEMOVE/WM_MOVING handlers. Used by `painter.zig`, `list_view.zig`, `notif_info_view.zig`, `main.zig`, and `region_select.zig`.
-- **`fonts.zig`** - embeds the bundled Cascadia Code/Mono TTFs and registers them process-privately (`AddFontMemResourceEx`) at startup, so GDI font lookups work on installs without Cascadia.
+`timerWindowProc` (`main.zig`) is the central dispatcher:
 
-## Log monitoring and activity tracking
+| Message | Handler |
+|---|---|
+| `WM_TIMER` `TICK_TIMER_ID` | `App.tick` |
+| `WM_TIMER` `HIDE_DEBOUNCE_TIMER_ID` | `focus.onHideTimer` |
+| `WM_HOTKEY` | `focus_grant.handleWmHotkey`, else `HotkeyManager.handleHotkeyPress` |
+| `WM_TRAYICON`, `WM_COMMAND` | `TrayIcon` |
+| `TaskbarCreated` (registered) | `TrayIcon.handleTaskbarCreated`: re-adds the icon after Explorer restarts; the tick also retries a missing one every 5 s |
+| `WM_COPYDATA` | `protocol/run.handleCopyData`: protocol URLs from a second process |
+| `WM_SWITCH_PROFILE` | `App.runPendingProfileSwitch` |
+| `WM_HOTKEYS_STATE_CHANGED` | Suspend/resume notification |
+| `WM_WIN_KEY_CAPTURED` | `keyboard_hook.onWinKeyCaptured`: a bare Win press the config dialog is recording |
+| `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand` |
+| `WM_ENDSESSION` | `App.saveForSessionEnd`: Windows may end the process once it returns, so pending auto colours and log lines are written first |
 
-**`chatlog.zig`**'s `ChatlogMonitor` matches the threading model documented in [CONFIGURATION.md](CONFIGURATION.md#chatlog-monitoring): when `useThreading` is enabled (default), a dedicated worker thread owns all file I/O (`workerThreadMain` → `processCommands`/`pollLogFiles`/`checkNewLogFiles`), decoupled from the main thread by three mutex-guarded `EventQueue(T)` instances - `command_queue` (main → worker), `result_queue` and `notification_queue` (worker → main). The main-thread side of `ChatlogMonitor.update()` only pushes add/remove-character commands and drains the two result queues - explicitly the only point where worker-thread output touches `Painter`/`Scout`. With threading disabled, `update()` instead polls synchronously inline on the main thread under a small time budget.
+## The tick (`App.tick`)
 
-**`activity_tracker.zig`** is the DPS/mining-rate math, fed by log lines parsed on the chatlog worker thread. `CombatWindow`/`MiningWindow` are fixed-capacity ring buffers (no heap allocation after init) computing trailing-window sums and per-bucket spark-chart data. Both trackers are explicitly cross-thread: the chatlog worker calls `addEntry`/`removeCharacter` while the main thread calls `refreshAll`/`getDps`/`getRate`, serialized by each tracker's own mutex.
-
-**`resource_tracker.zig`**'s `ResourceTracker` is unrelated to the chatlog pipeline above - it samples per-process CPU%/RAM/VRAM directly from the OS (`GetProcessTimes`, `GetProcessMemoryInfo`, and a PDH "GPU Process Memory" query for VRAM), keyed by `scout.EveWindow.process_id`. Main-thread only, no locking: `main.zig`'s `onTimerTick` calls `sampleAll` on its own throttled interval (`config.resources.update_interval_ms`) and pushes the result into `Painter.updateResourceStatsForCharacter`, the same push-then-`processDirtyDpsOverlays` shape combat/mining/bounty use, just without their cross-thread queue. See [CONFIGURATION.md](CONFIGURATION.md#resource-usage-overlay).
-
-## Input & control surfaces
-
-- **`hotkeys.zig`** - `HotkeyManager` owns a single `hotkey_map: AutoHashMap(c_int, HotkeyAction)`. Hotkey IDs are banded by range (cycle-groups, global actions, per-character, profile-switch, app, URL) so a single `WM_HOTKEY` ID reverse-maps to an action. `handleHotkeyPress()` is the one dispatch point, gating on suspend/focus-requirement state before switching on the `HotkeyAction` union. It also owns a `WH_KEYBOARD_LL` hook that swallows a hotkey's key-up after a successful cycle action, mirroring `mouse_hook.zig`'s hook-lifecycle shape.
-- **`mouse_hook.zig`** - a `WH_MOUSE_LL` hook mapping mouse-button chords to hotkey IDs and re-posting them as synthetic `WM_HOTKEY` messages, so `hotkeys.zig` doesn't need a separate input path for mouse buttons.
-- **`input.zig`** - client activation (`handleThumbnailClick` - restore, foreground, dismiss suppressible notifications, reconcile focus state), shift-click exclusion toggling, and the thumbnail/text-window `WndProc`s (drag, edge/thumbnail/ghost-position snapping).
-- **`protocol.zig` and cross-process control** - parses `evemajpreview://action/params` URLs, handles registry registration/unregistration, and implements the actual IPC transport (`sendCommandToInstance`, `findExistingInstance`) used both by external protocol invocations and by `config.exe`. Also owns the one app→dialog reply channel (`RegionSelectResult`, a named shared-memory mapping with a sequence counter so a poller can tell "no new result" from "stale result from a previous run" - see `region_select.zig`).
-
-**Call chain, hotkey press → character switch:**
-`WM_HOTKEY` → `timerWindowProc` → `HotkeyManager.handleHotkeyPress` → an action handler (`cycleGroup`, `activatePerCharacterGroup`, `cycleExcluded`, `cycleNotified`, ...) → `Scout.getHwndByName` → `input.handleThumbnailClick` → `SetForegroundWindow`/`BringWindowToTop`.
-
-**Call chain, protocol URL → character switch:**
-second process invocation with `--protocol "evemajpreview://switch/Name"` → `protocol.parseUrl` + `findExistingInstance` + `sendCommandToInstance` → running instance's `timerWindowProc` receives `WM_COPYDATA` → `Scout.getHwndByName` → `input.handleThumbnailClick` (same tail as above).
-
-## `config.zig`
-
-Not just JSON schema - it's the shared model layer with both a wire format and runtime logic:
-
-- Most config sub-structs (`ThumbnailConfig`, `ChatlogConfig`, `CharacterConfig`, ...) pair a runtime struct with a `.Wire` struct and `toWire()`/`fromWire()` methods, since the runtime shape isn't always the JSON shape (e.g. hotkeys are raw `?u32` at runtime, a serializable `VkCode` wrapper on disk).
-- Two independent settings layers: `GlobalSettings` (`profiles/global.settings.json` - last-used profile, cross-profile hotkeys, log level) and per-profile `Config` (`profiles/<name>.json`).
-- Runtime helper methods beyond parsing: per-character overrides (`getCharacterSize`, `isExcludedFromMinimize`, ...), lazily-generated and cached system/character colors (not persisted back to JSON), `validate()` clamping, and the position-save family that read-modify-writes the profile JSON when a thumbnail is dragged.
-- Partial-parsing entry points (`parseJsonThumbnailConfig`, `applyCharacterOverridesFromJson`, ...) used by the live-preview path from `config.exe`.
-
-`config_dialog.zig` imports `config.zig` the same way `main.zig` does - there's no dependency in the other direction.
-
-## Threading model
-
-Six threads, total:
-
-1. **Main thread** - the Win32 message loop, all window procs, all `SetWinEventHook`/low-level keyboard/mouse hook callbacks (Win32 delivers these to the installing thread), and `onTimerTick` (see below).
-2. **Chatlog worker thread** (`chatlog.zig`, opt-out via `useThreading: false`) - log file I/O and parsing, communicating through the three `EventQueue(T)` queues.
-3. **TTS worker thread** (`tts.zig`) - a lazily-started, persistent STA-COM thread draining a mutex-guarded command queue, so `Speak()` never blocks the caller.
-4. **Sound worker thread** (`sound.zig`) - same lazily-started, persistent, mutex-guarded-queue shape as the TTS worker, decoding and playing custom notification sound alerts (WAV/MP3 via Media Foundation, played via waveOut) so `playAlert()` never blocks the caller and overlapping alerts don't cut each other off.
-5. **Update-check thread** - one-shot, detached, writes into a mutex-guarded global `UpdateStatus` that the tray menu reads.
-6. **Clipboard-upload thread** (`paste_upload.zig`) - one-shot, detached, spawned when a URL hotkey with `uploadClipboard` set is pressed; POSTs the clipboard to the target URL, copies the resulting page's URL back to the clipboard, then opens it.
-
-Inter-module communication is predominantly **direct calls on shared global pointers**, not an event bus: `main.zig` holds module-level globals (`g_scout`, `g_painter`, `g_hotkey_manager`, `g_chatlog_monitor`, ...), and other modules mirror this with their own optional global pointers set during init (`painter.g_painter_ptr`, `scout.g_scout_ptr`) so OS callbacks - which can't carry a `self` pointer through the Win32 callback ABI - can reach the live instances. A couple of function-pointer fields exist purely to break compile-time circular imports (`list_view.g_activate_fn`, set by `Painter.init` so `list_view.zig` can call into `input.zig` without importing it). The closest thing to real message passing is the chatlog event queues (cross-thread) and Win32 messages themselves, used both for same-process signaling (tray → main loop) and cross-process IPC (`config.exe` → main app).
-
-## The tick
-
-`main.zig`'s `onTimerTick()`, fired by `WM_TIMER` at `config.timer.scanIntervalMs`, is the one driver every subsystem update cascades from, in fixed order:
+Driven by `WM_TIMER` at `timer.scanIntervalMs`, or 1 s while no window is tracked and the dialog is closed.
 
 ```
-Scout.update()                    window discovery / lifecycle reconciliation
-  -> Painter.update()             sync scan results into thumbnail state
-  -> Painter.updateNotifications()
-  -> ChatlogMonitor.update()      queue commands / drain result+notification queues
-  -> CombatTracker/MiningTracker.refreshAll()
-       -> throttled push into Painter (own update_interval_ms, independent of scan cadence)
+Scout.update(force_scan)              hook events + full EnumWindows at most every 1 s
+clearLoggedOutExclusions
+ThumbnailSet.update                   create/destroy/rename thumbnails
+focus.afterThumbnailSetUpdate         record focus, resync cycle cursors
+AutoMinimizer.check
+ThumbnailSet.updateNotifications
+ThumbnailSet.checkHoverZoom
+ChatlogMonitor.update + drain         -> deliverChatlogFindings -> Scout, ThumbnailSet
+NotificationCenter.update             History Panel
+Trackers.tick                         throttled push of rates/resources into ThumbnailSet
+travel_left_behind.check              every ~2 s
+adjust tick interval
 ```
 
-The expensive full `EnumWindows` rescan is itself throttled to roughly every 20 ticks rather than running every tick.
+Throttled work uses `util/schedule.zig`: intervals measure from the tick's start and run on the nearest tick, so timer jitter never skips a whole interval.
 
-## Other subsystems
+## Threads
 
-- **`tray.zig`** - system tray icon, right-click menu (profiles, dragging/auto-minimize/visibility/suspend-hotkeys toggles, restore saved positions, Close All, update notice), launches `config.exe`.
-- **`tts.zig`** - Windows SAPI via late-bound `IDispatch::Invoke` on its own STA-COM thread; `speakAlert()` is the fire-and-forget public API.
-- **`sound.zig`** - custom per-notification-type sound alerts: decodes WAV/MP3 via Media Foundation's `IMFSourceReader` (hand-written COM vtables, transcribed from mingw-w64's headers rather than Microsoft's alphabetized Learn docs) and plays the PCM via winmm `waveOut`; `playAlert()` is the fire-and-forget public API, `playBlocking()` the underlying synchronous call also used directly by `config_dialog.zig`'s "Test Sound" button.
-- **`update.zig`** - checks GitHub Releases via `std.http.Client` on a background thread, run independently by both `main.zig` and `config_dialog.zig` since they're separate processes, each with its own `UpdateStatus`; opens the release page in a browser.
-- **`paste_upload.zig`** - a URL hotkey's optional clipboard-upload path: POSTs the clipboard as form data to the target URL via `std.http.Client`, relies on the client's default redirect handling to land on the created paste's page (the standard Post/Redirect/Get pattern), copies that page's URL back to the clipboard, then opens it in a browser.
-- **`list_view.zig`** - the compact `ClientList` view mode: a single custom-drawn panel (badge/name/system/notification per row) as an alternative to per-window DWM thumbnails, wired to `input.zig` via function pointers to avoid a circular import.
-- **`notif_info_view.zig`** - the History Panel: an always-available, resizable panel (`display.showNotifInfoPanel`/`notifInfoPanelWidth`/`notifInfoPanelHeight`, independent of `viewMode`), structurally a near-twin of `list_view.zig`: notification history (newest-first, click a row to jump to that character), each row colored by the notifying character's name color and that notification type's configured text color. History lives in a fixed-capacity ring buffer on `Painter` (`notification_history`, pushed from `showNotification`).
-- **`color.zig`** - color math (`hsvToRgb` and related) behind the auto-generated system/character name colors.
-- **`log.zig`** - the app's own file logger: buffered, size-rotated (`eve-maj.log`/`.old`, 5MB cap), a `scoped(name)` factory, mutex-guarded so it's safe to call from the crash handler.
-- **`types.zig`** - shared enums with no owning struct (`BorderStyle`, `TextPosition`, `NotificationType`, `LayoutMode`, ...), imported by nearly every module.
-- **`virtual_keys.zig`** - VK constants plus the hotkey string parser/formatter, including the convention for encoding mouse-button chords into the same `u32` ID space as keyboard VKs.
-- **`region_select.zig`** - the "New Thumbnail Region" / "Edit Region" overlay (drag a rectangle, then adjust its edges and confirm with Save/Cancel), shared by `RegionFit` layout mode and the not-logged-in Thumbnail Space: an interactive (non-click-through) layered window spanning the full virtual desktop, built on `gdi_overlay.zig`'s DIB/`UpdateLayeredWindow` machinery but with a real `WndProc` (unlike the click-through ghost/hint overlays in `painter.zig`). It's agnostic to which rectangle it's filling in - `config_dialog.js` decides that by which fields it writes the result into, and passes the region to edit, whether to hide thumbnails, and the translated overlay text (the main app has no language files) in the request it sends (`protocol.RegionSelectRequest`). Runs in the main app process since that's where thumbnail placement lives; publishes its result to `config.exe` via `protocol.RegionSelectResult`.
-- **`ultra_potato.zig`** - Ultra Potato Mode: scans `%LOCALAPPDATA%\CCP\EVE\*\settings*\` for EVE's own `core_public__.yaml`, then line-patches its heaviest graphics keys to `-300` (backing up each file once first) rather than doing a full YAML parse/re-serialize; bound into `config_dialog.zig` only, not the main app.
+| Thread | Module | Talks to main via |
+|---|---|---|
+| Main | message loop, all window procs, WinEvent hooks, tick, config window | — |
+| Hotkey hooks | `hotkeys/hook_thread.zig`: the low-level keyboard and mouse hooks, at time-critical priority | Posts `WM_HOTKEY` and `WM_WIN_KEY_CAPTURED`; main changes bindings through `hook_thread.call` |
+| Chatlog worker | `chatlog.zig` | `chatlog/queue.zig` queues |
+| TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue |
+| Sound worker | `notifications/sound.zig` (Media Foundation + waveOut) | Fire-and-forget command queue |
+| Update check | `update.zig`, one-shot at startup and each time the config dialog opens | Mutex-guarded `UpdateStatus` |
+| Clipboard upload | `hotkeys/paste_upload.zig`, one per press, at most 4 at once | None; slots claimed through atomics |
+| Dialog helpers | `pickers.zig`, `prices.zig`, `portraits.zig`, one-shot | `WM_KNOTS_COMMAND` |
+
+TTS and sound share `notifications/worker.zig`'s lazily started `Worker`. Alerts go through `pushAlert`, which drops the oldest waiting alerts past a limit (speech: the profile's `tts_max_waiting`; sound: 3); voice settings go through `push` and are never dropped.
+
+The one-shot threads (update check, clipboard uploads, dialog helpers) are started through `util/detached.zig`, which counts them; `main.zig` waits up to 2 s at exit for them to finish before tearing down what they use, and ends the process instead of returning if any are still running, since returning frees the allocator and `Io` they use.
+
+Cross-thread data:
+
+- Chatlog: `commands` (main → worker); `system_updates`, `notifications`, `session_starts` (worker → main). Every other `ChatlogMonitor` field is owned by one thread.
+- `activity/tracker.zig` trackers: written by the worker, read by main, each under its own mutex.
+- `CharacterIds`: locks its own map.
+- Hook bindings, held presses and the require-EVE-focus filter: hook thread only. Main changes them through `hook_thread.call`, which runs the change there and waits for it. The hook thread never logs while a hook is installed, since waiting on the log lock could stall it past `LowLevelHooksTimeout` and Windows would silently drop the hook: changes report their outcome for main to log, and failed `WM_HOTKEY` posts are counted for `App.tick` to log.
+- The worker reads `GlobalConfig` ore prices, so new global settings are adopted only while it's stopped.
+
+## Window discovery and thumbnails
+
+**`clients/scout.zig`** (`Scout`): `EnumWindows` matched against `windowFilters` (class name, then exe path for new windows only). `trinityWindow` titles give the character name. Per-process `EVENT_OBJECT_NAMECHANGE`/`DESTROY` hooks catch renames and closes between scans; the destroy hook only records the hwnd, and `update()` drops it before handing out the window list, so the slice a tick borrows never changes under it. No creation hook: it would fire for every window on the desktop.
+
+**`thumbnail/set.zig`** (`ThumbnailSet`): the central mutable state. Owns the `ThumbnailWindow` list (linear search, a few dozen at most), keeps it in step with Scout, dispatches notifications, schedules layout and redraws. Holds the `Renderer`, auto-move verifier, ghost overlay, hint box and `AutoColorStore`.
+
+**`thumbnail/window.zig`** (`ThumbnailWindow`): one per client, two HWNDs:
+
+1. A layered popup with the client's DWM thumbnail (`DwmRegisterThumbnail`).
+2. A layered window on top with the GDI overlay (border, texts, notifications).
+
+In `ClientList`/`Nothing` view modes both HWNDs are sentinels. Render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` derives it each render.
+
+Per-thumbnail state owned by other modules:
+
+| Field | Owner |
+|---|---|
+| `render_cache` | `thumbnail/overlay.zig` |
+| `notifications` | `notifications/stack.zig` |
+| `auto_minimize` | `control/auto_minimize.zig` |
+| `is_dragged` | `drag/thumbnail.zig` |
+| `travel` | `travel/left_behind.zig` |
+| `stats` | Activity trackers, via `ThumbnailSet.updateStats` |
+
+Rendering:
+
+- `thumbnail/renderer.zig`: skips a redraw when `RenderSettings` are unchanged. Owns `FontCache` and `HoverZoom`.
+- `thumbnail/overlay.zig`: builds `RenderSettings` (compared field by field at comptime) and paints them. The cache borrows thumbnail strings, so they're swapped only through `ThumbnailWindow.replaceText`, which nulls `render_cache.settings` first.
+- `thumbnail/draw.zig`: text, border and exclusion primitives.
+- `platform/gdi_overlay.zig`: DIB-backed layered windows, text helpers, `HintBox`, class registration.
+- `util/pixel_buffer.zig`: pure ARGB drawing (rects, rounded frames, alpha fix-up).
+- `platform/panel_window.zig`: `PanelWindow`, shared by the client list and History Panel.
+- `panels/list_view.zig` + `list_look.zig`: `ClientList` and `ThumbnailsAndList` view modes; App owns the window, built and torn down with the thumbnail set. `list_look` is pure and shared with the dialog preview.
+- `thumbnail/hover_zoom.zig` + `layout/zoom.zig`: click-through enlarged copy under the cursor.
+
+Layout (`layout/`, mostly pure):
+
+- `spaces.zig`: which thumbnail space a character goes to, and its cell.
+- `region_grid.zig`: grid math inside a space.
+- `placement.zig`: per-space cells and hand-placed positions.
+- `monitors.zig`: monitor bounds and DPI.
+- `thumbnail/arrange.zig`: applies the layout to windows.
+
+## Input and control
+
+- **Hotkeys** go through `WH_KEYBOARD_LL`/`WH_MOUSE_LL` (`hotkeys/keyboard_hook.zig`, `mouse_hook.zig`, shared `hook_bindings.zig`), not `RegisterHotKey`, so bare modifiers and mouse buttons bind. Matches are posted as `WM_HOTKEY`. The hooks run on their own thread, so a busy main thread never delays input or gets them removed by Windows. Each key or button press is decided at its first down: a swallowed press has its repeats and release swallowed too, so a client never sees a key-up without its down, which holding Ctrl through a cycle depends on. With `requireEveFocus`, a bound key pressed outside a tracked window passes through untouched. With NumLock on, Windows sends Shift+Numpad as a fake Shift release then a navigation key; the hook and the config dialog's recorder read it back as Shift+Numpad.
+- **IDs** (`hotkeys/bindings.zig`): bands of 1000 per kind (cycle group 0, global action 1000, per-character 2000, profile switch 3000, assign group 4000, app 5000, URL 6000, close group 7000, minimize group 8000). `GLOBAL_BINDINGS` maps global actions to config fields and protocol actions.
+- **`hotkeys/manager.zig`** (`HotkeyManager`): registration, suspend and dialog-recording pause, and `runAction`, the one switch on `HotkeyAction`. Bindings come from `store.saved`; other settings from `store.live`.
+- **`hotkeys/cycling.zig`**: every cycle hotkey. Decisions are in `cycle_order.zig` (pure, tested).
+- **`control/activation.zig`** (`activate`): where every click, cycle and protocol switch ends. Restore, foreground, reconcile thumbnail states, dismiss click-suppressed notifications, sync cycle cursors.
+- **`platform/focus_grant.zig`**: `SetForegroundWindow` needs recent user input. A real `RegisterHotKey` on an unreachable combo is triggered with `keybd_event`; its `WM_HOTKEY` carries the foreground right.
+- **`control/focus.zig`** (`FocusTracker`): the `EVENT_SYSTEM_FOREGROUND` hook; feeds the thumbnail set, auto-minimize and cycling; auto-hides thumbnails after focus leaves EVE.
+- **`control/auto_minimize.zig`**: minimizes idle clients; decisions in `minimize_rules.zig` (pure, tested).
+- **`clients/`**: actions on EVE windows only (minimize, close, move, `animation.zig`'s `showClient`). Imports nothing from thumbnail, hotkey, drag or control.
+- **`control/thumbnail_input.zig`**: thumbnail window procs, passed into `thumbnail/` by App. Left click → `activate`; shift-click → exclusion toggle; right drag → `drag/thumbnail.zig` (Ctrl moves all).
+- **`drag/`**: snapping (`snap_math.zig` pure), ghost overlays. Panel header drags are `panels/drag.zig`.
+- **`protocol/`**: `url.zig` parses `evemajpreview://` URLs into a `Command` (pure, tested); `ipc.zig` sends the URL text itself to the running instance over `WM_COPYDATA`, giving up after 5 s on a hung one (the timer window lets the message through UIPI, so an elevated instance still receives it); `run.zig` parses it there and runs it through the same code as its hotkey or tray item (group actions via `HotkeyManager.runGroupAction`); `registry.zig` registers the handler, again whenever the exe path changes.
+
+Hotkey press → character switch:
+
+```
+WM_HOTKEY -> timerWindowProc -> HotkeyManager.handleHotkeyPress -> runAction
+  -> cycling.* -> Scout.getHwndByName -> activation.activate -> focus_grant.forceSetForegroundWindow
+```
+
+## Log monitoring
+
+`chatlog.zig` (`ChatlogMonitor`). Worker loop: `processCommands` → `pollLogFiles` → `rescanForNewLogs` → wait `poll_interval_ms`.
+
+- Main side: `update()` queues add/remove/resolve-ID commands; `drain()` returns `Findings`, which `App.deliverChatlogFindings` routes to Scout and `ThumbnailSet`. The monitor never touches either.
+- `chatlog/discovery.zig` (`LogFinder`): finds a character's newest log by cached ID (`*_<id>.txt`), else by reading `Listener:` headers of the newest 64 files.
+- `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle.
+- `chatlog/utf16.zig`, `chatlog/lines.zig`: decoding and line parsing (pure). System changes, jumps, undocks, file names, headers.
+- `notifications/gamelog_events.zig` (`classify`): line → `Notification` (pure).
+- `activity/lines.zig`: combat/mining/bounty line parsers (pure), feeding `activity/tracker.zig`'s ring-buffer windows.
+- `session_starts` backdates a character's login (Session Timer) via `Scout.backdateLogin`.
+
+`activity/runtime.zig` (`Trackers`) matches trackers to the config while the worker is stopped, keeping history for those that stay enabled. `activity/resources.zig` samples CPU/RAM/VRAM (PDH) per client process on the main thread, and `activity/ping.zig` pings each client's game server with asynchronous ICMP echoes it polls each tick; both follow the live config, so they preview before Save.
+
+## Notifications
+
+- `notifications/notification.zig`: types, categories, placeholders, default text.
+- `notifications/dispatch.zig`: shows a notification if `rules.zig` (pure) allows it; adds sound, speech, history and notified-queue entries.
+- `notifications/template.zig`: fills `{name}` placeholders in custom text (pure).
+- `notifications/stack.zig`: per-thumbnail on-screen stack, with throttle timestamps.
+- `notifications/center.zig` (`NotificationCenter` on `App`): `history.zig` ring buffer, `notified_queue.zig`, `panels/history_panel.zig`. Survives thumbnail set rebuilds.
+- `notifications/alert_effects.zig`: speech and sound, plus the session-only audio mute.
+- The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
+- `travel/`: left-behind detection; `stragglers.zig` is pure.
+
+## Configuration model (`config.zig`, `config/`)
+
+`config.zig` defines `Config` and re-exports every settings type; other modules import only it.
+
+- One file per section (`thumbnail.zig`, `display.zig`, `behavior.zig`, `activity.zig`, `notifications.zig`, `chatlog.zig`, `characters.zig`, `hotkeys.zig`, `spaces.zig`, ...). Types holding saved settings are named `XxxConfig`.
+- **`wire.zig`**: generates each section's JSON shape and encode/decode/free/clone from its fields (`pub const Wire = wire.Wire(Self)`). Field-name conventions pick the encoding: `*Color` u32 → hex string, `KeyList` → key code(s). `runtime_fields` aren't saved; `wire_defaults` supplies defaults a runtime field can't hold.
+- **`readable.zig`**: lenient load. Drops each field, item or entry that doesn't fit its type, so it falls back to its default alone. Only non-JSON fails (file copied to `profiles/backup/`, defaults used).
+- **`migrate.zig`**: upgrades older profile JSON before parsing (pure, tested).
+- **`ranges.zig`**: per-type `ranges` tables and `zero_means_default`; every `validate()` is `ranges_mod.clamp(Self, self)`, which recurses into nested sections.
+- **`store.zig`** (`ProfileStore`): the only writer of the running profile.
+  - `live`: what the app shows, including unsaved dialog edits. Read by `ThumbnailSet` and panels (as `*const Config`).
+  - `saved`: what's on disk. Read by setup-once consumers: Scout filters, hotkey bindings, chatlog, trackers, timer.
+  - Runtime changes (drags, tray toggles, group membership) apply to both and save immediately.
+  - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
+- **`patch.zig`**: path-addressed `set`/`insert`/`remove`/`move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by runtime `id`. Used for imports.
+- **`profiles.zig`**: load with fallbacks, save, create (exclusive), copy, rename, backup, restore. Every name passes `validateName`.
+- **`import/`**: EVE-X / EVE-MultiPreview, EVE-APM (INI), EVE-O and own profiles → `Draft` → patch ops. Untested by design.
+- **`global.zig`**: `GlobalConfig` (last profile, cross-profile hotkeys, ore prices, log level, language).
+
+## Configuration window (`dialog/`)
+
+Immediate-mode (knots on Vulkan), main thread, nested message loop so the tick and tray keep running. Each frame reads settings and writes them straight back; there's no form state.
+
+- `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position. Every save goes through `saveChanges`, which refuses while hotkeys conflict. Anything that replaces documents or touches the app is posted as `WM_KNOTS_COMMAND` and runs between frames.
+- `knots/session.zig`: edits `store.live` and a `GlobalConfig` draft. Every change goes through `Ref.set` (or list `append`/`remove`/`move`): copies strings, clamps, calls `App.onLiveProfileEdited`. Replaced strings are freed a frame later. Dirty = differs from saved. `save()` commits, restarts subsystems and adopts the global draft.
+- `knots/form.zig`: header, sidebar, open tab, footer, prompts. `knots/tabs/`: one file per tab.
+- `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, styles.
+- `knots/hotkey.zig`: recording field; pauses live hotkeys while recording. Draws its key caps compact when full size would overrun the room `widgets.controlsRoom` reports beside the row's label. Finds conflicting combos and names their holders, using `labels.zig`'s hotkey labels.
+- `tools/region_select.zig`: full-screen overlay for drawing a thumbnail space; math in `region_math.zig`.
+- `tools/esi_prices.zig`: Jita ore prices. `tools/ultra_potato.zig`: patches EVE's graphics YAML.
+- `run_on_startup.zig`: the Run registry key.
+
+## Module dependencies
+
+- Direct calls, no event bus. Code is handed `*App` or just what it needs.
+- Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down. Modules below them never read the global. Scout keeps a private pointer for its own hooks so it stays testable.
+- The dialog reaches the app through `session.runningApp()`.
+- `platform/` depends on nothing app-specific. Win32 declarations live in `platform/win32.zig`, which never logs.
+- Pure logic is split into its own file (marked "no I/O" in its header) and tested.
+
+## Other modules
+
+| Module | Role |
+|---|---|
+| `log.zig` | Buffered rotating file log, `Scoped(name)`, debug console |
+| `crash.zig` | Exception handlers, panic handler, minidump |
+| `tray.zig` | Tray icon and menu |
+| `update.zig` | GitHub release check |
+| `lang/` | UI strings by English key, per-language JSON |
+| `barrage/` | Barrage, the artillery game behind About's wordmark: rules, terrain and AI (`game.zig`), players' messages (`messages.zig`); drawn by `dialog/knots/barrage.zig` and `barrage_tanks.zig` |
+| `multiplayer/` | Anonymous games by join code, up to six players: relay notices and codes (`wire.zig`), relay connection thread (`link.zig`); relay Worker in `tools/game-relay/` |
+| `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private |
+| `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding |
+| `platform/wic.zig` | Image decoding (portraits) |
+| `util/` | Colour (OKLab picks), number format, HTTP and WebSocket (WinHTTP, with timeouts), schedule, strings |

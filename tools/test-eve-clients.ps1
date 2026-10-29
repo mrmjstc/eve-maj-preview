@@ -16,7 +16,7 @@
   in) under your control.
 
   It also writes real-format chatlog/gamelog fixture files (UTF-16LE
-  chatlogs, UTF-8-BOM gamelogs) that you can append simulated events to
+  chatlogs, UTF-8-BOM gamelogs, stamped in UTC like EVE's) that you can append simulated events to
   (bounty payouts, mining, combat, jumps) while the app is watching them.
 
   Everything is confined to -WorkDir. Nothing under the real
@@ -39,8 +39,30 @@
   default (Minimized) rather than Hidden, since a hidden process running
   under a renamed system binary is the kind of pattern AV/EDR flags.
 
+.PARAMETER Actions
+  Steps to run instead of the menu, in order, as "verb|arg|..."; the script
+  then stops every client and exits, unless -KeepOpen. Verbs:
+    wait|seconds
+    start|char            kill|char
+    login|char            logout|char
+    jump|char|system                  gamelog and Local, like [j]
+    gamejump|char|system[|age]        gamelog jump line only
+    local|char|system[|age]           Local change only, like [l]
+    event|char|kind                   one Add-GamelogEvent kind, e.g. FleetInvite
+    burst|char|kind[|seconds]         bounty, mining, combatIn, combatOut, miss, combatMixed
+    status
+  An age (seconds) stamps the line that far in the past, as a log read late
+  would be, and leaves the character where it was.
+
+.PARAMETER KeepOpen
+  After -Actions, show the menu instead of exiting.
+
 .EXAMPLE
   .\test-eve-clients.ps1 -CharacterNames 'Aria Kestrel','Dax Solano'
+
+.EXAMPLE
+  .\test-eve-clients.ps1 -CharacterNames 'Test Client 1' -Actions 'wait|10', 'gamejump|Test Client 1|Amarr', 'wait|2', 'local|Test Client 1|Rens|5', 'wait|3'
+  Writes a Local change stamped 5s before the gamelog jump already read, which the app should ignore as stale.
 #>
 [CmdletBinding()]
 param(
@@ -53,7 +75,9 @@ param(
     [string]$WindowStyle = 'Minimized',
     # Stretched to fill each simulated window so it looks like the game, not a blank box.
     [string]$BackgroundImageUrl = 'http://i.mjst.cc/wZvLshTidi.png',
-    [switch]$NoBackgroundImage
+    [switch]$NoBackgroundImage,
+    [string[]]$Actions = @(),
+    [switch]$KeepOpen
 )
 
 $ErrorActionPreference = 'Stop'
@@ -268,15 +292,13 @@ public class TrinityWindow {
 [TrinityWindow]::Run(__CHARNAME__, __CTRLFILE__, __BGIMAGE__)
 '@
 
-# Deterministic (hashed, not random) so re-running the script resolves to the same filename.
+# Deterministic (hashed, not random) so a character keeps one ID across runs, as in EVE.
 function Get-StableCharId {
     param([string]$CharName)
     $hash = [System.Security.Cryptography.MD5]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($CharName))
     $num = [BitConverter]::ToUInt32($hash, 0)
     return 1000000000 + ($num % 1147483647)
 }
-
-$StableSessionStart = [datetime]'2024-01-01 00:00:00'
 
 function Get-CharacterStateFile {
     param([string]$CharName)
@@ -357,7 +379,7 @@ function New-GamelogFile {
 function Add-GamelogEvent {
     param([string]$Path, [string]$Kind, [string]$Destination = 'Jita')
 
-    $ts = (Get-Date).ToString('yyyy.MM.dd HH:mm:ss')
+    $ts = [DateTime]::UtcNow.ToString('yyyy.MM.dd HH:mm:ss')
     $line = switch ($Kind) {
         'bounty' {
             $amount = Get-Random -Minimum 1000 -Maximum 500000
@@ -420,7 +442,7 @@ function Add-GamelogEvent {
             "[ $ts ] (combat) Warp disruption attempt from Hostile Pilot to you!"
         }
         'Decloak' {
-            "[ $ts ] (notify) Your cloak deactivates due to proximity to Guristas Pith Ship."
+            "[ $ts ] (notify) Your cloak deactivates due to proximity to a nearby Purifier."
         }
         'ObservatoryDecloak' {
             "[ $ts ] (notify) Your cloak deactivates due to a pulse from a Mobile Observatory in the area."
@@ -492,10 +514,21 @@ function Select-NotificationTypeKind {
 
 # Runs in its own child process via Start-Job, so line-building is duplicated from Add-GamelogEvent rather than shared.
 $script:BurstScriptBlock = {
-    param($Path, $Kind, $DurationSeconds, $IntervalSeconds)
+    param($Path, $Kind, $DurationSeconds, $IntervalSeconds, $Replay)
+    if ($Replay) {
+        $start = Get-Date
+        foreach ($entry in $Replay) {
+            $parts = $entry.Split([char]'|', 2)
+            $wait = ($start.AddSeconds([int]$parts[0]) - (Get-Date)).TotalMilliseconds
+            if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+            $ts = [DateTime]::UtcNow.ToString('yyyy.MM.dd HH:mm:ss')
+            [System.IO.File]::AppendAllText($Path, "[ $ts ] $($parts[1])`r`n", [System.Text.Encoding]::UTF8)
+        }
+        return
+    }
     $end = (Get-Date).AddSeconds($DurationSeconds)
     while ((Get-Date) -lt $end) {
-        $ts = (Get-Date).ToString('yyyy.MM.dd HH:mm:ss')
+        $ts = [DateTime]::UtcNow.ToString('yyyy.MM.dd HH:mm:ss')
         $tickKind = if ($Kind -eq 'combatMixed') {
             Get-Random -InputObject @('combatIn', 'combatOut', 'miss')
         } else {
@@ -540,11 +573,51 @@ $script:BurstIntervals = @{
     'combatMixed' = 2
 }
 
+# 3 minutes of real mining (two lasers on 12s cycles, two critical successes) from a captured gamelog,
+# as "seconds from start|line after the timestamp"; the mining burst replays it on its original timing.
+$script:MiningReplay = @'
+0|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+0|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+12|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+12|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+24|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>114<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+24|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+36|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>114<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+36|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+48|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+48|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+60|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+60|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+72|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+72|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>114<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+84|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+84|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>112<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+96|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+96|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+108|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+108|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+120|(mining) <color=#fff0ff45>Critical mining success!<color=0x77ffffff><font size=10> You mined an additional <color=#fff0ff45><font size=12>160<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+120|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+120|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>114<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+132|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+132|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+144|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+144|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+156|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+156|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>111<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+168|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+168|(mining) <color=#fff0ff45>Critical mining success!<color=0x77ffffff><font size=10> You mined an additional <color=#fff0ff45><font size=12>187<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+168|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>114<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+180|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>110<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+180|(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>113<color=0x77ffffff><font size=10> units of <color=0xffffffff><font size=12>Nocxite II-Grade
+'@ -split "`r?`n"
+
 function Start-EventBurst {
     param([string]$Path, [string]$Kind, [int]$DurationSeconds = 60)
 
     $interval = $script:BurstIntervals[$Kind]
-    $job = Start-Job -ScriptBlock $script:BurstScriptBlock -ArgumentList $Path, $Kind, $DurationSeconds, $interval
+    $replay = if ($Kind -eq 'mining') { $script:MiningReplay } else { $null }
+    $job = Start-Job -ScriptBlock $script:BurstScriptBlock -ArgumentList $Path, $Kind, $DurationSeconds, $interval, $replay
     return $job
 }
 
@@ -562,7 +635,7 @@ $script:JumpScriptBlock = {
     $current = $FromSystem
     for ($i = 0; $i -lt $Systems.Count; $i++) {
         $dest = $Systems[$i]
-        $ts = (Get-Date).ToString('yyyy.MM.dd HH:mm:ss')
+        $ts = [DateTime]::UtcNow.ToString('yyyy.MM.dd HH:mm:ss')
         $gameLine = "[ $ts ] Jumping from $current to $dest`r`n"
         [System.IO.File]::AppendAllText($GamelogPath, $gameLine, [System.Text.Encoding]::UTF8)
         $chatLine = "$bomChar[ $ts ] EVE System > Channel changed to Local : $dest`r`n"
@@ -580,18 +653,18 @@ function Start-JumpSequence {
 }
 
 function Add-ChatlogJump {
-    param([string]$Path, [string]$System)
+    param([string]$Path, [string]$System, [int]$AgeSeconds = 0)
 
-    $ts = (Get-Date).ToString('yyyy.MM.dd HH:mm:ss')
+    $ts = [DateTime]::UtcNow.AddSeconds(-$AgeSeconds).ToString('yyyy.MM.dd HH:mm:ss')
     $line = Format-ChatlogLine -Ts $ts -Text "EVE System > Channel changed to Local : $System"
     [System.IO.File]::AppendAllText($Path, $line, [System.Text.Encoding]::Unicode)
     return $line
 }
 
 function Add-GamelogJump {
-    param([string]$Path, [string]$From, [string]$To)
+    param([string]$Path, [string]$From, [string]$To, [int]$AgeSeconds = 0)
 
-    $ts = (Get-Date).ToString('yyyy.MM.dd HH:mm:ss')
+    $ts = [DateTime]::UtcNow.AddSeconds(-$AgeSeconds).ToString('yyyy.MM.dd HH:mm:ss')
     $line = "[ $ts ] Jumping from $From to $To`r`n"
     [System.IO.File]::AppendAllText($Path, $line, [System.Text.Encoding]::UTF8)
     return $line
@@ -613,18 +686,13 @@ function Start-SimClient {
 
     $charId = Get-StableCharId -CharName $CharName
 
-    # Resume the character's most recent session if we have one, rather than reverting to the stable file.
+    # Like a real client launch: fresh session logs dated now, so they're among the newest EMP scans; only the last system carries over.
     $existingState = Get-CharacterState -CharName $CharName
-    if ($existingState) {
-        $chatlogPath = $existingState.Chatlog
-        $gamelogPath = $existingState.Gamelog
-        $startSystem = $existingState.System
-    } else {
-        $chatlogPath = New-ChatlogFile -CharName $CharName -CharId $charId -Dir $ChatlogDir -Started $StableSessionStart -System 'Jita'
-        $gamelogPath = New-GamelogFile -CharName $CharName -CharId $charId -Dir $GamelogDir -Started $StableSessionStart
-        $startSystem = 'Jita'
-        Save-CharacterState -CharName $CharName -ChatlogPath $chatlogPath -GamelogPath $gamelogPath -System $startSystem
-    }
+    $startSystem = if ($existingState) { $existingState.System } else { 'Jita' }
+    $now = [DateTime]::UtcNow
+    $chatlogPath = New-ChatlogFile -CharName $CharName -CharId $charId -Dir $ChatlogDir -Started $now -System $startSystem
+    $gamelogPath = New-GamelogFile -CharName $CharName -CharId $charId -Dir $GamelogDir -Started $now
+    Save-CharacterState -CharName $CharName -ChatlogPath $chatlogPath -GamelogPath $gamelogPath -System $startSystem
 
     $script = $agentTemplate.Replace('__CHARNAME__', "'$($CharName.Replace("'", "''"))'").Replace('__CTRLFILE__', "'$($ctrlFile.Replace("'", "''"))'").Replace('__BGIMAGE__', "'$($bgImagePath.Replace("'", "''"))'")
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
@@ -742,7 +810,11 @@ function Start-CharacterBurst {
         Remove-Job -Job $existing -Force -ErrorAction SilentlyContinue
     }
     $c.Jobs[$Kind] = Start-EventBurst -Path $c.Gamelog -Kind $Kind -DurationSeconds $DurationSeconds
-    Write-Host "$CharName started a ${DurationSeconds}s '$Kind' burst (events every $($script:BurstIntervals[$Kind])s)." -ForegroundColor Green
+    if ($Kind -eq 'mining') {
+        Write-Host "$CharName started replaying 3 minutes of real mining ($($script:MiningReplay.Count) yields)." -ForegroundColor Green
+    } else {
+        Write-Host "$CharName started a ${DurationSeconds}s '$Kind' burst (events every $($script:BurstIntervals[$Kind])s)." -ForegroundColor Green
+    }
 }
 
 # Fires several distinct NotificationTypes on one character ~1.5s apart (one from each Event Alerts category:
@@ -822,7 +894,7 @@ function Start-UniqueColorTest {
     }
     Write-Host ''
     Write-Host 'Compare the thumbnails: every system (and, with Unique Character Name Colors on, every character) should have a clearly different color.' -ForegroundColor Cyan
-    Write-Host 'Then restart the app: each must keep its color (stored in colors.json next to profiles).' -ForegroundColor Cyan
+    Write-Host 'Then restart the app: each must keep its color (stored in data\colors.json).' -ForegroundColor Cyan
 }
 
 function Start-SystemColorTest {
@@ -870,6 +942,74 @@ function Start-TravelModeTest {
     Write-Host "Then use 'j' to jump $StragglerName to $dest and confirm the alert clears." -ForegroundColor DarkYellow
 }
 
+# -Via local is a pod or filament move, with no gamelog jump line; an -AgeSeconds line is stale, so the character stays put.
+function Move-Character {
+    param([string]$CharName, [string]$System, [ValidateSet('both', 'gamelog', 'local')][string]$Via = 'both', [int]$AgeSeconds = 0)
+
+    $c = $clients[$CharName]
+    if ($Via -ne 'local') {
+        Add-GamelogJump -Path $c.Gamelog -From $c.System -To $System -AgeSeconds $AgeSeconds | Write-Host
+    }
+    if ($Via -ne 'gamelog') {
+        $chatLine = Add-ChatlogJump -Path $c.Chatlog -System $System -AgeSeconds $AgeSeconds
+        if ($Via -eq 'local') { Write-Host $chatLine }
+    }
+    if ($AgeSeconds -gt 0) { return }
+    $c.System = $System
+    Save-CharacterState -CharName $CharName -ChatlogPath $c.Chatlog -GamelogPath $c.Gamelog -System $c.System
+}
+
+function Set-CharacterLogin {
+    param([string]$CharName, [switch]$Out)
+
+    $c = $clients[$CharName]
+    if ($Out) {
+        Set-Content -Path $c.ControlFile -Value 'logout' -NoNewline
+        $c.LoggedIn = $false
+        Write-Host "$CharName is now logged out (title -> `"EVE`")"
+        return
+    }
+    Set-Content -Path $c.ControlFile -Value 'login' -NoNewline
+    $c.LoggedIn = $true
+    # Real EVE starts a fresh Chatlog/Gamelog file per login session; mirror that here.
+    $now = [DateTime]::UtcNow
+    $c.Chatlog = New-ChatlogFile -CharName $CharName -CharId $c.CharId -Dir $ChatlogDir -Started $now -System $c.System
+    $c.Gamelog = New-GamelogFile -CharName $CharName -CharId $c.CharId -Dir $GamelogDir -Started $now
+    Save-CharacterState -CharName $CharName -ChatlogPath $c.Chatlog -GamelogPath $c.Gamelog -System $c.System
+    Write-Host "$CharName is now logged in (new session log files created)"
+}
+
+# One -Actions step; a bad one throws, so a scripted run stops rather than testing something else.
+function Invoke-Action {
+    param([string]$Spec)
+
+    $parts = @($Spec.Split('|') | ForEach-Object { $_.Trim() })
+    $verb = $parts[0].ToLower()
+    $name = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+    $needsClient = $verb -notin @('wait', 'start', 'status')
+    if ($needsClient -and -not $clients.Contains($name)) { throw "Unknown character '$name' in action '$Spec'" }
+    $age = if ($parts.Count -gt 3) { [int]$parts[3] } else { 0 }
+
+    Write-Host "> $Spec" -ForegroundColor DarkCyan
+    switch ($verb) {
+        'wait' { Start-Sleep -Milliseconds ([int]([double]$parts[1] * 1000)) }
+        'start' { Start-SimClient -CharName $name }
+        'kill' { Stop-SimClient -CharName $name -Kill }
+        'login' { Set-CharacterLogin -CharName $name }
+        'logout' { Set-CharacterLogin -CharName $name -Out }
+        'jump' { Move-Character -CharName $name -System $parts[2] }
+        'gamejump' { Move-Character -CharName $name -System $parts[2] -Via gamelog -AgeSeconds $age }
+        'local' { Move-Character -CharName $name -System $parts[2] -Via local -AgeSeconds $age }
+        'event' { Write-Host (Add-GamelogEvent -Path $clients[$name].Gamelog -Kind $parts[2]) }
+        'burst' {
+            $seconds = if ($parts.Count -gt 3) { [int]$parts[3] } else { 60 }
+            Start-CharacterBurst -CharName $name -Kind $parts[2] -DurationSeconds $seconds
+        }
+        'status' { Show-Status }
+        default { throw "Unknown verb '$verb' in action '$Spec'" }
+    }
+}
+
 Write-Host ''
 Write-Host '=== EVE-Zig Preview client simulator ===' -ForegroundColor Cyan
 Write-Host "Chatlog dir: $ChatlogDir"
@@ -886,8 +1026,9 @@ $menu = @'
 
   [s] status                 [n] start new character   [o] log OUT (title -> "EVE")
   [i] log back IN            [k] kill (crash) client    [b] bounty burst (60s)
-  [m] mining burst (60s)     [c] combat burst (60s)     [j] jump to system
+  [m] real mining (3 min)     [c] combat burst (60s)     [j] jump to system
   [r] random 3-system route  [e] fire event type...     [x] notification storm (multi-alert test)
+  [l] move via Local only (pod/filament: no gamelog jump line)
   [t] travel mode test (group jump, leave one behind)
   [y] system color test (patterns, comma lists, precedence)
   [u] unique color test (every client in its own system)
@@ -897,6 +1038,8 @@ $menu = @'
 # try/finally makes cleanup Ctrl+C-safe: Ctrl+C raises a pipeline-stop that unwinds through finally.
 try {
     foreach ($name in $CharacterNames) { Start-SimClient -CharName $name }
+    foreach ($action in $Actions) { Invoke-Action -Spec $action }
+    if ($Actions.Count -gt 0 -and -not $KeepOpen) { return }
 
 :mainLoop while ($true) {
     Write-Host $menu -ForegroundColor DarkGray
@@ -909,25 +1052,11 @@ try {
         }
         'o' {
             $name = Select-Character
-            if ($name) {
-                Set-Content -Path $clients[$name].ControlFile -Value 'logout' -NoNewline
-                $clients[$name].LoggedIn = $false
-                Write-Host "$name is now logged out (title -> `"EVE`")"
-            }
+            if ($name) { Set-CharacterLogin -CharName $name -Out }
         }
         'i' {
             $name = Select-Character
-            if ($name) {
-                $c = $clients[$name]
-                Set-Content -Path $c.ControlFile -Value 'login' -NoNewline
-                $c.LoggedIn = $true
-                # Real EVE starts a fresh Chatlog/Gamelog file per login session; mirror that here.
-                $now = Get-Date
-                $c.Chatlog = New-ChatlogFile -CharName $name -CharId $c.CharId -Dir $ChatlogDir -Started $now -System $c.System
-                $c.Gamelog = New-GamelogFile -CharName $name -CharId $c.CharId -Dir $GamelogDir -Started $now
-                Save-CharacterState -CharName $name -ChatlogPath $c.Chatlog -GamelogPath $c.Gamelog -System $c.System
-                Write-Host "$name is now logged in (new session log files created)"
-            }
+            if ($name) { Set-CharacterLogin -CharName $name }
         }
         'k' {
             $name = Select-Character
@@ -953,13 +1082,14 @@ try {
             $name = Select-Character
             if ($name) {
                 $newSystem = Read-Host 'Jump to system'
-                if ($newSystem) {
-                    $c = $clients[$name]
-                    Add-GamelogJump -Path $c.Gamelog -From $c.System -To $newSystem | Write-Host
-                    Add-ChatlogJump -Path $c.Chatlog -System $newSystem | Out-Null
-                    $c.System = $newSystem
-                    Save-CharacterState -CharName $name -ChatlogPath $c.Chatlog -GamelogPath $c.Gamelog -System $c.System
-                }
+                if ($newSystem) { Move-Character -CharName $name -System $newSystem }
+            }
+        }
+        'l' {
+            $name = Select-Character
+            if ($name) {
+                $newSystem = Read-Host 'Move to system'
+                if ($newSystem) { Move-Character -CharName $name -System $newSystem -Via local }
             }
         }
         'r' {
