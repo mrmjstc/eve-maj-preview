@@ -30,6 +30,15 @@ pub const ExclusionOverlayStyle = enum {
     None,
 };
 
+/// The overlay on characters given a check mark.
+pub const CheckMarkOverlayStyle = enum {
+    Check,
+    CircleCheck,
+    CornerCheck,
+    SolidTint,
+    None,
+};
+
 /// For restoring and minimizing clients.
 pub const AnimationStyle = enum {
     NoAnimation,

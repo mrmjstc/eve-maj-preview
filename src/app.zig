@@ -92,6 +92,7 @@ pub const Persistent = struct {
     /// Unique system and character colours.
     auto_colors: auto_colors_mod.AutoColorStore,
     exclusions: exclusions_mod.Exclusions,
+    check_marks: exclusions_mod.Exclusions,
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.AutoMoveVerifier,
     notifications: center.NotificationCenter = .{},
@@ -166,6 +167,7 @@ pub const App = struct {
                 .roster = .init(allocator),
                 .auto_colors = .init(allocator, io),
                 .exclusions = .init(allocator),
+                .check_marks = .init(allocator),
                 .auto_move = .init(allocator),
                 .map_panel = .{ .host = PANEL_HOST },
                 .auto_minimizer = .init(allocator),
@@ -221,6 +223,7 @@ pub const App = struct {
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
         self.persistent.exclusions.deinit();
+        self.persistent.check_marks.deinit();
         self.persistent.auto_colors.deinit();
         // Explorer would otherwise keep hiding the taskbar behind clients after the app has gone.
         if (self.taskbar_marks == true) taskbar.markClients(self.persistent.roster.clients.items, .all, false);
@@ -274,6 +277,7 @@ pub const App = struct {
             .live_global = if (self.dialog) |dialog| dialog.live_global() else &self.global_settings,
             .scout = &self.scout,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .notified_queue = &self.persistent.notifications.notified_queue,
             .notifier = self.notifier(),
             .roster = &self.persistent.roster,
@@ -456,7 +460,7 @@ pub const App = struct {
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
-        self.clearLoggedOutExclusions(scout_result.name_changes.items);
+        self.clearLoggedOutMarks(scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
         if (scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0) {
             if (self.dialog) |dialog| dialog.redraw();
@@ -555,6 +559,7 @@ pub const App = struct {
             .active_hwnd = self.persistent.roster.active_hwnd,
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
+            .checked_characters = self.persistent.check_marks.names.items,
             .hotkey_groups = self.store.live.hotkeyGroups.items,
             .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
             .clients = self.persistent.roster.clients.items,
@@ -669,12 +674,14 @@ pub const App = struct {
         }
     }
 
-    fn clearLoggedOutExclusions(self: *App, name_changes: []const scout_mod.NameChange) void {
-        if (!self.store.live.exclusion.logoutClearsExclusion) return;
+    fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
+        const clears_exclusion = self.store.live.exclusion.logoutClearsExclusion;
+        const clears_check_mark = self.store.live.checkMark.logoutClearsCheckMark;
+        if (!clears_exclusion and !clears_check_mark) return;
         for (name_changes) |change| {
-            if (scout_mod.isGenericCharacterName(change.new_name) and !scout_mod.isGenericCharacterName(change.old_name)) {
-                membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
-            }
+            if (!scout_mod.isGenericCharacterName(change.new_name) or scout_mod.isGenericCharacterName(change.old_name)) continue;
+            if (clears_exclusion) membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
+            if (clears_check_mark) membership.clearLoggedOutCheckMark(&self.commands(), change.old_name);
         }
     }
 
@@ -715,6 +722,7 @@ pub const App = struct {
         new_set.* = try ThumbnailSet.init(self.allocator, .{
             .store = &self.store,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .auto_colors = &self.persistent.auto_colors,
             .roster = &self.persistent.roster,
         }, .{

@@ -33,7 +33,7 @@ const MAJ_GROUPS = [_]Group{
     .{ .label = "Clients", .ids = &.{ "characters", "hotkeyGroups", "autoMinimize", "autoMovePosition", "timer", "windowFilters" } },
     .{ .label = "Display", .ids = &.{ "display", "thumbnail", "systemColors", "thumbnailSpaces", "snapping", "panelSnapping", "mining", "combat", "bounty", "resources", "ping" } },
     .{ .label = "Panels", .ids = &.{ "listView", "historyPanel", "mapPanel", "intelPanel", "intel" } },
-    .{ .label = "Input", .ids = &.{ "hotkeys", "interaction", "exclusion", "closeAll" } },
+    .{ .label = "Input", .ids = &.{ "hotkeys", "interaction", "exclusion", "checkMark", "closeAll" } },
     .{ .label = "Alerts", .ids = &.{ "notifications", "chatAlerts", "travel" } },
     .{ .label = "App", .ids = &.{ "chatlog", "accentColor" } },
 };

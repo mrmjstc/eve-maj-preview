@@ -1,4 +1,4 @@
-//! Pixel drawing for thumbnail overlays: text placement, borders and the exclusion overlay.
+//! Pixel drawing for thumbnail overlays: text placement, borders, and the exclusion and check mark overlays.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
@@ -18,6 +18,13 @@ const HATCH_PATTERN_LENGTH = 6;
 const HATCH_MARK_LENGTH = 3;
 const DASH_LENGTH = 8;
 const DASH_GAP = 4;
+/// The check's three points, as fractions of its square's side from the square's centre; y grows downward.
+const CHECK_START: Point = .{ -0.4, 0.0 };
+const CHECK_VERTEX: Point = .{ -0.1, 0.3 };
+const CHECK_END: Point = .{ 0.45, -0.3 };
+const CHECK_THICKNESS = 0.1;
+/// A ring's stroke as a fraction of its radius, so the no-entry sign and the circled check match.
+const RING_THICKNESS = 0.18;
 
 pub const TextDimensions = struct {
     width: usize,
@@ -34,6 +41,8 @@ pub const HorizontalAlign = enum { left, center, right };
 const VerticalAlign = enum { top, middle, bottom };
 
 const Diagonal = enum { backslash, slash };
+
+const Point = @Vector(2, f32);
 
 const BorderRegion = struct {
     x_start: usize,
@@ -137,7 +146,7 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
             const center_x: f32 = @as(f32, @floatFromInt(width)) / 2;
             const center_y: f32 = @as(f32, @floatFromInt(height)) / 2;
             const radius = @min(center_x, center_y) * 0.7;
-            const thickness = @max(2.0, radius * 0.18);
+            const thickness = @max(2.0, radius * RING_THICKNESS);
             // Slash extends a bit past the ring, matching the standard "no entry" glyph.
             const slash_reach = radius * 1.15;
             const sqrt2 = @sqrt(@as(f32, 2.0));
@@ -182,6 +191,33 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
             drawDiagonalBand(canvas, blended, .slash);
         },
         .DiagonalSlash => drawDiagonalBand(canvas, blended, .slash),
+    }
+}
+
+/// Onto an already-cleared buffer, over any exclusion overlay.
+pub fn drawCheckMarkOverlay(canvas: Canvas, color: u32, style: types.CheckMarkOverlayStyle) void {
+    const alpha = (color >> 24) & 0xFF;
+    if (alpha == 0) return;
+    const blended = color_mod.premultiplyAlpha(color);
+    const width: f32 = @floatFromInt(canvas.width);
+    const height: f32 = @floatFromInt(canvas.height);
+    const short_side = @min(width, height);
+    const center: Point = .{ width / 2, height / 2 };
+
+    switch (style) {
+        .None => {},
+        .SolidTint => @memset(canvas.pixels[0 .. canvas.width * canvas.height], blended),
+        .Check => drawCheck(canvas, blended, center, short_side * 0.6),
+        .CircleCheck => {
+            const radius = short_side * 0.35;
+            drawRing(canvas, blended, center, radius, @max(2.0, radius * RING_THICKNESS));
+            drawCheck(canvas, blended, center, radius * 1.1);
+        },
+        .CornerCheck => {
+            const size = short_side * 0.3;
+            const margin = short_side * 0.06;
+            drawCheck(canvas, blended, .{ width - margin - size / 2, margin + size / 2 }, size);
+        },
     }
 }
 
@@ -321,6 +357,55 @@ fn drawDiagonalBand(canvas: Canvas, color: u32, diagonal: Diagonal) void {
     }
 }
 
+/// Sized to a `size`-wide square centred on `center`, clipped to the canvas.
+fn drawCheck(canvas: Canvas, color: u32, center: Point, size: f32) void {
+    const thickness = @max(2.0, size * CHECK_THICKNESS);
+    const side: Point = @splat(size);
+    const start = center + CHECK_START * side;
+    const vertex = center + CHECK_VERTEX * side;
+    const end = center + CHECK_END * side;
+    const reach = size / 2 + thickness;
+    const rows = clippedSpan(center[1], reach, canvas.height);
+    const columns = clippedSpan(center[0], reach, canvas.width);
+    for (rows[0]..rows[1]) |y| {
+        for (columns[0]..columns[1]) |x| {
+            const point: Point = .{ @floatFromInt(x), @floatFromInt(y) };
+            const distance = @min(distanceToSegment(point, start, vertex), distanceToSegment(point, vertex, end));
+            if (distance <= thickness / 2) canvas.pixels[y * canvas.width + x] = color;
+        }
+    }
+}
+
+fn drawRing(canvas: Canvas, color: u32, center: Point, radius: f32, thickness: f32) void {
+    const reach = radius + thickness;
+    const rows = clippedSpan(center[1], reach, canvas.height);
+    const columns = clippedSpan(center[0], reach, canvas.width);
+    for (rows[0]..rows[1]) |y| {
+        for (columns[0]..columns[1]) |x| {
+            const point: Point = .{ @floatFromInt(x), @floatFromInt(y) };
+            const offset = point - center;
+            const distance = @sqrt(@reduce(.Add, offset * offset));
+            if (@abs(distance - radius) <= thickness / 2) canvas.pixels[y * canvas.width + x] = color;
+        }
+    }
+}
+
+/// The pixel indices within `reach` of `center`, kept inside 0..`limit`.
+fn clippedSpan(center: f32, reach: f32, limit: usize) [2]usize {
+    const float_limit: f32 = @floatFromInt(limit);
+    const high: usize = @intFromFloat(std.math.clamp(center + reach + 1, 0, float_limit));
+    const low: usize = @intFromFloat(std.math.clamp(center - reach, 0, float_limit));
+    return .{ @min(low, high), high };
+}
+
+fn distanceToSegment(point: Point, start: Point, end: Point) f32 {
+    const segment = end - start;
+    const length_squared = @reduce(.Add, segment * segment);
+    const along = if (length_squared == 0) 0 else std.math.clamp(@reduce(.Add, (point - start) * segment) / length_squared, 0, 1);
+    const offset = point - (start + segment * @as(Point, @splat(along)));
+    return @sqrt(@reduce(.Add, offset * offset));
+}
+
 /// Top, bottom, left, right; each runs its edge's full length.
 fn borderRegions(width: usize, height: usize, border_width: usize) [4]BorderRegion {
     return .{
@@ -398,4 +483,27 @@ test "a solid border leaves the inside untouched" {
     drawBorder(.{ .pixels = &pixels, .width = 8, .height = 6 }, 1, 0xFFFFFFFF, .Solid);
     try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[0]);
     try std.testing.expectEqual(@as(u32, 0), pixels[2 * 8 + 3]);
+}
+
+test "a check mark covers its vertex and leaves the corners clear" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    drawCheckMarkOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .Check);
+    // The vertex sits at (20 - 0.1 * 24, 20 + 0.3 * 24).
+    try std.testing.expect(pixels[27 * 40 + 18] != 0);
+    try std.testing.expectEqual(@as(u32, 0), pixels[0]);
+    try std.testing.expectEqual(@as(u32, 0), pixels[39 * 40 + 39]);
+}
+
+test "a corner check mark stays in the top-right corner" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    drawCheckMarkOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .CornerCheck);
+    var drawn_count: usize = 0;
+    for (0..40) |y| {
+        for (0..40) |x| {
+            if (pixels[y * 40 + x] == 0) continue;
+            try std.testing.expect(x >= 20 and y < 20);
+            drawn_count += 1;
+        }
+    }
+    try std.testing.expect(drawn_count > 0);
 }

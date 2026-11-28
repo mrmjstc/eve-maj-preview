@@ -74,6 +74,42 @@ def test_shift_click_activates_when_exclusion_by_click_is_off(session):
     check(session.excluded() == [], f"shift-click excluded {session.excluded()}")
 
 
+@covers("CheckMarkConfig.enableCtrlClickCheck", "ThumbnailConfig.checkMarkOverlayStyle", "ThumbnailConfig.checkMarkOverlayColor")
+def test_ctrl_click_toggles_the_clients_check_mark(session):
+    use(session, {"checkMark": {"enableCtrlClickCheck": True},
+                  "thumbnail": {"checkMarkOverlayStyle": "CornerCheck", "checkMarkOverlayColor": "0xFF00FF00"}})
+    start(session, ALPHA, BRAVO)
+    session.switch_to(BRAVO)
+    session.click_thumbnail(ALPHA, modifiers=(VK_CONTROL,))
+    wait_for("Alpha to be checked", lambda: session.checked() == [ALPHA], details=session.checked)
+    check(session.foreground_client() == BRAVO, "ctrl-click also activated Alpha")
+    overlay = session.overlay(ALPHA)
+    check((overlay["shows_check_mark"], overlay["check_mark_style"], overlay["check_mark_color"]) == (True, "CornerCheck", 0xFF00FF00),
+          f"check mark overlay {overlay['check_mark_style']} in {overlay['check_mark_color']:08X}")
+    check(not session.overlay(BRAVO)["shows_check_mark"], "Bravo, not checked, shows the check mark")
+    session.click_thumbnail(ALPHA, modifiers=(VK_CONTROL,))
+    wait_for("Alpha to be unchecked", lambda: session.checked() == [], details=session.checked)
+
+
+def test_ctrl_click_activates_when_check_marks_by_click_are_off(session):
+    use(session)
+    start(session, ALPHA, BRAVO)
+    session.switch_to(BRAVO)
+    session.click_thumbnail(ALPHA, modifiers=(VK_CONTROL,))
+    session.wait_for_foreground(ALPHA)
+    check(session.checked() == [], f"ctrl-click checked {session.checked()}")
+
+
+@covers("CheckMarkConfig.logoutClearsCheckMark")
+def test_logging_out_clears_the_check_mark_by_default(session):
+    use(session, {"checkMark": {"enableCtrlClickCheck": True}})
+    start(session, ALPHA, BRAVO)
+    session.click_thumbnail(BRAVO, modifiers=(VK_CONTROL,))
+    wait_for("Bravo to be checked", lambda: session.checked() == [BRAVO], details=session.checked)
+    session.clients[BRAVO].log_out()
+    wait_for("Bravo's check mark to clear", lambda: session.checked() == [], details=session.checked)
+
+
 @covers("InteractionConfig.clickThrough")
 def test_click_through_passes_the_click_to_the_window_beneath(session):
     use(session, {"interaction": {"clickThrough": True}})

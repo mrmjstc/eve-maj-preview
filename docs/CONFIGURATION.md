@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -174,6 +174,13 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 |---|---|---|---|
 | `exclusionOverlayStyle` | enum | `X` | `X` (diagonal cross), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
 | `exclusionOverlayColor` | colour | `0x33A62222` | |
+
+**Check mark overlay**: drawn on characters given a check mark.
+
+| Key | Type | Default | Values |
+|---|---|---|---|
+| `checkMarkOverlayStyle` | enum | `Check` | `Check` (centred), `CircleCheck` (in a ring), `CornerCheck` (small, top-right), `SolidTint` (whole thumbnail), `None` |
+| `checkMarkOverlayColor` | colour | `0x332EB84D` | |
 
 **Per-state overrides**: `active`, `inactive`, `alert`, `minimized`, `dragging`. Not shown in the dialog. Each is an object; an omitted or `null` field falls back to the base setting.
 
@@ -618,6 +625,15 @@ Excluded characters are skipped by group cycling and [travel](#travel), and by a
 | `enableShiftClickExclude` | bool | `true` | `false`: Shift+click activates like a plain click. |
 | `autoMinimizeExcluded` | bool | `false` | Minimize a client when it's excluded. |
 | `logoutClearsExclusion` | bool | `true` | Logging out to the login screen re-includes the character. |
+
+### checkMark
+
+A check mark is a visual marker only, toggled by Ctrl+left-click. Runtime-only, like exclusion.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `enableCtrlClickCheck` | bool | `false` | `false`: Ctrl+click activates like a plain click. Shift+Ctrl+click excludes. |
+| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen removes the check mark. |
 
 ### autoMinimize
 

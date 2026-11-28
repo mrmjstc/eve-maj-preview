@@ -23,6 +23,8 @@ pub const Snapshot = struct {
     are_hotkeys_suspended: bool,
     /// Borrows from the cycle exclusions.
     excluded_characters: []const []const u8,
+    /// Borrows from the check marks.
+    checked_characters: []const []const u8,
     groups: []const Group,
     thumbnails: []const Thumbnail,
     clients: []const Client,
@@ -106,6 +108,9 @@ pub const Snapshot = struct {
         shows_exclusion: bool,
         exclusion_style: types.ExclusionOverlayStyle,
         exclusion_color: u32,
+        shows_check_mark: bool,
+        check_mark_style: types.CheckMarkOverlayStyle,
+        check_mark_color: u32,
         texts: []const Text,
         /// The alert block's background; null while no alert text shows.
         notifications: ?Box,
@@ -217,6 +222,7 @@ fn emptySnapshot() Snapshot {
         .active_hwnd = null,
         .are_hotkeys_suspended = false,
         .excluded_characters = &.{},
+        .checked_characters = &.{},
         .groups = &.{},
         .thumbnails = &.{},
         .clients = &.{},

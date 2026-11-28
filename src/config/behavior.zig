@@ -1,4 +1,4 @@
-//! Scanning, snapping, click handling, auto-minimize, auto-move and exclusion settings.
+//! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion and check mark settings.
 const types = @import("types.zig");
 const ranges_mod = @import("ranges.zig");
 
@@ -107,6 +107,12 @@ pub const ExclusionConfig = struct {
     enableShiftClickExclude: bool = true,
     autoMinimizeExcluded: bool = false,
     logoutClearsExclusion: bool = true,
+};
+
+pub const CheckMarkConfig = struct {
+    /// Off by default, since players often hold Ctrl in game while clicking a thumbnail.
+    enableCtrlClickCheck: bool = false,
+    logoutClearsCheckMark: bool = true,
 };
 
 pub const CloseAllConfig = struct {

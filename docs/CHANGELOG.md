@@ -26,6 +26,7 @@
 - Per-character Keep at Full Speed setting
 - Config window controls named for screen readers
 - Releases include a SHA256SUMS.txt
+- Ctrl+click check marks on thumbnails, with style, color and opacity settings
 
 ### Changed
 - Chatlog polling sleeps while no clients are running

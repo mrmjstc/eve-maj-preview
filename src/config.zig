@@ -105,6 +105,7 @@ pub const InteractionConfig = behavior.InteractionConfig;
 pub const AutoMinimizeConfig = behavior.AutoMinimizeConfig;
 pub const AutoMovePositionConfig = behavior.AutoMovePositionConfig;
 pub const ExclusionConfig = behavior.ExclusionConfig;
+pub const CheckMarkConfig = behavior.CheckMarkConfig;
 pub const CloseAllConfig = behavior.CloseAllConfig;
 pub const HotkeysConfig = hotkeys_mod.HotkeysConfig;
 
@@ -147,6 +148,7 @@ pub const Config = struct {
     autoMinimize: AutoMinimizeConfig = .{},
     autoMovePosition: AutoMovePositionConfig = .{},
     exclusion: ExclusionConfig = .{},
+    checkMark: CheckMarkConfig = .{},
     closeAll: CloseAllConfig = .{},
     combat: CombatConfig = .{},
     mining: MiningConfig = .{},

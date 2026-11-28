@@ -45,6 +45,8 @@ pub const ThumbnailSet = struct {
     store: *config_mod.ProfileStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     exclusions: *const exclusions_mod.Exclusions,
+    /// Borrowed from App, which keeps it across a thumbnail set rebuild.
+    check_marks: *const exclusions_mod.Exclusions,
     destroy_event_hook: ?win32.HANDLE = null,
     renderer: renderer_mod.Renderer,
     drag_overlays: drag_overlays_mod.DragOverlays,
@@ -71,6 +73,7 @@ pub const ThumbnailSet = struct {
     pub const Borrowed = struct {
         store: *config_mod.ProfileStore,
         exclusions: *const exclusions_mod.Exclusions,
+        check_marks: *const exclusions_mod.Exclusions,
         auto_colors: *AutoColorStore,
         roster: *const Roster,
     };
@@ -106,6 +109,7 @@ pub const ThumbnailSet = struct {
             .config = config,
             .store = borrowed.store,
             .exclusions = borrowed.exclusions,
+            .check_marks = borrowed.check_marks,
             .view_mode = config.display.viewMode,
         };
         thumbnail_set.visibility = thumbnail_set.visibility.afterAutoHide(thumbnail_set.focusHide(thumbnail_set.isEveWindowForeground()));
@@ -163,8 +167,11 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn renderThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) !void {
-        const is_excluded = self.exclusions.contains(thumbnail.character_name);
-        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), is_excluded, self.roster.active_hwnd);
+        const marks: look.Marks = .{
+            .is_excluded_from_cycle = self.exclusions.contains(thumbnail.character_name),
+            .is_checked = self.check_marks.contains(thumbnail.character_name),
+        };
+        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), marks, self.roster.active_hwnd);
     }
 
     /// Logs a failure, with `context` in the message, instead of propagating it.

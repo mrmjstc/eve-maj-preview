@@ -65,6 +65,8 @@ pub const Commands = struct {
     /// Borrowed from App.
     exclusions: *exclusions_mod.Exclusions,
     /// Borrowed from App.
+    check_marks: *exclusions_mod.Exclusions,
+    /// Borrowed from App.
     notified_queue: *const notified_queue_mod.NotifiedQueue,
     /// Shows the alerts for membership changes and saved-position moves, and holds the alert mute.
     notifier: notifier_mod.Notifier,
