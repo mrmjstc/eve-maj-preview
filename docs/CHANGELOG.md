@@ -12,6 +12,7 @@
 - Eve Stars: set destinations from the map
 - Chat alerts: keyword and intel alerts for any chat channel, with bundled sounds
 - Cloaked Can't Warp game event
+- ECM Jammed game event
 - Panels: Always on Top, Lock Position, and snapping to each other
 - Intel panel: range filter, jump counts, mute, and show on map
 - Client List: group by system

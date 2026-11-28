@@ -197,7 +197,7 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
     return null;
 }
 
-/// Only scrambles and disruptions pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
+/// Only scrambles, disruptions and jams pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
 fn parseCombatEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
@@ -213,6 +213,15 @@ fn parseCombatEvent(message: []const u8) ?Notification {
         std.mem.endsWith(u8, trimmed, "to you!"))
     {
         return .{ .notification_type = .WarpDisrupted, .source = textBetween(trimmed, "attempt from ", " to you!") };
+    }
+
+    // "You're jammed by [ship] <[corp]>[alliance] [pilot] - [module]"
+    if (std.mem.startsWith(u8, trimmed, "You're jammed by ")) {
+        return .{
+            .notification_type = .EcmJammed,
+            .source = textBetween(trimmed, "jammed by ", " - ") orelse textAfter(trimmed, "jammed by "),
+            .target = textAfter(trimmed, " - "),
+        };
     }
 
     return null;
@@ -277,6 +286,14 @@ test "classify only raises a scramble or disruption aimed at you" {
     try testing.expectEqual(NotificationType.WarpDisrupted, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from you to Some Rat!") == null);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) 484 from Some Rat - Heavy Missile - Hits") == null);
+}
+
+test "classify reads who jammed you and with what, but not your own jams" {
+    const jammed = classify("[ 2026.11.27 06:01:52 ] (combat) You're jammed by Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru  - Magnetometric ECM II").?;
+    try testing.expectEqual(NotificationType.EcmJammed, jammed.notification_type);
+    try testing.expectEqualStrings("Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru", jammed.source.?);
+    try testing.expectEqualStrings("Magnetometric ECM II", jammed.target.?);
+    try testing.expect(classify("[ 2026.11.27 06:01:52 ] (combat) You jammed Some Rat - Magnetometric ECM II") == null);
 }
 
 test "classify reads self-destruct start and abort, but not another player's" {

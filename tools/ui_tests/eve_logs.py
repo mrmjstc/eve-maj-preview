@@ -29,6 +29,7 @@ ALERT_LINES = {
     "CrystalBroke": "(notify) Mining Laser Upgrade II deactivates due to the destruction of the Mining Crystal II.",
     "WarpScrambled": "(combat) Warp scramble attempt from Hostile Pilot to you!",
     "WarpDisrupted": "(combat) Warp disruption attempt from Hostile Pilot to you!",
+    "EcmJammed": "(combat) You're jammed by Hostile Pilot - Magnetometric ECM II",
     "Decloak": "(notify) Your cloak deactivates due to proximity to a nearby Purifier.",
     "ObservatoryDecloak": "(notify) Your cloak deactivates due to a pulse from a Mobile Observatory in the area.",
     "CloakFailed": "(notify) Your cloaking systems are unable to activate due to your ship being within 2000m of a hostile.",

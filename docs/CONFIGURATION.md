@@ -352,6 +352,7 @@ A key left out takes that type's own default.
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
+| `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |

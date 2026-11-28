@@ -19,6 +19,7 @@ const COMPRESSION = [_]Placeholder{ .{ .name = "ore", .field = .source }, .{ .na
 const MODULE = [_]Placeholder{ .{ .name = "module", .field = .source }, CHARACTER };
 const CRYSTAL = [_]Placeholder{ .{ .name = "module", .field = .source }, .{ .name = "crystal", .field = .target }, CHARACTER };
 const ATTACKER = [_]Placeholder{ .{ .name = "attacker", .field = .source }, CHARACTER };
+const JAMMER = [_]Placeholder{ .{ .name = "attacker", .field = .source }, .{ .name = "module", .field = .target }, CHARACTER };
 const OBJECT = [_]Placeholder{ .{ .name = "object", .field = .source }, CHARACTER };
 const DESTINATION = [_]Placeholder{ .{ .name = "system", .field = .target }, CHARACTER };
 const LEFT_BEHIND = [_]Placeholder{ .{ .name = "system", .field = .source }, .{ .name = "group_system", .field = .target }, CHARACTER };
@@ -62,6 +63,7 @@ pub const NotificationType = enum {
     TakingDamage,
     WarpScrambled,
     WarpDisrupted,
+    EcmJammed,
     Decloak,
     ObservatoryDecloak,
     CloakFailed,
@@ -131,7 +133,7 @@ pub fn notificationCategory(notification_type: NotificationType) NotificationCat
     return switch (notification_type) {
         .FleetInvite, .FleetFollow, .FleetRegroup, .FleetDisband => .Fleet,
         .MiningCompression, .AsteroidDepleted, .MiningIdle, .MiningStopped, .CargoFull, .CrystalBroke => .Mining,
-        .TakingDamage, .WarpScrambled, .WarpDisrupted, .Decloak, .ObservatoryDecloak, .CloakFailed, .BombLauncherEmpty, .SelfDestruct, .WarpBubble => .Combat,
+        .TakingDamage, .WarpScrambled, .WarpDisrupted, .EcmJammed, .Decloak, .ObservatoryDecloak, .CloakFailed, .BombLauncherEmpty, .SelfDestruct, .WarpBubble => .Combat,
         .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .ConduitJump, .JumpCloning, .SystemChange, .TravelLeftBehind => .Navigation,
         .ChatIntel, .ChatKeyword => .Chat,
         .ConversationInvite, .GroupMembership, .CycleExclusion, .HotkeySuspend, .ProfileSwitch, .AutoMinimizeToggle, .SavedPositionMove, .Generic => .General,
@@ -149,7 +151,7 @@ pub fn systemLeadLength(notification: Notification, shown_text: []const u8) ?usi
 pub fn isUserAction(notification_type: NotificationType) bool {
     return switch (notification_type) {
         .GroupMembership, .CycleExclusion, .HotkeySuspend, .ProfileSwitch, .AutoMinimizeToggle, .SavedPositionMove => true,
-        .FleetInvite, .FleetFollow, .FleetRegroup, .FleetDisband, .ConversationInvite, .MiningCompression, .AsteroidDepleted, .MiningIdle, .MiningStopped, .CargoFull, .TakingDamage, .WarpScrambled, .WarpDisrupted, .Decloak, .ObservatoryDecloak, .CloakFailed, .CrystalBroke, .BombLauncherEmpty, .SelfDestruct, .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .WarpBubble, .ConduitJump, .JumpCloning, .SystemChange, .TravelLeftBehind, .ChatIntel, .ChatKeyword, .Generic => false,
+        .FleetInvite, .FleetFollow, .FleetRegroup, .FleetDisband, .ConversationInvite, .MiningCompression, .AsteroidDepleted, .MiningIdle, .MiningStopped, .CargoFull, .TakingDamage, .WarpScrambled, .WarpDisrupted, .EcmJammed, .Decloak, .ObservatoryDecloak, .CloakFailed, .CrystalBroke, .BombLauncherEmpty, .SelfDestruct, .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .WarpBubble, .ConduitJump, .JumpCloning, .SystemChange, .TravelLeftBehind, .ChatIntel, .ChatKeyword, .Generic => false,
     };
 }
 
@@ -162,6 +164,7 @@ pub fn placeholders(notification_type: NotificationType) []const Placeholder {
         .AsteroidDepleted, .CargoFull, .BombLauncherEmpty => &MODULE,
         .CrystalBroke => &CRYSTAL,
         .WarpScrambled, .WarpDisrupted => &ATTACKER,
+        .EcmJammed => &JAMMER,
         .Decloak, .WarpBubble => &OBJECT,
         .SystemChange, .ConduitJump => &DESTINATION,
         .TravelLeftBehind => &LEFT_BEHIND,
@@ -183,7 +186,7 @@ pub fn altState(notification_type: NotificationType) ?State {
         .AutoMinimizeToggle => .off,
         .GroupMembership => .removed,
         .CycleExclusion => .included,
-        .FleetInvite, .FleetFollow, .FleetRegroup, .FleetDisband, .ConversationInvite, .MiningCompression, .AsteroidDepleted, .MiningIdle, .MiningStopped, .CargoFull, .TakingDamage, .WarpScrambled, .WarpDisrupted, .Decloak, .ObservatoryDecloak, .CloakFailed, .CrystalBroke, .BombLauncherEmpty, .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .WarpBubble, .ConduitJump, .JumpCloning, .SystemChange, .TravelLeftBehind, .ChatIntel, .ChatKeyword, .ProfileSwitch, .SavedPositionMove, .Generic => null,
+        .FleetInvite, .FleetFollow, .FleetRegroup, .FleetDisband, .ConversationInvite, .MiningCompression, .AsteroidDepleted, .MiningIdle, .MiningStopped, .CargoFull, .TakingDamage, .WarpScrambled, .WarpDisrupted, .EcmJammed, .Decloak, .ObservatoryDecloak, .CloakFailed, .CrystalBroke, .BombLauncherEmpty, .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .WarpBubble, .ConduitJump, .JumpCloning, .SystemChange, .TravelLeftBehind, .ChatIntel, .ChatKeyword, .ProfileSwitch, .SavedPositionMove, .Generic => null,
     };
 }
 
@@ -221,6 +224,7 @@ pub fn sample(notification_type: NotificationType) Notification {
         .BombLauncherEmpty => .{ .notification_type = notification_type, .source = "Bomb Launcher II" },
         .CrystalBroke => .{ .notification_type = notification_type, .source = "Modulated Strip Miner II", .target = "Veldspar Mining Crystal II" },
         .WarpScrambled, .WarpDisrupted => .{ .notification_type = notification_type, .source = "Hostile Pilot" },
+        .EcmJammed => .{ .notification_type = notification_type, .source = "Hostile Pilot", .target = "Magnetometric ECM II" },
         .Decloak => .{ .notification_type = notification_type, .source = "Guristas Pith Ship" },
         .WarpBubble => .{ .notification_type = notification_type, .source = "Warp Disrupt Probe" },
         .FleetDisband, .MiningIdle, .MiningStopped, .TakingDamage, .ObservatoryDecloak, .CloakFailed, .Docking, .AutopilotReached, .AutopilotApproaching, .JumpRange, .AggressionCantJump, .CloakedCantWarp, .JumpCloning, .SavedPositionMove => .{ .notification_type = notification_type },
@@ -268,6 +272,7 @@ pub fn defaultText(notification: Notification, buf: []u8) []const u8 {
         .TakingDamage => "Taking damage",
         .WarpScrambled => "Warp Scrambled",
         .WarpDisrupted, .WarpBubble => "Warp Disrupted",
+        .EcmJammed => "ECM Jammed",
         .Decloak => "Decloaked",
         .ObservatoryDecloak => "Observatory Decloak",
         .CloakFailed => "Can't cloak",
