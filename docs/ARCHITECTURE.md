@@ -117,6 +117,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `WM_HOTKEYS_STATE_CHANGED` | Raises the "hotkeys suspended" or "resumed" notification. |
 | `WM_WIN_KEY_CAPTURED` | `keyboard_hook.onWinKeyCaptured`: a bare Win press the dialog is recording. |
 | `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
+| `WM_ORE_PRICES_FETCHED` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
 
 `messages.zig` also defines `WM_HOOK_REQUEST`, which goes to the hook thread rather than the timer window (see [Cross-thread data](#cross-thread-data)).
@@ -171,14 +172,15 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `UpdateStatus`. |
 | Clipboard upload | `hotkeys/paste_upload.zig` (one per press, at most 4 at once) | None; slots claimed through atomics. |
-| Dialog helpers | `pickers.zig`, `prices.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
+| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
+| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `orePriceRefresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then a `WM_ORE_PRICES_FETCHED` carrying no pointer. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; then fetches logos of alliances it hasn't seen) | Atomic snapshot and logo-colour swaps, taken on the tick. |
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | Atomic reply swap, taken on the tick or the panel's 100 ms timer. |
 | Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | Atomic pointer swaps, taken on the tick or the panel's 100 ms timer. |
 | Live sov campaigns | `map/campaigns_feed.zig` (one-shot every 10 s while a running sov timer is listed for the shown regions) | Atomic campaigns swap, laid over the stats snapshot on the tick. |
 | zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | Atomic batch swap, taken on the tick. The read position and requested IDs belong to the running run, or to main between runs. |
 
-The dialog helpers and map feeds all hand results over through `util/handoff.zig`: a `Job` (one run at a time, newest result kept) or `Slot` for a feed, a `Stack` for the dialog helpers. All are lock-free atomic swaps, so neither thread waits on the other.
+The dialog helpers, ore prices and map feeds all hand results over through `util/handoff.zig`: a `Job` (one run at a time, newest result kept) or `Slot` for a feed, a `Stack` for the dialog helpers and ore prices. All are lock-free atomic swaps, so neither thread waits on the other.
 
 ### Worker lifecycles and limits
 
@@ -195,7 +197,7 @@ The dialog helpers and map feeds all hand results over through `util/handoff.zig
 - `CharacterIds` locks its own map.
 - Hook bindings, held presses and the `requireEveFocus` filter: hook thread only. Main changes them through `hook_thread.call`, which posts the change to the hook thread as `WM_HOOK_REQUEST`, runs it there and waits for it to finish.
   - The hook thread never logs while a hook is installed: waiting on the log lock could stall it past `LowLevelHooksTimeout`, and Windows would silently drop the hook. Changes report their outcome for main to log, and failed `WM_HOTKEY` posts are counted for `App.tick` to log.
-- The worker reads `GlobalConfig` ore prices, so new global settings are adopted only while it's stopped.
+- The worker reads `GlobalConfig` ore prices, so new global settings, and prices a refresh saves (`App.adoptOrePrices`), are adopted only while it's stopped.
 
 ## Window discovery, thumbnails and overlays
 
@@ -402,6 +404,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
   - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.
   - `resources.zig` samples CPU, RAM and VRAM (PDH) per client process; `ping.zig` pings each client's game server with asynchronous ICMP echoes polled each tick. Both follow `store.live`, so they preview before Save, and write onto the roster client's `stats` (`activity/stats.zig`) through `Roster.updateStats`.
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
+  - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread, for Fetch Prices or when `App.checkOrePrices`, hourly and only with no EVE client open, finds the saved ones older than `orePriceRefresh` allows.
 
 ## Notifications
 
@@ -462,7 +465,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
 - `knots/header.zig`: the header's brand and profile menu, and the prompts it opens. `profiles.zig` runs the profile and backup actions (switch, create, copy, rename, delete, reset, back up, restore) between frames, since each can replace the documents. `import_dialog.zig` is the Import Settings dialog. `status.zig` is the footer's status line.
 - `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
-- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `esi_prices.zig` (Jita ore prices), `ultra_potato.zig` (patches EVE's graphics YAML).
+- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `ultra_potato.zig` (patches EVE's graphics YAML).
 
 ## Module dependencies
 

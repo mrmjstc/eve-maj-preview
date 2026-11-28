@@ -536,6 +536,7 @@ class Session:
             "logLevel": "info",
             "autoRegisterProtocol": False,
             "disableUpdateChecks": True,
+            "orePriceRefresh": "Never",
             "evestarsEnabled": False,
             "runOnStartup": False,
             **self.global_settings,

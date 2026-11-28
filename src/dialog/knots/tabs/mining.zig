@@ -2,10 +2,10 @@
 const std = @import("std");
 const ui = @import("ui");
 const ores = @import("../../../activity/ores.zig");
+const ore_prices = @import("../../../activity/ore_prices.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const host = @import("../host.zig");
-const prices = @import("../prices.zig");
 const status = @import("../status.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -28,6 +28,8 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const prices_section = try window.widgets.openSharedSection(context, "Ore / Ice / Gas Prices", "\"Fetch Prices\" pulls current Jita buy prices from EVE's market.", &style.section);
+    try window.bind.segmented(context, window.session.global(), "orePriceRefresh", "Auto Refresh", &.{ "Never", "1 Day", "7 Days", "30 Days" });
+    try window.widgets.separator(context, .str("knots.mining.separator.refresh"));
     try priceControls(window, context);
     if (window.mining.is_table_shown) {
         const inset = Rect{ .key = .src(@src()), .style = &style.inset_column };
@@ -39,8 +41,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Saved with the fetched prices, so discarding them discards it too.
-pub fn stampPricesFetched(window: *Window) void {
-    window.session.global().set("orePricesFetchedAtSeconds", std.Io.Timestamp.now(window.session.appContext().io, .real).toSeconds());
+pub fn stampPricesFetched(window: *Window, fetched_at_seconds: i64) void {
+    window.session.global().set("orePricesFetchedAtSeconds", fetched_at_seconds);
 }
 
 /// Global settings only hold prices that differ from the catalogue's.
@@ -134,8 +136,8 @@ fn priceControls(window: *Window, context: *ui.Frame) !void {
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(toggle_label), .style = &style.plain_button })).clicked) {
         window.mining.is_table_shown = !window.mining.is_table_shown;
     }
-    if (try widgets.glyphButton(context, .src(@src()), .refresh, "Fetch Prices", &style.add_button, window.host.prices.isFetching())) {
-        if (window.host.fetchPrices()) window.status.show(.info, "Fetching {n} price(s)", .{ .n = prices.NAMES.len });
+    if (try widgets.glyphButton(context, .src(@src()), .refresh, "Fetch Prices", &style.add_button, window.host.isFetchingPrices())) {
+        if (window.host.fetchPrices()) window.status.show(.info, "Fetching {n} price(s)", .{ .n = ore_prices.NAMES.len });
     }
     try row.close(context);
 }

@@ -1,4 +1,5 @@
 //! The types and defaults settings share; enum tag names are saved in profiles, so renaming a tag breaks existing profiles.
+const std = @import("std");
 const fonts = @import("../platform/fonts.zig");
 
 /// Kept with the other setting types, though defined where platform/ can use it.
@@ -148,3 +149,21 @@ pub const RegionFitDirection = enum {
 
 /// The app's language, in the configuration window and on-screen hints; each has its own file in src/lang/.
 pub const Language = enum { en, de, es, fr, pl, pt, ru };
+
+/// How old fetched ore prices get before they're fetched again in the background; saved by name.
+pub const OrePriceRefresh = enum {
+    Never,
+    OneDay,
+    SevenDays,
+    ThirtyDays,
+
+    /// Null for Never.
+    pub fn maxAgeSeconds(self: OrePriceRefresh) ?i64 {
+        return switch (self) {
+            .Never => null,
+            .OneDay => std.time.s_per_day,
+            .SevenDays => 7 * std.time.s_per_day,
+            .ThirtyDays => 30 * std.time.s_per_day,
+        };
+    }
+};

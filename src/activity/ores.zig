@@ -9,7 +9,7 @@ pub const Ore = struct {
     price: f64 = 0,
 };
 
-/// The prices are a Jita snapshot that drifts; Fetch Prices overrides them.
+/// The prices are a Jita snapshot that drifts; a price fetch overrides them.
 pub const CATALOG = [_]Ore{
     .{ .name = "Veldspar", .category = "Ore", .volume_m3 = 0.10, .price = 11.53 },
     .{ .name = "Mordunium", .category = "Ore", .volume_m3 = 0.10, .price = 12.83 },
@@ -116,6 +116,12 @@ pub fn price(saved: anytype, name: []const u8) ?f64 {
     return null;
 }
 
+/// Never fetched counts, since the catalogue's snapshot is older still, and so does a fetch dated after `now_seconds`, which a clock set wrong left.
+pub fn arePricesStale(fetched_at_seconds: i64, now_seconds: i64, max_age_seconds: i64) bool {
+    if (fetched_at_seconds <= 0 or fetched_at_seconds > now_seconds) return true;
+    return now_seconds - fetched_at_seconds >= max_age_seconds;
+}
+
 /// `entries` is a slice of anything with a `name` field; past `is_exact`, a grade variant of the name matches too.
 pub fn find(entries: anytype, name: []const u8, comptime is_exact: bool) ?@TypeOf(entries[0]) {
     for (entries) |entry| {
@@ -163,4 +169,13 @@ test "a saved price beats the catalogue's, and an exact name beats a grade varia
     const none: []const Saved = &.{};
     try testing.expectEqual(@as(?f64, 11.53), price(none, "Veldspar"));
     try testing.expectEqual(@as(?f64, null), price(&saved, "Unobtainium"));
+}
+
+test "prices go stale at their max age, or at once if never fetched or dated in the future" {
+    const fetched_at = 1_700_000_000;
+    const max_age = std.time.s_per_week;
+    try testing.expect(!arePricesStale(fetched_at, fetched_at + max_age - 1, max_age));
+    try testing.expect(arePricesStale(fetched_at, fetched_at + max_age, max_age));
+    try testing.expect(arePricesStale(0, fetched_at, max_age));
+    try testing.expect(arePricesStale(fetched_at + 60, fetched_at, max_age));
 }

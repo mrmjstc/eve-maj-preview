@@ -1197,5 +1197,10 @@
   "Less power and heat; their thumbnails may update less smoothly.": "Mniej energii i ciepła; ich miniatury mogą odświeżać się mniej płynnie.",
   "Characters set to Keep at Full Speed are never slowed down.": "Postacie z opcją „Zachowaj pełną szybkość” nigdy nie są spowalniane.",
   "Keep at Full Speed": "Zachowaj pełną szybkość",
-  "Client Speed never slows this client down in the background.": "Szybkość klientów nigdy nie spowalnia tego klienta w tle."
+  "Client Speed never slows this client down in the background.": "Szybkość klientów nigdy nie spowalnia tego klienta w tle.",
+  "Auto Refresh": "Autoodświeżanie",
+  "Never": "Nigdy",
+  "1 Day": "1 dzień",
+  "7 Days": "7 dni",
+  "30 Days": "30 dni"
 }

@@ -1197,5 +1197,10 @@
   "Less power and heat; their thumbnails may update less smoothly.": "Меньше энергии и тепла; их миниатюры могут обновляться менее плавно.",
   "Characters set to Keep at Full Speed are never slowed down.": "Персонажи с «Сохранять полную скорость» никогда не замедляются.",
   "Keep at Full Speed": "Сохранять полную скорость",
-  "Client Speed never slows this client down in the background.": "Скорость клиентов никогда не замедляет этого клиента в фоне."
+  "Client Speed never slows this client down in the background.": "Скорость клиентов никогда не замедляет этого клиента в фоне.",
+  "Auto Refresh": "Автообновление",
+  "Never": "Никогда",
+  "1 Day": "1 день",
+  "7 Days": "7 дней",
+  "30 Days": "30 дней"
 }

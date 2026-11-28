@@ -1197,5 +1197,10 @@
   "Less power and heat; their thumbnails may update less smoothly.": "Less power and heat; their thumbnails may update less smoothly.",
   "Characters set to Keep at Full Speed are never slowed down.": "Characters set to Keep at Full Speed are never slowed down.",
   "Keep at Full Speed": "Keep at Full Speed",
-  "Client Speed never slows this client down in the background.": "Client Speed never slows this client down in the background."
+  "Client Speed never slows this client down in the background.": "Client Speed never slows this client down in the background.",
+  "Auto Refresh": "Auto Refresh",
+  "Never": "Never",
+  "1 Day": "1 Day",
+  "7 Days": "7 Days",
+  "30 Days": "30 Days"
 }

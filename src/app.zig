@@ -34,6 +34,8 @@ const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const runtime = @import("activity/runtime.zig");
+const ores = @import("activity/ores.zig");
+const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
 const client_speed_mod = @import("performance/client_speed.zig");
 const tray = @import("tray.zig");
@@ -56,6 +58,8 @@ const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing to draw, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
+/// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
+const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
 /// What the panels ask of App, which they can't import.
 pub const PANEL_HOST: panel_host.Host = .{
@@ -97,6 +101,8 @@ pub const Persistent = struct {
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     client_speed: client_speed_mod.ClientSpeed,
+    /// Its thread can outlive a Save or the configuration window that started it.
+    ore_prices: ore_prices_mod.Fetcher,
 };
 
 /// App's parts control/restart.zig rebuilds, so never cached elsewhere: read them from here each time.
@@ -136,6 +142,8 @@ pub const App = struct {
     last_forced_scan: win32.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
     last_travel_check: win32.Ticks = .{},
+    /// Zero until the first tick, so that tick checks at once.
+    last_price_check: win32.Ticks = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
@@ -162,6 +170,7 @@ pub const App = struct {
                 .map_panel = .{ .host = PANEL_HOST },
                 .auto_minimizer = .init(allocator),
                 .client_speed = .init(allocator),
+                .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
@@ -208,6 +217,7 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.client_speed.deinit();
+        self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
         self.persistent.exclusions.deinit();
@@ -289,6 +299,7 @@ pub const App = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .ore_prices = &self.persistent.ore_prices,
         };
     }
 
@@ -342,6 +353,54 @@ pub const App = struct {
         applyGlobalSettings(&self.global_settings);
     }
 
+    /// On WM_ORE_PRICES_FETCHED: a refresh is saved, then every result goes to the configuration window.
+    pub fn applyFetchedOrePrices(self: *App) void {
+        var next = self.persistent.ore_prices.takeAll();
+        while (next) |fetched| {
+            next = fetched.next;
+            defer fetched.deinit();
+            switch (fetched.origin) {
+                .button => {},
+                .stale => if (!self.adoptOrePrices(fetched)) continue,
+            }
+            if (self.dialog) |dialog| dialog.use_fetched_ore_prices(fetched);
+        }
+    }
+
+    /// Returns false once it has logged why it didn't; the chatlog worker reads the prices, so it's paused meanwhile.
+    fn adoptOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) bool {
+        // The fetch's thread logged the failure.
+        if (fetched.has_failed) return false;
+        if (fetched.prices.len == 0) {
+            slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
+            return false;
+        }
+        const paused = self.pauseChatlogWorker();
+        defer if (paused) |monitor| monitor.startWorkerThread() catch |err| {
+            slog.err("Failed to restart the chatlog worker after refreshing ore prices: {}", .{err});
+        };
+        self.storeOrePrices(fetched) catch |err| {
+            slog.err("Failed to save the refreshed ore prices: {}", .{err});
+            return false;
+        };
+        slog.info("Refreshed {d} of {d} ore price(s)", .{ fetched.prices.len, ore_prices_mod.NAMES.len });
+        return true;
+    }
+
+    fn storeOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) !void {
+        for (fetched.prices) |price| try self.global_settings.setOrePrice(price.name, price.price);
+        self.global_settings.orePricesFetchedAtSeconds = fetched.fetched_at_seconds;
+        try self.global_settings.save(self.io);
+    }
+
+    /// The monitor whose worker was running, for the caller to start again.
+    fn pauseChatlogWorker(self: *const App) ?*chatlog.ChatlogMonitor {
+        const monitor = self.rebuilt.chatlog_monitor orelse return null;
+        if (monitor.worker_thread == null) return null;
+        monitor.stopWorkerThread();
+        return monitor;
+    }
+
     /// After a dialog edit to the live profile.
     fn onLiveProfileEdited(self: *App, layout: dialog_host.LiveLayout) void {
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .all);
@@ -385,6 +444,7 @@ pub const App = struct {
         self.updateThumbnails(&scout_result, tick_start);
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
+        self.checkOrePrices(scout_result.windows, tick_start);
         self.scheduleNextTick(scout_result.windows.len);
         self.publishState();
     }
@@ -447,6 +507,21 @@ pub const App = struct {
         if (schedule.isDue(tick_start.elapsedSince(self.last_travel_check), TRAVEL_CHECK_INTERVAL_MS, self.tick_interval_ms)) {
             self.last_travel_check = tick_start;
             travel_left_behind.check(&self.notifier(), &self.persistent.exclusions, tick_start);
+        }
+    }
+
+    /// Once the saved prices are older than orePriceRefresh allows, and only with no client open, so it never competes with the game.
+    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+        // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
+        if (scout_mod.anyEveClient(windows)) return;
+        if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
+        self.last_price_check = tick_start;
+        const max_age_seconds = self.global_settings.orePriceRefresh.maxAgeSeconds() orelse return;
+        const fetched_at_seconds = self.global_settings.orePricesFetchedAtSeconds;
+        if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
+        const timer_hwnd = self.timer_hwnd orelse return;
+        if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
+            slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
 

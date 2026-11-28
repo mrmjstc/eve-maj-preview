@@ -18,6 +18,7 @@
 - Client List: optional totals line adding up every client's rates
 - Mining rate per minute or per hour
 - Per-character Hide from Client List setting
+- Mining: Auto Refresh for ore prices (never, 1, 7 or 30 days)
 - Blank thumbnails: turn off the live preview per profile or per character, with a fill color or a dimmed border color
 - Manual placement map shows unsaved thumbnails where they are, and follows them live
 - Hide Taskbar Over Clients: taskbar goes behind the active client, even one smaller than the screen

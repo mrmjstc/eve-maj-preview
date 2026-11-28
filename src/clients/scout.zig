@@ -391,6 +391,14 @@ pub fn isGenericCharacterName(name: []const u8) bool {
     return std.mem.eql(u8, name, GENERIC_CHARACTER_NAME);
 }
 
+/// Whether any window is an EVE client, at the login screen or not.
+pub fn anyEveClient(windows: []const EveWindow) bool {
+    for (windows) |window| {
+        if (window.is_eve_client) return true;
+    }
+    return false;
+}
+
 /// Whether any window is past the login screen; a window filter's window counts, as it's never at one.
 pub fn anyCharacterLoggedIn(windows: []const EveWindow) bool {
     for (windows) |window| {

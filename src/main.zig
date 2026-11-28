@@ -284,6 +284,10 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             knots_host.onCommand(wParam);
             return 0;
         },
+        messages.WM_ORE_PRICES_FETCHED => {
+            app.applyFetchedOrePrices();
+            return 0;
+        },
         win32.WM_ENDSESSION => {
             // Windows may end the process as soon as this returns, skipping teardown.
             if (wParam != win32.FALSE) {
