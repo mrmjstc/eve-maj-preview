@@ -172,7 +172,7 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 
 | Key | Type | Default | Values |
 |---|---|---|---|
-| `exclusionOverlayStyle` | enum | `X` | `X` (diagonal cross), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
+| `exclusionOverlayStyle` | enum | `X` | `X` (centred cross, matching the check mark), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
 | `exclusionOverlayColor` | colour | `0x33A62222` | |
 
 **Check mark overlay**: drawn on characters given a check mark.

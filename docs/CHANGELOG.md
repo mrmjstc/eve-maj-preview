@@ -60,6 +60,7 @@
 - Startup carries on without log monitoring, or with no windows found, when either fails
 - Ultra Potato Mode moved to the Performance tab, shown outside Advanced Mode
 - Uses about 30 MB less memory
+- Exclusion Cross overlay: a centred X matching the check mark, not corner to corner
 
 ### Fixed
 - Client List no longer highlights rows for alerts with Show Text and Show Border both off
