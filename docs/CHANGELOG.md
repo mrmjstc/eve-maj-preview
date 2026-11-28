@@ -28,6 +28,7 @@
 - Releases include a SHA256SUMS.txt
 
 ### Changed
+- Chatlog polling sleeps while no clients are running
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
 - Panels, map and config window share one look, font, icon set and colours
 - Config window: settings regrouped into Clients, Display, Panels, Input, Alerts and App

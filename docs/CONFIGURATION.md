@@ -891,7 +891,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `chatlog.enabled` | bool | `false` | | |
 | `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). `%VAR%` expanded; unknown variables kept literally. `/` is read as `\`. |
 | `chatlog.gamelogDir` | string | `""` | | As above, `Gamelogs`. |
-| `chatlog.pollIntervalMs` | int | `500` | 100–5000 | |
+| `chatlog.pollIntervalMs` | int | `500` | 100–5000 | Polling pauses while no clients are running. |
 | `chatlog.idlePollThreshold` | int | `600` | 1–1000 | Idle polls before a file's poll interval doubles. |
 | `chatlog.maxPollMultiplier` | int | `2` | 1–8 | Backoff cap. Any change resets to 1×. |
 
