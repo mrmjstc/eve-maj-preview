@@ -84,7 +84,7 @@ const Focus = struct {
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
             .is_dragged = client.hwnd == self.dragged_hwnd,
-            .has_alert = !client.notifications.isEmpty(),
+            .has_alert = isAlerting(&client.notifications),
             .is_focused = client.hwnd == self.active_hwnd,
             .is_minimized = win32.isWindowIconic(client.hwnd),
         });
@@ -728,6 +728,12 @@ pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
 
 fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "{d} {s}", .{ count, if (count == 1) "alert" else "alerts" }) catch unreachable;
+}
+
+/// When the thumbnail shows one: any entry's text, or the newest's border, which alone governs it.
+fn isAlerting(alerts: *const NotificationStack) bool {
+    const newest = alerts.newest() orelse return false;
+    return newest.shows_border or alerts.newestWithText() != null;
 }
 
 /// The newest notification's border colour, which tints an alerting row.

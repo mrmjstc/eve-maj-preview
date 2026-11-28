@@ -60,6 +60,7 @@
 - Uses about 30 MB less memory
 
 ### Fixed
+- Client List no longer highlights rows for alerts with Show Text and Show Border both off
 - Client List and Alert History previews outline the whole panel when Panel is selected
 - Client List preview: rates line up with pilot names
 - Panel previews show a different unique colour per pilot
