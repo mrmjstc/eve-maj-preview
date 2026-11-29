@@ -65,6 +65,7 @@
 - Exclusion Cross overlay: a centred X matching the check mark, not corner to corner
 
 ### Fixed
+- Showing a thumbnail no longer takes focus from the active client
 - Client List no longer highlights rows for alerts with Show Text and Show Border both off
 - Client List and Alert History previews outline the whole panel when Panel is selected
 - Client List preview: rates line up with pilot names
