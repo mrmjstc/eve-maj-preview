@@ -10,7 +10,7 @@ const hotkey_mod = @import("hotkey.zig");
 const suggest_mod = @import("suggest.zig");
 const images_mod = @import("images.zig");
 const form_mod = @import("form.zig");
-const header_mod = @import("header.zig");
+const profile_menu_mod = @import("profile_menu.zig");
 const profiles_mod = @import("profiles.zig");
 const import_dialog_mod = @import("import_dialog.zig");
 const update_notice_mod = @import("update_notice.zig");
@@ -64,7 +64,7 @@ pub const Window = struct {
     suggest: suggest_mod.Suggest = .{},
     images: images_mod.Images,
     form: form_mod.State = .{},
-    header: header_mod.State = .{},
+    profile_menu: profile_menu_mod.State = .{},
     profiles: profiles_mod.State = .{},
     import_dialog: import_dialog_mod.State,
     update_notice: update_notice_mod.State = .{},
@@ -106,7 +106,7 @@ pub const Window = struct {
         self.update_notice.deinit(self.allocator);
         self.import_dialog.deinit(self.allocator);
         self.profiles.deinit(self.allocator);
-        self.header.deinit(self.allocator);
+        self.profile_menu.deinit(self.allocator);
         self.images.deinit();
         self.hotkey.deinit();
         self.search.deinit();

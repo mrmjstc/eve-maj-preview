@@ -16,7 +16,7 @@ const dialog_host = @import("../dialog_host.zig");
 const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
-const header = @import("header.zig");
+const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const pickers_mod = @import("pickers.zig");
 const portraits_mod = @import("portraits.zig");
@@ -59,7 +59,7 @@ pub const Command = enum(usize) {
     discard,
     save_and_close,
     discard_and_close,
-    /// Whatever the header queued in profiles.zig.
+    /// Whatever the profile menu queued in profiles.zig.
     profile_action,
     /// Picker results wait in Pickers.takeAll; no command carries a pointer, since any process can post one.
     picked,
@@ -194,10 +194,10 @@ pub const Host = struct {
         self.region.start(&self.session, &window.status, space_id, is_editing, onRegionFinished, onRegionSelected);
     }
 
-    /// The header's name prompt names the restored profile; `backup` is copied.
+    /// The profile menu's name prompt names the restored profile; `backup` is copied.
     pub fn restoreBackup(self: *const Host, backup: []const u8, display_name: []const u8) void {
         const window = self.window orelse return;
-        header.openRestorePrompt(window, backup, display_name);
+        profile_menu.openRestorePrompt(window, backup, display_name);
     }
 
     /// `name` as typed; the profile is created and switched to between frames, then the import applied to it.
@@ -333,6 +333,8 @@ pub const Host = struct {
                     .width = designWidth(settings.language),
                     .height = DESIGN_HEIGHT,
                     .title = lang.text(WINDOW_TITLE),
+                    // header.zig draws the title bar.
+                    .decorations = .none,
                 },
                 .ui = .{
                     .theme = style.theme,
@@ -360,7 +362,7 @@ pub const Host = struct {
         self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
         if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
         setIcon(hwnd);
-        styleTitleBar(hwnd);
+        styleFrame(hwnd);
         if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         if (settings.alwaysOnTop) self.setAlwaysOnTop(true);
         _ = win32.SetForegroundWindow(hwnd);
@@ -792,11 +794,9 @@ fn setIcon(window: win32.HWND) void {
     _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
 }
 
-/// Colours the title bar like the header under it, so the two read as one bar.
-fn styleTitleBar(window: win32.HWND) void {
+/// A dark system menu, and a border in the window's own colours.
+fn styleFrame(window: win32.HWND) void {
     setWindowAttribute(window, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-    setWindowAttribute(window, win32.DWMWA_CAPTION_COLOR, toDwmColor(style.CHROME));
-    setWindowAttribute(window, win32.DWMWA_TEXT_COLOR, toDwmColor(style.MUTED));
     setWindowAttribute(window, win32.DWMWA_BORDER_COLOR, toDwmColor(style.BORDER));
 }
 

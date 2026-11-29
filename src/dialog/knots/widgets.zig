@@ -29,7 +29,7 @@ const ROW_TOOLTIP_INDEX = 12;
 const MODAL_HEADING_INDEX = 3;
 /// Kept between a menu and the window's edges.
 const POPOVER_MARGIN: f32 = 8;
-/// Between a menu and the button it drops from.
+/// Between a menu and the button it opens from.
 const MENU_GAP: f32 = 4;
 /// accentChoices keys each preset as its own key indexed past this, clear of its other parts.
 const ACCENT_PRESET_INDEX = 10;
@@ -1211,13 +1211,23 @@ pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *
     return dialog;
 }
 
-/// Aligned to `anchor`'s left edge, or its right where there's no room; the caller fills and closes it.
+/// Rising from `anchor`'s top edge, aligned to its left edge, or its right where there's no room; the caller fills and closes it.
 pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box) !Dialog {
-    const viewport_width: f32 = @floatFromInt(context.input().logical_extent.width);
-    const max_x = @max(POPOVER_MARGIN, viewport_width - style.MENU_WIDTH - POPOVER_MARGIN);
-    const left_aligned = anchor.x();
-    const x = std.math.clamp(if (left_aligned <= max_x) left_aligned else anchor.x() + anchor.w() - style.MENU_WIDTH, POPOVER_MARGIN, max_x);
-    return openPlaced(context, key, is_open, &style.menu, .{ x, anchor.y() + anchor.h() + MENU_GAP });
+    const extent = context.input().logical_extent;
+    const max_x = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.width)) - style.MENU_WIDTH - POPOVER_MARGIN);
+    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - style.MENU_WIDTH, POPOVER_MARGIN, max_x);
+    const bottom = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.height)) - anchor.y() + MENU_GAP);
+    // The backdrop's padding is how far the panel sits from the window's bottom-left corner.
+    const backdrop = try context.arena().create(ui.Style);
+    backdrop.* = .{
+        .@"align" = .end,
+        .justify = .start,
+        .padding = .init(POPOVER_MARGIN, POPOVER_MARGIN, bottom, x),
+        .background = .transparent,
+    };
+    const dialog = Dialog{ .is_open = is_open, .key = key, .style = &style.menu, .parts = .{ .backdrop = backdrop } };
+    _ = try dialog.open(context);
+    return dialog;
 }
 
 /// Zero until `key` has been laid out with a measured state.
@@ -1444,21 +1454,6 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;
-}
-
-/// A Dialog with its panel's top-left corner at `corner`, over a backdrop that doesn't dim.
-fn openPlaced(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, corner: [2]f32) !Dialog {
-    // The backdrop's padding is how far the panel sits from the window's top-left corner.
-    const backdrop = try context.arena().create(ui.Style);
-    backdrop.* = .{
-        .@"align" = .start,
-        .justify = .start,
-        .padding = .init(corner[1], POPOVER_MARGIN, POPOVER_MARGIN, corner[0]),
-        .background = .transparent,
-    };
-    const dialog = Dialog{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = backdrop } };
-    _ = try dialog.open(context);
-    return dialog;
 }
 
 /// Which of style.ACCENT_PRESETS `argb` is, alpha aside since the window draws the accent opaque.

@@ -1,4 +1,4 @@
-//! The configuration window's frame: categorised tab sidebar, the open tab, the Save footer and the unsaved-changes prompts; main thread only.
+//! The configuration window's frame: categorised tab sidebar with the profile button at its foot, the open tab, the Save footer and the unsaved-changes prompts; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const host = @import("host.zig");
@@ -11,6 +11,7 @@ const update_notice = @import("update_notice.zig");
 const search = @import("search.zig");
 const hotkey = @import("hotkey.zig");
 const header = @import("header.zig");
+const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const status = @import("status.zig");
 const lang = @import("../../lang/lang.zig");
@@ -211,6 +212,9 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     const body = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .row } };
     _ = try body.open(context);
     try sidebar(window, context, offered);
+    // The footer spans only the open tab, so the sidebar runs down to the window's bottom edge.
+    const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
+    _ = try main.open(context);
     const fill = Rect{ .key = widgets.TAB_CONTENT_KEY, .style = &style.content_fill };
     var scroll: ?widgets.ScrollPane = null;
     if (window.kept.form.tab.fills()) {
@@ -227,13 +231,15 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         try showTab(window, context, window.kept.form.tab);
     }
     if (scroll) |pane| try pane.close(context) else try fill.close(context);
+    try footer(window, context);
+    try main.close(context);
     try body.close(context);
     if (window.widgets.takeNoticeTarget()) |target| selectTab(window, context, switch (target) {
         .notifications => .notifications,
         .log_monitoring => .general,
     });
 
-    try footer(window, context);
+    try profile_menu.popups(window, context);
     try import_dialog.show(window, context);
     try update_notice.show(window, context);
     try unsavedPrompt(window, context);
@@ -287,6 +293,8 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
 fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
     const bar = Rect{ .key = .src(@src()), .style = try sidebarStyle(context, offered) };
     _ = try bar.open(context);
+    const tabs = Rect{ .key = .src(@src()), .style = &style.sidebar_tabs };
+    _ = try tabs.open(context);
     var last_category: ?Category = null;
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
@@ -306,6 +314,11 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
         }
         try tabItem(window, context, tab);
     }
+    try tabs.close(context);
+    const foot = Rect{ .key = .src(@src()), .style = &style.sidebar_foot };
+    _ = try foot.open(context);
+    try profile_menu.profileButton(window, context);
+    try foot.close(context);
     try bar.close(context);
 }
 
@@ -313,7 +326,7 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
 fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     const item_padding = comptime style.tab_item.padding.?;
     const category_padding = comptime style.tab_category.padding.?;
-    const bar_padding = comptime style.sidebar.padding.?;
+    const tabs_padding = comptime style.sidebar_tabs.padding.?;
     const bar_border = 1;
     var widest: f32 = 0;
     for (std.enums.values(Tab)) |tab| {
@@ -323,7 +336,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
         const category_width = try widgets.textWidth(context, lang.text(tab.category().label()), &style.tab_category_text);
         widest = @max(widest, category_padding.left() + category_width + category_padding.right());
     }
-    const width = std.math.clamp(@ceil(bar_padding.left() + widest + bar_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
+    const width = std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
     const sized = try context.arena().create(ui.Style);
     sized.* = style.sidebar.with(.{ .width = .fixed(width) });
     return sized;
@@ -447,7 +460,7 @@ fn switchPrompt(window: *Window, context: *ui.Frame) !void {
 
 /// The edited profile's accentColor tints the window, or the one a prompt is picking for a new profile.
 fn applyAccent(window: *Window, context: *ui.Frame) void {
-    const argb = header.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accentColor;
+    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accentColor;
     const r: u8 = @truncate(argb >> 16);
     const g: u8 = @truncate(argb >> 8);
     const b: u8 = @truncate(argb);

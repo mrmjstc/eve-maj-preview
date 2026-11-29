@@ -30,6 +30,7 @@
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 
 ### Changed
+- Configuration window: own title bar, with the profile picker moved to the bottom left
 - Profile switches and view-mode changes restyle thumbnails in place instead of rebuilding them one by one - a lot faster
 - Chatlog polling sleeps while no clients are running
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu

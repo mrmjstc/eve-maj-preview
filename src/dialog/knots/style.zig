@@ -140,11 +140,26 @@ pub const sidebar: Style = .{
     .width = .fixed(SIDEBAR_WIDTH),
     .height = .grow(),
     .direction = .column,
+    .background = .{ .color = CHROME },
+    .border_width = .edges(0, 1, 0, 0),
+    .border_color = .{ .color = DIVIDER },
+};
+/// The tabs, scrolling above the sidebar's foot.
+pub const sidebar_tabs: Style = .{
+    .width = .grow(),
+    .height = .grow(),
+    .direction = .column,
     // Short at the top, so the first group label's capitals line up with the first section heading's.
     .padding = .init(1, 6, 6, 6),
     .overflow = .scroll_y,
-    .background = .{ .color = CHROME },
-    .border_width = .edges(0, 1, 0, 0),
+};
+/// The profile button, padded like the footer beside it so their top borders run as one line.
+pub const sidebar_foot: Style = .{
+    .width = .grow(),
+    .direction = .row,
+    .@"align" = .center,
+    .padding = .xy(6, footer.padding.?.top()),
+    .border_width = .edges(1, 0, 0, 0),
     .border_color = .{ .color = DIVIDER },
 };
 
@@ -599,26 +614,43 @@ pub const link: Style = .{
 /// One of three equal columns, as the credits list them.
 pub const thanks_name: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
 
-/// The bar across the top, holding the brand and the profile button.
+/// The window's title bar: the brand, then the window's buttons flush with its top and right edges.
 pub const header: Style = .{
     .width = .grow(),
     .height = .fixed(44),
     .direction = .row,
     .@"align" = .center,
     .gap = 8,
-    .padding = .xy(12, 8),
+    .padding = .init(0, 0, 0, 12),
+    // Over a prompt's backdrop, so the window can still be moved and closed like with Windows' own title bar.
+    .layer = .chrome,
     .background = .{ .color = CHROME },
     .border_width = .edges(0, 0, 1, 0),
     .border_color = .{ .color = DIVIDER },
 };
+/// Minimize and maximize, as wide as Windows' own.
+pub const caption_button: Style = .{
+    .width = .fixed(46),
+    .height = .grow(),
+    .padding = .all(0),
+    .background = .transparent,
+    .radius = .none,
+    .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
+    .active = &.{ .background = .{ .color = SURFACE_ALT }, .state_layer = 0 },
+};
+pub const caption_close_button: Style = caption_button.with(.{
+    .hover = &.{ .background = .{ .color = DESTRUCTIVE }, .state_layer = 0 },
+    .active = &.{ .background = .{ .color = DESTRUCTIVE }, .state_layer = 0.2 },
+});
+pub const caption_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
 
 pub const app_mark: Style = .{ .width = .fixed(18), .height = .fixed(18) };
 pub const brand: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
 pub const brand_name: Style = .{ .font = FONT_SEMIBOLD, .font_size = .md, .foreground = .{ .color = TEXT } };
 
-/// Opens the profile menu; as tall as the controls beside it.
+/// Opens the profile menu; as tall as the footer's buttons beside it.
 pub const profile_button: Style = .{
-    .width = .{ .kind = .fit, .min = 150 },
+    .width = .grow(),
     .height = .fixed(CONTROL_HEIGHT),
     .justify = .start,
     .gap = 8,
@@ -627,6 +659,8 @@ pub const profile_button: Style = .{
     .border_width = .all(1),
     .border_color = .{ .color = BORDER_STRONG },
     .radius = .md,
+    // Clips a name too long for the sidebar at the button's edge, rather than letting it spill over the content.
+    .overflow = .hidden,
     .hover = &.{ .border_color = .accent, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };

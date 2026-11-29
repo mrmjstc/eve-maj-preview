@@ -252,6 +252,22 @@ const EYE = [_]Stroke{
 const BOLT = [_]Stroke{
     line(&.{ .{ 9.5, 2 }, .{ 4, 9 }, .{ 8, 9 }, .{ 6.5, 14 }, .{ 12, 7 }, .{ 8, 7 }, .{ 9.5, 2 } }),
 };
+// The window's own buttons share one 9-unit square, on pixel centres so each line's core fills whole pixels at SIZE.
+const WINDOW_MINIMIZE = [_]Stroke{
+    line(&.{ .{ 3.5, 8.5 }, .{ 12.5, 8.5 } }),
+};
+const WINDOW_MAXIMIZE = [_]Stroke{
+    line(&.{ .{ 3.5, 3.5 }, .{ 12.5, 3.5 }, .{ 12.5, 12.5 }, .{ 3.5, 12.5 }, .{ 3.5, 3.5 } }),
+};
+/// The front window, and the corner of the one behind it.
+const WINDOW_RESTORE = [_]Stroke{
+    line(&.{ .{ 3.5, 5.5 }, .{ 10.5, 5.5 }, .{ 10.5, 12.5 }, .{ 3.5, 12.5 }, .{ 3.5, 5.5 } }),
+    line(&.{ .{ 5.5, 5.5 }, .{ 5.5, 3.5 }, .{ 12.5, 3.5 }, .{ 12.5, 10.5 }, .{ 10.5, 10.5 } }),
+};
+const WINDOW_CLOSE = [_]Stroke{
+    line(&.{ .{ 3.5, 3.5 }, .{ 12.5, 12.5 } }),
+    line(&.{ .{ 12.5, 3.5 }, .{ 3.5, 12.5 } }),
+};
 
 /// Ships by their overview bracket, then actions and controls, then what a row is.
 pub const Glyph = enum {
@@ -308,6 +324,10 @@ pub const Glyph = enum {
     info,
     eye,
     bolt,
+    window_minimize,
+    window_maximize,
+    window_restore,
+    window_close,
 };
 
 /// A point on the 16-unit grid, x then y, from its corner.
@@ -403,6 +423,10 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .info => &INFO,
         .eye => &EYE,
         .bolt => &BOLT,
+        .window_minimize => &WINDOW_MINIMIZE,
+        .window_maximize => &WINDOW_MAXIMIZE,
+        .window_restore => &WINDOW_RESTORE,
+        .window_close => &WINDOW_CLOSE,
     };
 }
 
