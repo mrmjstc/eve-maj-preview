@@ -13,10 +13,12 @@ copied in; the tests make their own sandboxed profiles.
 tools\ui_tests\vm\run_tests.ps1                    # build, then run every test
 tools\ui_tests\vm\run_tests.ps1 -NoBuild hotkey     # run tests whose name contains "hotkey"
 tools\ui_tests\vm\run_tests.ps1 -NoBuild --failed   # rerun what the last VM run failed
+tools\ui_tests\vm\run_tests.ps1 -NoBuild -BinDir zig-out-old\bin focus   # test the exes of another build
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$NoBuild,
+    [string]$BinDir = "zig-out\bin",
     [string]$VMName = "Dev",
     [Parameter(ValueFromRemainingArguments)][string[]]$RunArguments = @()
 )
@@ -43,7 +45,7 @@ if (-not $NoBuild) {
     } finally { Pop-Location }
 }
 foreach ($exe in $Exes) {
-    if (-not (Test-Path (Join-Path $Repo "zig-out\bin\$exe"))) { throw "Missing zig-out\bin\$exe; build first" }
+    if (-not (Test-Path (Join-Path $Repo "$BinDir\$exe"))) { throw "Missing $BinDir\$exe; build first" }
 }
 
 $session = New-PSSession -VMName $VMName -Credential $credential
@@ -66,7 +68,7 @@ try {
     }
     Copy-Item (Join-Path $Repo "tools\ui_tests") -Destination "$GuestRoot\repo\tools\" -Recurse -ToSession $session -Exclude "__pycache__"
     foreach ($exe in $Exes) {
-        Copy-Item (Join-Path $Repo "zig-out\bin\$exe") -Destination "$GuestRoot\repo\zig-out\bin\" -ToSession $session
+        Copy-Item (Join-Path $Repo "$BinDir\$exe") -Destination "$GuestRoot\repo\zig-out\bin\" -ToSession $session
     }
 
     $quoted = ($RunArguments | ForEach-Object { '"' + ($_ -replace '"', '') + '"' }) -join " "
