@@ -574,6 +574,9 @@ pub const MAPVK_VK_TO_CHAR: UINT = 2;
 pub extern "user32" fn keybd_event(bVk: BYTE, bScan: BYTE, dwFlags: DWORD, dwExtraInfo: usize) callconv(.c) void;
 pub const KEYEVENTF_KEYUP: DWORD = 0x0002;
 
+pub const LSFW_LOCK: UINT = 1;
+pub const LSFW_UNLOCK: UINT = 2;
+pub extern "user32" fn LockSetForegroundWindow(uLockCode: UINT) callconv(.c) BOOL;
 /// Only for focus_grant.zig's foreground-lock workaround; real hotkeys go through the low-level hooks.
 pub extern "user32" fn RegisterHotKey(hWnd: ?HWND, id: c_int, fsModifiers: UINT, vk: UINT) callconv(.c) BOOL;
 pub extern "user32" fn UnregisterHotKey(hWnd: ?HWND, id: c_int) callconv(.c) BOOL;

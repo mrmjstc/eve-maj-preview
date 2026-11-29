@@ -23,6 +23,7 @@
 - Blank thumbnails: turn off the live preview per profile or per character, with a fill color or a dimmed border color
 - Manual placement map shows unsaved thumbnails where they are, and follows them live
 - Hide Taskbar Over Clients: taskbar goes behind the active client, even one smaller than the screen
+- Block Focus Stealing: a client you switch to keeps focus until you click elsewhere or press Alt
 - Performance tab: Client Speed raises the focused client's priority, lowers background clients' and puts them in efficiency mode
 - Per-character Keep at Full Speed setting
 - Config window controls named for screen readers

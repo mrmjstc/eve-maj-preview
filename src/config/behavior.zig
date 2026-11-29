@@ -54,6 +54,8 @@ pub const InteractionConfig = struct {
     animationStyle: types.AnimationStyle = .NoAnimation,
     /// Behind the active client only, even one smaller than its monitor.
     hideTaskbarOverClients: bool = true,
+    /// Locks the foreground on a client the app switches to, so no other program takes it until a click, an Alt press or focus leaving EVE.
+    blockFocusStealing: bool = true,
     clickTrigger: types.ClickTrigger = .MouseDown,
     clickThrough: bool = false,
     hoverCursor: types.HoverCursor = .Default,

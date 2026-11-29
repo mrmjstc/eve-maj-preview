@@ -4,6 +4,7 @@ const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
+const focus_grant = @import("../../platform/focus_grant.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const monitors = @import("../../layout/monitors.zig");
@@ -365,7 +366,7 @@ pub const Host = struct {
         styleFrame(hwnd);
         if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         if (settings.alwaysOnTop) self.setAlwaysOnTop(true);
-        _ = win32.SetForegroundWindow(hwnd);
+        _ = focus_grant.setForegroundWindow(hwnd);
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
@@ -527,7 +528,7 @@ pub const Host = struct {
     fn focus(self: *const Host) void {
         const window = self.hwnd orelse return;
         if (win32.toBool(win32.IsIconic(window))) _ = win32.ShowWindow(window, win32.SW_RESTORE);
-        _ = win32.SetForegroundWindow(window);
+        _ = focus_grant.setForegroundWindow(window);
     }
 
     fn savePosition(self: *const Host, window: win32.HWND) void {

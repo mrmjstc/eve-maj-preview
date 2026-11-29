@@ -1,4 +1,4 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions and sit with the taskbar, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const session = @import("../session.zig");
@@ -43,6 +43,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try autoMinimize(window, context);
     try windowPosition(window, context);
     try taskbar(window, context);
+    try focusProtection(window, context);
     if (!window.session.global().get("advancedMode")) return;
     try scanning(window, context);
     try window_filters.show(window, context);
@@ -74,6 +75,13 @@ fn taskbar(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Taskbar", "Whether the Windows taskbar stays over a client.", &style.section);
     try window.bind.toggle(context, window.session.profile().child("interaction"), "hideTaskbarOverClients", "Hide Taskbar Over Clients");
     try window.widgets.hintText(context, .src(@src()), "Puts the taskbar behind the active client, even one smaller than the screen.");
+    try section.close(context);
+}
+
+fn focusProtection(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Focus", "Whether other programs can take focus from a client you switch to.", &style.section);
+    try window.bind.toggle(context, window.session.profile().child("interaction"), "blockFocusStealing", "Block Focus Stealing");
+    try window.widgets.hintText(context, .src(@src()), "Keeps a client you switch to in front until you click elsewhere or press Alt.");
     try section.close(context);
 }
 

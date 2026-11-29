@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const focus_grant = @import("../../platform/focus_grant.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
 const look = @import("look.zig");
@@ -89,7 +90,7 @@ pub fn closeSearch(window: *MapPanelWindow, context: Context, ending: SearchEndi
     switch (ending) {
         .keyboard_gone => {},
         .hand_back => if (window.search_return_hwnd) |hwnd| {
-            _ = win32.SetForegroundWindow(hwnd);
+            _ = focus_grant.setForegroundWindow(hwnd);
         },
     }
 }
@@ -567,7 +568,7 @@ fn openSearch(window: *MapPanelWindow, context: Context) void {
     window.state.search = .{};
     window.search_return_hwnd = win32.GetForegroundWindow();
     context.host.run(.suspend_hotkeys);
-    if (!win32.toBool(win32.SetForegroundWindow(window.panel.hwnd))) slog.warn("Failed to take the keyboard for the map's search", .{});
+    if (!focus_grant.setForegroundWindow(window.panel.hwnd)) slog.warn("Failed to take the keyboard for the map's search", .{});
     _ = win32.SetFocus(window.panel.hwnd);
 }
 

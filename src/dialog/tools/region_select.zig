@@ -5,6 +5,7 @@ const win32 = @import("../../platform/win32.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const focus_grant = @import("../../platform/focus_grant.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -731,7 +732,7 @@ fn grabForegroundFocus(hwnd: win32.HWND) void {
         }
     }
 
-    _ = win32.SetForegroundWindow(hwnd);
+    _ = focus_grant.setForegroundWindow(hwnd);
     _ = win32.BringWindowToTop(hwnd);
     _ = win32.SetFocus(hwnd);
 

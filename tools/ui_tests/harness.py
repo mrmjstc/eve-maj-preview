@@ -373,6 +373,8 @@ def default_profile() -> dict:
         "formatVersion": 8,
         "thumbnail": {"width": 240, "height": 135, "showLivePreview": True, "activeThumbnailHidden": False},
         "display": {"startX": 100, "startY": 100, "newThumbnailSpacing": 10, "placementMode": "Manual"},
+        # On, it stops a bystander taking focus as it opens, which many tests rely on; test_switching turns it on.
+        "interaction": {"blockFocusStealing": False},
     }
 
 

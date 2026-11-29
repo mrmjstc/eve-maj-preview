@@ -1,6 +1,7 @@
 //! The notification-area icon and its right-click menu.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
+const focus_grant = @import("platform/focus_grant.zig");
 const config_mod = @import("config.zig");
 const update = @import("update.zig");
 const app_mod = @import("app.zig");
@@ -263,7 +264,7 @@ pub const TrayIcon = struct {
         _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_EXIT, "Exit");
 
         // Without this the menu stays open when clicking elsewhere.
-        _ = win32.SetForegroundWindow(self.hwnd);
+        _ = focus_grant.setForegroundWindow(self.hwnd);
         _ = win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON | win32.TPM_BOTTOMALIGN, cursor_position.x, cursor_position.y, 0, self.hwnd, null);
     }
 

@@ -1,5 +1,6 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
+const focus_grant = @import("../platform/focus_grant.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -113,6 +114,9 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
             arrange.reassertTopmost(thumbnail_set);
         }
     }
+
+    // Windows lifts the lock on a click or an Alt press, but not when focus leaves EVE another way.
+    if (!app.persistent.roster.isEveClient(hwnd)) focus_grant.unlock();
 
     if (!app.persistent.roster.contains(hwnd)) {
         app.focus.synced_hwnd = null;
