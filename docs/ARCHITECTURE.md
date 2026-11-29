@@ -481,7 +481,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
 
 A second exe, `eve-maj-sim` (`zig build sim`), that stands in for EVE clients so the app can be tested without the game. It reuses only leaf modules, never `App` or anything that runs the app: the dialog's look (`dialog/knots/style.zig`, `widgets.zig` with the `search.zig` it indexes into, `glyphs.zig`, `images.zig`, `color_convert.zig`), `platform/win32.zig` and `gdi_overlay.zig`, `log.zig`, the embedded map (`map/universe.zig`), and the log parsers it writes for (`chatlog/lines.zig`, `notifications/gamelog_events.zig`).
 
-- `sim.zig`: entry point; runs in `%TEMP%\EveMajSimulator`. With `--client <name>` it becomes one client instead.
+- `sim.zig`: entry point; runs in `%TEMP%\EveMajSimulator`. With `--client <name>` it becomes one client instead; `EVE_MAJ_SIM_CLIENT_LAG_MS`, inherited by the clients, delays every message a client handles, to reproduce focus races under load.
 - `client_window.zig`: a client. One `trinityWindow` per process, titled `EVE - <name>`; the controller posts `WM_SIM_LOGIN` / `WM_SIM_LOGOUT` to change the title.
 - `fleet.zig`: the controller. Copies itself to `exefile.exe` (Scout's filter needs that name), starts and ends client processes, and writes their chatlogs, gamelogs and channel logs.
 - `lines.zig` *(pure, tested against `chatlog/lines.zig` and `gamelog_events.zig`)*: every log name, header and line it writes.

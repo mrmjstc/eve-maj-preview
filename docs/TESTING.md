@@ -21,7 +21,7 @@ Tests sit at the bottom of the file they test, and each such file is listed in `
 - 1920x1080 at 100% scaling. Some tests place windows at fixed positions or count pixels.
 - Vulkan 1.3, for the config dialog tests.
 
-Each test module runs a copy of the app in a temporary folder with its own profiles, logs and settings, with protocol registration and update checks off. The simulator opens windows titled like EVE clients and writes the game and chat logs the app reads. The app reports what it shows through a state file, written only while `EVE_MAJ_STATE_FILE` is set (`src/diagnostics/state_file.zig`).
+Each test module runs a copy of the app in a temporary folder with its own profiles, logs and settings, with protocol registration and update checks off. The simulator opens windows titled like EVE clients and writes the game and chat logs the app reads. The app reports what it shows through a state file, written only while `EVE_MAJ_STATE_FILE` is set (`src/diagnostics/state_file.zig`). Setting `EVE_MAJ_SIM_CLIENT_LAG_MS` before starting the simulator makes its clients wait that long on every message, like EVE under heavy load.
 
 ### Running locally
 

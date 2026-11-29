@@ -38,8 +38,8 @@ var g_background: ?win32.HBRUSH = null;
 var g_name_font: ?win32.HFONT = null;
 var g_state_font: ?win32.HFONT = null;
 
-/// Returns once the window is closed.
-pub fn run(name: []const u8) !void {
+/// Returns once the window is closed; `lag_ms` delays every message it handles, like a client starved under heavy load.
+pub fn run(name: []const u8, lag_ms: u32) !void {
     const length = @min(name.len, lines.MAX_CHARACTER_NAME_LENGTH);
     @memcpy(g_name_buf[0..length], name[0..length]);
     g_name = g_name_buf[0..length];
@@ -89,6 +89,7 @@ pub fn run(name: []const u8) !void {
     while (win32.GetMessageA(&msg, null, 0, 0) > 0) {
         _ = win32.TranslateMessage(&msg);
         _ = win32.DispatchMessageA(&msg);
+        if (lag_ms > 0) win32_sim.Sleep(lag_ms);
     }
 }
 
