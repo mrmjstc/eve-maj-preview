@@ -79,12 +79,13 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             app.destroyHotkeyManager();
             slog.debug("Cleaned up hotkey manager", .{});
         },
-        .teardown_thumbnail_set => app.destroyThumbnailSet(),
         .install_profile => {
             const store = restart.pending.* orelse return;
             app.store.deinit();
             app.store = store;
             restart.pending.* = null;
+            // At once, as a kept set's caches borrow from the store just freed.
+            if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();
             app.persistent.roster.restartMinimizeDelays(win32.Ticks.now());
             // Not dumped as at startup: it stalled switches with the debug console open.
@@ -103,6 +104,15 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
                 return err;
             };
             slog.debug("Built {} thumbnail(s)", .{restart.eve_windows.len});
+        },
+        .restyle_thumbnail_set => {
+            const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
+            // As a new set would start: no zoom on a thumbnail about to move, and no hide by hand left from the last profile.
+            thumbnail_set.hideHoverZoom();
+            thumbnail_set.resetVisibility();
+            app.followViewMode();
+            app.restyleThumbnails(.all);
+            slog.debug("Restyled {} thumbnail(s)", .{thumbnail_set.thumbnails.items.len});
         },
         .populate_thumbnail_set => if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.populate(restart.eve_windows),
         .clear_log_readings => {
@@ -154,7 +164,7 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
         slog.err("Failed to scan for EVE windows: {}", .{err});
     };
     app.scout.pruneNonMatchingWindows(app.store.saved.windowFilters.items);
-    // The set built from these windows reads their clients.
+    // Before the thumbnail set takes up these windows, since it reads their clients.
     app.syncRoster(app.scout.getWindows());
     return app.scout.getWindows();
 }

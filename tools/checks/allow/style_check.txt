@@ -29,6 +29,7 @@ receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorS
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
 receiver dialog/knots/hotkey.zig fn manualEditFor(  # returns a mutable pointer into self.manual
 receiver dialog/knots/pickers.zig fn startPicker(  # hands self to the picker thread, which clears is_busy
+receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window it holds by value, through a pointer capture
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings

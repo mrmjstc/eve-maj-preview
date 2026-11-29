@@ -74,9 +74,9 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
-| `rebuilt.thumbnail_set` | Rebuilt on a profile switch or view-mode change. A Save keeps it and only refills it, since the dialog has already previewed the changes and a rebuild would make every thumbnail flash. |
+| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows shows them one by one. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
 | `rebuilt.chatlog_monitor` | Kept across reloads, paused while they run. Rebuilt only when the log folders change, and destroyed when log monitoring is turned off. |
-| `rebuilt.list_window` | Built and torn down with `thumbnail_set`; `ClientList` and `ThumbnailsAndList` modes only. |
+| `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `ClientList` and `ThumbnailsAndList` modes only. |
 
 ### Invariants
 
@@ -94,12 +94,13 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `requestProfileSwitch` → `WM_SWITCH_PROFILE` → `switchProfile` | Tray, hotkey | Deferred to the next message-loop turn, since the switch tears down subsystems such as the hotkey manager, which may be the caller still running. |
 | `switchProfile` | Protocol link, dialog | Loads the profile into a new store, then runs `restart.run`. |
 | `saveSettings` (`DIALOG_HOST.save`) | Dialog Save | Commits `live` → `saved` on the same store, runs `restart.run` adopting a copy of the global draft, then writes and applies `GlobalConfig`. Does nothing if neither the profile nor the global settings changed. |
-| `onLiveProfileEdited` (`DIALOG_HOST.run`) | Every dialog edit | Restyles and reflows; rebuilds the `ThumbnailSet` only on a view-mode change. |
+| `onLiveProfileEdited` (`DIALOG_HOST.run`) | Every dialog edit | Restyles and reflows, following a view-mode change in place. |
 
 `restart.run` (`control/restart.zig`) runs both at startup and on every reload. It follows the steps `control/restart_plan.zig` (pure, tested) lays out: which subsystems are kept, paused or rebuilt, in what order, and what to bring back up if a step fails.
 
 - If the chatlog worker is kept, it's paused while the new trackers are wired in and it's given the new profile's chat-alert rules (the `apply_monitor_profile` step), then resumed.
 - A new `ProfileStore` is built before anything is torn down, so a load failure leaves the running profile intact.
+- On a profile switch the `ThumbnailSet` is kept: `install_profile` refreshes its caches, which borrow from the store it frees, and `restyle_thumbnail_set` resets its visibility as a new set's, follows the view mode, then moves and redraws every thumbnail in one pass.
 
 ## Main thread messages (`messages.zig`)
 

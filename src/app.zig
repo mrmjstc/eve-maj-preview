@@ -109,7 +109,7 @@ pub const Persistent = struct {
 /// App's parts control/restart.zig rebuilds, so never cached elsewhere: read them from here each time.
 pub const Rebuilt = struct {
     thumbnail_set: ?*ThumbnailSet = null,
-    /// Built and torn down with `thumbnail_set`; non-null only while the view mode shows the client list.
+    /// Non-null only while the view mode shows the client list: made and dropped with `thumbnail_set`, and by followViewMode.
     list_window: ?list_view.ListWindow = null,
     hotkey_manager: ?*HotkeyManager = null,
     /// Rebuilt only when a reload changes the log folders.
@@ -410,17 +410,16 @@ pub const App = struct {
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .all);
         self.persistent.map_panel.sync(self.panelContext());
         self.persistent.notifications.sync(self.panelContext());
+        self.followViewMode();
+        self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        // A view mode builds different windows, so it needs a new thumbnail set rather than a restyle.
-        if (thumbnail_set.view_mode != self.store.live.display.viewMode) {
-            self.destroyThumbnailSet();
-            self.buildThumbnailSet(self.scout.getWindows()) catch |err| {
-                slog.err("Failed to rebuild thumbnails for view mode {s}: {}", .{ @tagName(self.store.live.display.viewMode), err });
-                return;
-            };
-            slog.info("Rebuilt thumbnails for view mode {s}", .{@tagName(self.store.live.display.viewMode)});
-            return;
-        }
+        // Remakes the thumbnails followViewMode dropped, once a mode shows them again.
+        thumbnail_set.populate(self.scout.getWindows());
+    }
+
+    /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
+    pub fn restyleThumbnails(self: *App, layout: dialog_host.LiveLayout) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         if (self.rebuilt.list_window) |*list_window| list_window.sync();
         thumbnail_set.refreshAllThumbnailConfigCaches();
         // Moved before redrawing, so a re-shown thumbnail doesn't flash in its old place.
@@ -431,6 +430,20 @@ pub const App = struct {
         }
         thumbnail_set.refreshAllThumbnailVisuals();
         if (self.rebuilt.list_window) |*list_window| list_window.redraw();
+    }
+
+    /// In place, to the running profile's view mode: makes or drops the client list, and drops the thumbnails for a mode without them; populate remakes them.
+    pub fn followViewMode(self: *App) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
+        const view_mode = self.store.live.display.viewMode;
+        if (thumbnail_set.view_mode == view_mode) return;
+        thumbnail_set.followViewMode(view_mode);
+        if (!view_mode.showsClientList()) {
+            self.destroyListWindow();
+        } else if (self.rebuilt.list_window == null) {
+            self.createListWindow();
+        }
+        slog.info("Switched the thumbnails to view mode {s}", .{@tagName(view_mode)});
     }
 
     pub fn tick(self: *App) void {
@@ -751,11 +764,13 @@ pub const App = struct {
         };
     }
 
+    fn destroyListWindow(self: *App) void {
+        if (self.rebuilt.list_window) |*list_window| list_window.deinit();
+        self.rebuilt.list_window = null;
+    }
+
     pub fn destroyThumbnailSet(self: *App) void {
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.deinit();
-            self.rebuilt.list_window = null;
-        }
+        self.destroyListWindow();
         const old_set = self.rebuilt.thumbnail_set orelse return;
         self.rebuilt.thumbnail_set = null;
         old_set.deinit();
@@ -835,7 +850,6 @@ pub const App = struct {
         };
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
-        // Before the restart, whose new thumbnail set records the focused client again.
         if (profile_changed) self.persistent.auto_minimizer.reset();
         try restart.run(self, timer_hwnd, new_store, null);
 
