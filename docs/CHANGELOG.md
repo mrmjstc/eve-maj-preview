@@ -69,6 +69,7 @@
 ### Fixed
 - Showing a thumbnail no longer takes focus from the active client
 - Auto-minimize no longer pulls focus back to a client you just left
+- A busy client no longer takes focus back from a late second activation request
 - Client List no longer highlights rows for alerts with Show Text and Show Border both off
 - Client List and Alert History previews outline the whole panel when Panel is selected
 - Client List preview: rates line up with pilot names

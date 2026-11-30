@@ -1,4 +1,5 @@
 //! Keyboard hotkeys through WH_KEYBOARD_LL, which unlike RegisterHotKey can bind a bare modifier; matches post WM_HOTKEY like mouse_hook.zig's, from hook_thread.zig's thread.
+const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const hook_bindings = @import("hook_bindings.zig");
@@ -16,12 +17,19 @@ var g_hook: HookBindings = .{
 };
 /// Hook thread only.
 var g_presses: press_rules.KeyPresses = .{};
+/// KBDLLHOOKSTRUCT.time of the latest key press passed on to a window, 0 before any; written by the hook thread.
+var g_last_passed_press_ms: std.atomic.Value(u32) = .init(0);
 /// Main thread only: given the modifiers held with a bare Win press while the config dialog records; set by the dialog.
 pub var g_on_win_key: ?*const fn (modifiers: u32) void = null;
 
 /// For hooks.zig, which sends each binding to the hook that sees it.
 pub fn bindings() *HookBindings {
     return &g_hook;
+}
+
+/// KBDLLHOOKSTRUCT.time of the latest key press a window got, 0 before any or while the hook is off.
+pub fn lastPassedPressMs() u32 {
+    return g_last_passed_press_ms.load(.monotonic);
 }
 
 /// Keeps the hook alive while the dialog records a binding, to swallow Win and report it to `hwnd`; otherwise the Start Menu opens first.
@@ -119,6 +127,7 @@ fn lowLevelKeyboardProc(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM
             };
             g_presses.noteEvent(event);
             if (is_swallowed) return 1;
+            if (!event.is_key_up) g_last_passed_press_ms.store(info.time, .monotonic);
         }
     }
     return win32.CallNextHookEx(null, nCode, wParam, lParam);

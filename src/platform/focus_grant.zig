@@ -16,6 +16,7 @@ pub const Options = struct {
 };
 
 var g_focus_grant_hwnd: ?win32.HWND = null;
+/// The switch the next conduit WM_HOTKEY finishes; null once it has, or when the direct call already switched.
 var g_focus_grant_target: ?win32.HWND = null;
 /// The options of the switch g_focus_grant_target is for.
 var g_focus_grant_options: Options = .{};
@@ -49,20 +50,26 @@ pub fn handleWmHotkey(id: c_int) bool {
     if (id < FOCUS_GRANT_ID_BASE or id >= FOCUS_GRANT_ID_BASE + @as(c_int, @intCast(FOCUS_GRANT_COMBO_COUNT))) return false;
 
     const target = g_focus_grant_target orelse return true;
+    g_focus_grant_target = null;
     // Worth one immediate retry rather than leaving the user stuck on the wrong window.
     if (!switchTo(target, g_focus_grant_options)) {
-        _ = switchTo(target, g_focus_grant_options);
+        const has_switched = switchTo(target, g_focus_grant_options);
+        slog.debug("Conduit retried the switch to {*}: {s}", .{ target, if (has_switched) "switched" else "failed again" });
+    } else {
+        slog.debug("Conduit switched to {*} after the direct call failed", .{target});
     }
     _ = win32.SetFocus(target);
     return true;
 }
 
-/// Tries a direct call, which works after fresh input such as a thumbnail click, then the conduit hotkey, which hook-dispatched hotkeys need.
+/// Tries a direct call, which works after fresh input such as a thumbnail click, falling back on the conduit hotkey, which hook-dispatched hotkeys need.
 pub fn forceSetForegroundWindow(target_hwnd: win32.HWND, options: Options) void {
-    _ = switchTo(target_hwnd, options);
+    const has_switched = switchTo(target_hwnd, options);
     _ = win32.SetFocus(target_hwnd);
 
-    g_focus_grant_target = target_hwnd;
+    // A second request once the first worked is one more a busy client can act on late, after the user has moved on, taking focus back.
+    g_focus_grant_target = if (has_switched) null else target_hwnd;
+    slog.debug("Switch to {*}: direct call {s}, foreground now {?*}, locked {}", .{ target_hwnd, if (has_switched) "worked" else "failed", win32.GetForegroundWindow(), g_is_locked });
     g_focus_grant_options = options;
     // keybd_event only injects this vk, so held modifiers stay held and still match a registration.
     win32.keybd_event(@intCast(FOCUS_GRANT_VK), 0, 0, 0);

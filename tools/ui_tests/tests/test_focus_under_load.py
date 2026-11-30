@@ -1,6 +1,7 @@
 """Fast cycling through clients that lag like EVE under heavy load; it prints any focus bounce, which the simulator gives too rarely to assert on."""
 
 import os
+import random
 import re
 import time
 from collections import Counter
@@ -87,3 +88,61 @@ def cycle_fast(session, profile: dict) -> Counter:
 def test_a_lagging_client_is_asked_to_minimize_about_once_a_second_not_every_tick(session):
     minimizes = cycle_fast(session, {"autoMinimize": {"enabled": True, "delayMs": 1000}})
     check(bool(minimizes) and max(minimizes.values()) <= MAX_MINIMIZE_REQUESTS, f"minimize requests per client: {dict(minimizes)}")
+
+
+LONG_RUN_CYCLES = 1000
+# Unbound, so the hook passes it to the client in front, like a hotkey pressed in the game.
+GAME_KEY = 0x70
+# Half the clients lag more than the others, as clients in busier systems do.
+LONG_RUN_LAGS_MS = (100, 400, 100, 400, 100, 400)
+
+
+def returns_before_landing(log_lines: list[str]) -> list[str]:
+    """Each switch after which the client just left took focus back before the new one took it."""
+    found = []
+    focused, previous, target = None, None, None
+    for line in log_lines:
+        if cycle := CYCLE.search(line):
+            previous, target = focused, cycle.group(1)
+            continue
+        if not (focus := FOCUSED.search(line)):
+            continue
+        name = focus.group(1)
+        if target is not None and name == previous and name != target:
+            found.append(f"{previous} -> {target} -> {previous}")
+            target = None
+        elif name == target:
+            target = None
+        focused = name
+    return found
+
+
+def test_a_long_cycling_run_with_game_keys_counts_switch_backs(session):
+    session.use({"hotkeyGroups": [{"name": "Load", "characters": list(NAMES), "forwardKey": f"0x{VK_F13:02X}"}],
+                 "interaction": {"blockFocusStealing": True}})
+    try:
+        for name, lag_ms in zip(NAMES, LONG_RUN_LAGS_MS):
+            os.environ[LAG_VARIABLE] = str(lag_ms)
+            session.start_client(name)
+    finally:
+        del os.environ[LAG_VARIABLE]
+    session.wait_for_thumbnails(set(NAMES))
+    wait_for("a test client in front", lambda: session.foreground_client() is not None)
+    flush_log(session)
+    first_line = len(session.log_text().splitlines())
+    rng = random.Random(3)
+    for _ in range(LONG_RUN_CYCLES):
+        press_mid_switch(session, VK_F13)
+        time.sleep(rng.uniform(0.08, 0.2))
+        press_mid_switch(session, GAME_KEY)
+        time.sleep(rng.uniform(0.08, 0.2))
+    time.sleep(2.0)
+    flush_log(session)
+    lines = session.log_text().splitlines()[first_line:]
+    cycles = sum(1 for line in lines if CYCLE.search(line))
+    early = returns_before_landing(lines)
+    late = bounces(lines)
+    print(f"    {cycles} cycles: {len(early)} switch-backs before the new client took focus, {len(late)} after it")
+    for found in (early + late)[:20]:
+        print(f"        {found}")
+    check(cycles > LONG_RUN_CYCLES // 2, f"only {cycles} of {LONG_RUN_CYCLES} presses cycled")
