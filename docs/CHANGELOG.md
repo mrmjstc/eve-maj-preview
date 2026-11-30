@@ -9,6 +9,7 @@
 - Intel Map: Show Route with alternatives
 - Intel Map: NPC delta right away with an Eve Stars token
 - Intel Map: Scroll Out to New Eden setting; a fast scroll-out stops at the whole region
+- Intel Map: Pinned card, with Pin System and Unpin System in a system's right-click menu
 - Eve Stars: set destinations from the map
 - Chat alerts: keyword and intel alerts for any chat channel, with bundled sounds
 - Cloaked Can't Warp game event

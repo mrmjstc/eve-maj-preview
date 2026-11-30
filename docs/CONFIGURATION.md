@@ -508,6 +508,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeAnsiblex` | bool | `false` | | Plan routes sent through Eve Stars through the account's Ansiblex gates. Keep the game's Ansiblex setting the same. |
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
+| `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 
 ### intelPanel
 

@@ -79,6 +79,8 @@ const ROW_INSET: i32 = 6;
 pub const MAX_INTEL_ROWS = 6;
 /// A list card's rows; past what the tallest window fits.
 pub const MAX_LIST_ROWS = 32;
+/// Rows a wheel notch scrolls a list card.
+const LIST_SCROLL_STEP = 3;
 /// Above and below a list card row's one line.
 const LIST_ROW_PADDING_Y: i32 = 4;
 const MIN_INTEL_ROWS = 2;
@@ -418,7 +420,7 @@ pub const IntelCard = struct {
     }
 };
 
-/// A list in the right column, clear of the map controls: Thera and Turnur, which scrolls past what fits, the sov timers, or a planned route.
+/// A list in the right column, clear of the map controls; the pinned systems and Thera and Turnur scroll past what fits.
 pub const ListCard = struct {
     box: Box,
     /// Pressing it collapses the card to just this, or opens it again; on the route card it closes the card.
@@ -429,7 +431,7 @@ pub const ListCard = struct {
     /// How many rows fit, which the list scrolls by.
     visible_count: usize = 0,
     is_collapsed: bool,
-    /// Each hub's name in the header, by Hub; unset on the sov timer card.
+    /// Each hub's name in the header, by Hub; unset on the other cards.
     tabs: [std.enums.values(wormholes.Hub).len]Box = @splat(NO_BOX),
 
     /// Down to `bottom`, as many rows as fit, at least one to say there are none.
@@ -461,6 +463,18 @@ pub const ListCard = struct {
             if (row.containsPoint(x, y)) return index;
         }
         return null;
+    }
+
+    /// The furthest a list of `entry_count` scrolls.
+    pub fn maxScroll(self: *const ListCard, entry_count: usize) usize {
+        return entry_count -| self.visible_count;
+    }
+
+    /// `scroll` moved by `notches`, up for positive, kept inside the list.
+    pub fn scrolled(self: *const ListCard, scroll: usize, notches: i32, entry_count: usize) usize {
+        const step: i64 = @as(i64, notches) * LIST_SCROLL_STEP;
+        const moved = @as(i64, @intCast(scroll)) - step;
+        return @intCast(std.math.clamp(moved, 0, @as(i64, @intCast(self.maxScroll(entry_count)))));
     }
 };
 
@@ -1195,6 +1209,14 @@ test "a collapsed Intel card is its header alone, and an empty one keeps a row t
     const listed: IntelCard = .init(areas, .{ .top = areas.intelTop(), .header_height = header_height, .row_height = 40, .row_count = 3 });
     try testing.expectEqual(@as(?usize, 2), listed.rowAt(listed.rows[2].left, listed.rows[2].top));
     try testing.expectEqual(@as(?usize, null), listed.rowAt(listed.header.left, listed.header.top));
+}
+
+test "scrolling a list card stays inside the list" {
+    const card: ListCard = .{ .box = NO_BOX, .header = NO_BOX, .is_collapsed = false, .visible_count = 10 };
+    try testing.expectEqual(@as(usize, 3), card.scrolled(0, -1, 20));
+    try testing.expectEqual(@as(usize, 10), card.scrolled(9, -1, 20));
+    try testing.expectEqual(@as(usize, 0), card.scrolled(2, 1, 20));
+    try testing.expectEqual(@as(usize, 0), card.scrolled(0, -1, 5));
 }
 
 test "a panel shorter than its cards keeps empty areas rather than inverted ones" {

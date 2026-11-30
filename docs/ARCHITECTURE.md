@@ -285,12 +285,13 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 | `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
-| `look.zig` | *(pure, tested)* Sizes, colours, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges) and its `Areas`. |
+| `look.zig` | *(pure, tested)* Sizes, colours, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
 | `coloring.zig` | *(pure, tested)* How markers and gates take their colour from the metric shown. |
 | `metric_segments.zig` | *(pure, tested)* Which metrics each metric bar segment shows, and the value a metric reads from a system. |
 | `ownership.zig` | *(pure, tested)* Who holds the shown systems and regions, ranked, and each holder's colour. |
 | `text.zig` | *(pure, tested)* Tooltips, legends, titles and labels. |
-| `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region, and its scrolling. |
+| `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region. |
+| `pinned_list.zig` | *(pure, tested)* The Pinned card's list, from the profile's pinned system IDs, in the order pinned. |
 | `timer_list.zig` | *(pure, tested)* The sov timer card's list, soonest first. |
 | `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates, its saved avoid list (the only avoid list; profiles don't keep one), the planned route, and how each call turned out. |
 | `traffic.zig` | Owns the Eve Stars activity feed for the panel: keeps the latest kill and jump totals for each span, and fills in the NPC delta's missing hour (see **NPC delta** under [Map data and feeds](#map-data-and-feeds-map)). |
@@ -434,7 +435,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 - **`store.zig` (`ProfileStore`):** the only writer of the running profile.
   - `live`: what the app shows, including unsaved dialog edits. Read by `ThumbnailSet` and panels.
   - `saved`: what's on disk. Read by setup-once consumers: `Scout` filters, hotkey bindings, chatlog, trackers, the tick timer.
-  - Runtime changes (drags, tray toggles, group membership) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .startX = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
+  - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .startX = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
   - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.

@@ -10,8 +10,8 @@ const metric_segments = @import("metric_segments.zig");
 const menu_mod = @import("menu.zig");
 const search = @import("search.zig");
 const state = @import("state.zig");
+const pinned_list = @import("pinned_list.zig");
 const window_mod = @import("window.zig");
-const wormhole_list = @import("wormhole_list.zig");
 const panel_host = @import("../panel_host.zig");
 const popup_look = @import("../popup_look.zig");
 const universe = @import("../../map/universe.zig");
@@ -166,19 +166,17 @@ fn endPan(window: *MapPanelWindow) void {
     if (!pan.has_moved) window.state.focus_system = null;
 }
 
-/// Whether the map zoomed, New Eden opened or closed, or the wormhole list scrolled; WM_MOUSEWHEEL's position is on the screen.
+/// Whether the map zoomed, New Eden opened or closed, or a card's list scrolled; WM_MOUSEWHEEL's position is on the screen.
 fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) bool {
     if (window.state.isPopupOpen()) return false;
     var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(window.panel.hwnd, &point);
+    const card_notches: i32 = @divTrunc(@as(i32, win32.getWheelDelta(@truncate(wParam))), @as(i32, win32.WHEEL_DELTA));
     if (window.state.wormhole_card) |*card| {
-        if (card.box.containsPoint(point.x, point.y)) {
-            const notches: i32 = @divTrunc(@as(i32, win32.getWheelDelta(@truncate(wParam))), @as(i32, win32.WHEEL_DELTA));
-            const scroll = wormhole_list.scrolled(window.state.wormhole_scroll, notches, window.state.wormhole_entry_count, card.visible_count);
-            if (scroll == window.state.wormhole_scroll) return false;
-            window.state.wormhole_scroll = scroll;
-            return true;
-        }
+        if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
+    }
+    if (window.state.pinned_card) |*card| {
+        if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.pinned_scroll, card_notches, window.state.pinned_entry_count);
     }
     const area = window.currentAreas().map;
     if (point.x < area.left or point.x >= area.right or point.y >= area.bottom) return false;
@@ -200,6 +198,14 @@ fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) 
     return true;
 }
 
+/// Whether `scroll` moved.
+fn scrollCard(card: *const look.ListCard, scroll: *usize, notches: i32, entry_count: usize) bool {
+    const scrolled = card.scrolled(scroll.*, notches, entry_count);
+    if (scrolled == scroll.*) return false;
+    scroll.* = scrolled;
+    return true;
+}
+
 /// Collapses the cards, which would cover the regions.
 fn openNewEden(window: *MapPanelWindow) void {
     window.state.is_picking_region = true;
@@ -208,6 +214,7 @@ fn openNewEden(window: *MapPanelWindow) void {
     window.state.is_intel_collapsed = true;
     window.state.is_wormholes_collapsed = true;
     window.state.is_timers_collapsed = true;
+    window.state.is_pinned_collapsed = true;
     // A hovered system's place means nothing over New Eden.
     window.state.hover = .{};
 }
@@ -262,6 +269,8 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .wormhole_row => openWormholeRow(window, hit.index),
         .timer_header => window.state.is_timers_collapsed = !window.state.is_timers_collapsed,
         .timer_row => openTimerRow(window, hit.index),
+        .pinned_header => window.state.is_pinned_collapsed = !window.state.is_pinned_collapsed,
+        .pinned_row => openPinnedRow(window, hit.index),
         .route_header => context.destinations.clearRoute(),
         .route_row => sendRouteRow(window, context.destinations, hit.index),
         .wormhole_tab => {
@@ -358,6 +367,10 @@ fn openWormholeRow(window: *MapPanelWindow, row_index: usize) void {
     window.pingSystem(entry.system);
 }
 
+fn openPinnedRow(window: *MapPanelWindow, row_index: usize) void {
+    window.pingSystem(window.state.pinnedEntryAt(row_index) orelse return);
+}
+
 fn openTimerRow(window: *MapPanelWindow, row_index: usize) void {
     const entry = window.state.timerEntryAt(row_index) orelse return;
     window.pingSystem(entry.system);
@@ -397,6 +410,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
 fn listedSystemAt(window: *const MapPanelWindow, hit: Hover) ?SystemIndex {
     if (hit.kind == .wormhole_row) return (window.state.wormholeEntryAt(hit.index) orelse return null).system;
     if (hit.kind == .timer_row) return (window.state.timerEntryAt(hit.index) orelse return null).system;
+    if (hit.kind == .pinned_row) return window.state.pinnedEntryAt(hit.index);
     return null;
 }
 
@@ -487,6 +501,7 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
     switch (action) {
         .none => {},
         .show_route => planRoute(window, destinations, menu.system, now_ms),
+        .toggle_pin => togglePin(window, destinations, menu.system, now_ms),
         .avoid_system => destinations.toggleAvoid(window.panel.allocator, window.evestarsToken(), menu.system, now_ms),
         .copy_name => copySystemName(destinations, menu.system),
         .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, menu.system)),
@@ -524,6 +539,24 @@ fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_
     };
     const options = routeOptions(window.config);
     destinations.sendRoute(routeRequest(window, &options, now_ms), row_index, active.character_name);
+}
+
+/// Opens the Pinned card on a pin, so the system shows there.
+fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
+    const name = universe.systemName(system);
+    const pinned = window.config.mapPanel.pinnedSystemIds.items;
+    const is_pinning = !pinned_list.isPinned(pinned, system);
+    const verb = if (is_pinning) "pin" else "unpin";
+    if (is_pinning and pinned.len >= pinned_list.MAX_ENTRIES) {
+        destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), now_ms);
+        return;
+    }
+    const is_pinned = window.store.togglePinnedSystem(universe.systemInfo(system).id) catch |err| {
+        slog.err("Failed to {s} '{s}': {}", .{ verb, name, err });
+        destinations.showFailureText(.print("Couldn't {s} {s}", .{ verb, name }), now_ms);
+        return;
+    };
+    if (is_pinned) window.state.is_pinned_collapsed = false;
 }
 
 fn copySystemName(destinations: *Destinations, system: SystemIndex) void {

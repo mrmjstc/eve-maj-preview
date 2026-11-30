@@ -15,6 +15,7 @@ const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const menu_mod = @import("menu.zig");
 const paint = @import("paint.zig");
+const pinned_list = @import("pinned_list.zig");
 const scene_mod = @import("scene.zig");
 const state_mod = @import("state.zig");
 const text_mod = @import("text.zig");
@@ -317,7 +318,7 @@ pub const MapPanelWindow = struct {
             .row_height = row_height,
             .is_collapsed = true,
         }, bottom);
-        self.state.wormhole_scroll = @min(self.state.wormhole_scroll, wormhole_list.maxScroll(self.state.wormhole_entry_count, probe.visible_count));
+        self.state.wormhole_scroll = @min(self.state.wormhole_scroll, probe.maxScroll(self.state.wormhole_entry_count));
         const shown_count = self.state.wormhole_entry_count - self.state.wormhole_scroll;
         var card: look.ListCard = .init(areas, .{
             .top = top,
@@ -379,9 +380,38 @@ pub const MapPanelWindow = struct {
         }, areas.sideBottom());
     }
 
-    /// Where the right column's other cards start: under the route card, or at its top.
+    /// Under the route card, down to half the column, keeping the scroll inside the list.
+    fn placePinnedCard(self: *MapPanelWindow, areas: look.Areas, fonts: MapFonts) ?look.ListCard {
+        if (!self.showsPinnedCard()) return null;
+        const top = if (self.state.route_card) |*card| card.box.bottom + look.CARD_GAP else areas.intelTop();
+        const bottom = top + @divTrunc(areas.sideBottom() - top, 2);
+        const shape: look.CardShape = .{
+            .top = top,
+            .header_height = look.intelHeaderHeight(areas.card_height),
+            .row_height = look.listRowHeight(fonts.chrome.name_height),
+            .is_collapsed = true,
+        };
+        const probe: look.ListCard = .init(areas, shape, bottom);
+        self.state.pinned_scroll = @min(self.state.pinned_scroll, probe.maxScroll(self.state.pinned_entry_count));
+        var shown = shape;
+        shown.row_count = self.state.pinned_entry_count - self.state.pinned_scroll;
+        shown.is_collapsed = self.state.is_pinned_collapsed;
+        return .init(areas, shown, bottom);
+    }
+
+    /// While a system is pinned, after listPinned.
+    fn showsPinnedCard(self: *const MapPanelWindow) bool {
+        return self.state.pinned_entry_count > 0;
+    }
+
+    /// The pinned systems into pinned_entries; before the areas are measured, as the card shows only with one.
+    fn listPinned(self: *MapPanelWindow) void {
+        self.state.pinned_entry_count = pinned_list.build(self.config.mapPanel.pinnedSystemIds.items, &self.state.pinned_entries).len;
+    }
+
+    /// Where the right column's other cards start: under the Pinned card or the route card, or at its top.
     fn columnTop(self: *const MapPanelWindow, areas: look.Areas) i32 {
-        const card = if (self.state.route_card) |*shown| shown else return areas.intelTop();
+        const card = if (self.state.pinned_card) |*pinned| pinned else if (self.state.route_card) |*route| route else return areas.intelTop();
         return card.box.bottom + look.CARD_GAP;
     }
 
@@ -414,7 +444,7 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
-        return .init(self.panel.width, self.panel.height, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.state.route_count > 0);
+        return .init(self.panel.width, self.panel.height, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
     /// A new pin's or kill's ripple is playing in a shown region, or a ping's, which wants frames faster than the tick.
@@ -461,6 +491,7 @@ pub const MapPanelWindow = struct {
             .targets = &destinations.targets,
             .is_loading = destinations.feed.characters.isBusy(),
             .has_reach = self.state.reach != null,
+            .is_pinned = pinned_list.isPinned(map_settings.pinnedSystemIds.items, system),
             .avoidance = avoidance,
             .avoided_area = if (avoidance == .in_area) destinations.avoid.areaName(system) orelse "" else "",
             .preference = map_settings.routePreference,
@@ -708,11 +739,15 @@ pub const MapPanelWindow = struct {
         const chrome = &self.state.chrome;
         const areas = painter.areas;
         const fixed = [_]Box{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
-        // The route card, the Intel card, the wormhole card, the sov timer card and the legends' card come after these.
-        comptime std.debug.assert(fixed.len + 5 <= layout.MAX_COVERED);
+        // The route card, the Pinned card, the Intel card, the wormhole card, the sov timer card and the legends' card come after these.
+        comptime std.debug.assert(fixed.len + 6 <= layout.MAX_COVERED);
         @memcpy(buffer[0..fixed.len], &fixed);
         var count: usize = fixed.len;
         if (self.state.route_card) |*card| {
+            buffer[count] = card.box;
+            count += 1;
+        }
+        if (self.state.pinned_card) |*card| {
             buffer[count] = card.box;
             count += 1;
         }
@@ -790,6 +825,7 @@ pub const MapPanelWindow = struct {
         self.updateMarks(scene);
         self.followActive();
         self.listTimers(scene);
+        self.listPinned();
         self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
         const now_ms = win32.Ticks.now().ms;
         var entry_buffer: [history.CAPACITY]history.Entry = undefined;
@@ -830,6 +866,7 @@ pub const MapPanelWindow = struct {
             .legend_width = painter.legendCardWidth(dc, scene, loaded.chrome),
         });
         self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
+        self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
         self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(dc, areas, loaded, intel_entries, scene) else null;
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(dc, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;

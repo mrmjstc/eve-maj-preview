@@ -29,11 +29,11 @@ const WAYPOINTS_ROW = 3;
 const SEND_HEADING_ROW = 4;
 const ALL_ROW = 5;
 pub const MAX_ROWS = ALL_ROW + 1 + evestars.MAX_TARGETS;
-const ROWS = [_]Row{ .heading, .set_destination, .show_route, .open_site, .jump_range, .avoid_system, .copy_name };
+const ROWS = [_]Row{ .heading, .set_destination, .show_route, .open_site, .jump_range, .pin_system, .avoid_system, .copy_name };
 /// With Eve Stars off or no token, nothing can be sent.
-const ROWS_WITHOUT_EVE_STARS = [_]Row{ .heading, .open_site, .jump_range, .copy_name };
+const ROWS_WITHOUT_EVE_STARS = [_]Row{ .heading, .open_site, .jump_range, .pin_system, .copy_name };
 
-const Row = enum { heading, set_destination, show_route, open_site, jump_range, avoid_system, copy_name };
+const Row = enum { heading, set_destination, show_route, open_site, jump_range, pin_system, avoid_system, copy_name };
 
 /// A menu row's submenu.
 pub const Branch = enum { destination, sites, jump_range };
@@ -50,6 +50,8 @@ pub const Context = struct {
     is_loading: bool = false,
     /// A jump range is showing, which adds "Off" to its submenu.
     has_reach: bool = false,
+    /// The menu's system is on the Pinned card.
+    is_pinned: bool = false,
     /// How the menu's system stands on the account's avoid list.
     avoidance: evestars.Avoidance = .none,
     /// The constellation or region on the list that covers the menu's system; empty unless `avoidance` is .in_area.
@@ -63,6 +65,7 @@ pub const Context = struct {
 pub const Action = union(enum) {
     none,
     show_route,
+    toggle_pin,
     avoid_system,
     copy_name,
     open_site: system_links.Site,
@@ -79,7 +82,7 @@ pub const Action = union(enum) {
     pub fn closesMenu(self: Action) bool {
         return switch (self) {
             .none, .cycle_preference, .toggle_ansiblex, .toggle_waypoints => false,
-            .show_route, .avoid_system, .copy_name, .open_site, .show_range, .send_to_all, .send => true,
+            .show_route, .toggle_pin, .avoid_system, .copy_name, .open_site, .show_range, .send_to_all, .send => true,
         };
     }
 };
@@ -108,7 +111,7 @@ pub const Menu = struct {
                 self.branch = .jump_range;
                 self.shows_characters = false;
             },
-            .show_route, .avoid_system, .copy_name => {
+            .show_route, .pin_system, .avoid_system, .copy_name => {
                 self.branch = null;
                 self.shows_characters = false;
             },
@@ -129,6 +132,7 @@ pub const Menu = struct {
         return switch (rows[row_index]) {
             .heading, .set_destination, .open_site, .jump_range => .none,
             .show_route => .show_route,
+            .pin_system => .toggle_pin,
             .avoid_system => .avoid_system,
             .copy_name => .copy_name,
         };
@@ -194,6 +198,7 @@ pub const Menu = struct {
             .show_route => .{ .text = .print("Show Route", .{}), .glyph = .route },
             .open_site => .{ .text = .print("Open", .{}), .glyph = .open_window, .has_submenu = true },
             .jump_range => .{ .text = .print("Jump Range", .{}), .glyph = .jump_range, .has_submenu = true },
+            .pin_system => .{ .text = .print("{s}", .{if (context.is_pinned) "Unpin System" else "Pin System"}), .glyph = .pin },
             .avoid_system => .{ .text = avoidLabel(context.avoidance, context.avoided_area), .glyph = .avoid },
             .copy_name => .{ .text = .print("Copy Name", .{}), .glyph = .copy },
         };
@@ -488,7 +493,7 @@ fn testTargets(group_count: usize, character_count: usize) Targets {
 
 test "without Eve Stars the menu drops its destination and avoid rows, and the submenus follow their rows" {
     const context: Context = .{ .has_eve_stars = false, .targets = &.{} };
-    try testing.expectEqual(@as(usize, 4), rowCount(context, .main));
+    try testing.expectEqual(@as(usize, 5), rowCount(context, .main));
     try testing.expectEqual(@as(usize, 1), branchRowIndex(false, .sites));
     try testing.expectEqual(@as(usize, 2), branchRowIndex(false, .jump_range));
     try testing.expectEqual(@as(usize, 0), branchRowIndex(false, .destination));
@@ -506,14 +511,16 @@ test "hovering a row opens its submenu, and the heading leaves what's open alone
     try testing.expectEqual(@as(?Branch, null), menu.branch);
 }
 
-test "pressing Show Route, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
+test "pressing Show Route, Pin, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
     var menu = testMenu();
     try testing.expectEqual(Action.none, menu.pressRow(true, 1));
     try testing.expectEqual(@as(?Branch, .destination), menu.branch);
     try testing.expectEqual(Action.show_route, menu.pressRow(true, 2));
     try testing.expectEqual(@as(?Branch, null), menu.branch);
-    try testing.expectEqual(Action.avoid_system, menu.pressRow(true, 5));
-    try testing.expectEqual(Action.copy_name, menu.pressRow(false, 3));
+    try testing.expectEqual(Action.toggle_pin, menu.pressRow(true, 5));
+    try testing.expectEqual(Action.avoid_system, menu.pressRow(true, 6));
+    try testing.expectEqual(Action.toggle_pin, menu.pressRow(false, 3));
+    try testing.expectEqual(Action.copy_name, menu.pressRow(false, 4));
     try testing.expectEqual(Action.none, menu.pressRow(true, 99));
 }
 
@@ -625,6 +632,15 @@ test "a ship's menu row gives its range as the value" {
     const row = shipRow(.black_ops);
     try testing.expectEqualStrings("Black Ops", row.text.slice());
     try testing.expectEqualStrings("8.0 ly", row.value.slice());
+}
+
+test "the pin row offers to unpin a system already on the Pinned card" {
+    const menu = testMenu();
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const unpinned: Context = .{ .has_eve_stars = false, .targets = &.{} };
+    try testing.expectEqualStrings("Pin System", menu.fill(unpinned, .main, &buffer)[3].text.slice());
+    const pinned: Context = .{ .has_eve_stars = false, .targets = &.{}, .is_pinned = true };
+    try testing.expectEqualStrings("Unpin System", menu.fill(pinned, .main, &buffer)[3].text.slice());
 }
 
 test "the avoid row tells a system named on the list from one inside an avoided area" {
