@@ -467,7 +467,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
 - `knots/header.zig`: the window's own title bar (knots draws it frameless): the brand it's dragged by, and minimize, maximize and close. `profile_menu.zig`: the profile button, the menu it opens upward, and the prompts the menu opens. `profiles.zig` runs the profile and backup actions (switch, create, copy, rename, delete, reset, back up, restore) between frames, since each can replace the documents. `import_dialog.zig` is the Import Settings dialog. `status.zig` is the footer's status line.
 - `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
-- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `ultra_potato.zig` (patches EVE's graphics YAML, and keeps dated backups of it to restore).
+- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `ultra_potato.zig` (patches EVE's graphics YAML, and keeps dated backups of it to restore), `settings_lock.zig` (locks an EVE settings profile by marking its files read-only).
 
 ## Module dependencies
 

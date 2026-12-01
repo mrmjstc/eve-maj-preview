@@ -31,6 +31,7 @@
 - Releases include a SHA256SUMS.txt
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 - Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
+- Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
 
 ### Changed
 - Configuration window: own title bar, with the profile picker moved to the bottom left

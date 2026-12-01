@@ -649,6 +649,11 @@ pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileDa
 pub extern "kernel32" fn FindNextFileW(hFindFile: HANDLE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
 pub extern "kernel32" fn FindClose(hFindFile: HANDLE) callconv(.c) BOOL;
 
+pub const FILE_ATTRIBUTE_READONLY = 0x00000001;
+pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFFFFFF;
+pub extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv(.c) DWORD;
+pub extern "kernel32" fn SetFileAttributesW(lpFileName: [*:0]const u16, dwFileAttributes: DWORD) callconv(.c) BOOL;
+
 pub extern "user32" fn CreatePopupMenu() callconv(.c) ?HMENU;
 pub extern "user32" fn AppendMenuA(
     hMenu: HMENU,

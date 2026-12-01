@@ -3,6 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
+const settings_lock = @import("../../tools/settings_lock.zig");
 const ultra_potato = @import("../../tools/ultra_potato.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -37,6 +38,12 @@ const BackupScan = struct {
     selected_index: u32 = 0,
 };
 
+const LockScan = struct {
+    /// The profile dropdown's selected_index it was read for.
+    selected_index: u32,
+    state: settings_lock.LockState,
+};
+
 /// One window's, reset as each opens.
 pub const State = struct {
     potato: PotatoScan = .not_scanned,
@@ -46,6 +53,9 @@ pub const State = struct {
     backups: ?BackupScan = null,
     /// Done before the next frame's dropdown, since a rescan frees the paths this frame drew.
     is_backup_rescan_due: bool = false,
+    /// Null until read.
+    lock: ?LockScan = null,
+    is_lock_rescan_due: bool = false,
 
     pub fn deinit(self: *State) void {
         switch (self.potato) {
@@ -84,9 +94,12 @@ fn ultraPotato(window: *Window, context: *ui.Frame) !void {
     if (try widgets.glyphButton(context, .src(@src()), .refresh, "", &style.icon_button, false)) {
         window.performance.is_potato_rescan_due = true;
         window.performance.is_backup_rescan_due = true;
+        window.performance.is_lock_rescan_due = true;
         context.requestRedraw();
     }
-    const can_apply = paths != null and !is_eve_running;
+    const lock_state = if (paths) |chosen| readLock(window, chosen) else .unlocked;
+    const can_write = !is_eve_running or lock_state == .locked;
+    const can_apply = paths != null and can_write;
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Apply"), .disabled = !can_apply, .style = if (can_apply) &style.plain_button else &style.disabled_button })).clicked) {
         if (paths) |chosen| applyPotato(window, chosen);
     }
@@ -96,20 +109,25 @@ fn ultraPotato(window: *Window, context: *ui.Frame) !void {
     }
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "Apply backs each file up before changing it.");
-    if (paths) |chosen| try backupRow(window, context, chosen, is_eve_running);
-    if (is_eve_running) try window.widgets.paragraph(context, .src(@src()), "Close every EVE client to apply or restore.");
+    if (paths) |chosen| {
+        var is_locked = lock_state == .locked;
+        if (try window.widgets.checkbox(context, .src(@src()), "Lock EVE Settings", &is_locked)) setLock(window, chosen, is_locked);
+        try window.widgets.hintText(context, .src(@src()), "Stops EVE saving any settings change to the profile, from graphics to window layouts.");
+        try backupRow(window, context, chosen, can_write);
+    }
+    if (!can_write) try window.widgets.paragraph(context, .src(@src()), "Close every EVE client, or lock the settings, to apply or restore.");
     try section.close(context);
 }
 
 /// Restore and delete, for one profile only.
-fn backupRow(window: *Window, context: *ui.Frame, paths: []const []const u8, is_eve_running: bool) !void {
+fn backupRow(window: *Window, context: *ui.Frame, paths: []const []const u8, can_write: bool) !void {
     const row = try window.widgets.openBinding(context, .src(@src()), "Backups");
     const key: ui.Key = .str("knots.potato.backup");
     const chosen = if (paths.len == 1) try backupSelect(window, context, key, paths[0]) else blk: {
         try context.e(Text{ .selectable = false, .key = key, .content = lang.text("Pick one profile to restore"), .style = &style.muted_text });
         break :blk null;
     };
-    const restorable = if (is_eve_running) null else chosen;
+    const restorable = if (can_write) chosen else null;
     if (restorable) |backup_path| {
         if (try window.widgets.confirmButton(context, .src(@src()), "Restore", "Confirm", &style.plain_button, &style.confirm_button)) restoreBackup(window, backup_path, paths[0]);
     } else {
@@ -237,16 +255,56 @@ fn backUpFiles(window: *Window, paths: []const []const u8) void {
 }
 
 fn restoreBackup(window: *Window, backup_path: []const u8, path: []const u8) void {
-    ultra_potato.restore(window.session.appContext().io, backup_path, path) catch |err| {
+    ultra_potato.restore(window.allocator, window.session.appContext().io, backup_path, path) catch |err| {
         window.status.show(.failure, "Failed to restore: {err}", .{ .err = err });
         return;
     };
     window.status.show(.success, "Backup restored.", .{});
 }
 
+/// Every profile in `paths` together: `mixed` unless all agree.
+fn readLock(window: *Window, paths: []const []const u8) settings_lock.LockState {
+    const selected_index = switch (window.performance.potato) {
+        .found => |found| found.selected_index,
+        .not_scanned, .failed => return .unlocked,
+    };
+    if (window.performance.lock) |scan| {
+        if (scan.selected_index == selected_index and !window.performance.is_lock_rescan_due) return scan.state;
+    }
+    window.performance.is_lock_rescan_due = false;
+    var combined: ?settings_lock.LockState = null;
+    for (paths) |path| {
+        const profile_dir = std.Io.Dir.path.dirname(path) orelse continue;
+        const profile_state = settings_lock.lockState(window.allocator, window.session.appContext().io, profile_dir) catch |err| blk: {
+            slog.warn("Failed to read whether '{s}' is locked: {}", .{ profile_dir, err });
+            break :blk .unlocked;
+        };
+        combined = if (combined) |so_far| (if (so_far == profile_state) profile_state else .mixed) else profile_state;
+    }
+    const state = combined orelse .unlocked;
+    window.performance.lock = .{ .selected_index = selected_index, .state = state };
+    return state;
+}
+
+fn setLock(window: *Window, paths: []const []const u8, should_lock: bool) void {
+    window.performance.is_lock_rescan_due = true;
+    for (paths) |path| {
+        const profile_dir = std.Io.Dir.path.dirname(path) orelse continue;
+        settings_lock.setLocked(window.allocator, window.session.appContext().io, profile_dir, should_lock) catch |err| {
+            window.status.show(.failure, "Failed to change the lock: {err}", .{ .err = err });
+            return;
+        };
+    }
+    if (should_lock) {
+        window.status.show(.success, "EVE settings locked.", .{});
+    } else {
+        window.status.show(.success, "EVE settings unlocked.", .{});
+    }
+}
+
 fn deleteBackup(window: *Window, backup_path: []const u8) void {
     window.performance.is_backup_rescan_due = true;
-    ultra_potato.deleteBackup(window.session.appContext().io, backup_path) catch |err| {
+    ultra_potato.deleteBackup(window.allocator, window.session.appContext().io, backup_path) catch |err| {
         window.status.show(.failure, "Failed to delete the backup: {err}", .{ .err = err });
         return;
     };
