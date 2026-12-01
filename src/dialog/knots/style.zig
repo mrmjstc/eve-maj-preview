@@ -97,7 +97,6 @@ comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
     std.debug.assert(SMALL_RADIUS == palette.SMALL_RADIUS);
-    std.debug.assert(MENU_WIDTH == palette.MENU_WIDTH);
 }
 /// How far a section's text and controls sit in from its card's sides.
 const SECTION_EDGE = 12;
@@ -669,15 +668,16 @@ pub const profile_name: Style = .{ .width = .grow(), .foreground = .{ .color = T
 /// knots' select sizes its chevron to 10px at the dialog's text size.
 pub const SELECT_CHEVRON_SIZE = 10;
 pub const select_chevron: Style = .{ .width = .fixed(SELECT_CHEVRON_SIZE), .height = .fixed(SELECT_CHEVRON_SIZE) };
+pub const PROFILE_SWATCH_SIZE = 12;
 /// A profile's accent colour beside its name; the caller sets its colour.
-pub const profile_swatch: Style = .{ .width = .fixed(12), .height = .fixed(12), .radius = .{ .fixed = SMALL_RADIUS } };
+pub const profile_swatch: Style = .{ .width = .fixed(PROFILE_SWATCH_SIZE), .height = .fixed(PROFILE_SWATCH_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
 
-pub const MENU_WIDTH = 260;
-/// widgets.openMenu's panel.
+pub const MENU_BORDER = 1;
+/// widgets.openMenu's panel, which it gives the width its caller measured.
 pub const menu: Style = .{
-    .width = .fixed(MENU_WIDTH),
     .padding = .all(6),
     .background = .{ .color = PANEL },
+    .border_width = .all(MENU_BORDER),
     .border_color = .{ .color = BORDER_STRONG },
     .radius = .md,
 };

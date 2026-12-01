@@ -52,6 +52,9 @@ const MenuItem = enum {
     }
 };
 
+/// Each entry's label, worked out before the menu opens so its width can be measured.
+const MenuLabels = std.EnumArray(MenuItem, []const u8);
+
 const NamePrompt = enum { new, rename, restore };
 
 /// What a new profile starts as; Duplicate is New starting from a copy.
@@ -146,42 +149,68 @@ pub fn profileButton(window: *Window, context: *ui.Frame) !void {
 
 fn profileMenu(window: *Window, context: *ui.Frame) !void {
     if (!window.profile_menu.is_menu_open) return;
-    const dialog = try widgets.openMenu(context, MENU_KEY, &window.profile_menu.is_menu_open, widgets.measuredBox(context.ui(), PROFILE_BUTTON_KEY));
+    const arena = context.arena();
+    const running = window.session.profile().ptr;
+    const name = profiles.displayName(running.profile_name);
+    const caption_text = lang.text("PROFILES");
+    const labels: MenuLabels = .init(.{
+        .new = lang.text("New Profile"),
+        .duplicate = try lang.format(arena, "Duplicate '{name}'", .{ .name = name }),
+        .rename = try lang.format(arena, "Rename '{name}'", .{ .name = name }),
+        .import = lang.text("Import Settings"),
+        .reset = try lang.format(arena, "Reset '{name}' to Defaults", .{ .name = name }),
+        .delete = try lang.format(arena, "Delete '{name}'", .{ .name = name }),
+    });
+    const width = try menuWidth(window, context, caption_text, &labels);
+    const dialog = try widgets.openMenu(context, MENU_KEY, &window.profile_menu.is_menu_open, widgets.measuredBox(context.ui(), PROFILE_BUTTON_KEY), width);
     const caption = Rect{ .key = MENU_KEY.indexed(10), .style = &style.menu_caption };
     _ = try caption.open(context);
-    try context.e(Text{ .selectable = false, .key = MENU_KEY.indexed(11), .content = lang.text("PROFILES"), .style = &style.tab_category_text });
+    try context.e(Text{ .selectable = false, .key = MENU_KEY.indexed(11), .content = caption_text, .style = &style.tab_category_text });
     try caption.close(context);
 
-    const running = window.session.profile().ptr;
-    for (profiles.list(window), profiles.accents(window), 0..) |name, accent, index| {
-        const is_running = std.mem.eql(u8, name, running.profile_name);
+    for (profiles.list(window), profiles.accents(window), 0..) |profile_name, accent, index| {
+        const is_running = std.mem.eql(u8, profile_name, running.profile_name);
         // The running profile's own colour may have unsaved edits.
         const shown_accent = if (is_running) running.accentColor else accent;
-        if (try profileItem(window, context, index, name, shown_accent, is_running) and !is_running) profiles.request(window, .switch_to, name, null);
+        if (try profileItem(window, context, index, profile_name, shown_accent, is_running) and !is_running) profiles.request(window, .switch_to, profile_name, null);
     }
 
     try divider(context, MENU_KEY.indexed(12));
-    const arena = context.arena();
-    const name = profiles.displayName(running.profile_name);
-    if (try menuItem(window, context, .new, lang.text("New Profile"), false)) openNewPrompt(window, .defaults);
-    if (try menuItem(window, context, .duplicate, try lang.format(arena, "Duplicate '{name}'", .{ .name = name }), false)) openNewPrompt(window, .copy);
+    if (try menuItem(window, context, .new, labels.get(.new), false)) openNewPrompt(window, .defaults);
+    if (try menuItem(window, context, .duplicate, labels.get(.duplicate), false)) openNewPrompt(window, .copy);
     const is_default = std.mem.eql(u8, running.profile_name, config.DEFAULT_PROFILE);
-    const rename_label = try lang.format(arena, "Rename '{name}'", .{ .name = name });
     if (is_default) {
-        try unavailableMenuItem(window, context, .rename, rename_label, "The default profile can't be renamed.");
-    } else if (try menuItem(window, context, .rename, rename_label, false)) {
+        try unavailableMenuItem(window, context, .rename, labels.get(.rename), "The default profile can't be renamed.");
+    } else if (try menuItem(window, context, .rename, labels.get(.rename), false)) {
         openNamePrompt(window, .rename, name, running.accentColor);
     }
-    if (try menuItem(window, context, .import, lang.text("Import Settings"), false)) import_dialog.open(window);
+    if (try menuItem(window, context, .import, labels.get(.import), false)) import_dialog.open(window);
     try divider(context, MENU_KEY.indexed(13));
-    if (try menuItem(window, context, .reset, try lang.format(arena, "Reset '{name}' to Defaults", .{ .name = name }), false)) openConfirm(window, .reset);
-    const delete_label = try lang.format(arena, "Delete '{name}'", .{ .name = name });
+    if (try menuItem(window, context, .reset, labels.get(.reset), false)) openConfirm(window, .reset);
     if (is_default) {
-        try unavailableMenuItem(window, context, .delete, delete_label, "The default profile can't be deleted.");
-    } else if (try menuItem(window, context, .delete, delete_label, false)) {
+        try unavailableMenuItem(window, context, .delete, labels.get(.delete), "The default profile can't be deleted.");
+    } else if (try menuItem(window, context, .delete, labels.get(.delete), false)) {
         openConfirm(window, .delete);
     }
     try dialog.close(context);
+}
+
+/// Wide enough for its widest entry, so it fits any profile name and translation.
+fn menuWidth(window: *Window, context: *ui.Frame, caption_text: []const u8, labels: *const MenuLabels) !f32 {
+    const item_padding = comptime style.menu_item.padding.?;
+    const item_gap = comptime style.menu_item.gap.?;
+    const caption_padding = comptime style.menu_caption.padding.?;
+    const panel_padding = comptime style.menu.padding.?;
+    const lead = item_padding.left() + glyphs.ICON_SIZE + item_gap;
+    var widest = caption_padding.left() + try widgets.textWidth(context, caption_text, &style.tab_category_text) + caption_padding.right();
+    for (profiles.list(window)) |profile_name| {
+        const label_width = try widgets.textWidth(context, profiles.displayName(profile_name), &style.menu_label);
+        widest = @max(widest, lead + style.PROFILE_SWATCH_SIZE + item_gap + label_width + item_padding.right());
+    }
+    for (labels.values) |label| {
+        widest = @max(widest, lead + try widgets.textWidth(context, label, &style.menu_label) + item_padding.right());
+    }
+    return @ceil(panel_padding.left() + widest + panel_padding.right() + 2 * style.MENU_BORDER);
 }
 
 /// Returns whether it was clicked, which closes the menu.

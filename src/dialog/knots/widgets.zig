@@ -1212,10 +1212,10 @@ pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *
 }
 
 /// Rising from `anchor`'s top edge, aligned to its left edge, or its right where there's no room; the caller fills and closes it.
-pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box) !Dialog {
+pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, width: f32) !Dialog {
     const extent = context.input().logical_extent;
-    const max_x = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.width)) - style.MENU_WIDTH - POPOVER_MARGIN);
-    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - style.MENU_WIDTH, POPOVER_MARGIN, max_x);
+    const max_x = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.width)) - width - POPOVER_MARGIN);
+    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - width, POPOVER_MARGIN, max_x);
     const bottom = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.height)) - anchor.y() + MENU_GAP);
     // The backdrop's padding is how far the panel sits from the window's bottom-left corner.
     const backdrop = try context.arena().create(ui.Style);
@@ -1225,7 +1225,7 @@ pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box) !D
         .padding = .init(POPOVER_MARGIN, POPOVER_MARGIN, bottom, x),
         .background = .transparent,
     };
-    const dialog = Dialog{ .is_open = is_open, .key = key, .style = &style.menu, .parts = .{ .backdrop = backdrop } };
+    const dialog = Dialog{ .is_open = is_open, .key = key, .style = try withWidth(context, &style.menu, width), .parts = .{ .backdrop = backdrop } };
     _ = try dialog.open(context);
     return dialog;
 }
