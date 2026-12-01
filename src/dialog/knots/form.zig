@@ -62,7 +62,6 @@ const Category = enum {
 /// In sidebar order, each category's tabs together.
 const Tab = enum {
     characters,
-    hotkey_groups,
     client_windows,
     performance,
     appearance,
@@ -70,6 +69,7 @@ const Tab = enum {
     mining,
     map_panel,
     hotkeys,
+    hotkey_groups,
     mouse,
     notifications,
     event_alerts,
@@ -103,9 +103,9 @@ const Tab = enum {
 
     fn category(self: Tab) Category {
         return switch (self) {
-            .characters, .hotkey_groups, .client_windows, .performance => .clients,
+            .characters, .client_windows, .performance => .clients,
             .appearance, .placement, .mining, .map_panel => .display,
-            .hotkeys, .mouse => .input,
+            .hotkeys, .hotkey_groups, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
             .about, .backups, .general => .app,
         };

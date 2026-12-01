@@ -72,6 +72,7 @@
 - Right-click submenus overlap their menu, like Windows 11's
 - Ultra Potato Mode: Apply on the profile row, disabled while EVE runs; profiles listed by name only
 - Thumbnails always hide while drawing a region; setting removed
+- Config window: Hotkey Groups moved to Input
 
 ### Fixed
 - Showing a thumbnail no longer takes focus from the active client
