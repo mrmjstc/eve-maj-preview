@@ -30,6 +30,7 @@
 - Config window controls named for screen readers
 - Releases include a SHA256SUMS.txt
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
+- Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
 
 ### Changed
 - Configuration window: own title bar, with the profile picker moved to the bottom left
@@ -68,6 +69,7 @@
 - Exclusion Cross overlay: a centred X matching the check mark, not corner to corner
 - Map's Send To list refreshes on right-click and every 30s
 - Right-click submenus overlap their menu, like Windows 11's
+- Ultra Potato Mode: Apply on the profile row, disabled while EVE runs; profiles listed by name only
 
 ### Fixed
 - Showing a thumbnail no longer takes focus from the active client
