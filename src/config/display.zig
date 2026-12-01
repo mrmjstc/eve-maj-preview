@@ -14,7 +14,6 @@ pub const DisplayConfig = struct {
 
     /// Manual ignores thumbnailSpaces, so every thumbnail is placed by hand.
     placementMode: types.PlacementMode = .Manual,
-    hideThumbnailsDuringRegionSelect: bool = true,
 
     monitorIndex: ?u32 = null,
     useMonitorWorkArea: bool = true,

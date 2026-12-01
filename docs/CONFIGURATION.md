@@ -399,7 +399,6 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 | `monitorIndex` | int? | `null` | 0–9 | `null` = absolute coordinates. |
 | `useMonitorWorkArea` | bool | `true` | | Exclude the taskbar. |
 | `honorSavedPositions` | bool | `true` | | Use `characters[].position`. |
-| `hideThumbnailsDuringRegionSelect` | bool | `true` | | Hide thumbnails while drawing a space's region. |
 
 ### listView
 

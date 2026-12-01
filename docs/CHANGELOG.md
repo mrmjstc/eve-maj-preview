@@ -71,6 +71,7 @@
 - Map's Send To list refreshes on right-click and every 30s
 - Right-click submenus overlap their menu, like Windows 11's
 - Ultra Potato Mode: Apply on the profile row, disabled while EVE runs; profiles listed by name only
+- Thumbnails always hide while drawing a region; setting removed
 
 ### Fixed
 - Showing a thumbnail no longer takes focus from the active client

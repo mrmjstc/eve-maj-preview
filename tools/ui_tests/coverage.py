@@ -40,7 +40,6 @@ NOT_TESTED = {
     "CharacterConfig.name": "the key every other character setting is found by",
     "CharacterConfig.windowSize": "only for the config dialog's preview",
     "ThumbnailSpace.name": "a label in the dialog only",
-    "DisplayConfig.hideThumbnailsDuringRegionSelect": "the config dialog's region tool",
     "InteractionConfig.animationStyle": "turns Windows' animation off only for the instant of each call; restoring it is tested",    "NotificationType.Generic": "only the config dialog's Test button raises it",
     "NotificationTypeConfig.sound_volume": "audio output",
     "NotificationConfig.tts_volume": "audio output",
