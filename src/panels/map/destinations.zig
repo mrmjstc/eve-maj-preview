@@ -9,8 +9,10 @@ const Notice = evestars.Notice;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("map");
 
-/// Soon enough for a login to show, well inside the lookups rate limit.
-const TARGETS_STALE_MS: u64 = 5 * std.time.ms_per_s;
+/// While the menu stays open: soon enough for a login to show, well inside the lookups rate limit.
+pub const TARGETS_STALE_MS: u64 = 5 * std.time.ms_per_s;
+/// While the map shows, so a menu seldom opens on a list much out of date.
+pub const TARGETS_SHOWN_STALE_MS: u64 = 30 * std.time.ms_per_s;
 const NOTICE_MS: u64 = 6 * std.time.ms_per_s;
 const FAILURE_NOTICE_MS: u64 = 20 * std.time.ms_per_s;
 /// Past the send's own timeout, so its reply is what clears the message.
@@ -142,10 +144,10 @@ pub const Destinations = struct {
         }
     }
 
-    /// While the menu is open; its list is the newest known until the answer comes.
-    pub fn refreshTargets(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+    /// Asks for the characters once they're older than `max_age_ms`; the menu shows the newest known until the answer comes.
+    pub fn refreshTargets(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, max_age_ms: u64, now_ms: u64) void {
         if (self.targets_asked_ms) |asked_ms| {
-            if (now_ms -| asked_ms < TARGETS_STALE_MS) return;
+            if (now_ms -| asked_ms < max_age_ms) return;
         }
         self.targets_asked_ms = now_ms;
         self.feed.startCharacters(allocator, token);
@@ -155,7 +157,7 @@ pub const Destinations = struct {
     pub fn refreshBridges(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         if (now_ms < self.bridges_due_ms or self.feed.bridges.isBusy()) return;
         self.bridges_due_ms = now_ms + BRIDGES_STALE_MS;
-        if (!self.bridges.is_ready) self.refreshTargets(allocator, token, now_ms);
+        if (!self.bridges.is_ready) self.refreshTargets(allocator, token, TARGETS_STALE_MS, now_ms);
         self.feed.startBridges(allocator, token);
     }
 

@@ -66,6 +66,7 @@
 - Ultra Potato Mode moved to the Performance tab, shown outside Advanced Mode
 - Uses about 30 MB less memory
 - Exclusion Cross overlay: a centred X matching the check mark, not corner to corner
+- Map's Send To list refreshes on right-click and every 30s
 
 ### Fixed
 - Showing a thumbnail no longer takes focus from the active client

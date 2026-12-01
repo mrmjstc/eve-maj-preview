@@ -421,7 +421,7 @@ fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex
     window.state.hover = .{};
     if (!window.hasEveStars()) return;
     const now_ms = win32.Ticks.now().ms;
-    context.destinations.refreshTargets(window.panel.allocator, window.evestarsToken(), now_ms);
+    context.destinations.refreshTargets(window.panel.allocator, window.evestarsToken(), 0, now_ms);
     context.destinations.refreshAvoid(window.panel.allocator, window.evestarsToken(), destinations_mod.AVOID_MENU_STALE_MS, now_ms);
 }
 
