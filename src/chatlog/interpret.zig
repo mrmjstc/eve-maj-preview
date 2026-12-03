@@ -241,10 +241,13 @@ pub const Interpreter = struct {
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
     fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: win32.Ticks) void {
+        const message_key = alert_rules_mod.messageKey(message);
+        // Before reading the systems, as every client's log repeats the message.
+        if (self.recent_sightings.contains(message_key, now.ms)) return;
         var mention_buf: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
         const report = alert_rules.intelReport(channel, message, &mention_buf);
         if (report.systems.len == 0) return;
-        if (self.recent_sightings.isRepeat(alert_rules_mod.messageKey(message), now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
+        if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
         for (report.systems, 0..) |system, index| {
             const owned = self.allocator.dupe(u8, message.body) catch |err| {
                 slog.warn("Failed to copy intel for the map: {}", .{err});

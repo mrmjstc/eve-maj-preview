@@ -494,11 +494,7 @@ pub const App = struct {
             thumbnail_set.checkHoverZoom();
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
-                slog.err("Failed to render list window: {}", .{err});
-            };
-        }
+        self.renderListWindow();
         self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active_hwnd, dragged_hwnd);
     }
 
@@ -511,6 +507,25 @@ pub const App = struct {
         var findings = monitor.drain();
         defer findings.deinit(self.allocator);
         self.deliverChatlogFindings(&findings);
+    }
+
+    /// On WM_CHATLOG_FINDINGS: what the worker just found, shown now rather than on the next tick.
+    pub fn showChatlogFindings(self: *App) void {
+        const monitor = self.rebuilt.chatlog_monitor orelse return;
+        var findings = monitor.drain();
+        defer findings.deinit(self.allocator);
+        if (findings.isEmpty()) return;
+        self.deliverChatlogFindings(&findings);
+        self.persistent.notifications.update(&self.store.live, self.panelPresence(), &self.persistent.intel.history);
+        if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
+        self.renderListWindow();
+    }
+
+    fn renderListWindow(self: *App) void {
+        const list_window = if (self.rebuilt.list_window) |*list_window| list_window else return;
+        list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
+            slog.err("Failed to render list window: {}", .{err});
+        };
     }
 
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.

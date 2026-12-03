@@ -11,6 +11,7 @@ const discovery = @import("chatlog/discovery.zig");
 const queue = @import("chatlog/queue.zig");
 const interpret = @import("chatlog/interpret.zig");
 const threads = @import("util/threads.zig");
+const messages = @import("messages.zig");
 const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
@@ -32,6 +33,10 @@ pub const Findings = struct {
         freeAll(queue.NotificationEvent, allocator, &self.notifications);
         freeAll(queue.SessionStart, allocator, &self.session_starts);
         freeAll(queue.IntelSighting, allocator, &self.intel_sightings);
+    }
+
+    pub fn isEmpty(self: *const Findings) bool {
+        return self.system_updates.items.len == 0 and self.notifications.items.len == 0 and self.session_starts.items.len == 0 and self.intel_sightings.items.len == 0;
     }
 };
 
@@ -59,6 +64,12 @@ pub const ChatlogMonitor = struct {
     should_exit: std.atomic.Value(bool) = .init(false),
     /// Auto-reset; signalled by the main thread to stop the worker or hand it a command.
     wake_event: win32.HANDLE,
+    /// Borrowed; posted WM_CHATLOG_FINDINGS once the worker queues findings, so they show before the next tick.
+    notify_hwnd: ?win32.HWND,
+    /// Worker only: a worker-to-main queue was pushed to since the last post.
+    has_unposted_findings: bool = false,
+    /// Set by the worker as it posts and cleared by drain, so one post covers everything until the main thread takes it.
+    is_post_pending: std.atomic.Value(bool) = .init(false),
     /// Main thread to worker; each queue locks itself.
     commands: queue.Queue(queue.Command),
     /// Worker to main thread.
@@ -100,7 +111,8 @@ pub const ChatlogMonitor = struct {
         }
     };
 
-    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.ChatlogConfig, global_settings: ?*config.GlobalConfig, character_ids: ?*CharacterIds) !*ChatlogMonitor {
+    /// `notify_hwnd`: see the field; null leaves findings for the tick alone.
+    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.ChatlogConfig, global_settings: ?*config.GlobalConfig, character_ids: ?*CharacterIds, notify_hwnd: ?win32.HWND) !*ChatlogMonitor {
         const monitor = try allocator.create(ChatlogMonitor);
         errdefer allocator.destroy(monitor);
         const wake_event = win32.CreateEventA(null, win32.FALSE, win32.FALSE, null) orelse return error.CreateEventFailed;
@@ -109,6 +121,7 @@ pub const ChatlogMonitor = struct {
             .allocator = allocator,
             .io = io,
             .wake_event = wake_event,
+            .notify_hwnd = notify_hwnd,
             .finder = try discovery.LogFinder.init(allocator, io, chatlog_config.chatlogDir, chatlog_config.gamelogDir, character_ids),
             .character_ids = character_ids,
             .interpreter = .{
@@ -130,6 +143,10 @@ pub const ChatlogMonitor = struct {
             .monitored_paths = .init(allocator),
             .wanted = .init(allocator),
         };
+        monitor.system_updates.pushed = &monitor.has_unposted_findings;
+        monitor.notifications.pushed = &monitor.has_unposted_findings;
+        monitor.session_starts.pushed = &monitor.has_unposted_findings;
+        monitor.intel_sightings.pushed = &monitor.has_unposted_findings;
         monitor.applySettings(chatlog_config);
         return monitor;
     }
@@ -256,6 +273,8 @@ pub const ChatlogMonitor = struct {
 
     /// Takes what the worker has found since the last call; a queue that fails to drain keeps its events for the next one.
     pub fn drain(self: *ChatlogMonitor) Findings {
+        // Before draining, so findings queued meanwhile are posted again.
+        self.is_post_pending.store(false, .release);
         var findings: Findings = .{};
         drainLogged(queue.SystemUpdate, &self.system_updates, &findings.system_updates, "system updates");
         drainLogged(queue.NotificationEvent, &self.notifications, &findings.notifications, "notifications");
@@ -271,10 +290,21 @@ pub const ChatlogMonitor = struct {
             self.processCommands() catch |err| slog.err("Failed to process worker commands: {}", .{err});
             self.pollLogFiles();
             self.rescanForNewLogs() catch |err| slog.err("Failed to rescan for new logs: {}", .{err});
+            self.postFindings();
             const wait_ms = if (self.isIdle()) win32.INFINITE else self.poll_interval_ms;
             _ = win32.WaitForSingleObject(self.wake_event, wait_ms);
         }
         slog.info("Chatlog worker thread exiting (processed {} loops)", .{loop_count});
+    }
+
+    fn postFindings(self: *ChatlogMonitor) void {
+        if (!self.has_unposted_findings) return;
+        self.has_unposted_findings = false;
+        const hwnd = self.notify_hwnd orelse return;
+        if (self.is_post_pending.swap(true, .acq_rel)) return;
+        if (win32.toBool(win32.PostMessageA(hwnd, messages.WM_CHATLOG_FINDINGS, 0, 0))) return;
+        self.is_post_pending.store(false, .release);
+        slog.debug("Failed to wake the main thread for new chatlog findings, leaving them for the next tick: error {d}", .{win32.GetLastError()});
     }
 
     /// Worker only; with no characters, folder changes have no one to find logs for.

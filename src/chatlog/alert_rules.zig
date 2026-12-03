@@ -178,11 +178,17 @@ pub const RecentHits = struct {
 
     /// Whether `key` is still remembered; if not, it is for `lifetime_ms` from now.
     pub fn isRepeat(self: *RecentHits, key: u64, now_ms: u64, lifetime_ms: u64) bool {
+        if (self.contains(key, now_ms)) return true;
+        self.entries[self.next_index] = .{ .key = key, .expires_ms = now_ms + lifetime_ms };
+        self.next_index = (self.next_index + 1) % RECENT_HIT_CAPACITY;
+        return false;
+    }
+
+    /// Whether `key` is still remembered, without remembering it.
+    pub fn contains(self: *const RecentHits, key: u64, now_ms: u64) bool {
         for (self.entries) |entry| {
             if (entry.key == key and entry.expires_ms > now_ms) return true;
         }
-        self.entries[self.next_index] = .{ .key = key, .expires_ms = now_ms + lifetime_ms };
-        self.next_index = (self.next_index + 1) % RECENT_HIT_CAPACITY;
         return false;
     }
 };
@@ -603,6 +609,14 @@ test "RecentHits remembers a key until its lifetime ends" {
     try testing.expect(recent.isRepeat(1, 1000 + DUPLICATE_WINDOW_MS - 1, DUPLICATE_WINDOW_MS));
     try testing.expect(!recent.isRepeat(1, 1000 + DUPLICATE_WINDOW_MS, DUPLICATE_WINDOW_MS));
     try testing.expect(!recent.isRepeat(2, 1000, DUPLICATE_WINDOW_MS));
+}
+
+test "RecentHits.contains finds a remembered key without remembering a new one" {
+    var recent: RecentHits = .{};
+    try testing.expect(!recent.contains(1, 1000));
+    try testing.expect(!recent.isRepeat(1, 1000, DUPLICATE_WINDOW_MS));
+    try testing.expect(recent.contains(1, 2000));
+    try testing.expect(!recent.contains(1, 1000 + DUPLICATE_WINDOW_MS));
 }
 
 test "RecentHits with no lifetime never repeats" {

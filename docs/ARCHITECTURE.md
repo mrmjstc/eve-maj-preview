@@ -119,6 +119,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `WM_KEY_CAPTURED` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
 | `WM_ORE_PRICES_FETCHED` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
+| `WM_CHATLOG_FINDINGS` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
 
 `messages.zig` also defines `WM_HOOK_REQUEST`, which goes to the hook thread rather than the timer window (see [Cross-thread data](#cross-thread-data)).
@@ -168,7 +169,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 |---|---|---|
 | Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
 | Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
-| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`. |
+| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `WM_CHATLOG_FINDINGS` post once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `UpdateStatus`. |

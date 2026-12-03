@@ -12,9 +12,9 @@ pub const ChatlogConfig = struct {
     enabled: bool = false,
     chatlogDir: []const u8 = "",
     gamelogDir: []const u8 = "",
-    pollIntervalMs: u32 = 500,
+    pollIntervalMs: u32 = 250,
     idlePollThreshold: u32 = 600,
-    maxPollMultiplier: u8 = 2,
+    maxPollMultiplier: u8 = 1,
 
     pub const ranges = .{
         .pollIntervalMs = .{ 100, 5000 },
