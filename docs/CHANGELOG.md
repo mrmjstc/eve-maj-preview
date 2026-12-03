@@ -25,8 +25,8 @@
 - Manual placement map shows unsaved thumbnails where they are, and follows them live
 - Hide Taskbar Over Clients: taskbar goes behind the active client, even one smaller than the screen
 - Block Focus Stealing: a client you switch to keeps focus until you click elsewhere or press Alt
-- Performance tab: Client Speed raises the focused client's priority, lowers background clients' and puts them in efficiency mode
-- Per-character Keep at Full Speed setting
+- Performance tab: CPU Priority raises the focused client's priority, lowers background clients' and puts them in efficiency mode
+- Per-character Exclude from CPU Priority setting
 - Config window controls named for screen readers
 - Releases include a SHA256SUMS.txt
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings

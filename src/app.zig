@@ -469,7 +469,7 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.client_speed.update(&self.global_settings.clientSpeed, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.client_speed.update(&self.global_settings.cpuPriority, &self.store.live, scout_result.windows, win32.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();

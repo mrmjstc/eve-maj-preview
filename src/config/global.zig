@@ -76,12 +76,12 @@ pub const ProtocolLinksConfig = struct {
 };
 
 /// Here rather than in a profile, since it's about the PC; each off by default.
-pub const ClientSpeedConfig = struct {
+pub const CpuPriorityConfig = struct {
     raiseFocusedClient: bool = false,
     lowerBackgroundClients: bool = false,
     backgroundEfficiencyMode: bool = false,
 
-    pub const Wire = wire.Wire(ClientSpeedConfig);
+    pub const Wire = wire.Wire(CpuPriorityConfig);
 };
 
 const LoadOutcome = enum { loaded, missing, unreadable, malformed };
@@ -128,7 +128,7 @@ pub const GlobalConfig = struct {
     runOnStartup: bool = false,
     autoRegisterProtocol: bool = true,
     protocolLinks: ProtocolLinksConfig = .{},
-    clientSpeed: ClientSpeedConfig = .{},
+    cpuPriority: CpuPriorityConfig = .{},
     alwaysOnTop: bool = true,
     advancedMode: bool = false,
     moveOnProfileSwitch: bool = false,
