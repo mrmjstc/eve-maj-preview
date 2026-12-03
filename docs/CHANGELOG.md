@@ -28,15 +28,13 @@
 - Performance tab: CPU Priority raises the focused client's priority, lowers background clients' and puts them in efficiency mode
 - Per-character Exclude from CPU Priority setting
 - Config window controls named for screen readers
-- Releases include a SHA256SUMS.txt
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 - Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
 - Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
 
 ### Changed
 - Configuration window: own title bar, with the profile picker moved to the bottom left
-- Profile switches and view-mode changes restyle thumbnails in place instead of rebuilding them one by one - a lot faster
-- Chatlog polling sleeps while no clients are running
+- Profile switches and view-mode changes are a lot faster
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
 - Panels, map and config window share one look, font, icon set and colours
 - Config window: settings regrouped into Clients, Display, Panels, Input, Alerts and App
@@ -61,7 +59,7 @@
 - Hide Thumbnail no longer hides the client list row
 - Intel panel: its own font, timestamp and merge settings, no longer the History panel's
 - Eve Stars: avoided systems come from your Eve Stars saved list, no longer stored in profiles
-- Eve Stars token stored encrypted with Windows DPAPI
+- Eve Stars token stored encrypted
 - Import Settings: Alert Options is its own section, apart from Thumbnail Appearance
 - Systems, Travel Mode jumps and activity readings survive a profile switch
 - Startup carries on without log monitoring, or with no windows found, when either fails
@@ -102,7 +100,6 @@
 - Client List keeps its own position instead of moving the thumbnails' start position
 - Region edit hint matches the mode it falls back to
 - Config window: a failed Save keeps your edits and stays unsaved, so it can be retried
-- Config window: character portraits load a few at a time
 - Config window: settings search no longer crashes on the panels' Layout sections or with a preview popover open
 - Characters tab: selection no longer jumps after Discard
 - Placement tab: Thumbnail Spaces card fits all of a space's settings without scrolling
@@ -113,15 +110,11 @@
 - A briefly locked settings file or profile no longer resets settings or stops the app starting
 - A failed global settings save no longer corrupts the last-used profile name
 - An unreadable profile that can't be backed up is left untouched instead of saved over with defaults
-- Profiles and global settings too large to load again are no longer saved
 - Profiles: an action whose profile switch fails reports the failure and stops
 - Profiles: a rename whose switch fails is undone
 - EVE-O Preview import: RWin hotkeys now fire
 - Game Events: custom sounds on Fleet Follow and Fleet Regrouped no longer crash the app
-- Messages from other programs can no longer crash the app
 - Tray: Minimize and Close Group act on the saved groups, like their hotkeys
-- Update check opens only this app's release pages
-- Thumbnails recover from a failed window setup on the next try
 
 ## [1.0.9] - 2026-10-29
 
