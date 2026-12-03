@@ -39,7 +39,7 @@ const Keyword = struct {
 };
 
 const Rule = struct {
-    /// Its place in the profile's list, as rules here are sorted by kind.
+    /// Its place in the profile's list, as rules here are sorted.
     config_index: usize,
     kind: ChatAlertKind,
     /// In the rule set's arena.
@@ -81,7 +81,7 @@ pub const RuleSet = struct {
     allocator: std.mem.Allocator,
     /// Owned; a pointer, so a RuleSet can be moved.
     arena: *std.heap.ArenaAllocator,
-    /// By kind, then as listed in the profile; in `arena`.
+    /// See checksBefore; in `arena`.
     rules: []const Rule,
     /// Characters whose chat alerts the user turned off, in `arena`; they never receive one, so another client must.
     muted_characters: []const []const u8,
@@ -95,13 +95,12 @@ pub const RuleSet = struct {
         const arena_allocator = arena.allocator();
 
         var rules: std.ArrayList(Rule) = .empty;
-        for (std.enums.values(ChatAlertKind)) |kind| {
-            for (configs, 0..) |rule_config, config_index| {
-                if (rule_config.kind != kind or !rule_config.enabled) continue;
-                const rule = try compile(arena_allocator, rule_config, config_index);
-                if (canMatch(&rule)) try rules.append(arena_allocator, rule);
-            }
+        for (configs, 0..) |rule_config, config_index| {
+            if (!rule_config.enabled) continue;
+            const rule = try compile(arena_allocator, rule_config, config_index);
+            if (canMatch(&rule)) try rules.append(arena_allocator, rule);
         }
+        std.mem.sort(Rule, rules.items, {}, checksBefore);
 
         const muted = try arena_allocator.alloc([]const u8, muted_characters.len);
         for (muted, muted_characters) |*copy, name| copy.* = try arena_allocator.dupe(u8, name);
@@ -228,6 +227,12 @@ fn compile(arena: std.mem.Allocator, rule_config: ChatAlertConfig, config_index:
         .max_jumps = rule_config.max_jumps,
         .cooldown_ms = rule_config.cooldown_ms,
     };
+}
+
+/// By kind, intel nearest range first so a closer rule isn't shadowed by a wider one, then as listed in the profile.
+fn checksBefore(_: void, first: Rule, second: Rule) bool {
+    if (first.kind != second.kind) return @backingInt(first.kind) < @backingInt(second.kind);
+    return first.kind == .intel and first.max_jumps < second.max_jumps;
 }
 
 fn termIterator(list: []const u8) std.mem.TokenIterator(u8, .scalar) {
@@ -561,6 +566,19 @@ test "a hit names its rule's place in the profile, not its place after sorting b
     const clients = [_]Client{clientAt("Main", "Jita")};
     try testing.expectEqual(@as(usize, 1), rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
     try testing.expectEqual(@as(usize, 0), rules.firstHit("Fleet", said("bubble"), &clients).?.rule_index);
+}
+
+test "the nearest-range intel rule wins, however the rules are listed" {
+    const configs = [_]ChatAlertConfig{
+        .{ .kind = .intel, .channels = "*", .max_jumps = 10 },
+        .{ .kind = .intel, .channels = "*", .max_jumps = 3 },
+        .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
+    };
+    var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
+    defer rules.deinit();
+    const clients = [_]Client{clientAt("Main", "Jita")};
+    try testing.expectEqual(@as(usize, 2), rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
+    try testing.expectEqual(@as(usize, 1), rules.firstHit("Fleet", said("Urlen hostile"), &clients).?.rule_index);
 }
 
 test "disabled rules and ones that can't match are left out" {

@@ -820,7 +820,7 @@ An exact name beats a pattern regardless of order; otherwise the first match win
 
 ### chatAlerts
 
-Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, then keyword, each in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
+Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, smallest `max_jumps` first, then keyword, ties in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
