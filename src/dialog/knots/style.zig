@@ -606,7 +606,7 @@ pub const link: Style = .{
     .foreground = .accent,
     .font_size = .xs,
     .radius = .none,
-    .hover = &.{ .foreground = .accented, .state_layer = 0 },
+    .hover = &.{ .foreground = .highlighted, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
 

@@ -14,12 +14,14 @@ const log = @import("../../../log.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const Button = ui.component.Button;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
 const REPOSITORY_URL = "https://github.com/mrmjstc/eve-maj-preview";
 const DISCORD_URL = "https://discord.com/users/159459744170508288";
+/// Field ids and template names match .github/ISSUE_TEMPLATE/.
+const BUG_REPORT_URL = REPOSITORY_URL ++ "/issues/new?template=bug_report.yml&labels=bug&version=" ++ build_options.version;
+const FEATURE_REQUEST_URL = REPOSITORY_URL ++ "/issues/new?template=feature_request.yml&labels=enhancement";
 
 const THANKS = [_][]const u8{ "Aulis", "Cy", "Amaliana", "Technoprobe", "Yabu Kusanagi", "Sevey", "GlassBlunt", "The Llama", "khivus" };
 const THANKS_COLUMNS = 3;
@@ -27,6 +29,12 @@ const THANKS_COLUMNS = 3;
 const VERSION_TEXT_MAX = 64;
 /// A bold label then its value, inset like a row.
 const FACT_ROW: ui.Style = .{ .direction = .row, .@"align" = .center, .gap = 6, .padding = .xy(style.ROW_INSET, 0) };
+
+const Link = struct {
+    /// Borrows a literal or lang.text's table.
+    label: []const u8,
+    url: []const u8,
+};
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     try brand(window, context);
@@ -46,23 +54,31 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     }
     try window.widgets.paragraph(context, .str("knots.about.description"), "A modern, lightweight window preview tool for EVE Online, built with Zig.");
     try versionFact(window, context);
-    try fact(context, "Repository:", "github.com/mrmjstc/eve-maj-preview", REPOSITORY_URL);
-    try fact(context, "Discord:", "mjstc", DISCORD_URL);
+    try links(context, "Repository:", &.{.{ .label = "github.com/mrmjstc/eve-maj-preview", .url = REPOSITORY_URL }}, null);
+    try links(context, "Discord:", &.{.{ .label = "mjstc", .url = DISCORD_URL }}, lang.text("DM me for help, bugs or requests"));
+    try links(context, "Feedback:", &.{
+        .{ .label = lang.text("Report a bug"), .url = BUG_REPORT_URL },
+        .{ .label = lang.text("Request a feature"), .url = FEATURE_REQUEST_URL },
+    }, null);
     try section.close(context);
 }
 
-/// A bold label and its value, which opens `url` in the browser when given.
-fn fact(context: *ui.Frame, comptime label: []const u8, value: []const u8, url: ?[]const u8) !void {
+/// A bold label, then links that open in the browser, separated by dots, then `note` in plain text.
+fn links(context: *ui.Frame, comptime label: []const u8, entries: []const Link, note: ?[]const u8) !void {
     const row = Rect{ .key = .str("knots.about.fact:" ++ label), .style = &FACT_ROW };
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.label:" ++ label), .content = lang.text(label), .style = &style.fact_label });
-    const target = url orelse {
-        try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.value:" ++ label), .content = value, .style = &style.hint_plain });
-        try row.close(context);
-        return;
-    };
-    if ((try context.interact(Button{ .key = .str("knots.about.fact.link:" ++ label), .label = value, .style = &style.link })).clicked) {
-        if (!win32.shellOpenUrl(target)) slog.warn("Failed to open '{s}' in the browser", .{target});
+    for (entries, 0..) |entry, index| {
+        if (index > 0) {
+            try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.about.fact.separator:" ++ label).indexed(index), .content = "·", .style = &style.hint_plain });
+        }
+        if (try widgets.link(context, ui.Key.str("knots.about.fact.link:" ++ label).indexed(index), entry.label)) {
+            if (!win32.shellOpenUrl(entry.url)) slog.warn("Failed to open '{s}' in the browser", .{entry.url});
+        }
+    }
+    if (note) |content| {
+        try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.note_separator:" ++ label), .content = "·", .style = &style.hint_plain });
+        try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.note:" ++ label), .content = content, .style = &style.hint_plain });
     }
     try row.close(context);
 }
@@ -76,7 +92,7 @@ fn versionFact(window: *Window, context: *ui.Frame) !void {
     var buf: [VERSION_TEXT_MAX]u8 = undefined;
     if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buf)) |version| {
         const label = try lang.format(context.arena(), "{version} available", .{ .version = version });
-        if ((try context.interact(Button{ .key = .src(@src()), .label = label, .style = &style.link })).clicked) {
+        if (try widgets.link(context, .src(@src()), label)) {
             update_notice.openIfAvailable(window);
             context.requestRedraw();
         }

@@ -55,7 +55,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const line = Rect{ .key = .src(@src()), .style = &style.text_link_row };
     _ = try line.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("A new version is available:"), .style = &style.modal_text_inline });
-    if ((try context.interact(Button{ .key = .src(@src()), .label = if (window.update_notice.version.len > 0) window.update_notice.version else window.update_notice.url, .style = &style.link })).clicked) {
+    if (try widgets.link(context, .src(@src()), if (window.update_notice.version.len > 0) window.update_notice.version else window.update_notice.url)) {
         if (!win32.shellOpenUrl(window.update_notice.url)) slog.warn("Failed to open '{s}' in the browser", .{window.update_notice.url});
     }
     try line.close(context);

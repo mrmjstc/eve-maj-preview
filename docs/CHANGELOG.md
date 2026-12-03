@@ -28,6 +28,7 @@
 - Performance tab: CPU Priority raises the focused client's priority, lowers background clients' and puts them in efficiency mode
 - Per-character Exclude from CPU Priority setting
 - Config window controls named for screen readers
+- About: Report a bug and Request a feature links
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 - Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
 - Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
@@ -75,6 +76,7 @@
 - Config window: Text Overlays settings drop their text's name header
 - Uses less CPU with thumbnails shown, most with many clients
 - Log alerts and system changes show about twice as fast: logs are checked every 0.25 s by default, with no slowdown when quiet
+- Links show a hand cursor and brighten on hover
 
 ### Fixed
 - Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys

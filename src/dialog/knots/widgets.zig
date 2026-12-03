@@ -1027,7 +1027,7 @@ pub const Widgets = struct {
     fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: ?[]const u8, is_checked: *bool) !LinkedSwitch {
         const row = try self.openBinding(context, key, label);
         try context.e(Rect{ .key = key.indexed(3), .style = &style.spacer });
-        const is_link_clicked = if (link_label) |text| (try context.interact(Button{ .key = key.indexed(5), .label = lang.text(text), .style = &style.link })).clicked else false;
+        const is_link_clicked = if (link_label) |text| try link(context, key.indexed(5), lang.text(text)) else false;
         const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
         try row.close(context);
         if (is_flipped or is_link_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_link_clicked = is_link_clicked };
@@ -1438,6 +1438,13 @@ pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: 
     if (shown.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
     try button.close(context);
     return response.clicked and !is_disabled;
+}
+
+/// Accent text with a hand cursor on hover; true when clicked.
+pub fn link(context: *ui.Frame, key: ui.Key, label: []const u8) !bool {
+    const response = try context.interact(Button{ .key = key, .label = label, .style = &style.link });
+    if (response.hovered) context.ui().requestCursor(.pointer);
+    return response.clicked;
 }
 
 /// knots lays out a Text without padding, border or background, so they go on a surrounding Rect.
