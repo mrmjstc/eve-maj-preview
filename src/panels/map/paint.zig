@@ -122,9 +122,9 @@ const PlaceRow = struct {
     system: SystemIndex,
     /// Muted after the system's name, cut short before `detail`; borrowed for the draw.
     place: []const u8,
-    /// Against the line's right; borrowed for the draw.
-    detail: []const u8,
-    detail_color: u32,
+    /// Against the line's right, or empty; borrowed for the draw.
+    detail: []const u8 = "",
+    detail_color: u32 = list_look.MUTED,
 };
 
 /// One render's drawing.
@@ -169,6 +169,7 @@ pub const Painter = struct {
         if (self.state.wormhole_card) |*card| self.drawWormholeCard(bitmap, loaded, card, scene);
         if (self.state.timer_card) |*card| self.drawTimerCard(bitmap, loaded, card, scene);
         if (self.state.route_card) |*card| self.drawRouteCard(bitmap, loaded, card, scene);
+        if (self.state.pinned_card) |*card| self.drawPinnedCard(bitmap, loaded, card);
         if (!self.state.is_picking_region) {
             var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
             drawLegends(bitmap, self.legends(scene, &paint, &legend_buffer), areas, loaded.chrome, self.state.chrome.bottomBars());
@@ -377,10 +378,32 @@ pub const Painter = struct {
         }
     }
 
+    /// A line a pinned system: its system and region.
+    fn drawPinnedCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard) void {
+        finishGdiDrawing();
+        look.drawListCard(bitmap.canvas(), card, self.state.hoveredIndex(.pinned_row), self.state.hover.kind == .pinned_header);
+
+        const dc = bitmap.mem_dc;
+        const text = fonts.chrome;
+        const left = card.box.left + look.INTEL_PADDING_X;
+        const right = card.box.right - look.INTEL_PADDING_X;
+        _ = win32.SelectObject(dc, fonts.semibold_font);
+        panel_chrome.drawLine(dc, "Pinned", left, centredTop(card.header, text.name_height), list_look.NAME);
+        _ = win32.SelectObject(dc, text.name_font);
+        if (card.is_collapsed) return;
+        for (card.rows[0..card.row_count], 0..) |box, row_index| {
+            const system = self.state.pinnedEntryAt(row_index) orelse break;
+            self.drawPlaceRow(dc, left, right, centredTop(box, text.name_height), .{
+                .system = system,
+                .place = universe.regionName(universe.systemInfo(system).region),
+            });
+        }
+    }
+
     /// The system in its security colour, or lit while selected.
     fn drawPlaceRow(self: *const Painter, dc: win32.HDC, left: i32, right: i32, top: i32, row: PlaceRow) void {
-        const detail_width = panel_chrome.textWidth(dc, row.detail);
-        panel_chrome.drawLine(dc, row.detail, right - detail_width, top, row.detail_color);
+        const detail_width = if (row.detail.len > 0) panel_chrome.textWidth(dc, row.detail) else 0;
+        if (row.detail.len > 0) panel_chrome.drawLine(dc, row.detail, right - detail_width, top, row.detail_color);
         const system_name = universe.systemName(row.system);
         const is_lit = self.state.focus_system == row.system;
         panel_chrome.drawLine(dc, system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(universe.systemInfo(row.system).security_tenths));
@@ -988,7 +1011,7 @@ pub const Painter = struct {
 
     fn tooltipFor(self: *const Painter, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
         const system: SystemIndex = switch (self.state.hover.kind) {
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
+            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
             .map_control => return text_mod.mapControlTooltip(@fromBackingInt(@intCast(self.state.hover.index)), self.config.mapPanel.alwaysOnTop),
             .region => {
                 const region: RegionIndex = @intCast(self.state.hover.index);
@@ -1120,7 +1143,7 @@ pub const Painter = struct {
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.
                 break :blk .{ .x = box.left, .y = box.top - popup_look.TOOLTIP_PADDING };
             },
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .popup_row, .submenu_row, .nested_row, .search_box => .{ .x = 0, .y = 0 },
+            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => .{ .x = 0, .y = 0 },
         };
     }
 };

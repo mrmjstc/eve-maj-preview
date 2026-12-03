@@ -45,6 +45,8 @@ pub const Sources = struct {
     /// Borrowed for one capture.
     excluded_characters: []const []const u8,
     /// Borrowed for one capture.
+    checked_characters: []const []const u8,
+    /// Borrowed for one capture.
     hotkey_groups: []const config.HotkeyGroupConfig,
     /// Borrowed for one capture.
     thumbnails: []const window.ThumbnailWindow,
@@ -109,6 +111,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
         .active_hwnd = if (sources.active_hwnd) |hwnd| @intFromPtr(hwnd) else null,
         .are_hotkeys_suspended = sources.are_hotkeys_suspended,
         .excluded_characters = sources.excluded_characters,
+        .checked_characters = sources.checked_characters,
         .groups = groups,
         .thumbnails = thumbnails,
         .clients = clients,
@@ -156,6 +159,9 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .shows_exclusion = settings.show_exclusion_overlay,
         .exclusion_style = settings.exclusion_overlay_style,
         .exclusion_color = settings.exclusion_overlay_color,
+        .shows_check_mark = settings.show_check_mark_overlay,
+        .check_mark_style = settings.check_mark_overlay_style,
+        .check_mark_color = settings.check_mark_overlay_color,
         .texts = texts,
         .notifications = if (drawn.notifications) |box| snapshotBox(box) else null,
         .notifications_bg_color = drawn.notifications_bg_color,

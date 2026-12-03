@@ -9,24 +9,33 @@
 - Intel Map: Show Route with alternatives
 - Intel Map: NPC delta right away with an Eve Stars token
 - Intel Map: Scroll Out to New Eden setting; a fast scroll-out stops at the whole region
+- Intel Map: Pinned card, with Pin System and Unpin System in a system's right-click menu
 - Eve Stars: set destinations from the map
 - Chat alerts: keyword and intel alerts for any chat channel, with bundled sounds
 - Cloaked Can't Warp game event
+- ECM Jammed game event
 - Panels: Always on Top, Lock Position, and snapping to each other
 - Intel panel: range filter, jump counts, mute, and show on map
 - Client List: group by system
 - Client List: optional totals line adding up every client's rates
 - Mining rate per minute or per hour
 - Per-character Hide from Client List setting
+- Mining: Auto Refresh for ore prices (never, 1, 7 or 30 days)
 - Blank thumbnails: turn off the live preview per profile or per character, with a fill color or a dimmed border color
 - Manual placement map shows unsaved thumbnails where they are, and follows them live
 - Hide Taskbar Over Clients: taskbar goes behind the active client, even one smaller than the screen
-- Performance tab: Client Speed raises the focused client's priority, lowers background clients' and puts them in efficiency mode
-- Per-character Keep at Full Speed setting
+- Block Focus Stealing: a client you switch to keeps focus until you click elsewhere or press Alt
+- Performance tab: CPU Priority raises the focused client's priority, lowers background clients' and puts them in efficiency mode
+- Per-character Exclude from CPU Priority setting
 - Config window controls named for screen readers
-- Releases include a SHA256SUMS.txt
+- About: Report a bug and Request a feature links
+- Ctrl+click check marks on thumbnails, with style, color and opacity settings
+- Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
+- Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
 
 ### Changed
+- Configuration window: own title bar, with the profile picker moved to the bottom left
+- Profile switches and view-mode changes are a lot faster
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
 - Panels, map and config window share one look, font, icon set and colours
 - Config window: settings regrouped into Clients, Display, Panels, Input, Alerts and App
@@ -51,14 +60,30 @@
 - Hide Thumbnail no longer hides the client list row
 - Intel panel: its own font, timestamp and merge settings, no longer the History panel's
 - Eve Stars: avoided systems come from your Eve Stars saved list, no longer stored in profiles
-- Eve Stars token stored encrypted with Windows DPAPI
+- Eve Stars token stored encrypted
 - Import Settings: Alert Options is its own section, apart from Thumbnail Appearance
 - Systems, Travel Mode jumps and activity readings survive a profile switch
 - Startup carries on without log monitoring, or with no windows found, when either fails
 - Ultra Potato Mode moved to the Performance tab, shown outside Advanced Mode
 - Uses about 30 MB less memory
+- Exclusion Cross overlay: a centred X matching the check mark, not corner to corner
+- Map's Send To list refreshes on right-click and every 30s
+- Right-click submenus overlap their menu, like Windows 11's
+- Ultra Potato Mode: Apply on the profile row, disabled while EVE runs; profiles listed by name only
+- Thumbnails always hide while drawing a region; setting removed
+- Config window: Hotkey Groups moved to Input
+- Config window: profile menu sized to its widest item
+- Config window: Text Overlays settings drop their text's name header
+- Uses less CPU with thumbnails shown, most with many clients
+- Log alerts and system changes show about twice as fast: logs are checked every 0.25 s by default, with no slowdown when quiet
+- Links show a hand cursor and brighten on hover
 
 ### Fixed
+- Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys
+- Showing a thumbnail no longer takes focus from the active client
+- Auto-minimize no longer pulls focus back to a client you just left
+- A busy client no longer takes focus back from a late second activation request
+- Client List no longer highlights rows for alerts with Show Text and Show Border both off
 - Client List and Alert History previews outline the whole panel when Panel is selected
 - Client List preview: rates line up with pilot names
 - Panel previews show a different unique colour per pilot
@@ -79,7 +104,6 @@
 - Client List keeps its own position instead of moving the thumbnails' start position
 - Region edit hint matches the mode it falls back to
 - Config window: a failed Save keeps your edits and stays unsaved, so it can be retried
-- Config window: character portraits load a few at a time
 - Config window: settings search no longer crashes on the panels' Layout sections or with a preview popover open
 - Characters tab: selection no longer jumps after Discard
 - Placement tab: Thumbnail Spaces card fits all of a space's settings without scrolling
@@ -90,15 +114,11 @@
 - A briefly locked settings file or profile no longer resets settings or stops the app starting
 - A failed global settings save no longer corrupts the last-used profile name
 - An unreadable profile that can't be backed up is left untouched instead of saved over with defaults
-- Profiles and global settings too large to load again are no longer saved
 - Profiles: an action whose profile switch fails reports the failure and stops
 - Profiles: a rename whose switch fails is undone
 - EVE-O Preview import: RWin hotkeys now fire
 - Game Events: custom sounds on Fleet Follow and Fleet Regrouped no longer crash the app
-- Messages from other programs can no longer crash the app
 - Tray: Minimize and Close Group act on the saved groups, like their hotkeys
-- Update check opens only this app's release pages
-- Thumbnails recover from a failed window setup on the next try
 
 ## [1.0.9] - 2026-10-29
 

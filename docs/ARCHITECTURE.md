@@ -74,9 +74,9 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
-| `rebuilt.thumbnail_set` | Rebuilt on a profile switch or view-mode change. A Save keeps it and only refills it, since the dialog has already previewed the changes and a rebuild would make every thumbnail flash. |
+| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows shows them one by one. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
 | `rebuilt.chatlog_monitor` | Kept across reloads, paused while they run. Rebuilt only when the log folders change, and destroyed when log monitoring is turned off. |
-| `rebuilt.list_window` | Built and torn down with `thumbnail_set`; `ClientList` and `ThumbnailsAndList` modes only. |
+| `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `ClientList` and `ThumbnailsAndList` modes only. |
 
 ### Invariants
 
@@ -94,12 +94,13 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `requestProfileSwitch` → `WM_SWITCH_PROFILE` → `switchProfile` | Tray, hotkey | Deferred to the next message-loop turn, since the switch tears down subsystems such as the hotkey manager, which may be the caller still running. |
 | `switchProfile` | Protocol link, dialog | Loads the profile into a new store, then runs `restart.run`. |
 | `saveSettings` (`DIALOG_HOST.save`) | Dialog Save | Commits `live` → `saved` on the same store, runs `restart.run` adopting a copy of the global draft, then writes and applies `GlobalConfig`. Does nothing if neither the profile nor the global settings changed. |
-| `onLiveProfileEdited` (`DIALOG_HOST.run`) | Every dialog edit | Restyles and reflows; rebuilds the `ThumbnailSet` only on a view-mode change. |
+| `onLiveProfileEdited` (`DIALOG_HOST.run`) | Every dialog edit | Restyles and reflows, following a view-mode change in place. |
 
 `restart.run` (`control/restart.zig`) runs both at startup and on every reload. It follows the steps `control/restart_plan.zig` (pure, tested) lays out: which subsystems are kept, paused or rebuilt, in what order, and what to bring back up if a step fails.
 
 - If the chatlog worker is kept, it's paused while the new trackers are wired in and it's given the new profile's chat-alert rules (the `apply_monitor_profile` step), then resumed.
 - A new `ProfileStore` is built before anything is torn down, so a load failure leaves the running profile intact.
+- On a profile switch the `ThumbnailSet` is kept: `install_profile` refreshes its caches, which borrow from the store it frees, and `restyle_thumbnail_set` resets its visibility as a new set's, follows the view mode, then moves and redraws every thumbnail in one pass.
 
 ## Main thread messages (`messages.zig`)
 
@@ -115,8 +116,10 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `WM_COPYDATA` | `protocol/run.handleCopyData`: `evemajpreview://` URLs from a second process. |
 | `WM_SWITCH_PROFILE` | `App.runPendingProfileSwitch`. |
 | `WM_HOTKEYS_STATE_CHANGED` | Raises the "hotkeys suspended" or "resumed" notification. |
-| `WM_WIN_KEY_CAPTURED` | `keyboard_hook.onWinKeyCaptured`: a bare Win press the dialog is recording. |
+| `WM_KEY_CAPTURED` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
+| `WM_ORE_PRICES_FETCHED` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
+| `WM_CHATLOG_FINDINGS` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
 
 `messages.zig` also defines `WM_HOOK_REQUEST`, which goes to the hook thread rather than the timer window (see [Cross-thread data](#cross-thread-data)).
@@ -165,20 +168,21 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Thread | Module | Talks to main via |
 |---|---|---|
 | Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
-| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_WIN_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
-| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`. |
+| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
+| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `WM_CHATLOG_FINDINGS` post once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `UpdateStatus`. |
 | Clipboard upload | `hotkeys/paste_upload.zig` (one per press, at most 4 at once) | None; slots claimed through atomics. |
-| Dialog helpers | `pickers.zig`, `prices.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
+| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
+| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `orePriceRefresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then a `WM_ORE_PRICES_FETCHED` carrying no pointer. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; then fetches logos of alliances it hasn't seen) | Atomic snapshot and logo-colour swaps, taken on the tick. |
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | Atomic reply swap, taken on the tick or the panel's 100 ms timer. |
 | Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | Atomic pointer swaps, taken on the tick or the panel's 100 ms timer. |
 | Live sov campaigns | `map/campaigns_feed.zig` (one-shot every 10 s while a running sov timer is listed for the shown regions) | Atomic campaigns swap, laid over the stats snapshot on the tick. |
 | zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | Atomic batch swap, taken on the tick. The read position and requested IDs belong to the running run, or to main between runs. |
 
-The dialog helpers and map feeds all hand results over through `util/handoff.zig`: a `Job` (one run at a time, newest result kept) or `Slot` for a feed, a `Stack` for the dialog helpers. All are lock-free atomic swaps, so neither thread waits on the other.
+The dialog helpers, ore prices and map feeds all hand results over through `util/handoff.zig`: a `Job` (one run at a time, newest result kept) or `Slot` for a feed, a `Stack` for the dialog helpers and ore prices. All are lock-free atomic swaps, so neither thread waits on the other.
 
 ### Worker lifecycles and limits
 
@@ -195,7 +199,7 @@ The dialog helpers and map feeds all hand results over through `util/handoff.zig
 - `CharacterIds` locks its own map.
 - Hook bindings, held presses and the `requireEveFocus` filter: hook thread only. Main changes them through `hook_thread.call`, which posts the change to the hook thread as `WM_HOOK_REQUEST`, runs it there and waits for it to finish.
   - The hook thread never logs while a hook is installed: waiting on the log lock could stall it past `LowLevelHooksTimeout`, and Windows would silently drop the hook. Changes report their outcome for main to log, and failed `WM_HOTKEY` posts are counted for `App.tick` to log.
-- The worker reads `GlobalConfig` ore prices, so new global settings are adopted only while it's stopped.
+- The worker reads `GlobalConfig` ore prices, so new global settings, and prices a refresh saves (`App.adoptOrePrices`), are adopted only while it's stopped.
 
 ## Window discovery, thumbnails and overlays
 
@@ -282,12 +286,13 @@ The dialog helpers and map feeds all hand results over through `util/handoff.zig
 | `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
-| `look.zig` | *(pure, tested)* Sizes, colours, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges) and its `Areas`. |
+| `look.zig` | *(pure, tested)* Sizes, colours, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
 | `coloring.zig` | *(pure, tested)* How markers and gates take their colour from the metric shown. |
 | `metric_segments.zig` | *(pure, tested)* Which metrics each metric bar segment shows, and the value a metric reads from a system. |
 | `ownership.zig` | *(pure, tested)* Who holds the shown systems and regions, ranked, and each holder's colour. |
 | `text.zig` | *(pure, tested)* Tooltips, legends, titles and labels. |
-| `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region, and its scrolling. |
+| `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region. |
+| `pinned_list.zig` | *(pure, tested)* The Pinned card's list, from the profile's pinned system IDs, in the order pinned. |
 | `timer_list.zig` | *(pure, tested)* The sov timer card's list, soonest first. |
 | `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates, its saved avoid list (the only avoid list; profiles don't keep one), the planned route, and how each call turned out. |
 | `traffic.zig` | Owns the Eve Stars activity feed for the panel: keeps the latest kill and jump totals for each span, and fills in the NPC delta's missing hour (see **NPC delta** under [Map data and feeds](#map-data-and-feeds-map)). |
@@ -357,9 +362,9 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 ### Activation and window actions
 
 - `control/activation.zig` (`activate`): where every click, cycle and protocol switch ends. It brings the client to the foreground and restores it if minimized. It then handles the focus change at once rather than waiting for the foreground hook, which can be late: the active border, auto-minimize's record and the cycle positions. Finally it dismisses notifications set to clear on a click, and redraws up to 4 changed thumbnails straight away.
-- `platform/focus_grant.zig`: Windows only lets `SetForegroundWindow` succeed for a process that just received input. A key caught by the low-level hook doesn't count as input to the app, so it registers a real `RegisterHotKey` on a combo no one can press, and triggers it with `keybd_event`. Receiving that `WM_HOTKEY` gives the app the right to set the foreground window.
-- `control/auto_minimize.zig`: minimizes idle clients from each roster client's minimized state, idle time and minimize exclusion; decisions in `minimize_rules.zig` (pure, tested).
-- `performance/`: Client Speed. `client_speed.zig` (`ClientSpeed`, in `App.persistent`) keeps a handle on each client process and sets its CPU priority and efficiency mode; `plan.zig` (pure, tested) picks each client's speed from its role: focused, background, or kept at full speed. `activation.activate` and `focus.onClientFocused` speed a client up before it comes forward, while the tick slows background clients only `plan.SETTLE_MS` after focus last moved, so cycling never waits on it. Everything goes back to Windows' default when the options are turned off or the app exits.
+- `platform/focus_grant.zig`: Windows only lets `SetForegroundWindow` succeed for a process that just received input. A key caught by the low-level hook doesn't count as input to the app, so it registers a real `RegisterHotKey` on a combo no one can press, and triggers it with `keybd_event`. Receiving that `WM_HOTKEY` gives the app the right to set the foreground window; it's triggered on every switch, but only retries the switch when the direct call failed, since a busy client acts on a second request late. With `blockFocusStealing`, a switch to an EVE client then takes Windows' foreground lock, which Windows lifts on a click or an Alt press and `control/focus.zig` lifts when focus leaves EVE; the app's own windows come forward through its `setForegroundWindow`, which unlocks first.
+- `control/auto_minimize.zig`: minimizes idle clients from each roster client's minimized state, idle time and minimize exclusion; decisions in `minimize_rules.zig` (pure, tested). A minimize is asynchronous, so a client still getting to one isn't asked again for a second.
+- `performance/`: CPU Priority. `client_speed.zig` (`ClientSpeed`, in `App.persistent`) keeps a handle on each client process and sets its CPU priority and efficiency mode; `plan.zig` (pure, tested) picks each client's speed from its role: focused, background, or excluded. `activation.activate` and `focus.onClientFocused` speed a client up before it comes forward, while the tick slows background clients only `plan.SETTLE_MS` after focus last moved, so cycling never waits on it. Everything goes back to Windows' default when the options are turned off or the app exits.
 - `clients/`: the EVE windows themselves. Besides `Scout`, the roster, cycle exclusions and auto colours, it holds the actions on them: minimize, close and move (`actions.zig`), restoring with or without Windows' animation (`animation.zig`'s `showClient`), correcting a client EVE moves while it loads (`auto_move.zig`), and marking clients fullscreen so Explorer puts the taskbar behind the active one (`taskbar.zig`, which App re-marks every client with after the setting changes or Explorer restarts). Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 
 ```text
@@ -402,6 +407,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
   - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.
   - `resources.zig` samples CPU, RAM and VRAM (PDH) per client process; `ping.zig` pings each client's game server with asynchronous ICMP echoes polled each tick. Both follow `store.live`, so they preview before Save, and write onto the roster client's `stats` (`activity/stats.zig`) through `Roster.updateStats`.
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
+  - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread, for Fetch Prices or when `App.checkOrePrices`, hourly and only with no EVE client open, finds the saved ones older than `orePriceRefresh` allows.
 
 ## Notifications
 
@@ -430,7 +436,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 - **`store.zig` (`ProfileStore`):** the only writer of the running profile.
   - `live`: what the app shows, including unsaved dialog edits. Read by `ThumbnailSet` and panels.
   - `saved`: what's on disk. Read by setup-once consumers: `Scout` filters, hotkey bindings, chatlog, trackers, the tick timer.
-  - Runtime changes (drags, tray toggles, group membership) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .startX = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
+  - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .startX = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
   - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
@@ -439,7 +445,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
   - `field_strings.zig` (pure): which string fields still hold their default literal and which hold owned copies, so only the copies are freed.
   - `profiles.zig`: load (strict for user switches; startup falls back to the default profile), save, create (exclusive), copy, rename, backup and restore. Every name passes `validateName`.
   - `import/`: EVE-X / EVE-MultiPreview, EVE-APM (INI), EVE-O and own profiles → `Draft` → patch ops. Their parsing is unit-tested.
-  - `global.zig`: `GlobalConfig`, the settings every profile shares: last profile, log level, language, the log folders (`chatlog`), cross-profile hotkeys (profile switching, cycling all clients or apps, app and URL hotkeys), run on startup, update checks, the protocol handler and `protocolLinks`, Client Speed (`clientSpeed`), ore prices, and the Eve Stars token.
+  - `global.zig`: `GlobalConfig`, the settings every profile shares: last profile, log level, language, the log folders (`chatlog`), cross-profile hotkeys (profile switching, cycling all clients or apps, app and URL hotkeys), run on startup, update checks, the protocol handler and `protocolLinks`, CPU Priority (`cpuPriority`), ore prices, and the Eve Stars token.
 
 ## Configuration window (`dialog/`)
 
@@ -456,13 +462,13 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
   - A replaced string is freed one frame later, since the current frame may still be drawing it.
   - The session is dirty when the profile differs from what's saved, or when a Save that included global changes failed.
   - `save()` hands `App` the dirty flag and the global draft. `App` adopts a copy, so if the save fails, the draft still holds what the user typed.
-- `knots/form.zig`: lays out the header, sidebar (tabs grouped under Clients, Display, Input, Alerts and App), open tab, footer and prompts. `knots/tabs/` has one file per tab, plus sections kept in their own files (`panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig`, drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
+- `knots/form.zig`: lays out the title bar, sidebar (tabs grouped under Clients, Display, Input, Alerts and App, with the profile button at its foot), open tab, footer and prompts. `knots/tabs/` has one file per tab, plus sections kept in their own files (`panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig`, drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
 - `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, and styles built on `palette.zig`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
-- `knots/header.zig`: the header's brand and profile menu, and the prompts it opens. `profiles.zig` runs the profile and backup actions (switch, create, copy, rename, delete, reset, back up, restore) between frames, since each can replace the documents. `import_dialog.zig` is the Import Settings dialog. `status.zig` is the footer's status line.
+- `knots/header.zig`: the window's own title bar (knots draws it frameless): the brand it's dragged by, and minimize, maximize and close. `profile_menu.zig`: the profile button, the menu it opens upward, and the prompts the menu opens. `profiles.zig` runs the profile and backup actions (switch, create, copy, rename, delete, reset, back up, restore) between frames, since each can replace the documents. `import_dialog.zig` is the Import Settings dialog. `status.zig` is the footer's status line.
 - `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
-- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `esi_prices.zig` (Jita ore prices), `ultra_potato.zig` (patches EVE's graphics YAML).
+- `tools/`: `region_select.zig` (full-screen overlay for drawing a thumbnail space, its state in an `Overlay` its window procedure finds through `GWLP_USERDATA`; math in `region_math.zig`), `ultra_potato.zig` (patches EVE's graphics YAML, and keeps dated backups of it to restore), `settings_lock.zig` (locks an EVE settings profile by marking its files read-only).
 
 ## Module dependencies
 
@@ -477,7 +483,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
 
 A second exe, `eve-maj-sim` (`zig build sim`), that stands in for EVE clients so the app can be tested without the game. It reuses only leaf modules, never `App` or anything that runs the app: the dialog's look (`dialog/knots/style.zig`, `widgets.zig` with the `search.zig` it indexes into, `glyphs.zig`, `images.zig`, `color_convert.zig`), `platform/win32.zig` and `gdi_overlay.zig`, `log.zig`, the embedded map (`map/universe.zig`), and the log parsers it writes for (`chatlog/lines.zig`, `notifications/gamelog_events.zig`).
 
-- `sim.zig`: entry point; runs in `%TEMP%\EveMajSimulator`. With `--client <name>` it becomes one client instead.
+- `sim.zig`: entry point; runs in `%TEMP%\EveMajSimulator`. With `--client <name>` it becomes one client instead; `EVE_MAJ_SIM_CLIENT_LAG_MS`, inherited by the clients, delays every message a client handles, to reproduce focus races under load.
 - `client_window.zig`: a client. One `trinityWindow` per process, titled `EVE - <name>`; the controller posts `WM_SIM_LOGIN` / `WM_SIM_LOGOUT` to change the title.
 - `fleet.zig`: the controller. Copies itself to `exefile.exe` (Scout's filter needs that name), starts and ends client processes, and writes their chatlogs, gamelogs and channel logs.
 - `lines.zig` *(pure, tested against `chatlog/lines.zig` and `gamelog_events.zig`)*: every log name, header and line it writes.

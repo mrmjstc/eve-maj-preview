@@ -33,7 +33,7 @@ const MAJ_GROUPS = [_]Group{
     .{ .label = "Clients", .ids = &.{ "characters", "hotkeyGroups", "autoMinimize", "autoMovePosition", "timer", "windowFilters" } },
     .{ .label = "Display", .ids = &.{ "display", "thumbnail", "systemColors", "thumbnailSpaces", "snapping", "panelSnapping", "mining", "combat", "bounty", "resources", "ping" } },
     .{ .label = "Panels", .ids = &.{ "listView", "historyPanel", "mapPanel", "intelPanel", "intel" } },
-    .{ .label = "Input", .ids = &.{ "hotkeys", "interaction", "exclusion", "closeAll" } },
+    .{ .label = "Input", .ids = &.{ "hotkeys", "interaction", "exclusion", "checkMark", "closeAll" } },
     .{ .label = "Alerts", .ids = &.{ "notifications", "chatAlerts", "travel" } },
     .{ .label = "App", .ids = &.{ "chatlog", "accentColor" } },
 };
@@ -244,8 +244,8 @@ fn sectionsHeading(context: *ui.Frame, sections: []Section) !void {
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Sections to import"), .style = &style.subheading });
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("All"), .style = &style.link })).clicked) chooseAll(context, sections, true);
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("None"), .style = &style.link })).clicked) chooseAll(context, sections, false);
+    if (try widgets.link(context, .src(@src()), lang.text("All"))) chooseAll(context, sections, true);
+    if (try widgets.link(context, .src(@src()), lang.text("None"))) chooseAll(context, sections, false);
     try row.close(context);
 }
 

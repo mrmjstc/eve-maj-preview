@@ -53,6 +53,7 @@ test {
     _ = @import("dialog/knots/screen_math.zig");
     _ = @import("dialog/knots/selection.zig");
     _ = @import("dialog/tools/region_math.zig");
+    _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
@@ -108,6 +109,7 @@ test {
     _ = @import("panels/map/menu.zig");
     _ = @import("panels/map/metric_segments.zig");
     _ = @import("panels/map/ownership.zig");
+    _ = @import("panels/map/pinned_list.zig");
     _ = @import("panels/map/search.zig");
     _ = @import("panels/map/state.zig");
     _ = @import("panels/map/text.zig");

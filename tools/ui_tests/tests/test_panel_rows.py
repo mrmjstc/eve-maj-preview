@@ -16,6 +16,7 @@ RGB = 0x00FFFFFF
 LIST_NAME_COLOR = 0xFFE8E6E1
 REGIONS = {"The Forge": 10000002, "Domain": 10000043, "Lonetrek": 10000016, "Sinq Laison": 10000032}
 SOLITUDE = 10000044
+AMARR_ID = 30002187
 
 
 def strings(session, kind: str) -> list[str]:
@@ -601,6 +602,14 @@ def test_the_map_shows_up_to_three_more_regions(session):
     show_map(session, regionId=REGIONS["The Forge"], extraRegionId1=REGIONS["Domain"], extraRegionId2=REGIONS["Lonetrek"],
              extraRegionId3=REGIONS["Sinq Laison"], followActive=False)
     wait_for("the map to name all four regions", lambda: map_names(session, REGIONS) == set(REGIONS), details=lambda: strings(session, MAP))
+
+
+@covers("MapPanelConfig.pinnedSystemIds")
+def test_the_pinned_card_lists_pinned_systems_outside_the_regions_shown(session):
+    # Amarr is in Domain, so with The Forge shown only the card names it.
+    show_map(session, regionId=REGIONS["The Forge"], followActive=False, pinnedSystemIds=[AMARR_ID])
+    session.wait_for_panel_text(MAP, "Pinned")
+    session.wait_for_panel_text(MAP, "Amarr")
 
 
 @covers("MapPanelConfig.followActive")

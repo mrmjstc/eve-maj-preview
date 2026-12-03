@@ -9,29 +9,32 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("thumbnail_input");
 
+const ClickModifier = enum { none, shift, ctrl };
+
 /// A left press waiting for its release when clicks trigger on mouse-up; right-click drags instead.
 const ClickState = struct {
     is_pending: bool = false,
     hwnd: ?win32.HWND = null,
     source_hwnd: ?win32.HWND = null,
-    is_shift_pressed: bool = false,
+    modifier: ClickModifier = .none,
 };
 
 var g_click_state: ClickState = .{};
 
-/// A left press on `hwnd` for `source_hwnd`'s client: activates it, or toggles its exclusion with Shift, now or on release by Click Trigger.
+/// A left press on `hwnd` for `source_hwnd`'s client: activates it, or with Shift or Ctrl toggles its exclusion or check mark.
 pub fn press(hwnd: win32.HWND, source_hwnd: win32.HWND) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    const is_shift_pressed = win32.isShiftPressed();
+    // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
+    const modifier: ClickModifier = if (win32.isShiftPressed()) .shift else if (win32.isCtrlPressed()) .ctrl else .none;
 
     if (thumbnail_set.config.interaction.clickTrigger == .MouseDown) {
-        dispatchClick(source_hwnd, is_shift_pressed);
+        dispatchClick(source_hwnd, modifier);
     } else {
         g_click_state = .{
             .is_pending = true,
             .hwnd = hwnd,
             .source_hwnd = source_hwnd,
-            .is_shift_pressed = is_shift_pressed,
+            .modifier = modifier,
         };
     }
 }
@@ -43,7 +46,7 @@ pub fn release(hwnd: win32.HWND) void {
 
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     if (thumbnail_set.config.interaction.clickTrigger != .MouseUp or !click.is_pending or click.hwnd != hwnd) return;
-    if (click.source_hwnd) |source_hwnd| dispatchClick(source_hwnd, click.is_shift_pressed);
+    if (click.source_hwnd) |source_hwnd| dispatchClick(source_hwnd, click.modifier);
 }
 
 /// False when it's Default or fails to load, so Windows sets the class cursor.
@@ -138,12 +141,24 @@ fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
     thumbnail_set.renderDirtyThumbnails(null);
 }
 
-fn dispatchClick(source_hwnd: win32.HWND, is_shift_pressed: bool) void {
-    const running = app.g_app orelse return;
-    if (is_shift_pressed) {
-        handleThumbnailShiftClick(running, source_hwnd);
-    } else {
+fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
+    const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
+
+    if (!thumbnail_set.config.checkMark.enableCtrlClickCheck) {
         activation.activate(running, source_hwnd);
+        return;
+    }
+
+    membership.toggleCheckMark(&running.commands(), source_hwnd);
+    thumbnail_set.renderDirtyThumbnails(null);
+}
+
+fn dispatchClick(source_hwnd: win32.HWND, modifier: ClickModifier) void {
+    const running = app.g_app orelse return;
+    switch (modifier) {
+        .none => activation.activate(running, source_hwnd),
+        .shift => handleThumbnailShiftClick(running, source_hwnd),
+        .ctrl => handleThumbnailCtrlClick(running, source_hwnd),
     }
 }
 

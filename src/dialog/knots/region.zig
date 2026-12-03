@@ -41,7 +41,6 @@ pub const Region = struct {
         const thumbnail_set = session.thumbnailSet() orelse return;
         const current = rect(session, space_id);
         if (is_editing and current == null) return;
-        const should_hide = session.profile().ptr.display.hideThumbnailsDuringRegionSelect;
         const edit_region: ?win32.RECT = if (is_editing) current else null;
         const labels: region_select.Labels = .{
             .save = region_select.fixedText(region_select.BUTTON_LABEL_SIZE, lang.text("Save")),
@@ -61,7 +60,7 @@ pub const Region = struct {
             other_count += 1;
         }
 
-        if (should_hide) thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
+        thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
         const text_color = thumbnail_set.config.thumbnail.characterNameColor | 0xFF000000;
         self.overlay.start(thumbnail_set.instance, .{
             .accent_color = thumbnail_set.config.accentColor,

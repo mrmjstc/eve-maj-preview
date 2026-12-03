@@ -47,7 +47,6 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         if (parsed.saved_at_seconds) |seconds| try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(4), .content = try savedAt(arena, seconds), .style = &style.muted_text });
         if ((try context.interact(Button{ .key = ROW_KEY.indexed(index).indexed(2), .label = lang.text("Restore"), .style = &style.plain_button })).clicked) {
             window.host.restoreBackup(backup, parsed.name);
-            // The prompt it opens is drawn by the header, which this frame has already drawn.
             context.requestRedraw();
         }
         if (try window.widgets.confirmButton(context, ROW_KEY.indexed(index).indexed(3), "\u{00D7}", "OK", &style.icon_button_danger_text, &style.icon_button_confirm)) {

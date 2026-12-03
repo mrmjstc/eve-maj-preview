@@ -1,4 +1,4 @@
-//! Scanning, snapping, click handling, auto-minimize, auto-move and exclusion settings.
+//! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion and check mark settings.
 const types = @import("types.zig");
 const ranges_mod = @import("ranges.zig");
 
@@ -54,6 +54,8 @@ pub const InteractionConfig = struct {
     animationStyle: types.AnimationStyle = .NoAnimation,
     /// Behind the active client only, even one smaller than its monitor.
     hideTaskbarOverClients: bool = true,
+    /// Locks the foreground on a client the app switches to, so no other program takes it until a click, an Alt press or focus leaving EVE.
+    blockFocusStealing: bool = true,
     clickTrigger: types.ClickTrigger = .MouseDown,
     clickThrough: bool = false,
     hoverCursor: types.HoverCursor = .Default,
@@ -107,6 +109,12 @@ pub const ExclusionConfig = struct {
     enableShiftClickExclude: bool = true,
     autoMinimizeExcluded: bool = false,
     logoutClearsExclusion: bool = true,
+};
+
+pub const CheckMarkConfig = struct {
+    /// Off by default, since players often hold Ctrl in game while clicking a thumbnail.
+    enableCtrlClickCheck: bool = false,
+    logoutClearsCheckMark: bool = true,
 };
 
 pub const CloseAllConfig = struct {

@@ -1,4 +1,4 @@
-//! What CPU priority and efficiency mode each EVE client gets under Client Speed; no I/O.
+//! What CPU priority and efficiency mode each EVE client gets; no I/O.
 const std = @import("std");
 
 /// How long background clients wait after a focus change to be slowed, so rapid cycling never waits on it.
@@ -20,7 +20,7 @@ pub const Speed = struct {
     throttle: Throttle = .default,
 };
 
-/// Mirrors ClientSpeedConfig.
+/// Mirrors CpuPriorityConfig.
 pub const Options = struct {
     raises_focused: bool = false,
     lowers_background: bool = false,
@@ -34,8 +34,8 @@ pub const Options = struct {
 pub const Role = enum {
     focused,
     background,
-    /// A background client whose character is set to Keep at Full Speed.
-    kept_at_full_speed,
+    /// A background client whose character is excluded from CPU Priority.
+    excluded,
 };
 
 pub fn wantedSpeed(options: Options, role: Role) Speed {
@@ -45,7 +45,7 @@ pub fn wantedSpeed(options: Options, role: Role) Speed {
             .priority = if (options.lowers_background) .below_normal else .normal,
             .throttle = if (options.throttles_background) .efficient else .default,
         },
-        .kept_at_full_speed => .{ .throttle = if (options.isAnyOn()) .never else .default },
+        .excluded => .{ .throttle = if (options.isAnyOn()) .never else .default },
     };
 }
 
@@ -86,7 +86,7 @@ const ALL_ON: Options = .{ .raises_focused = true, .lowers_background = true, .t
 test "wantedSpeed raises the focused client and slows only plain background ones" {
     try testing.expectEqual(Speed{ .priority = .above_normal }, wantedSpeed(ALL_ON, .focused));
     try testing.expectEqual(Speed{ .priority = .below_normal, .throttle = .efficient }, wantedSpeed(ALL_ON, .background));
-    try testing.expectEqual(Speed{ .throttle = .never }, wantedSpeed(ALL_ON, .kept_at_full_speed));
+    try testing.expectEqual(Speed{ .throttle = .never }, wantedSpeed(ALL_ON, .excluded));
 }
 
 test "wantedSpeed is Windows' default for every role with every option off" {

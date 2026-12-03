@@ -103,8 +103,6 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     if (shows_spaces) {
         const items = profile.ptr.thumbnailSpaces.items;
         try regionMap(window, context, items, selectedIndex(window, items));
-        try window.bind.toggle(context, display, "hideThumbnailsDuringRegionSelect", "Hide Thumbnails While Drawing a Region");
-        try window.widgets.hintText(context, .src(@src()), "Only while you draw, so you can see the whole screen.");
     }
     try section.close(context);
 

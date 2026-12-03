@@ -45,6 +45,8 @@ pub const ThumbnailSet = struct {
     store: *config_mod.ProfileStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     exclusions: *const exclusions_mod.Exclusions,
+    /// Borrowed from App, which keeps it across a thumbnail set rebuild.
+    check_marks: *const exclusions_mod.Exclusions,
     destroy_event_hook: ?win32.HANDLE = null,
     renderer: renderer_mod.Renderer,
     drag_overlays: drag_overlays_mod.DragOverlays,
@@ -56,7 +58,7 @@ pub const ThumbnailSet = struct {
     auto_colors: *AutoColorStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild; holds the game state the thumbnails draw.
     roster: *const Roster,
-    /// A different mode needs a new ThumbnailSet (see App.onLiveProfileEdited).
+    /// Changed only by followViewMode.
     view_mode: types.ViewMode,
     /// Set-wide, so it holds with no thumbnails; each thumbnail follows it, bar those the region tool hides itself.
     visibility: state.VisibilityState = .visible,
@@ -71,6 +73,7 @@ pub const ThumbnailSet = struct {
     pub const Borrowed = struct {
         store: *config_mod.ProfileStore,
         exclusions: *const exclusions_mod.Exclusions,
+        check_marks: *const exclusions_mod.Exclusions,
         auto_colors: *AutoColorStore,
         roster: *const Roster,
     };
@@ -106,9 +109,10 @@ pub const ThumbnailSet = struct {
             .config = config,
             .store = borrowed.store,
             .exclusions = borrowed.exclusions,
+            .check_marks = borrowed.check_marks,
             .view_mode = config.display.viewMode,
         };
-        thumbnail_set.visibility = thumbnail_set.visibility.afterAutoHide(thumbnail_set.focusHide(thumbnail_set.isEveWindowForeground()));
+        thumbnail_set.resetVisibility();
 
         try window.registerClasses(instance, callbacks.window_procedures);
 
@@ -163,8 +167,11 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn renderThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) !void {
-        const is_excluded = self.exclusions.contains(thumbnail.character_name);
-        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), is_excluded, self.roster.active_hwnd);
+        const marks: look.Marks = .{
+            .is_excluded_from_cycle = self.exclusions.contains(thumbnail.character_name),
+            .is_checked = self.check_marks.contains(thumbnail.character_name),
+        };
+        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), marks, self.roster.active_hwnd);
     }
 
     /// Logs a failure, with `context` in the message, instead of propagating it.
@@ -249,6 +256,12 @@ pub const ThumbnailSet = struct {
 
     pub fn thumbnailsShown(self: *const ThumbnailSet) bool {
         return self.visibility == .visible;
+    }
+
+    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; drops a hide by hand.
+    pub fn resetVisibility(self: *ThumbnailSet) void {
+        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(self.isEveWindowForeground()));
+        for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
     }
 
     /// Manual hiding persists through focus changes.
@@ -404,6 +417,14 @@ pub const ThumbnailSet = struct {
         return hasher.final();
     }
 
+    /// In place: a mode without thumbnails drops them all, and populate brings them back for one with them.
+    pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
+        self.view_mode = view_mode;
+        if (view_mode.showsThumbnails()) return;
+        for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
+        self.thumbnails.clearRetainingCapacity();
+    }
+
     /// Reflows once at the end, since createThumbnail sizes each against the count so far.
     pub fn populate(self: *ThumbnailSet, eve_windows: []const scout.EveWindow) void {
         if (self.addMissingThumbnails(eve_windows) and arrange.hasCountDependentLayout(self)) self.repositionAllThumbnails();
@@ -524,7 +545,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// None outside Thumbnails mode, where the list draws from the roster; logs and skips failures, and returns whether any were created.
+    /// None for a view mode without thumbnails; returns whether any were created, logging and skipping failures.
     fn addMissingThumbnails(self: *ThumbnailSet, eve_windows: []const scout.EveWindow) bool {
         if (!self.view_mode.showsThumbnails()) return false;
         var created_new = false;

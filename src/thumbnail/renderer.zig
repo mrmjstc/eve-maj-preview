@@ -27,8 +27,8 @@ pub const Renderer = struct {
     }
 
     /// `readings` are the thumbnail's client's.
-    pub fn render(self: *Renderer, config: *const Config, thumbnail: *ThumbnailWindow, readings: roster.Readings, is_excluded_from_cycle: bool, active_source_hwnd: ?win32.HWND) !void {
-        const settings = overlay.createRenderSettings(config, thumbnail, readings, is_excluded_from_cycle, active_source_hwnd);
+    pub fn render(self: *Renderer, config: *const Config, thumbnail: *ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source_hwnd: ?win32.HWND) !void {
+        const settings = overlay.createRenderSettings(config, thumbnail, readings, marks, active_source_hwnd);
 
         if (thumbnail.render_cache.settings) |cached| {
             if (look.renderSettingsEqual(cached, settings)) return;

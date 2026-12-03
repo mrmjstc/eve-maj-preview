@@ -1,4 +1,4 @@
-//! Sets each EVE client's CPU priority and efficiency mode as Client Speed asks, and puts them back on exit.
+//! Sets each EVE client's CPU priority and efficiency mode as the CPU Priority settings ask, and puts them back on exit.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const config = @import("../config.zig");
@@ -55,7 +55,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
-    pub fn focusClient(self: *ClientSpeed, settings: *const config.ClientSpeedConfig, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
+    pub fn focusClient(self: *ClientSpeed, settings: *const config.CpuPriorityConfig, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
         const window = for (windows) |candidate| {
             if (candidate.hwnd == hwnd) break candidate;
         } else return;
@@ -68,7 +68,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Each tick, after the scan: every client to the speed its role wants, and processes no longer clients put back and let go.
-    pub fn update(self: *ClientSpeed, settings: *const config.ClientSpeedConfig, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    pub fn update(self: *ClientSpeed, settings: *const config.CpuPriorityConfig, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
         const options = optionsOf(settings);
         if (!options.isAnyOn() and self.processes.count() == 0 and self.refused.count() == 0) return;
         self.forgetGone(windows);
@@ -77,8 +77,8 @@ pub const ClientSpeed = struct {
             if (!window.is_eve_client) continue;
             const role: plan.Role = if (self.focused_process_id == window.process_id)
                 .focused
-            else if (profile.keepsFullSpeed(window.character_name))
-                .kept_at_full_speed
+            else if (profile.isExcludedFromCpuPriority(window.character_name))
+                .excluded
             else
                 .background;
             self.setSpeed(options, window.process_id, plan.wantedSpeed(options, role), is_settling);
@@ -120,7 +120,7 @@ pub const ClientSpeed = struct {
         };
         const entry = self.processes.getOrPut(self.allocator, process_id) catch |err| {
             _ = win32.CloseHandle(handle);
-            slog.warn("Failed to track client pid {d} for Client Speed, leaving it as it is: {}", .{ process_id, err });
+            slog.warn("Failed to track client pid {d} for CPU Priority, leaving it as it is: {}", .{ process_id, err });
             return null;
         };
         entry.value_ptr.* = .{ .handle = handle };
@@ -170,7 +170,7 @@ pub const ClientSpeed = struct {
     }
 };
 
-fn optionsOf(settings: *const config.ClientSpeedConfig) plan.Options {
+fn optionsOf(settings: *const config.CpuPriorityConfig) plan.Options {
     return .{
         .raises_focused = settings.raiseFocusedClient,
         .lowers_background = settings.lowerBackgroundClients,

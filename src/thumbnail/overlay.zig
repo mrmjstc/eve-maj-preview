@@ -344,6 +344,9 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     if (settings.show_exclusion_overlay) {
         draw.drawExclusionOverlay(overlay.canvas(), settings.exclusion_overlay_color, settings.exclusion_overlay_style);
     }
+    if (settings.show_check_mark_overlay) {
+        draw.drawCheckMarkOverlay(overlay.canvas(), settings.check_mark_overlay_color, settings.check_mark_overlay_style);
+    }
 
     const dpi: u32 = win32.GetDpiForWindow(thumbnail.hwnd);
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
@@ -421,7 +424,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
 }
 
 /// Reads what only Win32 can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.
-pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, is_excluded_from_cycle: bool, active_source_hwnd: ?win32.HWND) RenderSettings {
+pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source_hwnd: ?win32.HWND) RenderSettings {
     // Read live, so fonts and size track the monitor this window is on now.
     const dpi_scale = win32.dpiToScale(win32.GetDpiForWindow(thumbnail.hwnd));
     const size = overlaySize(config, thumbnail, dpi_scale);
@@ -430,7 +433,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
         .state = thumbnail.effectiveRenderState(active_source_hwnd, readings.alerts),
         .is_shown = thumbnail.isShown(readings.alerts),
         .is_focused = thumbnail.isFocused(active_source_hwnd),
-        .is_excluded_from_cycle = is_excluded_from_cycle,
+        .marks = marks,
         .is_hidden_for_character = thumbnail.cached_is_thumbnail_hidden,
         .display_name = thumbnail.cached_display_name,
         .system_name = thumbnail.system_name,

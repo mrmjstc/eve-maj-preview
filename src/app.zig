@@ -34,6 +34,8 @@ const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const runtime = @import("activity/runtime.zig");
+const ores = @import("activity/ores.zig");
+const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
 const client_speed_mod = @import("performance/client_speed.zig");
 const tray = @import("tray.zig");
@@ -56,6 +58,8 @@ const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing to draw, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
+/// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
+const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
 /// What the panels ask of App, which they can't import.
 pub const PANEL_HOST: panel_host.Host = .{
@@ -88,6 +92,7 @@ pub const Persistent = struct {
     /// Unique system and character colours.
     auto_colors: auto_colors_mod.AutoColorStore,
     exclusions: exclusions_mod.Exclusions,
+    check_marks: exclusions_mod.Exclusions,
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.AutoMoveVerifier,
     notifications: center.NotificationCenter = .{},
@@ -97,12 +102,14 @@ pub const Persistent = struct {
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     client_speed: client_speed_mod.ClientSpeed,
+    /// Its thread can outlive a Save or the configuration window that started it.
+    ore_prices: ore_prices_mod.Fetcher,
 };
 
 /// App's parts control/restart.zig rebuilds, so never cached elsewhere: read them from here each time.
 pub const Rebuilt = struct {
     thumbnail_set: ?*ThumbnailSet = null,
-    /// Built and torn down with `thumbnail_set`; non-null only while the view mode shows the client list.
+    /// Non-null only while the view mode shows the client list: made and dropped with `thumbnail_set`, and by followViewMode.
     list_window: ?list_view.ListWindow = null,
     hotkey_manager: ?*HotkeyManager = null,
     /// Rebuilt only when a reload changes the log folders.
@@ -136,6 +143,8 @@ pub const App = struct {
     last_forced_scan: win32.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
     last_travel_check: win32.Ticks = .{},
+    /// Zero until the first tick, so that tick checks at once.
+    last_price_check: win32.Ticks = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
@@ -158,10 +167,12 @@ pub const App = struct {
                 .roster = .init(allocator),
                 .auto_colors = .init(allocator, io),
                 .exclusions = .init(allocator),
+                .check_marks = .init(allocator),
                 .auto_move = .init(allocator),
                 .map_panel = .{ .host = PANEL_HOST },
                 .auto_minimizer = .init(allocator),
                 .client_speed = .init(allocator),
+                .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
@@ -208,9 +219,11 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.client_speed.deinit();
+        self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
         self.persistent.exclusions.deinit();
+        self.persistent.check_marks.deinit();
         self.persistent.auto_colors.deinit();
         // Explorer would otherwise keep hiding the taskbar behind clients after the app has gone.
         if (self.taskbar_marks == true) taskbar.markClients(self.persistent.roster.clients.items, .all, false);
@@ -264,6 +277,7 @@ pub const App = struct {
             .live_global = if (self.dialog) |dialog| dialog.live_global() else &self.global_settings,
             .scout = &self.scout,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .notified_queue = &self.persistent.notifications.notified_queue,
             .notifier = self.notifier(),
             .roster = &self.persistent.roster,
@@ -289,6 +303,7 @@ pub const App = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .ore_prices = &self.persistent.ore_prices,
         };
     }
 
@@ -342,22 +357,69 @@ pub const App = struct {
         applyGlobalSettings(&self.global_settings);
     }
 
+    /// On WM_ORE_PRICES_FETCHED: a refresh is saved, then every result goes to the configuration window.
+    pub fn applyFetchedOrePrices(self: *App) void {
+        var next = self.persistent.ore_prices.takeAll();
+        while (next) |fetched| {
+            next = fetched.next;
+            defer fetched.deinit();
+            switch (fetched.origin) {
+                .button => {},
+                .stale => if (!self.adoptOrePrices(fetched)) continue,
+            }
+            if (self.dialog) |dialog| dialog.use_fetched_ore_prices(fetched);
+        }
+    }
+
+    /// Returns false once it has logged why it didn't; the chatlog worker reads the prices, so it's paused meanwhile.
+    fn adoptOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) bool {
+        // The fetch's thread logged the failure.
+        if (fetched.has_failed) return false;
+        if (fetched.prices.len == 0) {
+            slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
+            return false;
+        }
+        const paused = self.pauseChatlogWorker();
+        defer if (paused) |monitor| monitor.startWorkerThread() catch |err| {
+            slog.err("Failed to restart the chatlog worker after refreshing ore prices: {}", .{err});
+        };
+        self.storeOrePrices(fetched) catch |err| {
+            slog.err("Failed to save the refreshed ore prices: {}", .{err});
+            return false;
+        };
+        slog.info("Refreshed {d} of {d} ore price(s)", .{ fetched.prices.len, ore_prices_mod.NAMES.len });
+        return true;
+    }
+
+    fn storeOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) !void {
+        for (fetched.prices) |price| try self.global_settings.setOrePrice(price.name, price.price);
+        self.global_settings.orePricesFetchedAtSeconds = fetched.fetched_at_seconds;
+        try self.global_settings.save(self.io);
+    }
+
+    /// The monitor whose worker was running, for the caller to start again.
+    fn pauseChatlogWorker(self: *const App) ?*chatlog.ChatlogMonitor {
+        const monitor = self.rebuilt.chatlog_monitor orelse return null;
+        if (monitor.worker_thread == null) return null;
+        monitor.stopWorkerThread();
+        return monitor;
+    }
+
     /// After a dialog edit to the live profile.
     fn onLiveProfileEdited(self: *App, layout: dialog_host.LiveLayout) void {
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .all);
         self.persistent.map_panel.sync(self.panelContext());
         self.persistent.notifications.sync(self.panelContext());
+        self.followViewMode();
+        self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        // A view mode builds different windows, so it needs a new thumbnail set rather than a restyle.
-        if (thumbnail_set.view_mode != self.store.live.display.viewMode) {
-            self.destroyThumbnailSet();
-            self.buildThumbnailSet(self.scout.getWindows()) catch |err| {
-                slog.err("Failed to rebuild thumbnails for view mode {s}: {}", .{ @tagName(self.store.live.display.viewMode), err });
-                return;
-            };
-            slog.info("Rebuilt thumbnails for view mode {s}", .{@tagName(self.store.live.display.viewMode)});
-            return;
-        }
+        // Remakes the thumbnails followViewMode dropped, once a mode shows them again.
+        thumbnail_set.populate(self.scout.getWindows());
+    }
+
+    /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
+    pub fn restyleThumbnails(self: *App, layout: dialog_host.LiveLayout) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         if (self.rebuilt.list_window) |*list_window| list_window.sync();
         thumbnail_set.refreshAllThumbnailConfigCaches();
         // Moved before redrawing, so a re-shown thumbnail doesn't flash in its old place.
@@ -368,6 +430,20 @@ pub const App = struct {
         }
         thumbnail_set.refreshAllThumbnailVisuals();
         if (self.rebuilt.list_window) |*list_window| list_window.redraw();
+    }
+
+    /// In place, to the running profile's view mode: makes or drops the client list, and drops the thumbnails for a mode without them; populate remakes them.
+    pub fn followViewMode(self: *App) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
+        const view_mode = self.store.live.display.viewMode;
+        if (thumbnail_set.view_mode == view_mode) return;
+        thumbnail_set.followViewMode(view_mode);
+        if (!view_mode.showsClientList()) {
+            self.destroyListWindow();
+        } else if (self.rebuilt.list_window == null) {
+            self.createListWindow();
+        }
+        slog.info("Switched the thumbnails to view mode {s}", .{@tagName(view_mode)});
     }
 
     pub fn tick(self: *App) void {
@@ -385,6 +461,7 @@ pub const App = struct {
         self.updateThumbnails(&scout_result, tick_start);
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
+        self.checkOrePrices(scout_result.windows, tick_start);
         self.scheduleNextTick(scout_result.windows.len);
         self.publishState();
     }
@@ -392,11 +469,11 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.client_speed.update(&self.global_settings.clientSpeed, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.client_speed.update(&self.global_settings.cpuPriority, &self.store.live, scout_result.windows, win32.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
-        self.clearLoggedOutExclusions(scout_result.name_changes.items);
+        self.clearLoggedOutMarks(scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
         if (scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0) {
             if (self.dialog) |dialog| dialog.redraw();
@@ -417,11 +494,7 @@ pub const App = struct {
             thumbnail_set.checkHoverZoom();
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
-                slog.err("Failed to render list window: {}", .{err});
-            };
-        }
+        self.renderListWindow();
         self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active_hwnd, dragged_hwnd);
     }
 
@@ -436,6 +509,25 @@ pub const App = struct {
         self.deliverChatlogFindings(&findings);
     }
 
+    /// On WM_CHATLOG_FINDINGS: what the worker just found, shown now rather than on the next tick.
+    pub fn showChatlogFindings(self: *App) void {
+        const monitor = self.rebuilt.chatlog_monitor orelse return;
+        var findings = monitor.drain();
+        defer findings.deinit(self.allocator);
+        if (findings.isEmpty()) return;
+        self.deliverChatlogFindings(&findings);
+        self.persistent.notifications.update(&self.store.live, self.panelPresence(), &self.persistent.intel.history);
+        if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
+        self.renderListWindow();
+    }
+
+    fn renderListWindow(self: *App) void {
+        const list_window = if (self.rebuilt.list_window) |*list_window| list_window else return;
+        list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
+            slog.err("Failed to render list window: {}", .{err});
+        };
+    }
+
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
         const presence = self.panelPresence();
@@ -447,6 +539,21 @@ pub const App = struct {
         if (schedule.isDue(tick_start.elapsedSince(self.last_travel_check), TRAVEL_CHECK_INTERVAL_MS, self.tick_interval_ms)) {
             self.last_travel_check = tick_start;
             travel_left_behind.check(&self.notifier(), &self.persistent.exclusions, tick_start);
+        }
+    }
+
+    /// Once the saved prices are older than orePriceRefresh allows, and only with no client open, so it never competes with the game.
+    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+        // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
+        if (scout_mod.anyEveClient(windows)) return;
+        if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
+        self.last_price_check = tick_start;
+        const max_age_seconds = self.global_settings.orePriceRefresh.maxAgeSeconds() orelse return;
+        const fetched_at_seconds = self.global_settings.orePricesFetchedAtSeconds;
+        if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
+        const timer_hwnd = self.timer_hwnd orelse return;
+        if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
+            slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
 
@@ -480,6 +587,7 @@ pub const App = struct {
             .active_hwnd = self.persistent.roster.active_hwnd,
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
+            .checked_characters = self.persistent.check_marks.names.items,
             .hotkey_groups = self.store.live.hotkeyGroups.items,
             .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
             .clients = self.persistent.roster.clients.items,
@@ -594,12 +702,14 @@ pub const App = struct {
         }
     }
 
-    fn clearLoggedOutExclusions(self: *App, name_changes: []const scout_mod.NameChange) void {
-        if (!self.store.live.exclusion.logoutClearsExclusion) return;
+    fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
+        const clears_exclusion = self.store.live.exclusion.logoutClearsExclusion;
+        const clears_check_mark = self.store.live.checkMark.logoutClearsCheckMark;
+        if (!clears_exclusion and !clears_check_mark) return;
         for (name_changes) |change| {
-            if (scout_mod.isGenericCharacterName(change.new_name) and !scout_mod.isGenericCharacterName(change.old_name)) {
-                membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
-            }
+            if (!scout_mod.isGenericCharacterName(change.new_name) or scout_mod.isGenericCharacterName(change.old_name)) continue;
+            if (clears_exclusion) membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
+            if (clears_check_mark) membership.clearLoggedOutCheckMark(&self.commands(), change.old_name);
         }
     }
 
@@ -640,6 +750,7 @@ pub const App = struct {
         new_set.* = try ThumbnailSet.init(self.allocator, .{
             .store = &self.store,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .auto_colors = &self.persistent.auto_colors,
             .roster = &self.persistent.roster,
         }, .{
@@ -668,11 +779,13 @@ pub const App = struct {
         };
     }
 
+    fn destroyListWindow(self: *App) void {
+        if (self.rebuilt.list_window) |*list_window| list_window.deinit();
+        self.rebuilt.list_window = null;
+    }
+
     pub fn destroyThumbnailSet(self: *App) void {
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.deinit();
-            self.rebuilt.list_window = null;
-        }
+        self.destroyListWindow();
         const old_set = self.rebuilt.thumbnail_set orelse return;
         self.rebuilt.thumbnail_set = null;
         old_set.deinit();
@@ -752,7 +865,6 @@ pub const App = struct {
         };
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
-        // Before the restart, whose new thumbnail set records the focused client again.
         if (profile_changed) self.persistent.auto_minimizer.reset();
         try restart.run(self, timer_hwnd, new_store, null);
 

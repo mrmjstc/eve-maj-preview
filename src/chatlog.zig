@@ -11,6 +11,7 @@ const discovery = @import("chatlog/discovery.zig");
 const queue = @import("chatlog/queue.zig");
 const interpret = @import("chatlog/interpret.zig");
 const threads = @import("util/threads.zig");
+const messages = @import("messages.zig");
 const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
@@ -32,6 +33,10 @@ pub const Findings = struct {
         freeAll(queue.NotificationEvent, allocator, &self.notifications);
         freeAll(queue.SessionStart, allocator, &self.session_starts);
         freeAll(queue.IntelSighting, allocator, &self.intel_sightings);
+    }
+
+    pub fn isEmpty(self: *const Findings) bool {
+        return self.system_updates.items.len == 0 and self.notifications.items.len == 0 and self.session_starts.items.len == 0 and self.intel_sightings.items.len == 0;
     }
 };
 
@@ -57,8 +62,14 @@ pub const ChatlogMonitor = struct {
     worker_thread: ?std.Thread = null,
     /// Set by the main thread to stop the worker, which reads it each loop.
     should_exit: std.atomic.Value(bool) = .init(false),
-    /// Signalled by the main thread to wake the worker from its poll wait.
-    stop_event: win32.HANDLE,
+    /// Auto-reset; signalled by the main thread to stop the worker or hand it a command.
+    wake_event: win32.HANDLE,
+    /// Borrowed; posted WM_CHATLOG_FINDINGS once the worker queues findings, so they show before the next tick.
+    notify_hwnd: ?win32.HWND,
+    /// Worker only: a worker-to-main queue was pushed to since the last post.
+    has_unposted_findings: bool = false,
+    /// Set by the worker as it posts and cleared by drain, so one post covers everything until the main thread takes it.
+    is_post_pending: std.atomic.Value(bool) = .init(false),
     /// Main thread to worker; each queue locks itself.
     commands: queue.Queue(queue.Command),
     /// Worker to main thread.
@@ -100,15 +111,17 @@ pub const ChatlogMonitor = struct {
         }
     };
 
-    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.ChatlogConfig, global_settings: ?*config.GlobalConfig, character_ids: ?*CharacterIds) !*ChatlogMonitor {
+    /// `notify_hwnd`: see the field; null leaves findings for the tick alone.
+    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.ChatlogConfig, global_settings: ?*config.GlobalConfig, character_ids: ?*CharacterIds, notify_hwnd: ?win32.HWND) !*ChatlogMonitor {
         const monitor = try allocator.create(ChatlogMonitor);
         errdefer allocator.destroy(monitor);
-        const stop_event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
-        errdefer _ = win32.CloseHandle(stop_event);
+        const wake_event = win32.CreateEventA(null, win32.FALSE, win32.FALSE, null) orelse return error.CreateEventFailed;
+        errdefer _ = win32.CloseHandle(wake_event);
         monitor.* = .{
             .allocator = allocator,
             .io = io,
-            .stop_event = stop_event,
+            .wake_event = wake_event,
+            .notify_hwnd = notify_hwnd,
             .finder = try discovery.LogFinder.init(allocator, io, chatlog_config.chatlogDir, chatlog_config.gamelogDir, character_ids),
             .character_ids = character_ids,
             .interpreter = .{
@@ -130,13 +143,17 @@ pub const ChatlogMonitor = struct {
             .monitored_paths = .init(allocator),
             .wanted = .init(allocator),
         };
+        monitor.system_updates.pushed = &monitor.has_unposted_findings;
+        monitor.notifications.pushed = &monitor.has_unposted_findings;
+        monitor.session_starts.pushed = &monitor.has_unposted_findings;
+        monitor.intel_sightings.pushed = &monitor.has_unposted_findings;
         monitor.applySettings(chatlog_config);
         return monitor;
     }
 
     pub fn destroy(self: *ChatlogMonitor) void {
         self.stopWorkerThread();
-        _ = win32.CloseHandle(self.stop_event);
+        _ = win32.CloseHandle(self.wake_event);
         self.commands.deinit();
         self.system_updates.deinit();
         self.notifications.deinit();
@@ -199,7 +216,7 @@ pub const ChatlogMonitor = struct {
     pub fn stopWorkerThread(self: *ChatlogMonitor) void {
         const thread = self.worker_thread orelse return;
         self.should_exit.store(true, .release);
-        _ = win32.SetEvent(self.stop_event);
+        _ = win32.SetEvent(self.wake_event);
         thread.join();
         self.worker_thread = null;
     }
@@ -207,7 +224,7 @@ pub const ChatlogMonitor = struct {
     pub fn startWorkerThread(self: *ChatlogMonitor) !void {
         if (self.worker_thread != null) return error.AlreadyRunning;
         self.should_exit.store(false, .release);
-        _ = win32.ResetEvent(self.stop_event);
+        _ = win32.ResetEvent(self.wake_event);
         self.worker_thread = try threads.spawn(workerMain, .{self});
     }
 
@@ -216,7 +233,7 @@ pub const ChatlogMonitor = struct {
         if (scout.isGenericCharacterName(character_name) or self.requested.contains(character_name)) return;
         const key = try self.allocator.dupe(u8, character_name);
         errdefer self.allocator.free(key);
-        try self.commands.push(.{ .add_character = try self.allocator.dupe(u8, character_name) });
+        try self.queueCommand(.{ .add_character = try self.allocator.dupe(u8, character_name) });
         try self.requested.put(key, {});
         slog.debug("Queued character for worker: {s}", .{character_name});
     }
@@ -224,14 +241,22 @@ pub const ChatlogMonitor = struct {
     fn removeCharacter(self: *ChatlogMonitor, character_name: []const u8) !void {
         if (!self.requested.contains(character_name)) return;
         // Queued first, so a failed push leaves the character still requested, matching what the worker follows.
-        try self.commands.push(.{ .remove_character = try self.allocator.dupe(u8, character_name) });
+        try self.queueCommand(.{ .remove_character = try self.allocator.dupe(u8, character_name) });
         const entry = self.requested.fetchRemove(character_name) orelse return;
         self.allocator.free(entry.key);
     }
 
     /// Backfills a character's ID from its existing logs without following them, unlike addCharacter.
     pub fn resolveCharacterId(self: *ChatlogMonitor, character_name: []const u8) !void {
-        try self.commands.push(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
+        try self.queueCommand(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
+    }
+
+    /// Wakes the worker, which sleeps while it has nothing to follow.
+    fn queueCommand(self: *ChatlogMonitor, command: queue.Command) !void {
+        try self.commands.push(command);
+        if (!win32.toBool(win32.SetEvent(self.wake_event))) {
+            slog.err("Failed to wake the chatlog worker for a new command: error {d}", .{win32.GetLastError()});
+        }
     }
 
     pub fn update(self: *ChatlogMonitor, scout_result: *const scout.UpdateResult) !void {
@@ -248,6 +273,8 @@ pub const ChatlogMonitor = struct {
 
     /// Takes what the worker has found since the last call; a queue that fails to drain keeps its events for the next one.
     pub fn drain(self: *ChatlogMonitor) Findings {
+        // Before draining, so findings queued meanwhile are posted again.
+        self.is_post_pending.store(false, .release);
         var findings: Findings = .{};
         drainLogged(queue.SystemUpdate, &self.system_updates, &findings.system_updates, "system updates");
         drainLogged(queue.NotificationEvent, &self.notifications, &findings.notifications, "notifications");
@@ -263,9 +290,26 @@ pub const ChatlogMonitor = struct {
             self.processCommands() catch |err| slog.err("Failed to process worker commands: {}", .{err});
             self.pollLogFiles();
             self.rescanForNewLogs() catch |err| slog.err("Failed to rescan for new logs: {}", .{err});
-            _ = win32.WaitForSingleObject(self.stop_event, self.poll_interval_ms);
+            self.postFindings();
+            const wait_ms = if (self.isIdle()) win32.INFINITE else self.poll_interval_ms;
+            _ = win32.WaitForSingleObject(self.wake_event, wait_ms);
         }
         slog.info("Chatlog worker thread exiting (processed {} loops)", .{loop_count});
+    }
+
+    fn postFindings(self: *ChatlogMonitor) void {
+        if (!self.has_unposted_findings) return;
+        self.has_unposted_findings = false;
+        const hwnd = self.notify_hwnd orelse return;
+        if (self.is_post_pending.swap(true, .acq_rel)) return;
+        if (win32.toBool(win32.PostMessageA(hwnd, messages.WM_CHATLOG_FINDINGS, 0, 0))) return;
+        self.is_post_pending.store(false, .release);
+        slog.debug("Failed to wake the main thread for new chatlog findings, leaving them for the next tick: error {d}", .{win32.GetLastError()});
+    }
+
+    /// Worker only; with no characters, folder changes have no one to find logs for.
+    fn isIdle(self: *const ChatlogMonitor) bool {
+        return self.wanted.count() == 0 and self.log_files.items.len == 0;
     }
 
     fn processCommands(self: *ChatlogMonitor) !void {

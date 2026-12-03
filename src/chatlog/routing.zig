@@ -97,8 +97,11 @@ pub const ClientSystems = struct {
 /// Null when it alerts no one: the user's own character said it, no rule matches, another client's copy alerted, or the term is cooling down.
 pub fn route(rules: *const RuleSet, recent_hits: *RecentHits, heard: Heard, clients: []const Client, now_ms: u64, out: *[alert_rules.MAX_CLIENTS][]const u8) ?Alert {
     if (heard.is_own_character) return null;
+    const message_key = alert_rules.messageKey(heard.message);
+    // Checked before matching too, since every client's log repeats the message and matching measures jumps.
+    if (recent_hits.contains(message_key, now_ms)) return null;
     const hit = rules.firstHit(heard.channel, heard.message, clients) orelse return null;
-    if (recent_hits.isRepeat(alert_rules.messageKey(heard.message), now_ms, alert_rules.DUPLICATE_WINDOW_MS)) return null;
+    if (recent_hits.isRepeat(message_key, now_ms, alert_rules.DUPLICATE_WINDOW_MS)) return null;
     if (recent_hits.isRepeat(hit.cooldown_key, now_ms, hit.cooldown_ms)) return null;
     return .{ .hit = hit, .recipients = recipients(rules, hit, heard.listener, clients, out) };
 }

@@ -1,5 +1,7 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
+const focus_grant = @import("../platform/focus_grant.zig");
+const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -57,7 +59,7 @@ pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
     }
 
     app.persistent.roster.setActive(hwnd);
-    app.persistent.client_speed.focusClient(&app.global_settings.clientSpeed, app.scout.getWindows(), hwnd, win32.Ticks.now());
+    app.persistent.client_speed.focusClient(&app.global_settings.cpuPriority, app.scout.getWindows(), hwnd, win32.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(hwnd)) app.persistent.auto_minimizer.recordFocus(hwnd);
     syncCycles(app, hwnd);
@@ -101,6 +103,7 @@ fn syncCycles(app: *App, hwnd: win32.HWND) void {
 
 fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const app = app_mod.g_app orelse return;
+    logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {
         if (thumbnail_set.getThumbnailByOverlayHwnd(hwnd) != null) {
@@ -113,6 +116,9 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
             arrange.reassertTopmost(thumbnail_set);
         }
     }
+
+    // Windows lifts the lock on a click or an Alt press, but not when focus leaves EVE another way.
+    if (!app.persistent.roster.isEveClient(hwnd)) focus_grant.unlock();
 
     if (!app.persistent.roster.contains(hwnd)) {
         app.focus.synced_hwnd = null;
@@ -135,4 +141,12 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
     }
 
     _ = onClientFocused(app, hwnd);
+}
+
+/// Diagnostics for switch-backs: what took the foreground, and how long since a key press reached a window.
+fn logForegroundEvent(hwnd: win32.HWND) void {
+    const last_press_ms = keyboard_hook.lastPassedPressMs();
+    const now_ms: u32 = @truncate(win32.GetTickCount64());
+    const since_press_ms: ?u32 = if (last_press_ms == 0) null else now_ms -% last_press_ms;
+    slog.debug("Foreground event for {*} (foreground now {?*}), last key press to a window {?d} ms ago", .{ hwnd, win32.GetForegroundWindow(), since_press_ms });
 }

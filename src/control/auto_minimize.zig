@@ -1,7 +1,6 @@
 //! Minimizing EVE clients left inactive, and the hotkey and tray toggle for it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const focus_grant = @import("../platform/focus_grant.zig");
 const config_mod = @import("../config.zig");
 const animation = @import("../clients/animation.zig");
 const roster = @import("../clients/roster.zig");
@@ -10,6 +9,9 @@ const log = @import("../log.zig");
 
 const Config = config_mod.Config;
 const slog = log.Scoped("auto_minimize");
+
+/// How long a client gets to act on a minimize request before it's asked again; a busy one can take several ticks.
+const MINIMIZE_RETRY_MS = 1000;
 
 /// App owns it, so a thumbnail set rebuild keeps it.
 pub const AutoMinimizer = struct {
@@ -86,7 +88,10 @@ pub const AutoMinimizer = struct {
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
             if (client.hwnd == dragged_hwnd) continue;
-            if (client.hwnd == active_source_hwnd or client.was_minimized) client.inactive_since = now;
+            if (client.hwnd == active_source_hwnd or client.was_minimized) {
+                client.inactive_since = now;
+                client.minimize_requested_at = null;
+            }
         }
 
         self.dropStaleOverride(config);
@@ -100,7 +105,6 @@ pub const AutoMinimizer = struct {
         // active_source_hwnd is the literal foreground window, so it's non-null even on a non-EVE app.
         const focused_eve_hwnd: ?win32.HWND = if (active_source_hwnd) |hwnd| (if (isEveClient(clients, hwnd)) hwnd else null) else null;
         const focused_monitor = if (focused_eve_hwnd) |hwnd| win32.MonitorFromWindow(hwnd, win32.MONITOR_DEFAULTTONEAREST) else null;
-        var has_minimized_any = false;
 
         for (clients) |*client| {
             // A minimized window is parked off-screen and reports the wrong monitor, but the rules skip it before reading that.
@@ -113,6 +117,7 @@ pub const AutoMinimizer = struct {
                 .is_dragging = client.hwnd == dragged_hwnd,
                 .is_focused = client.hwnd == active_source_hwnd,
                 .was_minimized = client.was_minimized,
+                .is_minimize_pending = if (client.minimize_requested_at) |requested_at| now.elapsedSince(requested_at) < MINIMIZE_RETRY_MS else false,
                 .is_excluded = client.is_excluded_from_minimize,
                 .inactive_ms = now.elapsedSince(client.inactive_since),
                 .is_on_other_monitor = is_on_other_monitor,
@@ -121,15 +126,10 @@ pub const AutoMinimizer = struct {
             if (!minimize_rules.shouldMinimize(settings, facts, focused_eve_hwnd != null)) continue;
             if (!win32.isWindow(client.hwnd)) continue;
 
+            // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
             animation.showClient(config, client.hwnd, win32.SW_FORCEMINIMIZE);
-            has_minimized_any = true;
+            client.minimize_requested_at = now;
             slog.info("Auto-minimized {s} (inactive {}ms)", .{ client.character_name, facts.inactive_ms });
-        }
-
-        // Minimizing the other windows can transiently steal focus from the active one.
-        if (has_minimized_any) {
-            const active = active_source_hwnd orelse return;
-            if (find(clients, active) != null and win32.isWindow(active)) focus_grant.forceSetForegroundWindow(active);
         }
     }
 };

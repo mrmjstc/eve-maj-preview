@@ -72,6 +72,13 @@ pub const ProfileStore = struct {
         return toggle.is_member;
     }
 
+    /// Pins `system_id` to the Map Panel's Pinned card, or unpins it; returns whether it's now pinned.
+    pub fn togglePinnedSystem(self: *ProfileStore, system_id: u32) !bool {
+        const is_pinned = try togglePinnedSystemInBoth(&self.live, &self.saved, system_id);
+        self.persist();
+        return is_pinned;
+    }
+
     /// Leaves `saved` as it was if the write fails, so the edits stay unsaved.
     pub fn commit(self: *ProfileStore) !void {
         var fresh = try self.live.clone(self.live.allocator);
@@ -199,6 +206,25 @@ fn setMembership(config: *Config, group: *config_mod.HotkeyGroupConfig, characte
     }
 }
 
+/// Decided by `live`, which the map shows.
+fn togglePinnedSystemInBoth(live: *Config, saved: *Config, system_id: u32) !bool {
+    const is_pinned = std.mem.findScalar(u32, live.mapPanel.pinnedSystemIds.items, system_id) == null;
+    try setPinned(saved, system_id, is_pinned);
+    try setPinned(live, system_id, is_pinned);
+    return is_pinned;
+}
+
+/// Idempotent, like setMembership.
+fn setPinned(config: *Config, system_id: u32, is_pinned: bool) !void {
+    const pinned = &config.mapPanel.pinnedSystemIds;
+    const index = std.mem.findScalar(u32, pinned.items, system_id);
+    if (is_pinned and index == null) {
+        try pinned.append(config.allocator, system_id);
+    } else if (!is_pinned) {
+        if (index) |i| _ = pinned.orderedRemove(i);
+    }
+}
+
 /// Leaves must hold no pointers, since both copies would then share one allocation.
 fn assign(comptime T: type, target: *T, patch: anytype) void {
     inline for (@typeInfo(@TypeOf(patch)).@"struct".field_names) |name| {
@@ -283,6 +309,24 @@ test "a group index past the saved groups is an error" {
     defer store.deinit();
 
     try testing.expectError(error.InvalidGroupIndex, toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha"));
+}
+
+test "a pin toggle adds the system to both copies in the order pinned, and a second toggle removes it from both" {
+    var store = try testStore(
+        \\{"mapPanel": {"pinnedSystemIds": [30000142]}}
+    );
+    defer store.deinit();
+
+    try testing.expect(try togglePinnedSystemInBoth(&store.live, &store.saved, 30002187));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqualSlices(u32, &.{ 30000142, 30002187 }, config.mapPanel.pinnedSystemIds.items);
+    }
+    try testing.expect(!store.isDirty());
+
+    try testing.expect(!try togglePinnedSystemInBoth(&store.live, &store.saved, 30000142));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqualSlices(u32, &.{30002187}, config.mapPanel.pinnedSystemIds.items);
+    }
 }
 
 test "clearing a missing character's window position adds no character" {

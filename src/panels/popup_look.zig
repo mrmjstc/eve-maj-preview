@@ -35,6 +35,8 @@ pub const MENU_PART_GAP: i32 = 8;
 pub const MENU_TITLE_VALUE_GAP: i32 = 16;
 /// Where chevron_right's point sits across its glyph.
 const CHEVRON_RIGHT_TIP: i32 = 10;
+/// How far a submenu lies over its parent, as Windows 11's do; less than POPUP_PADDING, so the parent's rows stay clear.
+const SUBMENU_OVERLAP: i32 = 4;
 /// Between a row's parts, e.g. a search result's name, security and region.
 pub const POPUP_PART_GAP = "  ";
 
@@ -103,10 +105,11 @@ pub const PopupGrid = struct {
         };
     }
 
-    /// Against `parent`'s right side while there's room, else its left, with its first row at `row_top`; `row_height` must be above zero.
+    /// Over `parent`'s right edge while there's room, else its left, with its first row at `row_top`; `row_height` must be above zero.
     pub fn beside(area: Box, parent: Box, row_top: i32, row_count: usize, column_width: i32, row_height: i32) PopupGrid {
         const shape = popupShape(area, row_count, column_width, row_height);
-        const wanted_left = if (parent.right + shape.width <= area.right) parent.right else parent.left - shape.width;
+        const right_left = parent.right - SUBMENU_OVERLAP;
+        const wanted_left = if (right_left + shape.width <= area.right) right_left else parent.left + SUBMENU_OVERLAP - shape.width;
         const left = std.math.clamp(wanted_left, area.left, @max(area.left, area.right - shape.width));
         const top = std.math.clamp(row_top - POPUP_PADDING, area.top, @max(area.top, area.bottom - shape.height));
         const box: Box = .{ .left = left, .top = top, .right = left + shape.width, .bottom = top + shape.height };
@@ -222,17 +225,17 @@ test "a popup finds no row outside itself" {
     try testing.expectEqual(@as(?usize, null), grid.rowAt(0, 0));
 }
 
-test "a submenu opens against its parent's right side, level with the row" {
+test "a submenu opens over its parent's right edge, level with the row" {
     const parent: Box = .{ .left = 100, .top = 100, .right = 220, .bottom = 200 };
     const grid: PopupGrid = .beside(TEST_AREA, parent, 150, 3, 120, 20);
-    try testing.expectEqual(parent.right, grid.box.left);
+    try testing.expectEqual(parent.right - SUBMENU_OVERLAP, grid.box.left);
     try testing.expectEqual(@as(i32, 150), grid.cell(0).top);
 }
 
 test "a submenu with no room on the right opens on the left, and stays inside the area" {
     const parent: Box = .{ .left = 600, .top = 480, .right = 720, .bottom = 525 };
     const grid: PopupGrid = .beside(TEST_AREA, parent, 500, 4, 120, 20);
-    try testing.expectEqual(parent.left, grid.box.right);
+    try testing.expectEqual(parent.left + SUBMENU_OVERLAP, grid.box.right);
     try testing.expect(grid.box.bottom <= TEST_AREA.bottom);
 }
 

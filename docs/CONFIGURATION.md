@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -172,8 +172,15 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 
 | Key | Type | Default | Values |
 |---|---|---|---|
-| `exclusionOverlayStyle` | enum | `X` | `X` (diagonal cross), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
+| `exclusionOverlayStyle` | enum | `X` | `X` (centred cross, matching the check mark), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
 | `exclusionOverlayColor` | colour | `0x33A62222` | |
+
+**Check mark overlay**: drawn on characters given a check mark.
+
+| Key | Type | Default | Values |
+|---|---|---|---|
+| `checkMarkOverlayStyle` | enum | `Check` | `Check` (centred), `CircleCheck` (in a ring), `CornerCheck` (small, top-right), `SolidTint` (whole thumbnail), `None` |
+| `checkMarkOverlayColor` | colour | `0x332EB84D` | |
 
 **Per-state overrides**: `active`, `inactive`, `alert`, `minimized`, `dragging`. Not shown in the dialog. Each is an object; an omitted or `null` field falls back to the base setting.
 
@@ -345,6 +352,7 @@ A key left out takes that type's own default.
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
+| `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |
@@ -391,7 +399,6 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 | `monitorIndex` | int? | `null` | 0–9 | `null` = absolute coordinates. |
 | `useMonitorWorkArea` | bool | `true` | | Exclude the taskbar. |
 | `honorSavedPositions` | bool | `true` | | Use `characters[].position`. |
-| `hideThumbnailsDuringRegionSelect` | bool | `true` | | Hide thumbnails while drawing a space's region. |
 
 ### listView
 
@@ -500,6 +507,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeAnsiblex` | bool | `false` | | Plan routes sent through Eve Stars through the account's Ansiblex gates. Keep the game's Ansiblex setting the same. |
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
+| `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 
 ### intelPanel
 
@@ -602,6 +610,7 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
 | `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` disables Windows' minimize/restore animation around the app's own minimize/restore calls, then restores the setting. |
 | `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. |
+| `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |
 | `clickTrigger` | enum | `MouseDown` | `MouseDown` `MouseUp` | When left-click activates. |
 | `clickThrough` | bool | `false` | | Thumbnails and Client List ignore the mouse. Disables clicking, exclusion, dragging and hover zoom. |
 | `hoverCursor` | enum | `Default` | `Default` `Hand` `Crosshair` `Move` `Help` | Over thumbnails and Client List rows. |
@@ -618,6 +627,15 @@ Excluded characters are skipped by group cycling and [travel](#travel), and by a
 | `enableShiftClickExclude` | bool | `true` | `false`: Shift+click activates like a plain click. |
 | `autoMinimizeExcluded` | bool | `false` | Minimize a client when it's excluded. |
 | `logoutClearsExclusion` | bool | `true` | Logging out to the login screen re-includes the character. |
+
+### checkMark
+
+A check mark is a visual marker only, toggled by Ctrl+left-click. Runtime-only, like exclusion.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `enableCtrlClickCheck` | bool | `false` | `false`: Ctrl+click activates like a plain click. Shift+Ctrl+click excludes. |
+| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen removes the check mark. |
 
 ### autoMinimize
 
@@ -786,7 +804,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `excludeFromCloseAll` | bool | `false` | |
 | `excludeFromAutoMove` | bool | `false` | |
 | `excludeFromChatAlerts` | bool | `false` | This client never receives chat alerts. |
-| `keepFullSpeed` | bool | `false` | Client Speed never slows this client in the background, and Windows' efficiency mode is kept off it. |
+| `excludeFromCpuPriority` | bool | `false` | CPU Priority never slows this client in the background, and Windows' efficiency mode is kept off it. |
 | `hideThumbnail` | bool | `false` | Hide its thumbnail; takes no space cell. |
 | `hideFromClientList` | bool | `false` | Hide its row in the client list. |
 | `notificationsMuted` | bool | `false` | No alerts on this character, from game events or chat. |
@@ -802,7 +820,7 @@ An exact name beats a pattern regardless of order; otherwise the first match win
 
 ### chatAlerts
 
-Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, then keyword, each in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
+Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, smallest `max_jumps` first, then keyword, ties in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -860,10 +878,10 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
 | `protocolLinks.allowCloseGroup` | bool | `false` | As above, `group/close/<group>`. |
 | `protocolLinks.allowExitApp` | bool | `false` | As above, `hotkey/exit_app`. |
-| `clientSpeed` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. A client running as administrator needs the app to as well. |
-| `clientSpeed.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
-| `clientSpeed.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
-| `clientSpeed.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
+| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. A client running as administrator needs the app to as well. |
+| `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
+| `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
+| `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
 | `disableUpdateChecks` | bool | `false` | |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
@@ -876,7 +894,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `urlHotkeys` | `[{hotkey, url, uploadClipboard}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
 | `urlHotkeys[].uploadClipboard` | bool | `false` | POST clipboard text to `url` as form field `Paste anything`, put the result URL on the clipboard and open it; falls back to opening `url`. For `adashboard.info`. |
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
-| `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last Fetch Prices. |
+| `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
+| `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |
 | `evestarsEnabled` | bool | `true` | Off, the map drops its right-click destinations and Avoid System, whatever `evestarsToken` holds. |
 | `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
 | `evestarsTokenProtected` | string | `""` | `evestarsToken` encrypted with Windows DPAPI, in base64. Only the Windows account that saved it can decrypt it, so after moving this file to another account or PC, enter the token again. |
@@ -890,9 +909,9 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `chatlog.enabled` | bool | `false` | | |
 | `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). `%VAR%` expanded; unknown variables kept literally. `/` is read as `\`. |
 | `chatlog.gamelogDir` | string | `""` | | As above, `Gamelogs`. |
-| `chatlog.pollIntervalMs` | int | `500` | 100–5000 | |
+| `chatlog.pollIntervalMs` | int | `250` | 100–5000 | Polling pauses while no clients are running. |
 | `chatlog.idlePollThreshold` | int | `600` | 1–1000 | Idle polls before a file's poll interval doubles. |
-| `chatlog.maxPollMultiplier` | int | `2` | 1–8 | Backoff cap. Any change resets to 1×. |
+| `chatlog.maxPollMultiplier` | int | `1` | 1–8 | Backoff cap. Any change resets to 1×. |
 
 ## Command line and protocol
 

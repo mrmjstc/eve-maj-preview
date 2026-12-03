@@ -6,6 +6,7 @@ const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const marks_mod = @import("marks.zig");
 const menu_mod = @import("menu.zig");
+const pinned_list = @import("pinned_list.zig");
 const search_mod = @import("search.zig");
 const timer_list = @import("timer_list.zig");
 const wormhole_list = @import("wormhole_list.zig");
@@ -28,7 +29,7 @@ pub const Hover = struct {
     index: u16 = 0,
 
     /// `bar` is a card's part that does nothing, such as a bar's padding, which keeps a click off the map.
-    pub const Kind = enum { none, node, exit, portal, region, title, metric, span, toggle, bar, intel_header, card_tab, intel_row, kill_row, wormhole_header, wormhole_tab, wormhole_row, timer_header, timer_row, route_header, route_row, popup_row, submenu_row, nested_row, search_box, map_control };
+    pub const Kind = enum { none, node, exit, portal, region, title, metric, span, toggle, bar, intel_header, card_tab, intel_row, kill_row, wormhole_header, wormhole_tab, wormhole_row, timer_header, timer_row, route_header, route_row, pinned_header, pinned_row, popup_row, submenu_row, nested_row, search_box, map_control };
 
     pub fn eql(self: Hover, other: Hover) bool {
         return self.kind == other.kind and self.index == other.index;
@@ -120,6 +121,15 @@ pub const MapState = struct {
     route_card: ?look.ListCard = null,
     /// How many routes that card lists; set each render before the areas are measured, as the column shows with it.
     route_count: usize = 0,
+    /// Where the last render drew the Pinned card; null while nothing is pinned.
+    pinned_card: ?look.ListCard = null,
+    /// What that card lists, in the order pinned; rebuilt each render before the areas are measured, as the column shows with it.
+    pinned_entries: [pinned_list.MAX_ENTRIES]SystemIndex = undefined,
+    pinned_entry_count: usize = 0,
+    /// The first entry showing.
+    pinned_scroll: usize = 0,
+    /// Open from the start, as its systems are the user's own picks.
+    is_pinned_collapsed: bool = false,
     /// Where the last render drew the sov timer card; null while no region shown has a timer.
     timer_card: ?look.ListCard = null,
     /// What that card lists, soonest first; rebuilt each render.
@@ -190,6 +200,11 @@ pub const MapState = struct {
             if (card.rowAt(x, y)) |row_index| return .{ .kind = .route_row, .index = @intCast(row_index) };
             if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
         }
+        if (self.pinned_card) |*card| {
+            if (card.header.containsPoint(x, y)) return .{ .kind = .pinned_header };
+            if (card.rowAt(x, y)) |row_index| return .{ .kind = .pinned_row, .index = @intCast(row_index) };
+            if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
+        }
         if (self.intel_card) |*card| {
             if (card.tabAt(x, y)) |tab| return .{ .kind = .card_tab, .index = @backingInt(tab) };
             if (card.header.containsPoint(x, y)) return .{ .kind = .intel_header };
@@ -233,6 +248,13 @@ pub const MapState = struct {
         return self.wormhole_entries[index];
     }
 
+    /// The system a Pinned card row shows; null past the list.
+    pub fn pinnedEntryAt(self: *const MapState, row_index: usize) ?SystemIndex {
+        const index = self.pinned_scroll + row_index;
+        if (index >= self.pinned_entry_count) return null;
+        return self.pinned_entries[index];
+    }
+
     /// The entry a sov timer card row shows; null past the list.
     pub fn timerEntryAt(self: *const MapState, row_index: usize) ?timer_list.Entry {
         if (row_index >= self.timer_entry_count) return null;
@@ -263,6 +285,9 @@ pub const MapState = struct {
         hasher.update(std.mem.asBytes(&self.wormhole_hub));
         hasher.update(std.mem.asBytes(&self.is_wormholes_collapsed));
         hasher.update(std.mem.asBytes(&self.is_timers_collapsed));
+        hasher.update(std.mem.sliceAsBytes(self.pinned_entries[0..self.pinned_entry_count]));
+        hasher.update(std.mem.asBytes(&self.pinned_scroll));
+        hasher.update(std.mem.asBytes(&self.is_pinned_collapsed));
         hasher.update(std.mem.asBytes(&self.hover.kind));
         hasher.update(std.mem.asBytes(&self.hover.index));
         if (self.focus_system) |system| hasher.update(std.mem.asBytes(&system));
@@ -392,6 +417,27 @@ test "the route card's header and rows take the hover, before the Intel card und
     });
     try testing.expectEqual(Hover.Kind.route_header, state.hitTest(areas, card.header.left, card.header.top).kind);
     try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .kind = .route_row, .index = 1 }));
+}
+
+test "the Pinned card's header and rows take the hover, and a row finds its system past the scroll" {
+    var state = forgeState();
+    const areas: look.Areas = .init(800, 600, 30, true);
+    const card: look.ListCard = .init(areas, .{
+        .top = areas.intelTop(),
+        .header_height = look.intelHeaderHeight(areas.card_height),
+        .row_height = 20,
+        .row_count = 2,
+    }, areas.sideBottom());
+    state.pinned_card = card;
+    const amarr = universe.findSystem("Amarr").?;
+    state.pinned_entries[0] = universe.findSystem("Jita").?;
+    state.pinned_entries[1] = amarr;
+    state.pinned_entry_count = 2;
+    try testing.expectEqual(Hover.Kind.pinned_header, state.hitTest(areas, card.header.left, card.header.top).kind);
+    try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .kind = .pinned_row, .index = 1 }));
+    state.pinned_scroll = 1;
+    try testing.expectEqual(@as(?SystemIndex, amarr), state.pinnedEntryAt(0));
+    try testing.expectEqual(@as(?SystemIndex, null), state.pinnedEntryAt(1));
 }
 
 test "picking a region hits its bubble rather than the map behind" {

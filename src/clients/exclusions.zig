@@ -1,11 +1,11 @@
-//! Characters excluded from cycling, kept by name until the app exits.
+//! Characters kept by name until the app exits: those excluded from cycling, and those given a check mark.
 const std = @import("std");
 const strings = @import("../util/strings.zig");
 
 /// Not saved, and independent of the hotkey manager and profile, so a Save or profile switch keeps them.
 pub const Exclusions = struct {
     allocator: std.mem.Allocator,
-    /// In the order they were excluded, which Next/Previous Excluded follows; owned.
+    /// In the order they were added, which Next/Previous Excluded follows for exclusions; owned.
     names: std.ArrayList([]const u8) = .empty,
 
     pub fn init(allocator: std.mem.Allocator) Exclusions {
@@ -21,14 +21,14 @@ pub const Exclusions = struct {
         return strings.indexOfString(self.names.items, character_name) != null;
     }
 
-    /// Returns whether the character was excluded.
+    /// Returns whether the character was listed.
     pub fn remove(self: *Exclusions, character_name: []const u8) bool {
         const index = strings.indexOfString(self.names.items, character_name) orelse return false;
         self.allocator.free(self.names.orderedRemove(index));
         return true;
     }
 
-    /// Returns whether the character is now excluded.
+    /// Returns whether the character is now listed.
     pub fn toggle(self: *Exclusions, character_name: []const u8) !bool {
         if (self.remove(character_name)) return false;
         const owned = try self.allocator.dupe(u8, character_name);

@@ -276,12 +276,20 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
             return 0;
         },
-        messages.WM_WIN_KEY_CAPTURED => {
-            keyboard_hook.onWinKeyCaptured(wParam);
+        messages.WM_KEY_CAPTURED => {
+            keyboard_hook.onKeyCaptured(wParam);
             return 0;
         },
         messages.WM_KNOTS_COMMAND => {
             knots_host.onCommand(wParam);
+            return 0;
+        },
+        messages.WM_ORE_PRICES_FETCHED => {
+            app.applyFetchedOrePrices();
+            return 0;
+        },
+        messages.WM_CHATLOG_FINDINGS => {
+            app.showChatlogFindings();
             return 0;
         },
         win32.WM_ENDSESSION => {

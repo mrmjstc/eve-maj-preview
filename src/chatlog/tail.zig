@@ -35,7 +35,6 @@ pub const LogFile = struct {
     /// Until set, a poll skips the backlog rather than reading it from 0.
     has_started: bool = false,
     last_size: u64 = 0,
-    last_modified_ns: i64 = 0,
     is_disabled: bool = false,
     idle_check_count: u32 = 0,
     skipped_cycle_count: u32 = 0,
@@ -87,15 +86,14 @@ pub const LogFile = struct {
     pub fn start(self: *LogFile, allocator: std.mem.Allocator, io: std.Io) !?lines_mod.SystemMatch {
         const file = try std.Io.Dir.cwd().openFile(io, self.path, .{});
         self.file = file;
-        const stat = try file.stat(io);
-        self.last_size = stat.size;
-        self.last_modified_ns = @intCast(stat.mtime.nanoseconds);
-        self.position = self.characterBoundary(stat.size);
+        const size = try file.length(io);
+        self.last_size = size;
+        self.position = self.characterBoundary(size);
         self.has_started = true;
         if (self.isChannelLog()) return null;
 
-        const found = try self.findSystemBackward(allocator, io, file, stat.size);
-        if (found == null and stat.size > MAX_BACKWARD_SCAN_BYTES) {
+        const found = try self.findSystemBackward(allocator, io, file, size);
+        if (found == null and size > MAX_BACKWARD_SCAN_BYTES) {
             slog.warn("No system for '{s}' in the last {} bytes of '{s}', so none is shown until the next jump or Local change", .{ self.character_name, MAX_BACKWARD_SCAN_BYTES, self.path });
         }
         return found;
@@ -130,10 +128,9 @@ pub const LogFile = struct {
     }
 
     fn skipToEnd(self: *LogFile, io: std.Io, file: std.Io.File) !void {
-        const stat = try file.stat(io);
-        self.last_size = stat.size;
-        self.last_modified_ns = @intCast(stat.mtime.nanoseconds);
-        self.position = self.characterBoundary(stat.size);
+        const size = try file.length(io);
+        self.last_size = size;
+        self.position = self.characterBoundary(size);
         self.has_started = true;
         slog.info("Following '{s}' from its end, after its start failed", .{self.path});
     }
@@ -161,11 +158,10 @@ pub const LogFile = struct {
 
     /// `handler` has `onLine([]const u8)` and `onLongLine(usize)`.
     fn readAppended(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, backoff: Backoff, handler: anytype) !void {
-        const stat = try file.stat(io);
-        const size = stat.size;
-        const modified_ns: i64 = @intCast(stat.mtime.nanoseconds);
+        // Size alone, which EVE's appends always change, as it's a far cheaper query than a full stat.
+        const size = try file.length(io);
 
-        if (size == self.last_size and modified_ns == self.last_modified_ns) {
+        if (size == self.last_size) {
             self.idle_check_count += 1;
             if (self.idle_check_count >= backoff.idle_threshold and self.poll_interval_multiplier < backoff.max_multiplier) {
                 const old_multiplier = self.poll_interval_multiplier;
@@ -182,7 +178,6 @@ pub const LogFile = struct {
         if (size < self.position) {
             self.position = self.characterBoundary(size);
             self.last_size = size;
-            self.last_modified_ns = modified_ns;
             self.lines.reset();
             slog.info("'{s}' shrank, following it from its new end", .{self.path});
             return;
@@ -209,10 +204,7 @@ pub const LogFile = struct {
         }
 
         // Only once caught up, so unread data makes the next poll read again.
-        if (self.position >= size) {
-            self.last_size = size;
-            self.last_modified_ns = modified_ns;
-        }
+        if (self.position >= size) self.last_size = size;
     }
 
     /// An odd size means EVE is mid-write, and starting there would misread everything after it as UTF-16.

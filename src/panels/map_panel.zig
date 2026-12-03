@@ -166,6 +166,7 @@ pub const MapPanel = struct {
         }
         if (window.hasEveStars()) {
             const now_ms = win32.Ticks.now().ms;
+            self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_SHOWN_STALE_MS, now_ms);
             if (config.mapPanel.showAnsiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
             self.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
             const span = config.mapPanel.trafficSpan;
@@ -224,7 +225,7 @@ pub const MapPanel = struct {
         self.traffic.poll(self.stats);
         const window = if (self.window) |*w| w else return;
         input.finishChoosingRegions(window);
-        if (window.state.menu != null and window.hasEveStars()) self.destinations.refreshTargets(allocator, window.evestarsToken(), now_ms);
+        if (window.state.menu != null and window.hasEveStars()) self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_STALE_MS, now_ms);
     }
 
     /// App's, or none before start.

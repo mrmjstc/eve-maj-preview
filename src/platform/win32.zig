@@ -574,6 +574,9 @@ pub const MAPVK_VK_TO_CHAR: UINT = 2;
 pub extern "user32" fn keybd_event(bVk: BYTE, bScan: BYTE, dwFlags: DWORD, dwExtraInfo: usize) callconv(.c) void;
 pub const KEYEVENTF_KEYUP: DWORD = 0x0002;
 
+pub const LSFW_LOCK: UINT = 1;
+pub const LSFW_UNLOCK: UINT = 2;
+pub extern "user32" fn LockSetForegroundWindow(uLockCode: UINT) callconv(.c) BOOL;
 /// Only for focus_grant.zig's foreground-lock workaround; real hotkeys go through the low-level hooks.
 pub extern "user32" fn RegisterHotKey(hWnd: ?HWND, id: c_int, fsModifiers: UINT, vk: UINT) callconv(.c) BOOL;
 pub extern "user32" fn UnregisterHotKey(hWnd: ?HWND, id: c_int) callconv(.c) BOOL;
@@ -645,6 +648,11 @@ pub const WIN32_FIND_DATAW = extern struct {
 pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) HANDLE;
 pub extern "kernel32" fn FindNextFileW(hFindFile: HANDLE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
 pub extern "kernel32" fn FindClose(hFindFile: HANDLE) callconv(.c) BOOL;
+
+pub const FILE_ATTRIBUTE_READONLY = 0x00000001;
+pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFFFFFF;
+pub extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv(.c) DWORD;
+pub extern "kernel32" fn SetFileAttributesW(lpFileName: [*:0]const u16, dwFileAttributes: DWORD) callconv(.c) BOOL;
 
 pub extern "user32" fn CreatePopupMenu() callconv(.c) ?HMENU;
 pub extern "user32" fn AppendMenuA(

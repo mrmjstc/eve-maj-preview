@@ -1,4 +1,4 @@
-//! The configuration window's Mouse tab: how thumbnails and the client list react to the mouse, and Shift+Click exclusion; main thread only.
+//! The configuration window's Mouse tab: how thumbnails and the client list react to the mouse, Shift+Click exclusion and Ctrl+Click check marks; main thread only.
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
@@ -12,6 +12,7 @@ const Window = window_mod.Window;
 pub fn show(window: *Window, context: *ui.Frame) !void {
     try interaction(window, context);
     try exclusion(window, context);
+    try checkMark(window, context);
 }
 
 fn interaction(window: *Window, context: *ui.Frame) !void {
@@ -65,4 +66,25 @@ fn exclusionOverlay(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "The tint laid over excluded thumbnails.");
     try window.bind.alphaSlider(context, thumbnail, "exclusionOverlayColor", "Overlay Opacity");
     try window.widgets.hintText(context, .src(@src()), "How strongly excluded thumbnails are tinted.");
+}
+
+fn checkMark(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Check Marks", "Controls Ctrl+Click check marks on characters.", &style.section);
+    const ref = window.session.profile().child("checkMark");
+    try window.bind.toggle(context, ref, "enableCtrlClickCheck", "Enable Ctrl+Click to Check");
+    try window.widgets.hintText(context, .src(@src()), "Ctrl+click a thumbnail to mark its character with a check.");
+    try window.bind.toggle(context, ref, "logoutClearsCheckMark", "Logging Out Clears Check Mark");
+    try window.widgets.hintText(context, .src(@src()), "A character loses its check mark once you log it out.");
+    if (window.session.showsThumbnails()) try checkMarkOverlay(window, context);
+    try section.close(context);
+}
+
+fn checkMarkOverlay(window: *Window, context: *ui.Frame) !void {
+    const thumbnail = window.session.profile().child("thumbnail");
+    try window.bind.choice(context, thumbnail, "checkMarkOverlayStyle", "Check Mark Style");
+    try window.widgets.hintText(context, .src(@src()), "How checked thumbnails are marked.");
+    try window.bind.rgb(context, thumbnail, "checkMarkOverlayColor", "Check Mark Color");
+    try window.widgets.hintText(context, .src(@src()), "The color the check is drawn in.");
+    try window.bind.alphaSlider(context, thumbnail, "checkMarkOverlayColor", "Check Mark Opacity");
+    try window.widgets.hintText(context, .src(@src()), "How solid the check is drawn.");
 }

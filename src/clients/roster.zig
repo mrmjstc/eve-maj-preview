@@ -66,6 +66,8 @@ pub const Client = struct {
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
     inactive_since: win32.Ticks,
+    /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
+    minimize_requested_at: ?win32.Ticks = null,
     /// Owned; the profile's display name for the character, else a copy of character_name.
     display_name: []const u8 = "",
     /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.

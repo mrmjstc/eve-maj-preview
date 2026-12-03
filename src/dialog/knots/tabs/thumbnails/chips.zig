@@ -8,7 +8,6 @@ const bind = @import("../../bind.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const overlay_text = @import("../overlay_text.zig");
-const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -369,7 +368,7 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, comptime chip: Chip) !voi
     try window.bind.toggle(context, switch_ref, chip.show_field, "");
 }
 
-/// A chip's settings beside the parts list: its name, its notice, then its rows.
+/// A chip's settings beside the parts list: its notice, then its rows.
 pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, comptime index: usize) !void {
     // The search's index draws every tab with it, and they bind some of the same fields, so its rows need keys of their own.
     var ref = refFor(window, chip.section);
@@ -379,8 +378,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     var tracking_ref = refFor(window, chip.tracking_section orelse chip.section);
     tracking_ref.index = 1;
     const fields = chip.fields;
-    try panel_preview.inspectorTitle(context, .str("knots.chip.title:" ++ chip.label), chip.label);
-
+    window.widgets.restartRows();
     if (chip.chatlog_notice) |notice| {
         if (!window.session.global().ptr.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
     }

@@ -132,9 +132,11 @@ pub const ThumbnailWindow = struct {
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
-        const show_command: c_int = if (is_shown) win32.SW_SHOW else win32.SW_HIDE;
-        _ = win32.ShowWindow(self.hwnd, show_command);
-        _ = win32.ShowWindow(self.text_hwnd, show_command);
+        // Never activated: becoming the foreground window would take focus from the client.
+        const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
+        // Every render calls this, and ShowWindow is a slow kernel call even when nothing changes.
+        if (win32.isWindowVisible(self.hwnd) != is_shown) _ = win32.ShowWindow(self.hwnd, show_command);
+        if (win32.isWindowVisible(self.text_hwnd) != is_shown) _ = win32.ShowWindow(self.text_hwnd, show_command);
     }
 
     /// Keeps the text overlay above the thumbnail.
@@ -311,7 +313,7 @@ pub fn create(allocator: std.mem.Allocator, instance: win32.HINSTANCE, source_hw
 /// Shows the text overlay once its first render is in place, so it never flashes up empty.
 pub fn showText(handles: Handles, position: config_mod.Position, size: Size) void {
     _ = win32.SetWindowPos(handles.text_hwnd, win32.HWND_TOPMOST, position.x, position.y, size.width, size.height, win32.SWP_NOACTIVATE);
-    _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOW);
+    _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOWNA);
     _ = win32.UpdateWindow(handles.text_hwnd);
 }
 

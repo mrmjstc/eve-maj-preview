@@ -1,4 +1,4 @@
-//! Changes to cycle exclusions and hotkey-group membership.
+//! Changes to cycle exclusions, check marks and hotkey-group membership.
 const win32 = @import("../platform/win32.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
@@ -45,6 +45,29 @@ pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []cons
     if (!commands.exclusions.remove(character_name)) return;
     commands.cycle.excluded_index = null;
     slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
+}
+
+pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void {
+    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+    const character_name = client.character_name;
+
+    // Check marks are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
+    if (scout.isGenericCharacterName(character_name)) {
+        slog.debug("Ignoring check mark toggle for a login-screen client", .{});
+        return;
+    }
+
+    const is_checked = commands.check_marks.toggle(character_name) catch |err| {
+        slog.err("Failed to toggle check mark for '{s}': {}", .{ character_name, err });
+        return;
+    };
+    commands.roster.bumpByName(character_name);
+    slog.info("Toggled check mark for {s}: {s}", .{ character_name, if (is_checked) "Checked" else "Unchecked" });
+}
+
+pub fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
+    if (!commands.check_marks.remove(character_name)) return;
+    slog.info("Cleared check mark for {s} on logout", .{character_name});
 }
 
 /// No-op if nothing's hovered.

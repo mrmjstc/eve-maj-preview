@@ -118,7 +118,7 @@ fn focusWindow(target: win32.HWND) void {
     if (win32.isWindowIconic(target)) {
         _ = win32.ShowWindowAsync(target, win32.SW_RESTORE);
     }
-    focus_grant.forceSetForegroundWindow(target);
+    focus_grant.forceSetForegroundWindow(target, .{});
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.

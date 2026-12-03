@@ -66,7 +66,7 @@ pub const View = struct {
     dragged_hwnd: ?win32.HWND = null,
 };
 
-/// What a row draws that comes from the profile rather than the client, worked out each render.
+/// What a row draws that comes from the profile rather than the client, worked out again only when either changes.
 const Look = struct {
     /// Null for the default name colour.
     name_color: ?u32,
@@ -74,6 +74,11 @@ const Look = struct {
     /// The character's own or unique active border colour, else the shown active colour.
     active_color: u32,
     is_hidden: bool,
+};
+
+const LookKey = struct {
+    hwnd: win32.HWND,
+    revision: u32,
 };
 
 /// Who is active and dragged at one render, which decides each row's state.
@@ -84,7 +89,7 @@ const Focus = struct {
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
             .is_dragged = client.hwnd == self.dragged_hwnd,
-            .has_alert = !client.notifications.isEmpty(),
+            .has_alert = isAlerting(&client.notifications),
             .is_focused = client.hwnd == self.active_hwnd,
             .is_minimized = win32.isWindowIconic(client.hwnd),
         });
@@ -125,6 +130,10 @@ pub const ListWindow = struct {
     rows: std.ArrayList(usize) = .empty,
     /// Each client's look at the last render, by the same index as the roster's clients.
     looks: std.ArrayList(Look) = .empty,
+    /// Which client and roster revision each look was worked out for, by the same index; null for none yet.
+    look_keys: std.ArrayList(?LookKey) = .empty,
+    /// Set by sync, as a profile change can change every look without touching a client.
+    are_looks_stale: bool = true,
     /// What ordering reads of each client at the last render, by the same index; borrows from the roster.
     names: std.ArrayList(list_look.RowNames) = .empty,
     /// Each row's client, for clicks between renders.
@@ -172,14 +181,16 @@ pub const ListWindow = struct {
         self.small_bold_font.deinit(self.panel.allocator);
         self.rows.deinit(self.panel.allocator);
         self.looks.deinit(self.panel.allocator);
+        self.look_keys.deinit(self.panel.allocator);
         self.names.deinit(self.panel.allocator);
         self.row_source_hwnds.deinit(self.panel.allocator);
         self.lines.deinit(self.panel.allocator);
         self.panel.deinit();
     }
 
-    /// Matches the panel to its configured position.
+    /// After a profile change: matches the panel to its configured position, and works every row's look out again.
     pub fn sync(self: *ListWindow) void {
+        self.are_looks_stale = true;
         self.panel.followPosition(self.config.listView.x, self.config.listView.y);
         win32.setClickThroughStyle(self.panel.hwnd, self.config.interaction.clickThrough);
     }
@@ -462,18 +473,26 @@ pub const ListWindow = struct {
 
         const clients = roster.clients.items;
         const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd };
+        const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.allocator, clients.len);
+        try self.look_keys.resize(self.panel.allocator, clients.len);
+        if (clients.len > known_count) @memset(self.look_keys.items[known_count..], null);
         try self.names.resize(self.panel.allocator, clients.len);
         self.rows.clearRetainingCapacity();
         var has_visible_row = false;
-        for (clients, self.looks.items, self.names.items, 0..) |*client, *look, *row_names, i| {
-            look.* = self.lookOf(client);
+        for (clients, self.looks.items, self.look_keys.items, self.names.items, 0..) |*client, *look, *look_key, *row_names, i| {
+            const key: LookKey = .{ .hwnd = client.hwnd, .revision = client.revision };
+            if (self.are_looks_stale or !std.meta.eql(look_key.*, key)) {
+                look.* = self.lookOf(client);
+                look_key.* = key;
+            }
             row_names.* = .{ .display_name = client.display_name, .character_name = client.character_name, .system_name = client.system_name };
             if (look.is_hidden) continue;
             try self.rows.append(self.panel.allocator, i);
             // As a thumbnail stays up while hidden: a revealing alert or a drag.
             if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.hwnd == view.dragged_hwnd) has_visible_row = true;
         }
+        self.are_looks_stale = false;
         // Also hidden once the visibility toggle or auto-hide has hidden every client.
         if (!has_visible_row) {
             self.menu.close();
@@ -728,6 +747,12 @@ pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
 
 fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "{d} {s}", .{ count, if (count == 1) "alert" else "alerts" }) catch unreachable;
+}
+
+/// When the thumbnail shows one: any entry's text, or the newest's border, which alone governs it.
+fn isAlerting(alerts: *const NotificationStack) bool {
+    const newest = alerts.newest() orelse return false;
+    return newest.shows_border or alerts.newestWithText() != null;
 }
 
 /// The newest notification's border colour, which tints an alerting row.

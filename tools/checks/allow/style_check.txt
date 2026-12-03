@@ -29,6 +29,7 @@ receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorS
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
 receiver dialog/knots/hotkey.zig fn manualEditFor(  # returns a mutable pointer into self.manual
 receiver dialog/knots/pickers.zig fn startPicker(  # hands self to the picker thread, which clears is_busy
+receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window it holds by value, through a pointer capture
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
@@ -52,6 +53,8 @@ anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file he
 
 # §2 repeated numbers that are data or a published formula, not values two places must keep in step.
 repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equal by coincidence
+repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
+repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
 # §1: a constant built from a type above it, which the rule itself allows.
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.

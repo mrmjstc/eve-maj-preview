@@ -9,6 +9,7 @@ const readable = @import("readable.zig");
 const migrate = @import("migrate.zig");
 const types = @import("types.zig");
 const chatlog_mod = @import("chatlog.zig");
+const ores = @import("../activity/ores.zig");
 const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
@@ -75,12 +76,12 @@ pub const ProtocolLinksConfig = struct {
 };
 
 /// Here rather than in a profile, since it's about the PC; each off by default.
-pub const ClientSpeedConfig = struct {
+pub const CpuPriorityConfig = struct {
     raiseFocusedClient: bool = false,
     lowerBackgroundClients: bool = false,
     backgroundEfficiencyMode: bool = false,
 
-    pub const Wire = wire.Wire(ClientSpeedConfig);
+    pub const Wire = wire.Wire(CpuPriorityConfig);
 };
 
 const LoadOutcome = enum { loaded, missing, unreadable, malformed };
@@ -127,11 +128,12 @@ pub const GlobalConfig = struct {
     runOnStartup: bool = false,
     autoRegisterProtocol: bool = true,
     protocolLinks: ProtocolLinksConfig = .{},
-    clientSpeed: ClientSpeedConfig = .{},
+    cpuPriority: CpuPriorityConfig = .{},
     alwaysOnTop: bool = true,
     advancedMode: bool = false,
     moveOnProfileSwitch: bool = false,
     oreTable: std.ArrayList(OrePriceConfig) = .empty,
+    orePriceRefresh: types.OrePriceRefresh = .Never,
     /// Unix seconds of the last successful price fetch, or 0 if never.
     orePricesFetchedAtSeconds: i64 = 0,
     evestarsEnabled: bool = true,
@@ -348,6 +350,24 @@ pub const GlobalConfig = struct {
             is_changed = true;
         }
         if (is_changed) try self.save(io);
+    }
+
+    /// Kept only where it differs from ores.CATALOG's, copying `name`; only while the chatlog worker is stopped.
+    pub fn setOrePrice(self: *GlobalConfig, name: []const u8, price: f64) !void {
+        for (self.oreTable.items) |*override| {
+            if (std.mem.eql(u8, override.name, name)) {
+                override.price = price;
+                override.validate();
+                return;
+            }
+        }
+        if (ores.find(&ores.CATALOG, name, true)) |entry| {
+            if (entry.price == price) return;
+        }
+        var added: OrePriceConfig = .{ .name = try self.allocator.dupe(u8, name), .price = price };
+        errdefer self.allocator.free(added.name);
+        added.validate();
+        try self.oreTable.append(self.allocator, added);
     }
 
     pub fn saveDialogPosition(self: *GlobalConfig, io: std.Io, x: i32, y: i32) !void {

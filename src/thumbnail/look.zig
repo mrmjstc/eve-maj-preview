@@ -83,6 +83,10 @@ pub const RenderSettings = struct {
     exclusion_overlay_style: types.ExclusionOverlayStyle = .X,
     exclusion_overlay_color: u32 = 0x33A62222,
 
+    show_check_mark_overlay: bool = false,
+    check_mark_overlay_style: types.CheckMarkOverlayStyle = .Check,
+    check_mark_overlay_color: u32 = 0x332EB84D,
+
     show_group_badge: bool = false,
     /// Borrows from the thumbnail.
     group_badge_text: []const u8 = "",
@@ -127,12 +131,18 @@ pub const RenderSettings = struct {
     stats: ActivityStats = .{},
 };
 
+/// The by-name marks a character carries for the session.
+pub const Marks = struct {
+    is_excluded_from_cycle: bool = false,
+    is_checked: bool = false,
+};
+
 /// What renderSettings reads off a thumbnail; overlay.zig gathers it, along with what only Win32 can tell.
 pub const Subject = struct {
     state: config_mod.ThumbnailState,
     is_shown: bool,
     is_focused: bool,
-    is_excluded_from_cycle: bool,
+    marks: Marks,
     /// The character's own hideThumbnail.
     is_hidden_for_character: bool,
     /// Borrows from the thumbnail.
@@ -228,9 +238,12 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .border_width = border.width,
         .border_color = border.color,
         .border_style = border.style,
-        .show_exclusion_overlay = subject.is_excluded_from_cycle and is_shown,
+        .show_exclusion_overlay = subject.marks.is_excluded_from_cycle and is_shown,
         .exclusion_overlay_style = thumbnail_config.exclusionOverlayStyle,
         .exclusion_overlay_color = thumbnail_config.exclusionOverlayColor,
+        .show_check_mark_overlay = subject.marks.is_checked and is_shown,
+        .check_mark_overlay_style = thumbnail_config.checkMarkOverlayStyle,
+        .check_mark_overlay_color = thumbnail_config.checkMarkOverlayColor,
         .show_group_badge = show_text and thumbnail_config.showQuickGroupBadge and subject.group_badge_label.len > 0,
         .group_badge_text = subject.group_badge_label,
         .group_badge_style = .{
@@ -425,7 +438,7 @@ fn testSubject(state: config_mod.ThumbnailState) Subject {
         .state = state,
         .is_shown = true,
         .is_focused = state == .active,
-        .is_excluded_from_cycle = false,
+        .marks = .{},
         .is_hidden_for_character = false,
         .display_name = "Pilot",
         .system_name = "",
@@ -545,18 +558,19 @@ test "a flashing alert hides the border in its off phase, except on the focused 
     try testing.expect(renderSettings(&config, &subject).show_border);
 }
 
-test "a hidden thumbnail shows no border, text, picture or exclusion mark" {
+test "a hidden thumbnail shows no border, text, picture, exclusion or check mark" {
     var config = try testConfig();
     defer config.deinit();
     var subject = testSubject(.active);
     subject.is_shown = false;
-    subject.is_excluded_from_cycle = true;
+    subject.marks = .{ .is_excluded_from_cycle = true, .is_checked = true };
     const settings = renderSettings(&config, &subject);
     try testing.expect(!settings.show_border);
     try testing.expect(!settings.show_text);
     try testing.expect(!settings.show_character_name);
     try testing.expect(!settings.show_thumbnail);
     try testing.expect(!settings.show_exclusion_overlay);
+    try testing.expect(!settings.show_check_mark_overlay);
 }
 
 test "a character's own hideThumbnail hides its picture and text" {
