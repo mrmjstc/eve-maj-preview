@@ -52,6 +52,7 @@ pub const Connections = struct {
     count: usize = 0,
     /// Null shows nothing.
     start: ?SystemIndex = null,
+    /// As last refreshed, kept without a start too, so the next refresh can tell nothing changed.
     max_jumps: u8 = 0,
 
     /// `max_jumps` is at most MAX_JUMPS.
@@ -82,7 +83,7 @@ pub const Connections = struct {
     pub fn refresh(self: *Connections, start: ?SystemIndex, max_jumps: u8, intel: ?IntelView, now_ms: u64) bool {
         var has_changed = false;
         if (self.start != start or self.max_jumps != max_jumps) {
-            self.* = if (start) |system| .init(system, max_jumps) else .{};
+            self.* = if (start) |system| .init(system, max_jumps) else .{ .max_jumps = max_jumps };
             has_changed = true;
         }
         for (self.items[0..self.count]) |*connection| {
@@ -194,6 +195,12 @@ test "refresh rebuilds after a move and shows nothing without a start" {
     try testing.expectEqualStrings("Amarr", universe.systemName(connections.slice()[0].system));
     try testing.expect(connections.refresh(null, 1, null, 2000));
     try testing.expectEqual(@as(usize, 0), connections.count);
+}
+
+test "refresh without a start reports no change the second time" {
+    var connections: Connections = .{};
+    _ = connections.refresh(null, 1, null, 1000);
+    try testing.expect(!connections.refresh(null, 1, null, 2000));
 }
 
 test "refresh marks pinned systems, and changes only as they age a step" {

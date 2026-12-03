@@ -134,8 +134,9 @@ pub const ThumbnailWindow = struct {
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
         // Never activated: becoming the foreground window would take focus from the client.
         const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
-        _ = win32.ShowWindow(self.hwnd, show_command);
-        _ = win32.ShowWindow(self.text_hwnd, show_command);
+        // Every render calls this, and ShowWindow is a slow kernel call even when nothing changes.
+        if (win32.isWindowVisible(self.hwnd) != is_shown) _ = win32.ShowWindow(self.hwnd, show_command);
+        if (win32.isWindowVisible(self.text_hwnd) != is_shown) _ = win32.ShowWindow(self.text_hwnd, show_command);
     }
 
     /// Keeps the text overlay above the thumbnail.

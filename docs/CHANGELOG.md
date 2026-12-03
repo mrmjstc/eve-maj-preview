@@ -73,6 +73,7 @@
 - Config window: Hotkey Groups moved to Input
 - Config window: profile menu sized to its widest item
 - Config window: Text Overlays settings drop their text's name header
+- Uses less CPU with thumbnails shown, most with many clients
 
 ### Fixed
 - Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys
