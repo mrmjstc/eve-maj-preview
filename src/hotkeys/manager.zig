@@ -256,7 +256,7 @@ pub const HotkeyManager = struct {
         slog.debug("Config dialog is recording a hotkey - unregistering live hotkeys", .{});
         self.is_dialog_suspended = true;
         // Armed first, so the keyboard hook stays installed and keeps the presses still held.
-        keyboard_hook.armWinKeyCapture(self.timer_hwnd);
+        keyboard_hook.armKeyCapture(self.timer_hwnd);
         self.unregisterAll();
     }
 
@@ -269,7 +269,7 @@ pub const HotkeyManager = struct {
             slog.err("Failed to re-register hotkeys after dialog recording: {}", .{err});
         };
         // Disarmed after, so the keyboard hook stays installed throughout.
-        keyboard_hook.disarmWinKeyCapture();
+        keyboard_hook.disarmKeyCapture();
     }
 
     /// Unbinds rather than gates, since the hooks would otherwise swallow the letters typed; hotkeys already suspended stay as they are.

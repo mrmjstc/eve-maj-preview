@@ -116,7 +116,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `WM_COPYDATA` | `protocol/run.handleCopyData`: `evemajpreview://` URLs from a second process. |
 | `WM_SWITCH_PROFILE` | `App.runPendingProfileSwitch`. |
 | `WM_HOTKEYS_STATE_CHANGED` | Raises the "hotkeys suspended" or "resumed" notification. |
-| `WM_WIN_KEY_CAPTURED` | `keyboard_hook.onWinKeyCaptured`: a bare Win press the dialog is recording. |
+| `WM_KEY_CAPTURED` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
 | `WM_ORE_PRICES_FETCHED` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
@@ -167,7 +167,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Thread | Module | Talks to main via |
 |---|---|---|
 | Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
-| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_WIN_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
+| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
 | Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`. |
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |

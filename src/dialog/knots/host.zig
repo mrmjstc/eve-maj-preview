@@ -315,8 +315,8 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        keyboard_hook.g_on_win_key = onWinKey;
-        defer keyboard_hook.g_on_win_key = null;
+        keyboard_hook.g_on_key_captured = onKeyCaptured;
+        defer keyboard_hook.g_on_key_captured = null;
         defer self.region.cancel();
         self.portraits.begin(self.session.timerWindow(), @backingInt(Command.portrait_loaded));
         for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
@@ -638,11 +638,11 @@ fn requestFrame() void {
     host.redraw();
 }
 
-/// Windows hands a bare Win press to the Start Menu first, so the keyboard hook reports it.
-fn onWinKey(modifiers: u32) void {
+/// Windows handles a bare Win press or Alt+Tab before the window sees it, so the keyboard hook reports it.
+fn onKeyCaptured(combo: u32) void {
     const host = hostPtr() orelse return;
     const window = host.window orelse return;
-    window.hotkey.onWinKey(modifiers);
+    window.hotkey.onHookCapture(combo);
 }
 
 /// From the region overlay once it closes.

@@ -53,7 +53,7 @@ const Recording = struct {
     id: u64,
     /// The combo the capture replaces, or null to add one.
     slot: ?usize,
-    /// Set by onWindowMessage or onWinKey; the field applies it on its next frame.
+    /// Set by onWindowMessage or onHookCapture; the field applies it on its next frame.
     captured: ?u32 = null,
     /// MOD_* flags held so far, shown in the recording label before the key that completes the combo.
     held: u32 = 0,
@@ -237,10 +237,10 @@ pub const Recorder = struct {
         self.conflicts = try findConflicts(self.session, context.arena());
     }
 
-    /// Windows hands a bare Win press to the Start Menu first, so the keyboard hook reports it.
-    pub fn onWinKey(self: *Recorder, modifiers: u32) void {
+    /// A combo Windows acts on before the window sees it, like a bare Win press or Alt+Tab, as the keyboard hook reports it.
+    pub fn onHookCapture(self: *Recorder, combo: u32) void {
         const recording = if (self.recording) |*active| active else return;
-        if (recording.captured == null) self.capture(vk.VK_LWIN, modifiers);
+        if (recording.captured == null) self.capture(vk.extractVk(combo), vk.extractModifiers(combo));
     }
 
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.

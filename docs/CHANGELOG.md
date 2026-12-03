@@ -76,6 +76,7 @@
 - Config window: profile menu sized to its widest item
 
 ### Fixed
+- Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys
 - Showing a thumbnail no longer takes focus from the active client
 - Auto-minimize no longer pulls focus back to a client you just left
 - A busy client no longer takes focus back from a late second activation request
