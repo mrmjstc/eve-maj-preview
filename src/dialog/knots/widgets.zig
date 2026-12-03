@@ -619,6 +619,11 @@ pub const Widgets = struct {
         return previous;
     }
 
+    /// Leaves the next row without a divider above it, e.g. at the top of a pane with no heading.
+    pub fn restartRows(self: *Widgets) void {
+        self.open.section_row_count = 0;
+    }
+
     /// Whether the settings row being drawn is under the mouse, for controls that show more of themselves while it is.
     pub fn isRowLit(self: *const Widgets) bool {
         return self.open.is_row_lit;
