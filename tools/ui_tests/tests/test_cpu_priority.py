@@ -59,7 +59,7 @@ def focus_alpha(session, profile: dict | None = None):
 
 
 @covers("CpuPriorityConfig.raiseFocusedClient", "CpuPriorityConfig.lowerBackgroundClients", "CpuPriorityConfig.backgroundEfficiencyMode")
-def test_client_speed_raises_the_focused_client_and_slows_the_others(session):
+def test_cpu_priority_raises_the_focused_client_and_slows_the_others(session):
     focus_alpha(session)
     wait_for("Alpha to be raised", lambda: is_at(session, ALPHA, "above_normal", "default"),
              details=lambda: speed(session, ALPHA))
@@ -88,7 +88,7 @@ def test_an_excluded_character_is_never_slowed(session):
 
 
 @fresh({"cpuPriority": {}})
-def test_client_speed_leaves_clients_alone_by_default(session):
+def test_cpu_priority_leaves_clients_alone_by_default(session):
     focus_alpha(session)
     # Windows itself resets a below-normal client to Normal as it takes focus, and clients inherit the runner's priority.
     time.sleep(1.5)
