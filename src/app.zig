@@ -37,7 +37,7 @@ const runtime = @import("activity/runtime.zig");
 const ores = @import("activity/ores.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
-const client_speed_mod = @import("performance/client_speed.zig");
+const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const registry = @import("protocol/registry.zig");
@@ -101,7 +101,7 @@ pub const Persistent = struct {
     map_panel: map_panel_mod.MapPanel,
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
-    client_speed: client_speed_mod.ClientSpeed,
+    cpu_priority: cpu_priority_mod.CpuPriority,
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
 };
@@ -171,7 +171,7 @@ pub const App = struct {
                 .auto_move = .init(allocator),
                 .map_panel = .{ .host = PANEL_HOST },
                 .auto_minimizer = .init(allocator),
-                .client_speed = .init(allocator),
+                .cpu_priority = .init(allocator),
                 .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
@@ -218,7 +218,7 @@ pub const App = struct {
         self.trackers.deinit();
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
-        self.persistent.client_speed.deinit();
+        self.persistent.cpu_priority.deinit();
         self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
@@ -469,7 +469,7 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.client_speed.update(&self.global_settings.cpuPriority, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.cpu_priority.update(&self.global_settings.cpuPriority, &self.store.live, scout_result.windows, win32.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
@@ -607,7 +607,7 @@ pub const App = struct {
     /// Writes what only teardown would, for an exit that skips it: Windows ending the session, or a background thread outlasting the wait at exit.
     pub fn saveBeforeAbruptExit(self: *App) void {
         self.persistent.auto_colors.flush();
-        self.persistent.client_speed.restoreAll();
+        self.persistent.cpu_priority.restoreAll();
         log.flush();
     }
 
