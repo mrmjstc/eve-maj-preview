@@ -44,6 +44,7 @@ test {
     _ = @import("config/wire.zig");
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
+    _ = @import("control/tick_pace.zig");
     _ = @import("diagnostics/recorder.zig");
     _ = @import("diagnostics/state_file.zig");
     _ = @import("dialog/knots/color_convert.zig");

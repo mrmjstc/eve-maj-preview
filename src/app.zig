@@ -15,6 +15,7 @@ const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
 const restart = @import("control/restart.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
+const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
 const hotkeys = @import("hotkeys/manager.zig");
 const commands_mod = @import("hotkeys/commands.zig");
@@ -55,7 +56,7 @@ const slog = log.Scoped("app");
 
 /// Timed, not counted in ticks, so a slower scan interval doesn't stretch it.
 const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
-/// With nothing to draw, the tick only keeps up with the forced scan.
+/// With nothing happening, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
 /// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
@@ -142,6 +143,8 @@ pub const App = struct {
     pending_profile: ?[]const u8 = null,
     last_forced_scan: win32.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
+    /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
+    last_wake: win32.Ticks = .{},
     last_travel_check: win32.Ticks = .{},
     /// Zero until the first tick, so that tick checks at once.
     last_price_check: win32.Ticks = .{},
@@ -187,7 +190,7 @@ pub const App = struct {
         if (self.state_report != null) self.startRecorders();
         self.persistent.notifications.start(self.panelContext(), PANEL_HOST, &self.persistent.intel.history);
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
-        self.scout.listenForEvents();
+        self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
         self.tray_icon = try tray.TrayIcon.init(self.allocator, timer_hwnd);
         try restart.run(self, timer_hwnd, null, null);
@@ -200,6 +203,7 @@ pub const App = struct {
         }
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         if (self.store.live.autoMovePosition.moveOnStartup) self.moveClientsToSavedPositions();
+        self.wake();
     }
 
     /// Safe after a startup that failed partway, but only once background threads have finished.
@@ -457,6 +461,9 @@ pub const App = struct {
 
         var scout_result = self.scout.update(should_force_scan, self.store.saved.windowFilters.items);
         defer scout_result.deinit(self.allocator);
+        // A client joining, leaving or logging in or out sets off follow-ups that the next ticks finish.
+        const has_client_changes = scout_result.windows.len != self.persistent.roster.clients.items.len or scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
+        if (has_client_changes) self.last_wake = tick_start;
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
         self.ingestLogs(&scout_result);
@@ -724,10 +731,39 @@ pub const App = struct {
     }
 
     pub fn tickIntervalFor(self: *const App, window_count: usize) win32.UINT {
-        const is_dialog_open = if (self.dialog) |dialog| dialog.is_open() else false;
+        const now = win32.Ticks.now();
+        return tick_pace.intervalFor(.{
+            .has_windows = window_count > 0,
+            .is_busy = self.isBusy(now),
+            .is_awake = !self.last_wake.isZero() and now.elapsedSince(self.last_wake) < tick_pace.AWAKE_MS,
+        }, self.store.saved.timer.scanIntervalMs, IDLE_TICK_INTERVAL_MS);
+    }
+
+    /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
+    pub fn wake(self: *App) void {
+        self.last_wake = win32.Ticks.now();
+        const fast_ms = self.store.saved.timer.scanIntervalMs;
+        if (self.tick_interval_ms == fast_ms) return;
+        const timer_hwnd = self.timer_hwnd orelse return;
+        if (!self.setTickInterval(timer_hwnd, fast_ms)) {
+            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms", .{ fast_ms, self.tick_interval_ms });
+        }
+    }
+
+    /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
+    fn isBusy(self: *const App, now: win32.Ticks) bool {
         // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
-        if (window_count == 0 and !is_dialog_open and self.state_report == null) return IDLE_TICK_INTERVAL_MS;
-        return self.store.saved.timer.scanIntervalMs;
+        if (self.state_report != null) return true;
+        if (self.dialog) |dialog| {
+            if (dialog.is_open()) return true;
+        }
+        const roster = &self.persistent.roster;
+        if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active_hwnd, now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_move.pending.items.len > 0) return true;
+        if (self.persistent.cpu_priority.isSettling(now)) return true;
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
+        return thumbnail_set.draggedSourceHwnd() != null or thumbnail_set.isHoverZoomShown();
     }
 
     /// Mirrors `windows` into the roster, and takes the foreground window as its active one.
@@ -962,6 +998,12 @@ fn currentExclusions() ?*const exclusions_mod.Exclusions {
 fn currentTimerWindow() ?win32.HWND {
     const app = g_app orelse return null;
     return app.timer_hwnd;
+}
+
+/// For Scout's hooks, which can't import App.
+fn wakeFromEvent() void {
+    const app = g_app orelse return;
+    app.wake();
 }
 
 fn saveDialogSettings(save: dialog_host.Save) !void {

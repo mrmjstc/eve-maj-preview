@@ -126,7 +126,9 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 ## The tick (`App.tick`)
 
-Driven by `WM_TIMER` at `timer.scanIntervalMs`, slowing to every 1 s while no EVE window is tracked and the dialog is closed (never while the state file is on, as the end-to-end tests wait on it).
+Driven by `WM_TIMER` at `timer.scanIntervalMs` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
+- **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
+- **What keeps it fast (`App.isBusy`):** the dialog or the state file (the end-to-end tests wait on it), an alert that's flashing or about to expire, an auto-minimize that's about to fall due, a pending auto-move check, CPU Priority settling, a drag or a hover zoom.
 
 Work that runs less often than every tick (every 2 s, every 15 min, ...) is timed by `util/schedule.zig`. Each interval is measured from the start of the tick that ran it, and the work runs on whichever tick lands nearest the due time rather than the first one past it. Timer ticks often arrive a few ms early, which would otherwise push the work back a whole tick.
 
@@ -157,7 +159,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 23. NotificationCenter.update       History and Intel panels, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier
 25. travel_left_behind.check        every 2 s
-26. adjust tick interval            active scan rate, or the 1 s idle rate
+26. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 27. publishState                    rewrite the state file when it changed; only when EVE_MAJ_STATE_FILE is set
 ```
 
@@ -205,9 +207,9 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 
 ### Discovery and roster
 
-- **`clients/scout.zig` (`Scout`):** finds client windows with `EnumWindows`, keeping visible ones that match a `windowFilters` entry. The class name is checked first, and the exe path only for windows not already tracked, since opening the process is far slower.
+- **`clients/scout.zig` (`Scout`):** finds client windows by walking the top-level windows with `GetWindow`, falling back to `EnumWindows` when a window closing mid-walk cuts it short; it keeps visible ones that match a `windowFilters` entry. The class name is checked first, and the exe path only for windows not already tracked, since opening the process is far slower.
   - An EVE window (class `trinityWindow`) takes its character name from the title, `EVE - <name>`. Any other window a filter matches (`is_eve_client` false) is named after the filter, since its title isn't a stable identity.
-  - Per-process `EVENT_OBJECT_NAMECHANGE` and `EVENT_OBJECT_DESTROY` hooks catch logins, logouts and closes between scans.
+  - Per-process `EVENT_OBJECT_NAMECHANGE` and `EVENT_OBJECT_DESTROY` hooks catch logins, logouts and closes between scans; a minimize hook only wakes the tick, which reads the new state. A new window's title is read again once its process is hooked; scans re-read titles only for processes whose title hook failed.
   - The destroy hook only records the hwnd; `Scout.update()` drops it before handing out the window list, so the slice a tick borrows never changes under it.
   - No creation hook: it would fire for every window on the desktop.
 - **`clients/roster.zig` (`Roster`, tested):** One `Client` record per tracked window, kept for the whole run. `Roster.sync` mirrors `Scout` once per tick and is the only place clients are added or removed.

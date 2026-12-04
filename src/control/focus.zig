@@ -103,6 +103,7 @@ fn syncCycles(app: *App, hwnd: win32.HWND) void {
 
 fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const app = app_mod.g_app orelse return;
+    app.wake();
     logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {

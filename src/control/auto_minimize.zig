@@ -82,6 +82,18 @@ pub const AutoMinimizer = struct {
         };
     }
 
+    /// Whether a client's delay runs out within `window_ms`, or did lately enough that a retry may still be due.
+    pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source_hwnd: ?win32.HWND, now: win32.Ticks, window_ms: u64) bool {
+        if (!self.isEnabled(config)) return false;
+        const delay_ms = config.autoMinimize.delayMs;
+        for (clients) |client| {
+            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.hwnd == active_source_hwnd) continue;
+            const inactive_ms = now.elapsedSince(client.inactive_since);
+            if (inactive_ms + window_ms >= delay_ms and inactive_ms < delay_ms + MINIMIZE_RETRY_MS + window_ms) return true;
+        }
+        return false;
+    }
+
     /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged_hwnd`'s client is never minimized or timed.
     pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source_hwnd: ?win32.HWND, dragged_hwnd: ?win32.HWND) void {
         const now = win32.Ticks.now();

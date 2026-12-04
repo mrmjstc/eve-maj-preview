@@ -138,6 +138,10 @@ pub const ThumbnailSet = struct {
         self.renderer.hover_zoom.check(self.config, self.thumbnails.items);
     }
 
+    pub fn isHoverZoomShown(self: *const ThumbnailSet) bool {
+        return self.renderer.hover_zoom.source_hwnd != null;
+    }
+
     pub fn showHoverZoom(self: *ThumbnailSet, thumbnail: *const ThumbnailWindow) void {
         self.renderer.hover_zoom.show(self.instance, &self.renderer.font_cache, thumbnail, self.config);
     }

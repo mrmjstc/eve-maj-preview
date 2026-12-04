@@ -67,12 +67,17 @@ pub const CpuPriority = struct {
         self.setSpeed(options, window.process_id, plan.wantedSpeed(options, .focused), false);
     }
 
+    /// Focus moved lately enough that the background clients are still to be slowed.
+    pub fn isSettling(self: *const CpuPriority, now: win32.Ticks) bool {
+        return now.elapsedSince(self.focused_at) < plan.SETTLE_MS;
+    }
+
     /// Each tick, after the scan: every client to the speed its role wants, and processes no longer clients put back and let go.
     pub fn update(self: *CpuPriority, settings: *const config.CpuPriorityConfig, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
         const options = optionsOf(settings);
         if (!options.isAnyOn() and self.processes.count() == 0 and self.refused.count() == 0) return;
         self.forgetGone(windows);
-        const is_settling = now.elapsedSince(self.focused_at) < plan.SETTLE_MS;
+        const is_settling = self.isSettling(now);
         for (windows) |window| {
             if (!window.is_eve_client) continue;
             const role: plan.Role = if (self.focused_process_id == window.process_id)

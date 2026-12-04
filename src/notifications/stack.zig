@@ -139,6 +139,15 @@ pub const NotificationStack = struct {
         return self.removeIf(allocator, Context{});
     }
 
+    /// Whether a flash or an expiry changes how it's drawn within `window_ms`.
+    pub fn changesWithin(self: *const NotificationStack, now: win32.Ticks, window_ms: u64) bool {
+        for (self.items()) |entry| {
+            if (entry.isFlashing(now)) return true;
+            if (entry.duration_ms > 0 and now.elapsedSince(entry.start_time) + window_ms >= entry.duration_ms) return true;
+        }
+        return false;
+    }
+
     /// Returns whether anything expired; duration_ms == 0 means permanent.
     pub fn expire(self: *NotificationStack, allocator: std.mem.Allocator, now: win32.Ticks) bool {
         const Context = struct {
@@ -225,6 +234,16 @@ test "the thumbnail stops being revealed once the revealing entry expires" {
     try testing.expect(notifications.expire(testing.allocator, .{ .ms = 1500 }));
     try testing.expect(!notifications.revealsThumbnail());
     try testing.expectEqual(1, notifications.entry_count);
+}
+
+test "a timed entry changes the stack once it's about to expire, a permanent one never" {
+    var notifications: NotificationStack = .{};
+    defer notifications.deinit(testing.allocator);
+    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    try testing.expect(!notifications.changesWithin(.{ .ms = 100_000 }, 1000));
+    notifications.push(testing.allocator, try testEntry(.FleetFollow, false, 5000));
+    try testing.expect(!notifications.changesWithin(.{ .ms = 4999 }, 1000));
+    try testing.expect(notifications.changesWithin(.{ .ms = 5000 }, 1000));
 }
 
 test "dismissing log-driven entries keeps the user's own actions" {

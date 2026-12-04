@@ -386,7 +386,7 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `scanIntervalMs` | int | `50` | 50–1000 | Main tick. Drops to 1 s while no client is open and the dialog is closed. |
+| `scanIntervalMs` | int | `50` | 50–1000 | Main tick, for 2 s after input or a client event and while something is still changing; otherwise 1 s. |
 
 ### display
 

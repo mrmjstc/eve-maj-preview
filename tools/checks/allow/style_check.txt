@@ -24,7 +24,6 @@ receiver activity/runtime.zig fn reconcile(  # writes the tracker slot it's hand
 receiver activity/runtime.zig fn setupSampler(  # writes the tracker slot it's handed, a field of self
 receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
-receiver clients/scout.zig pub fn listenForEvents(  # stores self as the callbacks' mutable Scout
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
 receiver dialog/knots/hotkey.zig fn manualEditFor(  # returns a mutable pointer into self.manual

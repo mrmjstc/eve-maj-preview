@@ -34,6 +34,7 @@
 - Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
 
 ### Changed
+- Idle CPU use cut by about 90%: the tick slows to once a second when nothing is happening, and window scans are cheaper
 - Configuration window: own title bar, with the profile picker moved to the bottom left
 - Profile switches and view-mode changes are a lot faster
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu

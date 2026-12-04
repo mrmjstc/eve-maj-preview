@@ -225,6 +225,14 @@ pub const Roster = struct {
         }
     }
 
+    /// Whether an alert flashes or expires within `window_ms`, which only a tick draws.
+    pub fn hasAlertChangeWithin(self: *const Roster, now: win32.Ticks, window_ms: u64) bool {
+        for (self.clients.items) |*client| {
+            if (client.notifications.changesWithin(now, window_ms)) return true;
+        }
+        return false;
+    }
+
     /// On a profile switch, since alerts carry the old profile's colours and durations; their throttle goes too.
     pub fn clearAlerts(self: *Roster) void {
         for (self.clients.items) |*client| {

@@ -75,6 +75,11 @@ pub const WM_XBUTTONDOWN = 0x020B;
 pub const WM_XBUTTONUP = 0x020C;
 pub const WM_CAPTURECHANGED = 0x0215;
 pub const WM_MOUSELEAVE = 0x02A3;
+pub const WM_NCMOUSEMOVE = 0x00A0;
+pub const WM_NCXBUTTONDBLCLK = 0x00AD;
+pub const WM_KEYLAST = 0x0109;
+pub const WM_MOUSELAST = 0x020E;
+pub const WM_MOUSEHOVER = 0x02A1;
 pub const WM_SETCURSOR = 0x0020;
 /// WM_NCHITTEST results; WM_SETCURSOR carries one in its lParam's low word.
 pub const HTCLIENT: LRESULT = 1;
@@ -92,6 +97,8 @@ pub const WM_DPICHANGED = 0x02E0;
 pub const WM_COPYDATA = 0x004A;
 pub const WM_USER = 0x0400;
 pub const WM_APP = 0x8000;
+/// The end of WM_APP's private range; RegisterWindowMessage's IDs start after it.
+pub const WM_APP_LAST = 0xBFFF;
 pub const WM_QUIT = 0x0012;
 pub const WM_COMMAND = 0x0111;
 
@@ -112,7 +119,7 @@ pub const DWM_TNP_VISIBLE = 0x8;
 pub const DWM_TNP_RECTDESTINATION = 0x1;
 pub const DWM_TNP_SOURCECLIENTAREAONLY = 0x10;
 
-pub const INVALID_HANDLE_VALUE = @as(HANDLE, @ptrFromInt(@as(usize, @bitCast(@as(isize, -1)))));
+pub const INVALID_HANDLE_VALUE: HANDLE = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
 pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub const WAIT_OBJECT_0 = 0x00000000;
 pub const WAIT_TIMEOUT = 0x00000102;
@@ -483,6 +490,9 @@ pub extern "user32" fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: ?*DWO
 pub extern "user32" fn IsWindowVisible(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn GetClassNameA(hWnd: HWND, lpClassName: LPSTR, nMaxCount: c_int) callconv(.c) c_int;
 pub extern "user32" fn EnumWindows(lpEnumFunc: WNDENUMPROC, lParam: LPARAM) callconv(.c) BOOL;
+pub extern "user32" fn GetTopWindow(hWnd: ?HWND) callconv(.c) ?HWND;
+pub extern "user32" fn GetWindow(hWnd: HWND, uCmd: UINT) callconv(.c) ?HWND;
+pub const GW_HWNDNEXT = 2;
 pub extern "user32" fn EnumThreadWindows(dwThreadId: DWORD, lpfn: WNDENUMPROC, lParam: LPARAM) callconv(.c) BOOL;
 pub extern "user32" fn GetClientRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
 pub extern "user32" fn GetWindowRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
@@ -548,7 +558,12 @@ pub fn setWinEventHook(event: DWORD, proc: WINEVENTPROC) ?HANDLE {
 
 /// Out-of-context hook for a single event from one process only; 0 means every process.
 pub fn setWinEventHookForProcess(event: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HANDLE {
-    return SetWinEventHook(event, event, null, proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
+    return setWinEventRangeHookForProcess(event, event, proc, process_id);
+}
+
+/// Out-of-context hook for the events `first` through `last` from one process only.
+pub fn setWinEventRangeHookForProcess(first: DWORD, last: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HANDLE {
+    return SetWinEventHook(first, last, null, proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
 }
 
 pub extern "user32" fn SetWindowLongPtrA(hWnd: HWND, nIndex: c_int, dwNewLong: isize) callconv(.c) isize;
@@ -1123,6 +1138,8 @@ pub const WINEVENTPROC = *const fn (
 ) callconv(.c) void;
 
 pub const EVENT_SYSTEM_FOREGROUND = 0x0003;
+pub const EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+pub const EVENT_SYSTEM_MINIMIZEEND = 0x0017;
 pub const EVENT_OBJECT_DESTROY = 0x8001;
 pub const EVENT_OBJECT_NAMECHANGE = 0x800C;
 pub const WINEVENT_OUTOFCONTEXT = 0x0000;

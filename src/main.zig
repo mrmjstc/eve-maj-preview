@@ -11,6 +11,7 @@ const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
 const focus = @import("control/focus.zig");
+const tick_pace = @import("control/tick_pace.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const keyboard_hook = @import("hotkeys/keyboard_hook.zig");
 const hooks = @import("hotkeys/hooks.zig");
@@ -133,6 +134,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
+        if (tick_pace.isWakingMessage(msg.message)) app.wake();
         _ = win32.TranslateMessage(&msg);
         _ = win32.DispatchMessageA(&msg);
     }
@@ -273,6 +275,8 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             return 0;
         },
         win32.WM_COPYDATA => {
+            // Sent, so the message loop never sees it.
+            app.wake();
             run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
             return 0;
         },
