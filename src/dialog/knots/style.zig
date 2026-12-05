@@ -508,8 +508,10 @@ pub const segment_label_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground 
 
 /// Shared by number boxes with and without a unit inside, so their left edges line up; a unit box widens past it for a long unit.
 pub const NUMBER_WIDTH = 64;
-/// A unit box's room for its number and the box's own edges, which bind.openUnitField adds its unit's width to.
+/// A unit box's usual room for its number and the box's own edges; bind.numberRoom narrows it for a small whole number.
 pub const UNIT_FIELD_NUMBER_ROOM = 48;
+/// The box's border and padding around its number, with a little room for the caret.
+pub const UNIT_FIELD_EDGES = 24;
 pub const number_input: Style = text_input.with(.{ .width = .fixed(NUMBER_WIDTH) });
 /// A number box with its unit inside, e.g. "85 %": this field draws the box, around unit_field_input and the unit.
 pub const unit_field: Style = .{
@@ -1032,15 +1034,6 @@ pub const bench_inspector: Style = .{
     .gap = 8,
     .padding = .init(10, SECTION_EDGE - ROW_INSET, 12, SECTION_EDGE - ROW_INSET),
 };
-/// The inspector's heading, the selected part's name.
-pub const inspector_title: Style = .{
-    .width = .grow(),
-    .height = .{ .kind = .fit, .min = CONTROL_HEIGHT },
-    .direction = .row,
-    .@"align" = .center,
-    .padding = .xy(ROW_INSET, 0),
-};
-pub const inspector_title_text: Style = heading.with(.{ .width = .grow() });
 
 /// A thumbnail space's colour in the roster; the roster sets its colour.
 pub const SPACE_DOT_SIZE = 10;

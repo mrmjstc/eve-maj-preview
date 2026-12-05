@@ -78,6 +78,8 @@
 - Uses less CPU with thumbnails shown, most with many clients
 - Log alerts and system changes show about twice as fast: logs are checked every 0.25 s by default, with no slowdown when quiet
 - Links show a hand cursor and brighten on hover
+- Client List and Alert History previews drop the part name above its settings
+- Narrower number boxes for small counts like Columns
 
 ### Fixed
 - Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys
@@ -87,6 +89,7 @@
 - Client List no longer highlights rows for alerts with Show Text and Show Border both off
 - Client List and Alert History previews outline the whole panel when Panel is selected
 - Client List preview: rates line up with pilot names
+- Client List preview hides the totals line while Totals is off
 - Panel previews show a different unique colour per pilot
 - Same system showing different unique colours across thumbnails
 - Mining price table starts hidden each time the window opens

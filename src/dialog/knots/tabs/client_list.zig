@@ -258,9 +258,10 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 fn preview(window: *Window, context: *ui.Frame, list_settings: *const config.ListViewConfig, look: *const Look) !void {
     const arena = context.arena();
     const column_count = look.column_count;
-    // No bottom padding, as the totals footer is always drawn and pads the bottom itself.
+    // The totals footer pads the bottom itself.
     const panel_style = try panel_preview.frameStyle(arena, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
         .width = .fixed(look.scaled(look.sizes.column_width * @as(i32, @intCast(column_count)))),
+        .padding = .init(0, 0, if (look.shows_totals) 0 else look.scaled(list_look.BOTTOM_PADDING), 0),
     });
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
@@ -285,7 +286,7 @@ fn preview(window: *Window, context: *ui.Frame, list_settings: *const config.Lis
         }
         try line.close(context);
     }
-    try totalsFooter(window, context, look);
+    if (look.shows_totals) try totalsFooter(window, context, look);
     try panel.close(context);
 }
 
@@ -309,12 +310,11 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
         .direction = .row,
         .@"align" = .center,
         .gap = look.scaled(list_look.STAT_GAP),
-    }, list_look.PANEL, .totals, look.shows_totals);
-    const opacity = window.client_list.picker.contentOpacity(.totals, look.shows_totals);
-    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .opacity = opacity, .is_bold = true }) });
+    }, list_look.PANEL, .totals, true);
+    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .is_bold = true }) });
     for (look.stat_labels, 2..) |label, index| {
         if (!label.is_shown) continue;
-        try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(index), .content = label.text, .style = try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity }) });
+        try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(index), .content = label.text, .style = try widgets.textStyle(arena, label.color, look.small_size, .{}) });
     }
     try part.close(context);
     try footer.close(context);
@@ -543,9 +543,8 @@ fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *c
     try slot.close(context);
 }
 
-/// The selected part's name, then its settings.
+/// The selected part's settings.
 fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part) !void {
-    try panel_preview.inspectorTitle(context, .src(@src()), part.label());
     try requirementNotices(window, context, part);
 
     const follows_thumbnails = window.session.showsThumbnails();

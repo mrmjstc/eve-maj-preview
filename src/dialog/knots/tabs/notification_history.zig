@@ -163,9 +163,8 @@ fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
     }
 }
 
-/// The selected part's name, then its settings.
+/// The selected part's settings.
 fn settings(window: *Window, context: *ui.Frame, ref: HistoryRef, part: Part) !void {
-    try panel_preview.inspectorTitle(context, .src(@src()), part.label());
     switch (part) {
         .panel => {
             const size = try window.widgets.openBinding(context, .src(@src()), "Size");

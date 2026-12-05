@@ -279,14 +279,6 @@ pub fn Picker(comptime Kind: type) type {
     };
 }
 
-/// The inspector's heading: the selected part's `title`.
-pub fn inspectorTitle(context: *ui.Frame, key: ui.Key, title: []const u8) !void {
-    const row = Rect{ .key = key, .style = &style.inspector_title };
-    _ = try row.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(title), .style = &style.inspector_title_text });
-    try row.close(context);
-}
-
 /// `pixels` real pixels at `scale`.
 pub fn scaled(scale: f32, pixels: i32) f32 {
     return @as(f32, @floatFromInt(pixels)) * scale;
