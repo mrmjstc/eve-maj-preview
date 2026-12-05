@@ -102,6 +102,7 @@ pub const WM_APP_LAST = 0xBFFF;
 pub const WM_QUIT = 0x0012;
 pub const WM_COMMAND = 0x0111;
 
+pub const SPI_GETWORKAREA = 0x0030;
 pub const SPI_GETANIMATION = 0x0048;
 pub const SPI_SETANIMATION = 0x0049;
 

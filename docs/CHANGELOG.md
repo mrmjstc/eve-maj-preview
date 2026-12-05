@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- Startup splash showing the app logo for 2 seconds
+- First run opens the configuration window
 - Intel Map: region and New Eden map with live intel, characters, Sov, incursions, storms, jump ranges and search
 - Intel Map layers: zKillboard kills, sov timers, Thera & Turnur, Faction Warfare and Ansiblex gates
 - Intel Map: kills and jumps over 1h, 24h or 7d from Eve Stars

@@ -178,6 +178,11 @@ pub const GlobalConfig = struct {
         return settings;
     }
 
+    /// No global settings file was found, so this is the app's first start here.
+    pub fn isFirstRun(self: *const GlobalConfig) bool {
+        return self.load_report.outcome == .missing;
+    }
+
     /// Once the log level is set: reports how load went, then takes a profile's Log Monitoring if the file predates sharing it.
     pub fn finishLoading(self: *GlobalConfig, io: std.Io) void {
         const report = &self.load_report;

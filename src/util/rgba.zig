@@ -24,6 +24,23 @@ pub fn roundCorners(pixels: []u8, width: u32, height: u32, radius: u32) void {
     }
 }
 
+/// Into the BGRA order GDI reads, each colour multiplied by its alpha as UpdateLayeredWindow expects.
+pub fn toPremultipliedBgra(pixels: []u8) void {
+    std.debug.assert(pixels.len % 4 == 0);
+    for (0..pixels.len / 4) |i| {
+        const pixel = pixels[i * 4 ..][0..4];
+        const alpha = pixel[3];
+        const red = pixel[0];
+        pixel[0] = premultiply(pixel[2], alpha);
+        pixel[1] = premultiply(pixel[1], alpha);
+        pixel[2] = premultiply(red, alpha);
+    }
+}
+
+fn premultiply(channel: u8, alpha: u8) u8 {
+    return @intCast((@as(u16, channel) * alpha + 127) / 255);
+}
+
 fn solidPixels(comptime size: u32) [size * size * 4]u8 {
     return @splat(255);
 }
@@ -56,4 +73,22 @@ test "roundCorners with a radius of 0 changes nothing" {
     var pixels = solidPixels(4);
     roundCorners(&pixels, 4, 4, 0);
     try testing.expectEqualSlices(u8, &solidPixels(4), &pixels);
+}
+
+test "toPremultipliedBgra swaps red and blue of an opaque pixel" {
+    var pixels = [_]u8{ 10, 20, 30, 255 };
+    toPremultipliedBgra(&pixels);
+    try testing.expectEqualSlices(u8, &.{ 30, 20, 10, 255 }, &pixels);
+}
+
+test "toPremultipliedBgra scales colours by a partial alpha" {
+    var pixels = [_]u8{ 200, 100, 0, 128 };
+    toPremultipliedBgra(&pixels);
+    try testing.expectEqualSlices(u8, &.{ 0, 50, 100, 128 }, &pixels);
+}
+
+test "toPremultipliedBgra clears the colour of a transparent pixel" {
+    var pixels = [_]u8{ 255, 255, 255, 0 };
+    toPremultipliedBgra(&pixels);
+    try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 0 }, &pixels);
 }

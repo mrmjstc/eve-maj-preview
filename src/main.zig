@@ -22,6 +22,7 @@ const ipc = @import("protocol/ipc.zig");
 const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const update = @import("update.zig");
+const splash = @import("splash.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
@@ -98,6 +99,7 @@ fn mainImpl(init: std.process.Init) !void {
     fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+    splash.show(instance);
 
     // Before the App, whose deinit unregisters the hotkey manager's hooks through this thread.
     hooks.setAllocator(allocator);
@@ -130,7 +132,12 @@ fn mainImpl(init: std.process.Init) !void {
 
     if (app.global_settings.disableUpdateChecks) slog.info("Update checks are disabled", .{}) else startUpdateCheck(allocator, init.io);
 
-    if (parsed.should_open_config) knots_host.open();
+    if (parsed.should_open_config) {
+        knots_host.open();
+    } else if (app.global_settings.isFirstRun()) {
+        slog.info("First run, opening the configuration window", .{});
+        splash.afterClose(knots_host.open);
+    }
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
