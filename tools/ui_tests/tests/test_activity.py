@@ -163,15 +163,27 @@ def test_mining_that_stops_raises_an_alert_after_the_window(session):
     session.wait_for_alert(ALPHA, "MiningStopped", timeout_s=15.0)
 
 
-@covers("NotificationType.MiningIdle", "MiningConfig.idle_alert_window_seconds", "MiningConfig.idle_alert_threshold")
-def test_mining_that_slows_below_the_threshold_raises_an_idle_alert(session):
-    session.use(profile(mining={"idle_alert_window_seconds": 30, "idle_alert_threshold": 5, "stopped_alert_window_seconds": 600}))
+# Short enough to learn quickly; activity/lasers.zig's shortest is 4 s.
+LASER_CYCLE_S = 5.0
+
+
+def mine_in_step(logs, laser_count: int, cycle_count: int, until=None) -> bool:
+    """Yields from `laser_count` lasers each cycle, on a fixed beat; True as soon as `until` holds."""
+    start = time.monotonic()
+    for cycle in range(cycle_count):
+        for _ in range(laser_count):
+            logs.game(mined(110))
+        if until and until():
+            return True
+        time.sleep(max(0.0, start + (cycle + 1) * LASER_CYCLE_S - time.monotonic()))
+    return False
+
+
+@covers("NotificationType.MiningIdle", "MiningConfig.idle_alert_window_seconds")
+def test_a_laser_left_idle_beside_another_raises_a_laser_idle_alert(session):
+    session.use(profile(mining={"idle_alert_window_seconds": 30, "stopped_alert_window_seconds": 600}))
     logs = session.start_logged_client(ALPHA)
-    # One yield every 8s: few enough to count as idle, often enough never to count as stopped.
-    deadline = time.monotonic() + 45
-    while time.monotonic() < deadline:
-        logs.game(mined(110))
-        if "MiningIdle" in session.alerts(ALPHA):
-            return
-        time.sleep(8)
-    check("MiningIdle" in session.alerts(ALPHA), "no MiningIdle alert after 45s of slow mining")
+    mine_in_step(logs, 2, 10)
+    check("MiningIdle" not in session.alerts(ALPHA), "MiningIdle while both lasers mined")
+    raised = mine_in_step(logs, 1, 12, lambda: "MiningIdle" in session.alerts(ALPHA))
+    check(raised, "no MiningIdle alert within 60s of one of two lasers going idle")

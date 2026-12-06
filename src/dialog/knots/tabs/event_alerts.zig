@@ -227,39 +227,20 @@ fn travelTrigger(window: *Window, context: *ui.Frame) !void {
 
 fn miningIdleTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
-    try miningNotice(window, context);
     const group = try window.widgets.openFieldGroup(context, .str("knots.events.mining_idle"), "Detection");
-    const options = try window.widgets.openGroup(context, .src(@src()), isMiningTracked(window));
-    try window.bind.number(context, ref, "idle_alert_window_seconds", "Detection Window", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "The time mining cycles are counted over.");
-    try window.bind.number(context, ref, "idle_alert_threshold", "Minimum Cycles", .{ .unit = "cycles", .singular_unit = "cycle" });
-    try window.widgets.hintText(context, .src(@src()), "Fewer mining cycles than this in the window counts as slow.");
-    try options.close(context);
+    try window.bind.number(context, ref, "idle_alert_window_seconds", "Idle Time", .{ .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle, while another keeps mining, before the alert.");
     try group.close(context);
     try window.widgets.separator(context, .str("knots.events.separator.mining_idle"));
 }
 
 fn miningStoppedTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
-    try miningNotice(window, context);
     const group = try window.widgets.openFieldGroup(context, .str("knots.events.mining_stopped"), "Detection");
-    const options = try window.widgets.openGroup(context, .src(@src()), isMiningTracked(window));
     try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long without mining before the alert.");
-    try options.close(context);
     try group.close(context);
     try window.widgets.separator(context, .str("knots.events.separator.mining_stopped"));
-}
-
-/// The mining alerts are worked out from the mining rate, so they need it on.
-fn miningNotice(window: *Window, context: *ui.Frame) !void {
-    if (isMiningTracked(window)) return;
-    try window.widgets.notice(context, .src(@src()), "Needs the mining rate switched on, from its text on the thumbnail or client list preview.");
-}
-
-/// The thumbnails' or the client list's mining rate is shown, which is when the tracker behind these alerts runs.
-fn isMiningTracked(window: *Window) bool {
-    return window.session.profile().ptr.tracksMining();
 }
 
 fn typeLabel(notification_type: NotificationType) []const u8 {
@@ -308,7 +289,7 @@ fn englishLabel(notification_type: NotificationType) []const u8 {
         .JumpCloning => "Jump Cloning",
         .JumpRange => "Jump Range",
         .MiningCompression => "Mining Compression",
-        .MiningIdle => "Mining Idle",
+        .MiningIdle => "Laser Idle",
         .MiningStopped => "Mining Stopped",
         .ObservatoryDecloak => "Observatory Decloak",
         .ProfileSwitch => "Profile Switch",
@@ -353,7 +334,7 @@ fn englishShortLabel(notification_type: NotificationType) []const u8 {
         .JumpCloning => "Jump Cloning",
         .JumpRange => "Jump Range",
         .MiningCompression => "Compression",
-        .MiningIdle => "Mining Idle",
+        .MiningIdle => "Laser Idle",
         .MiningStopped => "Mining Stopped",
         .ObservatoryDecloak => "Obs Decloak",
         .ProfileSwitch => "Profile Switch",

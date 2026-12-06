@@ -5,6 +5,7 @@ const notification_mod = @import("../notifications/notification.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
 const tracker_mod = @import("../activity/tracker.zig");
 const activity_lines = @import("../activity/lines.zig");
+const lasers = @import("../activity/lasers.zig");
 const ores = @import("../activity/ores.zig");
 const config = @import("../config.zig");
 const universe = @import("../map/universe.zig");
@@ -137,7 +138,13 @@ pub const Interpreter = struct {
         }
 
         const parsed = lines.parseGameLine(line);
-        if (parsed.system) |change| self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
+        if (parsed.system) |change| {
+            // Undocking may be in another ship, with other lasers.
+            if (change.source == .undock) {
+                if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
+            }
+            self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
+        }
         if (parsed.activity) |activity| switch (activity) {
             .event => self.handleGamelogEvent(file, line, now),
             .mining => {
@@ -299,8 +306,13 @@ pub const Interpreter = struct {
         }
 
         const notification = gamelog_events.classify(stripped_text) orelse return;
-        if (notification.notification_type == .MiningCompression) file.is_hold_full = false;
-        if (notification.notification_type == .CargoFull) {
+        const notification_type = notification.notification_type;
+        const stops_laser = notification_type == .CargoFull or notification_type == .CrystalBroke or notification_type == .AsteroidDepleted;
+        if (stops_laser) {
+            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{now}, {});
+        }
+        if (notification_type == .MiningCompression) file.is_hold_full = false;
+        if (notification_type == .CargoFull) {
             if (file.is_hold_full) return;
             file.is_hold_full = true;
         }
@@ -321,7 +333,8 @@ pub const Interpreter = struct {
         const amount: f32 = @floatFromInt(parsed.amount);
         const m3 = amount * @as(f32, @floatCast(volume_per_unit));
         const isk = amount * @as(f32, @floatCast(price_per_unit));
-        tracker.addEntry(file.character_name, .{ m3, isk, now }) catch |err| {
+        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .amount = parsed.amount, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
+        tracker.addEntry(file.character_name, .{ m3, isk, now, laser_yield }) catch |err| {
             slog.warn("Failed to record mining entry for '{s}': {}", .{ file.character_name, err });
         };
     }
@@ -492,6 +505,27 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
     fixture.interpreter.interpret(&file, cargo_full, NOW);
     try testing.expectEqual(@as(usize, 4), fixture.queuedNotifications().len);
     try testing.expectEqual(notification_mod.NotificationType.CargoFull, fixture.queuedNotifications()[3].notification.notification_type);
+}
+
+test "every Cargo Full line stops a laser, even one whose alert is held back, and undocking forgets the rest" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    defer mining.deinit();
+    fixture.interpreter.setTrackers(null, &mining, null);
+    var file = gamelog("Alpha");
+    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+
+    fixture.interpreter.interpret(&file, cargo_full, later);
+    fixture.interpreter.interpret(&file, cargo_full, later);
+    try testing.expectEqual(@as(u8, 1), window.lasers.laser_count);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
+    try testing.expectEqual(@as(u8, 0), window.lasers.laser_count);
 }
 
 test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't arm the damage alert" {

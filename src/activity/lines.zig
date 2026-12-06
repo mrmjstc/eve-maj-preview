@@ -23,6 +23,8 @@ const Entity = struct { name: []const u8, char: u8 };
 /// Holds the name by value, since parseMiningLine's buffer is stack-local.
 pub const ParsedMiningEvent = struct {
     amount: u32,
+    /// A critical success's extra, logged with a normal yield rather than by a laser of its own.
+    is_critical: bool = false,
     name_buf: [64]u8 = undefined,
     name_length: u8 = 0,
 
@@ -136,9 +138,8 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
 
     // A critical yield says "an additional".
     const additional_keyword = "an additional ";
-    if (std.mem.startsWith(u8, cursor, additional_keyword)) {
-        cursor = cursor[additional_keyword.len..];
-    }
+    const is_critical = std.mem.startsWith(u8, cursor, additional_keyword);
+    if (is_critical) cursor = cursor[additional_keyword.len..];
 
     const leading = parseLeadingAmount(cursor) orelse return null;
 
@@ -150,7 +151,7 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
     const ore_name = std.mem.trim(u8, name_start[0..name_end], " \t");
     if (ore_name.len == 0) return null;
 
-    var result: ParsedMiningEvent = .{ .amount = leading.amount };
+    var result: ParsedMiningEvent = .{ .amount = leading.amount, .is_critical = is_critical };
     if (ore_name.len > result.name_buf.len) return null;
     @memcpy(result.name_buf[0..ore_name.len], ore_name);
     result.name_length = @intCast(ore_name.len);
@@ -279,10 +280,12 @@ test "parseMiningLine reads normal and critical yields but not residue" {
     const normal = parseMiningLine("[ 2026.08.09 23:45:29 ] (mining) <color=0x77ffffff>You mined <b>1</b> units of Dark Glitter").?;
     try testing.expectEqual(@as(u32, 1), normal.amount);
     try testing.expectEqualStrings("Dark Glitter", normal.name());
+    try testing.expect(!normal.is_critical);
 
     const critical = parseMiningLine("[ 2026.08.09 23:45:30 ] (mining) You mined an additional <b>52</b> units of Veldspar.").?;
     try testing.expectEqual(@as(u32, 52), critical.amount);
     try testing.expectEqualStrings("Veldspar", critical.name());
+    try testing.expect(critical.is_critical);
 
     try testing.expect(parseMiningLine("[ 2026.08.09 23:45:31 ] (mining) 12 units of Veldspar depleted from asteroid as residue") == null);
     try testing.expect(parseMiningLine("[ 2026.08.09 23:45:31 ] (mining) You mined <b>5</b> units of ") == null);

@@ -686,7 +686,7 @@ Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](
 
 ### mining
 
-m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker and its alerts run while either shows the rate.
+m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle and how many lasers are fitted from the yields' timing; a `CargoFull`, `CrystalBroke` or `AsteroidDepleted` line stops a laser, and undocking forgets them.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -694,8 +694,7 @@ m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; res
 | `update_interval_ms` | int | `1000` | 1000–10000 | |
 | `m3_rate_unit` | enum | `hour` | `hour` `minute` | The m3 rate's period, on thumbnails and the Client List. |
 | `isk_rate_unit` | enum | `hour` | `hour` `minute` | |
-| `idle_alert_window_seconds` | int | `30` | 30–600 | **0 = default.** `MiningIdle` fires once when events in this window ≤ `idle_alert_threshold`, after mining for a full window; rearms above it. |
-| `idle_alert_threshold` | int | `1` | 0–60 | |
+| `idle_alert_window_seconds` | int | `30` | 30–600 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. |
 | `stopped_alert_window_seconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
 
 ### bounty

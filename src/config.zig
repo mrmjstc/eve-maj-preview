@@ -387,7 +387,14 @@ pub const Config = struct {
         return self.thumbnail.combatText.shown or (self.display.viewMode.showsClientList() and (list_view.showIncomingDps or list_view.showOutgoingDps));
     }
 
+    /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
+        const notifications = &self.notifications;
+        const has_alerts = notifications.enabled and (notifications.getTypeConfig(.MiningIdle).enabled or notifications.getTypeConfig(.MiningStopped).enabled);
+        return has_alerts or self.showsMiningRate();
+    }
+
+    pub fn showsMiningRate(self: *const Config) bool {
         return self.thumbnail.miningText.shown or (self.display.viewMode.showsClientList() and self.listView.showMiningRate);
     }
 
@@ -535,7 +542,7 @@ test "an unset active colour and focused border follow the accent" {
 
 test "a tracker runs for the shown client list's rate without the thumbnails' overlay" {
     var config = try testConfig(
-        \\{"formatVersion": 6, "display": {"viewMode": "ClientList"}, "listView": {"showMiningRate": true}}
+        \\{"formatVersion": 6, "display": {"viewMode": "ClientList"}, "listView": {"showMiningRate": true}, "notifications": {"enabled": false}}
     );
     defer config.deinit();
 
@@ -545,6 +552,17 @@ test "a tracker runs for the shown client list's rate without the thumbnails' ov
     try testing.expect(!config.tracksMining());
     config.thumbnail.miningText.shown = true;
     try testing.expect(config.tracksMining());
+}
+
+test "the mining tracker runs for Laser Idle or Mining Stopped with no rate shown" {
+    var config = try testConfig(
+        \\{"notifications": {"type_configs": {"MiningStopped": {"enabled": false}}}}
+    );
+    defer config.deinit();
+
+    try testing.expect(config.tracksMining());
+    config.notifications.type_configs.map.getPtr(.MiningIdle).enabled = false;
+    try testing.expect(!config.tracksMining());
 }
 
 test "an alert type given in part keeps its own defaults for the fields left out" {

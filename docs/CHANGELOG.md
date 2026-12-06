@@ -87,6 +87,8 @@
 - Links show a hand cursor and brighten on hover
 - Client List and Alert History previews drop the part name above its settings
 - Narrower number boxes for small counts like Columns
+- Mining Idle is now Laser Idle: fires when a laser sits idle while another keeps mining; Minimum Cycles removed
+- Mining alerts work without a mining rate shown
 
 ### Fixed
 - Alt+Tab, Alt+Esc and Ctrl+Esc can be recorded as hotkeys
@@ -105,7 +107,6 @@
 - Thumbnail drags end when another window takes the mouse mid-drag
 - Alert types set only in part in a profile keep their own defaults
 - A newly opened client no longer leaves auto-hidden thumbnails hidden or counts as the last app
-- Game Events: the Mining Idle and Stopped settings no longer say the mining rate is off while the Client List shows it
 - Game Events hints say held-back alerts still appear in Alert History
 - Alert History lists alerts held back by focus, a click or the cooldown
 - Tray and link commands no longer fail while a Save or profile switch is applied

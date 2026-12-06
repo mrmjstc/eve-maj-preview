@@ -49,12 +49,12 @@ pub const RateUnit = enum {
     }
 };
 
-/// The tracker, and with it the Mining Idle and Stopped alerts, runs while the thumbnails or the client list show its rate; see Config.tracksMining.
+/// The tracker runs while its rate is shown or the Laser Idle or Mining Stopped alert is on; see Config.tracksMining.
 pub const MiningConfig = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
+    /// How long a laser may sit idle, while another keeps mining, before Laser Idle fires.
     idle_alert_window_seconds: u32 = 30,
-    idle_alert_threshold: u32 = 1,
     stopped_alert_window_seconds: u32 = 60,
     /// The m3 rate's period; isk_rate_unit is the ISK rate's.
     m3_rate_unit: RateUnit = .hour,
@@ -65,7 +65,6 @@ pub const MiningConfig = struct {
         .update_interval_ms = UPDATE_INTERVAL_MS,
         .idle_alert_window_seconds = .{ 30, 600 },
         .stopped_alert_window_seconds = .{ 30, 3600 },
-        .idle_alert_threshold = .{ 0, 60 },
     };
     pub const zero_means_default = .{ "window_seconds", "idle_alert_window_seconds", "stopped_alert_window_seconds" };
 
