@@ -31,8 +31,6 @@ const slog = log.Scoped("dialog_knots");
 const CUSTOM_TEXT_MAX_LENGTH = 100;
 /// Holds notification.defaultText, which the box and its preview both show.
 const DEFAULT_TEXT_SIZE = 128;
-/// knots' Tooltip keys its popup and text as its own key indexed 1 and 2, so what it wraps takes this.
-const TOOLTIP_CHILD_INDEX = 3;
 /// A chip's left and right borders together.
 const CHIP_BORDERS = 2;
 
@@ -404,7 +402,7 @@ fn rosterStyle(context: *ui.Frame) !*const ui.Style {
 fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8) !void {
     const tooltip = Tooltip{ .key = key, .content = lang.text(tip) };
     _ = try tooltip.open(context);
-    const glyph_key = key.indexed(TOOLTIP_CHILD_INDEX);
+    const glyph_key = widgets.partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
         .commands = try glyphs.commands(context.arena(), glyph, style.ROSTER_MARKER_SIZE, try glyphs.snapOffset(context, glyph_key), style.MUTED.value),
@@ -490,7 +488,7 @@ fn chipRowEnd(context: *ui.Frame, tokens: []const []const u8, first: usize) !usi
 fn tagChip(context: *ui.Frame, key: ui.Key, token: []const u8) !bool {
     const tip = Tooltip{ .key = key, .content = lang.text("Inserts this into the text at the cursor.") };
     _ = try tip.open(context);
-    const is_clicked = (try context.interact(Button{ .key = key.indexed(TOOLTIP_CHILD_INDEX), .label = token, .style = &style.placeholder_chip })).clicked;
+    const is_clicked = (try context.interact(Button{ .key = widgets.partKey(key, .wrapped), .label = token, .style = &style.placeholder_chip })).clicked;
     try tip.close(context);
     return is_clicked;
 }

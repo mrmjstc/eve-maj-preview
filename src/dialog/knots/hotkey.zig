@@ -27,8 +27,6 @@ const RECORDING_PROMPT = "Press keys...";
 /// The field keys each combo, and the "or" before it, as its own key indexed past these, clear of its other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
-/// A combo's caps start here, clear of its button's own indexed keys.
-const KEYCAP_KEY_BASE = 100;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
 const MANUAL_TEXT_SIZE = 128;
 /// How writeHolders names each of a hotkey group's keys.
@@ -317,7 +315,7 @@ pub const Recorder = struct {
             try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(RECORDING_PROMPT), .style = &style.hotkey_prompt });
         } else {
             const part_index = try modifierCaps(context, key, held, keycaps, &keycaps.cap, &keycaps.modifier_text);
-            try context.e(Text{ .selectable = false, .key = key.indexed(KEYCAP_KEY_BASE + part_index), .content = "\u{2026}", .style = &style.hotkey_prompt });
+            try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .keycap).indexed(part_index), .content = "\u{2026}", .style = &style.hotkey_prompt });
         }
         try label.close(context);
     }
@@ -327,10 +325,11 @@ pub const Recorder = struct {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };
         _ = try tip.open(context);
-        const is_clicked = try widgets_mod.glyphButton(context, key.indexed(3), .add, "", &style.icon_button, false);
-        try context.ui().setAccessibilityName(key.indexed(3).hash(), shown);
+        const button_key = widgets_mod.partKey(key, .wrapped);
+        const is_clicked = try widgets_mod.glyphButton(context, button_key, .add, "", &style.icon_button, false);
+        try context.ui().setAccessibilityName(button_key.hash(), shown);
         // The row's label wins where there is one, since every hotkey's + has the same tooltip.
-        try self.widgets.nameControl(context, key.indexed(3));
+        try self.widgets.nameControl(context, button_key);
         try tip.close(context);
         return is_clicked;
     }
@@ -535,7 +534,7 @@ fn comboCaps(context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.
     const modifier_text = if (is_conflict) &keycaps.conflict_text else &keycaps.modifier_text;
     const key_text = if (is_conflict) &keycaps.conflict_text else &keycaps.text;
     const part_index = try modifierCaps(context, key, vk.extractModifiers(combo), keycaps, cap_style, modifier_text);
-    try cap(context, key.indexed(KEYCAP_KEY_BASE + part_index), try keyCapName(context, combo), cap_style, key_text);
+    try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), try keyCapName(context, combo), cap_style, key_text);
 }
 
 /// A cap and a + for each of `modifiers`' MOD_* flags; returns how many parts it keyed, so what follows takes the next.
@@ -543,8 +542,8 @@ fn modifierCaps(context: *ui.Frame, key: ui.Key, modifiers: u32, keycaps: *const
     var part_index: usize = 0;
     for (vk.MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag == 0) continue;
-        try cap(context, key.indexed(KEYCAP_KEY_BASE + part_index), modifier.name, cap_style, text_style);
-        try context.e(Text{ .selectable = false, .key = key.indexed(KEYCAP_KEY_BASE + part_index + 1), .content = "+", .style = &keycaps.plus });
+        try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), modifier.name, cap_style, text_style);
+        try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .keycap).indexed(part_index + 1), .content = "+", .style = &keycaps.plus });
         part_index += 2;
     }
     return part_index;

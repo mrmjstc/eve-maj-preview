@@ -73,7 +73,7 @@ fn captionButton(context: *ui.Frame, which: CaptionButton, glyph: glyphs.Glyph, 
     // Windows opens Snap Layouts over it, as over its own maximize button.
     if (which == .maximize) try context.ui().markHitRegion(response.id, .maximize);
     const tint = if (response.hovered) style.TEXT else style.MUTED;
-    const glyph_key = key.indexed(1);
+    const glyph_key = widgets.partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
         .commands = try glyphs.commands(context.arena(), glyph, glyphs.ICON_SIZE, try glyphs.snapOffset(context, glyph_key), tint.value),

@@ -202,10 +202,10 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
         .foreground = foreground,
     };
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = chip.sample, .style = text_style });
-    if (look.shows_lasers) try panel_preview.laserGlyphs(context, key.indexed(4), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = chip.sample, .style = text_style });
+    if (look.shows_lasers) try panel_preview.laserGlyphs(context, widgets.partKey(key, .lasers), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
     // Hover, light and selection draw the accent outline instead.
-    if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, key.indexed(3), chip_size, padding);
+    if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, widgets.partKey(key, .outline), chip_size, padding);
     try button.close(context);
     try tip.close(context);
 }

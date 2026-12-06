@@ -6,11 +6,6 @@ const widgets_mod = @import("widgets.zig");
 const Button = ui.component.Button;
 const Text = ui.component.Text;
 
-/// A row keys its name as its own key indexed by this, clear of the index Button keys its label with.
-const NAME_INDEX = 20;
-/// Like NAME_INDEX, for the badge.
-const BADGE_INDEX = 21;
-
 /// Text after the name, e.g. a hotkey or a state.
 pub const Badge = struct {
     /// Empty for none.
@@ -41,11 +36,11 @@ pub const Row = struct {
         try context.ui().setAccessibilityName(key.hash(), name);
         try context.e(Text{
             .selectable = false,
-            .key = key.indexed(NAME_INDEX),
+            .key = widgets_mod.partKey(key, .label),
             .content = name,
             .style = if (self.is_selected) &style.roster_name_selected else &style.roster_name,
         });
-        if (badge.text.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(BADGE_INDEX), .content = badge.text, .style = badge.text_style });
+        if (badge.text.len > 0) try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = badge.text_style });
         try self.widgets.fitRosterRow(context, name, lead_width, badge.text);
         try self.button.close(context);
     }

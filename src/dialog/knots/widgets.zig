@@ -25,8 +25,6 @@ const slog = log.Scoped("dialog_knots");
 const MAX_ROW_HINTS = 128;
 /// A row's tooltip around its label is keyed as the row's own key indexed by this.
 const ROW_TOOLTIP_INDEX = 12;
-/// openModal keys its heading as the modal's own key indexed by this, past Dialog's panel at 2.
-const MODAL_HEADING_INDEX = 3;
 /// Kept between a menu and the window's edges.
 const POPOVER_MARGIN: f32 = 8;
 /// Between a menu and the button it opens from.
@@ -51,12 +49,17 @@ const SELECT_MAX_WIDTH: f32 = 300;
 const SELECT_MIN_WIDTH: f32 = 170;
 /// Space between a dropdown's longest option and its arrow.
 const SELECT_ARROW_GAP: f32 = 12;
+/// partKey's index between a component's key and a part's, past every index knots keys its components' own parts with.
+const PART_NAMESPACE = std.math.maxInt(u32);
 
 /// The open tab's scrolling content, which form draws each tab in.
 pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 
 /// A laid-out element's rectangle, in window coordinates.
 pub const Box = @FieldType(ui.State.Measured, "box");
+
+/// What the dialog draws inside a knots component, keyed by partKey.
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped };
 
 /// What a notice's button opens, named here since the tabs can't reach form's Tab.
 pub const NoticeTarget = enum { notifications, log_monitoring };
@@ -583,8 +586,9 @@ pub const Widgets = struct {
         self.search.captureText(label);
         const tip = Tooltip{ .key = key, .content = label };
         _ = try tip.open(context);
-        const is_clicked = try glyphButton(context, key.indexed(3), .refresh, "", button_style, false);
-        try context.ui().setAccessibilityName(key.indexed(3).hash(), label);
+        const button_key = partKey(key, .wrapped);
+        const is_clicked = try glyphButton(context, button_key, .refresh, "", button_style, false);
+        try context.ui().setAccessibilityName(button_key.hash(), label);
         try tip.close(context);
         return is_clicked;
     }
@@ -726,7 +730,7 @@ pub const Widgets = struct {
     /// A scrolling middle for openModal's `modal_key` prompt, short enough that `footer`, its last row, stays in the window.
     pub fn openModalScroll(self: *Widgets, context: *ui.Frame, modal_key: ui.Key, key: ui.Key, footer: ui.Key) !ScrollPane {
         const ui_state = context.ui();
-        const heading_key = modal_key.indexed(MODAL_HEADING_INDEX);
+        const heading_key = partKey(modal_key, .heading);
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, heading_key.hash());
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, footer.hash());
         // Last frame's: what's above the pane and below it keep their heights whatever the pane's.
@@ -1066,8 +1070,8 @@ pub const Widgets = struct {
         const button = Button{ .key = key, .style = if (is_checked.*) &style.switch_on else &style.switch_off };
         const response = try button.openResponse(context);
         try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = self.open.row_label orelse "", .state = .{ .checked = is_checked.* } });
-        try context.e(Rect{ .key = key.indexed(2), .style = spacer });
-        try context.e(Rect{ .key = key.indexed(1), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
+        try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });
+        try context.e(Rect{ .key = partKey(key, .knob), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
         try button.close(context);
         if (!response.clicked) return false;
         is_checked.* = !is_checked.*;
@@ -1230,11 +1234,16 @@ pub const Widgets = struct {
     }
 };
 
+/// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
+pub fn partKey(key: ui.Key, part: Part) ui.Key {
+    return key.indexed(PART_NAMESPACE).indexed(@backingInt(part));
+}
+
 /// Opened with `title` as its heading, the rest of the dialog dimmed and blurred behind it; the caller fills and closes it.
 pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, title: []const u8) !Dialog {
     const dialog: Dialog = .{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
     _ = try dialog.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(MODAL_HEADING_INDEX), .content = title, .style = &style.heading });
+    try context.e(Text{ .selectable = false, .key = partKey(key, .heading), .content = title, .style = &style.heading });
     return dialog;
 }
 
@@ -1435,7 +1444,7 @@ pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
     const response = try handle.openResponse(context);
     try context.ui().setAccessibilityName(response.id, lang.text("Move"));
     if (response.hovered) context.ui().requestCursor(.move);
-    const glyph_key = key.indexed(1);
+    const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
         .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, try glyphs.snapOffset(context, glyph_key), style.MUTED.value),
@@ -1451,13 +1460,13 @@ pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: 
     const shown = lang.text(label);
     if (shown.len > 0) try context.ui().setAccessibilityName(response.id, shown);
     const color = if (is_disabled) style.MUTED else style.TEXT;
-    const glyph_key = key.indexed(1);
+    const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
         .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), color.value),
         .style = &style.tab_glyph,
     });
-    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
+    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
     try button.close(context);
     return response.clicked and !is_disabled;
 }

@@ -330,23 +330,23 @@ fn clientRow(context: *ui.Frame, fleet: *const Fleet, client: *fleet_mod.Client,
     const key = CLIENTS_KEY.indexed(ROW_KEY_BASE + index);
     const row = Button{ .key = key, .style = if (client.is_picked) &style.roster_row_selected else &style.roster_row };
     const response = try widgets_mod.openRosterRow(context, row);
-    try context.e(Rect{ .key = key.indexed(1), .style = switch (client.state) {
+    try context.e(Rect{ .key = widgets_mod.partKey(key, .dot), .style = switch (client.state) {
         .logged_in => &DOT_RUNNING,
         .logged_out => &DOT_IDLE,
         .exited => &DOT_DEAD,
     } });
-    const text = Rect{ .key = key.indexed(2), .style = &CLIENT_TEXT };
+    const text = Rect{ .key = widgets_mod.partKey(key, .column), .style = &CLIENT_TEXT };
     _ = try text.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = client.name, .style = if (client.is_picked) &style.roster_name_selected else &style.roster_name });
+    try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .label), .content = client.name, .style = if (client.is_picked) &style.roster_name_selected else &style.roster_name });
     var detail: std.Io.Writer.Allocating = .init(context.arena());
     try detail.writer.print("{s}  ·  {s}", .{ client.system, client.state.label() });
     for (std.enums.values(schedule.Task)) |task| {
         if (fleet.schedule.isRunning(client.name, task)) try detail.writer.print("  ·  {s}", .{task.label()});
     }
-    try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = detail.written(), .style = &CLIENT_DETAIL });
+    try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .detail), .content = detail.written(), .style = &CLIENT_DETAIL });
     try text.close(context);
     if (client.is_picked) {
-        const glyph_key = key.indexed(5);
+        const glyph_key = widgets_mod.partKey(key, .glyph);
         try context.e(Canvas{
             .key = glyph_key,
             .commands = try glyphs.commands(context.arena(), .check, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), context.ui().theme.primary.value),

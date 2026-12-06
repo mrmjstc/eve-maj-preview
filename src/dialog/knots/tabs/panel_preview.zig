@@ -159,7 +159,7 @@ pub const Part = struct {
             if (box.w() == 0) {
                 context.requestRedraw();
             } else {
-                try widgets.dashedOutline(context, self.button.key.indexed(1), .{ box.w(), box.h() }, self.inset);
+                try widgets.dashedOutline(context, widgets.partKey(self.button.key, .outline), .{ box.w(), box.h() }, self.inset);
             }
         }
         try self.button.close(context);
@@ -264,9 +264,9 @@ pub fn Picker(comptime Kind: type) type {
             if (response.hovered) context.ui().requestCursor(.pointer);
             const dot = try arena.create(ui.Style);
             dot.* = if (row.is_shown) style.part_dot.with(.{ .background = color_convert.solid(row.color) }) else style.part_dot_off;
-            try context.e(Rect{ .key = key.indexed(1), .style = dot });
+            try context.e(Rect{ .key = widgets.partKey(key, .dot), .style = dot });
             const label_style = if (is_selected) &style.part_row_label_selected else if (row.is_shown) &style.part_row_label else &style.part_row_label_off;
-            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown, .style = label_style });
+            try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown, .style = label_style });
             try button.close(context);
             const previous_name = window.widgets.useControlName(shown);
             try draw_switch(window, context, row.part);

@@ -137,9 +137,9 @@ pub fn profileButton(window: *Window, context: *ui.Frame) !void {
     const running = window.session.profile().ptr;
     const running_name = profiles.displayName(running.profile_name);
     try ui_state.setAccessibilityName(response.id, running_name);
-    try swatch(context, PROFILE_BUTTON_KEY.indexed(1), running.accentColor);
-    try context.e(Text{ .selectable = false, .key = PROFILE_BUTTON_KEY.indexed(2), .content = running_name, .style = &style.profile_name });
-    try context.e(Canvas{ .key = PROFILE_BUTTON_KEY.indexed(3), .commands = try selectChevron(context.arena(), !window.profile_menu.is_menu_open), .style = &style.select_chevron });
+    try swatch(context, widgets.partKey(PROFILE_BUTTON_KEY, .swatch), running.accentColor);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(PROFILE_BUTTON_KEY, .label), .content = running_name, .style = &style.profile_name });
+    try context.e(Canvas{ .key = widgets.partKey(PROFILE_BUTTON_KEY, .chevron), .commands = try selectChevron(context.arena(), !window.profile_menu.is_menu_open), .style = &style.select_chevron });
     try profile_button.close(context);
     if (response.clicked) {
         window.profile_menu.is_menu_open = true;
@@ -163,9 +163,9 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
     });
     const width = try menuWidth(window, context, caption_text, &labels);
     const dialog = try widgets.openMenu(context, MENU_KEY, &window.profile_menu.is_menu_open, widgets.measuredBox(context.ui(), PROFILE_BUTTON_KEY), width);
-    const caption = Rect{ .key = MENU_KEY.indexed(10), .style = &style.menu_caption };
+    const caption = Rect{ .key = widgets.partKey(MENU_KEY, .heading), .style = &style.menu_caption };
     _ = try caption.open(context);
-    try context.e(Text{ .selectable = false, .key = MENU_KEY.indexed(11), .content = caption_text, .style = &style.tab_category_text });
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(MENU_KEY, .label), .content = caption_text, .style = &style.tab_category_text });
     try caption.close(context);
 
     for (profiles.list(window), profiles.accents(window), 0..) |profile_name, accent, index| {
@@ -175,7 +175,7 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
         if (try profileItem(window, context, index, profile_name, shown_accent, is_running) and !is_running) profiles.request(window, .switch_to, profile_name, null);
     }
 
-    try divider(context, MENU_KEY.indexed(12));
+    try divider(context, .src(@src()));
     if (try menuItem(window, context, .new, labels.get(.new), false)) openNewPrompt(window, .defaults);
     if (try menuItem(window, context, .duplicate, labels.get(.duplicate), false)) openNewPrompt(window, .copy);
     const is_default = std.mem.eql(u8, running.profile_name, config.DEFAULT_PROFILE);
@@ -185,7 +185,7 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
         openNamePrompt(window, .rename, name, running.accentColor);
     }
     if (try menuItem(window, context, .import, labels.get(.import), false)) import_dialog.open(window);
-    try divider(context, MENU_KEY.indexed(13));
+    try divider(context, .src(@src()));
     if (try menuItem(window, context, .reset, labels.get(.reset), false)) openConfirm(window, .reset);
     if (is_default) {
         try unavailableMenuItem(window, context, .delete, labels.get(.delete), "The default profile can't be deleted.");
@@ -221,12 +221,12 @@ fn profileItem(window: *Window, context: *ui.Frame, index: usize, name: []const 
     const shown_name = profiles.displayName(name);
     try context.ui().setAccessibilityName(response.id, shown_name);
     if (is_running) {
-        try glyph(context, key.indexed(1), .check, context.ui().theme.primary);
+        try glyph(context, widgets.partKey(key, .glyph), .check, context.ui().theme.primary);
     } else {
-        try context.e(Rect{ .key = key.indexed(1), .style = &style.menu_glyph });
+        try context.e(Rect{ .key = widgets.partKey(key, .glyph), .style = &style.menu_glyph });
     }
-    try swatch(context, key.indexed(2), accent);
-    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_name, .style = if (is_running or response.hovered) &style.menu_label_lit else &style.menu_label });
+    try swatch(context, widgets.partKey(key, .swatch), accent);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown_name, .style = if (is_running or response.hovered) &style.menu_label_lit else &style.menu_label });
     try button.close(context);
     return closesMenu(window, context, response.clicked);
 }
@@ -239,9 +239,9 @@ fn menuItem(window: *Window, context: *ui.Frame, item: MenuItem, label: []const 
     try context.ui().setAccessibilityName(response.id, label);
     const is_danger = item == .delete;
     const tint = if (is_disabled) style.BORDER_STRONG else if (is_danger) style.DESTRUCTIVE else if (response.hovered) style.TEXT else style.MUTED;
-    try glyph(context, key.indexed(1), item.glyph(), tint);
+    try glyph(context, widgets.partKey(key, .glyph), item.glyph(), tint);
     const label_style = if (is_disabled) &style.menu_label_disabled else if (is_danger) &style.menu_label_danger else if (response.hovered) &style.menu_label_lit else &style.menu_label;
-    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = label, .style = label_style });
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = label, .style = label_style });
     try button.close(context);
     return closesMenu(window, context, response.clicked and !is_disabled);
 }
