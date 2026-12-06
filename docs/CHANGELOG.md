@@ -4,6 +4,7 @@
 
 ### Added
 - Update Now: downloads, verifies and installs a new version, then restarts
+- Auto-Update setting: installs new versions at startup behind a progress splash, once each; off by default
 - Update Channel setting: Stable, or Dev for test builds between releases
 - What's New: the first time settings open after an update, shows the changelog since the last version seen
 - First run opens the configuration window
@@ -40,7 +41,6 @@
 - Mining Rate: a circle per fitted laser on thumbnails and the Client List, filled while it cycles
 
 ### Changed
-- Check for Updates is now Auto-Update, in its own Updates section: installs new versions at startup behind a progress splash, once each; off for new installs
 - Idle CPU use cut by about 90%: the tick slows to once a second when nothing is happening, and window scans are cheaper
 - Configuration window: own title bar, with the profile picker moved to the bottom left
 - Profile switches and view-mode changes are a lot faster

@@ -676,6 +676,8 @@
   "Learn more": "Learn more",
   "Updates": "Updates",
   "Finding and installing new versions.": "Finding and installing new versions.",
+  "Check for Updates": "Check for Updates",
+  "Looks online for a new version at startup.": "Looks online for a new version at startup.",
   "Auto-Update": "Auto-Update",
   "Installs a new version at startup, then restarts.": "Installs a new version at startup, then restarts.",
   "Click Through": "Click Through",

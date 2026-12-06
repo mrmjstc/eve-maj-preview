@@ -124,7 +124,9 @@ pub const GlobalConfig = struct {
     profileSwitchHotkeys: std.ArrayList(ProfileSwitchHotkeyConfig) = .empty,
     appHotkeys: std.ArrayList(AppHotkeyConfig) = .empty,
     urlHotkeys: std.ArrayList(UrlHotkeyConfig) = .empty,
-    disableUpdateChecks: bool = true,
+    disableUpdateChecks: bool = false,
+    /// Installs what the startup check finds before the app starts; does nothing while disableUpdateChecks is set.
+    autoUpdate: bool = false,
     updateChannel: types.UpdateChannel = .Stable,
     runOnStartup: bool = false,
     autoRegisterProtocol: bool = true,

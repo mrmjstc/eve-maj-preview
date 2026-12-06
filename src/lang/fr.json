@@ -676,6 +676,8 @@
   "Learn more": "En savoir plus",
   "Updates": "Mises à jour",
   "Finding and installing new versions.": "Trouver et installer les nouvelles versions.",
+  "Check for Updates": "Vérifier les mises à jour",
+  "Looks online for a new version at startup.": "Cherche une nouvelle version en ligne au démarrage.",
   "Auto-Update": "Mise à jour automatique",
   "Installs a new version at startup, then restarts.": "Installe une nouvelle version au démarrage, puis redémarre.",
   "Click Through": "Clics traversants",

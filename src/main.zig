@@ -245,7 +245,7 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
         return false;
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
-    if (is_after_update) return false;
+    if (is_after_update or !settings.autoUpdate) return false;
     return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
 }
 

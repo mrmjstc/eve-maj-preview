@@ -676,6 +676,8 @@
   "Learn more": "Подробнее",
   "Updates": "Обновления",
   "Finding and installing new versions.": "Поиск и установка новых версий.",
+  "Check for Updates": "Проверять обновления",
+  "Looks online for a new version at startup.": "Проверяет наличие новой версии в интернете при запуске.",
   "Auto-Update": "Автообновление",
   "Installs a new version at startup, then restarts.": "Устанавливает новую версию при запуске и перезапускается.",
   "Click Through": "Клики сквозь",

@@ -887,7 +887,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
-| `disableUpdateChecks` | bool | `true` | Turns off Auto-Update, which installs a new version at startup and restarts; also stops the configuration window's check, so no update notice or Update Now. |
+| `disableUpdateChecks` | bool | `false` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
+| `autoUpdate` | bool | `false` | Installs a new version the startup check finds before the app starts, then restarts. |
 | `updateChannel` | enum | `Stable` | `Stable`, `Dev`. `Dev` also offers prereleases (`vX.Y.Z-dev.N`), and installs them with Update Now. |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
