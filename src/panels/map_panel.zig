@@ -55,6 +55,7 @@ pub const MapPanel = struct {
     host: panel_host.Host,
     window: ?MapPanelWindow = null,
     visibility: panel_look.Visibility = .{},
+    panel_drag: drag.PanelDrag = .{},
     feed: stats_feed.StatsFeed = .{},
     /// Between the stats' fetches, while a running timer shows.
     campaign_feed: campaigns_feed.CampaignsFeed = .{},
@@ -328,7 +329,8 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
     // The frame's edges and title bar are Windows' own to hit test.
     if (msg != win32.WM_NCHITTEST) {
         const thumbnail_set = if (owner) |map_panel| map_panel.host.thumbnail_set() else null;
-        if (drag.handleMessage(thumbnail_set, hwnd, msg, wParam, lParam, 0)) |result| return result;
+        const panel_drag = if (owner) |map_panel| &map_panel.panel_drag else null;
+        if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam, 0)) |result| return result;
     }
     switch (msg) {
         win32.WM_CLOSE => {
