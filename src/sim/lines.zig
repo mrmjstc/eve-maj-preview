@@ -17,6 +17,14 @@ const CHARACTER_ID_BASE = 1000000000;
 const CHARACTER_ID_SPAN = 1147483647;
 /// Fleet logs are named after the fleet's number; one fleet is enough here.
 const FLEET_CHANNEL_ID = "fleet_1207012318337";
+/// MINING_REPLAY's laser cycle.
+pub const MINING_CYCLE_SECONDS = 12;
+/// When the one-idle replay's second laser stops, from its start.
+pub const SECOND_LASER_STOP_SECONDS = 60;
+/// How long the one-idle replay's first laser cycles, past lasers.zig's 5-minute forget.
+pub const ONE_LASER_SECONDS = 8 * 60;
+/// A plain yield the one-idle replay repeats once MINING_REPLAY runs out.
+pub const REPEATED_YIELD_INDEX = 2;
 
 /// A UTC moment, broken down for EVE's stamps.
 pub const Stamp = struct {
@@ -172,6 +180,8 @@ const Replayed = struct {
     offset_seconds: u16,
     /// After the timestamp.
     text: []const u8,
+    /// An extra yield on top of a laser's own, so not a laser of its own.
+    is_critical: bool,
 };
 
 /// 3 minutes of real mining from a captured gamelog: two lasers on 12s cycles, with two critical successes.
@@ -204,7 +214,7 @@ pub const MINING_REPLAY = blk: {
             std.fmt.comptimePrint("(mining) <color=#fff0ff45>Critical mining success!<color=0x77ffffff><font size=10> You mined an additional <color=#fff0ff45><font size=12>{d}<color=0x77ffffff><font size=10> units of ", .{yield.units}) ++ ore
         else
             std.fmt.comptimePrint("(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>{d}<color=0x77ffffff><font size=10> units of ", .{yield.units}) ++ ore;
-        line.* = .{ .offset_seconds = yield.offset_seconds, .text = text };
+        line.* = .{ .offset_seconds = yield.offset_seconds, .text = text, .is_critical = yield.is_critical };
     }
     const fixed = replay;
     break :blk fixed;
@@ -223,6 +233,17 @@ const Thousands = struct {
         }
     }
 };
+
+/// Whether the one-idle replay writes MINING_REPLAY's line `index`.
+pub fn keepsWithOneLaser(index: usize) bool {
+    const line = MINING_REPLAY[index];
+    if (line.offset_seconds < SECOND_LASER_STOP_SECONDS) return true;
+    if (line.is_critical) return false;
+    for (MINING_REPLAY[0..index]) |earlier| {
+        if (earlier.offset_seconds == line.offset_seconds and !earlier.is_critical) return false;
+    }
+    return true;
+}
 
 /// Hashed rather than random, so a character keeps one ID across runs, as in EVE.
 pub fn characterId(name: []const u8) u64 {
@@ -427,6 +448,18 @@ test "the mining replay runs three minutes in order" {
     for (MINING_REPLAY[0 .. MINING_REPLAY.len - 1], MINING_REPLAY[1..]) |first, second| {
         try testing.expect(first.offset_seconds <= second.offset_seconds);
     }
+}
+
+test "the one-idle replay mines with both lasers until the stop, then one yield a cycle" {
+    var yield_counts: [ONE_LASER_SECONDS / MINING_CYCLE_SECONDS + 1]u8 = @splat(0);
+    for (MINING_REPLAY, 0..) |line, index| {
+        if (keepsWithOneLaser(index) and !line.is_critical) yield_counts[line.offset_seconds / MINING_CYCLE_SECONDS] += 1;
+    }
+    for (yield_counts[0 .. MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds / MINING_CYCLE_SECONDS + 1], 0..) |count, cycle| {
+        const expected: u8 = if (cycle * MINING_CYCLE_SECONDS < SECOND_LASER_STOP_SECONDS) 2 else 1;
+        try testing.expectEqual(expected, count);
+    }
+    try testing.expect(!MINING_REPLAY[REPEATED_YIELD_INDEX].is_critical);
 }
 
 test "ISK amounts are grouped in thousands" {

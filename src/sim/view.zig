@@ -450,7 +450,7 @@ fn eventsTab(context: *ui.Frame, widgets: *widgets_mod.Widgets, fleet: *Fleet, c
     try row.close(context);
     try section.close(context);
 
-    const activity = try widgets.openSection(context, "Activity", "Bounties and fights run a minute; mining replays three minutes of a real gamelog.", &style.section);
+    const activity = try widgets.openSection(context, "Activity", "Bounties and fights run a minute; mining replays three minutes of a real gamelog, and with one laser idle runs on to eight.", &style.section);
     const bursts = comptime std.enums.values(Burst);
     var burst_labels: [bursts.len][]const u8 = undefined;
     for (bursts, &burst_labels) |burst, *burst_label| burst_label.* = burst.label();
