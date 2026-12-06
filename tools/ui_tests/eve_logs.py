@@ -119,6 +119,10 @@ class CharacterLogs:
     def alert(self, notification_type: str):
         self.game(ALERT_LINES[notification_type])
 
+    def make_room(self):
+        """Ore going in, so the hold has room and the next Cargo Full alerts again."""
+        self.game(mined(110))
+
     def jump(self, to: str):
         self.game(f"Jumping from {self.system} to {to}")
         self.system = to

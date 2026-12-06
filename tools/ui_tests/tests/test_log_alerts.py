@@ -145,6 +145,7 @@ def test_suppress_when_clicked_holds_alerts_back_just_after_a_click(session):
     logs.alert(CARGO)
     no_alert(session, ALPHA, CARGO, 1.0)
     time.sleep(1.5)
+    logs.make_room()
     logs.alert(CARGO)
     session.wait_for_alert(ALPHA, CARGO)
     session.park_cursor()
@@ -174,11 +175,25 @@ def test_throttle_drops_a_repeat_shown_too_soon(session):
         logs.alert(CARGO)
         session.wait_for_alert(ALPHA, CARGO)
         wait_for("the first alert to go", lambda: CARGO not in session.alerts(ALPHA))
+        logs.make_room()
         logs.alert(CARGO)
         if repeats:
             session.wait_for_alert(ALPHA, CARGO)
         else:
             no_alert(session, ALPHA, CARGO, 1.0)
+
+
+def test_cargo_full_alerts_once_until_ore_goes_in_again(session):
+    session.use(cargo(durationMs=500, throttleMs=0))
+    logs = session.start_logged_client(ALPHA)
+    logs.alert(CARGO)
+    session.wait_for_alert(ALPHA, CARGO)
+    wait_for("the first alert to go", lambda: CARGO not in session.alerts(ALPHA))
+    logs.alert(CARGO)
+    no_alert(session, ALPHA, CARGO, 1.0)
+    logs.make_room()
+    logs.alert(CARGO)
+    session.wait_for_alert(ALPHA, CARGO)
 
 
 @covers("NotificationTypeConfig.borderColor", "NotificationTypeConfig.textColor", "NotificationTypeConfig.chipColor",
@@ -250,6 +265,7 @@ def test_the_mute_key_silences_alerts_until_pressed_again(session):
     check(plays(session) == before, "a muted alert still spoke")
     session.press(VK_F13)
     wait_for("alerts to be unmuted", lambda: not (session.state() or {}).get("are_alerts_muted"))
+    logs.make_room()
     logs.alert(CARGO)
     wait_for("the alert to speak once unmuted", lambda: plays(session)[1] == before[1] + 1)
 

@@ -416,6 +416,7 @@ def test_repeated_alerts_merge_into_one_row_within_the_window(session):
         logs = show_history(session, alerts=("CargoFull",), **settings)
         logs.alert("CargoFull")
         time.sleep(gap_s)
+        logs.make_room()
         logs.alert("CargoFull")
         wait_for("two Cargo Full entries", lambda: session.history_count("CargoFull") == 2, details=lambda: session.history_count("CargoFull"))
         if merges:
