@@ -152,10 +152,11 @@ fn mainImpl(init: std.process.Init) !void {
     }
 }
 
-/// Each after what it needs: the global settings before anything else logs, the last used profile before the profile; `profile_arg` is --profile's.
+/// `profile_arg`: the --profile argument; without one, the last used profile loads.
 fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
     var global_settings: config.GlobalConfig = try .load(allocator, io);
     errdefer global_settings.deinit();
+    // First, so everything after it logs at the chosen level.
     app_mod.applyGlobalSettings(&global_settings);
     // Before the dump, so it shows any Log Monitoring a profile brings along.
     global_settings.finishLoading(io);
@@ -249,7 +250,7 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
     return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
 }
 
-/// Installs a found release once: one still offered after restarting into it is left to Update Now, so a broken release can't reinstall at every start.
+/// True once a found release has taken over.
 fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig) bool {
     switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         .met => {},
@@ -262,6 +263,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
     const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
+    // Still offered after restarting into it, so installing again would repeat at every start.
     if (std.mem.eql(u8, found.version, settings.lastAutoUpdateVersion)) {
         slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
         return false;
@@ -270,6 +272,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     // Left up as this copy exits, since the new one shows none.
     splash.show(instance);
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
+    // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
     const is_handed_over = knots_host.installAtStartup(timer_hwnd, found, install.detectKind()) and
         pumpMessagesUntil(io, showInstallProgress, null) == .quit;
     if (!is_handed_over) {
@@ -308,7 +311,7 @@ fn isUpdateCheckFinished() bool {
     return update.g_update_status.checks_finished.load(.acquire) > 0;
 }
 
-/// Colours the splash in as the install gets further; true once it has failed, never before a hand-over's WM_QUIT.
+/// Colours the splash in as the install gets further; true once the install stops.
 fn showInstallProgress() bool {
     splash.showProgress(knots_host.installDoneFraction());
     return !knots_host.isInstalling();
