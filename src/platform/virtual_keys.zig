@@ -1,6 +1,6 @@
 //! Virtual-key codes, and the combined key+modifier value hotkeys are stored as, with its names and parsing.
 const std = @import("std");
-const win32 = @import("win32.zig");
+const keyboard_layout = @import("keyboard_layout.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("virtual_keys");
@@ -13,13 +13,13 @@ pub const VK_KANA: u32 = 0x15;
 pub const VK_KANJI: u32 = 0x19;
 pub const VK_CONVERT: u32 = 0x1C;
 pub const VK_NONCONVERT: u32 = 0x1D;
-pub const VK_SHIFT: u32 = win32.VK_SHIFT;
-pub const VK_CONTROL: u32 = win32.VK_CONTROL;
+pub const VK_SHIFT: u32 = 0x10;
+pub const VK_CONTROL: u32 = 0x11;
 /// Reserved/unassigned in the Windows VK table, so no physical key generates it.
 pub const VK_FOCUS_GRANT: u32 = 0xE8;
-pub const VK_MENU: u32 = win32.VK_MENU;
-pub const VK_LWIN: u32 = win32.VK_LWIN;
-pub const VK_RWIN: u32 = win32.VK_RWIN;
+pub const VK_MENU: u32 = 0x12;
+pub const VK_LWIN: u32 = 0x5B;
+pub const VK_RWIN: u32 = 0x5C;
 pub const VK_CLEAR: u32 = 0x0C;
 pub const VK_SPACE: u32 = 0x20;
 pub const VK_PRIOR: u32 = 0x21;
@@ -94,14 +94,10 @@ pub const DISPLAY_CHARACTER_SIZE = 2;
 
 const VK_MASK: u32 = 0xFF;
 const MOD_MASK: u32 = 0x0F;
-/// MapVirtualKeyW sets this on a dead key's character.
-const DEAD_KEY_BIT: u32 = 0x8000_0000;
 /// End of the Cyrillic block, the last the dialog's font covers without gaps.
 const LAST_DRAWABLE_CHARACTER: u32 = 0x052F;
 const NO_BREAK_SPACE: u32 = 0xA0;
 const SOFT_HYPHEN: u32 = 0xAD;
-/// VkKeyScanW's shift state for a character typed with Shift or nothing.
-const SCAN_SHIFT_ONLY: u16 = 0x01;
 
 /// The prefix each modifier flag is written with, in the order they're written.
 pub const MODIFIER_NAMES = [_]struct { flag: u32, name: []const u8 }{
@@ -205,16 +201,6 @@ pub fn isMouseHookVk(vk_code: u32) bool {
     return vk_code == VK_MBUTTON or vk_code == VK_XBUTTON1 or vk_code == VK_XBUTTON2 or vk_code == VK_WHEELUP or vk_code == VK_WHEELDOWN;
 }
 
-/// MOD_* flags for the modifiers held now, via GetAsyncKeyState.
-pub fn currentModifiers() u32 {
-    var modifiers: u32 = 0;
-    if (win32.isCtrlPressed()) modifiers |= MOD_CONTROL;
-    if (win32.isAltPressed()) modifiers |= MOD_ALT;
-    if (win32.isShiftPressed()) modifiers |= MOD_SHIFT;
-    if (win32.isWinPressed()) modifiers |= MOD_WIN;
-    return modifiers;
-}
-
 /// The numpad key behind a non-extended navigation key, which Windows sends for Shift+Numpad while NumLock is on.
 pub fn numpadForNavigation(vk_code: u32) ?u32 {
     return switch (vk_code) {
@@ -240,10 +226,12 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
     return null;
 }
 
-/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buf` backs the character.
-pub fn displayKeyName(vk_code: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buffer` backs the character.
+pub fn displayKeyName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     if (isLayoutKey(vk_code)) {
-        if (characterLabel(win32.MapVirtualKeyW(vk_code, win32.MAPVK_VK_TO_CHAR) & ~DEAD_KEY_BIT, buf)) |label| return label;
+        if (keyboard_layout.typedCharacter(vk_code)) |character| {
+            if (characterLabel(character, buffer)) |label| return label;
+        }
     }
     return keyName(vk_code);
 }
@@ -255,8 +243,8 @@ pub fn writeVirtualKey(writer: anytype, combined: u32) !void {
 
 /// writeVirtualKey for showing to the user, naming the key as displayKeyName does; read back with parseTypedKey.
 pub fn writeDisplayKey(writer: anytype, combined: u32) !void {
-    var buf: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buf));
+    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buffer));
 }
 
 /// A combined value (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, logged here for a lone modifier, else by the caller.
@@ -372,9 +360,7 @@ fn parseBaseKey(key_text: []const u8) ?u32 {
 /// A character typeable on this thread's layout, else what parseBaseKey makes of the text.
 fn parseTypedBaseKey(key_text: []const u8) ?u32 {
     if (loneCharacter(key_text)) |character| {
-        if (character <= std.math.maxInt(u16)) {
-            if (keyFromScan(@bitCast(win32.VkKeyScanW(@intCast(character))))) |vk_code| return vk_code;
-        }
+        if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
     }
     return parseBaseKey(key_text);
 }
@@ -386,13 +372,6 @@ fn loneCharacter(key_text: []const u8) ?u21 {
     return if (characters.nextCodepoint() == null) character else null;
 }
 
-/// The key in VkKeyScanW's result, or null for no key, or one needing Ctrl or Alt (AltGr), which a character alone can't say.
-fn keyFromScan(scan: u16) ?u32 {
-    const vk_code: u32 = scan & VK_MASK;
-    if (vk_code == VK_MASK or scan >> 8 & ~SCAN_SHIFT_ONLY != 0) return null;
-    return vk_code;
-}
-
 /// Keys that type a different character from one layout to another; letters and digits keep their name, as games and shortcuts call them.
 fn isLayoutKey(vk_code: u32) bool {
     return switch (vk_code) {
@@ -402,18 +381,18 @@ fn isLayoutKey(vk_code: u32) bool {
 }
 
 /// `character` as UTF-8, or null when it's blank or the dialog's font can't draw it.
-fn characterLabel(character: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+fn characterLabel(character: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     const is_ascii = character > ' ' and character < 0x7F;
     const is_extended = character > NO_BREAK_SPACE and character <= LAST_DRAWABLE_CHARACTER and character != SOFT_HYPHEN;
     if (!is_ascii and !is_extended) return null;
-    const length = std.unicode.utf8Encode(@intCast(character), buf) catch unreachable;
-    return buf[0..length];
+    const length = std.unicode.utf8Encode(@intCast(character), buffer) catch unreachable;
+    return buffer[0..length];
 }
 
 const testing = std.testing;
 
-fn formatKey(buf: []u8, combined: u32) ![]const u8 {
-    var writer: std.Io.Writer = .fixed(buf);
+fn formatKey(buffer: []u8, combined: u32) ![]const u8 {
+    var writer: std.Io.Writer = .fixed(buffer);
     try writeVirtualKey(&writer, combined);
     return writer.buffered();
 }
@@ -422,7 +401,7 @@ test "combineKey packs the key and modifiers so they extract back out" {
     const combined = combineKey(VK_F1, MOD_CONTROL | MOD_SHIFT);
     try testing.expectEqual(VK_F1, extractVk(combined));
     try testing.expectEqual(MOD_CONTROL | MOD_SHIFT, extractModifiers(combined));
-    try testing.expectEqual(@as(u32, 0x0678), combineKey(0x78, MOD_CONTROL | MOD_SHIFT));
+    try testing.expectEqual(0x0678, combineKey(0x78, MOD_CONTROL | MOD_SHIFT));
 }
 
 test "parseVirtualKey reads combos regardless of case and spacing" {
@@ -463,7 +442,7 @@ test "parseVirtualKey takes a trailing plus as the key" {
 }
 
 test "parseVirtualKey reads VK hex but only as a real key" {
-    try testing.expectEqual(@as(u32, 0xE9), parseVirtualKey("VKE9").?);
+    try testing.expectEqual(0xE9, parseVirtualKey("VKE9").?);
     try testing.expect(parseVirtualKey("VK00") == null);
     try testing.expect(parseVirtualKey("VKFF") == null);
     try testing.expect(parseVirtualKey("VKZZ") == null);
@@ -479,37 +458,30 @@ test "parseVirtualKey rejects unknown names and self-referential modifiers" {
 }
 
 test "writeVirtualKey writes back what parseVirtualKey reads" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     for ([_][]const u8{ "Ctrl+Shift+F9", "Alt+Numpad5", "Ctrl+Alt+Shift+Win+PageDown", "XButton1", "Shift+;", "Ctrl+<", "Ctrl+VKE9" }) |text| {
-        try testing.expectEqualStrings(text, try formatKey(&buf, parseVirtualKey(text).?));
+        try testing.expectEqualStrings(text, try formatKey(&buffer, parseVirtualKey(text).?));
     }
 }
 
 test "writeVirtualKey writes a key without a name as hex" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Ctrl+VKE8", try formatKey(&buf, combineKey(VK_FOCUS_GRANT, MOD_CONTROL)));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Ctrl+VKE8", try formatKey(&buffer, combineKey(VK_FOCUS_GRANT, MOD_CONTROL)));
 }
 
 test "characterLabel encodes printable characters and refuses the rest" {
-    var buf: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try testing.expectEqualStrings("<", characterLabel('<', &buf).?);
-    try testing.expectEqualStrings("Ü", characterLabel(0xDC, &buf).?);
-    try testing.expectEqualStrings("Ж", characterLabel(0x416, &buf).?);
+    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    try testing.expectEqualStrings("<", characterLabel('<', &buffer).?);
+    try testing.expectEqualStrings("Ü", characterLabel(0xDC, &buffer).?);
+    try testing.expectEqualStrings("Ж", characterLabel(0x416, &buffer).?);
     for ([_]u32{ 0, ' ', 0x7F, NO_BREAK_SPACE, SOFT_HYPHEN, 0x3042 }) |character| {
-        try testing.expect(characterLabel(character, &buf) == null);
+        try testing.expect(characterLabel(character, &buffer) == null);
     }
 }
 
-test "keyFromScan keeps plain and shifted keys only" {
-    try testing.expectEqual(VK_OEM_102, keyFromScan(0x00E2).?);
-    try testing.expectEqual(VK_OEM_102, keyFromScan(0x01E2).?);
-    try testing.expect(keyFromScan(0x0637) == null);
-    try testing.expect(keyFromScan(0xFFFF) == null);
-}
-
 test "loneCharacter reads exactly one UTF-8 character" {
-    try testing.expectEqual(@as(u21, '<'), loneCharacter("<").?);
-    try testing.expectEqual(@as(u21, 0xFC), loneCharacter("ü").?);
+    try testing.expectEqual('<', loneCharacter("<").?);
+    try testing.expectEqual(0xFC, loneCharacter("ü").?);
     try testing.expect(loneCharacter("") == null);
     try testing.expect(loneCharacter("F9") == null);
     try testing.expect(loneCharacter("üü") == null);

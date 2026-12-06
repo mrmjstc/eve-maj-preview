@@ -914,7 +914,8 @@ const LayoutBuilder = struct {
     }
 
     fn nextBreak(self: *const LayoutBuilder, line_start: u32) ?Break {
-        const limit: f64 = self.wrap_width;
+        // EVE-Maj patch: half a pixel of slack, so text in a box sized to its own measured width doesn't wrap on float rounding.
+        const limit: f64 = @as(f64, self.wrap_width) + 0.5;
         const glyph_end = self.glyphCount();
         var last_break: ?u32 = null;
         var index = line_start;

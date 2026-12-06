@@ -53,7 +53,7 @@ test "build keeps the shown regions' campaigns, soonest first" {
     campaigns.count = rows.len;
     var buffer: [MAX_ENTRIES]Entry = undefined;
     const entries = build(&campaigns, .one(universe.systemInfo(jita).region), &buffer);
-    try testing.expectEqual(@as(usize, 2), entries.len);
+    try testing.expectEqual(2, entries.len);
     try testing.expectEqual(Entry{ .index = 2, .system = perimeter }, entries[0]);
     try testing.expectEqual(Entry{ .index = 0, .system = jita }, entries[1]);
 }

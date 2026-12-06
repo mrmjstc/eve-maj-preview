@@ -1,8 +1,8 @@
 //! Scaling desktop rectangles onto a screen preview; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const geometry = @import("../../util/geometry.zig");
 
-const RECT = win32.RECT;
+const Rect = geometry.Rect;
 
 /// x, y, width, height on the preview.
 pub const Box = [4]f32;
@@ -16,9 +16,9 @@ pub const Frame = struct {
     height: f32,
 
     /// `desktop` shrunk to fit within `max_width` by `max_height`, keeping its shape.
-    pub fn fit(desktop: RECT, max_width: f32, max_height: f32) Frame {
-        const desktop_width: f32 = @floatFromInt(@max(1, win32.rectWidth(desktop)));
-        const desktop_height: f32 = @floatFromInt(@max(1, win32.rectHeight(desktop)));
+    pub fn fit(desktop: Rect, max_width: f32, max_height: f32) Frame {
+        const desktop_width: f32 = @floatFromInt(@max(1, desktop.width()));
+        const desktop_height: f32 = @floatFromInt(@max(1, desktop.height()));
         const scale = @min(max_height / desktop_height, max_width / desktop_width);
         return .{
             .left = @floatFromInt(desktop.left),
@@ -30,7 +30,7 @@ pub const Frame = struct {
     }
 
     /// `rect`, in desktop pixels, on the preview in whole pixels, clamped to it.
-    pub fn box(self: Frame, rect: RECT) Box {
+    pub fn box(self: Frame, rect: Rect) Box {
         const x0 = @round(std.math.clamp((@as(f32, @floatFromInt(rect.left)) - self.left) * self.scale, 0, self.width));
         const y0 = @round(std.math.clamp((@as(f32, @floatFromInt(rect.top)) - self.top) * self.scale, 0, self.height));
         const x1 = @round(std.math.clamp((@as(f32, @floatFromInt(rect.right)) - self.left) * self.scale, 0, self.width));
@@ -39,7 +39,7 @@ pub const Frame = struct {
     }
 
     /// Like box, but null when `rect` would be under a pixel across, e.g. entirely off the desktop.
-    pub fn visibleBox(self: Frame, rect: RECT) ?Box {
+    pub fn visibleBox(self: Frame, rect: Rect) ?Box {
         const result = self.box(rect);
         if (result[2] < 1 or result[3] < 1) return null;
         return result;
@@ -54,18 +54,18 @@ pub fn contains(box: Box, point: [2]f32) bool {
 
 const testing = std.testing;
 
-const TWO_SIDE_BY_SIDE: RECT = .{ .left = -1920, .top = 0, .right = 1920, .bottom = 1080 };
+const TWO_SIDE_BY_SIDE: Rect = .{ .left = -1920, .top = 0, .right = 1920, .bottom = 1080 };
 
 test "a wide desktop is held to the maximum width" {
     const frame = Frame.fit(TWO_SIDE_BY_SIDE, 560, 400);
-    try testing.expectEqual(@as(f32, 560), frame.width);
-    try testing.expectEqual(@as(f32, 158), frame.height);
+    try testing.expectEqual(560, frame.width);
+    try testing.expectEqual(158, frame.height);
 }
 
 test "a single monitor is held to the maximum height" {
     const frame = Frame.fit(.{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 }, 560, 120);
-    try testing.expectEqual(@as(f32, 213), frame.width);
-    try testing.expectEqual(@as(f32, 120), frame.height);
+    try testing.expectEqual(213, frame.width);
+    try testing.expectEqual(120, frame.height);
 }
 
 test "a monitor left of the primary lands at the preview's left edge" {
@@ -76,7 +76,7 @@ test "a monitor left of the primary lands at the preview's left edge" {
 
 test "a rect off the desktop has no visible box" {
     const frame = Frame.fit(TWO_SIDE_BY_SIDE, 384, 1000);
-    try testing.expectEqual(@as(?Box, null), frame.visibleBox(.{ .left = 5000, .top = 0, .right = 6000, .bottom = 100 }));
+    try testing.expectEqual(null, frame.visibleBox(.{ .left = 5000, .top = 0, .right = 6000, .bottom = 100 }));
 }
 
 test "contains takes the top-left edges but not the bottom-right" {

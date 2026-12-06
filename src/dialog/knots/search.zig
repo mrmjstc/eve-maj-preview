@@ -1,12 +1,14 @@
 //! The header's settings search: an index of each tab's section text, built by drawing every tab once out of sight, and which sections match; main thread only.
 const std = @import("std");
+const tab_mod = @import("tab.zig");
 const log = @import("../../log.zig");
 
+const Tab = tab_mod.Tab;
 const slog = log.Scoped("dialog_knots");
 
 /// One section's searchable text: its heading, hint, labels and hints, lowercased.
 const Entry = struct {
-    tab: usize,
+    tab: Tab,
     id: u64,
     /// Owned; freed in clearIndex.
     text: std.ArrayList(u8) = .empty,
@@ -20,7 +22,7 @@ pub const Search = struct {
     entries: std.ArrayList(Entry) = .empty,
     is_indexed: bool = false,
     /// The tab being drawn for the index, while it's being built.
-    capture_tab: ?usize = null,
+    capture_tab: ?Tab = null,
 
     pub fn init(allocator: std.mem.Allocator) Search {
         return .{ .allocator = allocator };
@@ -49,7 +51,7 @@ pub const Search = struct {
         return self.isActive() and !self.is_indexed;
     }
 
-    pub fn beginCapture(self: *Search, tab: usize) void {
+    pub fn beginCapture(self: *Search, tab: Tab) void {
         self.capture_tab = tab;
     }
 
@@ -87,7 +89,7 @@ pub const Search = struct {
         return true;
     }
 
-    pub fn tabHasMatches(self: *const Search, tab: usize) bool {
+    pub fn tabHasMatches(self: *const Search, tab: Tab) bool {
         if (!self.isActive() or !self.is_indexed) return true;
         for (self.entries.items) |*entry| {
             if (entry.tab == tab and self.matches(entry)) return true;
@@ -96,11 +98,11 @@ pub const Search = struct {
     }
 
     /// The first tab, in sidebar order, with a matching section.
-    pub fn firstMatchingTab(self: *const Search) ?usize {
-        var first: ?usize = null;
+    pub fn firstMatchingTab(self: *const Search) ?Tab {
+        var first: ?Tab = null;
         for (self.entries.items) |*entry| {
             if (!self.matches(entry)) continue;
-            first = if (first) |current| @min(current, entry.tab) else entry.tab;
+            if (first == null or @backingInt(entry.tab) < @backingInt(first.?)) first = entry.tab;
         }
         return first;
     }

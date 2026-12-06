@@ -1,13 +1,16 @@
 //! A menu with two levels of submenu, drawn inside a panel as TrackPopupMenu needs a foreground the panels never take.
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text_mod = @import("../platform/text.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const geometry = @import("../util/geometry.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const popup_look = @import("popup_look.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
+const Font = text_mod.Font;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const Writer = panel_chrome.Writer;
 const PopupGrid = popup_look.PopupGrid;
 const PopupRow = popup_look.PopupRow;
 
@@ -16,10 +19,10 @@ pub const Hit = union(enum) { main: usize, submenu: usize, nested: usize };
 
 pub const Fonts = struct {
     chrome: panel_chrome.Text,
-    /// A `.title` row's, the same height as `chrome`'s name font.
-    title: win32.HFONT,
-    /// A `.heading` row's, the same height as `chrome`'s small font; semibold, as the dialog's menu captions are.
-    heading: win32.HFONT,
+    /// A `.title` row's font, the same height as `chrome`'s name font.
+    title: Font,
+    /// A `.heading` row's font, the same height as `chrome`'s small font; semibold, as the dialog's menu captions are.
+    heading: Font,
 };
 
 pub const Submenu = struct {
@@ -28,6 +31,8 @@ pub const Submenu = struct {
     /// The row of the list before it that it hangs off.
     parent_index: usize,
     lit_row: ?usize = null,
+    /// False for rows that never show a check mark or glyph, so their text starts in that column.
+    has_check_column: bool = true,
 };
 
 pub const DrawOptions = struct {
@@ -38,12 +43,12 @@ pub const DrawOptions = struct {
     /// So a list doesn't resize as its rows come and go.
     min_column_width: i32 = 0,
     lit_row: ?usize = null,
-    /// Set, the main list is drawn like the dialog's suggestions under a field, with its lit row in this colour; else it's a menu.
+    /// When set, the main list is drawn like the dialog's suggestions under a field, its lit row in this colour; otherwise it's a menu.
     flat_lit_color: ?u32 = null,
-    /// Of the main list's rows instead of a menu's, unless its text needs more.
+    /// The main list's row height in place of a menu's, unless its text needs more.
     row_height: ?i32 = null,
     submenu: ?Submenu = null,
-    /// A submenu of `submenu`, which it needs.
+    /// A submenu of `submenu`, so set only alongside it.
     nested: ?Submenu = null,
 };
 
@@ -51,11 +56,13 @@ pub const DrawOptions = struct {
 const Kind = enum {
     /// Check, text, value and arrow columns, like the dialog's menus.
     menu,
+    /// A menu's columns without the check mark's.
+    menu_without_checks,
     /// Text alone, its accents lined up flush right.
     list,
 };
 
-/// What a list lights: its lit row, in `lit_color`, and its ticks.
+/// How a list highlights: which row is lit and in what colour, and its ticks' colour.
 const BoxColors = struct { lit_row: ?usize, lit_color: u32, check_color: u32 };
 
 /// The widest of each part of a list's rows with accents, which sets where those parts line up.
@@ -91,82 +98,83 @@ pub const PopupMenu = struct {
     }
 
     /// Measures the rows here, so hit testing goes by this render; inside `area`, beside `anchor`.
-    pub fn draw(self: *PopupMenu, bitmap: *const gdi_overlay.OverlayBitmap, fonts: Fonts, area: Box, anchor: win32.POINT, options: DrawOptions) void {
+    pub fn draw(self: *PopupMenu, bitmap: *const OverlayBitmap, fonts: Fonts, area: Rect, anchor: geometry.Point, options: DrawOptions) void {
+        var writer: Writer = .init(bitmap);
         const main_kind: Kind = if (options.flat_lit_color == null) .menu else .list;
         const main_row_height = if (options.row_height) |wanted| @max(wanted, fonts.chrome.name_height) else popup_look.MENU_ROW_HEIGHT;
-        const main_width = columnWidth(bitmap.mem_dc, fonts, options.rows, options.min_column_width, main_kind);
+        const main_width = columnWidth(&writer, fonts, options.rows, options.min_column_width, main_kind);
 
         const grid: PopupGrid = .init(area, anchor.x, anchor.y, options.rows.len, main_width, main_row_height);
         self.main = grid;
         self.submenu = null;
         self.nested = null;
         const main_lit_color = options.flat_lit_color orelse popup_look.MENU_LIT;
-        drawBox(bitmap, fonts, &grid, options.rows, .{
+        drawBox(bitmap, &writer, fonts, &grid, options.rows, .{
             .lit_row = options.lit_row,
             .lit_color = main_lit_color,
             .check_color = options.check_color,
         }, main_kind);
 
         const submenu = options.submenu orelse return;
-        const submenu_grid = drawBeside(bitmap, fonts, area, &grid, &submenu, options.check_color);
+        const submenu_grid = drawBeside(bitmap, &writer, fonts, area, &grid, &submenu, options.check_color);
         self.submenu = submenu_grid;
 
         const nested = options.nested orelse return;
-        self.nested = drawBeside(bitmap, fonts, area, &submenu_grid, &nested, options.check_color);
+        self.nested = drawBeside(bitmap, &writer, fonts, area, &submenu_grid, &nested, options.check_color);
     }
 };
 
-fn drawBeside(bitmap: *const gdi_overlay.OverlayBitmap, fonts: Fonts, area: Box, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
+fn drawBeside(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, area: Rect, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
     const row_top = parent.cell(submenu.parent_index).top;
-    const width = columnWidth(bitmap.mem_dc, fonts, submenu.rows, 0, .menu);
+    const kind: Kind = if (submenu.has_check_column) .menu else .menu_without_checks;
+    const width = columnWidth(writer, fonts, submenu.rows, 0, kind);
     const grid: PopupGrid = .beside(area, parent.box, row_top, submenu.rows.len, width, popup_look.MENU_ROW_HEIGHT);
-    drawBox(bitmap, fonts, &grid, submenu.rows, .{ .lit_row = submenu.lit_row, .lit_color = popup_look.MENU_LIT, .check_color = check_color }, .menu);
+    drawBox(bitmap, writer, fonts, &grid, submenu.rows, .{ .lit_row = submenu.lit_row, .lit_color = popup_look.MENU_LIT, .check_color = check_color }, kind);
     return grid;
 }
 
-fn accentColumns(dc: win32.HDC, rows: []const PopupRow) AccentColumns {
+fn accentColumns(writer: *Writer, rows: []const PopupRow) AccentColumns {
     var columns: AccentColumns = .{};
     for (rows) |*row| {
         const accent = row.accent orelse continue;
         const text = row.text.slice();
-        columns.lead = @max(columns.lead, panel_chrome.wideTextWidth(dc, text[0..accent.start]));
-        columns.accent = @max(columns.accent, panel_chrome.wideTextWidth(dc, text[accent.start..accent.end]));
-        columns.tail = @max(columns.tail, panel_chrome.wideTextWidth(dc, text[accent.end..]));
+        columns.lead = @max(columns.lead, writer.width(text[0..accent.start]));
+        columns.accent = @max(columns.accent, writer.width(text[accent.start..accent.end]));
+        columns.tail = @max(columns.tail, writer.width(text[accent.end..]));
     }
     return columns;
 }
 
-/// Leaves `dc` holding the name font.
-fn columnWidth(dc: win32.HDC, fonts: Fonts, rows: []const PopupRow, min_width: i32, kind: Kind) i32 {
+/// Leaves `writer` holding the name font.
+fn columnWidth(writer: *Writer, fonts: Fonts, rows: []const PopupRow, min_width: i32, kind: Kind) i32 {
     const text = fonts.chrome;
     var column_width = min_width;
     const arrow_room = arrowRoom(rows);
     switch (kind) {
         .list => {
-            _ = win32.SelectObject(dc, text.name_font);
-            const columns = accentColumns(dc, rows);
+            writer.select(text.name_font);
+            const columns = accentColumns(writer, rows);
             column_width = @max(column_width, columns.lead + columns.accent + columns.tail + 2 * popup_look.POPUP_TEXT_INSET);
-            for (rows) |*row| column_width = @max(column_width, panel_chrome.wideTextWidth(dc, row.text.slice()) + 2 * popup_look.POPUP_TEXT_INSET);
+            for (rows) |*row| column_width = @max(column_width, writer.width(row.text.slice()) + 2 * popup_look.POPUP_TEXT_INSET);
         },
-        .menu => for (rows) |*row| {
-            _ = win32.SelectObject(dc, rowFont(fonts, row.role));
-            var width = menuTextLeft(row.role) + panel_chrome.wideTextWidth(dc, row.text.slice()) + rightRoom(row.role, arrow_room);
+        .menu, .menu_without_checks => for (rows) |*row| {
+            writer.select(rowFont(fonts, row.role));
+            var width = menuTextLeft(row.role, kind) + writer.width(row.text.slice()) + rightRoom(row.role, arrow_room);
             if (row.accent != null) width += popup_look.MENU_PART_GAP;
             if (row.value.length > 0) {
-                _ = win32.SelectObject(dc, text.small_font);
-                width += panel_chrome.wideTextWidth(dc, row.value.slice()) + valueGap(row.role);
+                writer.select(text.small_font);
+                width += writer.width(row.value.slice()) + valueGap(row.role);
             }
             column_width = @max(column_width, width);
         },
     }
-    _ = win32.SelectObject(dc, text.name_font);
+    writer.select(text.name_font);
     return column_width;
 }
 
-/// The box and its lit row, rules, arrows and ticks go on the canvas first, as GDI's text lands on top.
-fn drawBox(bitmap: *const gdi_overlay.OverlayBitmap, fonts: Fonts, grid: *const PopupGrid, rows: []const PopupRow, colors: BoxColors, kind: Kind) void {
+/// The box, its lit row, rules, arrows and ticks, then the rows' text over them.
+fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *const PopupGrid, rows: []const PopupRow, colors: BoxColors, kind: Kind) void {
     const text = fonts.chrome;
-    _ = win32.GdiFlush();
     const canvas = bitmap.canvas();
     popup_look.drawPopupBox(canvas, grid.box);
     if (colors.lit_row) |lit| {
@@ -177,7 +185,7 @@ fn drawBox(bitmap: *const gdi_overlay.OverlayBitmap, fonts: Fonts, grid: *const 
     }
     for (rows, 0..) |*row, index| {
         const cell = grid.cell(index);
-        const middle = cell.top + @divTrunc(cell.bottom - cell.top, 2);
+        const middle = cell.top + @divTrunc(cell.height(), 2);
         if (row.has_rule_below) pixel_buffer.fillBox(canvas, .{
             .left = cell.left,
             .top = cell.bottom - 1,
@@ -189,55 +197,54 @@ fn drawBox(bitmap: *const gdi_overlay.OverlayBitmap, fonts: Fonts, grid: *const 
         if (row.glyph) |glyph| glyphs.draw(canvas, glyph, cell.left + popup_look.MENU_CHECK_LEFT, middle - @divTrunc(glyphs.SIZE, 2), row.color);
     }
 
-    const dc = bitmap.mem_dc;
     switch (kind) {
         .list => {
-            _ = win32.SelectObject(dc, text.name_font);
-            const columns = accentColumns(dc, rows);
+            writer.select(text.name_font);
+            const columns = accentColumns(writer, rows);
             for (rows, 0..) |*row, index| {
                 const cell = grid.cell(index);
-                const y = cell.top + @divTrunc(cell.bottom - cell.top - text.name_height, 2);
-                drawListRow(dc, row, cell.left + popup_look.POPUP_TEXT_INSET, y, cell.right - cell.left - 2 * popup_look.POPUP_TEXT_INSET, columns);
+                const y = cell.top + @divTrunc(cell.height() - text.name_height, 2);
+                drawListRow(writer, row, cell.left + popup_look.POPUP_TEXT_INSET, y, cell.width() - 2 * popup_look.POPUP_TEXT_INSET, columns);
             }
         },
-        .menu => {
+        .menu, .menu_without_checks => {
             const arrow_room = arrowRoom(rows);
-            for (rows, 0..) |*row, index| drawMenuRow(dc, fonts, row, grid.cell(index), arrow_room);
+            for (rows, 0..) |*row, index| drawMenuRow(writer, fonts, row, grid.cell(index), arrow_room, kind);
         },
     }
-    _ = win32.SelectObject(dc, text.name_font);
+    writer.select(text.name_font);
 }
 
 /// Its text past the check mark's column, its accent after it, and any value flush right before `arrow_room`.
-fn drawMenuRow(dc: win32.HDC, fonts: Fonts, row: *const PopupRow, cell: Box, arrow_room: i32) void {
+fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Rect, arrow_room: i32, kind: Kind) void {
     const text = fonts.chrome;
-    const left = cell.left + menuTextLeft(row.role);
-    const height = cell.bottom - cell.top;
+    const left = cell.left + menuTextLeft(row.role, kind);
+    const height = cell.height();
     if (row.role == .heading) {
-        _ = win32.SelectObject(dc, fonts.heading);
-        _ = panel_chrome.drawFitted(dc, row.text.slice(), left, cell.top + @divTrunc(height - text.small_height, 2), popup_look.MENU_MUTED, cell.right - popup_look.MENU_RIGHT_INSET - left);
+        writer.select(fonts.heading);
+        _ = writer.drawFitted(row.text.slice(), left, cell.top + @divTrunc(height - text.small_height, 2), popup_look.MENU_MUTED, cell.right - popup_look.MENU_RIGHT_INSET - left);
         return;
     }
     var text_right = cell.right - rightRoom(row.role, arrow_room);
     if (row.value.length > 0) {
-        _ = win32.SelectObject(dc, text.small_font);
-        const value_width = panel_chrome.wideTextWidth(dc, row.value.slice());
-        panel_chrome.drawWideLine(dc, row.value.slice(), text_right - value_width, cell.top + @divTrunc(height - text.small_height, 2), popup_look.MENU_MUTED);
+        writer.select(text.small_font);
+        const value_width = writer.width(row.value.slice());
+        writer.draw(row.value.slice(), text_right - value_width, cell.top + @divTrunc(height - text.small_height, 2), popup_look.MENU_MUTED);
         text_right -= value_width + valueGap(row.role);
     }
-    _ = win32.SelectObject(dc, rowFont(fonts, row.role));
+    writer.select(rowFont(fonts, row.role));
     const top = cell.top + @divTrunc(height - text.name_height, 2);
     const label = row.text.slice();
     const accent = row.accent orelse {
-        _ = panel_chrome.drawFitted(dc, label, left, top, row.color, text_right - left);
+        _ = writer.drawFitted(label, left, top, row.color, text_right - left);
         return;
     };
-    const lead_width = panel_chrome.drawFitted(dc, label[0..accent.start], left, top, row.color, text_right - left);
+    const lead_width = writer.drawFitted(label[0..accent.start], left, top, row.color, text_right - left);
     const accent_left = left + lead_width + popup_look.MENU_PART_GAP;
-    _ = panel_chrome.drawFitted(dc, label[accent.start..accent.end], accent_left, top, accent.color, text_right - accent_left);
+    _ = writer.drawFitted(label[accent.start..accent.end], accent_left, top, accent.color, text_right - accent_left);
 }
 
-fn rowFont(fonts: Fonts, role: popup_look.RowRole) win32.HFONT {
+fn rowFont(fonts: Fonts, role: popup_look.RowRole) Font {
     return switch (role) {
         .item => fonts.chrome.name_font,
         .heading => fonts.heading,
@@ -260,8 +267,9 @@ fn valueGap(role: popup_look.RowRole) i32 {
     };
 }
 
-/// A title starts in the check mark's column, as nothing sits beside it.
-fn menuTextLeft(role: popup_look.RowRole) i32 {
+/// A title starts in the check mark's column, as nothing sits beside it; so does every row of a menu without checks.
+fn menuTextLeft(role: popup_look.RowRole, kind: Kind) i32 {
+    if (kind == .menu_without_checks) return popup_look.MENU_CHECK_LEFT;
     return switch (role) {
         .item, .heading => popup_look.MENU_TEXT_LEFT,
         .title => popup_look.MENU_CHECK_LEFT,
@@ -276,15 +284,15 @@ fn arrowRoom(rows: []const PopupRow) i32 {
     return 0;
 }
 
-fn drawListRow(dc: win32.HDC, row: *const PopupRow, x: i32, y: i32, max_width: i32, columns: AccentColumns) void {
+fn drawListRow(writer: *Writer, row: *const PopupRow, x: i32, y: i32, max_width: i32, columns: AccentColumns) void {
     const text = row.text.slice();
     const accent = row.accent orelse {
-        _ = panel_chrome.drawFitted(dc, text, x, y, row.color, max_width);
+        _ = writer.drawFitted(text, x, y, row.color, max_width);
         return;
     };
     const accent_text = text[accent.start..accent.end];
     const tail_x_offset = columns.lead + columns.accent;
-    _ = panel_chrome.drawFitted(dc, text[0..accent.start], x, y, row.color, columns.lead);
-    _ = panel_chrome.drawFitted(dc, accent_text, x + tail_x_offset - panel_chrome.wideTextWidth(dc, accent_text), y, accent.color, columns.accent);
-    _ = panel_chrome.drawFitted(dc, text[accent.end..], x + tail_x_offset, y, row.color, max_width - tail_x_offset);
+    _ = writer.drawFitted(text[0..accent.start], x, y, row.color, columns.lead);
+    _ = writer.drawFitted(accent_text, x + tail_x_offset - writer.width(accent_text), y, accent.color, columns.accent);
+    _ = writer.drawFitted(text[accent.end..], x + tail_x_offset, y, row.color, max_width - tail_x_offset);
 }

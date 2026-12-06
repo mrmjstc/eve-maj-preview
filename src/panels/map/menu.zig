@@ -1,6 +1,6 @@
 //! The Map Panel's menus: right-click on a system or region, and Layers; their rows and submenus, and what pressing each asks for; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const glyphs = @import("../glyphs.zig");
 const list_look = @import("../list_look.zig");
@@ -10,6 +10,7 @@ const text = @import("text.zig");
 const universe = @import("../../map/universe.zig");
 const jump_range = @import("../../map/jump_range.zig");
 const evestars = @import("../../map/evestars.zig");
+const constellation_split = @import("../../map/constellation_split.zig");
 const system_links = @import("../../map/system_links.zig");
 const security = @import("../../map/security.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
@@ -25,37 +26,54 @@ const Targets = evestars.Targets;
 const ROUTE_HEADING_ROW = 0;
 const PREFERENCE_ROW = 1;
 const ANSIBLEX_ROW = 2;
-const WAYPOINTS_ROW = 3;
-const SEND_HEADING_ROW = 4;
-const ALL_ROW = 5;
+const ZONES_ROW = 3;
+const WAYPOINTS_ROW = 4;
+const SEND_HEADING_ROW = 5;
+const ALL_ROW = 6;
 pub const MAX_ROWS = ALL_ROW + 1 + evestars.MAX_TARGETS;
-const ROWS = [_]Row{ .heading, .set_destination, .show_route, .open_site, .jump_range, .avoid_system, .copy_name };
+/// The spread submenu's rows: the constellation, "All", then each group.
+const SPREAD_HEADING_ROW = 0;
+const SPREAD_ALL_ROW = 1;
+const ROWS = [_]Row{ .heading, .set_destination, .show_route, .open_site, .jump_range, .pin_system, .avoid_system, .copy_name };
+/// On a system with a sov timer shown.
+const ROWS_WITH_TIMER = [_]Row{ .heading, .set_destination, .spread_constellation, .show_route, .open_site, .jump_range, .pin_system, .avoid_system, .copy_name };
 /// With Eve Stars off or no token, nothing can be sent.
-const ROWS_WITHOUT_EVE_STARS = [_]Row{ .heading, .open_site, .jump_range, .copy_name };
+const ROWS_WITHOUT_EVE_STARS = [_]Row{ .heading, .open_site, .jump_range, .pin_system, .copy_name };
+/// Each Ansiblex zone's distance from the alliance's capital, zone 1 first.
+const ZONE_DISTANCES = [evestars.ANSIBLEX_ZONE_COUNT][]const u8{ "<5 ly", "5–10 ly", "10–15 ly", "15–20 ly", "20+ ly" };
 
-const Row = enum { heading, set_destination, show_route, open_site, jump_range, avoid_system, copy_name };
+const Row = enum { heading, set_destination, spread_constellation, show_route, open_site, jump_range, pin_system, avoid_system, copy_name };
 
 /// A menu row's submenu.
-pub const Branch = enum { destination, sites, jump_range };
+pub const Branch = enum { destination, spread, sites, jump_range };
 
-/// One of the menu's lists: its own rows, a row's submenu, or the characters beside "Individual".
-pub const Level = union(enum) { main, branch: Branch, characters };
+/// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Zones".
+pub const Nested = enum { characters, zones };
+
+/// One of the menu's lists: its own rows, a row's submenu, or the list beside one of the submenu's rows.
+pub const Level = union(enum) { main, branch: Branch, nested: Nested };
 
 /// What the rows show and do, besides the menu itself.
 pub const Context = struct {
     has_eve_stars: bool,
     /// Borrowed for one call.
     targets: *const Targets,
+    /// The menu's system shows a sov timer, which adds Spread Over Constellation.
+    has_timer: bool = false,
     /// The characters are still being fetched.
     is_loading: bool = false,
     /// A jump range is showing, which adds "Off" to its submenu.
     has_reach: bool = false,
+    /// The menu's system is on the Pinned card.
+    is_pinned: bool = false,
     /// How the menu's system stands on the account's avoid list.
     avoidance: evestars.Avoidance = .none,
     /// The constellation or region on the list that covers the menu's system; empty unless `avoidance` is .in_area.
     avoided_area: []const u8 = "",
-    preference: RoutePreference = .Shorter,
+    preference: RoutePreference = .shorter,
     uses_ansiblex: bool = false,
+    /// Nearest the capital first.
+    avoids_zone: [evestars.ANSIBLEX_ZONE_COUNT]bool = @splat(false),
     sets_every_waypoint: bool = false,
 };
 
@@ -63,6 +81,7 @@ pub const Context = struct {
 pub const Action = union(enum) {
     none,
     show_route,
+    toggle_pin,
     avoid_system,
     copy_name,
     open_site: system_links.Site,
@@ -70,16 +89,21 @@ pub const Action = union(enum) {
     show_range: ?jump_range.Ship,
     cycle_preference,
     toggle_ansiblex,
+    /// Into ZONE_DISTANCES.
+    toggle_zone: usize,
     toggle_waypoints,
     send_to_all,
     /// Into Targets.slice().
     send: usize,
+    spread_to_all,
+    /// A group, into Targets.slice().
+    spread: usize,
 
     /// The route's settings change in place, leaving the menu open for the send.
     pub fn closesMenu(self: Action) bool {
         return switch (self) {
-            .none, .cycle_preference, .toggle_ansiblex, .toggle_waypoints => false,
-            .show_route, .avoid_system, .copy_name, .open_site, .show_range, .send_to_all, .send => true,
+            .none, .cycle_preference, .toggle_ansiblex, .toggle_zone, .toggle_waypoints => false,
+            .show_route, .toggle_pin, .avoid_system, .copy_name, .open_site, .show_range, .send_to_all, .send, .spread_to_all, .spread => true,
         };
     }
 };
@@ -87,48 +111,58 @@ pub const Action = union(enum) {
 /// Opened by right-clicking a system.
 pub const Menu = struct {
     system: SystemIndex,
-    anchor: win32.POINT,
+    anchor: geometry.Point,
     /// Null while no submenu is open.
     branch: ?Branch = null,
-    /// The characters are open beside the destination submenu's "Individual".
-    shows_characters: bool = false,
+    /// Null while no list is open beside the destination submenu.
+    nested: ?Nested = null,
 
     /// Opens the submenu of the row at `row_index`; the heading leaves what's open alone.
-    pub fn followRow(self: *Menu, has_eve_stars: bool, row_index: usize) void {
-        const rows = shownRows(has_eve_stars);
+    pub fn followRow(self: *Menu, context: Context, row_index: usize) void {
+        const rows = shownRows(context);
         if (row_index >= rows.len) return;
         switch (rows[row_index]) {
             .heading => {},
             .set_destination => self.branch = .destination,
+            .spread_constellation => {
+                self.branch = .spread;
+                self.nested = null;
+            },
             .open_site => {
                 self.branch = .sites;
-                self.shows_characters = false;
+                self.nested = null;
             },
             .jump_range => {
                 self.branch = .jump_range;
-                self.shows_characters = false;
+                self.nested = null;
             },
-            .show_route, .avoid_system, .copy_name => {
+            .show_route, .pin_system, .avoid_system, .copy_name => {
                 self.branch = null;
-                self.shows_characters = false;
+                self.nested = null;
             },
         }
     }
 
-    /// Opens the characters for "Individual", and closes them for any other row.
-    pub fn followSubmenuRow(self: *Menu, targets: *const Targets, row_index: usize) void {
+    /// Opens the characters for "Individual" and the zones for "Avoid Zones", while Ansiblex gates are on; any other row closes them.
+    pub fn followSubmenuRow(self: *Menu, context: Context, row_index: usize) void {
         const branch = self.branch orelse return;
         if (branch != .destination) return;
-        self.shows_characters = row_index == individualRow(targets);
+        self.nested = if (row_index == individualRow(context.targets))
+            .characters
+        else if (row_index == ZONES_ROW and context.uses_ansiblex)
+            .zones
+        else
+            null;
     }
 
-    pub fn pressRow(self: *Menu, has_eve_stars: bool, row_index: usize) Action {
-        self.followRow(has_eve_stars, row_index);
-        const rows = shownRows(has_eve_stars);
+    pub fn pressRow(self: *Menu, context: Context, row_index: usize) Action {
+        self.followRow(context, row_index);
+        const rows = shownRows(context);
         if (row_index >= rows.len) return .none;
         return switch (rows[row_index]) {
-            .heading, .set_destination, .open_site, .jump_range => .none,
+            .heading, .set_destination, .spread_constellation, .open_site, .jump_range => .none,
             .show_route => .show_route,
+            .pin_system => .toggle_pin,
             .avoid_system => .avoid_system,
             .copy_name => .copy_name,
         };
@@ -136,15 +170,34 @@ pub const Menu = struct {
 
     /// A row past a list that has since shrunk asks for nothing.
     pub fn pressSubmenuRow(self: *Menu, context: Context, row_index: usize) Action {
-        self.followSubmenuRow(context.targets, row_index);
+        self.followSubmenuRow(context, row_index);
         const branch = self.branch orelse return .none;
         return switch (branch) {
             .destination => destinationAction(context.targets, row_index),
+            .spread => spreadAction(context.targets, row_index),
             .sites => if (row_index < system_links.SITES.len) .{ .open_site = system_links.SITES[row_index] } else .none,
             .jump_range => {
                 if (row_index >= rangeRowCount(context.has_reach)) return .none;
                 return .{ .show_range = if (row_index < jump_range.SHIPS.len) jump_range.SHIPS[row_index] else null };
             },
+        };
+    }
+
+    /// A row past a list that has since shrunk asks for nothing.
+    pub fn pressNestedRow(self: *const Menu, targets: *const Targets, row_index: usize) Action {
+        const nested = self.nested orelse return .none;
+        return switch (nested) {
+            .characters => pressCharacterRow(targets, row_index),
+            .zones => if (row_index < ZONE_DISTANCES.len) .{ .toggle_zone = row_index } else .none,
+        };
+    }
+
+    /// The submenu row the open nested list hangs off; null once the list it needs has gone.
+    pub fn nestedParentRow(self: *const Menu, targets: *const Targets) ?usize {
+        const nested = self.nested orelse return null;
+        return switch (nested) {
+            .characters => individualRow(targets),
+            .zones => ZONES_ROW,
         };
     }
 
@@ -156,18 +209,23 @@ pub const Menu = struct {
     }
 
     /// The main row that's lit, if any: the hovered one past the heading, else the one an open submenu hangs off.
-    pub fn litRow(self: *const Menu, has_eve_stars: bool, hovered_index: ?usize) ?usize {
+    pub fn litRow(self: *const Menu, context: Context, hovered_index: ?usize) ?usize {
         if (hovered_index) |index| {
             if (index > 0) return index;
         }
         const branch = self.branch orelse return null;
-        return branchRowIndex(has_eve_stars, branch);
+        return branchRowIndex(context, branch);
     }
 
-    /// An open "Individual" stays lit while the cursor is among its characters; "All" isn't lit with no one to send to.
+    /// The row an open nested list hangs off stays lit while the cursor is in that list; "All" isn't lit with no one to send to.
     pub fn litSubmenuRow(self: *const Menu, targets: *const Targets, branch: Branch, hovered_index: ?usize) ?usize {
-        const index = hovered_index orelse return if (self.shows_characters) individualRow(targets) else null;
-        if (branch == .destination and index == ALL_ROW and targets.count == 0) return null;
+        const index = hovered_index orelse return self.nestedParentRow(targets);
+        const all_row: ?usize = switch (branch) {
+            .destination => ALL_ROW,
+            .spread => SPREAD_ALL_ROW,
+            .sites, .jump_range => null,
+        };
+        if (index == all_row and targets.count == 0) return null;
         return index;
     }
 
@@ -176,24 +234,29 @@ pub const Menu = struct {
         hasher.update(std.mem.asBytes(&self.anchor.x));
         hasher.update(std.mem.asBytes(&self.anchor.y));
         if (self.branch) |branch| hasher.update(std.mem.asBytes(&branch));
-        hasher.update(std.mem.asBytes(&self.shows_characters));
+        if (self.nested) |nested| hasher.update(std.mem.asBytes(&nested));
     }
 
     fn rowAt(self: *const Menu, context: Context, level: Level, index: usize) PopupRow {
         return switch (level) {
             .main => self.mainRow(context, index),
-            .branch => |branch| branchRow(context, branch, index),
-            .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index]),
+            .branch => |branch| branchRow(context, self.system, branch, index),
+            .nested => |nested| switch (nested) {
+                .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index]),
+                .zones => .{ .text = .print("Zone {d}", .{index + 1}), .value = .print("{s}", .{ZONE_DISTANCES[index]}), .is_checked = context.avoids_zone[index] },
+            },
         };
     }
 
     fn mainRow(self: *const Menu, context: Context, index: usize) PopupRow {
-        return switch (shownRows(context.has_eve_stars)[index]) {
+        return switch (shownRows(context)[index]) {
             .heading => headingRow(self.system),
             .set_destination => .{ .text = .print("Set Destination", .{}), .glyph = .set_destination, .has_submenu = true },
+            .spread_constellation => .{ .text = .print("Spread Over Constellation", .{}), .glyph = .tiles, .has_submenu = true },
             .show_route => .{ .text = .print("Show Route", .{}), .glyph = .route },
             .open_site => .{ .text = .print("Open", .{}), .glyph = .open_window, .has_submenu = true },
             .jump_range => .{ .text = .print("Jump Range", .{}), .glyph = .jump_range, .has_submenu = true },
+            .pin_system => .{ .text = .print("{s}", .{if (context.is_pinned) "Unpin System" else "Pin System"}), .glyph = .pin },
             .avoid_system => .{ .text = avoidLabel(context.avoidance, context.avoided_area), .glyph = .avoid },
             .copy_name => .{ .text = .print("Copy Name", .{}), .glyph = .copy },
         };
@@ -203,9 +266,9 @@ pub const Menu = struct {
 /// Opened by right-clicking a region in New Eden, a region's name, or empty map.
 pub const RegionMenu = struct {
     region: RegionIndex,
-    anchor: win32.POINT,
+    anchor: geometry.Point,
 
-    /// The heading, then a row a site.
+    /// The heading, then one row per site.
     const ROW_COUNT = 1 + system_links.SITES.len;
 
     /// Null for the heading, or a row past the list.
@@ -218,8 +281,7 @@ pub const RegionMenu = struct {
     pub fn fill(self: *const RegionMenu, buffer: *[MAX_ROWS]PopupRow) []const PopupRow {
         buffer[0] = .{
             .text = .print("{s}", .{universe.regionName(self.region)}),
-            .color = list_look.MUTED,
-            .role = .heading,
+            .role = .title,
             .has_rule_below = true,
         };
         for (buffer[1..ROW_COUNT], system_links.SITES) |*row, site| row.* = .{
@@ -244,7 +306,7 @@ pub const RegionMenu = struct {
 
 /// Opened from the Layers button; pressing a row turns its layer on or off and leaves the menu open.
 pub const LayersMenu = struct {
-    anchor: win32.POINT,
+    anchor: geometry.Point,
 
     /// Null past the list.
     pub fn layerAt(_: *const LayersMenu, row_index: usize) ?look.Layer {
@@ -267,57 +329,63 @@ pub const LayersMenu = struct {
 };
 
 /// The main row `branch` hangs off.
-pub fn branchRowIndex(has_eve_stars: bool, branch: Branch) usize {
+pub fn branchRowIndex(context: Context, branch: Branch) usize {
     const row: Row = switch (branch) {
         .destination => .set_destination,
+        .spread => .spread_constellation,
         .sites => .open_site,
         .jump_range => .jump_range,
     };
     // The token can go while the menu's open, taking its row along.
-    return std.mem.findScalar(Row, shownRows(has_eve_stars), row) orelse 0;
+    return std.mem.findScalar(Row, shownRows(context), row) orelse 0;
+}
+
+/// What a click moves `preference` on to, round in the game's order.
+pub fn nextPreference(preference: RoutePreference) RoutePreference {
+    return switch (preference) {
+        .shorter => .safer,
+        .safer => .less_secure,
+        .less_secure => .shorter,
+    };
 }
 
 /// A character listed beside "Individual"; one past the list asks for nothing.
-pub fn pressCharacterRow(targets: *const Targets, row_index: usize) Action {
+fn pressCharacterRow(targets: *const Targets, row_index: usize) Action {
     const group_count = targets.groupCount();
     if (row_index >= targets.count - group_count) return .none;
     return .{ .send = group_count + row_index };
 }
 
 /// Null with no characters to list.
-pub fn individualRow(targets: *const Targets) ?usize {
+fn individualRow(targets: *const Targets) ?usize {
     const group_count = targets.groupCount();
     return if (targets.count > group_count) ALL_ROW + 1 + group_count else null;
 }
 
-/// What a click moves `preference` on to, round in the game's order.
-pub fn nextPreference(preference: RoutePreference) RoutePreference {
-    return switch (preference) {
-        .Shorter => .Safer,
-        .Safer => .LessSecure,
-        .LessSecure => .Shorter,
-    };
-}
-
 fn rowCount(context: Context, level: Level) usize {
     return switch (level) {
-        .main => shownRows(context.has_eve_stars).len,
+        .main => shownRows(context).len,
         .branch => |branch| switch (branch) {
             .destination => destinationRowCount(context.targets),
+            .spread => SPREAD_ALL_ROW + 1 + context.targets.groupCount(),
             .sites => system_links.SITES.len,
             .jump_range => rangeRowCount(context.has_reach),
         },
-        .characters => context.targets.count - context.targets.groupCount(),
+        .nested => |nested| switch (nested) {
+            .characters => context.targets.count - context.targets.groupCount(),
+            .zones => ZONE_DISTANCES.len,
+        },
     };
 }
 
-fn shownRows(has_eve_stars: bool) []const Row {
-    return if (has_eve_stars) &ROWS else &ROWS_WITHOUT_EVE_STARS;
+fn shownRows(context: Context) []const Row {
+    if (!context.has_eve_stars) return &ROWS_WITHOUT_EVE_STARS;
+    return if (context.has_timer) &ROWS_WITH_TIMER else &ROWS;
 }
 
 fn destinationAction(targets: *const Targets, row_index: usize) Action {
     switch (row_index) {
-        ROUTE_HEADING_ROW, SEND_HEADING_ROW => return .none,
+        ROUTE_HEADING_ROW, ZONES_ROW, SEND_HEADING_ROW => return .none,
         PREFERENCE_ROW => return .cycle_preference,
         ANSIBLEX_ROW => return .toggle_ansiblex,
         WAYPOINTS_ROW => return .toggle_waypoints,
@@ -328,27 +396,37 @@ fn destinationAction(targets: *const Targets, row_index: usize) Action {
     return if (send_index == 0) .send_to_all else .{ .send = send_index - 1 };
 }
 
+/// "All", then a group; the heading and a row past the groups ask for nothing.
+fn spreadAction(targets: *const Targets, row_index: usize) Action {
+    if (row_index < SPREAD_ALL_ROW or targets.count == 0) return .none;
+    const spread_index = row_index - SPREAD_ALL_ROW;
+    if (spread_index > targets.groupCount()) return .none;
+    return if (spread_index == 0) .spread_to_all else .{ .spread = spread_index - 1 };
+}
+
 fn destinationRowCount(targets: *const Targets) usize {
     if (individualRow(targets)) |row_index| return row_index + 1;
     return ALL_ROW + 1 + targets.count;
 }
 
-/// One a ship, then "Off" while a range shows.
+/// One row per ship, then "Off" while a range shows.
 fn rangeRowCount(has_reach: bool) usize {
     return jump_range.SHIPS.len + @intFromBool(has_reach);
 }
 
-/// ALL_ROW is a status line while there are no targets.
-fn branchRow(context: Context, branch: Branch, index: usize) PopupRow {
+/// The destination submenu's ALL_ROW is a status line while there are no targets.
+fn branchRow(context: Context, system: SystemIndex, branch: Branch, index: usize) PopupRow {
     switch (branch) {
         .sites => return siteRow(system_links.SITES[index]),
         .jump_range => return rangeRow(index),
+        .spread => return spreadRow(context, system, index),
         .destination => {},
     }
     switch (index) {
         ROUTE_HEADING_ROW => return sectionRow("ROUTE"),
         PREFERENCE_ROW => return preferenceRow(context.preference),
         ANSIBLEX_ROW => return .{ .text = .print("Use Ansiblex Gates", .{}), .is_checked = context.uses_ansiblex },
+        ZONES_ROW => return zonesRow(context.avoids_zone, context.uses_ansiblex),
         WAYPOINTS_ROW => return .{
             .text = .print("Every System as Waypoint", .{}),
             .is_checked = context.sets_every_waypoint,
@@ -358,18 +436,43 @@ fn branchRow(context: Context, branch: Branch, index: usize) PopupRow {
         else => {},
     }
     const targets = context.targets.slice();
-    if (targets.len == 0) return .{ .text = .print("{s}", .{if (context.is_loading) "Loading..." else "No characters"}), .color = list_look.MUTED };
-    if (index == ALL_ROW) {
-        const character_count = context.targets.sendableCharacterCount();
-        return .{
-            .text = .print("All", .{}),
-            .value = .print("{d}", .{character_count}),
-            .color = if (character_count > 0) list_look.NAME else list_look.MUTED,
-            .glyph = .group,
-        };
-    }
+    if (targets.len == 0) return statusRow(context.is_loading);
+    if (index == ALL_ROW) return allRow(context.targets);
     if (index == individualRow(context.targets)) return .{ .text = .print("Individual", .{}), .glyph = .person, .has_submenu = true };
     return targetRow(&targets[index - ALL_ROW - 1]);
+}
+
+/// The constellation and its size over "All" and the groups; "All" is a status line while there are no targets.
+fn spreadRow(context: Context, system: SystemIndex, index: usize) PopupRow {
+    if (index == SPREAD_HEADING_ROW) {
+        const system_count = constellation_split.systemCount(system);
+        return .{
+            .text = .print("{s}", .{universe.constellationName(universe.systemInfo(system).constellation)}),
+            .value = .print("{d} {s}", .{ system_count, if (system_count == 1) "system" else "systems" }),
+            .color = list_look.MUTED,
+            .role = .heading,
+        };
+    }
+    const targets = context.targets.slice();
+    if (targets.len == 0) return statusRow(context.is_loading);
+    if (index == SPREAD_ALL_ROW) return allRow(context.targets);
+    return targetRow(&targets[index - SPREAD_ALL_ROW - 1]);
+}
+
+/// Stands in for the targets while there are none.
+fn statusRow(is_loading: bool) PopupRow {
+    return .{ .text = .print("{s}", .{if (is_loading) "Loading..." else "No characters"}), .color = list_look.MUTED };
+}
+
+/// Every character that can take a route, counted as the value.
+fn allRow(targets: *const Targets) PopupRow {
+    const character_count = targets.sendableCharacterCount();
+    return .{
+        .text = .print("All", .{}),
+        .value = .print("{d}", .{character_count}),
+        .color = if (character_count > 0) list_look.NAME else list_look.MUTED,
+        .glyph = .group,
+    };
 }
 
 /// Past the ships is the "Off" row.
@@ -442,6 +545,23 @@ fn preferenceRow(preference: RoutePreference) PopupRow {
     };
 }
 
+/// The zones avoided as the value; muted, with no list to open, while Ansiblex gates are off.
+fn zonesRow(avoids_zone: [ZONE_DISTANCES.len]bool, uses_ansiblex: bool) PopupRow {
+    var row: PopupRow = .{ .text = .print("Avoid Zones", .{}), .has_submenu = uses_ansiblex };
+    if (!uses_ansiblex) row.color = list_look.MUTED;
+    var buffer: [fixed_text.MAX_LENGTH]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    var separator: []const u8 = "";
+    for (avoids_zone, 1..) |is_avoided, zone| {
+        if (!is_avoided) continue;
+        // Every zone together is far shorter than the buffer.
+        writer.print("{s}{d}", .{ separator, zone }) catch unreachable;
+        separator = ", ";
+    }
+    row.value = .print("{s}", .{if (writer.end == 0) "None" else writer.buffered()});
+    return row;
+}
+
 fn siteRow(site: system_links.Site) PopupRow {
     return .{ .text = .print("{s}", .{system_links.siteName(site)}), .glyph = siteGlyph(site) };
 }
@@ -456,9 +576,9 @@ fn siteGlyph(site: system_links.Site) glyphs.Glyph {
 
 fn preferenceName(preference: RoutePreference) []const u8 {
     return switch (preference) {
-        .Shorter => "Shorter",
-        .Safer => "Safer",
-        .LessSecure => "Less Secure",
+        .shorter => "Shorter",
+        .safer => "Safer",
+        .less_secure => "Less Secure",
     };
 }
 
@@ -471,6 +591,8 @@ fn avoidLabel(avoidance: evestars.Avoidance, area: []const u8) FixedText {
 }
 
 const testing = std.testing;
+const WITH_EVE_STARS: Context = .{ .has_eve_stars = true, .targets = &.{} };
+const WITHOUT_EVE_STARS: Context = .{ .has_eve_stars = false, .targets = &.{} };
 
 fn testMenu() Menu {
     return .{ .system = universe.findSystem("Jita").?, .anchor = .{ .x = 0, .y = 0 } };
@@ -487,34 +609,35 @@ fn testTargets(group_count: usize, character_count: usize) Targets {
 }
 
 test "without Eve Stars the menu drops its destination and avoid rows, and the submenus follow their rows" {
-    const context: Context = .{ .has_eve_stars = false, .targets = &.{} };
-    try testing.expectEqual(@as(usize, 4), rowCount(context, .main));
-    try testing.expectEqual(@as(usize, 1), branchRowIndex(false, .sites));
-    try testing.expectEqual(@as(usize, 2), branchRowIndex(false, .jump_range));
-    try testing.expectEqual(@as(usize, 0), branchRowIndex(false, .destination));
-    try testing.expectEqual(@as(usize, 1), branchRowIndex(true, .destination));
-    try testing.expectEqual(@as(usize, 4), branchRowIndex(true, .jump_range));
+    try testing.expectEqual(5, rowCount(WITHOUT_EVE_STARS, .main));
+    try testing.expectEqual(1, branchRowIndex(WITHOUT_EVE_STARS, .sites));
+    try testing.expectEqual(2, branchRowIndex(WITHOUT_EVE_STARS, .jump_range));
+    try testing.expectEqual(0, branchRowIndex(WITHOUT_EVE_STARS, .destination));
+    try testing.expectEqual(1, branchRowIndex(WITH_EVE_STARS, .destination));
+    try testing.expectEqual(4, branchRowIndex(WITH_EVE_STARS, .jump_range));
 }
 
 test "hovering a row opens its submenu, and the heading leaves what's open alone" {
     var menu = testMenu();
-    menu.followRow(true, 1);
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
-    menu.followRow(true, 0);
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
-    menu.followRow(true, 5);
-    try testing.expectEqual(@as(?Branch, null), menu.branch);
+    menu.followRow(WITH_EVE_STARS, 1);
+    try testing.expectEqual(.destination, menu.branch);
+    menu.followRow(WITH_EVE_STARS, 0);
+    try testing.expectEqual(.destination, menu.branch);
+    menu.followRow(WITH_EVE_STARS, 5);
+    try testing.expectEqual(null, menu.branch);
 }
 
-test "pressing Show Route, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
+test "pressing Show Route, Pin, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
     var menu = testMenu();
-    try testing.expectEqual(Action.none, menu.pressRow(true, 1));
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
-    try testing.expectEqual(Action.show_route, menu.pressRow(true, 2));
-    try testing.expectEqual(@as(?Branch, null), menu.branch);
-    try testing.expectEqual(Action.avoid_system, menu.pressRow(true, 5));
-    try testing.expectEqual(Action.copy_name, menu.pressRow(false, 3));
-    try testing.expectEqual(Action.none, menu.pressRow(true, 99));
+    try testing.expectEqual(Action.none, menu.pressRow(WITH_EVE_STARS, 1));
+    try testing.expectEqual(.destination, menu.branch);
+    try testing.expectEqual(Action.show_route, menu.pressRow(WITH_EVE_STARS, 2));
+    try testing.expectEqual(null, menu.branch);
+    try testing.expectEqual(Action.toggle_pin, menu.pressRow(WITH_EVE_STARS, 5));
+    try testing.expectEqual(Action.avoid_system, menu.pressRow(WITH_EVE_STARS, 6));
+    try testing.expectEqual(Action.toggle_pin, menu.pressRow(WITHOUT_EVE_STARS, 3));
+    try testing.expectEqual(Action.copy_name, menu.pressRow(WITHOUT_EVE_STARS, 4));
+    try testing.expectEqual(Action.none, menu.pressRow(WITH_EVE_STARS, 99));
 }
 
 test "the destination submenu sends to all, then each group, and Individual opens the characters" {
@@ -525,19 +648,19 @@ test "the destination submenu sends to all, then each group, and Individual open
     try testing.expectEqual(Action.send_to_all, menu.pressSubmenuRow(context, ALL_ROW));
     try testing.expectEqual(Action{ .send = 0 }, menu.pressSubmenuRow(context, ALL_ROW + 1));
     try testing.expectEqual(Action{ .send = 1 }, menu.pressSubmenuRow(context, ALL_ROW + 2));
-    try testing.expect(!menu.shows_characters);
+    try testing.expectEqual(null, menu.nested);
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW + 3));
-    try testing.expect(menu.shows_characters);
-    try testing.expectEqual(@as(usize, ALL_ROW + 4), rowCount(context, .{ .branch = .destination }));
-    try testing.expectEqual(Action{ .send = 3 }, pressCharacterRow(&targets, 1));
-    try testing.expectEqual(Action.none, pressCharacterRow(&targets, 2));
+    try testing.expectEqual(.characters, menu.nested);
+    try testing.expectEqual(ALL_ROW + 4, rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(Action{ .send = 3 }, menu.pressNestedRow(&targets, 1));
+    try testing.expectEqual(Action.none, menu.pressNestedRow(&targets, 2));
 }
 
 test "without groups every character is listed straight under All" {
     const targets = testTargets(0, 2);
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
-    try testing.expectEqual(@as(?usize, ALL_ROW + 1), individualRow(&targets));
-    try testing.expectEqual(@as(usize, ALL_ROW + 2), rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(ALL_ROW + 1, individualRow(&targets));
+    try testing.expectEqual(ALL_ROW + 2, rowCount(context, .{ .branch = .destination }));
 }
 
 test "the route's settings change in place, leaving the menu open for the send" {
@@ -545,12 +668,19 @@ test "the route's settings change in place, leaving the menu open for the send" 
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
     var menu = testMenu();
     menu.branch = .destination;
-    const settings = [_]Action{ .cycle_preference, .toggle_ansiblex, .toggle_waypoints };
-    for (settings, PREFERENCE_ROW..) |expected, row_index| {
+    const settings = [_]struct { usize, Action }{
+        .{ PREFERENCE_ROW, .cycle_preference },
+        .{ ANSIBLEX_ROW, .toggle_ansiblex },
+        .{ ZONES_ROW, .none },
+        .{ WAYPOINTS_ROW, .toggle_waypoints },
+    };
+    for (settings) |setting| {
+        const row_index, const expected = setting;
         const action = menu.pressSubmenuRow(context, row_index);
         try testing.expectEqual(expected, action);
         try testing.expect(!action.closesMenu());
     }
+    try testing.expect(!(Action{ .toggle_zone = 0 }).closesMenu());
     try testing.expect(menu.pressSubmenuRow(context, ALL_ROW).closesMenu());
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ROUTE_HEADING_ROW));
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SEND_HEADING_ROW));
@@ -562,45 +692,73 @@ test "with no one to send to, All is a status line that sends nothing and isn't 
     menu.branch = .destination;
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW));
-    try testing.expectEqual(@as(usize, ALL_ROW + 1), rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(ALL_ROW + 1, rowCount(context, .{ .branch = .destination }));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     try testing.expectEqualStrings("No characters", menu.fill(context, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
     const loading: Context = .{ .has_eve_stars = true, .targets = &targets, .is_loading = true };
     try testing.expectEqualStrings("Loading...", menu.fill(loading, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
-    try testing.expectEqual(@as(?usize, null), menu.litSubmenuRow(&targets, .destination, ALL_ROW));
+    try testing.expectEqual(null, menu.litSubmenuRow(&targets, .destination, ALL_ROW));
 }
 
 test "the jump range submenu offers Off only while a range shows" {
     var menu = testMenu();
     menu.branch = .jump_range;
-    const hidden: Context = .{ .has_eve_stars = true, .targets = &.{} };
     const shown: Context = .{ .has_eve_stars = true, .targets = &.{}, .has_reach = true };
-    try testing.expectEqual(jump_range.SHIPS.len, rowCount(hidden, .{ .branch = .jump_range }));
+    try testing.expectEqual(jump_range.SHIPS.len, rowCount(WITH_EVE_STARS, .{ .branch = .jump_range }));
     try testing.expectEqual(jump_range.SHIPS.len + 1, rowCount(shown, .{ .branch = .jump_range }));
-    try testing.expectEqual(Action.none, menu.pressSubmenuRow(hidden, jump_range.SHIPS.len));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(WITH_EVE_STARS, jump_range.SHIPS.len));
     try testing.expectEqual(Action{ .show_range = null }, menu.pressSubmenuRow(shown, jump_range.SHIPS.len));
-    try testing.expectEqual(Action{ .show_range = jump_range.SHIPS[0] }, menu.pressSubmenuRow(hidden, 0));
+    try testing.expectEqual(Action{ .show_range = jump_range.SHIPS[0] }, menu.pressSubmenuRow(WITH_EVE_STARS, 0));
 }
 
 test "a site past the list asks for nothing" {
     var menu = testMenu();
     menu.branch = .sites;
-    const context: Context = .{ .has_eve_stars = true, .targets = &.{} };
-    try testing.expectEqual(Action{ .open_site = system_links.SITES[0] }, menu.pressSubmenuRow(context, 0));
-    try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, system_links.SITES.len));
+    try testing.expectEqual(Action{ .open_site = system_links.SITES[0] }, menu.pressSubmenuRow(WITH_EVE_STARS, 0));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(WITH_EVE_STARS, system_links.SITES.len));
 }
 
 test "an open submenu's row stays lit, and an open Individual stays lit among its characters" {
     const targets = testTargets(1, 2);
     var menu = testMenu();
-    try testing.expectEqual(@as(?usize, null), menu.litRow(true, 0));
-    menu.followRow(true, 3);
-    try testing.expectEqual(@as(?usize, 3), menu.litRow(true, null));
-    try testing.expectEqual(@as(?usize, 4), menu.litRow(true, 4));
-    menu.followRow(true, 1);
-    menu.followSubmenuRow(&targets, ALL_ROW + 2);
-    try testing.expect(menu.shows_characters);
+    try testing.expectEqual(null, menu.litRow(WITH_EVE_STARS, 0));
+    menu.followRow(WITH_EVE_STARS, 3);
+    try testing.expectEqual(3, menu.litRow(WITH_EVE_STARS, null));
+    try testing.expectEqual(4, menu.litRow(WITH_EVE_STARS, 4));
+    menu.followRow(WITH_EVE_STARS, 1);
+    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ALL_ROW + 2);
+    try testing.expectEqual(.characters, menu.nested);
     try testing.expectEqual(individualRow(&targets), menu.litSubmenuRow(&targets, .destination, null));
+}
+
+test "Avoid Zones opens its zones only while Ansiblex gates are on, and each toggles its own" {
+    const targets: Targets = .{};
+    var menu = testMenu();
+    menu.branch = .destination;
+    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ZONES_ROW);
+    try testing.expectEqual(null, menu.nested);
+    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
+    menu.followSubmenuRow(context, ZONES_ROW);
+    try testing.expectEqual(.zones, menu.nested);
+    try testing.expectEqual(ZONES_ROW, menu.litSubmenuRow(&targets, .destination, null));
+    try testing.expectEqual(Action{ .toggle_zone = 4 }, menu.pressNestedRow(&targets, 4));
+    try testing.expectEqual(Action.none, menu.pressNestedRow(&targets, ZONE_DISTANCES.len));
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const zones = menu.fill(context, .{ .nested = .zones }, &buffer);
+    try testing.expectEqual(ZONE_DISTANCES.len, zones.len);
+    try testing.expectEqualStrings("Zone 1", zones[0].text.slice());
+    try testing.expectEqualStrings("<5 ly", zones[0].value.slice());
+    try testing.expect(zones[0].is_checked and !zones[1].is_checked);
+    menu.followSubmenuRow(context, WAYPOINTS_ROW);
+    try testing.expectEqual(null, menu.nested);
+}
+
+test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex gates off" {
+    try testing.expectEqualStrings("1, 5", zonesRow(.{ true, false, false, false, true }, true).value.slice());
+    try testing.expectEqualStrings("None", zonesRow(@splat(false), true).value.slice());
+    const off = zonesRow(@splat(false), false);
+    try testing.expectEqual(list_look.MUTED, off.color);
+    try testing.expect(!off.has_submenu);
 }
 
 test "a target's row says why it may not get the route, and a group's gives its size" {
@@ -615,10 +773,10 @@ test "a target's row says why it may not get the route, and a group's gives its 
 }
 
 test "the route preference comes back round to where it started, its row naming the others in order" {
-    const row = preferenceRow(.Safer);
+    const row = preferenceRow(.safer);
     try testing.expectEqualStrings("Safer", row.text.slice());
     try testing.expectEqualStrings("Less Secure, Shorter", row.value.slice());
-    try testing.expectEqual(RoutePreference.Shorter, nextPreference(nextPreference(nextPreference(.Shorter))));
+    try testing.expectEqual(RoutePreference.shorter, nextPreference(nextPreference(nextPreference(.shorter))));
 }
 
 test "a ship's menu row gives its range as the value" {
@@ -627,20 +785,30 @@ test "a ship's menu row gives its range as the value" {
     try testing.expectEqualStrings("8.0 ly", row.value.slice());
 }
 
+test "the pin row offers to unpin a system already on the Pinned card" {
+    const menu = testMenu();
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    try testing.expectEqualStrings("Pin System", menu.fill(WITHOUT_EVE_STARS, .main, &buffer)[3].text.slice());
+    const pinned: Context = .{ .has_eve_stars = false, .targets = &.{}, .is_pinned = true };
+    try testing.expectEqualStrings("Unpin System", menu.fill(pinned, .main, &buffer)[3].text.slice());
+}
+
 test "the avoid row tells a system named on the list from one inside an avoided area" {
     try testing.expectEqualStrings("Avoid System", avoidLabel(.none, "").slice());
     try testing.expectEqualStrings("Stop Avoiding", avoidLabel(.listed, "").slice());
     try testing.expectEqualStrings("Avoided in The Forge", avoidLabel(.in_area, "The Forge").slice());
 }
 
-test "the region menu's rows past its heading open each site" {
-    const menu: RegionMenu = .{ .region = 0, .anchor = .{ .x = 0, .y = 0 } };
-    try testing.expectEqual(@as(?system_links.Site, null), menu.siteAt(0));
-    try testing.expectEqual(@as(?system_links.Site, system_links.SITES[0]), menu.siteAt(1));
-    try testing.expectEqual(@as(?system_links.Site, null), menu.siteAt(RegionMenu.ROW_COUNT));
+test "the region menu's rows past its heading open each site, under a title like the system menu's" {
+    const menu: RegionMenu = .{ .region = .fromInt(0), .anchor = .{ .x = 0, .y = 0 } };
+    try testing.expectEqual(null, menu.siteAt(0));
+    try testing.expectEqual(system_links.SITES[0], menu.siteAt(1));
+    try testing.expectEqual(null, menu.siteAt(RegionMenu.ROW_COUNT));
     var buffer: [MAX_ROWS]PopupRow = undefined;
-    try testing.expectEqualStrings("Open in Dotlan", menu.fill(&buffer)[1].text.slice());
-    try testing.expectEqual(@as(?usize, null), menu.litRow(0));
+    const rows = menu.fill(&buffer);
+    try testing.expectEqual(headingRow(universe.findSystem("Jita").?).role, rows[0].role);
+    try testing.expectEqualStrings("Open in Dotlan", rows[1].text.slice());
+    try testing.expectEqual(null, menu.litRow(0));
 }
 
 test "the menu's heading gives the system's security and region" {
@@ -649,4 +817,44 @@ test "the menu's heading gives the system's security and region" {
     try testing.expectEqualStrings("Jita", row.text.slice()[0..accent.start]);
     try testing.expectEqualStrings("0.9", row.text.slice()[accent.start..accent.end]);
     try testing.expectEqualStrings("The Forge", row.value.slice());
+}
+
+test "Spread Over Constellation shows only on a system with a sov timer, opening its submenu" {
+    const timed: Context = .{ .has_eve_stars = true, .targets = &.{}, .has_timer = true };
+    try testing.expectEqual(rowCount(WITH_EVE_STARS, .main) + 1, rowCount(timed, .main));
+    try testing.expectEqual(2, branchRowIndex(timed, .spread));
+    try testing.expectEqual(4, branchRowIndex(timed, .sites));
+    var menu = testMenu();
+    try testing.expectEqual(Action.none, menu.pressRow(timed, 2));
+    try testing.expectEqual(.spread, menu.branch);
+    try testing.expectEqual(Action.show_route, menu.pressRow(timed, 3));
+}
+
+test "the spread submenu spreads all, or a group, and lists no characters of its own" {
+    const targets = testTargets(2, 3);
+    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .has_timer = true };
+    var menu = testMenu();
+    menu.branch = .spread;
+    try testing.expectEqual(SPREAD_ALL_ROW + 3, rowCount(context, .{ .branch = .spread }));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SPREAD_HEADING_ROW));
+    try testing.expectEqual(Action.spread_to_all, menu.pressSubmenuRow(context, SPREAD_ALL_ROW));
+    try testing.expectEqual(Action{ .spread = 1 }, menu.pressSubmenuRow(context, SPREAD_ALL_ROW + 2));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SPREAD_ALL_ROW + 3));
+    try testing.expectEqual(null, menu.nested);
+    try testing.expect((Action{ .spread = 0 }).closesMenu());
+}
+
+test "the spread submenu's heading names the constellation and its size" {
+    const targets: Targets = .{};
+    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .has_timer = true };
+    var menu = testMenu();
+    menu.branch = .spread;
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const rows = menu.fill(context, .{ .branch = .spread }, &buffer);
+    try testing.expectEqualStrings("Kimotoro", rows[SPREAD_HEADING_ROW].text.slice());
+    const expected: FixedText = .print("{d} systems", .{constellation_split.systemCount(menu.system)});
+    try testing.expectEqualStrings(expected.slice(), rows[SPREAD_HEADING_ROW].value.slice());
+    try testing.expectEqualStrings("No characters", rows[SPREAD_ALL_ROW].text.slice());
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SPREAD_ALL_ROW));
+    try testing.expectEqual(null, menu.litSubmenuRow(&targets, .spread, SPREAD_ALL_ROW));
 }

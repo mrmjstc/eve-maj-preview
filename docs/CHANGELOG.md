@@ -3,102 +3,120 @@
 ## [Unreleased]
 
 ### Added
-- Intel Map: region and New Eden map with live intel, characters, Sov, incursions, storms, jump ranges and search
-- Intel Map layers: zKillboard kills, sov timers, Thera & Turnur, Faction Warfare and Ansiblex gates
-- Intel Map: kills and jumps over 1h, 24h or 7d from Eve Stars
-- Intel Map: Show Route with alternatives
-- Intel Map: NPC delta right away with an Eve Stars token
-- Intel Map: Scroll Out to New Eden setting; a fast scroll-out stops at the whole region
-- Eve Stars: set destinations from the map
-- Chat alerts: keyword and intel alerts for any chat channel, with bundled sounds
-- Cloaked Can't Warp game event
-- Panels: Always on Top, Lock Position, and snapping to each other
-- Intel panel: range filter, jump counts, mute, and show on map
-- Client List: group by system
-- Client List: optional totals line adding up every client's rates
-- Mining rate per minute or per hour
-- Per-character Hide from Client List setting
-- Blank thumbnails: turn off the live preview per profile or per character, with a fill color or a dimmed border color
-- Manual placement map shows unsaved thumbnails where they are, and follows them live
-- Hide Taskbar Over Clients: taskbar goes behind the active client, even one smaller than the screen
-- Performance tab: Client Speed raises the focused client's priority, lowers background clients' and puts them in efficiency mode
-- Per-character Keep at Full Speed setting
-- Config window controls named for screen readers
-- Releases include a SHA256SUMS.txt
+- Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
+- Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
+- Linux version, with a per-user install script or a one-line curl install that asks where to put it
+- Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
+- Hotkey groups: Same System First Cycling, cycling one system's characters before the next
+- Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
+- Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
+- Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
+- Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
+- Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
+- Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
+- Privacy policy, shown by the Windows installer and included with the app
+- Windows installer: Check for Updates and Auto-Update choices on a fresh install
 
 ### Changed
-- Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
-- Panels, map and config window share one look, font, icon set and colours
-- Config window: settings regrouped into Clients, Display, Panels, Input, Alerts and App
-- Config window: Text Overlays, Client List and Alert History previews edit parts from a list under the preview instead of in popovers
-- Config window: font, size and weight share one row
-- Config window: preview popovers match the rest of the dialog
-- Config window: text boxes take IME and dead-key input
-- Notifications are now called alerts
-- Log Monitoring is shared by every profile
-- Profiles: alert, text overlay and intel settings regrouped by feature; older versions reset them
-- Softer default colours for damage, mining and bounty rates
-- Taking Damage cooldown defaults to 60 s
-- Client List rates show their units, like the thumbnails
-- Client List rates have their own switches, independent of the thumbnail overlays
-- Client List rate popovers show the averaging, update interval and unit settings shared with thumbnails
-- Client List: stat prefixes spaced as on the thumbnails, e.g. "IN: 412"
-- ISK shows billions as `b`
-- Rate units renamed to m3 Per and ISK Per
-- Rate overlays stay hidden until measured, instead of showing ??
-- Mining overlay settings moved from the Mining tab into the Mining Rate popovers
-- Thumbnail text popovers no longer hide settings behind Advanced Mode
-- Hide Thumbnail no longer hides the client list row
-- Intel panel: its own font, timestamp and merge settings, no longer the History panel's
-- Eve Stars: avoided systems come from your Eve Stars saved list, no longer stored in profiles
-- Eve Stars token stored encrypted with Windows DPAPI
-- Import Settings: Alert Options is its own section, apart from Thumbnail Appearance
-- Systems, Travel Mode jumps and activity readings survive a profile switch
-- Startup carries on without log monitoring, or with no windows found, when either fails
-- Ultra Potato Mode moved to the Performance tab, shown outside Advanced Mode
-- Uses about 30 MB less memory
+- Web requests and updates use https only, redirects included
+- Overlay texts start a few pixels in from the thumbnail's edges
+- Overlay text backgrounds default to 80% opacity
+- Windows downloads named -windows-x64-setup.exe and -windows-x64-portable.zip
+- Drag ghost outlines label characters like their thumbnails do
+- Overlay and panel text drawn with FreeType: smoother edges on see-through backgrounds, same look on Windows and Linux
+- Map Panel system names bold by default
+- Clicking a text or part on the Appearance previews scrolls to its settings
+- Blank thumbnails use the dimmed border color by default
+- Map Panel and settings window title bars shorter
+- Closing a client clears its character's exclusion and check mark, like logging out
+- Auto-Register Protocol Handler off by default
+- URL hotkeys no longer upload the clipboard to aDashboard
+- Check for Updates off by default
+- Character portraits off by default, with a Show Character Portraits switch in General
+- Turning off Auto-Register Protocol Handler removes the handler
 
 ### Fixed
-- Client List and Alert History previews outline the whole panel when Panel is selected
-- Client List preview: rates line up with pilot names
-- Panel previews show a different unique colour per pilot
+- Uninstalling on Windows leaves no protocol handler or startup entry behind
+- Settings dropdowns opening upwards no longer hide their first options under the title bar
+- Thumbnails no longer flash black when Show Live Preview is switched on or off
+- Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
+- Map Panel kill ripples animate, rather than freezing as a ring
+- Settings window stays above thumbnails and panels with Always on Top on
+- Client List grouped by system no longer reorders systems when a character jumps
+- Recording a hotkey stops when the settings window loses focus, rather than keeping hotkeys, Win and Alt+Tab off
+- Blank thumbnails take up a character's unique colour when it logs in
+- Blank thumbnails no longer flash black when unique character colours are toggled
+- No crash when Windows briefly gives focus to no window
+- Apply Opacity to Overlay Texts no longer makes text backgrounds opaque at 100% opacity
+- Updates refuse an older signed build posing as a newer release
+
+## [1.0.10] - 2026-12-09
+
+### Added
+- Intel Map: region and New Eden map with live intel, characters, Sov, incursions, storms, jump ranges, routes, pinned systems and search
+- Intel Map layers: zKillboard and Eve Stars kills, Eve Stars jumps, sov timers, Thera & Turnur, Faction Warfare and Ansiblex gates
+- Eve Stars: set destinations from the map, and NPC delta right away with a token
+- Chat alerts: keyword and intel alerts for any chat channel, with bundled sounds
+- Cloaked Can't Warp and ECM Jammed game events
+- Intel panel: range filter, jump counts, mute and show on map
+- Panels: Always on Top, Lock Position and snapping to each other
+- Client List: group by system, a totals line, alert chip colours and per-character Hide from Client List
+- Mining: a cycle circle per fitted laser, rates per minute or hour, and auto-refreshed ore prices
+- Blank thumbnails: turn off the live preview per profile or character, with a fill colour
+- Ctrl+click check marks on thumbnails
+- Block Focus Stealing: a client you switch to keeps focus until you click elsewhere or press Alt
+- Hide Taskbar Over Clients: the taskbar goes behind the active client
+- CPU Priority: raises the focused client's priority and lowers background clients', with per-character exclusions
+- Ultra Potato Mode: dated backups of EVE settings profiles, and Lock EVE Settings to stop EVE changing them
+- Update Now installs new versions in one click; optional Auto-Update installs them at startup, and a Dev channel offers test builds
+- What's New: shows what changed the first time settings open after an update
+- About: Report a bug and Request a feature links
+- Hotkeys tab: show only the hotkeys that are set
+- Alert Options: Test Voice reads a sample alert with the current speech settings
+- Settings sidebar: jump to any section of the open tab
+- Rounded text overlay backgrounds, square where they touch the thumbnail's edges
+
+### Changed
+- Backups: Back Up and Restore From Backup are in the profile menu, replacing the Backups tab
+- Hotkey Groups: members show their portrait, and a name missing from the Character List is flagged
+- Appearance: the thumbnail and Client List previews stay in view while the settings under them scroll
+- Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
+- Profile switches and view-mode changes are much faster
+- Log alerts and system changes show about twice as fast
+- Settings window (formerly Configuration) redesigned: own title bar, settings regrouped by area, and one look shared with the panels and map
+- Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
+- Tray menu regrouped and translated, with Minimize All Clients and the waiting update's version; Restore Saved Positions is now Move Windows to Saved Positions
+- Characters, Hotkey Groups, Game Events, Chat Events and Thumbnail Spaces: details split into headed sections
+- "Unassigned Characters" space renamed "Unassigned"
+- Client List rates have their own switches and show their units
+- Notifications are now called alerts
+- Log Monitoring is shared by every profile
+- Profiles: alert, text overlay and intel settings regrouped by feature, text styles grouped, and every key saved in camelCase; older versions reset them
+- Mining Idle is now Laser Idle: fires when a laser sits idle while another keeps mining
+- Eve Stars: token stored encrypted, and avoided systems come from your Eve Stars saved list
+- Systems, Travel Mode jumps and activity readings survive a profile switch
+- Group badges and the Compressed and Docking game events are off by default
+
+### Fixed
+- Settings no longer crash on the Characters tab when two characters share a name
+- Placement: Unassigned and Login Screen show which space takes their characters instead of a No region warning
+- A character's own Opacity can be reset to follow the Appearance tab, and shows grayed while it does
+- Showing a thumbnail, auto-minimize or a busy client no longer takes focus from the client you're in
+- Alt+Tab, Alt+Esc, Ctrl+Esc and non-US keys like AZERTY `<` can be bound as hotkeys
+- Held hotkeys no longer re-fire or reach the game after a suspend, Save or profile switch, and the Win key no longer sticks
 - Same system showing different unique colours across thumbnails
-- Mining price table starts hidden each time the window opens
-- Profile links and hotkeys refuse unknown profile names instead of switching to the default
-- Dragged panels stay under the cursor instead of lagging behind
-- Thumbnail drags end when another window takes the mouse mid-drag
-- Alert types set only in part in a profile keep their own defaults
-- A newly opened client no longer leaves auto-hidden thumbnails hidden or counts as the last app
-- Game Events: the Mining Idle and Stopped settings no longer say the mining rate is off while the Client List shows it
-- Game Events hints say held-back alerts still appear in Alert History
-- Alert History lists alerts held back by focus, a click or the cooldown
-- Tray and link commands no longer fail while a Save or profile switch is applied
-- Auto-move still corrects a client that was loading during a profile switch
-- Client List updates at once when a setting changes
-- Client List: Client 2 sorts before Client 10
-- Client List keeps its own position instead of moving the thumbnails' start position
-- Region edit hint matches the mode it falls back to
-- Config window: a failed Save keeps your edits and stays unsaved, so it can be retried
-- Config window: character portraits load a few at a time
-- Config window: settings search no longer crashes on the panels' Layout sections or with a preview popover open
-- Characters tab: selection no longer jumps after Discard
-- Placement tab: Thumbnail Spaces card fits all of a space's settings without scrolling
-- Hotkeys: non-US keys like AZERTY `<` can be bound
-- Saving or switching profile while recording a hotkey no longer leaves the Win key blocked
-- Holding a hotkey through a suspend, Save or profile switch no longer re-fires it or leaks its release to the game
-- URL hotkeys open only http and https links
-- A briefly locked settings file or profile no longer resets settings or stops the app starting
-- A failed global settings save no longer corrupts the last-used profile name
-- An unreadable profile that can't be backed up is left untouched instead of saved over with defaults
-- Profiles and global settings too large to load again are no longer saved
-- Profiles: an action whose profile switch fails reports the failure and stops
-- Profiles: a rename whose switch fails is undone
+- Dragged panels stay under the cursor
+- A briefly locked or unreadable settings file no longer resets your settings
+- A failed Save keeps your edits so it can be retried
+- Settings search no longer crashes
+- Custom sounds on Fleet Follow and Fleet Regrouped no longer crash the app
+- Cargo Full alerts once per full hold instead of once per laser
+- Thumbnail texts show non-ASCII characters like Cyrillic instead of garbling them
 - EVE-O Preview import: RWin hotkeys now fire
-- Game Events: custom sounds on Fleet Follow and Fleet Regrouped no longer crash the app
-- Messages from other programs can no longer crash the app
-- Tray: Minimize and Close Group act on the saved groups, like their hotkeys
-- Update check opens only this app's release pages
-- Thumbnails recover from a failed window setup on the next try
+- Client List: Client 2 sorts before Client 10, and the list keeps its own position instead of moving the thumbnails
+- Auto-move still corrects a client that was loading during a profile switch
+- A newly opened client no longer leaves auto-hidden thumbnails hidden
+- Tray menu: Show Intel Panel shows a hidden map, items that can't work are hidden, group names keep accents and `&`, and profiles show without `.json`
 
 ## [1.0.9] - 2026-10-29
 

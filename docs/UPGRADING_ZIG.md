@@ -10,7 +10,7 @@ Every place that names the version, as of 0.17.1:
 |---|---|
 | `build.zig.zon` | `minimum_zig_version` |
 | `deps/knots/build.zig.zon`, `deps/knots/lib/*/build.zig.zon` | `minimum_zig_version`, a local knots patch listed in `deps/knots/PATCHES.md` |
-| `.github/workflows/ci.yml`, `.github/workflows/release.yml` | `mlugg/setup-zig`'s `version` |
+| `.github/workflows/ci.yml`, `.github/workflows/linux.yml`, `.github/workflows/release.yml` | `mlugg/setup-zig`'s `version` |
 | `docs/BUILDING.md` | The "Requires Zig" line |
 | `.vscode/settings.json` (untracked) | The Zig path, if your editor points at a versioned folder |
 
@@ -18,7 +18,7 @@ Every place that names the version, as of 0.17.1:
 
 ## 2. Make it build
 
-1. `zig build` and `zig build check` (the app and the simulator), then fix compile errors in `src/` first, then in `deps/knots/`. A knots change is a patch: mark it `EVE-Maj patch` and list it in `PATCHES.md`, or update knots instead if upstream already supports the new release.
+1. `zig build` and `zig build check`, then fix compile errors in `src/` first, then in `deps/knots/`. A knots change is a patch: mark it `EVE-Maj patch` and list it in `PATCHES.md`, or update knots instead if upstream already supports the new release.
 2. `zig build test`.
 3. `zig fmt --check src build.zig build.zig.zon`: a new `zig fmt` can reformat code that was fine before. Commit any reformatting on its own.
 

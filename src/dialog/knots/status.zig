@@ -14,7 +14,7 @@ pub const Kind = enum { info, success, failure };
 
 pub const Status = struct {
     /// Only the first `length` bytes are written.
-    buf: [MAX_LENGTH]u8 = undefined,
+    buffer: [MAX_LENGTH]u8 = undefined,
     length: usize = 0,
     shown_kind: Kind = .info,
     /// Set by show until takeShownMs reports it.
@@ -22,7 +22,7 @@ pub const Status = struct {
 
     /// `english` translated, with its {placeholders} filled from `args` (see wording.fill); truncated to MAX_LENGTH.
     pub fn show(self: *Status, message_kind: Kind, english: []const u8, args: anytype) void {
-        var writer: std.Io.Writer = .fixed(&self.buf);
+        var writer: std.Io.Writer = .fixed(&self.buffer);
         lang.write(&writer, english, args) catch |err| {
             slog.warn("Failed to fit a status message, showing what fit: {}", .{err});
         };
@@ -48,7 +48,7 @@ pub const Status = struct {
 
     /// Borrows from `self` until the next show or clear.
     pub fn text(self: *const Status) []const u8 {
-        return self.buf[0..self.length];
+        return self.buffer[0..self.length];
     }
 
     pub fn kind(self: *const Status) Kind {

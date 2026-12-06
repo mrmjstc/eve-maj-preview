@@ -1,8 +1,8 @@
 //! Profile files on disk: where they live, loading with fallbacks, saving, creating defaults, and the backups kept when one is deleted, reset, imported over or unreadable.
 const std = @import("std");
+const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("files.zig");
 const config_mod = @import("../config.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
@@ -12,8 +12,12 @@ const slog = log.Scoped("config");
 pub const MAX_NAME_LENGTH: usize = 16;
 const BACKUP_DIR = "backup";
 
-/// `name` borrows from the file name; null `saved_at_seconds` for a backup named any other way.
-pub const BackupName = struct { name: []const u8, saved_at_seconds: ?u64 };
+pub const BackupName = struct {
+    /// Borrows from the file name.
+    name: []const u8,
+    /// Null for a backup named any other way.
+    saved_at_seconds: ?u64,
+};
 
 /// Whether a copy may overwrite the profile it's copied to.
 const CopyMode = enum { new_only, replace };
@@ -35,14 +39,10 @@ pub fn fileNameFor(allocator: std.mem.Allocator, display_name: []const u8) ![]u8
     return name;
 }
 
-/// "Main" for "Main.json"; borrows from `file_name`.
-pub fn displayName(file_name: []const u8) []const u8 {
-    return if (std.mem.endsWith(u8, file_name, ".json")) file_name[0 .. file_name.len - ".json".len] else file_name;
-}
-
 /// A new default profile; fails with ProfileAlreadyExists rather than overwriting one.
 pub fn create(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
     try validateName(name);
+    files.hideProfileName(name);
     const profile_path = try path(allocator, name);
     defer allocator.free(profile_path);
     // Claims the name first, so two creates of the same name can't both succeed.
@@ -108,6 +108,7 @@ pub fn deleteToBackup(allocator: std.mem.Allocator, io: std.Io, name: []const u8
 pub fn rename(allocator: std.mem.Allocator, io: std.Io, name: []const u8, new_name: []const u8) !void {
     try validateName(name);
     try validateName(new_name);
+    files.hideProfileName(new_name);
     if (std.mem.eql(u8, name, files.DEFAULT_PROFILE)) return error.CannotRenameDefaultProfile;
 
     const old_path = try path(allocator, name);
@@ -149,14 +150,14 @@ pub fn backupDir(allocator: std.mem.Allocator, io: std.Io) ![]u8 {
 
 /// Splits a backup's `<unix time>_<name>.json` file name (see newBackupPath) into its profile name and time.
 pub fn parseBackupName(file_name: []const u8) BackupName {
-    const stem = if (std.mem.endsWith(u8, file_name, ".json")) file_name[0 .. file_name.len - ".json".len] else file_name;
-    const underscore = std.mem.findScalar(u8, stem, '_') orelse return .{ .name = stem, .saved_at_seconds = null };
-    const prefix = stem[0..underscore];
+    const stem = files.displayName(file_name);
+    const underscore_index = std.mem.findScalar(u8, stem, '_') orelse return .{ .name = stem, .saved_at_seconds = null };
+    const prefix = stem[0..underscore_index];
     for (prefix) |char| {
         if (!std.ascii.isDigit(char)) return .{ .name = stem, .saved_at_seconds = null };
     }
     // A prefix too long for a timestamp gets no time rather than a wrong one.
-    return .{ .name = stem[underscore + 1 ..], .saved_at_seconds = std.fmt.parseInt(u64, prefix, 10) catch null };
+    return .{ .name = stem[underscore_index + 1 ..], .saved_at_seconds = std.fmt.parseInt(u64, prefix, 10) catch null };
 }
 
 /// Backed-up profile file names, newest first; caller owns the list and its strings.
@@ -178,6 +179,7 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]co
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".json")) continue;
+        files.hideProfileName(parseBackupName(entry.name).name);
         const name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(name);
         try names.append(allocator, name);
@@ -193,6 +195,7 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]co
 
 /// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when the name is invalid or missing.
 pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
+    files.hideProfileName(name);
     return loadExisting(allocator, io, name) catch |err| switch (err) {
         error.InvalidProfileName, error.MissingProfile, error.FileNotFound, error.UnreadableProfileKept, error.StreamTooLong => {
             slog.warn("Failed to load profile '{s}', falling back to default profile: {}", .{ name, err });
@@ -202,7 +205,7 @@ pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config 
     };
 }
 
-/// Malformed, it's backed up and defaults load, or error.UnreadableProfileKept; a name differing only in case takes the file's spelling.
+/// A malformed file is backed up and defaults load, or it fails with UnreadableProfileKept; a name differing only in case takes the file's spelling.
 pub fn loadExisting(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
     try validateName(name);
     try ensureDir(allocator, io);
@@ -243,6 +246,7 @@ pub fn list(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]const u8)
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".json")) continue;
         if (std.mem.eql(u8, entry.name, global_settings_name)) continue;
+        files.hideProfileName(entry.name);
 
         const name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(name);
@@ -278,9 +282,9 @@ pub fn save(config: *const Config, allocator: std.mem.Allocator, io: std.Io, fil
 }
 
 pub fn writeDefault(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
-    var config = try Config.getDefaultsWithProfile(allocator, name);
+    var config = try Config.defaultsWithProfile(allocator, name);
     defer config.deinit();
-    if (accent_color) |c| config.accentColor = c;
+    if (accent_color) |c| config.accent_color = c;
 
     const profile_path = try path(allocator, name);
     defer allocator.free(profile_path);
@@ -304,6 +308,7 @@ fn backupPath(allocator: std.mem.Allocator, backup: []const u8) ![]u8 {
 
 fn copyFrom(allocator: std.mem.Allocator, io: std.Io, source_path: []const u8, target: []const u8, accent_color: ?u32, mode: CopyMode) !void {
     try validateName(target);
+    files.hideProfileName(target);
     const target_path = try path(allocator, target);
     defer allocator.free(target_path);
 
@@ -316,7 +321,7 @@ fn copyFrom(allocator: std.mem.Allocator, io: std.Io, source_path: []const u8, t
     const color = accent_color orelse return;
     var config = try loadExisting(allocator, io, target);
     defer config.deinit();
-    config.accentColor = color;
+    config.accent_color = color;
     try save(&config, allocator, io, target_path);
 }
 
@@ -353,11 +358,13 @@ fn loadFile(allocator: std.mem.Allocator, io: std.Io, profile_path: []const u8, 
     };
     defer allocator.free(content);
 
-    return Config.buildConfigFromJson(allocator, content, name) catch |err| {
+    const config = Config.buildConfigFromJson(allocator, content, name) catch |err| {
         slog.err("Failed to parse config file '{s}': {}", .{ profile_path, err });
         try backUpUnreadable(allocator, io, profile_path, name);
-        return Config.getDefaultsWithProfile(allocator, name);
+        return Config.defaultsWithProfile(allocator, name);
     };
+    config.hideCharacterNames();
+    return config;
 }
 
 fn readAccentFrom(allocator: std.mem.Allocator, io: std.Io, file_path: []const u8) !?u32 {
@@ -450,18 +457,12 @@ test "listedSpelling finds a profile whose file name differs only in case" {
     try testing.expectEqual(null, listedSpelling(&names, "Other.json"));
 }
 
-test "displayName drops only a trailing .json" {
-    try testing.expectEqualStrings("Main", displayName("Main.json"));
-    try testing.expectEqualStrings("My.json Alts", displayName("My.json Alts"));
-    try testing.expectEqualStrings("Main", displayName("Main"));
-}
-
 test "accentFromJson reads the hex accent and ignores the other settings" {
-    try testing.expectEqual(@as(?u32, 0xFF5EC9C9), try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
+    try testing.expectEqual(0xFF5EC9C9, try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
 }
 
 test "accentFromJson is null for a profile that doesn't set an accent" {
-    try testing.expectEqual(@as(?u32, null), try accentFromJson(testing.allocator, "{\"display\":{}}"));
+    try testing.expectEqual(null, try accentFromJson(testing.allocator, "{\"display\":{}}"));
 }
 
 test "accentFromJson rejects an accent that isn't a hex string" {
@@ -477,12 +478,12 @@ test "checkDeletable refuses the default profile" {
 test "parseBackupName splits a timestamped backup into its time and profile name" {
     const parsed = parseBackupName("1717171717_My_Alts.json");
     try testing.expectEqualStrings("My_Alts", parsed.name);
-    try testing.expectEqual(@as(?u64, 1717171717), parsed.saved_at_seconds);
+    try testing.expectEqual(1717171717, parsed.saved_at_seconds);
 }
 
 test "parseBackupName keeps a backup named any other way whole, with no time" {
     const parsed = parseBackupName("Main_Old.json");
     try testing.expectEqualStrings("Main_Old", parsed.name);
-    try testing.expectEqual(@as(?u64, null), parsed.saved_at_seconds);
+    try testing.expectEqual(null, parsed.saved_at_seconds);
     try testing.expectEqualStrings("Main", parseBackupName("Main.json").name);
 }

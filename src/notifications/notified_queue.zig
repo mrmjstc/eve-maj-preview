@@ -1,6 +1,6 @@
 //! Characters with a recent game-event notification, oldest first, for the cycle-to-notified hotkey.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("notified_queue");
@@ -9,7 +9,7 @@ pub const NotifiedQueue = struct {
     const Entry = struct {
         /// Owned, since it outlives ThumbnailWindow.character_name, which is freed on window close.
         character_name: []const u8,
-        notified_at: win32.Ticks,
+        notified_at: clock.Ticks,
     };
 
     entries: std.ArrayList(Entry) = .empty,
@@ -20,7 +20,7 @@ pub const NotifiedQueue = struct {
     }
 
     /// Re-notifying bumps the character to the back instead of duplicating.
-    pub fn track(self: *NotifiedQueue, allocator: std.mem.Allocator, character_name: []const u8, now: win32.Ticks) void {
+    pub fn track(self: *NotifiedQueue, allocator: std.mem.Allocator, character_name: []const u8, now: clock.Ticks) void {
         for (self.entries.items, 0..) |entry, i| {
             if (std.mem.eql(u8, entry.character_name, character_name)) {
                 const existing = self.entries.orderedRemove(i);
@@ -45,14 +45,14 @@ pub const NotifiedQueue = struct {
         };
     }
 
-    /// Oldest first, borrowing the queue's storage until the next track call; the caller frees the list with out_allocator.
-    pub fn namesWithin(self: *const NotifiedQueue, out_allocator: std.mem.Allocator, retention_ms: u64, now: win32.Ticks) !std.ArrayList([]const u8) {
+    /// Oldest first, borrowing the queue's storage until the next track call; the caller frees the list with `allocator`.
+    pub fn namesWithin(self: *const NotifiedQueue, allocator: std.mem.Allocator, retention_ms: u64, now: clock.Ticks) !std.ArrayList([]const u8) {
         var result: std.ArrayList([]const u8) = .empty;
-        errdefer result.deinit(out_allocator);
+        errdefer result.deinit(allocator);
 
         for (self.entries.items) |entry| {
             if (now.elapsedSince(entry.notified_at) <= retention_ms) {
-                try result.append(out_allocator, entry.character_name);
+                try result.append(allocator, entry.character_name);
             }
         }
         return result;
@@ -109,9 +109,9 @@ test "a requeue refreshes the time the retention counts from" {
 test "the queue keeps its own copy of each name" {
     var queue: NotifiedQueue = .{};
     defer queue.deinit(testing.allocator);
-    var name_buf = "Alpha".*;
-    queue.track(testing.allocator, &name_buf, .{ .ms = 1_000 });
-    name_buf[0] = 'X';
+    var name_buffer = "Alpha".*;
+    queue.track(testing.allocator, &name_buffer, .{ .ms = 1_000 });
+    name_buffer[0] = 'X';
 
     try expectNames(&queue, 10_000, 2_000, &.{"Alpha"});
 }

@@ -14,19 +14,28 @@ IDI_ICON1  # the icon id in app.rc
 HWND_TOP  # named to explain why it isn't used
 HKEY_CLASSES_ROOT  # registry hive
 LowLevelHooksTimeout  # the registry value capping a low-level hook's time
-XxxConfig  # ARCHITECTURE.md's placeholder for a settings type's name
-XxxTextStyle  # ARCHITECTURE.md's placeholder for a text style's name
+Xxx  # ARCHITECTURE.md's placeholder for a settings type's name
+XxxText  # ARCHITECTURE.md's placeholder for a thumbnail text's section name
 GET_X_LPARAM  # the Win32 macro lparamX stands in for
 GET_Y_LPARAM  # the Win32 macro lparamY stands in for
 CS_DBLCLKS  # window class style
 COLOR_WINDOW  # system colour index
 CF_TEXT  # clipboard format the code avoids
-ClearType  # Windows font smoothing
 OneDrive  # where Documents can live
+# FreeType terms the text code explains against.
+FreeType  # the font library overlay text is drawn with
+Xft  # the X FreeType library, whose Xft.dpi resource is the desktop's text scaling
+PulseAudio  # the Linux sound server whose paplay plays alert sounds
+PipeWire  # the newer Linux sound server, which provides PulseAudio's paplay too
+# X11 terms the Linux code explains against.
+WM_CLASS  # the ICCCM property Xlib names XA_WM_CLASS
 # Zig and std.
 zig  # the `zig build test` command
 breakpoint  # Zig's @breakpoint builtin
 ParseFromValueError  # std.json's error set
+snake_case  # the naming convention, which wire.zig's saved names convert from
+TitleCase  # the naming convention saved enum tags use
+camelCase  # the naming convention saved keys use
 # Other programs, formats and services.
 sRGB  # colour space
 GitHub  # releases API host
@@ -40,7 +49,18 @@ ZoomAnchor  # EVE-O Preview's setting
 ClientsOrder  # EVE-O Preview's setting
 connectionId  # EVE's core_public__.yaml key shape
 device  # EVE's core_public__.yaml section
-per_page  # GitHub API query parameter
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
-was_maximized  # named to explain why no such state is kept
+stb_image  # the image decoder the Linux build uses for portraits and logos
+xdg  # xdg-open, the freedesktop launcher that opens links and folders on Linux
+ping_group_range  # net.ipv4.ping_group_range, the Linux setting that lets groups open ping sockets
+net  # the net.ipv4 sysctl namespace
+ipv4  # the net.ipv4 sysctl namespace
+st  # /proc/net/tcp's connection state column
+drm  # the kernel's drm-* fdinfo keys
+vram  # drm-memory-vram, the kernel's fdinfo key for video memory
+# The app's command line.
+p  # the -p short form of --profile
+# D-Bus interfaces the Linux tray speaks.
+StatusNotifierItem  # the freedesktop D-Bus tray interface
+StatusNotifierWatcher  # the D-Bus service trays run to collect StatusNotifierItems

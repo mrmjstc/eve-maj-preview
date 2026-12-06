@@ -1,13 +1,13 @@
 //! The panels' ⋯ menu: which rows a panel's menu has, where they sit and what's under the cursor; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const ranges = @import("../config/ranges.zig");
 const palette = @import("../palette.zig");
 const popup_look = @import("popup_look.zig");
 const segmented = @import("segmented.zig");
-const box = @import("../util/box.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const ListViewOrder = types.ListViewOrder;
 
 /// Leaves the order's segmented control room beside its label.
@@ -15,7 +15,7 @@ pub const WIDTH: i32 = palette.MENU_WIDTH;
 const PADDING: i32 = palette.MENU_PADDING;
 const ROW_HEIGHT: i32 = popup_look.MENU_ROW_HEIGHT;
 const RULE_HEIGHT: i32 = 9;
-/// A rule's ends, in from its row's.
+/// How far a rule's ends sit in from its row's edges.
 pub const RULE_INSET: i32 = 6;
 /// The order's segmented control, a control's full height like every other.
 const ORDER_BAR_HEIGHT: i32 = palette.CONTROL_HEIGHT;
@@ -58,7 +58,7 @@ pub const Contents = struct {
     /// Borrowed for the draw, e.g. "Client list settings...".
     settings_label: []const u8,
     can_hide: bool,
-    /// The ticks' and the slider's.
+    /// The colour of the ticks and the slider.
     accent: u32,
 
     pub fn isOn(self: *const Contents, toggle: Toggle) bool {
@@ -94,24 +94,24 @@ pub const Hit = union(enum) {
 
 /// Where the menu's rows sit, from its own top-left corner.
 pub const Layout = struct {
-    boxes: [MAX_ROWS]Box = undefined,
+    boxes: [MAX_ROWS]Rect = undefined,
     row_count: usize = 0,
     height: i32 = 0,
     /// The order's segmented control; only while the menu has an order row.
-    order_bar: Box = undefined,
-    segments: [ORDER_COUNT]Box = undefined,
+    order_bar: Rect = undefined,
+    segments: [ORDER_COUNT]Rect = undefined,
     /// The opacity row's track; only while it has one.
-    track: Box = undefined,
+    track: Rect = undefined,
 
     pub fn hitAt(self: *const Layout, menu_rows: []const Row, x: i32, y: i32) ?Hit {
         for (self.boxes[0..self.row_count], menu_rows, 0..) |row_box, row, index| {
-            if (!row_box.containsPoint(x, y)) continue;
+            if (!row_box.containsPoint(.{ .x = x, .y = y })) continue;
             switch (row) {
                 .toggle, .command => return .{ .row = index },
                 .rule => return null,
                 .order => {
                     for (self.segments, ORDER_OPTIONS) |segment, order| {
-                        if (segment.containsPoint(x, y)) return .{ .order = order };
+                        if (segment.containsPoint(.{ .x = x, .y = y })) return .{ .order = order };
                     }
                     return null;
                 },
@@ -182,18 +182,18 @@ pub fn layOut(menu_rows: []const Row, segment_widths: [ORDER_COUNT]i32) Layout {
 }
 
 /// The value the slider takes at `x` across `track`.
-pub fn opacityAt(track: Box, x: i32) u8 {
-    const width = @max(1, track.right - track.left);
+pub fn opacityAt(track: Rect, x: i32) u8 {
+    const width = @max(1, track.width());
     const across = std.math.clamp(x - track.left, 0, width);
     const span: i32 = MAX_OPACITY - MIN_OPACITY;
     return @intCast(MIN_OPACITY + @divTrunc(across * span + @divTrunc(width, 2), width));
 }
 
 /// Where the knob sits for `opacity`.
-pub fn knobX(track: Box, opacity: u8) i32 {
+pub fn knobX(track: Rect, opacity: u8) i32 {
     const clamped: i32 = std.math.clamp(opacity, MIN_OPACITY, MAX_OPACITY);
     const span: i32 = MAX_OPACITY - MIN_OPACITY;
-    return track.left + @divTrunc((clamped - MIN_OPACITY) * (track.right - track.left), span);
+    return track.left + @divTrunc((clamped - MIN_OPACITY) * track.width(), span);
 }
 
 /// E.g. "80%".
@@ -205,9 +205,9 @@ pub fn percentText(buffer: *[PERCENT_TEXT_MAX]u8, opacity: u8) []const u8 {
 /// Short enough for the menu, and the configuration window's words too.
 pub fn orderLabel(order: ListViewOrder) []const u8 {
     return switch (order) {
-        .ConfiguredCharacters => "Setup",
-        .Alphabetical => "A\u{2013}Z",
-        .Tracked => "Found",
+        .configured_characters => "Setup",
+        .alphabetical => "A\u{2013}Z",
+        .tracked => "Found",
     };
 }
 
@@ -240,7 +240,7 @@ fn sampleContents() Contents {
         .is_on_top = true,
         .groups_by_system = false,
         .is_locked = false,
-        .order = .Alphabetical,
+        .order = .alphabetical,
         .opacity = 255,
         .settings_label = "Settings",
         .can_hide = true,
@@ -266,19 +266,19 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     const first = layout.boxes[0];
     try testing.expectEqual(@as(?Hit, .{ .row = 0 }), layout.hitAt(menu_rows, first.left + 1, first.top + 1));
     const rule = layout.boxes[3];
-    try testing.expectEqual(@as(?Hit, null), layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
+    try testing.expectEqual(null, layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
     const segment = layout.segments[1];
-    try testing.expectEqual(@as(?Hit, .{ .order = .Alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
-    try testing.expectEqual(@as(?Hit, .opacity), layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
+    try testing.expectEqual(@as(?Hit, .{ .order = .alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
+    try testing.expectEqual(.opacity, layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
     for (layout.segments) |each| try testing.expect(each.right <= WIDTH - PADDING);
 }
 
 test "opacityAt runs from the minimum at the track's left to opaque at its right" {
-    const track: Box = .{ .left = 100, .top = 0, .right = 200, .bottom = 4 };
+    const track: Rect = .{ .left = 100, .top = 0, .right = 200, .bottom = 4 };
     try testing.expectEqual(MIN_OPACITY, opacityAt(track, 50));
     try testing.expectEqual(MAX_OPACITY, opacityAt(track, 250));
-    try testing.expectEqual(@as(i32, 200), knobX(track, 255));
-    try testing.expectEqual(@as(i32, 100), knobX(track, MIN_OPACITY));
+    try testing.expectEqual(200, knobX(track, 255));
+    try testing.expectEqual(100, knobX(track, MIN_OPACITY));
 }
 
 test "percentText rounds to whole percent" {

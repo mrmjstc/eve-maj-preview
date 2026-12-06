@@ -1,16 +1,19 @@
 //! The recent notifications the History and Intel panels list.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
+const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
 const template = @import("template.zig");
 const universe = @import("../map/universe.zig");
 const config = @import("../config.zig");
 
-/// Both panels list from this many; the History Panel's maxRows can't ask for more.
+const WindowId = window_id.WindowId;
+
+/// Both panels list from this many; the History Panel's max_rows can't ask for more.
 pub const CAPACITY = 30;
 
 comptime {
-    if (config.HistoryPanelConfig.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
+    if (config.HistoryPanel.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
 }
 
 /// What an intel report's entry knows besides its text.
@@ -23,13 +26,13 @@ pub const IntelFacts = struct {
 
 /// One past notification a panel lists; fixed-size buffers avoid a heap allocation per notification.
 pub const Entry = struct {
-    source_hwnd: win32.HWND,
-    notification_type: notification.NotificationType,
-    character_name_buf: [64]u8 = undefined,
+    source_window: WindowId,
+    notification_type: notification.Kind,
+    character_name_buffer: [64]u8 = undefined,
     character_name_length: u8 = 0,
-    text_buf: [96]u8 = undefined,
+    text_buffer: [96]u8 = undefined,
     text_length: u8 = 0,
-    timestamp: win32.Ticks = .{},
+    timestamp: clock.Ticks = .{},
     /// Fixed at push time, so the panel doesn't re-resolve it every render.
     character_color: ?u32 = null,
     /// A chat rule's own text colour, which its type's settings don't hold.
@@ -42,23 +45,23 @@ pub const Entry = struct {
     intel: ?IntelFacts = null,
 
     pub fn characterName(self: *const Entry) []const u8 {
-        return self.character_name_buf[0..self.character_name_length];
+        return self.character_name_buffer[0..self.character_name_length];
     }
 
     pub fn text(self: *const Entry) []const u8 {
-        return self.text_buf[0..self.text_length];
+        return self.text_buffer[0..self.text_length];
     }
 };
 
 /// What push records.
 pub const NewEntry = struct {
-    source_hwnd: win32.HWND,
+    source_window: WindowId,
     /// Borrowed for the call; push copies it.
     character_name: []const u8,
     /// Borrowed for the call; push copies it.
     text: []const u8,
-    notification_type: notification.NotificationType,
-    timestamp: win32.Ticks,
+    notification_type: notification.Kind,
+    timestamp: clock.Ticks,
     character_color: ?u32 = null,
     text_color: ?u32 = null,
     /// Within `text`.
@@ -77,7 +80,7 @@ pub const NotificationHistory = struct {
 
     pub fn push(self: *NotificationHistory, new_entry: NewEntry) void {
         var entry: Entry = .{
-            .source_hwnd = new_entry.source_hwnd,
+            .source_window = new_entry.source_window,
             .notification_type = new_entry.notification_type,
             .timestamp = new_entry.timestamp,
             .character_color = new_entry.character_color,
@@ -86,11 +89,11 @@ pub const NotificationHistory = struct {
             .intel = new_entry.intel,
         };
 
-        const name_length = @min(new_entry.character_name.len, entry.character_name_buf.len);
-        @memcpy(entry.character_name_buf[0..name_length], new_entry.character_name[0..name_length]);
+        const name_length = @min(new_entry.character_name.len, entry.character_name_buffer.len);
+        @memcpy(entry.character_name_buffer[0..name_length], new_entry.character_name[0..name_length]);
         entry.character_name_length = @intCast(name_length);
 
-        entry.text_length = @intCast(template.oneLine(new_entry.text, &entry.text_buf).len);
+        entry.text_length = @intCast(template.oneLine(new_entry.text, &entry.text_buffer).len);
         if (new_entry.lead) |shown| entry.lead = .{ .length = @min(shown.length, entry.text_length), .color = shown.color };
 
         self.entries[self.head] = entry;
@@ -126,10 +129,10 @@ const testing = std.testing;
 
 fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) void {
     history.push(.{
-        .source_hwnd = @ptrFromInt(1),
+        .source_window = .fromInt(1),
         .character_name = "Alpha",
         .text = text,
-        .notification_type = .FleetInvite,
+        .notification_type = .fleet_invite,
         .timestamp = .{ .ms = timestamp_ms },
     });
 }
@@ -142,22 +145,22 @@ test "snapshot lists entries newest first" {
 
     var out: [CAPACITY]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, 3), entries.len);
+    try testing.expectEqual(3, entries.len);
     try testing.expectEqualStrings("third", entries[0].text());
     try testing.expectEqualStrings("second", entries[1].text());
     try testing.expectEqualStrings("first", entries[2].text());
-    try testing.expectEqual(@as(u64, 3), entries[0].timestamp.ms);
+    try testing.expectEqual(3, entries[0].timestamp.ms);
 }
 
 test "past CAPACITY each push overwrites the oldest entry" {
     var history: NotificationHistory = .{};
-    var text_buf: [8]u8 = undefined;
-    for (0..CAPACITY + 3) |i| pushText(&history, std.mem.print(&text_buf, "{d}", .{i}) catch unreachable, i);
+    var text_buffer: [8]u8 = undefined;
+    for (0..CAPACITY + 3) |i| pushText(&history, std.mem.print(&text_buffer, "{d}", .{i}) catch unreachable, i);
 
     var out: [CAPACITY]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, CAPACITY), entries.len);
-    try testing.expectEqualStrings(std.mem.print(&text_buf, "{d}", .{CAPACITY + 2}) catch unreachable, entries[0].text());
+    try testing.expectEqual(CAPACITY, entries.len);
+    try testing.expectEqualStrings(std.mem.print(&text_buffer, "{d}", .{CAPACITY + 2}) catch unreachable, entries[0].text());
     try testing.expectEqualStrings("3", entries[CAPACITY - 1].text());
 }
 
@@ -168,7 +171,7 @@ test "snapshot copies no more than its buffer holds, newest first" {
 
     var out: [1]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, 1), entries.len);
+    try testing.expectEqual(1, entries.len);
     try testing.expectEqualStrings("new", entries[0].text());
 }
 
@@ -189,7 +192,7 @@ test "clear empties the history and bumps its revision" {
     history.clear();
 
     var out: [CAPACITY]Entry = undefined;
-    try testing.expectEqual(@as(usize, 0), history.snapshot(&out).len);
+    try testing.expectEqual(0, history.snapshot(&out).len);
     try testing.expect(history.revision != revision);
 }
 
@@ -198,18 +201,18 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
     const long_name: [70]u8 = @splat('N');
     const long_text = "line one\nline two " ++ @as([100]u8, @splat('x'));
     history.push(.{
-        .source_hwnd = @ptrFromInt(1),
+        .source_window = .fromInt(1),
         .character_name = &long_name,
         .text = long_text,
-        .notification_type = .FleetInvite,
+        .notification_type = .fleet_invite,
         .timestamp = .{ .ms = 1 },
         .lead = .{ .length = 500, .color = 0xFF00FF00 },
     });
 
     const entry = history.entryFromNewest(0).?;
     try testing.expectEqualStrings(long_name[0..64], entry.characterName());
-    try testing.expectEqual(@as(usize, 96), entry.text().len);
+    try testing.expectEqual(96, entry.text().len);
     try testing.expect(std.mem.startsWith(u8, entry.text(), "line one line two "));
-    try testing.expectEqual(@as(usize, 96), entry.lead.?.length);
-    try testing.expectEqual(@as(u32, 0xFF00FF00), entry.lead.?.color);
+    try testing.expectEqual(96, entry.lead.?.length);
+    try testing.expectEqual(0xFF00FF00, entry.lead.?.color);
 }

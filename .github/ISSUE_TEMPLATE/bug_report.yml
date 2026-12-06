@@ -1,0 +1,42 @@
+name: Bug report
+description: Something isn't working as it should.
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the About tab. Filled in when you report from the app.
+      placeholder: "1.0.9"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the config window
+        2. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach eve-maj.log from the logs folder next to the app, or paste the relevant lines. It contains character names, so check it first.
+      render: text

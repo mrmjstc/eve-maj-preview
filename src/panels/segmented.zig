@@ -1,12 +1,12 @@
 //! The segmented control the panels share, after the dialog's: a bordered bar of buttons, the picked one filled with the accent; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const palette = @import("../palette.zig");
 const popup_look = @import("popup_look.zig");
-const box = @import("../util/box.zig");
 const color = @import("../util/color.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 
 /// From the bar's outer edge to its buttons, its border included.
 pub const BAR_INSET: i32 = 2;
@@ -43,7 +43,7 @@ pub fn buttonWidth(label_width: i32) i32 {
 }
 
 /// Lays `widths` out left to right inside `bar`, leaving `divider_room` before the button at `divider_before`.
-pub fn placeButtons(bar: Box, widths: []const i32, gap: i32, divider_before: ?usize, divider_room: i32, boxes: []Box) void {
+pub fn placeButtons(bar: Rect, widths: []const i32, gap: i32, divider_before: ?usize, divider_room: i32, boxes: []Rect) void {
     var x = bar.left + BAR_INSET;
     for (widths, boxes, 0..) |width, *button, index| {
         if (divider_before == index) x += divider_room;
@@ -52,12 +52,12 @@ pub fn placeButtons(bar: Box, widths: []const i32, gap: i32, divider_before: ?us
     }
 }
 
-pub fn drawBar(canvas: pixel_buffer.Canvas, bar: Box) void {
+pub fn drawBar(canvas: pixel_buffer.Canvas, bar: Rect) void {
     popup_look.drawBorderedBox(canvas, bar, palette.RADIUS, BAR_FILL, BAR_BORDER);
 }
 
 /// Behind a picked, lit or hovered button.
-pub fn fillButton(canvas: pixel_buffer.Canvas, button: Box, fill: u32) void {
+pub fn fillButton(canvas: pixel_buffer.Canvas, button: Rect, fill: u32) void {
     pixel_buffer.fillRoundedBox(canvas, button, RADIUS, fill);
 }
 
@@ -84,8 +84,8 @@ const testing = std.testing;
 test "placeButtons fills barWidth exactly, divider room included" {
     const widths = [_]i32{ 30, 40, 50 };
     const width = barWidth(&widths, GAP, 5);
-    const bar: Box = .{ .left = 10, .top = 0, .right = 10 + width, .bottom = 28 };
-    var buttons: [widths.len]Box = undefined;
+    const bar: Rect = .fromSized(.{ .left = 10, .top = 0, .width = width, .height = 28 });
+    var buttons: [widths.len]Rect = undefined;
     placeButtons(bar, &widths, GAP, 2, 5, &buttons);
     try testing.expectEqual(bar.left + BAR_INSET, buttons[0].left);
     try testing.expectEqual(bar.right - BAR_INSET, buttons[2].right);
@@ -94,7 +94,7 @@ test "placeButtons fills barWidth exactly, divider room included" {
 }
 
 test "only the picked button takes the accent" {
-    try testing.expectEqual(@as(?u32, 0xFFD9A441), buttonFill(.picked, 0xFFD9A441));
-    try testing.expectEqual(@as(?u32, HOVER), buttonFill(.hovered, 0xFFD9A441));
-    try testing.expectEqual(@as(?u32, null), buttonFill(.idle, 0xFFD9A441));
+    try testing.expectEqual(0xFFD9A441, buttonFill(.picked, 0xFFD9A441));
+    try testing.expectEqual(HOVER, buttonFill(.hovered, 0xFFD9A441));
+    try testing.expectEqual(null, buttonFill(.idle, 0xFFD9A441));
 }

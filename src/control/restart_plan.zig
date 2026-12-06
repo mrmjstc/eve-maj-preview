@@ -20,14 +20,15 @@ pub const Step = enum {
     /// The chatlog worker reads the global settings, its own and the ore prices, so they're replaced only while it's stopped.
     adopt_global_draft,
     destroy_hotkey_manager,
-    teardown_thumbnail_set,
     install_profile,
     record_last_used_profile,
     rescan_windows,
     /// Re-reads each client's display name, character colour and minimize exclusion from the profile now running.
     refresh_roster_config,
     build_thumbnail_set,
-    /// Adds thumbnails for windows the new filters admit, keeping the set.
+    /// Brings the running set to a new profile in place: its view mode, visibility, places and looks.
+    restyle_thumbnail_set,
+    /// Adds thumbnails for windows the set lacks, such as ones new filters admit or a view mode brings back.
     populate_thumbnail_set,
     /// Drops the roster's systems, rates and log alerts once monitoring is off, since nothing would update them.
     clear_log_readings,
@@ -63,19 +64,22 @@ pub const Plan = struct {
         var plan: Plan = .{};
         const keeps_monitor = facts.has_monitor and facts.is_monitor_on_next_folders;
         const creates_monitor = !keeps_monitor and facts.is_chatlog_enabled_next;
-        // A Save keeps the thumbnail set: the dialog already previewed what was saved, so a rebuild would only flash every window.
-        const rebuilds_thumbnail_set = facts.is_profile_replaced or !facts.has_thumbnail_set;
 
         if (keeps_monitor) plan.add(.pause_monitor) else if (facts.has_monitor) plan.add(.destroy_monitor);
         if (facts.has_global_draft) plan.add(.adopt_global_draft);
         plan.add(.destroy_hotkey_manager);
-        if (rebuilds_thumbnail_set) plan.add(.teardown_thumbnail_set);
         if (facts.is_profile_replaced) plan.add(.install_profile);
         plan.add(.record_last_used_profile);
         // Windows the new filters drop are reported closed, and leave the thumbnail set and chatlog on the next tick.
         plan.add(.rescan_windows);
         plan.add(.refresh_roster_config);
-        plan.add(if (rebuilds_thumbnail_set) .build_thumbnail_set else .populate_thumbnail_set);
+        // A running set is kept, since remaking its windows shows them one by one; a Save needs no restyle, as the dialog previewed it.
+        if (facts.has_thumbnail_set) {
+            if (facts.is_profile_replaced) plan.add(.restyle_thumbnail_set);
+            plan.add(.populate_thumbnail_set);
+        } else {
+            plan.add(.build_thumbnail_set);
+        }
         if (!facts.is_chatlog_enabled_next) plan.add(.clear_log_readings);
         if (keeps_monitor) plan.add(.apply_monitor_settings);
         if (creates_monitor) plan.add(.create_monitor);
@@ -159,24 +163,34 @@ test "startup from nothing builds every subsystem and stops none" {
     try testing.expect(!has(&plan, .clear_log_readings));
 }
 
-test "a Save on the same log folders pauses the monitor and keeps the thumbnail set" {
+test "a Save on the same log folders pauses the monitor and only refills the thumbnail set" {
     const plan: Plan = .init(SAVE);
     try expectBefore(&plan, .pause_monitor, .start_monitor);
     try testing.expect(has(&plan, .populate_thumbnail_set));
-    try testing.expect(!has(&plan, .teardown_thumbnail_set));
+    try testing.expect(!has(&plan, .restyle_thumbnail_set));
     try testing.expect(!has(&plan, .build_thumbnail_set));
     try testing.expect(!has(&plan, .install_profile));
     try testing.expect(!has(&plan, .create_monitor));
     try testing.expect(!has(&plan, .add_monitor_characters));
 }
 
-test "a profile switch rebuilds the thumbnail set after installing the new profile" {
+test "a profile switch keeps the thumbnail set, restyling it for the new profile before refilling it" {
     var facts = SAVE;
     facts.is_profile_replaced = true;
     const plan: Plan = .init(facts);
-    try expectBefore(&plan, .teardown_thumbnail_set, .install_profile);
     try expectBefore(&plan, .install_profile, .rescan_windows);
-    try expectBefore(&plan, .rescan_windows, .build_thumbnail_set);
+    try expectBefore(&plan, .refresh_roster_config, .restyle_thumbnail_set);
+    try expectBefore(&plan, .restyle_thumbnail_set, .populate_thumbnail_set);
+    try testing.expect(!has(&plan, .build_thumbnail_set));
+}
+
+test "a profile switch with no thumbnail set, as after a failed build, builds one" {
+    var facts = SAVE;
+    facts.is_profile_replaced = true;
+    facts.has_thumbnail_set = false;
+    const plan: Plan = .init(facts);
+    try expectBefore(&plan, .install_profile, .build_thumbnail_set);
+    try testing.expect(!has(&plan, .restyle_thumbnail_set));
     try testing.expect(!has(&plan, .populate_thumbnail_set));
 }
 
@@ -209,12 +223,12 @@ test "a Save that turns chatlog monitoring off clears what the logs last showed"
     try expectBefore(&plan, .populate_thumbnail_set, .clear_log_readings);
 }
 
-test "a profile switch with monitoring off clears what the logs last showed once the new set is built" {
+test "a profile switch with monitoring off clears what the logs last showed once the set is restyled" {
     var facts = SAVE;
     facts.is_profile_replaced = true;
     facts.is_chatlog_enabled_next = false;
     const plan: Plan = .init(facts);
-    try expectBefore(&plan, .build_thumbnail_set, .clear_log_readings);
+    try expectBefore(&plan, .restyle_thumbnail_set, .clear_log_readings);
 }
 
 test "monitoring left on clears nothing" {
@@ -222,7 +236,7 @@ test "monitoring left on clears nothing" {
     try testing.expect(!has(&plan, .clear_log_readings));
 }
 
-test "every plan stops the worker before what it reads changes, starts it only once wired, and refreshes the roster before the set" {
+test "every plan stops the worker before what it reads changes, starts it only once wired, and readies the roster, then the set" {
     var bits: u7 = 0;
     while (bits < 1 << 6) : (bits += 1) {
         const plan: Plan = .init(.{
@@ -251,6 +265,12 @@ test "every plan stops the worker before what it reads changes, starts it only o
         try testing.expect(has(&plan, .build_thumbnail_set) != has(&plan, .populate_thumbnail_set));
         if (has(&plan, .install_profile)) try expectBefore(&plan, .install_profile, .refresh_roster_config);
         try expectBefore(&plan, .refresh_roster_config, if (has(&plan, .build_thumbnail_set)) .build_thumbnail_set else .populate_thumbnail_set);
+        // A kept set learns of a new profile only through the restyle.
+        try testing.expect(has(&plan, .restyle_thumbnail_set) == (has(&plan, .install_profile) and has(&plan, .populate_thumbnail_set)));
+        if (has(&plan, .restyle_thumbnail_set)) {
+            try expectBefore(&plan, .refresh_roster_config, .restyle_thumbnail_set);
+            try expectBefore(&plan, .restyle_thumbnail_set, .populate_thumbnail_set);
+        }
         try expectBefore(&plan, .destroy_hotkey_manager, .create_hotkey_manager);
     }
 }
@@ -258,6 +278,7 @@ test "every plan stops the worker before what it reads changes, starts it only o
 test "a failed thumbnail set build resumes the paused monitor and recreates the hotkey manager" {
     var facts = SAVE;
     facts.is_profile_replaced = true;
+    facts.has_thumbnail_set = false;
     const plan: Plan = .init(facts);
     const build_index = plan.indexOf(.build_thumbnail_set) orelse return error.TestExpectedStep;
     const recovery = plan.recovery(build_index);
@@ -267,6 +288,7 @@ test "a failed thumbnail set build resumes the paused monitor and recreates the 
 test "with no monitor paused, a failed build only recreates the hotkey manager" {
     var facts = SAVE;
     facts.is_profile_replaced = true;
+    facts.has_thumbnail_set = false;
     facts.is_monitor_on_next_folders = false;
     const plan: Plan = .init(facts);
     const build_index = plan.indexOf(.build_thumbnail_set) orelse return error.TestExpectedStep;

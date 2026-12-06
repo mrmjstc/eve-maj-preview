@@ -1,6 +1,6 @@
 //! The logged-in clients the Map Panel marks, and who's in which system and region; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const window_id = @import("../../platform/window_id.zig");
 const universe = @import("../../map/universe.zig");
 
 const RegionIndex = universe.RegionIndex;
@@ -12,7 +12,7 @@ pub const MAX_MARKS = 64;
 /// A logged-in client on the map.
 pub const Mark = struct {
     system: SystemIndex,
-    source_hwnd: win32.HWND,
+    source_window: window_id.WindowId,
     /// Borrows from the roster, so it's only good until the next tick; rebuilt each render.
     character_name: []const u8,
     color: u32,
@@ -98,7 +98,7 @@ const testing = std.testing;
 fn testMark(system_name: []const u8, character_name: []const u8, is_active: bool) Mark {
     return .{
         .system = universe.findSystem(system_name).?,
-        .source_hwnd = @ptrFromInt(0x1000),
+        .source_window = .fromInt(0x1000),
         .character_name = character_name,
         .color = 0,
         .is_active = is_active,
@@ -136,11 +136,11 @@ test "clients are counted and named by the system they're in" {
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Perimeter", "Beta", false));
     _ = marks.add(testMark("Jita", "Gamma", false));
-    try testing.expectEqual(@as(usize, 2), marks.countAt(universe.findSystem("Jita").?));
-    try testing.expectEqual(@as(usize, 1), marks.countAt(universe.findSystem("Perimeter").?));
+    try testing.expectEqual(2, marks.countAt(universe.findSystem("Jita").?));
+    try testing.expectEqual(1, marks.countAt(universe.findSystem("Perimeter").?));
     var buffer: [MAX_MARKS][]const u8 = undefined;
     const names = marks.namesAt(universe.findSystem("Jita").?, &buffer);
-    try testing.expectEqual(@as(usize, 2), names.len);
+    try testing.expectEqual(2, names.len);
     try testing.expectEqualStrings("Alpha", names[0]);
     try testing.expectEqualStrings("Gamma", names[1]);
 }
@@ -150,6 +150,6 @@ test "clients in the same region are counted together" {
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Perimeter", "Beta", false));
     _ = marks.add(testMark("Amarr", "Gamma", false));
-    try testing.expectEqual(@as(usize, 2), marks.countIn(universe.systemInfo(universe.findSystem("Jita").?).region));
-    try testing.expectEqual(@as(usize, 1), marks.countIn(universe.systemInfo(universe.findSystem("Amarr").?).region));
+    try testing.expectEqual(2, marks.countIn(universe.systemInfo(universe.findSystem("Jita").?).region));
+    try testing.expectEqual(1, marks.countIn(universe.systemInfo(universe.findSystem("Amarr").?).region));
 }

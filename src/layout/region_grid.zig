@@ -1,6 +1,6 @@
 //! The grid a thumbnail space lays its cells out in; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const characters = @import("../config/characters.zig");
 const types = @import("../config/types.zig");
 
@@ -31,10 +31,10 @@ const GridFit = struct {
 };
 
 /// Grows from one full-region cell a column or row at a time, whichever gives the bigger cell.
-pub fn calculateRegionFitGrid(region: win32.RECT, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?RegionFitCap) RegionFitGrid {
+pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?RegionFitCap) RegionFitGrid {
     const cell_count: u32 = @intCast(@max(count, 1));
-    const region_width = region.right - region.left;
-    const region_height = region.bottom - region.top;
+    const region_width = region.width();
+    const region_height = region.height();
 
     // Under a cap both axes often tie; prefer the one with more room so a column or row fills first.
     const prefers_rows_on_tie = if (max_cell) |cap|
@@ -73,7 +73,7 @@ pub fn calculateRegionFitGrid(region: win32.RECT, count: usize, spacing_x: i32, 
 }
 
 /// The top-left of cell `index` once the grid fills in `direction`.
-pub fn regionFitPositionForGrid(region: win32.RECT, grid: RegionFitGrid, index: usize, direction: types.RegionFitDirection, spacing: i32) Position {
+pub fn regionFitPositionForGrid(region: geometry.Rect, grid: RegionFitGrid, index: usize, direction: types.RegionFitDirection, spacing: i32) Position {
     const cell = regionFitColumnRow(direction, index, grid.columns, grid.rows);
     // Stride by cell size, not the wider box, so slack collects at the region's far edge instead of as gaps between thumbnails.
     return .{
@@ -128,24 +128,24 @@ const testing = std.testing;
 
 const WIDESCREEN: f32 = 16.0 / 9.0;
 
-fn testRegion(width: i32, height: i32) win32.RECT {
+fn testRegion(width: i32, height: i32) geometry.Rect {
     return .{ .left = 0, .top = 0, .right = width, .bottom = height };
 }
 
 test "calculateRegionFitGrid gives a single thumbnail the whole region" {
     const grid = calculateRegionFitGrid(testRegion(1600, 900), 1, 0, 0, WIDESCREEN, null);
-    try testing.expectEqual(@as(u32, 1), grid.columns);
-    try testing.expectEqual(@as(u32, 1), grid.rows);
-    try testing.expectEqual(@as(i32, 1600), grid.cell_width);
-    try testing.expectEqual(@as(i32, 900), grid.cell_height);
+    try testing.expectEqual(1, grid.columns);
+    try testing.expectEqual(1, grid.rows);
+    try testing.expectEqual(1600, grid.cell_width);
+    try testing.expectEqual(900, grid.cell_height);
 }
 
 test "calculateRegionFitGrid lays four widescreen thumbnails out 2x2" {
     const grid = calculateRegionFitGrid(testRegion(1600, 900), 4, 0, 0, WIDESCREEN, null);
-    try testing.expectEqual(@as(u32, 2), grid.columns);
-    try testing.expectEqual(@as(u32, 2), grid.rows);
-    try testing.expectEqual(@as(i32, 800), grid.cell_width);
-    try testing.expectEqual(@as(i32, 450), grid.cell_height);
+    try testing.expectEqual(2, grid.columns);
+    try testing.expectEqual(2, grid.rows);
+    try testing.expectEqual(800, grid.cell_width);
+    try testing.expectEqual(450, grid.cell_height);
 }
 
 test "calculateRegionFitGrid fits every count without a spare row or column" {
@@ -166,29 +166,29 @@ test "calculateRegionFitGrid breaks a capped tie toward the axis with more room"
     const cap: RegionFitCap = .{ .width = 400, .height = 225 };
 
     const tall = calculateRegionFitGrid(testRegion(800, 1800), 2, 0, 0, WIDESCREEN, cap);
-    try testing.expectEqual(@as(u32, 1), tall.columns);
-    try testing.expectEqual(@as(u32, 2), tall.rows);
-    try testing.expectEqual(@as(i32, 400), tall.cell_width);
+    try testing.expectEqual(1, tall.columns);
+    try testing.expectEqual(2, tall.rows);
+    try testing.expectEqual(400, tall.cell_width);
 
     const wide = calculateRegionFitGrid(testRegion(1800, 800), 2, 0, 0, WIDESCREEN, cap);
-    try testing.expectEqual(@as(u32, 2), wide.columns);
-    try testing.expectEqual(@as(u32, 1), wide.rows);
-    try testing.expectEqual(@as(i32, 225), wide.cell_height);
+    try testing.expectEqual(2, wide.columns);
+    try testing.expectEqual(1, wide.rows);
+    try testing.expectEqual(225, wide.cell_height);
 }
 
 test "fitAspect fits the box by its tighter side and never goes below 1px" {
     const wide = fitAspect(100, 10, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 18), wide.width);
-    try testing.expectEqual(@as(i32, 10), wide.height);
+    try testing.expectEqual(18, wide.width);
+    try testing.expectEqual(10, wide.height);
 
     const tall = fitAspect(160, 900, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 160), tall.width);
-    try testing.expectEqual(@as(i32, 90), tall.height);
+    try testing.expectEqual(160, tall.width);
+    try testing.expectEqual(90, tall.height);
 
     const empty = fitAspect(0, 10, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 1), empty.width);
-    try testing.expectEqual(@as(i32, 1), empty.height);
-    try testing.expectEqual(@as(i32, 1), fitAspect(-5, -5, WIDESCREEN).width);
+    try testing.expectEqual(1, empty.width);
+    try testing.expectEqual(1, empty.height);
+    try testing.expectEqual(1, fitAspect(-5, -5, WIDESCREEN).width);
 }
 
 test "regionFitColumnRow starts each direction in its own corner" {
@@ -226,12 +226,12 @@ test "regionFitColumnRow puts each index of a full grid in its own cell" {
 }
 
 test "regionFitPositionForGrid strides by cell size plus spacing from the region's corner" {
-    const region: win32.RECT = .{ .left = 100, .top = 50, .right = 1710, .bottom = 960 };
+    const region: geometry.Rect = .{ .left = 100, .top = 50, .right = 1710, .bottom = 960 };
     const grid: RegionFitGrid = .{ .columns = 2, .rows = 2, .cell_width = 800, .cell_height = 450 };
     const bottom_right = regionFitPositionForGrid(region, grid, 3, .RowFirst_LTR_TTB, 10);
-    try testing.expectEqual(@as(i32, 910), bottom_right.x);
-    try testing.expectEqual(@as(i32, 510), bottom_right.y);
+    try testing.expectEqual(910, bottom_right.x);
+    try testing.expectEqual(510, bottom_right.y);
     const mirrored = regionFitPositionForGrid(region, grid, 3, .RowFirst_RTL_TTB, 10);
-    try testing.expectEqual(@as(i32, 100), mirrored.x);
-    try testing.expectEqual(@as(i32, 510), mirrored.y);
+    try testing.expectEqual(100, mirrored.x);
+    try testing.expectEqual(510, mirrored.y);
 }

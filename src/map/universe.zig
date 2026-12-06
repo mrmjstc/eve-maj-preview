@@ -27,9 +27,46 @@ pub const UNREACHED: u8 = 0xFF;
 pub const HIGH_SECURITY_TENTHS = 5;
 
 /// Into the sorted names; wormhole systems have no gates, so they aren't here.
-pub const SystemIndex = u16;
+pub const SystemIndex = enum(u16) {
+    _,
+
+    /// `index` must be below SYSTEM_COUNT.
+    pub fn fromInt(index: usize) SystemIndex {
+        return @fromBackingInt(@intCast(index));
+    }
+
+    pub fn toInt(self: SystemIndex) usize {
+        return @backingInt(self);
+    }
+};
+
 /// Into the regions, sorted by name.
-pub const RegionIndex = u8;
+pub const RegionIndex = enum(u8) {
+    _,
+
+    /// `index` must be below REGION_COUNT.
+    pub fn fromInt(index: usize) RegionIndex {
+        return @fromBackingInt(@intCast(index));
+    }
+
+    pub fn toInt(self: RegionIndex) usize {
+        return @backingInt(self);
+    }
+};
+
+/// Into the constellations' names.
+pub const ConstellationIndex = enum(u16) {
+    _,
+
+    /// `index` must be below CONSTELLATION_COUNT.
+    pub fn fromInt(index: usize) ConstellationIndex {
+        return @fromBackingInt(@intCast(index));
+    }
+
+    pub fn toInt(self: ConstellationIndex) usize {
+        return @backingInt(self);
+    }
+};
 /// Jumps from one system to each other, by SystemIndex.
 pub const Distances = [SYSTEM_COUNT]u8;
 /// By SystemIndex.
@@ -42,7 +79,7 @@ pub const SystemInfo = struct {
     x: i16,
     /// On CCP's flattened map; grows down the screen.
     y: i16,
-    constellation: u16,
+    constellation: ConstellationIndex,
     region: RegionIndex,
     /// As the game shows it: 5 reads 0.5, and anything at or below 0 is null security.
     security_tenths: i8,
@@ -61,7 +98,7 @@ pub const Neighbours = struct {
     pub fn next(self: *Neighbours) ?SystemIndex {
         if (self.next_link == self.end) return null;
         defer self.next_link += 1;
-        return readNumber(LINKS + self.next_link * 2);
+        return .fromInt(readNumber(LINKS + self.next_link * 2));
     }
 };
 
@@ -75,7 +112,7 @@ pub fn findSystem(name: []const u8) ?SystemIndex {
     var high: usize = SYSTEM_COUNT;
     while (low < high) {
         const middle = low + (high - low) / 2;
-        const system: SystemIndex = @intCast(middle);
+        const system: SystemIndex = .fromInt(middle);
         switch (std.ascii.orderIgnoreCase(systemName(system), name)) {
             .eq => return system,
             .lt => low = middle + 1,
@@ -91,7 +128,7 @@ pub fn findSystemById(id: u32) ?SystemIndex {
     var high: usize = SYSTEM_COUNT;
     while (low < high) {
         const middle = low + (high - low) / 2;
-        const system: SystemIndex = readNumber(BY_ID + middle * 2);
+        const system: SystemIndex = .fromInt(readNumber(BY_ID + middle * 2));
         switch (std.math.order(systemInfo(system).id, id)) {
             .eq => return system,
             .lt => low = middle + 1,
@@ -104,7 +141,7 @@ pub fn findSystemById(id: u32) ?SystemIndex {
 /// By CCP's ID, which unlike a RegionIndex outlives a map update; searched linearly, as there are only a few dozen.
 pub fn findRegionById(id: u32) ?RegionIndex {
     for (0..REGION_COUNT) |index| {
-        const region: RegionIndex = @intCast(index);
+        const region: RegionIndex = .fromInt(index);
         if (regionId(region) == id) return region;
     }
     return null;
@@ -112,31 +149,31 @@ pub fn findRegionById(id: u32) ?RegionIndex {
 
 /// Borrows from the embedded map, so it lasts as long as the app.
 pub fn systemName(system: SystemIndex) []const u8 {
-    return nameAt(NAME_OFFSETS + @as(usize, system) * 2);
+    return nameAt(NAME_OFFSETS + system.toInt() * 2);
 }
 
 /// Borrows from the embedded map, so it lasts as long as the app.
 pub fn regionName(region: RegionIndex) []const u8 {
-    return nameAt(REGION_NAME_OFFSETS + @as(usize, region) * 2);
+    return nameAt(REGION_NAME_OFFSETS + region.toInt() * 2);
 }
 
 /// Borrows from the embedded map, so it lasts as long as the app.
-pub fn constellationName(constellation: u16) []const u8 {
-    return nameAt(CONSTELLATION_NAME_OFFSETS + @as(usize, constellation) * 2);
+pub fn constellationName(constellation: ConstellationIndex) []const u8 {
+    return nameAt(CONSTELLATION_NAME_OFFSETS + constellation.toInt() * 2);
 }
 
 pub fn regionId(region: RegionIndex) u32 {
-    return std.mem.readInt(u32, DATA[REGION_IDS + @as(usize, region) * 4 ..][0..4], .little);
+    return std.mem.readInt(u32, DATA[REGION_IDS + region.toInt() * 4 ..][0..4], .little);
 }
 
 pub fn systemInfo(system: SystemIndex) SystemInfo {
-    const record = DATA[SYSTEMS + @as(usize, system) * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
+    const record = DATA[SYSTEMS + system.toInt() * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
     return .{
         .id = std.mem.readInt(u32, record[0..4], .little),
         .x = std.mem.readInt(i16, record[4..6], .little),
         .y = std.mem.readInt(i16, record[6..8], .little),
-        .constellation = std.mem.readInt(u16, record[8..10], .little),
-        .region = record[10],
+        .constellation = .fromInt(std.mem.readInt(u16, record[8..10], .little)),
+        .region = .fromInt(record[10]),
         .security_tenths = @bitCast(record[11]),
         .station_count = record[12],
         .planet_count = record[13],
@@ -144,7 +181,7 @@ pub fn systemInfo(system: SystemIndex) SystemInfo {
 }
 
 pub fn systemPosition(system: SystemIndex) Position {
-    const record = DATA[SYSTEMS + @as(usize, system) * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
+    const record = DATA[SYSTEMS + system.toInt() * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
     return .{
         .x = @bitCast(std.mem.readInt(u32, record[14..18], .little)),
         .y = @bitCast(std.mem.readInt(u32, record[18..22], .little)),
@@ -154,8 +191,8 @@ pub fn systemPosition(system: SystemIndex) Position {
 
 pub fn neighbours(system: SystemIndex) Neighbours {
     return .{
-        .next_link = readNumber(LINK_OFFSETS + @as(usize, system) * 2),
-        .end = readNumber(LINK_OFFSETS + (@as(usize, system) + 1) * 2),
+        .next_link = readNumber(LINK_OFFSETS + system.toInt() * 2),
+        .end = readNumber(LINK_OFFSETS + (system.toInt() + 1) * 2),
     };
 }
 
@@ -163,18 +200,18 @@ pub fn neighbours(system: SystemIndex) Neighbours {
 pub fn measureDistances(start: SystemIndex, max_jumps: u8, distances: *Distances) void {
     @memset(distances, UNREACHED);
     var queue: [SYSTEM_COUNT]SystemIndex = undefined;
-    distances[start] = 0;
+    distances[start.toInt()] = 0;
     queue[0] = start;
     var head: usize = 0;
     var tail: usize = 1;
     while (head < tail) : (head += 1) {
         const system = queue[head];
-        const jumps = distances[system];
+        const jumps = distances[system.toInt()];
         if (jumps >= max_jumps) break;
         var links = neighbours(system);
         while (links.next()) |neighbour| {
-            if (distances[neighbour] != UNREACHED) continue;
-            distances[neighbour] = jumps + 1;
+            if (distances[neighbour.toInt()] != UNREACHED) continue;
+            distances[neighbour.toInt()] = jumps + 1;
             queue[tail] = neighbour;
             tail += 1;
         }
@@ -197,7 +234,7 @@ const testing = std.testing;
 fn jumpsBetween(from: []const u8, to: []const u8) !u8 {
     var distances: Distances = undefined;
     measureDistances(findSystem(from) orelse return error.TestExpectedSystem, UNREACHED - 1, &distances);
-    return distances[findSystem(to) orelse return error.TestExpectedSystem];
+    return distances[(findSystem(to) orelse return error.TestExpectedSystem).toInt()];
 }
 
 test "findSystem ignores case and misses what isn't a gated system" {
@@ -209,22 +246,22 @@ test "findSystem ignores case and misses what isn't a gated system" {
 
 test "every system's name finds that system" {
     for (0..SYSTEM_COUNT) |index| {
-        const system: SystemIndex = @intCast(index);
+        const system: SystemIndex = .fromInt(index);
         try testing.expectEqual(system, findSystem(systemName(system)).?);
     }
 }
 
 test "distances match ESI's shortest routes" {
-    try testing.expectEqual(@as(u8, 11), try jumpsBetween("Jita", "Amarr"));
-    try testing.expectEqual(@as(u8, 26), try jumpsBetween("Jita", "C-J6MT"));
-    try testing.expectEqual(@as(u8, 33), try jumpsBetween("Amarr", "1DQ1-A"));
-    try testing.expectEqual(@as(u8, 8), try jumpsBetween("Dodixie", "Tama"));
-    try testing.expectEqual(@as(u8, 0), try jumpsBetween("Jita", "Jita"));
+    try testing.expectEqual(11, try jumpsBetween("Jita", "Amarr"));
+    try testing.expectEqual(26, try jumpsBetween("Jita", "C-J6MT"));
+    try testing.expectEqual(33, try jumpsBetween("Amarr", "1DQ1-A"));
+    try testing.expectEqual(8, try jumpsBetween("Dodixie", "Tama"));
+    try testing.expectEqual(0, try jumpsBetween("Jita", "Jita"));
 }
 
 test "findSystemById reverses every system's id, and misses wormhole systems" {
     for (0..SYSTEM_COUNT) |index| {
-        const system: SystemIndex = @intCast(index);
+        const system: SystemIndex = .fromInt(index);
         try testing.expectEqual(system, findSystemById(systemInfo(system).id).?);
     }
     try testing.expectEqual(findSystem("Jita").?, findSystemById(30000142).?);
@@ -235,7 +272,7 @@ test "a system's record reads its region, constellation and security" {
     const jita = systemInfo(findSystem("Jita").?);
     try testing.expectEqualStrings("The Forge", regionName(jita.region));
     try testing.expectEqualStrings("Kimotoro", constellationName(jita.constellation));
-    try testing.expectEqual(@as(i8, 9), jita.security_tenths);
+    try testing.expectEqual(9, jita.security_tenths);
     try testing.expect(jita.station_count > 0);
     try testing.expect(systemInfo(findSystem("C-J6MT").?).security_tenths < 0);
     try testing.expect(jita.x != 0 or jita.y != 0);
@@ -252,8 +289,8 @@ test "neighbours lists a system's gates" {
 
 test "regions are sorted by name and found by their saved id" {
     for (1..REGION_COUNT) |index| {
-        const region: RegionIndex = @intCast(index);
-        try testing.expect(std.ascii.orderIgnoreCase(regionName(region - 1), regionName(region)) == .lt);
+        const region: RegionIndex = .fromInt(index);
+        try testing.expect(std.ascii.orderIgnoreCase(regionName(.fromInt(index - 1)), regionName(region)) == .lt);
     }
     const forge = findRegionById(10000002).?;
     try testing.expectEqualStrings("The Forge", regionName(forge));
@@ -264,7 +301,7 @@ test "measureDistances stops at max_jumps" {
     var distances: Distances = undefined;
     const jita = findSystem("Jita").?;
     measureDistances(jita, 1, &distances);
-    try testing.expectEqual(@as(u8, 0), distances[jita]);
-    try testing.expectEqual(@as(u8, 1), distances[findSystem("Perimeter").?]);
-    try testing.expectEqual(UNREACHED, distances[findSystem("Amarr").?]);
+    try testing.expectEqual(0, distances[jita.toInt()]);
+    try testing.expectEqual(1, distances[findSystem("Perimeter").?.toInt()]);
+    try testing.expectEqual(UNREACHED, distances[findSystem("Amarr").?.toInt()]);
 }

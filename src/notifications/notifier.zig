@@ -1,6 +1,6 @@
 //! Shows notifications on the roster's clients, whether or not a thumbnail set is built.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
 const roster_mod = @import("../clients/roster.zig");
@@ -13,6 +13,7 @@ const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const Roster = roster_mod.Roster;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("notification");
 
 /// App.notifier makes one; a copy is only pointers into App, which outlives it. Main thread only.
@@ -31,9 +32,9 @@ pub const Notifier = struct {
     intel: *intel_mod.Intel,
 
     /// Subject to that type's notification settings.
-    pub fn notify(self: *const Notifier, hwnd: win32.HWND, notification: notification_mod.Notification) void {
-        const client = self.roster.mutableByHwnd(hwnd) orelse {
-            slog.debug("No client for window 0x{x} to notify", .{@intFromPtr(hwnd)});
+    pub fn notify(self: *const Notifier, window: WindowId, notification: notification_mod.Notification) void {
+        const client = self.roster.mutableByWindow(window) orelse {
+            slog.debug("No client for window 0x{x} to notify", .{window.toInt()});
             return;
         };
         dispatch.notify(self.context(), client, notification);
@@ -49,8 +50,22 @@ pub const Notifier = struct {
         dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, system, message, is_clear);
     }
 
-    pub fn showTest(self: *const Notifier, notification_type: notification_mod.NotificationType, type_config: config_mod.NotificationTypeConfig) !void {
+    /// Empties the History Panel's list and the Intel Panel's.
+    pub fn clearHistories(self: *const Notifier) void {
+        self.records.history.clear();
+        self.intel.history.clear();
+    }
+
+    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
         try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, type_config);
+    }
+
+    /// The dialog's Test Voice: a sample alert spoken with `settings`' voice, which may not be saved yet; ignores the mute.
+    pub fn testVoice(self: *const Notifier, settings: *const config_mod.Notifications) void {
+        var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+        const text = notification_mod.text(notification_mod.sample(.fleet_invite), .{}, notification_mod.SAMPLE_CHARACTER, &text_buffer);
+        const spoken_name: ?[]const u8 = if (settings.tts_speak_character_name) notification_mod.SAMPLE_CHARACTER else null;
+        self.alert_effects.playUnmuted(settings, .{ .tts_enabled = true }, text, spoken_name, false);
     }
 
     fn context(self: *const Notifier) dispatch.Context {
@@ -60,7 +75,7 @@ pub const Notifier = struct {
             .auto_colors = self.auto_colors,
             .records = self.records,
             .alert_effects = self.alert_effects,
-            .active_source_hwnd = self.roster.active_hwnd,
+            .active_source = self.roster.active,
         };
     }
 };

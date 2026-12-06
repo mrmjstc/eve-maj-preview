@@ -163,7 +163,7 @@ pub const Snapshot = struct {
         self.has_npc_delta = true;
     }
 
-    /// NPC delta before a second snapshot, set only when Eve Stars' last hour is this one, as every system's NPC kills matching shows; whether it applied.
+    /// Sets NPC delta before a second snapshot, only if every system's NPC kills match Eve Stars' last hour; returns whether it applied.
     /// `last_hour`: Eve Stars' NPC kills by SystemIndex.
     /// `hour_before`: the hour before it, likewise.
     pub fn applyHourBefore(self: *Snapshot, last_hour: []const u32, hour_before: []const u32) bool {
@@ -194,11 +194,11 @@ pub const Snapshot = struct {
         defer arena.deinit();
         const rows = try parseRows(SovereigntyRow, arena.allocator(), body);
 
-        var known: std.AutoHashMap(u32, u16) = .init(arena.allocator());
+        var known: std.AutoHashMapUnmanaged(u32, u16) = .empty;
         for (rows) |row| {
             const holder_id = row.alliance_id orelse row.faction_id orelse continue;
             const stats = self.statsOf(row.system_id) orelse continue;
-            const entry = try known.getOrPut(holder_id);
+            const entry = try known.getOrPut(arena.allocator(), holder_id);
             if (!entry.found_existing) entry.value_ptr.* = try self.holderOf(holder_id);
             stats.holder = entry.value_ptr.*;
         }
@@ -235,7 +235,7 @@ pub const Snapshot = struct {
 
     /// Borrows from the snapshot; null while unknown.
     pub fn holderName(self: *const Snapshot, system: SystemIndex) ?[]const u8 {
-        const holder = self.systems[system].holder;
+        const holder = self.systems[system.toInt()].holder;
         if (holder == NO_HOLDER) return null;
         const name = self.holder_names.items[holder];
         return if (name.len > 0) name else null;
@@ -243,7 +243,7 @@ pub const Snapshot = struct {
 
     fn statsOf(self: *Snapshot, system_id: u32) ?*SystemStats {
         const system = universe.findSystemById(system_id) orelse return null;
-        return &self.systems[system];
+        return &self.systems[system.toInt()];
     }
 };
 
@@ -279,12 +279,12 @@ test "applyKills and applyJumps fill the systems they name and skip wormholes" {
     try snapshot.applyKills("[{\"npc_kills\":41,\"pod_kills\":2,\"ship_kills\":7,\"system_id\":30000142},{\"npc_kills\":9,\"pod_kills\":0,\"ship_kills\":0,\"system_id\":31000005}]");
     try snapshot.applyJumps("[{\"ship_jumps\":5000,\"system_id\":30000142}]");
 
-    const jita = snapshot.systems[universe.findSystemById(JITA_ID).?];
-    try testing.expectEqual(@as(u32, 7), jita.ship_kills);
-    try testing.expectEqual(@as(u32, 2), jita.pod_kills);
-    try testing.expectEqual(@as(u32, 41), jita.npc_kills);
-    try testing.expectEqual(@as(u32, 5000), jita.jumps);
-    try testing.expectEqual(@as(u32, 0), snapshot.systems[universe.findSystemById(AMARR_ID).?].ship_kills);
+    const jita = snapshot.systems[universe.findSystemById(JITA_ID).?.toInt()];
+    try testing.expectEqual(7, jita.ship_kills);
+    try testing.expectEqual(2, jita.pod_kills);
+    try testing.expectEqual(41, jita.npc_kills);
+    try testing.expectEqual(5000, jita.jumps);
+    try testing.expectEqual(0, snapshot.systems[universe.findSystemById(AMARR_ID).?.toInt()].ship_kills);
     try testing.expect(snapshot.has_kills and snapshot.has_jumps and !snapshot.has_sovereignty);
 }
 
@@ -304,13 +304,13 @@ test "carryNpcDelta measures a new hour against the last, and keeps it within an
     third.carryNpcDelta(&second);
     const jita = universe.findSystemById(JITA_ID).?;
     try testing.expect(third.has_npc_delta);
-    try testing.expectEqual(@as(i32, -15), third.systems[jita].npc_delta);
+    try testing.expectEqual(-15, third.systems[jita.toInt()].npc_delta);
 
     var fourth: Snapshot = try .init(testing.allocator);
     defer fourth.deinit();
     try fourth.applyKills("[{\"npc_kills\":25,\"system_id\":30000142}]");
     fourth.carryNpcDelta(&third);
-    try testing.expectEqual(@as(i32, -15), fourth.systems[jita].npc_delta);
+    try testing.expectEqual(-15, fourth.systems[jita.toInt()].npc_delta);
 }
 
 test "applyHourBefore gives the delta at once, but only for the hour this snapshot holds" {
@@ -320,15 +320,15 @@ test "applyHourBefore gives the delta at once, but only for the hour this snapsh
     const jita = universe.findSystemById(JITA_ID).?;
     var last_hour: [universe.SYSTEM_COUNT]u32 = @splat(0);
     var hour_before: [universe.SYSTEM_COUNT]u32 = @splat(0);
-    last_hour[jita] = 39;
-    hour_before[jita] = 25;
+    last_hour[jita.toInt()] = 39;
+    hour_before[jita.toInt()] = 25;
     try testing.expect(!snapshot.applyHourBefore(&last_hour, &hour_before));
     try testing.expect(!snapshot.has_npc_delta);
 
-    last_hour[jita] = 40;
+    last_hour[jita.toInt()] = 40;
     try testing.expect(snapshot.applyHourBefore(&last_hour, &hour_before));
     try testing.expect(snapshot.has_npc_delta);
-    try testing.expectEqual(@as(i32, 15), snapshot.systems[jita].npc_delta);
+    try testing.expectEqual(15, snapshot.systems[jita.toInt()].npc_delta);
     try testing.expect(!snapshot.applyHourBefore(&last_hour, &hour_before));
 }
 
@@ -336,7 +336,7 @@ test "a count past u16 is kept whole" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     try snapshot.applyJumps("[{\"ship_jumps\":70000,\"system_id\":30000142}]");
-    try testing.expectEqual(@as(u32, 70000), snapshot.systems[universe.findSystemById(JITA_ID).?].jumps);
+    try testing.expectEqual(70000, snapshot.systems[universe.findSystemById(JITA_ID).?.toInt()].jumps);
 }
 
 test "applySovereignty shares a holder between its systems and prefers the alliance" {
@@ -370,11 +370,11 @@ test "live campaigns raise the revision only when the scores change" {
     try snapshot.applyCampaigns(reply);
     var fresh: campaigns_mod.Campaigns = try .parse(testing.allocator, reply);
     snapshot.applyLiveCampaigns(&fresh);
-    try testing.expectEqual(@as(u32, 0), snapshot.campaigns_revision);
+    try testing.expectEqual(0, snapshot.campaigns_revision);
     fresh.campaigns[0].defender_percent = 70;
     snapshot.applyLiveCampaigns(&fresh);
-    try testing.expectEqual(@as(u32, 1), snapshot.campaigns_revision);
-    try testing.expectEqual(@as(u8, 70), snapshot.campaigns.campaigns[0].defender_percent);
+    try testing.expectEqual(1, snapshot.campaigns_revision);
+    try testing.expectEqual(70, snapshot.campaigns.campaigns[0].defender_percent);
 }
 
 test "a malformed reply fails without marking its figures as present" {

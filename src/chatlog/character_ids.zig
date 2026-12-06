@@ -1,7 +1,7 @@
 //! Each character's EVE character ID, learned from its log file names and cached in character_ids.json so later lookups skip reading log headers.
 const std = @import("std");
+const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("../config/files.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("chatlog");
@@ -26,19 +26,14 @@ pub const CharacterIds = struct {
         };
         defer allocator.free(content);
 
-        const parsed = std.json.parseFromSlice(std.json.Value, allocator, content, .{}) catch |err| {
+        const parsed = std.json.parseFromSlice(std.json.ArrayHashMap([]const u8), allocator, content, .{}) catch |err| {
             slog.warn("Failed to parse '{s}': {}", .{ FILE_NAME, err });
             return ids;
         };
         defer parsed.deinit();
-        if (parsed.value != .object) {
-            slog.warn("Failed to read '{s}': not a JSON object", .{FILE_NAME});
-            return ids;
-        }
-        var it = parsed.value.object.iterator();
+        var it = parsed.value.map.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.* != .string) continue;
-            ids.putOwned(entry.key_ptr.*, entry.value_ptr.string) catch |err| {
+            ids.putOwned(entry.key_ptr.*, entry.value_ptr.*) catch |err| {
                 slog.warn("Failed to load character ID for '{s}': {}", .{ entry.key_ptr.*, err });
                 return ids;
             };
@@ -57,14 +52,19 @@ pub const CharacterIds = struct {
 
     /// Caller holds mutex, or no other thread has the ids yet.
     fn putOwned(self: *CharacterIds, name: []const u8, id: []const u8) !void {
+        log.hideName(.character, name);
+        log.hideName(.character_id, id);
         const name_copy = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(name_copy);
         const id_copy = try self.allocator.dupe(u8, id);
         errdefer self.allocator.free(id_copy);
-        if (try self.map.fetchPut(self.allocator, name_copy, id_copy)) |old| {
-            self.allocator.free(old.key);
-            self.allocator.free(old.value);
+        const entry = try self.map.getOrPut(self.allocator, name_copy);
+        // The map keeps the key it holds, so the new copy goes instead.
+        if (entry.found_existing) {
+            self.allocator.free(name_copy);
+            self.allocator.free(entry.value_ptr.*);
         }
+        entry.value_ptr.* = id_copy;
     }
 
     pub fn contains(self: *CharacterIds, name: []const u8) !bool {
@@ -122,4 +122,39 @@ fn writeMap(map: *const std.StringHashMapUnmanaged([]const u8), json_writer: *st
         try json_writer.write(entry.value_ptr.*);
     }
     try json_writer.endObject();
+}
+
+const testing = std.testing;
+
+fn testIds() CharacterIds {
+    return .{ .allocator = testing.allocator, .io = testing.io };
+}
+
+test "a character's newer ID replaces its old one" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    try ids.putOwned("Pilot One", "90000002");
+    const id = (try ids.get(testing.allocator, "Pilot One")).?;
+    defer testing.allocator.free(id);
+    try testing.expectEqualStrings("90000002", id);
+    try testing.expectEqual(1, ids.map.count());
+}
+
+test "an unknown character has no ID" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    try testing.expect(try ids.contains("Pilot One"));
+    try testing.expect(!try ids.contains("Pilot Two"));
+    try testing.expect(try ids.get(testing.allocator, "Pilot Two") == null);
+}
+
+test "the IDs are written as one object of names to IDs" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    const json = try ids.toJson(testing.allocator);
+    defer testing.allocator.free(json);
+    try testing.expectEqualStrings("{\n  \"Pilot One\": \"90000001\"\n}", json);
 }

@@ -1,20 +1,19 @@
-//! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, and system colours; main thread only.
+//! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, a few of each in Simple Mode, and system colours; main thread only.
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
-const status = @import("../status.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const client_list = @import("client_list.zig");
 const text_overlays = @import("text_overlays.zig");
+const stage = @import("thumbnails/stage.zig");
 const system_colors = @import("system_colors.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
-const ThumbnailRef = session.Ref(config.ThumbnailConfig);
-const DisplayRef = session.Ref(config.DisplayConfig);
+const Rect = ui.component.Rect;
+const ThumbnailRef = session.Ref(config.Thumbnail);
+const DisplayRef = session.Ref(config.Display);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -40,7 +39,7 @@ const CUSTOM_INDEX = RATIOS.len - 1;
 
 const Ratio = struct { label: []const u8, ratio: ?f32 };
 
-/// One border state's row: its label and hint, and the ThumbnailConfig fields it binds.
+/// One border state's row: its label and hint, and the Thumbnail fields it binds.
 const BorderFields = struct {
     label: []const u8,
     hint: []const u8,
@@ -58,20 +57,45 @@ pub const Kept = struct {
     slider_shape: ?SliderShape = null,
 };
 
+/// The view mode's previews, side by side in Both, which form pins above the tab's scrolling sections.
+pub fn showPinnedPreviews(window: *Window, context: *ui.Frame) !void {
+    const view_mode = window.session.profile().target.display.view_mode;
+    if (!view_mode.showsThumbnails() and !view_mode.showsClientList()) return;
+    const strip = Rect{ .key = .src(@src()), .style = &style.pinned_previews };
+    _ = try strip.open(context);
+    // Shown even while texts are off, since it also previews size, border and opacity.
+    if (view_mode.showsThumbnails()) try stage.showPinned(window, context);
+    if (view_mode.showsClientList()) try client_list.showPinned(window, context);
+    try strip.close(context);
+}
+
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const thumbnail = window.session.profile().child("thumbnail");
     const display = window.session.profile().child("display");
     try displayMode(window, context, display);
-    const view_mode = display.get("viewMode");
+    const view_mode = display.get("view_mode");
+    const is_simple_mode = window.session.global().get("simple_mode");
     if (view_mode.showsThumbnails()) {
-        try text_overlays.show(window, context);
+        if (is_simple_mode) try simpleTexts(window, context, thumbnail) else try text_overlays.show(window, context);
         try dimensions(window, context, thumbnail);
-        try livePreview(window, context, thumbnail);
+        try livePreview(window, context, thumbnail, is_simple_mode);
         try borders(window, context, thumbnail);
-        try visibility(window, context, thumbnail);
+        try visibility(window, context, thumbnail, is_simple_mode);
+        if (is_simple_mode) try simplePlacement(window, context);
     }
-    if (view_mode.showsClientList()) try client_list.show(window, context);
+    if (view_mode.showsClientList()) {
+        if (is_simple_mode) try client_list.showSimple(window, context) else try client_list.show(window, context);
+    }
+    if (is_simple_mode) return;
     if (view_mode.showsThumbnails() or view_mode.showsClientList()) try system_colors.show(window, context);
+}
+
+/// Simple Mode's only text setting, in place of the text bench.
+fn simpleTexts(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+    const section = try window.widgets.openSection(context, "Text Overlays", "", &style.section);
+    try window.bind.toggle(context, thumbnail.child("character_name_text"), "uses_unique_colors", "Unique Name Colors");
+    try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
+    try section.close(context);
 }
 
 fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
@@ -82,8 +106,8 @@ fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !voi
     var width: f32 = @floatFromInt(thumbnail.get("width"));
     const ratio = sliderRatio(window, thumbnail);
     // Stops where either side hits its bound, or saving clamps that side alone and breaks the ratio.
-    const min_width = @max(@as(f32, config.ThumbnailConfig.WIDTH[0]), @as(f32, config.ThumbnailConfig.HEIGHT[0]) * ratio);
-    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.ThumbnailConfig.HEIGHT[1]) * ratio));
+    const min_width = @max(@as(f32, config.Thumbnail.WIDTH[0]), @as(f32, config.Thumbnail.HEIGHT[0]) * ratio);
+    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.Thumbnail.HEIGHT[1]) * ratio));
     if (try window.widgets.slider(context, .str("knots.thumbnails.size.slider"), &width, .{ .min = min_width, .max = max_width })) {
         const new_width: i32 = @intFromFloat(@round(width));
         const new_height: i32 = @intFromFloat(@round(width / ratio));
@@ -97,7 +121,7 @@ fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !voi
     try section.close(context);
 }
 
-/// The slider's last ratio while the size is still what it set, else the size's own.
+/// The ratio last picked on the slider while the size still matches it, else the size's own ratio.
 fn sliderRatio(window: *Window, thumbnail: ThumbnailRef) f32 {
     const width = thumbnail.get("width");
     const height = thumbnail.get("height");
@@ -135,31 +159,34 @@ fn currentRatio(width: i32, height: i32) usize {
 
 /// The first open, non-minimized client's game-area ratio.
 fn clientRatio(window: *Window) ?f32 {
-    const scout_ptr = window.session.appContext().scout;
-    for (scout_ptr.getWindows()) |client| {
+    const scout = window.session.appContext().scout;
+    for (scout.eveWindows()) |client| {
         // A minimized window's client area reads as 0x0.
-        if (!client.is_eve_client or win32.isWindowIconic(client.hwnd)) continue;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(client.hwnd, &rect))) {
-            slog.debug("Failed to read a client's size to match its shape: error {d}", .{win32.GetLastError()});
+        if (!client.is_eve_client or client.window.isMinimized()) continue;
+        const size = client.window.clientSize() orelse {
+            slog.debug("Failed to read a client's size to match its shape", .{});
             continue;
-        }
-        const width = rect.right - rect.left;
-        const height = rect.bottom - rect.top;
-        if (width > 0 and height > 0) return @as(f32, @floatFromInt(width)) / @as(f32, @floatFromInt(height));
+        };
+        if (size.width > 0 and size.height > 0) return @as(f32, @floatFromInt(size.width)) / @as(f32, @floatFromInt(size.height));
     }
     return null;
 }
 
-fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_simple_mode: bool) !void {
     const section = try window.widgets.openSection(context, "Live Preview", "A live picture of each client, or a plain fill behind the texts.", &style.section);
-    try window.bind.toggle(context, thumbnail, "showLivePreview", "Show Live Preview");
+    const was_live = thumbnail.get("show_live_preview");
+    try window.bind.toggle(context, thumbnail, "show_live_preview", "Show Live Preview");
     try window.widgets.hintText(context, .src(@src()), "Off shows a plain fill, which is lighter on your PC; hover zoom then does nothing.");
-    const blank = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("showLivePreview"));
-    try window.bind.toggle(context, thumbnail, "blankDimsBorder", "Use Dimmed Border Color");
+    if (is_simple_mode) {
+        // Simple Mode has no Blank Color, so a blank thumbnail takes the dimmed border.
+        if (thumbnail.get("show_live_preview") != was_live) thumbnail.set("blank_dims_border", true);
+        return section.close(context);
+    }
+    const blank = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("show_live_preview"));
+    try window.bind.toggle(context, thumbnail, "blank_dims_border", "Use Dimmed Border Color");
     try window.widgets.hintText(context, .src(@src()), "A dark shade of each character's focused border color.");
-    const fixed_color = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("blankDimsBorder"));
-    try window.bind.rgb(context, thumbnail, "blankThumbnailColor", "Blank Color");
+    const fixed_color = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("blank_dims_border"));
+    try window.bind.rgb(context, thumbnail, "blank_thumbnail_color", "Blank Color");
     try window.widgets.hintText(context, .src(@src()), "Fills thumbnails without a live preview. Characters can choose their own.");
     try fixed_color.close(context);
     try blank.close(context);
@@ -168,25 +195,25 @@ fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
 
 fn borders(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
     const section = try window.widgets.openSection(context, "Borders", "Draw a styled border around thumbnails based on their focus state.", &style.section);
-    const uses_unique = thumbnail.get("useUniqueCharacterBorderColors");
+    const uses_unique = thumbnail.get("use_unique_character_border_colors");
     try borderRow(window, context, thumbnail, .{
         .label = "Focused Border",
         .hint = "The border on the thumbnail of the client you're in.",
-        .show_field = "showBorderWhenFocused",
-        .width_field = "borderWidth",
-        .style_field = "borderStyle",
-        .color_field = "borderColor",
+        .show_field = "show_border_when_focused",
+        .width_field = "border_width",
+        .style_field = "border_style",
+        .color_field = "border_color",
     }, uses_unique);
     try borderRow(window, context, thumbnail, .{
         .label = "Inactive Border",
         .hint = "The border on every other thumbnail.",
-        .show_field = "showBorderWhenInactive",
-        .width_field = "inactiveBorderWidth",
-        .style_field = "inactiveBorderStyle",
-        .color_field = "inactiveBorderColor",
+        .show_field = "show_border_when_inactive",
+        .width_field = "inactive_border_width",
+        .style_field = "inactive_border_style",
+        .color_field = "inactive_border_color",
     }, false);
-    const unique_group = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("showBorderWhenFocused"));
-    try window.bind.toggle(context, thumbnail, "useUniqueCharacterBorderColors", "Unique Character Focused Border Colors");
+    const unique_group = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("show_border_when_focused"));
+    try window.bind.toggle(context, thumbnail, "use_unique_character_border_colors", "Unique Character Focused Border Colors");
     try window.widgets.hintText(context, .src(@src()), "Each character gets its own color, in place of the Focused Border color.");
     try unique_group.close(context);
     try section.close(context);
@@ -200,8 +227,8 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     try window.bind.choiceBox(context, thumbnail, fields.style_field);
     // Unique colours replace it per character.
     const color = try widgets.openInlineGroup(context, .str("knots.border.color:" ++ fields.label), !is_color_overridden);
-    if (comptime @FieldType(config.ThumbnailConfig, fields.color_field) == ?u32) {
-        try window.bind.optionalColorBox(context, thumbnail, fields.color_field, window.session.profile().ptr.accentColor);
+    if (comptime @FieldType(config.Thumbnail, fields.color_field) == ?u32) {
+        try window.bind.optionalColorBox(context, thumbnail, fields.color_field, window.session.profile().target.accent_color);
     } else {
         try window.bind.colorBox(context, thumbnail, fields.color_field);
     }
@@ -212,28 +239,43 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     try window.widgets.hintText(context, .str("knots.border.hint:" ++ fields.label), fields.hint);
 }
 
-fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_simple_mode: bool) !void {
     const section = try window.widgets.openSection(context, "Visibility", "How see-through thumbnails are, and when they're hidden automatically.", &style.section);
-    try window.bind.slider(context, thumbnail, "thumbnailOpacity", "Opacity", .{ .display = .percent_of_255 });
+    try window.bind.slider(context, thumbnail, "thumbnail_opacity", "Opacity", .{ .display = .percent_of_255 });
     try window.widgets.hintText(context, .src(@src()), "Lower lets you see through thumbnails.");
-    try window.bind.toggle(context, thumbnail, "applyOpacityToOverlayTexts", "Apply Opacity to Overlay Texts");
-    try window.widgets.hintText(context, .src(@src()), "When off, texts stay solid while the thumbnail fades.");
-    try window.bind.toggle(context, thumbnail, "activeThumbnailHidden", "Hide Active Thumbnail");
+    if (!is_simple_mode) {
+        try window.bind.toggle(context, thumbnail, "apply_opacity_to_overlay_texts", "Apply Opacity to Overlay Texts");
+        try window.widgets.hintText(context, .src(@src()), "When off, texts stay solid while the thumbnail fades.");
+    }
+    try window.bind.toggle(context, thumbnail, "active_thumbnail_hidden", "Hide Active Thumbnail");
     try window.widgets.hintText(context, .src(@src()), "Hides the thumbnail of the client you're in.");
-    try window.bind.toggle(context, thumbnail, "hideWhenNoEveFocus", "Hide When No EVE Focus");
+    if (is_simple_mode) return section.close(context);
+    try window.bind.toggle(context, thumbnail, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails come back when you return to EVE.");
-    const delay = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("hideWhenNoEveFocus"));
-    try window.bind.number(context, thumbnail, "hideDebounceMs", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
+    const delay = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("hide_when_no_eve_focus"));
+    try window.bind.number(context, thumbnail, "hide_debounce_ms", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "Waits this long, so quick switches don't flicker.");
     try delay.close(context);
+    try section.close(context);
+}
+
+/// Simple Mode's stand-in for Placement's Enable Dragging, inverted.
+fn simplePlacement(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Thumbnail Placement", "", &style.section);
+    const interaction = window.session.profile().child("interaction");
+    // Click Through already stops dragging, as on Placement.
+    const lock = try window.widgets.openGroup(context, .src(@src()), !interaction.get("click_through"));
+    try window.bind.invertedToggle(context, interaction, "enable_dragging", "Lock Thumbnail Positions");
+    try lock.close(context);
+    try window.widgets.hintText(context, .src(@src()), "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.");
     try section.close(context);
 }
 
 /// Picks which of the tab's other sections are drawn.
 fn displayMode(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const section = try window.widgets.openSection(context, "Display Mode", "How clients are shown. With None, hotkeys and alerts keep working.", &style.section);
-    try window.bind.segmented(context, display, "viewMode", "Show Clients As", &.{ "Thumbnails", "Client List", "Both", "None" });
+    try window.bind.segmented(context, display, "view_mode", "Show Clients As", &.{ "Thumbnails", "Client List", "Both", "None" });
     try window.widgets.hintText(context, .src(@src()), "Client List is lighter on your PC than Thumbnails.");
-    if (display.get("viewMode") == .ThumbnailsAndList) try window.widgets.hintText(context, .src(@src()), "The list follows the thumbnails' colors and hiding.");
+    if (display.get("view_mode") == .thumbnails_and_list) try window.widgets.hintText(context, .src(@src()), "The list follows the thumbnails' colors and hiding.");
     try section.close(context);
 }

@@ -1,0 +1,188 @@
+//! A normal panel window's title bar, drawn in its client area to match the configuration window's: the app's mark, the title and the window's buttons; main thread only.
+const std = @import("std");
+const panel_window = @import("../platform/panel_window.zig");
+const text = @import("../platform/text.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
+const double_click_mod = @import("double_click.zig");
+const glyphs = @import("glyphs.zig");
+const panel_chrome = @import("panel_chrome.zig");
+const app_mark = @import("../app_mark.zig");
+const palette = @import("../palette.zig");
+const pixel_buffer = @import("../util/pixel_buffer.zig");
+const log = @import("../log.zig");
+
+const Rect = geometry.Rect;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const PanelWindow = panel_window.PanelWindow;
+const Writer = panel_chrome.Writer;
+const WindowEvent = window_event.WindowEvent;
+const slog = log.Scoped("title_bar");
+
+pub const HEIGHT = palette.TITLE_BAR_HEIGHT;
+const MARK_SIZE = app_mark.SIZE;
+/// Between the mark and the title, and between the title and the buttons.
+const GAP = 8;
+/// The configuration window's brand name's size.
+const FONT_SIZE = 14;
+
+pub const Button = enum { minimize, maximize, close };
+
+/// What an event did to the title bar.
+pub const Reaction = struct {
+    /// The bar took the event, so the window doesn't handle it.
+    is_handled: bool = false,
+    needs_redraw: bool = false,
+    /// A press on the bar's background, for the owner to drag the window by; only on X11, as Windows drags its caption itself.
+    starts_drag: bool = false,
+};
+
+pub const TitleBar = struct {
+    font: text.CachedFont = .{},
+    /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
+    mark: ?app_mark.Mark,
+    hovered: ?Button = null,
+    /// Held down; the window has the mouse captured until it's let go.
+    pressed: ?Button = null,
+    /// A WM_NCMOUSELEAVE is armed, to clear the maximize button's hover.
+    is_tracking_frame_leave: bool = false,
+    /// Presses on the bar's background, where a double click maximizes.
+    double_click: double_click_mod.DoubleClick = .{},
+
+    pub fn init() TitleBar {
+        const mark = app_mark.unpack() catch |err| blk: {
+            slog.warn("Failed to unpack the app's mark, so the title bar goes without: {}", .{err});
+            break :blk null;
+        };
+        return .{ .mark = mark };
+    }
+
+    pub fn deinit(self: *TitleBar, allocator: std.mem.Allocator) void {
+        self.font.deinit(allocator);
+    }
+
+    pub fn ensureFont(self: *TitleBar, allocator: std.mem.Allocator) !void {
+        try self.font.ensure(allocator, "title bar", palette.SEMIBOLD_FACE, FONT_SIZE, .regular);
+    }
+
+    /// What a frame of the bar depends on besides its title and width.
+    pub fn hash(self: *const TitleBar, hasher: *std.hash.Wyhash, panel: *const PanelWindow) void {
+        const state = [_]u8{ buttonCode(self.hovered), buttonCode(self.pressed), @intFromBool(panel.isMaximized()) };
+        hasher.update(&state);
+    }
+
+    /// The client area's input, before the window's own handling.
+    pub fn handleEvent(self: *TitleBar, panel: *const PanelWindow, event: WindowEvent) Reaction {
+        switch (event) {
+            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.clientSize().width, point)) },
+            // The cursor can leave the client area for the maximize button.
+            .pointer_leave => return .{ .needs_redraw = !isButton(self.hovered, .maximize) and self.setHovered(null) },
+            .left_press => |point| {
+                if (point.y >= HEIGHT) return .{};
+                const button = buttonAt(panel.clientSize().width, point) orelse {
+                    if (!self.double_click.isDoubleClick(point)) return .{ .is_handled = true, .starts_drag = true };
+                    panel.toggleMaximized();
+                    return .{ .is_handled = true };
+                };
+                panel.capturePointer();
+                self.pressed = button;
+                return .{ .is_handled = true, .needs_redraw = true };
+            },
+            .left_release => |point| {
+                const button = self.pressed orelse return .{};
+                self.pressed = null;
+                panel.releasePointer();
+                if (isButton(buttonAt(panel.clientSize().width, point), button)) click(panel, button);
+                return .{ .is_handled = true, .needs_redraw = true };
+            },
+            .capture_lost => {
+                if (self.pressed == null) return .{};
+                self.pressed = null;
+                return .{ .needs_redraw = true };
+            },
+            .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .set_cursor, .move_ended, .caption_double_click => return .{},
+        }
+    }
+
+    /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
+    pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, panel: *const PanelWindow, title: []const u8) void {
+        const canvas = bitmap.canvas();
+        const width: i32 = @intCast(canvas.width);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, palette.DIVIDER);
+        if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE);
+        const is_maximized = panel.isMaximized();
+        for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
+
+        writer.select(self.font.font() orelse return);
+        const text_left = palette.PADDING_X + MARK_SIZE + GAP;
+        const text_top = @divTrunc(HEIGHT - writer.lineHeight(), 2);
+        _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
+    }
+
+    /// Whether the hover changed.
+    pub fn setHovered(self: *TitleBar, button: ?Button) bool {
+        if (buttonCode(self.hovered) == buttonCode(button)) return false;
+        self.hovered = button;
+        return true;
+    }
+
+    /// Lit as the configuration window's are: red under the cursor for close, lighter while held for the others.
+    fn drawButton(self: *const TitleBar, canvas: pixel_buffer.Canvas, width: i32, button: Button, is_maximized: bool) void {
+        const button_box = buttonBox(width, button);
+        const is_hovered = isButton(self.hovered, button);
+        if (is_hovered) {
+            const is_held = isButton(self.pressed, button);
+            const fill = if (button == .close) palette.DESTRUCTIVE else if (is_held) palette.SURFACE_ALT else palette.SURFACE;
+            pixel_buffer.fillBox(canvas, button_box, fill);
+        }
+        const glyph: glyphs.Glyph = switch (button) {
+            .minimize => .window_minimize,
+            .maximize => if (is_maximized) .window_restore else .window_maximize,
+            .close => .window_close,
+        };
+        const left = button_box.left + @divTrunc(palette.CAPTION_BUTTON_WIDTH - glyphs.SIZE, 2);
+        const top = @divTrunc(HEIGHT - glyphs.SIZE, 2);
+        glyphs.draw(canvas, glyph, left, top, if (is_hovered) palette.TEXT else palette.MUTED);
+    }
+};
+
+/// `width` is the window's client area's.
+pub fn buttonAt(width: i32, point: geometry.Point) ?Button {
+    if (point.y < 0 or point.y >= HEIGHT) return null;
+    for (std.enums.values(Button)) |button| {
+        if (buttonBox(width, button).containsPoint(point)) return button;
+    }
+    return null;
+}
+
+pub fn isButton(found: ?Button, button: Button) bool {
+    const present = found orelse return false;
+    return present == button;
+}
+
+fn click(panel: *const PanelWindow, button: Button) void {
+    switch (button) {
+        .minimize => panel.minimize(),
+        .maximize => panel.toggleMaximized(),
+        .close => panel.requestClose(),
+    }
+}
+
+/// Flush with the bar's top and the window's right edge, close last.
+fn buttonBox(width: i32, button: Button) Rect {
+    const from_right: i32 = switch (button) {
+        .minimize => 3,
+        .maximize => 2,
+        .close => 1,
+    };
+    const left = width - from_right * palette.CAPTION_BUTTON_WIDTH;
+    return .fromSized(.{ .left = left, .top = 0, .width = palette.CAPTION_BUTTON_WIDTH, .height = HEIGHT });
+}
+
+/// 0 for none, so a hash or comparison never reads a null's undefined payload.
+fn buttonCode(button: ?Button) u8 {
+    const found = button orelse return 0;
+    return @as(u8, @backingInt(found)) + 1;
+}

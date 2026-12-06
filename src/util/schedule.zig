@@ -6,7 +6,7 @@ pub fn isDue(elapsed_ms: u64, interval_ms: u64, tick_interval_ms: u64) bool {
     return elapsed_ms + tick_interval_ms / 2 >= interval_ms;
 }
 
-/// For work whose gaps must never pass `interval_ms`: true on the last tick before waiting one more would.
+/// For work whose gaps must never exceed `interval_ms`: true on the last tick before waiting another tick would exceed it.
 pub fn nextTickWouldBeLate(elapsed_ms: u64, interval_ms: u64, tick_interval_ms: u64) bool {
     return elapsed_ms + tick_interval_ms > interval_ms;
 }

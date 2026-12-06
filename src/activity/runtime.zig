@@ -1,8 +1,7 @@
 //! The profile's live activity trackers, and the throttled push of their values onto the roster.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
-const set = @import("../thumbnail/set.zig");
 const stats_mod = @import("stats.zig");
 const roster_mod = @import("../clients/roster.zig");
 const scout = @import("../clients/scout.zig");
@@ -14,7 +13,6 @@ const ping_mod = @import("ping.zig");
 const schedule = @import("../util/schedule.zig");
 const log = @import("../log.zig");
 
-const ThumbnailSet = set.ThumbnailSet;
 const ActivityStats = stats_mod.ActivityStats;
 const Roster = roster_mod.Roster;
 const Config = config_mod.Config;
@@ -29,7 +27,7 @@ const TickContext = struct {
     roster: *Roster,
     windows: []const scout.EveWindow,
     /// The tick's start.
-    now: win32.Ticks,
+    now: clock.Ticks,
     tick_interval_ms: u64,
 };
 
@@ -45,20 +43,20 @@ pub const Trackers = struct {
     /// Owned; main thread only.
     resources: ?*resources_mod.ResourceTracker = null,
     /// Owned; main thread only.
-    ping: ?*ping_mod.PingTracker = null,
-    last_dps_update: win32.Ticks = .{},
-    last_mining_update: win32.Ticks = .{},
-    last_bounty_update: win32.Ticks = .{},
-    last_resource_update: win32.Ticks = .{},
-    last_ping_update: win32.Ticks = .{},
-    last_alert_check: win32.Ticks = .{},
+    ping: ?*ping_mod.Tracker = null,
+    last_dps_update: clock.Ticks = .{},
+    last_mining_update: clock.Ticks = .{},
+    last_bounty_update: clock.Ticks = .{},
+    last_resource_update: clock.Ticks = .{},
+    last_ping_update: clock.Ticks = .{},
+    last_alert_check: clock.Ticks = .{},
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Trackers {
         return .{ .allocator = allocator, .io = io };
     }
 
     /// Keeps enabled trackers' history; without `monitor`, the log-fed trackers are dropped.
-    pub fn setup(self: *Trackers, config: *const Config, monitor: ?*chatlog.ChatlogMonitor) void {
+    pub fn setup(self: *Trackers, config: *const Config, monitor: ?*chatlog.Monitor) void {
         // Checked before reconcile, which can free a tracker the worker still reads.
         if (monitor) |active_monitor| {
             if (!active_monitor.isWorkerStopped("trackers")) return;
@@ -68,7 +66,7 @@ pub const Trackers = struct {
         self.reconcile(tracker_mod.MiningTracker, &self.mining, has_monitor and config.tracksMining(), config.mining.window_seconds, "Mining rate");
         self.reconcile(tracker_mod.BountyTracker, &self.bounty, has_monitor and config.tracksBounty(), config.bounty.window_seconds, "Bounty rate");
         self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
-        self.setupSampler(ping_mod.PingTracker, &self.ping, config.tracksPing(), "Ping");
+        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
 
         if (monitor) |active_monitor| active_monitor.setTrackers(self.combat, self.mining, self.bounty);
     }
@@ -79,7 +77,7 @@ pub const Trackers = struct {
         self.destroy(tracker_mod.MiningTracker, &self.mining, null);
         self.destroy(tracker_mod.BountyTracker, &self.bounty, null);
         self.destroy(resources_mod.ResourceTracker, &self.resources, null);
-        self.destroy(ping_mod.PingTracker, &self.ping, null);
+        self.destroy(ping_mod.Tracker, &self.ping, null);
     }
 
     fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: u32, label: []const u8) void {
@@ -97,7 +95,7 @@ pub const Trackers = struct {
             slog.err("Failed to create {s} tracker: {}", .{ label, err });
             return;
         };
-        tracker.* = T.init(self.allocator, self.io, window_seconds);
+        tracker.* = .init(self.allocator, self.io, window_seconds);
         slot.* = tracker;
         slog.debug("{s} tracking enabled ({d}s window)", .{ label, window_seconds });
     }
@@ -113,7 +111,7 @@ pub const Trackers = struct {
             slog.err("Failed to create {s} tracker: {}", .{ label, err });
             return;
         };
-        tracker.* = T.init(self.allocator);
+        tracker.* = .init(self.allocator);
         slot.* = tracker;
         slog.debug("{s} tracking enabled", .{label});
     }
@@ -127,10 +125,13 @@ pub const Trackers = struct {
     }
 
     /// `now` is the tick's start, so the schedule holds however long the work takes.
-    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks, tick_interval_ms: u64, thumbnail_set: ?*ThumbnailSet, notifier: *const Notifier) void {
+    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
         const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
         if (self.combat) |t| pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
-        if (self.mining) |t| pushThrottled(tracker_mod.MiningTracker, pushMining, t, context, &self.last_mining_update, config.mining.update_interval_ms);
+        if (self.mining) |t| {
+            // Also kept for the mining alerts alone, when a pushed rate would only redraw thumbnails.
+            if (config.showsMiningRate()) pushThrottled(tracker_mod.MiningTracker, pushMining, t, context, &self.last_mining_update, config.mining.update_interval_ms);
+        }
         if (self.bounty) |t| pushThrottled(tracker_mod.BountyTracker, pushBounty, t, context, &self.last_bounty_update, config.bounty.update_interval_ms);
 
         if (schedule.isDue(now.elapsedSince(self.last_alert_check), ALERT_CHECK_INTERVAL_MS, tick_interval_ms)) {
@@ -146,7 +147,7 @@ pub const Trackers = struct {
             }
         }
 
-        self.setupSampler(ping_mod.PingTracker, &self.ping, config.tracksPing(), "Ping");
+        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
         if (self.ping) |tracker| {
             var has_changed = tracker.poll();
             if (schedule.isDue(now.elapsedSince(self.last_ping_update), config.ping.update_interval_ms, tick_interval_ms)) {
@@ -156,30 +157,28 @@ pub const Trackers = struct {
             }
             if (has_changed) pushPing(tracker, notifier.roster, windows);
         }
-
-        if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
     }
 
-    fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
-        const idle_window_ms: u64 = @as(u64, config.mining.idle_alert_window_seconds) * std.time.ms_per_s;
+    fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks) void {
+        const idle_ms: u64 = @as(u64, config.mining.idle_alert_window_seconds) * std.time.ms_per_s;
         const stopped_window_ms: u64 = @as(u64, config.mining.stopped_alert_window_seconds) * std.time.ms_per_s;
         for (windows) |eve_window| {
             if (self.combat) |combat| {
-                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.hwnd, .{ .notification_type = .TakingDamage });
+                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.window, .{ .notification_type = .taking_damage });
             }
             if (self.mining) |mining| {
-                if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkIdleAlert, .{ now, idle_window_ms, config.mining.idle_alert_threshold }, false)) {
-                    notifier.notify(eve_window.hwnd, .{ .notification_type = .MiningIdle });
+                if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkIdleAlert, .{ now, idle_ms }, false)) {
+                    notifier.notify(eve_window.window, .{ .notification_type = .mining_idle });
                 }
                 if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkStoppedAlert, .{ now, stopped_window_ms }, false)) {
-                    notifier.notify(eve_window.hwnd, .{ .notification_type = .MiningStopped });
+                    notifier.notify(eve_window.window, .{ .notification_type = .mining_stopped });
                 }
             }
         }
     }
 };
 
-fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, win32.Ticks) void, tracker: *T, context: TickContext, last_update: *win32.Ticks, interval_ms: u32) void {
+fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, clock.Ticks) void, tracker: *T, context: TickContext, last_update: *clock.Ticks, interval_ms: u32) void {
     if (!schedule.isDue(context.now.elapsedSince(last_update.*), interval_ms, context.tick_interval_ms)) return;
     last_update.* = context.now;
 
@@ -188,32 +187,34 @@ fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.E
     }
 }
 
-fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const dps = tracker.query(eve_window.character_name, tracker_mod.CombatWindow.computeDps, .{now}, .{ .incoming = 0.0, .outgoing = 0.0 });
-    roster.updateStats(eve_window.hwnd, ActivityStats.setDps, .{ dps.incoming, dps.outgoing });
+    roster.updateStats(eve_window.window, ActivityStats.setDps, .{ dps.incoming, dps.outgoing });
 }
 
-fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{now}, .{ .m3 = 0.0, .isk = 0.0 });
-    roster.updateStats(eve_window.hwnd, ActivityStats.setMining, .{ rates.m3, rates.isk });
+    roster.updateStats(eve_window.window, ActivityStats.setMining, .{ rates.m3, rates.isk });
+    const laser_counts = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.laserCounts, .{now}, .{ .active_count = 0, .fitted_count = 0 });
+    roster.updateStats(eve_window.window, ActivityStats.setLasers, .{ laser_counts.active_count, laser_counts.fitted_count });
 }
 
-fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const isk_rate = tracker.query(eve_window.character_name, tracker_mod.BountyWindow.computeIskRate, .{now}, 0.0);
-    roster.updateStats(eve_window.hwnd, ActivityStats.setBounty, .{isk_rate});
+    roster.updateStats(eve_window.window, ActivityStats.setBounty, .{isk_rate});
 }
 
-fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: win32.Ticks) void {
+fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: clock.Ticks) void {
     tracker.sampleAll(windows, now);
     for (windows) |eve_window| {
-        const stats = tracker.getStats(eve_window.process_id);
-        roster.updateStats(eve_window.hwnd, ActivityStats.setResources, .{ stats.cpu_percent, stats.ram_mb, stats.vram_mb, stats.has_vram });
+        const stats = tracker.statsOf(eve_window.process_id);
+        roster.updateStats(eve_window.window, ActivityStats.setResources, .{ stats.cpu_percent, stats.ram_mb, stats.vram_mb, stats.has_vram });
     }
 }
 
-fn pushPing(tracker: *const ping_mod.PingTracker, roster: *Roster, windows: []const scout.EveWindow) void {
+fn pushPing(tracker: *const ping_mod.Tracker, roster: *Roster, windows: []const scout.EveWindow) void {
     for (windows) |eve_window| {
         const ping = tracker.pingOf(eve_window.process_id);
-        roster.updateStats(eve_window.hwnd, ActivityStats.setPing, .{ ping.is_connected, ping.rtt_ms });
+        roster.updateStats(eve_window.window, ActivityStats.setPing, .{ ping.is_connected, ping.rtt_ms });
     }
 }

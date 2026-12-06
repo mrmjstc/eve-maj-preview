@@ -59,7 +59,7 @@ pub fn apply(allocator: std.mem.Allocator, body: []const u8, systems: []System) 
             continue;
         };
         const percent = if (row.victory_points_threshold == 0) 0 else @min(100, @as(u64, row.victory_points) * 100 / row.victory_points_threshold);
-        systems[system] = .{
+        systems[system.toInt()] = .{
             .occupier = occupier,
             .owner = factionOf(row.owner_faction_id) orelse occupier,
             .contested_percent = @intCast(percent),
@@ -90,16 +90,16 @@ test "apply reads each system's occupier, owner, contest and state" {
         \\{"contested":"vulnerable","occupier_faction_id":500004,"owner_faction_id":500004,"solar_system_id":30005295,"victory_points":90000,"victory_points_threshold":75000},
         \\{"contested":"contested","occupier_faction_id":123,"owner_faction_id":123,"solar_system_id":30005296,"victory_points":1,"victory_points_threshold":75000}]
     , &systems);
-    const first = systems[universe.findSystemById(30002957).?];
+    const first = systems[universe.findSystemById(30002957).?.toInt()];
     try testing.expectEqualStrings("Amarr Empire", faction(first.occupier).name);
     try testing.expectEqualStrings("Minmatar Republic", faction(first.owner).name);
-    try testing.expectEqual(@as(u8, 50), first.contested_percent);
+    try testing.expectEqual(50, first.contested_percent);
     try testing.expectEqual(State.contested, first.state);
-    const second = systems[universe.findSystemById(30005295).?];
-    try testing.expectEqual(@as(u8, 100), second.contested_percent);
+    const second = systems[universe.findSystemById(30005295).?.toInt()];
+    try testing.expectEqual(100, second.contested_percent);
     try testing.expectEqual(State.vulnerable, second.state);
-    try testing.expectEqual(NO_FACTION, systems[universe.findSystemById(30005296).?].occupier);
-    try testing.expectEqual(NO_FACTION, systems[universe.findSystem("Jita").?].occupier);
+    try testing.expectEqual(NO_FACTION, systems[universe.findSystemById(30005296).?.toInt()].occupier);
+    try testing.expectEqual(NO_FACTION, systems[universe.findSystem("Jita").?.toInt()].occupier);
 }
 
 test "apply fails on a malformed reply" {

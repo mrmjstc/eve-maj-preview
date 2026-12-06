@@ -9,10 +9,10 @@ pub const ChatAlertKind = enum {
     intel,
     keyword,
 
-    pub fn notificationType(self: ChatAlertKind) notification.NotificationType {
+    pub fn notificationType(self: ChatAlertKind) notification.Kind {
         return switch (self) {
-            .intel => .ChatIntel,
-            .keyword => .ChatKeyword,
+            .intel => .chat_intel,
+            .keyword => .chat_keyword,
         };
     }
 
@@ -24,7 +24,7 @@ pub const ChatAlertKind = enum {
     }
 };
 
-pub const ChatAlertConfig = struct {
+pub const ChatAlert = struct {
     name: []const u8 = "",
     enabled: bool = true,
     kind: ChatAlertKind = .intel,
@@ -39,16 +39,16 @@ pub const ChatAlertConfig = struct {
     /// How long the same system or keyword stays quiet after alerting for this rule.
     cooldown_ms: u32 = 15000,
     /// How this rule's alerts look and sound; no throttle, as that would drop a different message and cooldown_ms does its job.
-    alert: notifications.NotificationTypeConfig = .{ .throttle_ms = 0, .show_text = ChatAlertKind.intel.showsTextByDefault() },
+    alert: notifications.Alert = .{ .throttle_ms = 0, .show_text = ChatAlertKind.intel.showsTextByDefault() },
 
     pub const ranges = .{
         .max_jumps = .{ 0, 30 },
         .cooldown_ms = .{ 0, 300000 },
     };
 
-    pub fn validate(self: *ChatAlertConfig) void {
-        ranges_mod.clamp(ChatAlertConfig, self);
+    pub fn validate(self: *ChatAlert) void {
+        ranges_mod.clamp(ChatAlert, self);
     }
 
-    pub const Wire = wire.Wire(ChatAlertConfig);
+    pub const Wire = wire.Wire(ChatAlert);
 };

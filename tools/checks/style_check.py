@@ -18,22 +18,30 @@ declarations (a colour among the palette, a global beside the one it works with)
 import argparse
 import os
 import re
+import subprocess
 import sys
 
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "util/http_client.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
-BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr_", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
-BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs"}
+BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
+BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
+# §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
+HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
-# §2: files whose fields or parameters mirror an external schema: the profile JSON, Win32 and COM structs.
-SCHEMA_FILES = ("config/", "config.zig", "platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "util/http_client.zig")
+# §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
+SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
+# §8: folders, or a feature's file stems, holding one OS's code behind a facade.
+BACKEND_NAMES = {"windows", "x11", "linux", "freetype"}
+# §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
+OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "tests.zig"}
+OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
@@ -42,37 +50,31 @@ TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|
 DOC_ITEM = re.compile(r"^///\s*`[^`]+`[^:`]{0,20}:\s")
 # §3: where a one-sentence comment has started doing a paragraph's work.
 MAX_COMMENT_LENGTH = 150
-# §6: std declarations Zig 0.17 marks deprecated, and what replaces each.
+# §6: deprecated std methods, which std_deprecations can't find by path, and what replaces each.
 DEPRECATED_STD = {
-    r"std\.fmt\.bufPrint\b": "std.mem.print",
-    r"std\.fmt\.bufPrintSentinel\b": "std.mem.printSentinel",
-    r"std\.fmt\.allocPrint\b": "allocator.print",
-    r"std\.fmt\.allocPrintSentinel\b": "allocator.printSentinel",
-    r"std\.mem\.indexOf\b": "std.mem.find",
-    r"std\.mem\.indexOfScalar\b": "std.mem.findScalar",
-    r"std\.mem\.indexOfScalarPos\b": "std.mem.findScalarPos",
-    r"std\.mem\.indexOfAny\b": "std.mem.findAny",
-    r"std\.mem\.indexOfPos\b": "std.mem.findPos",
-    r"std\.mem\.lastIndexOf\w*": "std.mem.find...Last",
-    r"std\.(?:bit_set\.)?StaticBitSet\b": "std.bit_set.Static",
-    r"std\.(?:bit_set\.)?IntegerBitSet\b": "std.bit_set.Integer",
-    r"std\.(?:bit_set\.)?ArrayBitSet\b": "std.bit_set.Array",
-    r"std\.AutoArrayHashMapUnmanaged\b": "std.array_hash_map.Auto",
-    r"std\.StringArrayHashMapUnmanaged\b": "std.array_hash_map.String",
-    r"std\.ArrayHashMapUnmanaged\b": "std.array_hash_map.Custom",
-    r"std\.ArrayListUnmanaged\b": "std.ArrayList",
     r"\.getLastOrNull\(\)": ".last()",
-    r"std\.unicode\.utf8Decode\b": "std.unicode.Utf8View",
-    r"std\.heap\.DebugAllocator\b": "std.heap.SafeAllocator",
-    r"std\.fs\.max_path_bytes\b": "std.Io.Dir.max_path_bytes",
 }
+# §6: what an `@as` wraps that has no type without it.
+NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
+                     "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
+# §7: the modules that start threads for the rest, and what starting one directly looks like.
+THREAD_STARTERS = {"util/background.zig", "util/detached.zig", "util/threads.zig"}
+# Config.is_simple_mode's setter and its methods, and the tray, whose menu is laid out for Simple Mode rather than one feature.
+SIMPLE_MODE_READERS = {"config.zig", "config/store.zig", "tray/menu.zig"}
+THREAD_SPAWN = re.compile(r"\b(?:detached|threads|std\.Thread)\.spawn\(")
+# §4: the roots, which route std.log into the log file.
+ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
+# §6: read from the installed std by main; see std_deprecations.
+STD_DEPRECATIONS = {}
 # A tag list's parts are a few words each; a longer one is a clause.
 MAX_TAG_WORDS = 4
 # §6: field calls that don't change the field, so a method making only these reads self.
 READ_ONLY_CALLS = {"get", "contains", "count", "items", "slice", "len", "hash", "eql", "dupe", "dupeZ", "dupeSentinel", "alloc", "create", "free", "destroy", "print", "allocPrint", "keyIterator", "valueIterator"}
 # §6: anytype parameters whose shape their name already says.
 SELF_EXPLAINING_ANYTYPE = {"args", "writer", "value", "self", "json_writer", "jw", "source", "options"}
+# §9: a setting read inside a condition; a profile or the global settings lent with `&` isn't one.
+SETTING_READ = re.compile(r"(?<![&\w.])(?:self\.)?(?:store\.(?:live|saved)|global_settings|settings)\.\w")
 
 
 class Source:
@@ -174,12 +176,21 @@ def reads_as_statement(name):
     )
 
 
+def repeats_namespace(name, file_path):
+    """Whether a type's name starts with its file's (history_panel.zig's HistoryPanelWindow), or one in config/ ends in Config."""
+    stem = "".join(word.capitalize() for word in file_path.rsplit("/", 1)[-1].removesuffix(".zig").split("_"))
+    if name != stem and name.startswith(stem) and name[len(stem)].isupper():
+        return True
+    return file_path.startswith("config/") and re.search(r"Configs?$", name) is not None and name != "Config"
+
+
 def import_category(file_path, import_path):
     if not import_path.endswith(".zig"):
         return 0
     if import_path.split("/")[-1] == "log.zig":
         return 3
-    if "platform/" in import_path or (file_path.startswith("platform/") and "/" not in import_path):
+    target = os.path.normpath(os.path.join(os.path.dirname(file_path), import_path)).replace(os.sep, "/")
+    if target.startswith("platform/"):
         return 1
     return 2
 
@@ -265,8 +276,8 @@ def check_layout(s):
         if re.match(r"^(const|var|fn)\s", lines[i]):
             s.add(i, "test-scaffold", "what the tests share goes above the first test, after const testing")
 
-    # Imports, aliases, constants, types, globals, public functions, private functions, tests; win32.zig groups by API area (§8).
-    if s.path == "platform/win32.zig":
+    # Imports, aliases, constants, types, globals, public functions, private functions, tests; header files group by API area (§8).
+    if s.path in HEADER_FILES:
         return
     rank = {"import": 0, "alias": 1, "constant": 2, "type": 3, "global": 4, "pub_fn": 5, "fn": 6, "test": 7}
     seen_highest = None
@@ -306,11 +317,14 @@ def check_names(s):
 
     for i, line in enumerate(lines):
         m = re.match(r"^(?:pub\s+)?const\s+(\w+)(?:\s*:\s*[^=]+)?\s*=\s*(-?\d|\")", line)
-        if m and re.search(r"[a-z]", m.group(1)) and path != "platform/win32.zig":
+        if m and re.search(r"[a-z]", m.group(1)) and path not in HEADER_FILES:
             s.add(i, "constant-case", f"module-level constant '{m.group(1)}' should be SCREAMING_SNAKE")
         m = re.match(r"^(?:pub\s+)?var\s+(\w+)", line)
         if m and not m.group(1).startswith("g_"):
             s.add(i, "global-prefix", f"mutable global '{m.group(1)}' needs the g_ prefix")
+        m = re.match(r"^(?:pub )?const ([A-Z]\w*) = (?:extern |packed )?(?:struct|enum|union)\b", line)
+        if m and repeats_namespace(m.group(1), path):
+            s.add(i, "namespace-repeat", f"'{m.group(1)}' repeats its namespace, which callers already write: drop it from the name (§2)")
 
     declared = set()
     for i, code in enumerate(codes):
@@ -345,12 +359,24 @@ def check_names(s):
         m = re.search(r"\bfn ([a-z]{1,2})\(", code)
         if m:
             s.add(i, "short-fn-name", f"function '{m.group(1)}': spell the word out (§2)")
+        m = re.search(r"\bfn (\w+Len)\(", code)
+        if m and "extern" not in code:
+            s.add(i, "abbreviation", f"function '{m.group(1)}': spell the word out, Length (§2)")
+        m = re.search(r"\bfn (get[A-Z]\w*)\(", code)
+        if m and "extern" not in code:
+            s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
 
     # _mod only when the bare stem would clash; config_mod is STYLE.md's own example, since `config` is a common field name.
     for i, line in enumerate(lines):
         m = re.match(r"^const (\w+)_mod = @import\(\"(?:[^\"]*/)?(\w+)\.zig\"\);", line)
         if m and m.group(1) == m.group(2) and m.group(1) != "config" and m.group(1) not in declared and not re.search(r"\bfn " + m.group(1) + r"\b", s.text):
             s.add(i, "mod-alias", f"'{m.group(1)}_mod': nothing named '{m.group(1)}' clashes, so drop _mod")
+
+    # An alias may add a folder or _mod to the stem, but keeps the stem, so a reader can find the file; vk is STYLE.md's one exception.
+    for i, line in enumerate(lines):
+        m = re.match(r"^(?:pub )?const (\w+) = @import\(\"(?:[^\"]*/)?(\w+)\.zig\"\);", line)
+        if m and m.group(2) not in m.group(1) and (m.group(1), m.group(2)) != ("vk", "virtual_keys"):
+            s.add(i, "import-alias", f"'{m.group(1)}': name the import for its file, {m.group(2)}, or {m.group(2)}_mod where that clashes")
 
     # An import named like a field compiles but reads as the field, so the import takes _mod.
     imported = set(re.findall(r"^const (\w+) = @import\(\"[^\"]+\.zig\"\);", s.text, re.M))
@@ -410,12 +436,12 @@ def check_names(s):
                 s.add(i, "unit", f"'{name}': include its unit in the name", True)
         for m in re.finditer(r"\b(?:const|var)\s+(\w+)\s*:\s*bool\b|[(,]\s*(\w+)\s*:\s*bool\s*[,)]|^\s+(\w+)\s*:\s*bool\s*[,=]", code):
             name = m.group(1) or m.group(2) or m.group(3)
-            if not name or not name.islower() and "_" not in name and any(c.isupper() for c in name):
+            if not name or name == "_" or not name.islower() and "_" not in name and any(c.isupper() for c in name):
                 continue
             # Config fields are the profile JSON's names, which keep their spelling.
             if m.group(3) and path.startswith("config/"):
                 continue
-            if not reads_as_statement(name):
+            if not reads_as_statement(name.lower()):
                 s.add(i, "bool-name", f"'{name}': name a boolean as a statement (is_, has_, should_, a past tense or a third-person verb)", True)
 
     for i, code in enumerate(codes):
@@ -450,6 +476,26 @@ def check_names(s):
             for name in re.findall(r"\b(?:const|var)\s+([a-z])\s*[:=]", code) + re.findall(r"[(,]\s*([a-z])\s*:", code if "fn " in code else ""):
                 if name not in SINGLE_LETTERS_ALLOWED:
                     s.add(i, "single-letter", f"'{name}': single letters are for loop captures, colour channels, formula terms and short if-captures", True)
+
+    if not is_schema_file:
+        for i, code in enumerate(codes):
+            m = re.search(r"=\s*enum\b[^{]*\{(.*)$", code)
+            if not m:
+                continue
+            if "}" in m.group(1):
+                members = [(i, m.group(1).split("}")[0])]
+            else:
+                members, depth, j = [], 1, i + 1
+                while j < len(codes) and depth > 0:
+                    if depth == 1:
+                        members.append((j, codes[j]))
+                    depth += codes[j].count("{") - codes[j].count("}")
+                    j += 1
+            if any("saves_tags_verbatim" in text for _, text in members):
+                continue
+            for j, text in members:
+                for tag in re.findall(r"(?:^\s*|[{,]\s*)([A-Z]\w*)\s*(?:=\s*[^,}]+)?(?=\s*,|\s*$)", text):
+                    s.add(j, "tag-case", f"enum tag '{tag}' is snake_case, unless the enum declares saves_tags_verbatim")
 
     for i, line in enumerate(lines):
         m = re.match(r"^const (\w+) = @import\(\"[^\"]*virtual_keys\.zig\"\);", line)
@@ -544,6 +590,9 @@ def check_errors(s):
                     s.add(j, "append-last", "append can fail and leave the list empty: use the item it returns")
                     break
 
+    if s.path in ROOT_FILES and not re.search(r"^pub const std_options\b.*\.logFn = log\.stdLogFn", s.text, re.M):
+        s.add(0, "std-options", "a root sets std_options.logFn = log.stdLogFn, so std.log lines reach the log file (§4)")
+
     for i, line in enumerate(lines):
         m = re.search(r"slog\.err\(\"([^\"]*)", line)
         if m and not m.group(1).startswith("Failed to"):
@@ -567,6 +616,11 @@ def check_errors(s):
             for placeholder, arg in zip(placeholders, parts):
                 if placeholder == "{s}" and re.search(r"(name|path|dir|url|title|file)\b", arg, re.I) and not re.search(r"@\w+Name|\w\(", arg):
                     s.add(i, "message-quote", f"quote '{arg}' in a warn/err message: '{{s}}'", True)
+
+
+def needs_left_type(type_name, is_ui_file):
+    """§6's knots deviation covers the UI's own types, written bare (Rect) or through ui; any other module's type goes on the left."""
+    return not is_ui_file or ("." in type_name and not type_name.startswith("ui."))
 
 
 def check_idioms(s):
@@ -597,21 +651,60 @@ def check_idioms(s):
                     break
         if "HWND_TOP" in code and "HWND_TOPMOST" not in code:
             s.add(i, "hwnd-top", "HWND_TOP doesn't compile against HWND; use HWND_NOTOPMOST with SWP_NOZORDER")
-        # `try` passes the result type through, and a generic's arguments are part of its name; `catch` doesn't, so it's left out below.
+        # `try` passes the result type through, and a generic's arguments are part of its name; `catch` and `orelse` don't, so they're left out below.
         m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init|empty|initCapacity)\b", code)
-        if m and not re.search(r"\bcatch\b", statement_text(codes, i)):
+        if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
+        if re.search(r"\bfn deinit\(self: \*const ", code):
+            s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
+        # config/ reads profiles field by field, so one bad setting doesn't drop the rest, and migrates them as trees.
+        if re.search(r"\bparseFrom\w+\((?:std\.json\.)?Value\b", code) and not s.path.startswith("config/"):
+            s.add(i, "json-value", "parse into a struct with .ignore_unknown_fields = true, not a std.json.Value walked by hand (§6)")
+        managed_map = re.search(r"\bstd\.(AutoHashMap|StringHashMap|HashMap)\(", code)
+        if managed_map:
+            s.add(i, "managed-map", f"hash maps are unmanaged: use std.{managed_map.group(1)}Unmanaged, start from .empty and pass the allocator (§5)")
+        if re.match(r"^\s*(?:pub\s+)?inline\s+fn\s", code):
+            s.add(i, "inline-fn", "inline is for semantics: drop it unless the function doesn't compile without it (§6)")
+        tuple = re.search(r"\binline for \(\.\{([^{}]*)\}\)", code)
+        if tuple and all(re.fullmatch(r"\s*(true|false|-?[\d_.]+|0x[\dA-Fa-f_]+)\s*", part) for part in tuple.group(1).split(",")):
+            s.add(i, "inline-tuple", "nothing here needs a comptime value: iterate an array, for ([_]T{ ... }) (§6)")
+        if re.search(r"\bstd\.mem\.zeroes\(\[", code):
+            s.add(i, "zeroes-array", "a zeroed array is @splat(0); std.mem.zeroes is for extern structs (§6)")
+        if re.search(r"@fromBackingInt\((?:@intCast\()?[\w.]+\.\w+\)", code):
+            s.add(i, "enum-in-int", "an enum kept in an integer field: store the enum, or make what holds it a tagged union (§6)")
+        elif re.search(r"@fromBackingInt\(@intCast\((?!@backingInt\()", code):
+            s.add(i, "enum-from-int", "an integer forced into an enum: keep the value an enum, or convert at a boundary with std.enums.fromInt (§6)")
+        alias = re.match(r"^\s*(?:pub\s+)?const ([A-Z]\w*(?:Index|Id|ID))\s*=\s*([ui]\d+);", code)
+        if alias:
+            s.add(i, "index-alias", f"'{alias.group(1)}' is its own type, enum({alias.group(2)}) {{ _ }} with fromInt and toInt, so another integer can't pass for it (§6)")
+        # A usize is a plain slice position; one narrowed to fit a stored list is an index worth a type.
+        lookup = re.match(r"^\s*pub fn (\w+(?:At|Of))\(.*\) \?([ui](?:8|16|32)) \{", code)
+        if lookup:
+            s.add(i, "index-return", f"'{lookup.group(1)}' returns a place as a bare ?{lookup.group(2)}: give the index its own type, enum({lookup.group(2)}) {{ _ }} with fromInt and toInt (§6)")
+        if re.search(r"\[@backingInt\(", code):
+            s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
+        reported = False
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)
             if found:
-                s.add(i, "deprecated-std", f"'{found.group(0)}' is deprecated in Zig 0.17: use {replacement} (§6)")
-        # knots UI files build their trees from `Rect{...}` literals by convention; everywhere else the type goes on the left.
-        if not is_ui_file:
-            literal = re.search(r"^\s*(?:var|const) (\w+) = ((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
-            if literal:
-                s.add(i, "struct-literal", f"'{literal.group(1)}': write `{literal.group(1)}: {literal.group(2)} = .{{...}}` (§6)")
+                s.add(i, "deprecated-std", f"'{found.group(0)}' is deprecated: use {replacement} (§6)")
+                reported = True
+        for chain in ([] if reported else re.findall(r"(?<![\w.])std(?:\.\w+)+", code)):
+            parts = chain.split(".")
+            name = next((".".join(parts[:n]) for n in range(len(parts), 1, -1) if ".".join(parts[:n]) in STD_DEPRECATIONS), None)
+            if name:
+                s.add(i, "deprecated-std", f"'{name}' is deprecated: {STD_DEPRECATIONS[name]} (§6)")
+                break
+        # knots UI files build their trees from `Rect{...}` literals by convention, but a type from another module still goes on the left there.
+        literal = re.search(r"^\s*(?:var|const) (\w+) = ((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
+        if literal and needs_left_type(literal.group(2), is_ui_file):
+            s.add(i, "struct-literal", f"'{literal.group(1)}': write `{literal.group(1)}: {literal.group(2)} = .{{...}}` (§6)")
+        # A typed declaration passes its type through orelse and catch to the fallback, so the literal needs no name.
+        fallback_literal = re.search(r"^\s*(?:var|const) (\w+) = .*\b(orelse|catch)\s+(?:\|\w+\|\s*)?((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
+        if fallback_literal and needs_left_type(fallback_literal.group(3), is_ui_file):
+            s.add(i, "struct-literal", f"'{fallback_literal.group(1)}': write `{fallback_literal.group(1)}: {fallback_literal.group(3)} = ... {fallback_literal.group(2)} .{{...}}` (§6)")
 
     for name, start, end, signature in s.functions:
         sig = code_only(signature)
@@ -640,6 +733,38 @@ def check_idioms(s):
             s.add(i, "pointer-global", "a pointer global set at startup is ?*T = null")
 
 
+def std_deprecations():
+    """Each top-level std declaration whose doc comment says it's deprecated, as {"std.mem.copyForwards": doc}, read from
+    the installed Zig's std; empty, with a note, when zig isn't on PATH."""
+    try:
+        env = subprocess.run(["zig", "env"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        print("note: zig isn't on PATH, so deprecated-std checks only its own list", file=sys.stderr)
+        return {}
+    std_dir = re.search(r'\.std_dir\s*=\s*"([^"]+)"', env).group(1).replace("\\\\", "\\")
+    found = {}
+    for directory, _, names in os.walk(std_dir):
+        for file_name in names:
+            if not file_name.endswith(".zig"):
+                continue
+            path = os.path.join(directory, file_name)
+            relative = os.path.relpath(path, std_dir).replace(os.sep, "/")[:-4]
+            prefix = "std" if relative == "std" else "std." + relative.replace("/", ".")
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().split("\n")
+            doc = []
+            for line in lines:
+                if line.startswith("///"):
+                    doc.append(line[3:].strip())
+                    continue
+                m = re.match(r"pub\s+(?:inline\s+)?(?:const|fn|var)\s+(\w+)", line)
+                text = " ".join(doc)
+                if m and re.search(r"\bdeprecated\b", text, re.I):
+                    found[f"{prefix}.{m.group(1)}"] = re.search(r"[^.]*deprecated.*", text, re.I).group(0).strip()
+                doc = []
+    return found
+
+
 def check_receivers(s):
     """§6: a *T method that never writes through self takes *const T, and one type's read-only methods agree (advisories)."""
     by_type = {}
@@ -648,7 +773,8 @@ def check_receivers(s):
         if m:
             by_type.setdefault(m.group(2), []).append((name, start, end, m.group(1) == "*"))
     writes = [
-        re.compile(r"self\.[\w.\[\]]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"self\.[\w.\[\]?]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"\(self\.[\w.]+\)\s*\|\*"),
         re.compile(r"&self\.\w+"),
         re.compile(r"=\s*self\s*[,}]"),
         re.compile(r"[(,]\s*self\s*[,)]"),
@@ -697,18 +823,202 @@ def writes_through_capture(body):
 
 
 def check_win32(s):
-    """§8: where Win32 declarations live, win32.zig not logging, and window procedures' calling convention."""
+    """§8: where Win32 declarations live, handle types, win32.zig not logging, and window procedures' calling convention."""
     if s.path not in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             if re.search(r"\bextern\s+(\"\w*\"\s+)?fn\b", code):
-                s.add(i, "extern", "Win32 declarations live in platform/win32.zig")
-    if s.path == "platform/win32.zig":
+                s.add(i, "extern", "Win32 declarations live in platform/windows/win32.zig")
+    if s.path in EXTERN_FILES:
+        for i, code in enumerate(s.codes):
+            m = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*(\??)\s*(\*anyopaque|(?:win32\.)?HANDLE|\*opaque\s*\{\s*\})\s*;", code)
+            if not m or m.group(1) == "HANDLE" or not re.search(r"(?:^|_)H[A-Z]", m.group(1)):
+                continue
+            if m.group(2):
+                s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
+            elif not m.group(3).startswith("*opaque"):
+                s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
+    if s.path == "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):
                 s.add(i, "win32-logging", "win32.zig doesn't log; its helpers report failure through their return value")
+    if s.path != "platform/windows/win32.zig":
+        for i, code in enumerate(s.codes):
+            m = re.search(r"\bwin32\.(RECT|POINT|SIZE|USER_DEFAULT_SCREEN_DPI|rectWidth|rectHeight|rectCenter|rectContains|clampRect|dpiToScale|scalePixels)\b", code)
+            if m:
+                s.add(i, "win32-geometry", f"'{m.group(1)}' is util/geometry.zig's: write geometry.Rect, Point, Size, DEFAULT_DPI or the Rect method")
     for i, line in enumerate(s.lines):
         if re.search(r"\bfn \w+\(\s*hwnd:\s*(win32\.)?HWND,\s*msg:\s*(win32\.)?UINT,\s*wParam", line) and "callconv(.c)" not in line:
             s.add(i, "callconv", "a window procedure uses callconv(.c)")
+
+
+RECT_EXPRESSION = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+RECT_EXTENTS = (
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.right - \1\.left(?![\w(])"), "width()"),
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.bottom - \1\.top(?![\w(])"), "height()"),
+)
+RECT_HELPERS = (
+    (re.compile(rf"\.\{{ \.x = ({RECT_EXPRESSION})\.left, \.y = \1\.top \}}"), "topLeft()"),
+    (re.compile(rf"\.\{{ \.width = ({RECT_EXPRESSION})\.width\(\), \.height = \1\.height\(\) \}}"), "size()"),
+    (re.compile(rf"@divTrunc\(({RECT_EXPRESSION})\.left \+ \1\.right, 2\)"), "center().x"),
+    (re.compile(rf"@divTrunc\(({RECT_EXPRESSION})\.top \+ \1\.bottom, 2\)"), "center().y"),
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION}) >= ({RECT_EXPRESSION})\.left and \1 < \2\.right and ({RECT_EXPRESSION}) >= \2\.top and \3 < \2\.bottom(?![\w.(])"), "containsPoint"),
+)
+RECT_EDGE = re.compile(r"\.(left|top|right|bottom) = ([^,{}]+?)\s*(?=,|$)")
+
+
+def leading_operand(expression):
+    m = re.match(r"[\w.]+(?:\(\))?", expression)
+    return m.group(0) if m else expression
+
+
+def is_sized_edge(low, high):
+    """Whether `high` is `low` plus a size (`y - 1` to `y + h + 1` too), rather than a mirror round a centre or a shift of two edges."""
+    if high.startswith(low + " + "):
+        return True
+    lead = leading_operand(low)
+    offset = low[len(lead):].strip()
+    if not high.startswith(lead + " + ") or not offset.startswith("- "):
+        return False
+    return offset != "- " + high[len(lead) + 3:].strip()
+
+
+def rect_literals(codes):
+    """Each `.{ ... }` literal that sets all four edges, with the line it starts on, joined onto one line."""
+    for i, code in enumerate(codes):
+        for start in [m.start() for m in re.finditer(r"\.\{", code)]:
+            depth, parts = 0, []
+            for j in range(i, min(i + 12, len(codes))):
+                text = codes[j][start:] if j == i else codes[j]
+                for k, char in enumerate(text):
+                    depth += char in "([{"
+                    depth -= char in ")]}"
+                    if depth == 0 and char == "}":
+                        parts.append(text[: k + 1])
+                        break
+                else:
+                    parts.append(text)
+                    continue
+                break
+            literal = " ".join(part.strip() for part in parts)
+            inner = literal[2:-1]
+            if re.search(r"\.\{", inner):
+                continue
+            edges = dict(RECT_EDGE.findall(inner.strip()))
+            if len(edges) == 4:
+                yield i, edges
+
+
+def check_geometry(s):
+    """§6: a rect's extent comes from its methods, which every type with edges has, rather than arithmetic on its edges."""
+    if s.path == "util/geometry.zig":
+        return
+    for i, code in enumerate(s.codes):
+        for pattern, method in RECT_EXTENTS:
+            for m in pattern.finditer(code):
+                before = code[: m.start()].rstrip()
+                after = code[m.end() :].lstrip()
+                # Inside `a - r.right - r.left` or `r.right - r.left * 2` the subtraction isn't the extent.
+                if m.group(1) == "self" or before.endswith(("-", "*", "/", "%")) or after.startswith(("*", "/", "%")):
+                    continue
+                s.add(i, "rect-extent", f"write {m.group(1)}.{method}")
+        for pattern, helper in RECT_HELPERS:
+            for m in pattern.finditer(code):
+                if helper == "containsPoint":
+                    s.add(i, "rect-extent", f"write {m.group(2)}.containsPoint")
+                elif helper.startswith("center"):
+                    s.add(i, "rect-extent", f"write {m.group(1)}.{helper}")
+                else:
+                    s.add(i, "rect-extent", f"write {helper}")
+    for i, edges in rect_literals(s.codes):
+        if is_sized_edge(edges["left"], edges["right"]) and is_sized_edge(edges["top"], edges["bottom"]):
+            s.add(i, "rect-extent", "write Rect.fromSized: this rect is a corner and a size")
+
+
+def is_backend(path):
+    """Whether a path under src/ is one OS's code: under a windows/, x11/ or linux/ folder, or a feature's file named for its OS."""
+    return any(part in BACKEND_NAMES for part in path.removesuffix(".zig").split("/"))
+
+
+def check_platform(s):
+    """§8: shared code reaches the OS through facades; only backends call the OS, and only a selector tests which OS it is."""
+    is_os_root = s.path in OS_ROOT_FILES
+    if not s.path.startswith("platform/") and not is_os_root and not is_backend(s.path):
+        for i, line in enumerate(s.lines):
+            if "@import(" not in s.codes[i]:
+                continue
+            for m in re.finditer(r'@import\("([^"]+\.zig)"\)', line):
+                target = os.path.normpath(os.path.join(os.path.dirname(s.path), m.group(1))).replace(os.sep, "/")
+                if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
+                    s.add(i, "backend-import", f"reach {target} through its platform/ facade")
+    for i, code in enumerate(s.codes):
+        if "builtin.os.tag" not in code:
+            continue
+        if not OS_SELECTOR.match(s.lines[i].strip()):
+            if not is_os_root:
+                s.add(i, "os-branch", "test the OS only in a `const impl = switch (builtin.os.tag)` selector; elsewhere call the facade or read its capability constant")
+            continue
+        arms = []
+        for line in s.codes[i + 1:]:
+            if line.strip().startswith("}"):
+                break
+            arms.append(line.strip())
+        has_compile_error = any(re.match(r"else\s*=>\s*@compileError\(", arm) for arm in arms)
+        if not (any(arm.startswith(".windows") for arm in arms) and any(arm.startswith(".linux") for arm in arms) and has_compile_error):
+            s.add(i, "os-selector", "name .windows and .linux, and end with else => @compileError(\"Unsupported OS\"), so no other OS silently gets Linux's backend")
+    if any(OS_SELECTOR.match(line) for line in s.lines):
+        for i, code in enumerate(s.codes):
+            m = re.match(r"pub const (\w+) = impl\.\w+;", code.strip())
+            if m and not re.fullmatch(r"[A-Z][A-Z0-9_]*", m.group(1)):
+                s.add(i, "facade-reexport", "wrap the backend's declaration: a type as a struct holding `impl: impl.X` whose methods forward, a function as one that forwards, so the facade carries the API and its docs")
+    if re.fullmatch(r"platform/[^/]+\.zig", s.path):
+        for i, code in enumerate(s.codes):
+            # A facade compiles on every OS, so it reaches a backend only through its selector.
+            if "@import(" in code and re.search(r'@import\("(?:windows|x11|linux)/', s.lines[i]) and not re.match(r"\.\w+\s*=>", code.strip()):
+                s.add(i, "facade-backend-import", "import the backend only in the facade's selector; a conversion to one OS's handle lives in that backend")
+            if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
+                s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
+
+
+def check_threads(s):
+    """§7: a one-shot thread starts through util/background.zig, so it's handed a counted cell rather than a pointer to its owner."""
+    if s.path in THREAD_STARTERS:
+        return
+    for i, code in enumerate(s.codes[:s.first_test]):
+        if THREAD_SPAWN.search(code):
+            s.add(i, "thread-spawn", "start the run with a util/background.zig Job or Queue, so the thread can't outlive what it points at; a long-lived worker goes in the allow file with its reason")
+
+
+def check_app(s):
+    """§9: app.zig branches on no setting; the feature it calls checks its own."""
+    if s.path != "app.zig":
+        return
+    for i, code in enumerate(s.codes):
+        for m in re.finditer(r"\b(?:if|while|switch)\s*\(", code):
+            if SETTING_READ.search(parenthesized(code, m.end())):
+                s.add(i, "app-setting-branch", "App doesn't branch on a setting: let the feature check it, and call the feature unconditionally")
+
+
+def check_simple_mode(s):
+    """Features ask Config's allows methods, so config.zig lists everything Simple Mode turns off."""
+    if s.path in SIMPLE_MODE_READERS:
+        return
+    # A test may set the flag up.
+    for i, code in enumerate(s.codes[:s.first_test]):
+        if re.search(r"\.is_simple_mode\b", code):
+            s.add(i, "simple-mode-read", "ask a Config allows method instead, adding one if the feature has none, so config.zig lists everything Simple Mode turns off")
+
+
+def parenthesized(code, start):
+    """What a `(` just before `start` encloses, up to the end of the line if it isn't closed on it."""
+    depth = 0
+    for i in range(start, len(code)):
+        if code[i] == "(":
+            depth += 1
+        elif code[i] == ")":
+            if depth == 0:
+                return code[start:i]
+            depth -= 1
+    return code[start:]
 
 
 def check_tests(s, tests_imports):
@@ -726,6 +1036,28 @@ def check_tests(s, tests_imports):
             s.add(start, "test-allocator", "tests use std.testing.allocator, so leaks fail them")
         if re.search(r"\bwin32\.[A-Z]\w*\(|\bstd\.fs\.|\bIo\.Dir\.|\bcwd\(\)", body):
             s.add(start, "test-io", "test code doesn't touch Win32, the filesystem or globals")
+    for i, code in enumerate(s.codes):
+        for m in re.finditer(r"\bexpectEqual\(\s*@as\(", code):
+            value = as_value(code, m.end())
+            if value is not None and not value.startswith(NEEDS_RESULT_TYPE):
+                s.add(i, "redundant-as", f"expectEqual gives both arguments one type: write {value[:30]} without the @as (§10)")
+
+
+def as_value(code, start):
+    """What `@as(T, value)` wraps, its `(` just before `start`; None when it runs onto another line."""
+    depth = 0
+    comma = -1
+    for i in range(start, len(code)):
+        char = code[i]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            if depth == 0:
+                return code[comma + 1:i].strip() if comma >= 0 else None
+            depth -= 1
+        elif char == "," and depth == 0 and comma < 0:
+            comma = i
+    return None
 
 
 def check_file(path, text, tests_imports, allowed, used):
@@ -737,6 +1069,11 @@ def check_file(path, text, tests_imports, allowed, used):
     check_errors(s)
     check_idioms(s)
     check_win32(s)
+    check_geometry(s)
+    check_platform(s)
+    check_threads(s)
+    check_app(s)
+    check_simple_mode(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]
 
@@ -759,6 +1096,8 @@ def main():
     allowed = [tuple(entry.split(" ", 2)) for entry in allowlist("style_check")]
     allowed = [entry for entry in allowed if len(entry) == 3]
 
+    global STD_DEPRECATIONS
+    STD_DEPRECATIONS = std_deprecations()
     findings, used = [], set()
     for target in sorted(targets):
         findings += check_file(src_path(target), read_text(target), tests_imports, allowed, used)

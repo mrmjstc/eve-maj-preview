@@ -153,10 +153,10 @@ fn decodeKey(arena: std.mem.Allocator, key: []const u8) ![]const u8 {
 }
 
 fn appendCodepoint(arena: std.mem.Allocator, out: *std.ArrayList(u8), codepoint: u21) !void {
-    var buf: [4]u8 = undefined;
+    var buffer: [4]u8 = undefined;
     // A lone surrogate half can't be encoded; a replacement keeps the rest of the name.
-    const encoded_length = std.unicode.utf8Encode(codepoint, &buf) catch std.unicode.utf8Encode(0xFFFD, &buf) catch unreachable;
-    try out.appendSlice(arena, buf[0..encoded_length]);
+    const encoded_length = std.unicode.utf8Encode(codepoint, &buffer) catch std.unicode.utf8Encode(0xFFFD, &buffer) catch unreachable;
+    try out.appendSlice(arena, buffer[0..encoded_length]);
 }
 
 fn unquote(raw: ?[]const u8) ?[]const u8 {
@@ -344,26 +344,26 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
 
     const is_name_shown = qtBool(ini.get("overlay", "showCharacterName"));
     const is_system_shown = qtBool(ini.get("overlay", "showSystemName"));
-    try draft.setBool("thumbnail.showCharacterName", is_name_shown);
-    try draft.setBool("thumbnail.showSystemName", is_system_shown);
+    try draft.setBool("thumbnail.characterNameText.shown", is_name_shown);
+    try draft.setBool("thumbnail.systemNameText.shown", is_system_shown);
     if (is_name_shown != null or is_system_shown != null) try draft.setBool("thumbnail.showText", (is_name_shown orelse false) or (is_system_shown orelse false));
 
-    try draft.setColor("thumbnail.characterNameColor", values.rgbColor(ini.get("overlay", "characterNameColor")));
-    try draft.setColor("thumbnail.systemNameColor", values.rgbColor(ini.get("overlay", "systemNameColor")));
-    try draft.setBool("thumbnail.useUniqueSystemColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
-    try draft.setString("thumbnail.characterNamePosition", anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
-    try draft.setString("thumbnail.systemNamePosition", anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
-    try draft.setNumber("thumbnail.characterNameOffsetX", number(ini.get("overlay", "characterNameOffsetX")));
-    try draft.setNumber("thumbnail.characterNameOffsetY", number(ini.get("overlay", "characterNameOffsetY")));
-    try draft.setNumber("thumbnail.systemNameOffsetX", number(ini.get("overlay", "systemNameOffsetX")));
-    try draft.setNumber("thumbnail.systemNameOffsetY", number(ini.get("overlay", "systemNameOffsetY")));
+    try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(ini.get("overlay", "characterNameColor")));
+    try draft.setColor("thumbnail.systemNameText.color", values.rgbColor(ini.get("overlay", "systemNameColor")));
+    try draft.setBool("thumbnail.systemNameText.usesUniqueColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
+    try draft.setString("thumbnail.characterNameText.style.position", anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
+    try draft.setString("thumbnail.systemNameText.style.position", anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetX", number(ini.get("overlay", "characterNameOffsetX")));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetY", number(ini.get("overlay", "characterNameOffsetY")));
+    try draft.setNumber("thumbnail.systemNameText.style.offsetX", number(ini.get("overlay", "systemNameOffsetX")));
+    try draft.setNumber("thumbnail.systemNameText.style.offsetY", number(ini.get("overlay", "systemNameOffsetY")));
 
     if (values.rgbColor(ini.get("overlay", "backgroundColor"))) |background| {
         const is_shown = qtBool(ini.get("overlay", "showBackground")) orelse true;
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
-        // One shared background, which each overlay text here has its own of.
+        // One shared background; here each overlay text has its own.
         const color = values.withAlpha(background, alpha);
-        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.bg_color" }) |path| {
+        for ([_][]const u8{ "thumbnail.characterNameText.style.bgColor", "thumbnail.systemNameText.style.bgColor", "thumbnail.quickGroupBadgeText.style.bgColor", "thumbnail.alertText.style.bgColor" }) |path| {
             try draft.setColor(path, color);
         }
     }
@@ -371,12 +371,12 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     // Older versions have one overlay font; newer ones also a font each for the character and system name.
     if (qtFont(ini.get("overlay", "font"))) |font| try draft.setOverlayFont(font.family, font.size);
     if (qtFont(ini.get("overlay", "characterNameFont"))) |font| {
-        try draft.setString("thumbnail.characterNameFontName", font.family);
-        try draft.setNumber("thumbnail.characterNameFontSize", font.size);
+        try draft.setString("thumbnail.characterNameText.style.fontName", font.family);
+        try draft.setNumber("thumbnail.characterNameText.style.fontSize", font.size);
     }
     if (qtFont(ini.get("overlay", "systemNameFont"))) |font| {
-        try draft.setString("thumbnail.systemNameFontName", font.family);
-        try draft.setNumber("thumbnail.systemNameFontSize", font.size);
+        try draft.setString("thumbnail.systemNameText.style.fontName", font.family);
+        try draft.setNumber("thumbnail.systemNameText.style.fontSize", font.size);
     }
 
     try draft.setNumber("thumbnail.width", number(ini.get("thumbnail", "width")));
@@ -484,7 +484,7 @@ fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: [
 fn globalHotkeys(draft: *Draft, ini: *const Ini) !void {
     try actionHotkey(draft, ini, "closeAllHotkeys", "closeAllClients", "hotkeys.hotkeyCloseAll", "Close All Clients");
     try actionHotkey(draft, ini, "minimizeAllHotkeys", "minimizeAllClients", "hotkeys.hotkeyMinimizeAll", "Minimize All Clients");
-    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail Visibility");
+    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
     try actionHotkey(draft, ini, "hotkeys", "suspendHotkey", "hotkeys.hotkeySuspend", "Toggle Suspend Hotkeys");
     try draft.setBool("hotkeys.requireEveFocus", qtBool(ini.get("hotkey", "onlyWhenEVEFocused")));
     try draft.setBool("hotkeys.resetGroupIndexOnNonGroupFocus", qtBool(ini.get("hotkey", "resetGroupIndexOnNonGroupFocus")));
@@ -536,16 +536,16 @@ fn notifications(draft: *Draft, ini: *const Ini) !void {
         const event = std.mem.trim(u8, raw, " \t");
         if (event.len == 0) continue;
         const target = eventType(event) orelse {
-            try draft.note("Event type \"{evt}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "evt", .value = event }});
+            try draft.note("Event type \"{event}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "event", .value = event }});
             continue;
         };
-        const base = try draft.arena.print("notifications.type_configs.{s}.", .{target});
+        const base = try draft.arena.print("notifications.typeConfigs.{s}.", .{target});
         try draft.setBool(try concat(draft, base, "enabled"), true);
         const duration_key = try draft.arena.print("eventDurations\\{s}", .{event});
-        try draft.setNumber(try concat(draft, base, "duration_ms"), intValue(ini.get("combatMessages", duration_key)) orelse default_duration);
-        try draft.setColor(try concat(draft, base, "border_color"), color);
+        try draft.setNumber(try concat(draft, base, "durationMs"), intValue(ini.get("combatMessages", duration_key)) orelse default_duration);
+        try draft.setColor(try concat(draft, base, "borderColor"), color);
         const suppress_key = try draft.arena.print("suppressFocused\\{s}", .{event});
-        try draft.setBool(try concat(draft, base, "suppress_when_focused"), qtBool(ini.get("combatMessages", suppress_key)) orelse suppresses_all);
+        try draft.setBool(try concat(draft, base, "suppressWhenFocused"), qtBool(ini.get("combatMessages", suppress_key)) orelse suppresses_all);
     }
 }
 
@@ -559,7 +559,7 @@ test "Ini.parse keeps keys under their section and skips comments and keys befor
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const ini = try Ini.parse(arena_state.allocator(), "orphan=1\r\n; comment\r\n[ui]\r\nhighlightColor = #FF0000\r\n# also a comment\r\n[window]\r\nminimizeDelay=100\r\n[ui]\r\nhighlightBorderWidth=3\r\n");
-    try testing.expectEqual(@as(usize, 2), ini.sections.count());
+    try testing.expectEqual(2, ini.sections.count());
     try testing.expectEqualStrings("#FF0000", ini.get("ui", "highlightColor").?);
     try testing.expectEqualStrings("3", ini.get("ui", "highlightBorderWidth").?);
     try testing.expectEqualStrings("100", ini.get("window", "minimizeDelay").?);
@@ -571,7 +571,7 @@ test "Ini.parse of text with no sections has none" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const ini = try Ini.parse(arena_state.allocator(), "not an ini file\nkey=value\n");
-    try testing.expectEqual(@as(usize, 0), ini.sections.count());
+    try testing.expectEqual(0, ini.sections.count());
 }
 
 test "decodeKey reads QSettings' %XX Latin-1 bytes and %UXXXX UTF-16 units" {
@@ -593,8 +593,8 @@ test "decodeKey replaces a lone surrogate half" {
 
 test "qtPoint reads @Point(x y), including negative coordinates" {
     const point = qtPoint("@Point(-1920 240)").?;
-    try testing.expectEqual(@as(i64, -1920), point.x);
-    try testing.expectEqual(@as(i64, 240), point.y);
+    try testing.expectEqual(-1920, point.x);
+    try testing.expectEqual(240, point.y);
     try testing.expect(qtPoint("@Point(10)") == null);
     try testing.expect(qtPoint("@Size(10 20)") == null);
     try testing.expect(qtPoint(null) == null);
@@ -603,7 +603,7 @@ test "qtPoint reads @Point(x y), including negative coordinates" {
 test "qtFont keeps only the family and a positive point size" {
     const font = qtFont("\"Segoe UI,11,-1,5,700,0,0,0,0,0\"").?;
     try testing.expectEqualStrings("Segoe UI", font.family.?);
-    try testing.expectEqual(@as(f64, 11), font.size.?);
+    try testing.expectEqual(11, font.size.?);
     const no_size = qtFont("Arial,-1").?;
     try testing.expectEqualStrings("Arial", no_size.family.?);
     try testing.expect(no_size.size == null);
@@ -635,7 +635,7 @@ test "parseGroup splits members from the forward and backward tuples" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const group = try parseGroup(arena_state.allocator(), "\"Pilot One, Pilot Two,|1,112,0,0,0|1,113,0,0,0\"");
-    try testing.expectEqual(@as(usize, 2), group.members.len);
+    try testing.expectEqual(2, group.members.len);
     try testing.expectEqualStrings("Pilot One", group.members[0]);
     try testing.expectEqualStrings("Pilot Two", group.members[1]);
     try testing.expectEqualStrings("1,112,0,0,0", group.forward.?);
@@ -646,7 +646,7 @@ test "parseGroup of an empty group has no members or keys" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const group = try parseGroup(arena_state.allocator(), "");
-    try testing.expectEqual(@as(usize, 0), group.members.len);
+    try testing.expectEqual(0, group.members.len);
     try testing.expect(group.forward == null);
     try testing.expect(group.backward == null);
 }

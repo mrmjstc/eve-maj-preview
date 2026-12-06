@@ -1,14 +1,13 @@
-//! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on a background thread, and hands each to the main thread.
+//! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on background threads, and hands each to the main thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const wic = @import("../platform/wic.zig");
+const clock = @import("../platform/clock.zig");
+const image = @import("../platform/image.zig");
+const http_client = @import("../platform/http_client.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("../config/files.zig");
 const stats = @import("stats.zig");
 const holder_colors = @import("holder_colors.zig");
-const http_client = @import("../util/http_client.zig");
-const detached = @import("../util/detached.zig");
-const handoff = @import("../util/handoff.zig");
-const atomic_file = @import("../util/atomic_file.zig");
+const background = @import("../util/background.zig");
 const log = @import("../log.zig");
 
 const LogoColors = holder_colors.LogoColors;
@@ -30,40 +29,58 @@ const LOGO_SIZE = 64;
 /// Far past MAX_ALLIANCES' worth of entries.
 const MAX_LOGO_COLORS_FILE_SIZE = 64 * 1024;
 
-/// Lives as long as the app, since its thread may outlast the panel's window.
-pub const StatsFeed = struct {
-    /// Main thread only.
-    next_fetch: win32.Ticks = .{},
-    /// Shared with the fetch thread.
-    job: handoff.Job(Snapshot) = .{},
-    /// Filled by the fetch thread.
-    logo_colors: handoff.Slot(LogoColors) = .{},
+const SnapshotJob = background.Job(Snapshot, destroyFetchedSnapshot);
+const ColorsJob = background.Job(LogoColors, destroyColors);
 
-    /// After the fetch thread has finished; `allocator` is the one poll was given.
-    pub fn deinit(self: *StatsFeed, allocator: std.mem.Allocator) void {
-        if (self.take()) |snapshot| destroySnapshot(snapshot);
-        if (self.takeColors()) |colors| allocator.destroy(colors);
+pub const StatsFeed = struct {
+    next_fetch: clock.Ticks = .{},
+    job: SnapshotJob = .{},
+    /// Started as each snapshot is taken, for the alliances it lists; one run at a time, so only one uses the logo colours' file.
+    colors_job: ColorsJob = .{},
+
+    /// Fetches still going free what they fetch.
+    pub fn deinit(self: *StatsFeed) void {
+        self.job.deinit();
+        self.colors_job.deinit();
     }
 
     /// Per tick while the panel shows: starts a fetch once one is due.
-    pub fn poll(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, now: win32.Ticks) void {
+    pub fn poll(self: *StatsFeed, allocator: std.mem.Allocator, now: clock.Ticks) void {
         if (self.job.takeFailure()) self.next_fetch = .{ .ms = now.ms + RETRY_INTERVAL_MS };
-        if (now.ms < self.next_fetch.ms or !self.job.claim()) return;
+        if (now.ms < self.next_fetch.ms or self.job.isBusy()) return;
         self.next_fetch = .{ .ms = now.ms + REFRESH_INTERVAL_MS };
-        detached.spawn(fetchThread, .{ self, allocator, io }) catch |err| {
+        self.job.start(allocator, fetchThread, .{}) catch |err| {
             slog.err("Failed to fetch map stats: {}", .{err});
-            self.job.finish();
         };
     }
 
-    /// The caller owns the result, and frees it with destroySnapshot.
-    pub fn take(self: *StatsFeed) ?*Snapshot {
-        return self.job.take();
+    /// The caller owns the result, and frees it with destroySnapshot; starts fetching its alliances' logo colours.
+    pub fn take(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io) ?*Snapshot {
+        const snapshot = self.job.take() orelse return null;
+        self.startColors(allocator, io, snapshot);
+        return snapshot;
     }
 
-    /// The caller owns the result, and frees it with the allocator poll was given.
+    /// The caller owns the result, and frees it with the allocator take was given.
     pub fn takeColors(self: *StatsFeed) ?*LogoColors {
-        return self.logo_colors.take();
+        return self.colors_job.take();
+    }
+
+    /// A fetch still going is left to finish; the next snapshot lists the alliances again.
+    fn startColors(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, snapshot: *const Snapshot) void {
+        if (self.colors_job.isBusy()) return;
+        const alliance_ids = allianceIds(allocator, snapshot) catch |err| {
+            slog.warn("Failed to list the alliances holding space: {}", .{err});
+            return;
+        };
+        if (alliance_ids.len == 0) {
+            allocator.free(alliance_ids);
+            return;
+        }
+        self.colors_job.start(allocator, fetchLogoColors, .{ io, alliance_ids }) catch |err| {
+            slog.warn("Failed to fetch alliance logo colours: {}", .{err});
+            allocator.free(alliance_ids);
+        };
     }
 };
 
@@ -73,23 +90,21 @@ pub fn destroySnapshot(snapshot: *Snapshot) void {
     allocator.destroy(snapshot);
 }
 
-/// Shares only the feed's job, logo colours and allocator with the main thread; alone uses the logo colours' file.
-fn fetchThread(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io) void {
-    defer feed.job.finish();
-    const snapshot = fetchSnapshot(allocator) catch |err| {
+fn destroyFetchedSnapshot(_: std.mem.Allocator, snapshot: *Snapshot) void {
+    destroySnapshot(snapshot);
+}
+
+fn destroyColors(allocator: std.mem.Allocator, colors: *LogoColors) void {
+    allocator.destroy(colors);
+}
+
+fn fetchThread(run: SnapshotJob.Run) void {
+    const snapshot = fetchSnapshot(run.allocator()) catch |err| {
         slog.warn("Failed to fetch map stats: {}", .{err});
-        feed.job.fail();
+        run.fail();
         return;
     };
-    // Listed before the snapshot's handed over, as the main thread owns it from then on.
-    const alliance_ids: []const u32 = allianceIds(allocator, snapshot) catch |err| blk: {
-        slog.warn("Failed to list the alliances holding space: {}", .{err});
-        break :blk &.{};
-    };
-    defer allocator.free(alliance_ids);
-    if (feed.job.deliver(snapshot)) |unclaimed| destroySnapshot(unclaimed);
-    // After the figures, so a first run's logos don't hold them up.
-    fetchLogoColors(feed, allocator, io, alliance_ids);
+    run.deliver(snapshot);
 }
 
 /// Caller frees.
@@ -102,16 +117,14 @@ fn allianceIds(allocator: std.mem.Allocator, snapshot: *const Snapshot) ![]u32 {
     return ids.toOwnedSlice(allocator);
 }
 
-/// Hands over the cached colours at once, then fetches only logos never looked at, so each is fetched once.
-fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, alliance_ids: []const u32) void {
-    if (alliance_ids.len == 0) return;
+/// Owns `alliance_ids`; hands over the cached colours at once, then fetches only logos never looked at, so each is fetched once.
+fn fetchLogoColors(run: ColorsJob.Run, io: std.Io, alliance_ids: []u32) void {
+    const allocator = run.allocator();
+    defer allocator.free(alliance_ids);
     var colors = readLogoColors(allocator, io);
-    if (colors.count > 0) publishColors(feed, allocator, &colors);
-
-    var session = http_client.Session.init() catch |err| {
-        slog.warn("Failed to fetch alliance logos: {}", .{err});
-        return;
-    };
+    if (colors.count > 0) publishColors(run, &colors);
+    // Logs its own failure.
+    var session = http_client.Session.init() catch return;
     defer session.deinit();
     var fetched_count: usize = 0;
     for (alliance_ids) |id| {
@@ -126,16 +139,16 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
     if (fetched_count == 0) return;
     slog.info("Picked {d} alliance logo colours", .{fetched_count});
     saveLogoColors(allocator, io, &colors);
-    publishColors(feed, allocator, &colors);
+    publishColors(run, &colors);
 }
 
 /// NO_COLOR for a logo with no colour to pick.
 fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Allocator, id: u32) !u32 {
-    var url_buf: [96]u8 = undefined;
-    const url = try std.mem.print(&url_buf, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
+    var url_buffer: [96]u8 = undefined;
+    const url = try std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
     const body = try session.fetch(allocator, url, .{});
     defer allocator.free(body);
-    const decoded = try wic.decodeRgba(allocator, body);
+    const decoded = try image.decodeRgba(allocator, body);
     defer decoded.deinit(allocator);
     return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
 }
@@ -160,13 +173,13 @@ fn saveLogoColors(allocator: std.mem.Allocator, io: std.Io, colors: *const LogoC
     atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;
 }
 
-fn publishColors(feed: *StatsFeed, allocator: std.mem.Allocator, colors: *const LogoColors) void {
-    const handed = allocator.create(LogoColors) catch |err| {
+fn publishColors(run: ColorsJob.Run, colors: *const LogoColors) void {
+    const handed = run.allocator().create(LogoColors) catch |err| {
         slog.warn("Failed to pass on alliance logo colours: {}", .{err});
         return;
     };
     handed.* = colors.*;
-    if (feed.logo_colors.put(handed)) |unclaimed| allocator.destroy(unclaimed);
+    run.deliver(handed);
 }
 
 /// Keeps what arrived, each reply's failure logged where it happened; an error only when nothing did.
@@ -191,7 +204,7 @@ fn fetchSnapshot(allocator: std.mem.Allocator) !*Snapshot {
     if (!snapshot.hasAnything()) return error.StatsFetchFailed;
 
     if (snapshot.holder_ids.items.len > 0) fetchHolderNames(&session, snapshot);
-    snapshot.fetched_ms = win32.Ticks.now().ms;
+    snapshot.fetched_ms = clock.Ticks.now().ms;
     return snapshot;
 }
 
@@ -221,7 +234,6 @@ fn fetchHolderNames(session: *const http_client.Session, snapshot: *Snapshot) vo
     var arena: std.heap.ArenaAllocator = .init(snapshot.allocator);
     defer arena.deinit();
     const ids = snapshot.holder_ids.items;
-    if (ids.len == 0) return;
     const request = stats.namesRequest(arena.allocator(), ids[0..@min(ids.len, MAX_NAMES_REQUESTED)]) catch |err| {
         slog.warn("Failed to ask ESI who holds systems: {}", .{err});
         return;

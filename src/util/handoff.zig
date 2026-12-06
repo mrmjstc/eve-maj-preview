@@ -56,58 +56,6 @@ pub fn Stack(comptime T: type) type {
     };
 }
 
-/// One background job at a time, and its newest result.
-pub fn Job(comptime T: type) type {
-    return struct {
-        /// Set by the main thread's claim, cleared by finish.
-        is_busy: std.atomic.Value(bool) = .init(false),
-        /// Set by the job's thread when nothing arrived; cleared by takeFailure.
-        has_failed: std.atomic.Value(bool) = .init(false),
-        /// Filled by the job's thread, emptied by the main thread.
-        result: Slot(T) = .{},
-
-        const Self = @This();
-
-        /// Main thread: whether the job was idle and is now the caller's to start; call finish if it then can't.
-        pub fn claim(self: *Self) bool {
-            return !self.is_busy.swap(true, .acq_rel);
-        }
-
-        /// The job's thread as it ends, or the main thread when a claimed job couldn't start.
-        pub fn finish(self: *Self) void {
-            self.is_busy.store(false, .release);
-        }
-
-        pub fn isBusy(self: *const Self) bool {
-            return self.is_busy.load(.acquire);
-        }
-
-        /// The job's thread.
-        pub fn fail(self: *Self) void {
-            self.has_failed.store(true, .release);
-        }
-
-        /// Main thread: whether the job failed since this was last asked.
-        pub fn takeFailure(self: *Self) bool {
-            return self.has_failed.swap(false, .acq_rel);
-        }
-
-        /// The job's thread; as Slot.put.
-        pub fn deliver(self: *Self, result: *T) ?*T {
-            return self.result.put(result);
-        }
-
-        /// The caller owns the result.
-        pub fn take(self: *Self) ?*T {
-            return self.result.take();
-        }
-
-        pub fn hasResult(self: *const Self) bool {
-            return !self.result.isEmpty();
-        }
-    };
-}
-
 const testing = std.testing;
 
 const PUSHING_THREAD_COUNT = 4;
@@ -122,24 +70,15 @@ fn pushMany(stack: *Stack(TestNode), nodes: []TestNode) void {
     for (nodes) |*node| stack.push(node);
 }
 
-test "a claimed job can't be claimed again until it finishes" {
-    var job: Job(u32) = .{};
-    try testing.expect(job.claim());
-    try testing.expect(!job.claim());
-    try testing.expect(job.isBusy());
-    job.finish();
-    try testing.expect(job.claim());
-}
-
-test "a delivery hands back the result it replaced, and take empties the slot" {
-    var job: Job(u32) = .{};
+test "a put hands back the result it replaced, and take empties the slot" {
+    var slot: Slot(u32) = .{};
     var first: u32 = 1;
     var second: u32 = 2;
-    try testing.expect(job.deliver(&first) == null);
-    try testing.expectEqual(&first, job.deliver(&second).?);
-    try testing.expectEqual(&second, job.take().?);
-    try testing.expect(job.take() == null);
-    try testing.expect(!job.hasResult());
+    try testing.expect(slot.put(&first) == null);
+    try testing.expectEqual(&first, slot.put(&second).?);
+    try testing.expectEqual(&second, slot.take().?);
+    try testing.expect(slot.take() == null);
+    try testing.expect(slot.isEmpty());
 }
 
 test "a stack hands back everything pushed, oldest first, and is then empty" {
@@ -170,13 +109,5 @@ test "a stack loses nothing pushed from several threads at once" {
     var count: usize = 0;
     var next = stack.takeAll();
     while (next) |node| : (next = node.next) count += 1;
-    try testing.expectEqual(@as(usize, PUSHING_THREAD_COUNT * PUSHES_PER_THREAD), count);
-}
-
-test "a failure is reported once" {
-    var job: Job(u32) = .{};
-    try testing.expect(!job.takeFailure());
-    job.fail();
-    try testing.expect(job.takeFailure());
-    try testing.expect(!job.takeFailure());
+    try testing.expectEqual(PUSHING_THREAD_COUNT * PUSHES_PER_THREAD, count);
 }

@@ -8,6 +8,10 @@ pub const ActivityStats = struct {
     mining_rate: ?f32 = null,
     mining_isk_rate: ?f32 = null,
     bounty_isk_rate: ?f32 = null,
+    /// Mining lasers cycling now, out of `fitted_laser_count`.
+    active_laser_count: u8 = 0,
+    /// Zero until the mining tracker has seen lasers cycle.
+    fitted_laser_count: u8 = 0,
     cpu_percent: f32 = 0.0,
     ram_mb: f32 = 0.0,
     vram_mb: f32 = 0.0,
@@ -69,6 +73,13 @@ pub const ActivityStats = struct {
         return changed;
     }
 
+    pub fn setLasers(self: *ActivityStats, active_count: u8, fitted_count: u8) bool {
+        const changed = self.active_laser_count != active_count or self.fitted_laser_count != fitted_count;
+        self.active_laser_count = active_count;
+        self.fitted_laser_count = fitted_count;
+        return changed;
+    }
+
     pub fn setBounty(self: *ActivityStats, isk_rate: ?f32) bool {
         const changed = !self.has_bounty or self.bounty_isk_rate != isk_rate;
         self.has_bounty = true;
@@ -76,7 +87,7 @@ pub const ActivityStats = struct {
         return changed;
     }
 
-    /// Back to never heard from the combat, mining and bounty trackers, keeping resource usage and ping.
+    /// Forgets what the combat, mining and bounty trackers reported, keeping resource usage and ping.
     pub fn clearLogReadings(self: *ActivityStats) bool {
         const had_any = self.has_dps or self.has_mining or self.has_bounty;
         self.* = .{
@@ -114,35 +125,35 @@ const testing = std.testing;
 
 test "a stat never reported shows nothing" {
     const stats: ActivityStats = .{};
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, null), stats.shownOutgoing());
-    try testing.expectEqual(@as(?f32, null), stats.shownMining());
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(null, stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownMining());
+    try testing.expectEqual(null, stats.shownBounty());
 }
 
 test "a reported rate hides while still being measured and at zero, and shows above it" {
     var stats: ActivityStats = .{};
     _ = stats.setDps(null, 0);
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, null), stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(null, stats.shownOutgoing());
     _ = stats.setDps(0, 12.5);
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, 12.5), stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(12.5, stats.shownOutgoing());
     _ = stats.setBounty(null);
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownBounty());
     _ = stats.setBounty(0);
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownBounty());
 }
 
 test "mining ISK shows only with a measured volume beside it" {
     var stats: ActivityStats = .{};
     _ = stats.setMining(null, 100);
-    try testing.expectEqual(@as(?f32, null), stats.shownMiningIsk());
+    try testing.expectEqual(null, stats.shownMiningIsk());
     _ = stats.setMining(4, null);
-    try testing.expectEqual(@as(?f32, 4), stats.shownMining());
-    try testing.expectEqual(@as(?f32, null), stats.shownMiningIsk());
+    try testing.expectEqual(4, stats.shownMining());
+    try testing.expectEqual(null, stats.shownMiningIsk());
     _ = stats.setMining(4, 100);
-    try testing.expectEqual(@as(?f32, 100), stats.shownMiningIsk());
+    try testing.expectEqual(100, stats.shownMiningIsk());
 }
 
 test "a setter reports a change on its first report, and then only when a value changes" {
@@ -177,16 +188,18 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
     var stats: ActivityStats = .{};
     _ = stats.setDps(10, 20);
     _ = stats.setMining(3, 900);
+    _ = stats.setLasers(1, 2);
     _ = stats.setBounty(1000);
     _ = stats.setResources(5, 1024, 256, true);
     _ = stats.setPing(true, 30);
 
     try testing.expect(stats.clearLogReadings());
     try testing.expect(!stats.has_dps and !stats.has_mining and !stats.has_bounty);
-    try testing.expectEqual(@as(?f32, null), stats.incoming_dps);
+    try testing.expectEqual(null, stats.incoming_dps);
+    try testing.expectEqual(0, stats.fitted_laser_count);
     try testing.expect(stats.has_resources and stats.has_vram);
-    try testing.expectEqual(@as(f32, 1024), stats.ram_mb);
+    try testing.expectEqual(1024, stats.ram_mb);
     try testing.expect(stats.has_ping);
-    try testing.expectEqual(@as(?u32, 30), stats.ping_ms);
+    try testing.expectEqual(30, stats.ping_ms);
     try testing.expect(!stats.clearLogReadings());
 }

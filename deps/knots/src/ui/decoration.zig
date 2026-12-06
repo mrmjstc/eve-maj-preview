@@ -56,6 +56,8 @@ pub const Decoration = union(enum) {
         source: DrawList.TextureSource,
         tint: [4]f32 = .{ 1, 1, 1, 1 },
         @"opaque": bool = false,
+        // EVE-Maj patch: rounded like a rect's fill.
+        corner_radius: Radius = .zero,
     };
 
     pub const Range = struct {

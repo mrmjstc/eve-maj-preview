@@ -2,13 +2,15 @@
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
-const widgets = @import("../widgets.zig");
+const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
+const log = @import("../../../log.zig");
 
-const NotificationRef = session.Ref(config.NotificationConfig);
+const Button = ui.component.Button;
+const NotificationRef = session.Ref(config.Notifications);
 const Window = window_mod.Window;
+const slog = log.Scoped("dialog_knots");
 
 /// TTS Speed's steps as SAPI rates, -10 to 10, where every 10 steps speaks three times as fast.
 const SPEEDS = [_]Speed{
@@ -25,8 +27,8 @@ const SPEED_LABELS = blk: {
 const Speed = struct { label: []const u8, rate: i8 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    if (!window.session.global().ptr.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .log_monitoring);
+    if (!window.session.global().target.chatlog.enabled) {
+        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     try system(window, context);
     try speech(window, context);
@@ -36,10 +38,10 @@ fn system(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("notifications");
     const section = try window.widgets.openSection(context, "Alerts", "Alerts for game events like fleet invites. Set each one up on Game Events.", &style.section);
     try window.bind.toggle(context, ref, "enabled", "Enable Alerts");
-    // Its placement and font are edited from its text on the Appearance tab's thumbnail preview.
+    // The alert text's placement and font are edited from the Alert part of the Appearance tab's thumbnail preview.
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
-    try window.bind.number(context, ref, "suppress_click_duration_ms", "Quiet After Click", .{ .shows_seconds = true, .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "No alerts for a character this long after you click it.");
+    try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long Suppress After Click, on each game event, holds back alerts for a character you click.");
     try window.bind.number(context, ref, "notified_cycle_retention_seconds", "Keep in Notified Cycle For", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long after an alert a character stays in Notified Characters cycling.");
     try options.close(context);
@@ -63,8 +65,20 @@ fn speech(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "Slow is about 20% slower than Normal, and Fast about 25% faster.");
     try window.bind.number(context, ref, "tts_max_waiting", "Max Alerts Waiting to Speak", .{ .unit = "alerts", .singular_unit = "alert" });
     try window.widgets.hintText(context, .src(@src()), "Past this, the oldest waiting alert is skipped so new ones aren't delayed.");
+    const test_row = try window.widgets.openBinding(context, .src(@src()), "Test Voice");
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("\u{25B6} Test"), .style = &style.plain_button })).clicked) testVoice(window);
+    try test_row.close(context);
+    try window.widgets.hintText(context, .src(@src()), "Speaks a sample alert with the settings above, saved or not.");
     try options.close(context);
     try section.close(context);
+}
+
+fn testVoice(window: *Window) void {
+    const notifier = window.session.notifier() orelse {
+        slog.warn("Failed to test the voice: the app isn't running", .{});
+        return;
+    };
+    notifier.testVoice(&window.session.profile().target.notifications);
 }
 
 /// Named steps rather than the raw rate; a rate saved between steps shows the nearest one until another is picked.

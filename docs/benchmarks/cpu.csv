@@ -1,0 +1,118 @@
+config,tool,setting,round,phase,cpu_ms_per_s,dwm_ms_per_s,private_mb,threads,switches_landed
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),1,quiet,13.53,5.986,133.7,41,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),1,traffic,11.609,5.415,133.7,41,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),1,switching,26.781,32.537,133.7,41,59
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),1,quiet,13.113,0.73,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),1,traffic,13.376,0.717,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),1,switching,16.519,24.561,17.5,2,59
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),1,quiet,8.468,0.773,139.3,20,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),1,traffic,57.19,18.683,142.1,28,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),1,switching,46.941,39.323,146.3,26,59
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),2,quiet,14.99,7.593,129.4,43,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),2,traffic,12.437,6.521,130.5,43,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),2,switching,28.963,34.365,130.6,43,59
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),2,quiet,12.888,0.716,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),2,traffic,13.018,0.756,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),2,switching,15.885,22.503,17.5,2,59
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),2,quiet,8.008,0.727,142.6,20,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),2,traffic,63.818,17.701,149.7,27,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),2,switching,44.048,36.626,146.5,28,59
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),3,quiet,13.321,6.734,160.7,43,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),3,traffic,11.34,5.824,168.4,43,
+eveo,EVE-O Preview 10.1.0.34,Logs off (default),3,switching,29.094,32.54,165.2,43,59
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),3,quiet,13.86,0.747,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),3,traffic,13.886,0.761,17.5,2,
+evex,EVE-X-Preview 1.7.0.8,Logs off (default),3,switching,15.318,15.422,17.5,2,59
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),3,quiet,8.249,0.764,139.4,20,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),3,traffic,60.559,18.856,147.2,30,
+multipreview,EVE-MultiPreview 3.1.15,Logs on (default),3,switching,57.539,43.747,146.3,29,59
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,1,quiet,13.82,0.798,17.5,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,1,traffic,14.049,0.759,17.5,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,1,switching,16.663,18.671,17.6,2,59
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,1,quiet,5.151,0.817,137.6,20,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,1,traffic,5.969,0.774,144.2,19,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,1,switching,17.668,23.115,142.4,20,59
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,2,quiet,4.83,0.756,133.0,19,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,2,traffic,5.692,0.731,139.1,19,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,2,switching,15.945,21.771,141.1,20,59
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,3,quiet,6.835,0.843,143.0,19,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,3,traffic,5.632,0.716,143.8,19,
+multipreview_nologs,EVE-MultiPreview 3.1.15,Logs off,3,switching,20.478,24.799,144.1,20,59
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,2,quiet,14.143,0.855,17.6,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,2,traffic,14.281,0.779,17.6,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,2,switching,16.509,13.873,17.6,2,59
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,3,quiet,14.015,0.787,17.6,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,3,traffic,14.374,0.803,17.6,2,
+evex_logs,EVE-X-Preview 1.7.0.8,Logs on,3,switching,17.326,14.559,17.6,2,59
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,1,quiet,18.558,6.941,147.9,44,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,1,traffic,17.135,6.405,147.9,44,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,1,switching,38.416,36.555,147.9,44,59
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,2,quiet,18.25,6.887,168.9,43,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,2,traffic,18.082,5.888,169.0,45,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,2,switching,34.249,35.127,169.0,45,59
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,3,quiet,17.189,6.36,142.1,46,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,3,traffic,16.637,5.903,142.4,46,
+eveo_logs,EVE-O Preview 10.1.0.34,Logs on,3,switching,36.332,34.597,143.0,47,59
+nicotine_min,Nicotine 0.6.0,No log reading,1,quiet,24.261,39.309,64.9,11,
+nicotine_min,Nicotine 0.6.0,No log reading,1,traffic,24.505,39.722,64.9,11,
+nicotine_min,Nicotine 0.6.0,No log reading,1,switching,25.428,53.521,64.9,11,59
+nicotine_min,Nicotine 0.6.0,No log reading,2,quiet,23.574,40.894,65.9,11,
+nicotine_min,Nicotine 0.6.0,No log reading,2,traffic,23.684,41.057,65.9,11,
+nicotine_min,Nicotine 0.6.0,No log reading,2,switching,24.54,51.78,65.9,11,59
+nicotine_min,Nicotine 0.6.0,No log reading,3,quiet,23.633,39.976,65.4,11,
+nicotine_min,Nicotine 0.6.0,No log reading,3,traffic,23.636,39.508,65.4,11,
+nicotine_min,Nicotine 0.6.0,No log reading,3,switching,24.964,54.289,65.4,11,59
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),1,quiet,0.198,0.973,13.4,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),1,traffic,0.093,0.951,13.4,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),1,switching,1.851,11.405,13.5,2,59
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,1,quiet,0.877,0.995,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,1,traffic,2.486,0.952,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,1,switching,4.088,11.702,13.8,4,59
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),2,quiet,0.193,0.961,13.4,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),2,traffic,0.162,1.036,13.4,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),2,switching,1.82,11.483,13.5,2,59
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,2,quiet,0.847,1.008,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,2,traffic,2.669,0.99,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,2,switching,5.498,11.586,13.8,4,59
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),3,quiet,0.549,1.15,13.5,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),3,traffic,0.156,1.01,13.5,2,
+eveapm,EVE-APM Preview 0.9.9,Logs off (default),3,switching,1.94,11.594,13.5,2,59
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,3,quiet,0.92,1.044,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,3,traffic,2.526,1.056,13.8,4,
+eveapm_logs,EVE-APM Preview 0.9.9,Logs on,3,switching,4.214,11.524,13.9,4,59
+zig,EVE-Maj Preview,Logs off (default),1,quiet,0.109,0.821,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),1,traffic,0.102,0.791,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),1,switching,1.394,13.264,10.2,3,59
+zig_logs,EVE-Maj Preview,Logs on,1,quiet,0.524,0.762,11.4,4,
+zig_logs,EVE-Maj Preview,Logs on,1,traffic,1.073,1.389,11.4,4,
+zig_logs,EVE-Maj Preview,Logs on,1,switching,2.097,14.734,11.4,4,59
+zig,EVE-Maj Preview,Logs off (default),2,quiet,0.101,0.835,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),2,traffic,0.096,0.83,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),2,switching,1.132,12.296,10.2,3,59
+zig_logs,EVE-Maj Preview,Logs on,2,quiet,0.533,0.792,11.4,4,
+zig_logs,EVE-Maj Preview,Logs on,2,traffic,0.935,1.283,11.4,4,
+zig_logs,EVE-Maj Preview,Logs on,2,switching,1.824,12.417,11.4,4,59
+zig,EVE-Maj Preview,Logs off (default),3,quiet,0.09,0.789,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),3,traffic,0.13,0.847,10.2,3,
+zig,EVE-Maj Preview,Logs off (default),3,switching,1.286,14.151,10.2,3,59
+zig_logs,EVE-Maj Preview,Logs on,3,quiet,0.606,1.69,11.6,4,
+zig_logs,EVE-Maj Preview,Logs on,3,traffic,1.077,1.453,11.6,4,
+zig_logs,EVE-Maj Preview,Logs on,3,switching,1.912,12.095,11.6,4,59
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),1,quiet,9.297,6.688,88.9,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),1,traffic,7.779,5.648,88.9,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),1,switching,8.311,16.596,88.9,15,59
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,1,quiet,13.956,6.623,89.9,17,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,1,traffic,30.059,11.633,121.0,25,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,1,switching,25.05,22.253,134.5,24,59
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),2,quiet,9.23,6.7,88.3,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),2,traffic,7.564,5.552,88.6,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),2,switching,8.378,16.002,88.6,15,59
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,2,quiet,13.45,6.475,93.3,17,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,2,traffic,29.953,12.293,121.9,25,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,2,switching,25.022,23.334,130.9,25,59
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),3,quiet,9.088,6.512,88.7,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),3,traffic,7.688,5.549,88.7,15,
+eveiw,EVE-IW-Preview 0.20.22,Logs off (default),3,switching,8.568,16.116,88.7,15,59
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,3,quiet,13.166,6.312,94.5,18,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,3,traffic,29.464,11.736,121.1,25,
+eveiw_logs,EVE-IW-Preview 0.20.22,Logs on,3,switching,25.391,23.691,131.3,25,59

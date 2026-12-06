@@ -437,6 +437,9 @@ fn reflowWrappedText(ui: *UI) !bool {
 fn syncStateBounds(ui: *UI) void {
     if (ui.layout_ctx.root_slot == Element.INVALID_SLOT) return;
     const root_box = ui.layout_ctx.pool.get(ui.layout_ctx.root_slot).box;
+    // EVE-Maj patch: see popup_top_inset.
+    const inset = std.math.clamp(ui.popup_top_inset, 0, root_box.h());
+    const viewport_box = math.Rect.init(root_box.x(), root_box.y() + inset, root_box.w(), root_box.h() - inset);
     for (ui.layout_ctx.pool.elements.items) |el| {
         if (ui.state.get(.text_select, el.id)) |s| s.box = el.box;
         if (ui.state.get(.slider, el.id)) |s| s.bounds = el.box;
@@ -448,23 +451,23 @@ fn syncStateBounds(ui: *UI) void {
         if (ui.state.get(.resize, el.id)) |s| s.box = el.box;
         if (ui.state.get(.select_input, el.id)) |s| {
             s.anchor_box = el.box;
-            s.viewport_box = root_box;
+            s.viewport_box = viewport_box;
         }
         if (ui.state.get(.color_picker, el.id)) |s| {
             s.anchor_box = el.box;
-            s.viewport_box = root_box;
+            s.viewport_box = viewport_box;
         }
         if (ui.state.get(.context_menu, el.id)) |s| {
             s.anchor_box = el.box;
-            s.viewport_box = root_box;
+            s.viewport_box = viewport_box;
         }
         if (ui.state.get(.menu_button, el.id)) |s| {
             s.anchor_box = el.box;
-            s.viewport_box = root_box;
+            s.viewport_box = viewport_box;
         }
         if (ui.state.get(.tooltip, el.id)) |s| {
             s.anchor_box = el.box;
-            s.viewport_box = root_box;
+            s.viewport_box = viewport_box;
         }
     }
 }
@@ -1054,7 +1057,8 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
                     .uv1 = .{ 1, 1 },
                     .color = img.tint,
                     .border_color = zero4,
-                    .corner_radius = Radius.zero.value,
+                    // EVE-Maj patch: the shader rounds an image's corners as it does a rect's.
+                    .corner_radius = img.corner_radius.value,
                     .border_width = BorderWidth.zero.value,
                     .prim_type = if (img.@"opaque") 4.0 else 2.0,
                 };

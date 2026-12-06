@@ -1,26 +1,19 @@
-//! What CPU priority and efficiency mode each EVE client gets under Client Speed; no I/O.
+//! What CPU priority and efficiency mode each EVE client gets; no I/O.
 const std = @import("std");
+const process_priority = @import("../platform/process_priority.zig");
+
+pub const Priority = process_priority.Priority;
+pub const Throttle = process_priority.Throttle;
 
 /// How long background clients wait after a focus change to be slowed, so rapid cycling never waits on it.
 pub const SETTLE_MS: u64 = 1500;
-
-pub const Priority = enum { below_normal, normal, above_normal };
-
-pub const Throttle = enum {
-    /// Windows decides, as for any process.
-    default,
-    /// Efficiency mode: lower clocks, or efficiency cores where the CPU has them.
-    efficient,
-    /// Never efficiency mode, even while minimized or covered.
-    never,
-};
 
 pub const Speed = struct {
     priority: Priority = .normal,
     throttle: Throttle = .default,
 };
 
-/// Mirrors ClientSpeedConfig.
+/// Mirrors config.CpuPriority.
 pub const Options = struct {
     raises_focused: bool = false,
     lowers_background: bool = false,
@@ -34,8 +27,8 @@ pub const Options = struct {
 pub const Role = enum {
     focused,
     background,
-    /// A background client whose character is set to Keep at Full Speed.
-    kept_at_full_speed,
+    /// A background client whose character is excluded from CPU Priority.
+    excluded,
 };
 
 pub fn wantedSpeed(options: Options, role: Role) Speed {
@@ -45,7 +38,7 @@ pub fn wantedSpeed(options: Options, role: Role) Speed {
             .priority = if (options.lowers_background) .below_normal else .normal,
             .throttle = if (options.throttles_background) .efficient else .default,
         },
-        .kept_at_full_speed => .{ .throttle = if (options.isAnyOn()) .never else .default },
+        .excluded => .{ .throttle = if (options.isAnyOn()) .never else .default },
     };
 }
 
@@ -86,7 +79,7 @@ const ALL_ON: Options = .{ .raises_focused = true, .lowers_background = true, .t
 test "wantedSpeed raises the focused client and slows only plain background ones" {
     try testing.expectEqual(Speed{ .priority = .above_normal }, wantedSpeed(ALL_ON, .focused));
     try testing.expectEqual(Speed{ .priority = .below_normal, .throttle = .efficient }, wantedSpeed(ALL_ON, .background));
-    try testing.expectEqual(Speed{ .throttle = .never }, wantedSpeed(ALL_ON, .kept_at_full_speed));
+    try testing.expectEqual(Speed{ .throttle = .never }, wantedSpeed(ALL_ON, .excluded));
 }
 
 test "wantedSpeed is Windows' default for every role with every option off" {
@@ -94,7 +87,7 @@ test "wantedSpeed is Windows' default for every role with every option off" {
 }
 
 test "nextSpeed leaves a client never set alone while every option is off" {
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(.{}, null, .{}, false));
+    try testing.expectEqual(null, nextSpeed(.{}, null, .{}, false));
 }
 
 test "nextSpeed sets a client never set once an option is on, even to the default" {
@@ -110,18 +103,18 @@ test "nextSpeed puts a client back once its options are turned off" {
 test "nextSpeed holds back slowing a client while focus settles but not speeding one up" {
     const raised = wantedSpeed(ALL_ON, .focused);
     const slowed = wantedSpeed(ALL_ON, .background);
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, raised, slowed, true));
-    try testing.expectEqual(@as(?Speed, slowed), nextSpeed(ALL_ON, raised, slowed, false));
-    try testing.expectEqual(@as(?Speed, raised), nextSpeed(ALL_ON, slowed, raised, true));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, raised, slowed, true));
+    try testing.expectEqual(slowed, nextSpeed(ALL_ON, raised, slowed, false));
+    try testing.expectEqual(raised, nextSpeed(ALL_ON, slowed, raised, true));
 }
 
 test "nextSpeed counts a change that slows any part as slowing" {
     const before: Speed = .{ .priority = .below_normal, .throttle = .never };
     const after: Speed = .{ .priority = .normal, .throttle = .efficient };
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, before, after, true));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, before, after, true));
 }
 
 test "nextSpeed leaves a client already at the wanted speed" {
     const slowed = wantedSpeed(ALL_ON, .background);
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, slowed, slowed, false));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, slowed, slowed, false));
 }

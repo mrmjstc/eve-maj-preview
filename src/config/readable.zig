@@ -11,21 +11,21 @@ const Check = struct {
     arena: std.mem.Allocator,
     skipped: ?*std.ArrayList([]const u8),
     /// Segments past the buffer are cut off.
-    path_buf: [256]u8 = undefined,
+    path_buffer: [256]u8 = undefined,
     path_length: usize = 0,
 
     /// Returns the length to restore once done with the segment.
     fn push(self: *Check, comptime text_format: []const u8, args: anytype) usize {
         const start = self.path_length;
         const separator: []const u8 = if (start == 0) "" else ".";
-        var writer: std.Io.Writer = .fixed(self.path_buf[start..]);
+        var writer: std.Io.Writer = .fixed(self.path_buffer[start..]);
         writer.print("{s}" ++ text_format, .{separator} ++ args) catch {};
         self.path_length = start + writer.end;
         return start;
     }
 
     fn drop(self: *const Check, comptime outcome: []const u8) void {
-        const path = self.path_buf[0..self.path_length];
+        const path = self.path_buffer[0..self.path_length];
         slog.warn("Failed to read setting '{s}', " ++ outcome, .{path});
         const skipped = self.skipped orelse return;
         const owned = self.arena.dupe(u8, path) catch |err| {
@@ -106,9 +106,9 @@ pub fn dropUnreadable(comptime T: type, arena: std.mem.Allocator, value: *std.js
     return check.fits(T, value);
 }
 
-fn everyFieldHasDefault(field_attrs: []const std.lang.Type.Struct.FieldAttributes) bool {
-    for (field_attrs) |attrs| {
-        if (attrs.default_value_ptr == null) return false;
+fn everyFieldHasDefault(field_attributes: []const std.lang.Type.Struct.FieldAttributes) bool {
+    for (field_attributes) |attributes| {
+        if (attributes.default_value_ptr == null) return false;
     }
     return true;
 }
@@ -156,12 +156,12 @@ test "dropUnreadable reports the path of each setting it drops, keeping the rest
     var skipped: std.ArrayList([]const u8) = .empty;
     try testing.expect(dropUnreadable(TestSettings, arena.allocator(), &tree, &skipped));
 
-    try testing.expectEqual(@as(usize, 4), skipped.items.len);
+    try testing.expectEqual(4, skipped.items.len);
     try testing.expectEqualStrings("mode", skipped.items[0]);
     try testing.expectEqualStrings("names.1", skipped.items[1]);
     try testing.expectEqualStrings("inner.x", skipped.items[2]);
     try testing.expectEqualStrings("named.second.on", skipped.items[3]);
-    try testing.expectEqual(@as(usize, 1), tree.object.get("names").?.array.items.len);
+    try testing.expectEqual(1, tree.object.get("names").?.array.items.len);
     try testing.expect(tree.object.get("inner").?.object.get("y") != null);
     const named = tree.object.get("named").?.object;
     try testing.expect(named.get("first").?.object.get("on") != null);
@@ -175,10 +175,10 @@ test "dropUnreadable checks items one by one, and a section without defaults who
     var skipped: std.ArrayList([]const u8) = .empty;
     try testing.expect(dropUnreadable(TestSettings, arena.allocator(), &tree, &skipped));
 
-    try testing.expectEqual(@as(usize, 2), skipped.items.len);
+    try testing.expectEqual(2, skipped.items.len);
     try testing.expectEqualStrings("keys.1", skipped.items[0]);
     try testing.expectEqualStrings("point", skipped.items[1]);
-    try testing.expectEqual(@as(usize, 2), tree.object.get("keys").?.array.items.len);
+    try testing.expectEqual(2, tree.object.get("keys").?.array.items.len);
     try testing.expect(tree.object.get("point") == null);
 }
 

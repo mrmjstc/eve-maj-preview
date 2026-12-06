@@ -27,6 +27,7 @@ pub const Kill = struct {
 };
 
 const SequenceAnswer = struct { sequence: u64 = 0 };
+const ErrorAnswer = struct { @"error": []const u8 = "" };
 const VictimRow = struct { ship_type_id: u32 = 0, alliance_id: ?u32 = null, corporation_id: ?u32 = null };
 const EsiRow = struct { killmail_id: u64 = 0, solar_system_id: u32 = 0, killmail_time: []const u8 = "", victim: VictimRow = .{} };
 const ZkbRow = struct { totalValue: f64 = 0, npc: bool = false };
@@ -132,6 +133,12 @@ pub fn parseSequence(arena: std.mem.Allocator, body: []const u8) !u64 {
     return answer.sequence;
 }
 
+/// `body` is a 429's; true when zKillboard has blocked the IP address rather than asking it to slow down.
+pub fn isBlocked(arena: std.mem.Allocator, body: []const u8) !bool {
+    const answer = try std.json.parseFromSliceLeaky(ErrorAnswer, arena, body, .{ .ignore_unknown_fields = true });
+    return std.mem.eql(u8, answer.@"error", "temporarily_blocked");
+}
+
 /// `body` is one R2Z2 file; null for a kill only NPCs took part in, or one in wormhole space, which the map hasn't.
 pub fn parseKill(arena: std.mem.Allocator, body: []const u8) !?Kill {
     const file = try std.json.parseFromSliceLeaky(KillFile, arena, body, .{ .ignore_unknown_fields = true });
@@ -164,18 +171,18 @@ const KILL_FILE =
 /// Names ids 1, 2 and 3, and adds one kill using 1 and 2.
 fn nameThreeUseTwo(names: *Names, kills: *Kills) !void {
     for ([_]u32{ 1, 2, 3 }) |id| try names.put(testing.allocator, id, try testing.allocator.dupe(u8, "Name"));
-    kills.add(.{ .id = 1, .system = 0, .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
+    kills.add(.{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
 }
 
 test "parseKill reads the system, ship, victim and value" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const kill = (try parseKill(arena.allocator(), KILL_FILE)).?;
-    try testing.expectEqual(@as(u64, 139786862), kill.id);
+    try testing.expectEqual(139786862, kill.id);
     try testing.expectEqual(universe.findSystem("Jita").?, kill.system);
     try testing.expectEqual(try campaigns.parseUtcSeconds("2026-11-09T08:09:50Z"), kill.time_seconds);
-    try testing.expectEqual(@as(u32, 11132), kill.ship_type_id);
-    try testing.expectEqual(@as(u32, 1354830081), kill.victim_id);
+    try testing.expectEqual(11132, kill.ship_type_id);
+    try testing.expectEqual(1354830081, kill.victim_id);
 }
 
 test "parseKill leaves out NPC kills and wormhole space" {
@@ -188,25 +195,36 @@ test "parseKill leaves out NPC kills and wormhole space" {
 test "parseSequence reads the newest file's number" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    try testing.expectEqual(@as(u64, 100463490), try parseSequence(arena.allocator(), "{\"sequence\":100463490}"));
+    try testing.expectEqual(100463490, try parseSequence(arena.allocator(), "{\"sequence\":100463490}"));
     try testing.expectError(error.MissingSequence, parseSequence(arena.allocator(), "{}"));
+}
+
+test "isBlocked tells a temporary block from other errors" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const blocked =
+        \\{"error": "temporarily_blocked", "message": "Your IP has been temporarily blocked for excessive 404 responses or sequence.json requests. Please retry in one hour"}
+    ;
+    try testing.expect(try isBlocked(arena.allocator(), blocked));
+    try testing.expect(!try isBlocked(arena.allocator(), "{\"error\": \"too_many_requests\"}"));
+    try testing.expect(!try isBlocked(arena.allocator(), "{}"));
 }
 
 test "the ring keeps the newest kills, and prune drops those past their lifetime" {
     var kills: Kills = .{};
     for (0..MAX_KILLS + 2) |index| kills.add(.{
         .id = index,
-        .system = 0,
+        .system = .fromInt(0),
         .time_seconds = @intCast(index),
         .ship_type_id = 0,
         .victim_id = 0,
         .value_isk = 0,
     });
-    try testing.expectEqual(@as(usize, MAX_KILLS), kills.count);
-    try testing.expectEqual(@as(u64, MAX_KILLS + 1), kills.fromNewest(0).id);
-    try testing.expectEqual(@as(u64, 2), kills.fromNewest(MAX_KILLS - 1).id);
+    try testing.expectEqual(MAX_KILLS, kills.count);
+    try testing.expectEqual(MAX_KILLS + 1, kills.fromNewest(0).id);
+    try testing.expectEqual(2, kills.fromNewest(MAX_KILLS - 1).id);
     kills.prune(MAX_KILLS + 1, 10);
-    try testing.expectEqual(@as(usize, 11), kills.count);
+    try testing.expectEqual(11, kills.count);
 }
 
 test "names keep the first given for an id" {
@@ -225,7 +243,7 @@ test "retainUsed keeps only the names the ring's kills use" {
     try nameThreeUseTwo(&names, &kills);
 
     try names.retainUsed(testing.allocator, &kills);
-    try testing.expectEqual(@as(usize, 2), names.count());
+    try testing.expectEqual(2, names.count());
     try testing.expect(names.get(1) != null and names.get(2) != null);
     try testing.expect(names.get(3) == null);
 }
@@ -238,7 +256,7 @@ test "retainUsed keeps every name when it can't allocate" {
     var failing: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = 0 });
 
     try testing.expectError(error.OutOfMemory, names.retainUsed(failing.allocator(), &kills));
-    try testing.expectEqual(@as(usize, 3), names.count());
+    try testing.expectEqual(3, names.count());
 }
 
 test "valueText shortens ISK" {

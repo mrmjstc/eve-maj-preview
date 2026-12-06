@@ -12,7 +12,7 @@ pub fn prefixLength(text: []const u8, limit: usize) usize {
 const testing = std.testing;
 
 test "prefixLength cuts a long text without splitting a character" {
-    try testing.expectEqual(@as(usize, 1), prefixLength("a\u{0416}b", 2));
-    try testing.expectEqual(@as(usize, 3), prefixLength("a\u{0416}b", 3));
-    try testing.expectEqual(@as(usize, 2), prefixLength("ab", 5));
+    try testing.expectEqual(1, prefixLength("a\u{0416}b", 2));
+    try testing.expectEqual(3, prefixLength("a\u{0416}b", 3));
+    try testing.expectEqual(2, prefixLength("ab", 5));
 }

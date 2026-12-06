@@ -182,17 +182,17 @@ test "parse reads switch and profile commands and decodes their names" {
 }
 
 test "parse reads every hotkey action by name" {
-    var buf: [128]u8 = undefined;
+    var buffer: [128]u8 = undefined;
     for (std.enums.values(GlobalAction)) |action| {
-        const text = try std.mem.print(&buf, "evemajpreview://hotkey/{s}", .{@tagName(action)});
+        const text = try std.mem.print(&buffer, "evemajpreview://hotkey/{s}", .{@tagName(action)});
         try testing.expectEqual(action, (try parse(testing.allocator, text)).hotkey);
     }
 }
 
 test "parse reads every group action with its decoded group name" {
-    var buf: [128]u8 = undefined;
+    var buffer: [128]u8 = undefined;
     for (std.enums.values(GroupAction)) |action| {
-        const text = try std.mem.print(&buf, "evemajpreview://group/{s}/Mining%20Fleet", .{@tagName(action)});
+        const text = try std.mem.print(&buffer, "evemajpreview://group/{s}/Mining%20Fleet", .{@tagName(action)});
         const command = try parse(testing.allocator, text);
         defer command.deinit(testing.allocator);
         try testing.expectEqual(action, command.group.action);
@@ -219,18 +219,18 @@ test "parse rejects other schemes, unknown actions and missing parameters" {
 }
 
 test "closeAction names what a closing command closes" {
-    try testing.expectEqual(@as(?CloseAction, .close_all), (Command{ .hotkey = .close_all }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, .close_active), (Command{ .hotkey = .close_active }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, .exit_app), (Command{ .hotkey = .exit_app }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, .close_group), (Command{ .group = .{ .action = .close, .name = "Miners" } }).closeAction());
+    try testing.expectEqual(.close_all, (Command{ .hotkey = .close_all }).closeAction());
+    try testing.expectEqual(.close_active, (Command{ .hotkey = .close_active }).closeAction());
+    try testing.expectEqual(.exit_app, (Command{ .hotkey = .exit_app }).closeAction());
+    try testing.expectEqual(.close_group, (Command{ .group = .{ .action = .close, .name = "Miners" } }).closeAction());
 }
 
 test "closeAction is null for commands that close nothing" {
-    try testing.expectEqual(@as(?CloseAction, null), (Command{ .hotkey = .minimize_all }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, null), (Command{ .group = .{ .action = .minimize, .name = "Miners" } }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, null), (Command{ .switch_character = "Pilot" }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, null), (Command{ .profile = "pvp.json" }).closeAction());
-    try testing.expectEqual(@as(?CloseAction, null), (Command{ .open_config = {} }).closeAction());
+    try testing.expectEqual(null, (Command{ .hotkey = .minimize_all }).closeAction());
+    try testing.expectEqual(null, (Command{ .group = .{ .action = .minimize, .name = "Miners" } }).closeAction());
+    try testing.expectEqual(null, (Command{ .switch_character = "Pilot" }).closeAction());
+    try testing.expectEqual(null, (Command{ .profile = "pvp.json" }).closeAction());
+    try testing.expectEqual(null, (Command{ .open_config = {} }).closeAction());
 }
 
 test "urlDecode decodes percent escapes and keeps plus signs" {

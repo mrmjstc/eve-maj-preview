@@ -1,8 +1,9 @@
-//! The hotkey field: recording a key combo from the window's own messages, showing combos as key caps, and typing them in directly; main thread only.
+//! The hotkey field: recording a key combo from the window's own input, showing combos as key caps, and typing them in directly; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const input_state = @import("../../platform/input_state.zig");
+const key_capture = @import("../../platform/key_capture.zig");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
 const plan = @import("../../hotkeys/plan.zig");
@@ -18,42 +19,41 @@ const Text = ui.component.Text;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const Tooltip = ui.component.Tooltip;
+const CaptureInput = key_capture.CaptureInput;
 const KeyList = key_list.KeyList;
 const slog = log.Scoped("dialog_knots");
 
 const SET_KEY = "Set key";
 const ADD_KEY = "Add another key";
 const RECORDING_PROMPT = "Press keys...";
-/// The field keys each combo, and the "or" before it, as its own key indexed past these, clear of its other parts.
+/// Each combo, and the "or" before it, gets a key indexed from these, clear of the field's other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
-/// A combo's caps start here, clear of its button's own indexed keys.
-const KEYCAP_KEY_BASE = 100;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
 const MANUAL_TEXT_SIZE = 128;
 /// How writeHolders names each of a hotkey group's keys.
 const GROUP_KEY_LABELS = [_]struct { field: []const u8, label: []const u8 }{
-    .{ .field = "forwardKey", .label = "Group '{name}' (forward)" },
-    .{ .field = "backwardKey", .label = "Group '{name}' (back)" },
-    .{ .field = "assignKey", .label = "Group '{name}' (assign)" },
-    .{ .field = "minimizeKey", .label = "Group '{name}' (minimize)" },
-    .{ .field = "closeKey", .label = "Group '{name}' (close)" },
+    .{ .field = "forward_key", .label = "Group '{name}' (forward)" },
+    .{ .field = "backward_key", .label = "Group '{name}' (back)" },
+    .{ .field = "assign_key", .label = "Group '{name}' (assign)" },
+    .{ .field = "minimize_key", .label = "Group '{name}' (minimize)" },
+    .{ .field = "close_key", .label = "Group '{name}' (close)" },
 };
 
 comptime {
     var key_count = 0;
-    for (@typeInfo(config.HotkeyGroupConfig).@"struct".field_types) |F| {
+    for (@typeInfo(config.HotkeyGroup).@"struct".field_types) |F| {
         if (F == KeyList) key_count += 1;
     }
     std.debug.assert(key_count == GROUP_KEY_LABELS.len);
 }
 
-/// A field waiting for a key; the window's messages feed it until something is captured or it's cancelled.
+/// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
     /// The combo the capture replaces, or null to add one.
     slot: ?usize,
-    /// Set by onWindowMessage or onWinKey; the field applies it on its next frame.
+    /// Set by onInput or onHookCapture; the field applies it on its next frame.
     captured: ?u32 = null,
     /// MOD_* flags held so far, shown in the recording label before the key that completes the combo.
     held: u32 = 0,
@@ -78,7 +78,7 @@ pub const Recorder = struct {
     session: *session_mod.Session,
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
-    /// Called once a capture arrives from outside a frame, so the window redraws to apply it.
+    /// Called when a recording changes outside a frame, so the window redraws to show it.
     on_capture: *const fn () void,
     recording: ?Recording = null,
     /// Combos bound more than once, found by beginFrame; borrows from that frame's arena, so only that frame may read it.
@@ -93,21 +93,25 @@ pub const Recorder = struct {
         self.endManual();
     }
 
-    /// From the window procedure while a field records; returns whether it consumed the message.
-    pub fn onWindowMessage(self: *Recorder, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) bool {
+    pub fn isRecording(self: *const Recorder) bool {
+        return self.recording != null;
+    }
+
+    /// From the window while a field records; returns whether it consumed the input.
+    pub fn onInput(self: *Recorder, input: CaptureInput) bool {
         const recording = if (self.recording) |*active| active else return false;
-        switch (msg) {
-            win32.WM_KEYDOWN, win32.WM_SYSKEYDOWN => {
-                const virtual_key: u32 = @truncate(wParam);
+        switch (input) {
+            .key_down => |down| {
+                const virtual_key = down.key;
                 if (virtual_key == vk.VK_ESCAPE or recording.captured != null) return true;
-                if (recording.is_shift_faked and lParam & win32.KEY_EXTENDED_BIT == 0) {
+                if (recording.is_shift_faked and !down.is_extended) {
                     if (vk.numpadForNavigation(virtual_key)) |numpad| {
-                        self.capture(numpad, vk.currentModifiers() | vk.MOD_SHIFT);
+                        self.capture(numpad, input_state.heldModifiers() | vk.MOD_SHIFT);
                         return true;
                     }
                 }
                 if (modifierFlag(virtual_key)) |own| {
-                    const held = vk.currentModifiers() | own;
+                    const held = input_state.heldModifiers() | own;
                     // Key repeat sends this again while the modifier is held.
                     if (held != recording.held) {
                         recording.held = held;
@@ -116,41 +120,34 @@ pub const Recorder = struct {
                     return true;
                 }
                 // Modifier state at keyup only reflects modifiers still held, so the main key is taken here.
-                if (vk.keyName(virtual_key) != null) self.capture(virtual_key, vk.currentModifiers());
+                if (vk.keyName(virtual_key) != null) self.capture(virtual_key, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_KEYUP, win32.WM_SYSKEYUP => {
-                const virtual_key: u32 = @truncate(wParam);
+            .key_up => |up| {
+                const virtual_key = up.key;
                 if (virtual_key == vk.VK_ESCAPE) {
                     self.stopRecording();
                     self.redraw();
                     return true;
                 }
                 if (recording.captured == null) {
-                    if (virtual_key == vk.VK_SHIFT and isFakeShiftRelease(lParam)) {
+                    if (up.is_fake_shift) {
                         recording.is_shift_faked = true;
                         return true;
                     }
                     // A modifier released alone is the key itself; the others still held are its modifiers.
-                    if (modifierFlag(virtual_key)) |own| self.capture(if (virtual_key == vk.VK_RWIN) vk.VK_LWIN else virtual_key, vk.currentModifiers() & ~own);
+                    if (modifierFlag(virtual_key)) |own| self.capture(if (virtual_key == vk.VK_RWIN) vk.VK_LWIN else virtual_key, input_state.heldModifiers() & ~own);
                 }
                 return true;
             },
-            win32.WM_MBUTTONUP => {
-                if (recording.captured == null) self.capture(vk.VK_MBUTTON, vk.currentModifiers());
+            .button_up => |button| {
+                if (recording.captured == null) self.capture(button, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_XBUTTONUP => {
-                const button: u16 = @truncate(wParam >> 16);
-                if (recording.captured == null) self.capture(if (button == win32.XBUTTON1) vk.VK_XBUTTON1 else vk.VK_XBUTTON2, vk.currentModifiers());
+            .wheel => |delta| {
+                if (recording.captured == null) self.capture(if (delta > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_MOUSEWHEEL => {
-                const delta: i16 = @bitCast(@as(u16, @truncate(wParam >> 16)));
-                if (recording.captured == null) self.capture(if (delta > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN, vk.currentModifiers());
-                return true;
-            },
-            else => return false,
         }
     }
 
@@ -176,6 +173,7 @@ pub const Recorder = struct {
         // A click on the row's label does what the + does.
         if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.len < key_list.MAX_KEYS) self.startRecording(context, id, null);
 
+        const is_row_lit = self.widgets.isRowLit();
         const width = self.widgets.hotkeyWidth();
         // knots offsets an end-justified row before growing its children, so the typing box, which grows in a detail pane, keeps a start-justified row.
         const row_style = if (width != null) &style.hotkey_row_fit else if (self.manualEditFor(id) != null) &style.hotkey_row_typing else &style.hotkey_row;
@@ -186,7 +184,7 @@ pub const Recorder = struct {
             try self.manualBox(context, edit, ref, field_name, key, width);
         } else {
             var removed: ?usize = null;
-            const shows_remove = self.widgets.isRowLit() or hasComboFocus(context, key, current.len);
+            const shows_remove = is_row_lit or hasComboFocus(context, key, current.len);
             for (current.slice(), 0..) |combo, index| {
                 if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
                 const combo_key = key.indexed(COMBO_KEY_BASE + index);
@@ -206,7 +204,7 @@ pub const Recorder = struct {
             }
             // The same + throughout, so the row doesn't change under the pointer; a second click cancels.
             if (current.len < key_list.MAX_KEYS) {
-                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY)) {
+                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
                     if (self.isRecordingField(id)) self.cancelRecording(context) else self.startRecording(context, id, null);
                 }
             }
@@ -218,9 +216,13 @@ pub const Recorder = struct {
                 context.requestRedraw();
             }
         }
-        if (self.session.global().get("advancedMode")) {
+        if (self.showsTypingButton()) {
             const is_editing = self.manualEditFor(id) != null;
-            if (try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", if (is_editing) &style.hotkey_edit_on else &style.icon_button, false)) {
+            const is_clicked = if (is_editing)
+                try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", &style.hotkey_edit_on, false)
+            else
+                try widgets_mod.quietIconButton(context, key.indexed(4), .pencil, is_row_lit);
+            if (is_clicked) {
                 if (is_editing) self.commitManual(ref, field_name) else try self.startManual(id, current);
                 // The row was drawn before the click switched it, so the box or the keys show from the next frame.
                 context.requestRedraw();
@@ -237,10 +239,18 @@ pub const Recorder = struct {
         self.conflicts = try findConflicts(self.session, context.arena());
     }
 
-    /// Windows hands a bare Win press to the Start Menu first, so the keyboard hook reports it.
-    pub fn onWinKey(self: *Recorder, modifiers: u32) void {
+    /// A combo Windows acts on before the window sees it, like a bare Win press or Alt+Tab, as the keyboard hook reports it.
+    pub fn onHookCapture(self: *Recorder, combo: u32) void {
         const recording = if (self.recording) |*active| active else return;
-        if (recording.captured == null) self.capture(vk.VK_LWIN, modifiers);
+        if (recording.captured == null) self.capture(vk.extractVk(combo), vk.extractModifiers(combo));
+    }
+
+    /// Cancels a recording, since it suspends every hotkey and the hook swallows keys system-wide; a combo already captured is still applied.
+    pub fn onFocusLost(self: *Recorder) void {
+        const recording = self.recording orelse return;
+        if (recording.captured != null) return;
+        self.stopRecording();
+        self.redraw();
     }
 
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.
@@ -301,11 +311,17 @@ pub const Recorder = struct {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
         }
-        if (self.session.global().get("advancedMode")) {
+        if (self.showsTypingButton()) {
             width += style.CONTROL_HEIGHT;
             part_count += 1;
         }
         return width + keycaps.size.combo_gap * @as(f32, @floatFromInt(part_count -| 1));
+    }
+
+    /// Simple Mode hides it even with Advanced Mode on.
+    fn showsTypingButton(self: *const Recorder) bool {
+        const global = self.session.global();
+        return global.get("advanced_mode") and !global.get("simple_mode");
     }
 
     /// Where the combo being recorded will go: a prompt, then the modifiers held so far as they're pressed.
@@ -317,20 +333,21 @@ pub const Recorder = struct {
             try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(RECORDING_PROMPT), .style = &style.hotkey_prompt });
         } else {
             const part_index = try modifierCaps(context, key, held, keycaps, &keycaps.cap, &keycaps.modifier_text);
-            try context.e(Text{ .selectable = false, .key = key.indexed(KEYCAP_KEY_BASE + part_index), .content = "\u{2026}", .style = &style.hotkey_prompt });
+            try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .keycap).indexed(part_index), .content = "\u{2026}", .style = &style.hotkey_prompt });
         }
         try label.close(context);
     }
 
-    /// Records a hotkey's first combo or another one; `tip_text` names which, since the + alone doesn't.
-    fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8) !bool {
+    /// Records a hotkey's first combo or another, which `tip_text` names; quiet until `is_lit`.
+    fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8, is_lit: bool) !bool {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };
         _ = try tip.open(context);
-        const is_clicked = try widgets_mod.glyphButton(context, key.indexed(3), .add, "", &style.icon_button, false);
-        try context.ui().setAccessibilityName(key.indexed(3).hash(), shown);
+        const button_key = widgets_mod.partKey(key, .wrapped);
+        const is_clicked = try widgets_mod.quietIconButton(context, button_key, .add, is_lit);
+        try context.ui().setAccessibilityName(button_key.hash(), shown);
         // The row's label wins where there is one, since every hotkey's + has the same tooltip.
-        try self.widgets.nameControl(context, key.indexed(3));
+        try self.widgets.nameControl(context, button_key);
         try tip.close(context);
         return is_clicked;
     }
@@ -384,8 +401,8 @@ pub const Recorder = struct {
         const edit = self.manual orelse return;
         defer self.endManual();
         // A layout can put one character on two keys, so text left alone mustn't parse back onto the other.
-        var unedited_buf: [MANUAL_TEXT_SIZE]u8 = undefined;
-        var unedited: std.Io.Writer = .fixed(&unedited_buf);
+        var unedited_buffer: [MANUAL_TEXT_SIZE]u8 = undefined;
+        var unedited: std.Io.Writer = .fixed(&unedited_buffer);
         writeKeys(&unedited, ref.get(field_name)) catch unreachable;
         if (std.mem.eql(u8, edit.text.items, unedited.buffered())) return;
         var keys: KeyList = .empty;
@@ -444,37 +461,37 @@ pub const Recorder = struct {
 
 /// plan.conflicts in the edited documents; allocated in `arena`.
 pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![]const u32 {
-    const profile = session.profile().ptr;
+    const profile = session.profile().target;
     return plan.conflicts(arena, .{
         .characters = profile.characters.items,
-        .groups = profile.hotkeyGroups.items,
+        .groups = profile.hotkey_groups.items,
         .hotkeys = &profile.hotkeys,
-        .global = session.global().ptr,
+        .global = session.global().target,
     });
 }
 
 /// Every binding in the edited documents holding `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
 pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, writer: *std.Io.Writer, combo: u32) !void {
     var names: std.ArrayList([]const u8) = .empty;
-    const profile = session.profile().ptr;
-    const global = session.global().ptr;
+    const profile = session.profile().target;
+    const global = session.global().target;
     try addFixedHolders(arena, &names, &profile.hotkeys, combo);
     for (profile.characters.items) |character| {
         if (holds(character.hotkey, combo)) try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = character.name }));
     }
-    for (profile.hotkeyGroups.items) |group| {
+    for (profile.hotkey_groups.items) |group| {
         inline for (GROUP_KEY_LABELS) |group_key| {
             if (holds(@field(group, group_key.field), combo)) try names.append(arena, try lang.format(arena, group_key.label, .{ .name = group.name }));
         }
     }
     try addFixedHolders(arena, &names, global, combo);
-    for (global.profileSwitchHotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.targetProfile) }));
+    for (global.profile_switch_hotkeys.items) |entry| {
+        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.target_profile) }));
     }
-    for (global.appHotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executableName }));
+    for (global.app_hotkeys.items) |entry| {
+        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executable_name }));
     }
-    for (global.urlHotkeys.items) |entry| {
+    for (global.url_hotkeys.items) |entry| {
         if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = entry.url }));
     }
     for (names.items, 0..) |name, index| {
@@ -493,6 +510,14 @@ pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
         if (index > 0) try writer.writeAll(", ");
         try vk.writeDisplayKey(writer, combo);
     }
+}
+
+/// `combo`'s caps, read-only, e.g. a group's cycle key in the Overview.
+pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
+    const holder = Rect{ .key = key, .style = &style.keycaps.combo };
+    _ = try holder.open(context);
+    try comboCaps(context, key.indexed(1), combo, &style.keycaps, false);
+    try holder.close(context);
 }
 
 /// `settings` points to a struct whose KeyList fields are all labels.hotkeyLabel's fixed bindings.
@@ -535,7 +560,7 @@ fn comboCaps(context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.
     const modifier_text = if (is_conflict) &keycaps.conflict_text else &keycaps.modifier_text;
     const key_text = if (is_conflict) &keycaps.conflict_text else &keycaps.text;
     const part_index = try modifierCaps(context, key, vk.extractModifiers(combo), keycaps, cap_style, modifier_text);
-    try cap(context, key.indexed(KEYCAP_KEY_BASE + part_index), try keyCapName(context, combo), cap_style, key_text);
+    try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), try keyCapName(context, combo), cap_style, key_text);
 }
 
 /// A cap and a + for each of `modifiers`' MOD_* flags; returns how many parts it keyed, so what follows takes the next.
@@ -543,8 +568,8 @@ fn modifierCaps(context: *ui.Frame, key: ui.Key, modifiers: u32, keycaps: *const
     var part_index: usize = 0;
     for (vk.MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag == 0) continue;
-        try cap(context, key.indexed(KEYCAP_KEY_BASE + part_index), modifier.name, cap_style, text_style);
-        try context.e(Text{ .selectable = false, .key = key.indexed(KEYCAP_KEY_BASE + part_index + 1), .content = "+", .style = &keycaps.plus });
+        try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), modifier.name, cap_style, text_style);
+        try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .keycap).indexed(part_index + 1), .content = "+", .style = &keycaps.plus });
         part_index += 2;
     }
     return part_index;
@@ -570,8 +595,8 @@ fn capWidth(context: *ui.Frame, name: []const u8, keycaps: *const style.Keycaps)
 /// `combo`'s key as its cap shows it; a key without a name is written as hex, made in the frame's arena.
 fn keyCapName(context: *ui.Frame, combo: u32) ![]const u8 {
     const virtual_key = vk.extractVk(combo);
-    var buf: [vk.DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    const name = vk.displayKeyName(virtual_key, &buf) orelse return context.arena().print("VK{X}", .{virtual_key});
+    var buffer: [vk.DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    const name = vk.displayKeyName(virtual_key, &buffer) orelse return context.arena().print("VK{X}", .{virtual_key});
     return context.arena().dupe(u8, name);
 }
 
@@ -610,14 +635,6 @@ fn sized(context: *ui.Frame, base: *const ui.Style, width: ?*const ui.Style) !*c
     const box_style = try context.arena().create(ui.Style);
     box_style.* = base.with(over.*);
     return box_style;
-}
-
-/// Marked extended, or followed by a queued numpad navigation key-down.
-fn isFakeShiftRelease(lParam: win32.LPARAM) bool {
-    if (lParam & win32.KEY_EXTENDED_BIT != 0) return true;
-    var next: win32.MSG = undefined;
-    if (!win32.toBool(win32.PeekMessageA(&next, null, win32.WM_KEYDOWN, win32.WM_KEYDOWN, win32.PM_NOREMOVE))) return false;
-    return next.lParam & win32.KEY_EXTENDED_BIT == 0 and vk.numpadForNavigation(@truncate(next.wParam)) != null;
 }
 
 fn modifierFlag(virtual_key: u32) ?u32 {

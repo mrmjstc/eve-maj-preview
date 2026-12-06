@@ -19,11 +19,11 @@ pub const Reading = struct {
 /// Overflow is ignored, since a truncated result is still drawn.
 pub fn write(writer: *std.Io.Writer, reading: Reading) void {
     if (reading.has_prefix) writer.writeAll(prefix(reading.kind)) catch {};
-    var number_buf: [24]u8 = undefined;
+    var number_buffer: [24]u8 = undefined;
     switch (reading.kind) {
         .incoming_dps, .outgoing_dps => writer.print("{d:.0}", .{reading.value}) catch {},
-        .mining_volume => writer.writeAll(format.formatMinedVolume(&number_buf, reading.value)) catch {},
-        .mining_isk, .bounty_isk => writer.writeAll(format.formatIskAbbreviated(&number_buf, reading.value)) catch {},
+        .mining_volume => writer.writeAll(format.formatMinedVolume(&number_buffer, reading.value)) catch {},
+        .mining_isk, .bounty_isk => writer.writeAll(format.formatIskAbbreviated(&number_buffer, reading.value)) catch {},
     }
     if (reading.unit) |unit| writer.print(" {s}/{s}", .{ quantity(reading.kind), unit.suffix() }) catch {};
 }

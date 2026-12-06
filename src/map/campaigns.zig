@@ -4,6 +4,7 @@ const universe = @import("universe.zig");
 const time = @import("../util/time.zig");
 const log = @import("../log.zig");
 
+const ConstellationIndex = universe.ConstellationIndex;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("map");
 
@@ -43,6 +44,13 @@ pub const Campaign = struct {
     }
 };
 
+/// A constellation with a sov timer, whose command nodes spawn anywhere in it.
+pub const Contested = struct {
+    constellation: ConstellationIndex,
+    /// True once any of its timers has.
+    has_started: bool,
+};
+
 pub const Campaigns = struct {
     campaigns: [MAX_CAMPAIGNS]Campaign = undefined,
     count: usize = 0,
@@ -76,6 +84,23 @@ pub const Campaigns = struct {
 
     pub fn slice(self: *const Campaigns) []const Campaign {
         return self.campaigns[0..self.count];
+    }
+
+    /// Each campaign's constellation once, searched linearly as there are few; `buffer` holds what's returned.
+    pub fn contestedConstellations(self: *const Campaigns, now_seconds: i64, buffer: *[MAX_CAMPAIGNS]Contested) []const Contested {
+        var count: usize = 0;
+        next: for (self.slice()) |*campaign| {
+            const constellation = universe.systemInfo(campaign.system).constellation;
+            const has_started = campaign.hasStarted(now_seconds);
+            for (buffer[0..count]) |*contested| {
+                if (contested.constellation != constellation) continue;
+                contested.has_started = contested.has_started or has_started;
+                continue :next;
+            }
+            buffer[count] = .{ .constellation = constellation, .has_started = has_started };
+            count += 1;
+        }
+        return buffer[0..count];
     }
 
     /// The soonest to start, or the one running, of those in `system`.
@@ -119,15 +144,15 @@ const SYSTEM_ID = 30001057;
 
 test "parse reads each campaign's system, kind, defender, scores and start" {
     const parsed: Campaigns = try .parse(testing.allocator, REPLY);
-    try testing.expectEqual(@as(usize, 2), parsed.count);
+    try testing.expectEqual(2, parsed.count);
     const campaign = parsed.campaigns[0];
     try testing.expectEqual(universe.findSystemById(SYSTEM_ID).?, campaign.system);
     try testing.expectEqual(Kind.ihub_defense, campaign.kind);
-    try testing.expectEqual(@as(u32, 99013045), campaign.defender_id);
-    try testing.expectEqual(@as(u8, 60), campaign.defender_percent);
-    try testing.expectEqual(@as(u8, 40), campaign.attackers_percent);
+    try testing.expectEqual(99013045, campaign.defender_id);
+    try testing.expectEqual(60, campaign.defender_percent);
+    try testing.expectEqual(40, campaign.attackers_percent);
     try testing.expectEqual(try parseUtcSeconds("2026-11-09T22:54:09Z"), campaign.start_seconds);
-    try testing.expectEqual(@as(u32, 0), parsed.campaigns[1].defender_id);
+    try testing.expectEqual(0, parsed.campaigns[1].defender_id);
 }
 
 test "soonestIn picks the campaign starting first in a system" {
@@ -136,13 +161,29 @@ test "soonestIn picks the campaign starting first in a system" {
     try testing.expect(parsed.soonestIn(universe.findSystem("Jita").?) == null);
 }
 
+test "contestedConstellations lists a constellation once, started if any of its timers has" {
+    const reply =
+        \\[{"event_type":"ihub_defense","solar_system_id":30001057,"start_time":"2026-11-09T22:00:00Z"},
+        \\{"event_type":"tcu_defense","solar_system_id":30000142,"start_time":"2026-11-09T21:00:00Z"},
+        \\{"event_type":"station_freeport","solar_system_id":30001057,"start_time":"2026-11-09T20:00:00Z"}]
+    ;
+    const parsed: Campaigns = try .parse(testing.allocator, reply);
+    var buffer: [MAX_CAMPAIGNS]Contested = undefined;
+    const contested = parsed.contestedConstellations(try parseUtcSeconds("2026-11-09T20:30:00Z"), &buffer);
+    try testing.expectEqual(2, contested.len);
+    try testing.expectEqual(universe.systemInfo(universe.findSystemById(SYSTEM_ID).?).constellation, contested[0].constellation);
+    try testing.expect(contested[0].has_started);
+    try testing.expectEqualStrings("Kimotoro", universe.constellationName(contested[1].constellation));
+    try testing.expect(!contested[1].has_started);
+}
+
 test "parse fails on a malformed reply" {
     try testing.expectError(error.SyntaxError, Campaigns.parse(testing.allocator, "[{not json"));
 }
 
 test "parseUtcSeconds reads ESI's times" {
-    try testing.expectEqual(@as(i64, 0), try parseUtcSeconds("1970-01-01T00:00:00Z"));
-    try testing.expectEqual(@as(i64, 951782400), try parseUtcSeconds("2000-02-29T00:00:00Z"));
-    try testing.expectEqual(@as(i64, 1794264849), try parseUtcSeconds("2026-11-09T22:54:09Z"));
+    try testing.expectEqual(0, try parseUtcSeconds("1970-01-01T00:00:00Z"));
+    try testing.expectEqual(951782400, try parseUtcSeconds("2000-02-29T00:00:00Z"));
+    try testing.expectEqual(1794264849, try parseUtcSeconds("2026-11-09T22:54:09Z"));
     try testing.expectError(error.InvalidTimestamp, parseUtcSeconds("2026-11-09 22:54"));
 }

@@ -1,30 +1,37 @@
-//! The ghost overlay outlining saved positions while something is dragged, and the drag hint.
+//! What a drag shows on screen from start to drop: the ghost outlines of the other saved positions, and the hint box.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const overlay_window = @import("../platform/overlay_window.zig");
+const window_id = @import("../platform/window_id.zig");
 const color = @import("../util/color.zig");
+const geometry = @import("../util/geometry.zig");
+const pixel_buffer = @import("../util/pixel_buffer.zig");
 const config_mod = @import("../config.zig");
 const draw = @import("../thumbnail/draw.zig");
 const font_cache_mod = @import("../thumbnail/font_cache.zig");
+const look = @import("../thumbnail/look.zig");
 const ghost_groups = @import("ghost_groups.zig");
 const monitors = @import("../layout/monitors.zig");
-const pixel_buffer = @import("../util/pixel_buffer.zig");
 const lang = @import("../lang/lang.zig");
+const palette = @import("../palette.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
 const FontCache = font_cache_mod.FontCache;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const OverlayWindow = overlay_window.OverlayWindow;
+const OwnWindow = window_id.OwnWindow;
 const slog = log.Scoped("drag_overlays");
 
 pub const GhostGroup = ghost_groups.GhostGroup;
 
-const WINDOW_CLASS_NAME = "EVE_GHOST_OVERLAY_CLASS";
 const OUTLINE_THICKNESS = 2;
+const HINT_PADDING = 10;
+const HINT_LINE_GAP = 4;
 
-/// What a thumbnail drag shows on screen from start to drop.
 pub const DragOverlays = struct {
     ghost: GhostOverlay,
-    hint: gdi_overlay.HintBox = .{},
+    hint: HintBox = .{},
 
     pub fn init(allocator: std.mem.Allocator) DragOverlays {
         return .{ .ghost = .init(allocator) };
@@ -35,12 +42,14 @@ pub const DragOverlays = struct {
         self.hint.deinit();
     }
 
-    /// Called once when a drag starts; `dragged_character` is null when `dragging_hwnd` isn't a thumbnail's, which leaves out the ghosts.
-    pub fn show(self: *DragOverlays, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging_hwnd: win32.HWND, dragged_character: ?[]const u8) void {
+    /// Once when a drag starts; `dragged_character` is null when `dragging` isn't a thumbnail's, which leaves out the ghosts.
+    pub fn show(self: *DragOverlays, font_cache: *FontCache, config: *const Config, dragging: OwnWindow, dragged_character: ?[]const u8) void {
+        const nearest = monitors.nearestMonitorBounds(dragging);
+        const dpi = monitors.dpiForMonitor(nearest.monitor);
         if (dragged_character) |name| {
-            if (config.snapping.showGhostPositionBorders) self.ghost.show(instance, font_cache, config, name);
+            if (config.snapping.show_ghost_position_borders) self.ghost.show(font_cache, dpi, config, name);
         }
-        showHint(&self.hint, instance, font_cache, config, dragging_hwnd);
+        self.hint.show(font_cache, dpi, config, nearest.bounds);
     }
 
     pub fn hide(self: *DragOverlays) void {
@@ -54,22 +63,22 @@ pub const DragOverlays = struct {
     }
 };
 
-/// A topmost, click-through overlay outlining every other saved position during a drag, created on first use and hidden between drags.
+/// Outlines every other saved position, named, for the length of a drag.
 const GhostOverlay = struct {
     allocator: std.mem.Allocator,
-    hwnd: ?win32.HWND = null,
-    bitmap: ?gdi_overlay.OverlayBitmap = null,
+    window: OverlayWindow = .{},
+    bitmap: ?OverlayBitmap = null,
     /// Set by show for the whole drag, so snapping needn't recompute it every mouse move; null while hidden.
     groups: ?[]GhostGroup = null,
 
-    pub fn init(allocator: std.mem.Allocator) GhostOverlay {
+    fn init(allocator: std.mem.Allocator) GhostOverlay {
         return .{ .allocator = allocator };
     }
 
-    pub fn deinit(self: *GhostOverlay) void {
+    fn deinit(self: *GhostOverlay) void {
         self.clearGroups();
-        if (self.bitmap) |bitmap| bitmap.deinit();
-        if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
+        if (self.bitmap) |*bitmap| bitmap.deinit();
+        self.window.deinit();
     }
 
     /// Also run at the start of show, so snapping never reads a stale slice.
@@ -80,116 +89,113 @@ const GhostOverlay = struct {
     }
 
     /// Once per drag, since the ghosts don't change during it.
-    pub fn show(self: *GhostOverlay, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, exclude_character: []const u8) void {
+    fn show(self: *GhostOverlay, font_cache: *FontCache, dpi: u32, config: *const Config, exclude_character: []const u8) void {
         self.clearGroups();
-
         const groups = ghost_groups.collect(self.allocator, config, exclude_character) catch |err| {
             slog.err("Failed to collect ghost positions: {}", .{err});
             return;
         };
         self.groups = groups;
-
-        if (groups.len == 0) {
-            self.hide();
-            return;
-        }
+        if (groups.len == 0) return self.window.hide();
 
         var bounds = groups[0].rect;
-        for (groups[1..]) |g| {
-            bounds.left = @min(bounds.left, g.rect.left);
-            bounds.top = @min(bounds.top, g.rect.top);
-            bounds.right = @max(bounds.right, g.rect.right);
-            bounds.bottom = @max(bounds.bottom, g.rect.bottom);
+        for (groups[1..]) |group| {
+            bounds.left = @min(bounds.left, group.rect.left);
+            bounds.top = @min(bounds.top, group.rect.top);
+            bounds.right = @max(bounds.right, group.rect.right);
+            bounds.bottom = @max(bounds.bottom, group.rect.bottom);
         }
+        if (bounds.width() <= 0 or bounds.height() <= 0) return self.window.hide();
 
-        const width = bounds.right - bounds.left;
-        const height = bounds.bottom - bounds.top;
-        if (width <= 0 or height <= 0) {
-            self.hide();
-            return;
-        }
-
-        if (self.hwnd) |hwnd| {
-            _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, bounds.left, bounds.top, width, height, win32.SWP_NOACTIVATE);
-        } else {
-            GhostClass.register(instance) catch |err| {
-                slog.err("Failed to register the ghost overlay window class: {}", .{err});
-                return;
-            };
-            self.hwnd = win32.CreateWindowExA(
-                win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | win32.WS_EX_TRANSPARENT,
-                WINDOW_CLASS_NAME,
-                "",
-                win32.WS_POPUP,
-                bounds.left,
-                bounds.top,
-                width,
-                height,
-                null,
-                null,
-                instance,
-                null,
-            ) orelse {
-                slog.err("Failed to create ghost overlay window", .{});
-                return;
-            };
-        }
-
-        const hwnd = self.hwnd.?;
-
-        const overlay = gdi_overlay.OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
-            slog.err("Failed to allocate ghost overlay bitmap: {}", .{err});
+        const font = font_cache.characterNameFont(&config.thumbnail, dpi) catch |err| {
+            slog.err("Failed to get the font for the ghost outlines: {}", .{err});
             return;
         };
-        overlay.clear();
-
-        const font = font_cache.characterNameFont(&config.thumbnail, monitors.getWindowDpi(hwnd)) catch |err| {
-            slog.err("Failed to get font for ghost overlay: {}", .{err});
+        const bitmap = OverlayBitmap.ensureSize(&self.bitmap, bounds.width(), bounds.height()) catch |err| {
+            slog.err("Failed to allocate the ghost outlines' bitmap: {}", .{err});
             return;
         };
-        const old_font = win32.SelectObject(overlay.mem_dc, font);
-        defer {
-            if (old_font) |previous_font| _ = win32.SelectObject(overlay.mem_dc, previous_font);
-        }
+        bitmap.clear();
+        const pen = bitmap.pen();
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
         const outline_color: u32 = color.withAlpha(config.focusedBorderColor(), 0xB0);
-        const text_color: u32 = 0xE0FFFFFF;
+        // Styled like an unfocused thumbnail's name, at full opacity.
+        const name_style = look.characterNameStyle(&config.thumbnail, .inactive, null, 255, geometry.dpiToScale(dpi));
 
         for (groups) |group| {
+            const ghost: draw.TextDimensions = .{ .width = @intCast(group.rect.width()), .height = @intCast(group.rect.height()) };
             const local_x = group.rect.left - bounds.left;
             const local_y = group.rect.top - bounds.top;
-            const rect_width: usize = @intCast(group.rect.right - group.rect.left);
-            const rect_height: usize = @intCast(group.rect.bottom - group.rect.top);
 
-            pixel_buffer.drawRectOutline(overlay.canvas(), local_x, local_y, rect_width, rect_height, OUTLINE_THICKNESS, outline_color);
+            const dimensions = draw.measureText(font, group.names);
+            const placed = draw.calculateTextPosition(name_style.position, dimensions, ghost, name_style.offset_x, name_style.offset_y);
+            const text_box: geometry.Rect = .fromSized(.{ .left = local_x + placed.x, .top = local_y + placed.y, .width = @intCast(dimensions.width), .height = @intCast(dimensions.height) });
+            const free_corners = draw.freeCorners(i32, .{ placed.x, placed.y }, .{ text_box.width(), text_box.height() }, .{ group.rect.width(), group.rect.height() });
+            pixel_buffer.fillCornersRounded(bitmap.canvas(), text_box, @intCast(@max(0, name_style.bg_corner_radius)), free_corners, name_style.bg_color);
 
-            const dimensions = draw.measureText(overlay.mem_dc, group.names);
-            draw.renderText(overlay.mem_dc, group.names, local_x, local_y, text_color);
-            pixel_buffer.fixTextAlphaRect(overlay.canvas(), local_x, local_y, dimensions.width, dimensions.height);
+            pixel_buffer.drawRectOutline(bitmap.canvas(), local_x, local_y, ghost.width, ghost.height, OUTLINE_THICKNESS, outline_color);
+            draw.renderText(&pen, font, group.names, text_box.left, text_box.top, name_style.color);
         }
 
-        gdi_overlay.presentLayered(hwnd, overlay, 255);
-
-        _ = win32.ShowWindow(hwnd, win32.SW_SHOWNOACTIVATE);
+        self.window.show(bounds, bitmap);
     }
 
-    pub fn hide(self: *GhostOverlay) void {
+    fn hide(self: *GhostOverlay) void {
         self.clearGroups();
-        if (self.hwnd) |hwnd| {
-            _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
-        }
+        self.window.hide();
     }
 };
 
-const GhostClass = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, win32.DefWindowProcA);
+/// Two lines on how dragging works, centred on the dragged window's monitor and static for the drag.
+const HintBox = struct {
+    window: OverlayWindow = .{},
+    bitmap: ?OverlayBitmap = null,
 
-/// Centred on the monitor nearest `dragging_hwnd`, and static for the drag.
-fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging_hwnd: win32.HWND) void {
-    const nearest = monitors.nearestMonitorBounds(dragging_hwnd);
-    const font = font_cache.characterNameFont(&config.thumbnail, monitors.dpiForMonitor(nearest.monitor)) catch |err| {
-        slog.err("Failed to get font for drag hint: {}", .{err});
-        return;
-    };
-    hint_box.show(instance, font, color.withAlpha(config.thumbnail.characterNameColor, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
-}
+    fn deinit(self: *HintBox) void {
+        if (self.bitmap) |*bitmap| bitmap.deinit();
+        self.window.deinit();
+    }
+
+    fn show(self: *HintBox, font_cache: *FontCache, dpi: u32, config: *const Config, monitor_bounds: geometry.Rect) void {
+        const font = font_cache.characterNameFont(&config.thumbnail, dpi) catch |err| {
+            slog.err("Failed to get the font for the drag hint: {}", .{err});
+            return;
+        };
+        const lines = [_][]const u8{
+            lang.text("Hold Ctrl to move all thumbnails together"),
+            lang.text("Turn off dragging from the tray icon or settings"),
+        };
+        var sizes: [lines.len]draw.TextDimensions = undefined;
+        for (lines, &sizes) |line, *size| size.* = draw.measureText(font, line);
+        var content_width: usize = 0;
+        for (sizes) |size| content_width = @max(content_width, size.width);
+        const width: i32 = @intCast(content_width + HINT_PADDING * 2);
+        const height: i32 = @intCast(sizes[0].height + sizes[1].height + HINT_LINE_GAP + HINT_PADDING * 2);
+
+        const bitmap = OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
+            slog.err("Failed to allocate the drag hint's bitmap: {}", .{err});
+            return;
+        };
+        bitmap.fill(palette.HINT_BACKGROUND);
+        const pen = bitmap.pen();
+        const text_color = color.withAlpha(config.thumbnail.character_name_text.color, 0xFF);
+        var line_top: i32 = HINT_PADDING;
+        for (lines, sizes) |line, size| {
+            draw.renderText(&pen, font, line, HINT_PADDING, line_top, text_color);
+            line_top += @as(i32, @intCast(size.height)) + HINT_LINE_GAP;
+        }
+
+        const rect: geometry.Rect = .fromSized(.{
+            .left = monitor_bounds.left + @divTrunc(monitor_bounds.width() - width, 2),
+            .top = monitor_bounds.top + @divTrunc(monitor_bounds.height() - height, 2),
+            .width = width,
+            .height = height,
+        });
+        self.window.show(rect, bitmap);
+    }
+
+    fn hide(self: *const HintBox) void {
+        self.window.hide();
+    }
+};

@@ -11,11 +11,13 @@ $script:DistDir = Join-Path $script:Root "dist"
 $script:PackageItems = @(
     @{ Name = "eve-maj-preview.exe"; Source = "zig-out\bin" },
     @{ Name = "CascadiaCode-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
+    @{ Name = "FreeType-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "Geist-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "knots-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "eve-maj-preview-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "sounds"; Source = "." },
-    @{ Name = "README.md"; Source = "." }
+    @{ Name = "README.md"; Source = "." },
+    @{ Name = "PRIVACY.md"; Source = "." }
 )
 
 function Get-RepoRoot { return $script:Root }
@@ -76,7 +78,7 @@ function Invoke-ReleaseBuild([string]$Version) {
 function New-PortableZip([string]$Version) {
     $packageName = "eve-maj-preview-v$Version"
     $stagingDir = Join-Path $script:DistDir $packageName
-    $zipPath = Join-Path $script:DistDir "$packageName-portable.zip"
+    $zipPath = Join-Path $script:DistDir "$packageName-windows-x64-portable.zip"
     Write-Host "Packaging EVE-Maj Preview v$Version..." -ForegroundColor Green
 
     # Start clean so stale files never end up in the archive.
@@ -115,7 +117,7 @@ function New-Installer([string]$Version, [switch]$Required) {
     }
     Write-Host "Building installer with Inno Setup..." -ForegroundColor Cyan
     Invoke-Checked "Inno Setup" { & $compiler "/Q" "/DMyAppVersion=$Version" (Join-Path $script:Root "installer\eve-maj-preview.iss") }
-    return Join-Path $script:DistDir "eve-maj-preview-v$Version-setup.exe"
+    return Join-Path $script:DistDir "eve-maj-preview-v$Version-windows-x64-setup.exe"
 }
 
 # SHA256SUMS.txt beside the assets, in sha256sum's format; its path.
@@ -189,6 +191,27 @@ function Publish-GitHubRelease([string]$Tag, [string]$Title, [string[]]$Assets, 
     return ($output | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^https://' } | Select-Object -Last 1)
 }
 
+# SHA256SUMS.txt.sig, which the app's updater checks before installing; its path, or $null without
+# a key unless -Required, which throws instead.
+function New-SumsSignature([string]$SumsPath, [string]$Key, [switch]$Required) {
+    if (-not $Key) {
+        if ($Required) { throw "no update signing key: set UPDATE_SIGNING_KEY" }
+        Write-Host "No update signing key - skipping SHA256SUMS.txt.sig, so the app won't install this release itself." -ForegroundColor Yellow
+        return $null
+    }
+    Write-Host "Signing SHA256SUMS.txt for the updater..." -ForegroundColor Cyan
+    $previous = $env:UPDATE_SIGNING_KEY
+    $env:UPDATE_SIGNING_KEY = $Key
+    Push-Location $script:Root
+    try {
+        Invoke-Checked "zig build sign-sums" { zig build sign-sums -- sign $SumsPath }
+    } finally {
+        Pop-Location
+        $env:UPDATE_SIGNING_KEY = $previous
+    }
+    return "$SumsPath.sig"
+}
+
 # The changelog section as a Discord embed's text: bold headings and bullet glyphs, cut to fit.
 function Format-DiscordNotes([string]$Notes, [string]$EmptyText) {
     $body = $null
@@ -225,5 +248,5 @@ function Send-DiscordNotice([string]$WebhookUrl, [hashtable]$Payload) {
 }
 
 Export-ModuleMember -Function Get-RepoRoot, Assert-Gh, Get-BaseVersion, Invoke-UnitTests, Invoke-ReleaseBuild,
-    New-PortableZip, New-Installer, New-Checksums, Get-ChangelogSection, Get-NextDevTag, Publish-Tag,
+    New-PortableZip, New-Installer, New-Checksums, New-SumsSignature, Get-ChangelogSection, Get-NextDevTag, Publish-Tag,
     Test-GitHubRelease, Publish-GitHubRelease, Format-DiscordNotes, New-DiscordPayload, Send-DiscordNotice

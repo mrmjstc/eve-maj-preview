@@ -1,10 +1,63 @@
 //! Which gamelog lines raise a notification, and of what type.
 const std = @import("std");
+const activity_lines = @import("../activity/lines.zig");
 const notification = @import("notification.zig");
 const lines = @import("../chatlog/lines.zig");
+const log_strings = @import("../chatlog/log_strings.zig");
+const log_template = @import("../chatlog/log_template.zig");
 
 const Notification = notification.Notification;
-const NotificationType = notification.NotificationType;
+const Pattern = log_template.Pattern;
+
+/// The other client languages' wording for question lines, tried once the English rules find nothing.
+const LOCALIZED_QUESTIONS = [_]LocalizedEvent{
+    .{ .kind = .fleet_invite, .patterns = &log_strings.FLEET_INVITES },
+};
+
+/// The same for notify lines, in order.
+const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
+    .{ .kind = .fleet_follow, .patterns = &log_strings.FLEET_FOLLOWS },
+    .{ .kind = .fleet_regroup, .patterns = &log_strings.FLEET_REGROUPS },
+    .{ .kind = .fleet_disband, .patterns = &log_strings.FLEET_DISBANDS },
+    .{ .kind = .jump_cloning, .patterns = &log_strings.CLONE_JUMPS },
+    .{ .kind = .mining_compression, .patterns = &log_strings.COMPRESSIONS },
+    .{ .kind = .asteroid_depleted, .patterns = &log_strings.ASTEROIDS_DEPLETED },
+    .{ .kind = .cargo_full, .patterns = &log_strings.CARGO_FULL },
+    .{ .kind = .observatory_decloak, .patterns = &log_strings.PULSE_DECLOAKS },
+    .{ .kind = .decloak, .patterns = &log_strings.PROXIMITY_DECLOAKS },
+    .{ .kind = .cloak_failed, .patterns = &log_strings.CLOAK_FAILURES },
+    .{ .kind = .crystal_broke, .patterns = &log_strings.CRYSTALS_BROKEN },
+    .{ .kind = .bomb_launcher_empty, .patterns = &log_strings.LAUNCHERS_EMPTY, .source_contains = "Bomb Launcher" },
+    .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCTS, .state = .started },
+    .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCT_ABORTS, .state = .aborted },
+    .{ .kind = .docking, .patterns = &log_strings.DOCKING_REFUSALS },
+    .{ .kind = .autopilot_reached, .patterns = &log_strings.WAYPOINTS_REACHED },
+    .{ .kind = .autopilot_approaching, .patterns = &log_strings.AUTOPILOT_APPROACHES },
+    .{ .kind = .jump_range, .patterns = &log_strings.JUMP_RANGES },
+    .{ .kind = .warp_bubble, .patterns = &log_strings.WARP_BUBBLES },
+    .{ .kind = .aggression_cant_jump, .patterns = &log_strings.AGGRESSION_JUMPS },
+    .{ .kind = .cloaked_cant_warp, .patterns = &log_strings.CLOAKED_WARPS },
+};
+
+/// The same for combat lines.
+const LOCALIZED_COMBAT = [_]LocalizedEvent{
+    .{ .kind = .warp_scrambled, .patterns = &log_strings.WARP_SCRAMBLES },
+    .{ .kind = .warp_disrupted, .patterns = &log_strings.WARP_DISRUPTIONS },
+    .{ .kind = .ecm_jammed, .patterns = &log_strings.JAMS },
+};
+
+/// The same for untyped lines.
+const LOCALIZED_UNTYPED = [_]LocalizedEvent{
+    .{ .kind = .conversation_invite, .patterns = &log_strings.CONVERSATION_INVITES },
+};
+
+const LocalizedEvent = struct {
+    kind: notification.Kind,
+    patterns: []const Pattern,
+    state: ?notification.State = null,
+    /// The source must name this, which it does in English when the line marks its translation.
+    source_contains: ?[]const u8 = null,
+};
 
 /// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
 pub fn classify(event_text: []const u8) ?Notification {
@@ -65,7 +118,7 @@ fn nonEmpty(text: []const u8) ?[]const u8 {
 fn genericEvent(message: []const u8) ?Notification {
     const cleaned = std.mem.trim(u8, message, " \t\r\n.");
     if (cleaned.len == 0) return null;
-    return .{ .notification_type = .Generic, .source = cleaned };
+    return .{ .notification_type = .generic, .source = cleaned };
 }
 
 fn parseQuestionEvent(message: []const u8) ?Notification {
@@ -73,10 +126,10 @@ fn parseQuestionEvent(message: []const u8) ?Notification {
 
     // "<a href...>NAME</a> wants you to join their fleet, do you accept?"
     if (std.mem.find(u8, trimmed, "wants you to join their fleet")) |_| {
-        return .{ .notification_type = .FleetInvite, .source = textBefore(trimmed, " wants you to join their fleet") };
+        return .{ .notification_type = .fleet_invite, .source = textBefore(trimmed, " wants you to join their fleet") };
     }
 
-    return null;
+    return localizedEvent(&LOCALIZED_QUESTIONS, trimmed);
 }
 
 fn parseNotifyEvent(message: []const u8) ?Notification {
@@ -84,26 +137,26 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
 
     // "Following [leader] in warp"
     if (std.mem.startsWith(u8, trimmed, "Following ") and std.mem.find(u8, trimmed, " in warp") != null) {
-        return .{ .notification_type = .FleetFollow, .source = textBetween(trimmed, "Following ", " in warp") };
+        return .{ .notification_type = .fleet_follow, .source = textBetween(trimmed, "Following ", " in warp") };
     }
 
     // "Regrouping to [leader]"
     if (std.mem.find(u8, trimmed, "Regrouping to ") != null) {
-        return .{ .notification_type = .FleetRegroup, .source = textAfter(trimmed, "Regrouping to ") };
+        return .{ .notification_type = .fleet_regroup, .source = textAfter(trimmed, "Regrouping to ") };
     }
 
     if (std.mem.find(u8, trimmed, "Your fleet is disbanding") != null) {
-        return .{ .notification_type = .FleetDisband };
+        return .{ .notification_type = .fleet_disband };
     }
 
     if (std.mem.find(u8, trimmed, "Starting clone jumping") != null) {
-        return .{ .notification_type = .JumpCloning };
+        return .{ .notification_type = .jump_cloning };
     }
 
     // "Successfully compressed [ore] into [count] [compressed]"
     if (std.mem.find(u8, trimmed, "Successfully compressed") != null) {
         return .{
-            .notification_type = .MiningCompression,
+            .notification_type = .mining_compression,
             .source = textBetween(trimmed, "compressed ", " into "),
             .target = textAfter(trimmed, " into "),
         };
@@ -111,93 +164,93 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
 
     // "[miner] deactivates as it finds the resource it was harvesting a pale shadow of its former glory."
     if (std.mem.find(u8, trimmed, "a pale shadow of its former glory") != null) {
-        return .{ .notification_type = .AsteroidDepleted, .source = withoutYour(textBefore(trimmed, " deactivates as it finds")) };
+        return .{ .notification_type = .asteroid_depleted, .source = withoutYour(textBefore(trimmed, " deactivates as it finds")) };
     }
 
     // "Your [module] has completed operations. Ship's cargo hold is full."
     if (std.mem.find(u8, trimmed, "cargo hold is full") != null) {
-        return .{ .notification_type = .CargoFull, .source = withoutYour(textBefore(trimmed, " has completed operations")) };
+        return .{ .notification_type = .cargo_full, .source = withoutYour(textBefore(trimmed, " has completed operations")) };
     }
 
     // Checked before the proximity decloak below, whose wording this also contains.
     if (std.mem.find(u8, trimmed, "cloak deactivates") != null and
         std.mem.find(u8, trimmed, "Mobile Observatory") != null)
     {
-        return .{ .notification_type = .ObservatoryDecloak };
+        return .{ .notification_type = .observatory_decloak };
     }
 
     // "Your cloak deactivates due to proximity to a nearby [source]"
     if (std.mem.find(u8, trimmed, "cloak deactivates") != null) {
-        return .{ .notification_type = .Decloak, .source = withoutPrefix(textAfter(trimmed, "proximity to "), "a nearby ") };
+        return .{ .notification_type = .decloak, .source = withoutPrefix(textAfter(trimmed, "proximity to "), "a nearby ") };
     }
 
     // "Your cloaking systems are unable to activate due to your ship being within..."
     if (std.mem.find(u8, trimmed, "cloaking systems are unable to activate") != null) {
-        return .{ .notification_type = .CloakFailed };
+        return .{ .notification_type = .cloak_failed };
     }
 
-    // "[module] deactivates due to the destruction of the [crystal]"
+    // "[module] deactivates due to the destruction of the [crystal] it was fitted with."
     if (std.mem.find(u8, trimmed, "deactivates due to the destruction") != null) {
         return .{
-            .notification_type = .CrystalBroke,
+            .notification_type = .crystal_broke,
             .source = withoutYour(textBefore(trimmed, " deactivates due to the destruction")),
-            .target = textAfter(trimmed, "destruction of the "),
+            .target = textBetween(trimmed, "destruction of the ", " it was fitted with") orelse textAfter(trimmed, "destruction of the "),
         };
     }
 
     // "Bomb Launcher II has run out of charges"
     if (std.mem.find(u8, trimmed, "Bomb Launcher") != null and std.mem.find(u8, trimmed, "has run out of charges") != null) {
-        return .{ .notification_type = .BombLauncherEmpty, .source = textBefore(trimmed, " has run out of charges") };
+        return .{ .notification_type = .bomb_launcher_empty, .source = textBefore(trimmed, " has run out of charges") };
     }
 
     // Checks for "Your" to avoid triggering on other players' self-destructs.
     if (std.mem.find(u8, trimmed, "Your") != null and std.mem.find(u8, trimmed, "will self-destruct in") != null) {
-        return .{ .notification_type = .SelfDestruct, .state = .started };
+        return .{ .notification_type = .self_destruct, .state = .started };
     }
     if (std.mem.find(u8, trimmed, "You have aborted the self-destruct") != null) {
-        return .{ .notification_type = .SelfDestruct, .state = .aborted };
+        return .{ .notification_type = .self_destruct, .state = .aborted };
     }
 
     if (std.mem.find(u8, trimmed, "You cannot do that while docking") != null) {
-        return .{ .notification_type = .Docking };
+        return .{ .notification_type = .docking };
     }
 
     if (std.mem.find(u8, trimmed, "Autopilot disabled - Waypoint reached") != null) {
-        return .{ .notification_type = .AutopilotReached };
+        return .{ .notification_type = .autopilot_reached };
     }
 
     if (std.mem.find(u8, trimmed, "Autopilot approaching target") != null) {
-        return .{ .notification_type = .AutopilotApproaching };
+        return .{ .notification_type = .autopilot_approaching };
     }
 
     // "Please get within 2500 meters of the stargate to jump."
     if (std.mem.find(u8, trimmed, "get within") != null and std.mem.find(u8, trimmed, "stargate to jump") != null) {
-        return .{ .notification_type = .JumpRange };
+        return .{ .notification_type = .jump_range };
     }
 
     // "You are within a warp disruption zone. Get 20000.0 meters from Warp Disrupt Probe to warp."
     if (std.mem.find(u8, trimmed, "within a warp disruption zone") != null) {
-        return .{ .notification_type = .WarpBubble, .source = textBetween(trimmed, "meters from ", " to warp") };
+        return .{ .notification_type = .warp_bubble, .source = textBetween(trimmed, "meters from ", " to warp") };
     }
 
     // "The stargate denies you permission to jump for the moment due to your recent acts of aggression."
     if (std.mem.find(u8, trimmed, "recent acts of aggression") != null) {
-        return .{ .notification_type = .AggressionCantJump };
+        return .{ .notification_type = .aggression_cant_jump };
     }
 
     if (std.mem.find(u8, trimmed, "You cannot warp while you are cloaked") != null) {
-        return .{ .notification_type = .CloakedCantWarp };
+        return .{ .notification_type = .cloaked_cant_warp };
     }
 
-    if (lines.conduitDestination(trimmed)) |system| return .{ .notification_type = .ConduitJump, .target = system };
+    if (lines.conduitDestination(trimmed)) |system| return .{ .notification_type = .conduit_jump, .target = system };
     if (std.mem.find(u8, trimmed, "Conduit Field") != null and std.mem.find(u8, trimmed, "jumps you to") != null) {
-        return .{ .notification_type = .ConduitJump };
+        return .{ .notification_type = .conduit_jump };
     }
 
-    return null;
+    return localizedEvent(&LOCALIZED_NOTIFICATIONS, trimmed);
 }
 
-/// Only scrambles and disruptions pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
+/// Only scrambles, disruptions and jams pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
 fn parseCombatEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
@@ -205,62 +258,84 @@ fn parseCombatEvent(message: []const u8) ?Notification {
     if (std.mem.find(u8, trimmed, "Warp scramble attempt") != null and
         std.mem.endsWith(u8, trimmed, "to you!"))
     {
-        return .{ .notification_type = .WarpScrambled, .source = textBetween(trimmed, "attempt from ", " to you!") };
+        return .{ .notification_type = .warp_scrambled, .source = textBetween(trimmed, "attempt from ", " to you!") };
     }
 
     // Same "to you!" requirement as the scramble check above.
     if (std.mem.find(u8, trimmed, "Warp disruption attempt") != null and
         std.mem.endsWith(u8, trimmed, "to you!"))
     {
-        return .{ .notification_type = .WarpDisrupted, .source = textBetween(trimmed, "attempt from ", " to you!") };
+        return .{ .notification_type = .warp_disrupted, .source = textBetween(trimmed, "attempt from ", " to you!") };
     }
 
-    return null;
+    // "You're jammed by [ship] <[corp]>[alliance] [pilot] - [module]"
+    if (std.mem.startsWith(u8, trimmed, "You're jammed by ")) {
+        return .{
+            .notification_type = .ecm_jammed,
+            .source = textBetween(trimmed, "jammed by ", " - ") orelse textAfter(trimmed, "jammed by "),
+            .target = textAfter(trimmed, " - "),
+        };
+    }
+
+    // Damage starts with its amount and is the busiest line, so it skips the patterns.
+    if (trimmed.len == 0 or std.ascii.isDigit(trimmed[0])) return null;
+    return localizedEvent(&LOCALIZED_COMBAT, trimmed);
 }
 
 fn parseNoneEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
     // The chatlog interpreter reads jumps as system changes.
-    if (std.mem.startsWith(u8, trimmed, "Jumping from")) {
-        return null;
-    }
+    if (lines.jumpDestination(trimmed) != null) return null;
 
     // "<a href...>NAME</a> is inviting you to a conversation"
     if (std.mem.find(u8, trimmed, "is inviting you to a conversation") != null) {
-        return .{ .notification_type = .ConversationInvite, .source = textBefore(trimmed, " is inviting you to a conversation") };
+        return .{ .notification_type = .conversation_invite, .source = textBefore(trimmed, " is inviting you to a conversation") };
     }
 
-    return genericEvent(trimmed);
+    return localizedEvent(&LOCALIZED_UNTYPED, trimmed) orelse genericEvent(trimmed);
+}
+
+/// A line in another client language, read from the game's own wording.
+fn localizedEvent(events: []const LocalizedEvent, message: []const u8) ?Notification {
+    for (events) |event| {
+        const captures = log_template.matchAny(event.patterns, message) orelse continue;
+        if (event.source_contains) |required| {
+            const source = captures.source orelse continue;
+            if (std.mem.find(u8, source, required) == null) continue;
+        }
+        return .{ .notification_type = event.kind, .state = event.state, .source = captures.source, .target = captures.target };
+    }
+    return null;
 }
 
 const testing = std.testing;
 
-fn classifiedType(line: []const u8) ?NotificationType {
+fn classifiedType(line: []const u8) ?notification.Kind {
     const classified = classify(line) orelse return null;
     return classified.notification_type;
 }
 
 test "classify maps each notify wording to its type" {
-    const cases = [_]struct { []const u8, NotificationType }{
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Following Some Pilot in warp", .FleetFollow },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Regrouping to Some Pilot", .FleetRegroup },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Your fleet is disbanding", .FleetDisband },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Starting clone jumping", .JumpCloning },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Successfully compressed Veldspar into 10 Compressed Veldspar", .MiningCompression },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .AsteroidDepleted },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Your Miner II has completed operations. Ship's cargo hold is full.", .CargoFull },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to proximity to a nearby Stargate (Caldari System).", .Decloak },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloaking systems are unable to activate due to your ship being within 2000 meters", .CloakFailed },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Veldspar Mining Crystal", .CrystalBroke },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges", .BombLauncherEmpty },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot do that while docking", .Docking },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot disabled - Waypoint reached", .AutopilotReached },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot approaching target", .AutopilotApproaching },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Please get within 2500 meters of the stargate to jump.", .JumpRange },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) You are within a warp disruption zone. Get 20000.0 meters from Warp Disrupt Probe to warp.", .WarpBubble },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) The stargate denies you permission to jump for the moment due to your recent acts of aggression.", .AggressionCantJump },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot warp while you are cloaked.", .CloakedCantWarp },
+    const cases = [_]struct { []const u8, notification.Kind }{
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Following Some Pilot in warp", .fleet_follow },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Regrouping to Some Pilot", .fleet_regroup },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Your fleet is disbanding", .fleet_disband },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Starting clone jumping", .jump_cloning },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Successfully compressed Veldspar into 10 Compressed Veldspar", .mining_compression },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .asteroid_depleted },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Your Miner II has completed operations. Ship's cargo hold is full.", .cargo_full },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to proximity to a nearby Stargate (Caldari System).", .decloak },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloaking systems are unable to activate due to your ship being within 2000 meters", .cloak_failed },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Veldspar Mining Crystal", .crystal_broke },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges", .bomb_launcher_empty },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot do that while docking", .docking },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot disabled - Waypoint reached", .autopilot_reached },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot approaching target", .autopilot_approaching },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Please get within 2500 meters of the stargate to jump.", .jump_range },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) You are within a warp disruption zone. Get 20000.0 meters from Warp Disrupt Probe to warp.", .warp_bubble },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) The stargate denies you permission to jump for the moment due to your recent acts of aggression.", .aggression_cant_jump },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot warp while you are cloaked.", .cloaked_cant_warp },
     };
     for (cases) |case| {
         try testing.expectEqual(case[1], classifiedType(case[0]).?);
@@ -269,19 +344,27 @@ test "classify maps each notify wording to its type" {
 }
 
 test "classify tells an observatory decloak from a proximity decloak" {
-    try testing.expectEqual(NotificationType.ObservatoryDecloak, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to a pulse from a Mobile Observatory.").?);
+    try testing.expectEqual(notification.Kind.observatory_decloak, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to a pulse from a Mobile Observatory.").?);
 }
 
 test "classify only raises a scramble or disruption aimed at you" {
-    try testing.expectEqual(NotificationType.WarpScrambled, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from Some Rat to you!").?);
-    try testing.expectEqual(NotificationType.WarpDisrupted, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?);
+    try testing.expectEqual(notification.Kind.warp_scrambled, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from Some Rat to you!").?);
+    try testing.expectEqual(notification.Kind.warp_disrupted, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from you to Some Rat!") == null);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) 484 from Some Rat - Heavy Missile - Hits") == null);
 }
 
+test "classify reads who jammed you and with what, but not your own jams" {
+    const jammed = classify("[ 2026.11.27 06:01:52 ] (combat) You're jammed by Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru  - Magnetometric ECM II").?;
+    try testing.expectEqual(notification.Kind.ecm_jammed, jammed.notification_type);
+    try testing.expectEqualStrings("Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru", jammed.source.?);
+    try testing.expectEqualStrings("Magnetometric ECM II", jammed.target.?);
+    try testing.expect(classify("[ 2026.11.27 06:01:52 ] (combat) You jammed Some Rat - Magnetometric ECM II") == null);
+}
+
 test "classify reads self-destruct start and abort, but not another player's" {
     const started = classify("[ 2026.09.06 16:13:00 ] (notify) Your ship will self-destruct in 120 seconds.").?;
-    try testing.expectEqual(NotificationType.SelfDestruct, started.notification_type);
+    try testing.expectEqual(notification.Kind.self_destruct, started.notification_type);
     try testing.expectEqual(notification.State.started, started.state.?);
 
     const aborted = classify("[ 2026.09.06 16:13:00 ] (notify) You have aborted the self-destruct sequence.").?;
@@ -291,17 +374,19 @@ test "classify reads self-destruct start and abort, but not another player's" {
 }
 
 test "classify reads fleet and conversation invites" {
-    try testing.expectEqual(NotificationType.FleetInvite, classifiedType("[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?").?);
+    try testing.expectEqual(notification.Kind.fleet_invite, classifiedType("[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?").?);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (question) Are you sure you want to quit?") == null);
-    try testing.expectEqual(NotificationType.ConversationInvite, classifiedType("[ 2026.09.06 16:13:00 ] (None) Some Pilot is inviting you to a conversation").?);
+    try testing.expectEqual(notification.Kind.conversation_invite, classifiedType("[ 2026.09.06 16:13:00 ] (None) Some Pilot is inviting you to a conversation").?);
 }
 
 test "classify skips hints and jumps, and keeps untagged lines as generic" {
     try testing.expect(classify("[ 2026.09.06 23:07:39 ] (hint) Attempting to join a channel") == null);
     try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ") == null);
+    try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) Springe von Jita nach Perimeter") == null);
+    try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) 从<localized hint=\"Jita\">吉他*</localized>跳到<localized hint=\"Perimeter\">彼尔米特*</localized>") == null);
 
     const generic = classify("[ 2026.09.05 01:16:08 ] Session changed...").?;
-    try testing.expectEqual(NotificationType.Generic, generic.notification_type);
+    try testing.expectEqual(notification.Kind.generic, generic.notification_type);
     try testing.expectEqualStrings("Session changed", generic.source.?);
     try testing.expect(classify("[ 2026.09.05 01:16:08 ]  ...") == null);
 }
@@ -335,6 +420,11 @@ test "classify reads the module and crystal when a crystal breaks" {
     try testing.expectEqualStrings("Veldspar Mining Crystal II", broke.target.?);
 }
 
+test "classify ends the crystal's name before 'it was fitted with'" {
+    const broke = classify("[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Complex Asteroid Mining Crystal Type B II it was fitted with. ").?;
+    try testing.expectEqualStrings("Complex Asteroid Mining Crystal Type B II", broke.target.?);
+}
+
 test "classify reads who scrambled or disrupted you" {
     try testing.expectEqualStrings("Some Rat", classify("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from Some Rat to you!").?.source.?);
     try testing.expectEqualStrings("Some Rat", classify("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?.source.?);
@@ -353,6 +443,48 @@ test "classify leaves a field unset when the line has no name in it" {
 
 test "classify reads the conduit destination" {
     const conduit = classify("[ 2026.09.06 16:13:01 ] (notify) The Conduit Field activated by Some Pilot jumps you to Ahbazon.").?;
-    try testing.expectEqual(NotificationType.ConduitJump, conduit.notification_type);
+    try testing.expectEqual(notification.Kind.conduit_jump, conduit.notification_type);
     try testing.expectEqualStrings("Ahbazon", conduit.target.?);
+}
+
+test "classify reads other client languages' alerts" {
+    const cases = [_]struct { []const u8, notification.Kind }{
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Folge Fleet Commander in den Warp", .fleet_follow },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Ihre Flotte wurde aufgelöst", .fleet_disband },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) 你的<localized hint=\"Miner II\">采矿器 II*</localized>完成了操作。舰船的货柜舱满了。", .cargo_full },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) 由于附近的Stargate的影响，你的隐形状态已解除。", .decloak },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Маскировка выключается из-за импульса ловушки Mobile Observatory.", .observatory_decloak },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Pilotage automatique en phase d'approche de la cible", .autopilot_approaching },
+        .{ "[ 2026.09.06 16:13:00 ] (combat) Попытка варп-глушения: источник Some Rat, цель вы!", .warp_scrambled },
+        .{ "[ 2026.09.06 16:13:00 ] (None) Some Pilot lädt Sie zu einem Gespräch ein.", .conversation_invite },
+    };
+    for (cases) |case| {
+        var buffer: [512]u8 = undefined;
+        const stripped = activity_lines.stripHtml(case[0], &buffer);
+        try testing.expectEqual(case[1], classifiedType(stripped).?);
+    }
+}
+
+test "classify reads who and what from another language's alert" {
+    const invite = classify("[ 2026.07.13 01:53:44 ] (question) 示例角色B邀请你加入舰队，是否接受？注意：攻击己方舰队队员是未经统合部批准的行为，警方会对此作出回应，你的安全等级也会降低。").?;
+    try testing.expectEqual(notification.Kind.fleet_invite, invite.notification_type);
+    try testing.expectEqualStrings("示例角色B", invite.source.?);
+
+    const jammed = classify("[ 2026.11.27 06:01:52 ] (combat) Sie wurden gestört von Kitsune [U4D] Some Pilot - Magnetometric ECM II").?;
+    try testing.expectEqualStrings("Kitsune [U4D] Some Pilot", jammed.source.?);
+    try testing.expectEqualStrings("Magnetometric ECM II", jammed.target.?);
+
+    const started = classify("[ 2026.09.06 16:13:00 ] (notify) あなたの Rifter は 120秒 後に自爆します").?;
+    try testing.expectEqual(notification.Kind.self_destruct, started.notification_type);
+    try testing.expectEqual(notification.State.started, started.state.?);
+}
+
+test "classify only takes another language's empty launcher for a bomb launcher" {
+    try testing.expectEqual(notification.Kind.bomb_launcher_empty, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II ist die Munition ausgegangen").?);
+    try testing.expect(classify("[ 2026.09.06 16:13:00 ] (notify) Heavy Missile Launcher II ist die Munition ausgegangen") == null);
+}
+
+test "classify leaves another language's damage and unknown lines alone" {
+    try testing.expect(classify("[ 2026.07.13 02:06:45 ] (combat) 2 对 Some Pilot - Civilian Gatling Railgun - 命中") == null);
+    try testing.expect(classify("[ 2026.07.13 02:06:45 ] (notify) 一条未知的消息") == null);
 }

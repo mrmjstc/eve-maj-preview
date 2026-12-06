@@ -2,6 +2,7 @@
 
 Usage, from the repo root:
     python tools/checks/duplicates.py [--renamed] [--min-tokens N] [--top N] [--tests] [path ...]
+    python tools/checks/duplicates.py --stale
 
 Exact mode (the default) finds copy-paste. --renamed treats every identifier as ID and every literal as LIT,
 so it also finds the same code with different names, at the cost of more noise. Paths only limit which
@@ -10,7 +11,7 @@ matches are reported: a match is shown if either side is in one of them.
 Test blocks, `extern` function declarations, top-level imports and list-like runs are skipped (--tests keeps the tests). A deliberate repeat
 goes in tools/checks/allow/duplicates.txt as `<path glob> <text in the match, or *>  # reason`; a match is
 dropped once both of its sides are covered by entries. A run with no options or paths also reports entries that
-cover no match. Findings make the exit code 1.
+cover no match. Findings make the exit code 1. --stale reports only those entries, so run_all.py can gate on them.
 
 Same shape isn't proof of duplication: two functions that do one job differently aren't found, and a long
 run of similar declarations (a switch mapping enums to strings) can match without being worth merging.
@@ -191,6 +192,7 @@ def main():
     parser.add_argument("--min-tokens", type=int, help="shortest run reported (default 60, or 100 with --renamed)")
     parser.add_argument("--top", type=int, default=40, help="most matches printed (default 40, 0 for all)")
     parser.add_argument("--tests", action="store_true", help="include test blocks")
+    parser.add_argument("--stale", action="store_true", help="report only allowlist entries that cover no match")
     parser.add_argument("paths", nargs="*", help="only report matches with a side in these files")
     args = parser.parse_args()
     min_tokens = args.min_tokens or (RENAMED_MIN_TOKENS if args.renamed else EXACT_MIN_TOKENS)
@@ -230,6 +232,13 @@ def main():
             continue
         findings.append(f"src/{first[0]}:{first_span[0]}-{first_span[1]} ~ src/{second[0]}:{second_span[0]}-{second_span[1]} ({length} tokens)")
 
+    # Only a default run over all of src/ sees every match an entry was written for.
+    is_default_run = not (args.paths or args.renamed or args.tests or args.min_tokens)
+    if args.stale:
+        if not is_default_run:
+            parser.error("--stale takes no other options or paths")
+        return report(stale_allowlist("duplicates", used))
+
     shown = findings if args.top == 0 else findings[:args.top]
     for finding in shown:
         print(finding)
@@ -237,8 +246,6 @@ def main():
         print(f"... {len(findings) - len(shown)} more (--top 0 for all)")
     sys.stdout.flush()
     print(f"{len(findings)} match(es)", file=sys.stderr)
-    # Only a default run over all of src/ sees every match an entry was written for.
-    is_default_run = not (args.paths or args.renamed or args.tests or args.min_tokens)
     stale_status = report(stale_allowlist("duplicates", used)) if is_default_run else 0
     return 1 if findings or stale_status else 0
 

@@ -1,6 +1,7 @@
 //! Drawing a thumbnail space on screen with the app's region overlay, and storing the result in the edited profile; main thread only.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const window_id = @import("../../platform/window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const spaces = @import("../../layout/spaces.zig");
 const region_select = @import("../tools/region_select.zig");
@@ -19,11 +20,16 @@ pub const Region = struct {
     /// By id, so a reorder or removal mid-selection can't redirect it; null when none is running.
     target_space_id: ?u32 = null,
     /// The thumbnail windows a selection hid, to show again once it ends; owned, freed by finish.
-    hidden: std.ArrayList(win32.HWND) = .empty,
-    overlay: region_select.Overlay = .{},
+    hidden: std.ArrayList(window_id.OwnWindow) = .empty,
+    overlay: region_select.Overlay,
 
     pub fn init(allocator: std.mem.Allocator) Region {
-        return .{ .allocator = allocator };
+        return .{ .allocator = allocator, .overlay = .init(allocator) };
+    }
+
+    pub fn deinit(self: *Region) void {
+        self.overlay.deinit();
+        self.hidden.deinit(self.allocator);
     }
 
     /// `is_editing`: adjust the space's rectangle rather than draw a new one.
@@ -36,13 +42,12 @@ pub const Region = struct {
         space_id: u32,
         is_editing: bool,
         on_finished: *const fn () void,
-        on_selected: *const fn (region_select.Status, win32.RECT) void,
+        on_selected: *const fn (region_select.Status, geometry.Rect) void,
     ) void {
         const thumbnail_set = session.thumbnailSet() orelse return;
         const current = rect(session, space_id);
         if (is_editing and current == null) return;
-        const should_hide = session.profile().ptr.display.hideThumbnailsDuringRegionSelect;
-        const edit_region: ?win32.RECT = if (is_editing) current else null;
+        const edit_region: ?geometry.Rect = if (is_editing) current else null;
         const labels: region_select.Labels = .{
             .save = region_select.fixedText(region_select.BUTTON_LABEL_SIZE, lang.text("Save")),
             .cancel = region_select.fixedText(region_select.BUTTON_LABEL_SIZE, lang.text("Cancel")),
@@ -53,18 +58,18 @@ pub const Region = struct {
             .height_prefix = region_select.fixedText(region_select.FIELD_PREFIX_SIZE, lang.text("H")),
         };
         comptime std.debug.assert(region_select.MAX_OTHER_REGIONS >= spaces.MAX_SPACES);
-        var others: [region_select.MAX_OTHER_REGIONS]win32.RECT = undefined;
+        var others: [region_select.MAX_OTHER_REGIONS]geometry.Rect = undefined;
         var other_count: usize = 0;
-        for (session.profile().ptr.thumbnailSpaces.items) |*space| {
+        for (session.profile().target.thumbnail_spaces.items) |*space| {
             if (space.id == space_id or other_count == others.len) continue;
             others[other_count] = spaces.rect(space) orelse continue;
             other_count += 1;
         }
 
-        if (should_hide) thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
-        const text_color = thumbnail_set.config.thumbnail.characterNameColor | 0xFF000000;
-        self.overlay.start(thumbnail_set.instance, .{
-            .accent_color = thumbnail_set.config.accentColor,
+        thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
+        const text_color = thumbnail_set.config.thumbnail.character_name_text.color | 0xFF000000;
+        self.overlay.start(.{
+            .accent_color = thumbnail_set.config.accent_color,
             .label_color = text_color,
             .edit_region = edit_region,
             .other_regions = others[0..other_count],
@@ -84,7 +89,7 @@ pub const Region = struct {
     }
 
     /// From the overlay once it closes; returns whether it wrote to the window, which then needs a frame.
-    pub fn select(self: *Region, session: *Session, status: *Status, result: region_select.Status, selected: win32.RECT) bool {
+    pub fn select(self: *Region, session: *Session, status: *Status, result: region_select.Status, selected: geometry.Rect) bool {
         const space_id = self.target_space_id orelse return false;
         self.target_space_id = null;
         switch (result) {
@@ -95,7 +100,7 @@ pub const Region = struct {
             },
             .success => {},
         }
-        setRect(session, space_id, selected.left, selected.top, win32.rectWidth(selected), win32.rectHeight(selected));
+        setRect(session, space_id, selected.left, selected.top, selected.width(), selected.height());
         if (find(session, space_id)) |space| space.set("enabled", true);
         status.show(.success, "Space region set", .{});
         return true;
@@ -113,9 +118,9 @@ pub const Region = struct {
 };
 
 /// The space's rectangle, or null while it's unset, which greys out Edit and Clear.
-pub fn rect(session: *Session, space_id: u32) ?win32.RECT {
+pub fn rect(session: *Session, space_id: u32) ?geometry.Rect {
     const space = find(session, space_id) orelse return null;
-    return spaces.rect(space.ptr);
+    return spaces.rect(space.target);
 }
 
 pub fn clear(session: *Session, space_id: u32) void {
@@ -124,8 +129,8 @@ pub fn clear(session: *Session, space_id: u32) void {
 
 fn find(session: *Session, space_id: u32) ?session_mod.Ref(config.ThumbnailSpace) {
     const profile = session.profile();
-    for (profile.ptr.thumbnailSpaces.items, 0..) |space, i| {
-        if (space.id == space_id) return profile.item("thumbnailSpaces", i);
+    for (profile.target.thumbnail_spaces.items, 0..) |space, i| {
+        if (space.id == space_id) return profile.item("thumbnail_spaces", i);
     }
     return null;
 }
