@@ -78,6 +78,8 @@ pub const MiningTextStyle = struct {
     shown: bool = false,
     /// A second line, priced from the ore table.
     show_isk_rate: bool = true,
+    /// A last line with a circle per fitted laser, filled while it cycles.
+    show_lasers: bool = true,
     color: u32 = activity.MINING_COLOR,
     bg_color: u32 = 0xE6000000,
     font_size: i32 = types.DEFAULT_FONT_SIZE,

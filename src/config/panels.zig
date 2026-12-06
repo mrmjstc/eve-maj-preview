@@ -51,6 +51,8 @@ pub const ListViewConfig = struct {
     outgoingDpsColor: u32 = activity.OUTGOING_COLOR,
     showMiningRate: bool = false,
     showMiningPrefix: bool = true,
+    /// After the mining rate, a circle per fitted laser, filled while it cycles.
+    showMiningLasers: bool = true,
     miningRateColor: u32 = activity.MINING_COLOR,
     showBountyRate: bool = false,
     showBountyPrefix: bool = true,

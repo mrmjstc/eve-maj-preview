@@ -2,7 +2,7 @@
 
 import time
 
-from eve_logs import bounty, combat_in, combat_out, mined, pace
+from eve_logs import TWO_LASERS, bounty, combat_in, combat_out, mine_two_lasers, mined, pace
 from harness import ALPHA, BRAVO, check, check_font, client_to_screen, covers, monitors, pixel, stays, wait_for, wheel
 
 GLOBAL_SETTINGS = {"chatlog": {"enabled": True}}
@@ -38,7 +38,8 @@ LIST_ALONE = "ClientList"
 
 
 def show_list(session, **list_settings):
-    session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 320, **list_settings},
+    # Lasers off unless asked for, so a mining rate ends in its unit like the other rates.
+    session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 320, "showMiningLasers": False, **list_settings},
                  "mapPanel": QUIET_MAP})
 
 
@@ -285,6 +286,15 @@ def make_stat_test(stat: str):
 for _stat in STATS:
     _test = make_stat_test(_stat)
     globals()[_test.__name__] = _test
+
+
+@covers("ListViewConfig.showMiningLasers")
+def test_the_client_list_mining_rate_ends_with_a_circle_per_laser(session):
+    show_list(session, showMiningRate=True, showMiningLasers=True)
+    logs = session.start_logged_client(ALPHA)
+    mine_two_lasers(logs)
+    wait_for("Alpha's lasers after the mining rate", lambda: TWO_LASERS in strings(session, LIST),
+             timeout_s=8.0, details=lambda: strings(session, LIST))
 
 
 @covers("ListViewConfig.showTotals")

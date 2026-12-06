@@ -102,6 +102,8 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
             .outgoing_dps = client.stats.outgoing_dps,
             .mining_rate = client.stats.mining_rate,
             .mining_isk_rate = client.stats.mining_isk_rate,
+            .active_laser_count = client.stats.active_laser_count,
+            .fitted_laser_count = client.stats.fitted_laser_count,
             .bounty_isk_rate = client.stats.bounty_isk_rate,
         };
     }

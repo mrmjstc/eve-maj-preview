@@ -30,6 +30,8 @@ pub const SLOT_GAP: i32 = 8;
 pub const SECURITY_GAP: i32 = 5;
 /// Between the readings on a row's stats line.
 pub const STAT_GAP: i32 = 8;
+/// Between a mining rate and its lasers.
+pub const LASER_GAP: i32 = 4;
 /// A name keeps this much room however long the right-hand slot's text.
 pub const MIN_NAME_WIDTH: i32 = 60;
 /// Between a row's name and its stats line.
@@ -94,6 +96,9 @@ pub const StatReading = struct {
     has_prefix: bool,
     /// Written after the value as " m3/min" or " ISK/hr"; null for DPS.
     unit: ?RateUnit = null,
+    /// Mining's lasers, drawn after its rate; zero fitted draws none.
+    active_laser_count: u8 = 0,
+    fitted_laser_count: u8 = 0,
 };
 
 /// In pixels.

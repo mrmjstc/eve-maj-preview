@@ -470,6 +470,8 @@
   "Puts OUT: before the number so it's easy to tell apart.": "Setzt OUT: vor die Zahl, damit sie leicht zu erkennen ist.",
   "Mining Rate": "Mining-Rate",
   "Show M: Prefix": "M:-Präfix anzeigen",
+  "Show Lasers": "Laser anzeigen",
+  "A circle per fitted laser, filled while it cycles.": "Ein Kreis pro ausgerüstetem Laser, gefüllt, solange er läuft.",
   "Puts M: before the rate so it's easy to tell apart.": "Setzt M: vor die Rate, damit sie leicht zu erkennen ist.",
   "Bounty Rate": "Bounty-Rate",
   "Show ISK: Prefix": "ISK:-Präfix anzeigen",

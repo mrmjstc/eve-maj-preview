@@ -308,7 +308,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
 
 /// With padding, in the font already selected into `dc`.
 pub fn measureText(dc: win32.HDC, text: []const u8) TextDimensions {
-    const text_size = gdi_overlay.measureTextSize(TEXT_BUFFER_SIZE, dc, text);
+    const text_size = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text);
     return .{
         .width = @intCast(@max(0, text_size.cx) + (TEXT_PADDING_X * 2)),
         .height = @intCast(@max(0, text_size.cy) + (TEXT_PADDING_Y * 2)),
@@ -317,13 +317,13 @@ pub fn measureText(dc: win32.HDC, text: []const u8) TextDimensions {
 
 /// In the font already selected into `dc`, inside measureText's padding.
 pub fn renderText(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawText(TEXT_BUFFER_SIZE, dc, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, text, color);
+    gdi_overlay.drawTextUtf8(TEXT_BUFFER_SIZE, dc, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, text, color);
 }
 
 /// Like renderText, with the first `lead_length` bytes in `lead_color`.
 pub fn renderTextWithLead(dc: win32.HDC, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
     renderText(dc, text[0..lead_length], x, y, lead_color);
-    const lead_width = gdi_overlay.measureTextSize(TEXT_BUFFER_SIZE, dc, text[0..lead_length]).cx;
+    const lead_width = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text[0..lead_length]).cx;
     renderText(dc, text[lead_length..], x + lead_width, y, color);
 }
 

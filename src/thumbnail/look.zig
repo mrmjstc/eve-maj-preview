@@ -115,6 +115,9 @@ pub const RenderSettings = struct {
     dps_outgoing: f32 = 0.0,
     mining_rate: f32 = 0.0,
     mining_isk_rate: f32 = 0.0,
+    /// Zero while the lasers aren't shown.
+    mining_active_lasers: u8 = 0,
+    mining_fitted_lasers: u8 = 0,
     bounty_isk_rate: f32 = 0.0,
     resource_cpu_percent: f32 = 0.0,
     resource_ram_mb: f32 = 0.0,
@@ -188,6 +191,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     const dpi_scale = subject.dpi_scale;
     const stats = subject.stats;
     const session_minutes = if (show_text and thumbnail_config.showSessionTimer) subject.session_minutes else null;
+    const shows_lasers = thumbnail_config.miningText.shown and thumbnail_config.miningText.show_lasers;
 
     var settings: RenderSettings = .{
         .show_text = show_text,
@@ -277,6 +281,8 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .dps_outgoing = if (config.thumbnail.combatText.shown) (stats.outgoing_dps orelse -1.0) else 0.0,
         .mining_rate = if (config.thumbnail.miningText.shown) (stats.mining_rate orelse -1.0) else 0.0,
         .mining_isk_rate = if (config.thumbnail.miningText.shown and config.thumbnail.miningText.show_isk_rate) (stats.mining_isk_rate orelse -1.0) else 0.0,
+        .mining_active_lasers = if (shows_lasers) stats.active_laser_count else 0,
+        .mining_fitted_lasers = if (shows_lasers) stats.fitted_laser_count else 0,
         .bounty_isk_rate = if (config.thumbnail.bountyText.shown) (stats.bounty_isk_rate orelse -1.0) else 0.0,
         .resource_cpu_percent = if (config.thumbnail.resourcesText.shown) stats.cpu_percent else 0.0,
         .resource_ram_mb = if (config.thumbnail.resourcesText.shown) stats.ram_mb else 0.0,

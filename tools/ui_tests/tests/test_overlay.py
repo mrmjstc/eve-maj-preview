@@ -7,7 +7,7 @@ in overlay pixels, plus a few screen pixels for the border styles and the blank 
 import time
 from dataclasses import dataclass, field
 
-from eve_logs import bounty, combat_in, combat_out, mined, pace
+from eve_logs import TWO_LASERS, bounty, combat_in, combat_out, mine_two_lasers, mined, pace
 from harness import ALPHA, BRAVO, GENERIC_CHARACTER_NAME, check, check_font, close_to, covers, pixel, wait_for
 
 GLOBAL_SETTINGS = {"chatlog": {"enabled": True}}
@@ -220,8 +220,8 @@ def test_the_combat_texts_show_and_prefix_as_set(session):
 @covers("MiningTextStyle.shown", "MiningTextStyle.show_prefix", "MiningTextStyle.show_isk_rate",
         "MiningConfig.m3_rate_unit", "MiningConfig.isk_rate_unit")
 def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
-    for settings, units, lines in (({"show_prefix": True, "show_isk_rate": True}, ("minute", "minute"), 2),
-                                   ({"show_prefix": False, "show_isk_rate": False}, ("hour", "hour"), 1)):
+    for settings, units, lines in (({"show_prefix": True, "show_isk_rate": True, "show_lasers": False}, ("minute", "minute"), 2),
+                                   ({"show_prefix": False, "show_isk_rate": False, "show_lasers": False}, ("hour", "hour"), 1)):
         session.use({"thumbnail": {"miningText": {"shown": True, **settings}}, "mining": {"m3_rate_unit": units[0], "isk_rate_unit": units[1]}})
         logs = session.start_logged_client(ALPHA)
         feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)(logs)
@@ -234,6 +234,16 @@ def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
         check(texts[0].endswith(f"m3/{suffix}"), f"m3_rate_unit={units[0]}: mining reads '{texts[0]}'")
         if lines == 2:
             check(texts[1].endswith(f"ISK/{suffix}"), f"isk_rate_unit={units[1]}: ISK line reads '{texts[1]}'")
+
+
+@covers("MiningTextStyle.show_lasers")
+def test_the_mining_text_ends_with_a_circle_per_laser(session):
+    session.use({"thumbnail": {"miningText": {"shown": True, "show_isk_rate": False, "show_lasers": True}}})
+    logs = session.start_logged_client(ALPHA)
+    mine_two_lasers(logs)
+    texts = wait_for("Alpha's lasers under the mining rate", lambda: (lambda drawn: drawn if drawn[-1:] == [TWO_LASERS] else None)(
+        [t["text"] for t in session.drawn_texts(ALPHA, "mining")]), timeout_s=8.0, details=lambda: session.drawn_texts(ALPHA, "mining"))
+    check(len(texts) == 2, f"mining reads {texts}, expected the rate then the lasers")
 
 
 @covers("BountyTextStyle.shown", "BountyTextStyle.show_prefix", "BountyConfig.isk_rate_unit")

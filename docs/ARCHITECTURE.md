@@ -404,7 +404,8 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
   - `chatlog/routing.zig` (pure, tested): which client an alert goes to (the nearest clients, else the character whose log it came from, else an unmuted stand-in), and which system reports count. A repeated undock or Local report is dropped but a jump never is, and only gate jumps raise a notification.
   - `notifications/gamelog_events.zig` (`classify`, pure): line → `Notification`.
   - `activity/lines.zig` (pure): combat, mining and bounty parsers, feeding `activity/tracker.zig`'s sliding-window rates. Mining is valued from `activity/ores.zig`'s volumes and price snapshot (pure).
-  - `activity/lasers.zig` (pure, tested): learns the laser cycle from yield timing, then how many lasers are mining and fitted, for Laser Idle. Each mining tracker window holds one.
+  - `activity/lasers.zig` (pure, tested): learns the laser cycle from yield timing, then how many lasers are mining and fitted, for Laser Idle and the laser circles; it forgets them after 5 idle minutes, and the worker resets it on undock or a system change. Each mining tracker window holds one.
+  - `activity/laser_glyphs.zig` (pure, tested): draws those circles, filled while a laser cycles and a ring while idle, sized to the text's font, so they look alike in every font; the thumbnails, the Client List and the dialog's previews share it.
   - `session_starts` backdates a character's login (Session Timer) via `Scout.backdateLogin`; the roster mirrors it on its next sync.
 - **Main-thread samplers (`activity/`):**
   - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.

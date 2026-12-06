@@ -139,10 +139,8 @@ pub const Interpreter = struct {
 
         const parsed = lines.parseGameLine(line);
         if (parsed.system) |change| {
-            // Undocking may be in another ship, with other lasers.
-            if (change.source == .undock) {
-                if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
-            }
+            // Undocking may be in another ship, with other lasers, even in the same system.
+            if (change.source == .undock) self.forgetLasers(file);
             self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
         }
         if (parsed.activity) |activity| switch (activity) {
@@ -278,10 +276,17 @@ pub const Interpreter = struct {
     /// `system` is borrowed and copied into the queued events.
     fn handleSystemChange(self: *Interpreter, file: *LogFile, system: []const u8, source: lines.SystemSource, event_timestamp: u64) void {
         const report = routing.systemReport(&file.last_system_hash, system, source) orelse return;
+        // Mining somewhere else starts afresh.
+        self.forgetLasers(file);
         if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .SystemChange, .target = system });
         // Timestamped, since a quiet chatlog can be read after a newer gamelog jump.
         self.queueSystemUpdate(file.character_name, system, event_timestamp, report.is_jump);
         slog.info("System change ({s}): {s} -> {s}", .{ @tagName(source), file.character_name, system });
+    }
+
+    fn forgetLasers(self: *const Interpreter, file: *const LogFile) void {
+        const tracker = self.mining_tracker orelse return;
+        tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
     }
 
     fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
@@ -525,6 +530,21 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     try testing.expectEqual(@as(u8, 1), window.lasers.laser_count);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
+    try testing.expectEqual(@as(u8, 0), window.lasers.laser_count);
+}
+
+test "a jump forgets the lasers mined with before it" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    defer mining.deinit();
+    fixture.interpreter.setTrackers(null, &mining, null);
+    var file = gamelog("Alpha");
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
     try testing.expectEqual(@as(u8, 0), window.lasers.laser_count);
 }
 

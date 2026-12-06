@@ -470,6 +470,8 @@
   "Puts OUT: before the number so it's easy to tell apart.": "Pone OUT: delante del número para distinguirlo fácilmente.",
   "Mining Rate": "Tasa de minería",
   "Show M: Prefix": "Mostrar prefijo M:",
+  "Show Lasers": "Mostrar láseres",
+  "A circle per fitted laser, filled while it cycles.": "Un círculo por láser equipado, relleno mientras está en ciclo.",
   "Puts M: before the rate so it's easy to tell apart.": "Pone M: delante de la tasa para distinguirla fácilmente.",
   "Bounty Rate": "Tasa de recompensas",
   "Show ISK: Prefix": "Mostrar prefijo ISK:",

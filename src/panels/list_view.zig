@@ -26,6 +26,8 @@ const stack = @import("../notifications/stack.zig");
 const roster_mod = @import("../clients/roster.zig");
 const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
+const laser_glyphs = @import("../activity/laser_glyphs.zig");
+const stat_text = @import("../activity/stat_text.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -47,6 +49,8 @@ const HEADER_ACTIONS = [_]panel_header.Action{ .pin, .menu };
 const HEADING_TEXT_MAX = 64;
 /// Fits alertText's longest result.
 const ALERT_TEXT_MAX = 32;
+/// Fits eight lasers' three-byte circles, as the state file records them.
+const LASER_NAME_MAX = 24;
 
 const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
 
@@ -401,6 +405,7 @@ pub const ListWindow = struct {
         hasher.update(std.mem.asBytes(&list_settings.outgoingDpsColor));
         hasher.update(std.mem.asBytes(&list_settings.showMiningRate));
         hasher.update(std.mem.asBytes(&list_settings.showMiningPrefix));
+        hasher.update(std.mem.asBytes(&list_settings.showMiningLasers));
         hasher.update(std.mem.asBytes(&list_settings.miningRateColor));
         hasher.update(std.mem.asBytes(&list_settings.showBountyRate));
         hasher.update(std.mem.asBytes(&list_settings.showBountyPrefix));
@@ -427,6 +432,8 @@ pub const ListWindow = struct {
             hasher.update(std.mem.asBytes(&client.stats.incoming_dps));
             hasher.update(std.mem.asBytes(&client.stats.outgoing_dps));
             hasher.update(std.mem.asBytes(&client.stats.mining_rate));
+            hasher.update(std.mem.asBytes(&client.stats.active_laser_count));
+            hasher.update(std.mem.asBytes(&client.stats.fitted_laser_count));
             hasher.update(std.mem.asBytes(&client.stats.bounty_isk_rate));
             hasher.update(std.mem.asBytes(&client.stats.has_dps));
             hasher.update(std.mem.asBytes(&client.stats.has_mining));
@@ -471,11 +478,14 @@ pub const ListWindow = struct {
                 .mining_rate => stats.shownMining(),
                 .bounty_rate => stats.shownBounty(),
             } orelse continue;
+            const shows_lasers = stat == .mining_rate and config.listView.showMiningLasers;
             out[reading_count] = .{
                 .stat = stat,
                 .value = per_second * period_seconds,
                 .has_prefix = list_look.hasPrefix(&config.listView, stat),
                 .unit = unit,
+                .active_laser_count = if (shows_lasers) stats.active_laser_count else 0,
+                .fitted_laser_count = if (shows_lasers) stats.fitted_laser_count else 0,
             };
             reading_count += 1;
         }
@@ -652,7 +662,7 @@ pub const ListWindow = struct {
         const label_width = panel_chrome.drawFitted(dc, list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
         _ = win32.SelectObject(dc, text.small_font);
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        drawStats(dc, &self.config.listView, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
+        drawStats(canvas, dc, &self.config.listView, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
     }
 
     /// `column` is within `line`; `client_index` is into `clients`.
@@ -728,7 +738,7 @@ pub const ListWindow = struct {
 
         if (readings.len == 0) return;
         _ = win32.SelectObject(dc, text.small_font);
-        drawStats(dc, list_settings, readings, text_left, name_y + text.name_height + list_look.LINE_GAP, name_right);
+        drawStats(canvas, dc, list_settings, readings, text_left, name_y + text.name_height + list_look.LINE_GAP, name_right);
     }
 
     /// The newest notification's pill, else "Excluded", else the system and security unless grouped; returns where it starts, or `slot.right` if empty.
@@ -831,19 +841,33 @@ fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []cons
     return left;
 }
 
-/// Each reading in its own colour, left to right; stops at the first that won't fit before `right`.
-fn drawStats(dc: win32.HDC, list_settings: *const config_mod.ListViewConfig, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
+/// Each reading in its own colour, left to right, mining's lasers after its rate; stops at the first that won't fit before `right`.
+fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const config_mod.ListViewConfig, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
+    const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.fontSize)));
     var x = left;
     for (readings) |reading| {
         var stat_buffer: [list_look.STAT_TEXT_MAX]u8 = undefined;
         var writer: std.Io.Writer = .fixed(&stat_buffer);
         list_look.writeStat(&writer, reading);
-        const stat_text = writer.buffered();
-        const width = panel_chrome.textWidth(dc, stat_text);
-        if (x + width > right) return;
-        panel_chrome.drawLine(dc, stat_text, x, y, list_look.statColor(list_settings, reading.stat));
-        x += width + list_look.STAT_GAP;
+        const reading_text = writer.buffered();
+        const text_width = panel_chrome.textWidth(dc, reading_text);
+        const lasers_width = if (reading.fitted_laser_count == 0) 0 else list_look.LASER_GAP + laser_size.width(reading.fitted_laser_count);
+        if (x + text_width + lasers_width > right) return;
+        const color = list_look.statColor(list_settings, reading.stat);
+        panel_chrome.drawLine(dc, reading_text, x, y, color);
+        if (reading.fitted_laser_count > 0) drawLasers(canvas, dc, laser_size, reading, x + text_width + list_look.LASER_GAP, y, color);
+        x += text_width + lasers_width + list_look.STAT_GAP;
     }
+}
+
+/// Centred on the line of text at `y` in the font selected into `dc`, and recorded as text for the state file.
+fn drawLasers(canvas: pixel_buffer.Canvas, dc: win32.HDC, size: laser_glyphs.Size, reading: list_look.StatReading, left: i32, y: i32, color: u32) void {
+    const lasers: laser_glyphs.Lasers = .{ .active_count = reading.active_laser_count, .fitted_count = reading.fitted_laser_count };
+    laser_glyphs.draw(canvas, size, lasers, left, y + @divTrunc(panel_chrome.lineHeight(dc), 2), color | 0xFF00_0000);
+    var name_buffer: [LASER_NAME_MAX]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&name_buffer);
+    stat_text.writeLasers(&writer, lasers.active_count, lasers.fitted_count);
+    panel_chrome.recordText(dc, writer.buffered(), left, y, color);
 }
 
 /// Length-prefixed, so swapping "Bob" and "BobBob" can't leave the hashed byte stream unchanged.

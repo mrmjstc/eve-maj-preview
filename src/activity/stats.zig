@@ -8,6 +8,10 @@ pub const ActivityStats = struct {
     mining_rate: ?f32 = null,
     mining_isk_rate: ?f32 = null,
     bounty_isk_rate: ?f32 = null,
+    /// Mining lasers cycling now, out of `fitted_laser_count`.
+    active_laser_count: u8 = 0,
+    /// Zero until the mining tracker has seen lasers cycle.
+    fitted_laser_count: u8 = 0,
     cpu_percent: f32 = 0.0,
     ram_mb: f32 = 0.0,
     vram_mb: f32 = 0.0,
@@ -66,6 +70,13 @@ pub const ActivityStats = struct {
         self.has_mining = true;
         self.mining_rate = rate;
         self.mining_isk_rate = isk_rate;
+        return changed;
+    }
+
+    pub fn setLasers(self: *ActivityStats, active_count: u8, fitted_count: u8) bool {
+        const changed = self.active_laser_count != active_count or self.fitted_laser_count != fitted_count;
+        self.active_laser_count = active_count;
+        self.fitted_laser_count = fitted_count;
         return changed;
     }
 
@@ -177,6 +188,7 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
     var stats: ActivityStats = .{};
     _ = stats.setDps(10, 20);
     _ = stats.setMining(3, 900);
+    _ = stats.setLasers(1, 2);
     _ = stats.setBounty(1000);
     _ = stats.setResources(5, 1024, 256, true);
     _ = stats.setPing(true, 30);
@@ -184,6 +196,7 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
     try testing.expect(stats.clearLogReadings());
     try testing.expect(!stats.has_dps and !stats.has_mining and !stats.has_bounty);
     try testing.expectEqual(@as(?f32, null), stats.incoming_dps);
+    try testing.expectEqual(@as(u8, 0), stats.fitted_laser_count);
     try testing.expect(stats.has_resources and stats.has_vram);
     try testing.expectEqual(@as(f32, 1024), stats.ram_mb);
     try testing.expect(stats.has_ping);

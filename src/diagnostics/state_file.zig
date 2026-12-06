@@ -51,6 +51,8 @@ pub const Snapshot = struct {
         outgoing_dps: ?f32,
         mining_rate: ?f32,
         mining_isk_rate: ?f32,
+        active_laser_count: u8 = 0,
+        fitted_laser_count: u8 = 0,
         bounty_isk_rate: ?f32,
     };
 

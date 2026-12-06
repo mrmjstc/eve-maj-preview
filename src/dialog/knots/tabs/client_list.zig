@@ -114,7 +114,13 @@ const Sample = struct {
 };
 
 /// One rate as the panel draws it; faded while the list doesn't show it.
-const StatLabel = struct { text: []const u8, color: u32, is_shown: bool };
+const StatLabel = struct {
+    text: []const u8,
+    color: u32,
+    is_shown: bool,
+    /// Drawn after the rate on a row, not on the totals line.
+    has_lasers: bool,
+};
 
 /// The preview's colours and text sizes, read from the edited settings.
 const Look = struct {
@@ -128,6 +134,8 @@ const Look = struct {
     chip_color: ?u32,
     name_size: f32,
     small_size: f32,
+    /// small_size in real pixels.
+    small_font_size: i32,
     shows_systems: bool,
     shows_security: bool,
     shows_notifications: bool,
@@ -162,6 +170,8 @@ const StatRows = struct {
     unit: ?struct { field: []const u8, label: []const u8, hint: []const u8 } = null,
     /// Incoming DPS's only, as on the thumbnail preview.
     has_excluded_weapons: bool = false,
+    /// Mining's only.
+    lasers_field: ?[]const u8 = null,
 };
 
 const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel };
@@ -507,7 +517,15 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
     for (stats, 1..) |stat, index| {
         const label = look.stat_labels[@backingInt(stat)];
         const opacity = window.client_list.picker.contentOpacity(.ofStat(stat), label.is_shown);
-        try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity }), label.is_shown, look);
+        const text_style = try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity });
+        if (!label.has_lasers) {
+            try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, text_style, label.is_shown, look);
+            continue;
+        }
+        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(list_look.LASER_GAP) }, list_look.PANEL, .ofStat(stat), label.is_shown);
+        try context.e(Text{ .selectable = false, .key = key.indexed(index), .content = label.text, .style = text_style });
+        try panel_preview.laserGlyphs(context, key.indexed(index).indexed(1), panel_preview.SAMPLE_LASERS, look.small_font_size, look.scale, color_convert.solid(label.color), opacity);
+        try part.close(context);
     }
     try group.close(context);
 }
@@ -549,6 +567,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         list_look.writeStat(&writer, .{ .stat = stat, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
         label.* = .{
             .text = writer.buffered(),
+            .has_lasers = stat == .mining_rate and list_settings.showMiningLasers,
             .color = list_look.statColor(list_settings, stat),
             .is_shown = list_look.showsStat(stat_settings, stat),
         };
@@ -562,6 +581,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .chip_color = profile.notifications.getTypeConfig(.FleetInvite).chip_color orelse list_settings.notificationChipColor,
         .name_size = @as(f32, @floatFromInt(list_settings.fontSize)) * scale,
         .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.fontSize))) * scale,
+        .small_font_size = list_look.smallFontSize(list_settings.fontSize),
         .shows_systems = list_settings.showSystemName,
         .shows_security = list_settings.showSystemSecurity,
         .shows_notifications = list_settings.showNotifications,
@@ -668,6 +688,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
             .color_field = "miningRateColor",
             .tracker = "mining",
+            .lasers_field = "showMiningLasers",
             .unit = .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
         }),
         .bounty_rate => try statSettings(window, context, list_view, .{
@@ -701,6 +722,10 @@ fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
 fn statSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptime rows: StatRows) !void {
     try window.bind.toggle(context, list_view, rows.prefix_field, rows.prefix_label);
     try window.widgets.hintText(context, .str("knots.client_list.prefix.hint:" ++ rows.show_field), rows.prefix_hint);
+    if (rows.lasers_field) |field| {
+        try window.bind.toggle(context, list_view, field, "Show Lasers");
+        try window.widgets.hintText(context, .str("knots.client_list.lasers.hint:" ++ rows.show_field), "A circle per fitted laser, filled while it cycles.");
+    }
     try window.bind.rgb(context, list_view, rows.color_field, "Text Color");
     try sharedSettings(window, context, list_view.index, rows);
 }

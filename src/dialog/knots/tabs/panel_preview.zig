@@ -4,6 +4,7 @@ const ui = @import("ui");
 const list_look = @import("../../../panels/list_look.zig");
 const palette = @import("../../../palette.zig");
 const panel_header = @import("../../../panels/panel_header.zig");
+const laser_glyphs = @import("../../../activity/laser_glyphs.zig");
 const glyphs = @import("../glyphs.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -27,6 +28,8 @@ const PART_RADIUS: f32 = 3;
 const STAGE_PADDING_X: f32 = 12;
 /// Under the part keys, so a row's key can't meet a part's.
 const ROW_KEY_INDEX = 1000;
+/// The previews' mining sample: two lasers cycling of three.
+pub const SAMPLE_LASERS: laser_glyphs.Lasers = .{ .active_count = 2, .fitted_count = 3 };
 
 /// A preview's stage across the top, then its parts list beside the selected part's settings; the caller fills it in that order and closes it.
 pub const Bench = struct {
@@ -306,6 +309,26 @@ pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, size: i3
     const glyph_style = try arena.create(ui.Style);
     glyph_style.* = .{ .width = .fixed(side), .height = .fixed(side) };
     try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, try glyphs.snapOffset(context, key), color_convert.fromArgb(argb).value), .style = glyph_style });
+}
+
+/// Mining's lasers as the panels and thumbnails draw them beside text `font_size` real pixels tall, at `scale`.
+pub fn laserGlyphs(context: *ui.Frame, key: ui.Key, lasers: laser_glyphs.Lasers, font_size: i32, scale: f32, color: ui.Color.Input, opacity: f32) !void {
+    const arena = context.arena();
+    const size: laser_glyphs.Size = .forFont(@floatFromInt(font_size));
+    const row_style = try arena.create(ui.Style);
+    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap), .opacity = opacity };
+    const row = Rect{ .key = key, .style = row_style };
+    _ = try row.open(context);
+    const diameter = scaled(scale, size.diameter);
+    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } };
+    const filled = try arena.create(ui.Style);
+    filled.* = circle.with(.{ .background = color });
+    const ring = try arena.create(ui.Style);
+    ring.* = circle.with(.{ .border_width = .all(size.ring_thickness * scale), .border_color = color });
+    for (0..lasers.fitted_count) |index| {
+        try context.e(Rect{ .key = key.indexed(index + 1), .style = if (index < lasers.active_count) filled else ring });
+    }
+    try row.close(context);
 }
 
 fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {

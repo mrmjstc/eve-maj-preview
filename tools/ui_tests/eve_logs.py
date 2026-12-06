@@ -161,6 +161,17 @@ class CharacterLogs:
             file.write(data)
 
 
+# Two lasers yielding together, a 4 s cycle apart: enough span for a rate, and the burst reads as two lasers.
+TWO_LASERS = "\u25CF\u25CF"
+
+
+def mine_two_lasers(logs):
+    for _ in range(2):
+        logs.game(mined(110))
+        logs.game(mined(110))
+        time.sleep(4.0)
+
+
 def pace(seconds: float = 0.05):
     """Spaces lines out, as two writes in one instant can land in one poll."""
     time.sleep(seconds)

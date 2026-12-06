@@ -179,12 +179,20 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
         .padding = .xy(padding[0], padding[1]),
         .background = if (is_shown) .{ .color = color_convert.fromArgb(look.background_color) } else .{ .color = style.CHIP_OFF_FILL },
         .border_color = if (is_outlined) .accent else .{ .color = .transparent },
+        .direction = .column,
+        // Lined up as the thumbnail lines up a text's lines.
+        .@"align" = switch (draw.horizontalAlignOf(look.position)) {
+            .left => .start,
+            .center => .center,
+            .right => .end,
+        },
     });
     const button = Button{ .key = key, .style = chip_style };
     const response = try button.openResponse(context);
     try ui_state.setAccessibilityName(response.id, lang.text(chip.label));
     const is_hovered = response.hovered;
     if (is_hovered) ui_state.requestCursor(.move);
+    const foreground: ui.Color.Input = if (is_shown) color_convert.solid(look.color) else .{ .color = style.TEXT };
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .font = switch (look.font_weight) {
@@ -192,9 +200,10 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
             .Bold, .BoldItalic => style.FONT_SEMIBOLD,
         },
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
-        .foreground = if (is_shown) color_convert.solid(look.color) else .{ .color = style.TEXT },
+        .foreground = foreground,
     };
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = chip.sample, .style = text_style });
+    if (look.shows_lasers) try panel_preview.laserGlyphs(context, key.indexed(4), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
     // Hover, light and selection draw the accent outline instead.
     if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, key.indexed(3), chip_size, padding);
     try button.close(context);

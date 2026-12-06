@@ -11,6 +11,7 @@ const window = @import("window.zig");
 const look = @import("look.zig");
 const stats_mod = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
+const laser_glyphs = @import("../activity/laser_glyphs.zig");
 const roster = @import("../clients/roster.zig");
 const spaces = @import("../layout/spaces.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
@@ -34,8 +35,8 @@ const FontCache = font_cache_mod.FontCache;
 const scalePixels = win32.scalePixels;
 const slog = log.Scoped("overlay");
 
-/// Character name, system, group badge, session timer, DPS in and out, mining (and its ISK line), bounty, up to three resource lines, and ping.
-const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 2 + 1 + 3 + 1;
+/// Character name, system, group badge, session timer, DPS in and out, mining's three lines, bounty, three resource lines, and ping.
+const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 3 + 1 + 3 + 1;
 const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
 /// Fits a system name; a longer text is kept cut short.
@@ -188,6 +189,14 @@ pub const RenderCache = struct {
     }
 };
 
+/// The mining lasers' line of a stack.
+const LaserLine = struct {
+    lasers: laser_glyphs.Lasers,
+    size: laser_glyphs.Size,
+    /// The lasers as text, which the state file records; borrowed for one render pass.
+    name: []const u8,
+};
+
 /// render_origin places the glyphs; in a stacked block the background differs from it.
 const DrawLine = struct {
     element: Element,
@@ -199,6 +208,8 @@ const DrawLine = struct {
     background_dimensions: TextDimensions,
     color: u32,
     bg_color: u32,
+    /// Drawn as circles in place of `text`, which then only names them.
+    lasers: ?LaserLine = null,
 };
 
 /// The single-rect text runs one render lays out, before any of them is drawn.
@@ -267,28 +278,40 @@ const Layout = struct {
         });
     }
 
-    /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line.
-    fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, placement: Placement) void {
+    /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line; `laser_line` goes last, as tall as the first text.
+    fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
-        var block: TextDimensions = .{ .width = 0, .height = 0 };
+        var names: [MAX_STACK_LINES][]const u8 = undefined;
         for (texts, 0..) |text, i| {
             dimensions[i] = self.measure(font, text);
-            block.width = @max(block.width, dimensions[i].width);
-            block.height += dimensions[i].height;
+            names[i] = text;
+        }
+        var line_count = texts.len;
+        if (laser_line) |line| {
+            const text_height = if (texts.len > 0) dimensions[0].height else self.measure(font, line.name).height;
+            dimensions[line_count] = .{ .width = @intCast(line.size.width(line.lasers.fitted_count) + draw.TEXT_PADDING_X * 2), .height = text_height };
+            names[line_count] = line.name;
+            line_count += 1;
+        }
+        var block: TextDimensions = .{ .width = 0, .height = 0 };
+        for (dimensions[0..line_count]) |line_dimensions| {
+            block.width = @max(block.width, line_dimensions.width);
+            block.height += line_dimensions.height;
         }
         const origin = self.position(placement.anchor, block, placement.offset_x, placement.offset_y);
         const horizontal_align = draw.horizontalAlignOf(placement.anchor);
         var y = origin.y;
-        for (texts, dimensions[0..texts.len]) |text, line_dimensions| {
+        for (names[0..line_count], dimensions[0..line_count], 0..) |name, line_dimensions, i| {
             self.add(.{
                 .element = placement.element,
                 .font = font,
-                .text = text,
+                .text = name,
                 .render_origin = .{ .x = draw.alignedLineX(origin.x, block.width, line_dimensions.width, horizontal_align), .y = y },
                 .background_origin = .{ .x = origin.x, .y = y },
                 .background_dimensions = .{ .width = block.width, .height = line_dimensions.height },
                 .color = placement.color,
                 .bg_color = placement.bg_color,
+                .lasers = if (i == texts.len) laser_line else null,
             });
             y += @as(i32, @intCast(line_dimensions.height));
         }
@@ -385,6 +408,11 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     }
 
     for (lines) |line| {
+        if (line.lasers) |laser_line| {
+            const center_y = line.render_origin.y + @as(i32, @intCast(line.background_dimensions.height / 2));
+            laser_glyphs.draw(overlay.canvas(), laser_line.size, laser_line.lasers, line.render_origin.x + draw.TEXT_PADDING_X, center_y, line.color | 0xFF00_0000);
+            continue;
+        }
         layout.select(line.font);
         draw.renderText(overlay.mem_dc, line.text, line.render_origin.x, line.render_origin.y, line.color);
     }
@@ -557,7 +585,7 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const rate = stats.shownMining() orelse return;
     const font = try fonts.getScaled(.mining, mining.font_name, mining.font_size, mining.font_weight);
 
-    var texts: [2][]const u8 = undefined;
+    var texts: [MAX_STACK_LINES][]const u8 = undefined;
     var text_count: usize = 1;
     const unit = config.mining.m3_rate_unit;
     texts[0] = statText(layout, .{ .kind = .mining_volume, .value = rate * unit.seconds(), .has_prefix = mining.show_prefix, .unit = unit });
@@ -565,10 +593,17 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const isk_rate = if (mining.show_isk_rate) stats.shownMiningIsk() else null;
     if (isk_rate) |isk_per_second| {
         const isk_unit = config.mining.isk_rate_unit;
-        texts[1] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
-        text_count = 2;
+        texts[text_count] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
+        text_count += 1;
     }
-    layout.addStack(font, texts[0..text_count], .{
+    var laser_line: ?LaserLine = null;
+    if (settings.mining_fitted_lasers > 0) {
+        const lasers: laser_glyphs.Lasers = .{ .active_count = settings.mining_active_lasers, .fitted_count = settings.mining_fitted_lasers };
+        var writer: std.Io.Writer = .fixed(layout.nextTextBuffer());
+        stat_text.writeLasers(&writer, lasers.active_count, lasers.fitted_count);
+        laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.font_size, fonts.scale))), .name = writer.buffered() };
+    }
+    layout.addStack(font, texts[0..text_count], laser_line, .{
         .element = .mining,
         .anchor = mining.position,
         .offset_x = mining.offset_x,
@@ -620,7 +655,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         texts[text_count] = layout.print("VRAM: {d:.0}MB", .{stats.vram_mb});
         text_count += 1;
     }
-    if (text_count > 0) layout.addStack(font, texts[0..text_count], .{
+    if (text_count > 0) layout.addStack(font, texts[0..text_count], null, .{
         .element = .resources,
         .anchor = resources.position,
         .offset_x = resources.offset_x,

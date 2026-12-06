@@ -17,8 +17,8 @@ const BOOTSTRAP_IDLE_MS: u64 = 60_000;
 const MISSES_BEFORE_RELEARN = 3;
 /// Ores remembered for telling a cycle cut short from a full one.
 const ORE_CAPACITY = 8;
-/// Nothing mined for this long, and the lasers fitted are forgotten too.
-const STALE_MS: u64 = 10 * std.time.ms_per_min;
+/// Fewer lasers cycling than fitted for this long, as after a restart, and the fitted count falls to those cycling.
+const FORGET_IDLE_MS: u64 = 5 * std.time.ms_per_min;
 
 /// One mining line's yield; criticals are left out, as they come with a normal one, never alone.
 pub const Yield = struct {
@@ -66,6 +66,8 @@ pub const Lasers = struct {
     held_since_ms: u64 = 0,
     /// Zero until the first yield.
     last_yield_ms: u64 = 0,
+    /// Since when fewer lasers have cycled than are fitted, or null.
+    short_since_ms: ?u64 = null,
 
     pub fn addYield(self: *Lasers, now_ms: u64, yield: Yield) void {
         self.expire(now_ms);
@@ -114,8 +116,9 @@ pub const Lasers = struct {
     /// Also works out which lasers stopped and how many are fitted, so it's called as time passes.
     pub fn counts(self: *Lasers, now_ms: u64) Counts {
         self.expire(now_ms);
-        if (self.last_yield_ms == 0 or now_ms -| self.last_yield_ms > STALE_MS) self.fitted_count = 0;
+        if (self.last_yield_ms == 0 or now_ms -| self.last_yield_ms >= FORGET_IDLE_MS) self.fitted_count = 0;
         const active_count: u8 = if (self.cycle_ms == null) self.burstSize(now_ms) else self.laser_count;
+        self.forgetIdle(now_ms, active_count);
         const confirmed_count = self.confirmedCount();
         if (confirmed_count != self.held_count) {
             self.held_count = confirmed_count;
@@ -124,6 +127,18 @@ pub const Lasers = struct {
             if (now_ms -| self.held_since_ms >= 2 * cycle_ms) self.fitted_count = @max(self.fitted_count, confirmed_count);
         }
         return .{ .active_count = active_count, .fitted_count = @max(self.fitted_count, active_count) };
+    }
+
+    fn forgetIdle(self: *Lasers, now_ms: u64, active_count: u8) void {
+        if (active_count >= self.fitted_count) {
+            self.short_since_ms = null;
+            return;
+        }
+        const since_ms = self.short_since_ms orelse now_ms;
+        self.short_since_ms = since_ms;
+        if (now_ms -| since_ms < FORGET_IDLE_MS) return;
+        self.fitted_count = active_count;
+        self.short_since_ms = null;
     }
 
     fn slackMs(cycle_ms: u64) u64 {
@@ -377,10 +392,21 @@ test "a stray yield between cycles never counts as a fitted laser" {
     try testing.expectEqual(@as(u8, 2), lasers.counts(after_ms - CYCLE_MS / 2).fitted_count);
 }
 
+test "a laser idle for minutes beside a cycling one is forgotten" {
+    var lasers: Lasers = .{};
+    var next_ms = mineInStep(&lasers, 1_000, 8, 2);
+    next_ms = mineInStep(&lasers, next_ms, 3, 1);
+    try testing.expectEqual(@as(u8, 2), lasers.counts(next_ms - CYCLE_MS / 2).fitted_count);
+    next_ms = mineInStep(&lasers, next_ms, FORGET_IDLE_MS / CYCLE_MS + 1, 1);
+    const counted = lasers.counts(next_ms - CYCLE_MS / 2);
+    try testing.expectEqual(@as(u8, 1), counted.active_count);
+    try testing.expectEqual(@as(u8, 1), counted.fitted_count);
+}
+
 test "the fitted count is forgotten after a long stop" {
     var lasers: Lasers = .{};
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
-    const counted = lasers.counts(next_ms + STALE_MS);
+    const counted = lasers.counts(next_ms + FORGET_IDLE_MS);
     try testing.expectEqual(@as(u8, 0), counted.active_count);
     try testing.expectEqual(@as(u8, 0), counted.fitted_count);
 }

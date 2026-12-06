@@ -63,7 +63,8 @@ pub const MiningConfig = struct {
     pub const ranges = .{
         .window_seconds = .{ 30, 3600 },
         .update_interval_ms = UPDATE_INTERVAL_MS,
-        .idle_alert_window_seconds = .{ 30, 600 },
+        // Under lasers.zig's FORGET_IDLE_MS, after which an idle laser is no longer counted as fitted.
+        .idle_alert_window_seconds = .{ 30, 240 },
         .stopped_alert_window_seconds = .{ 30, 3600 },
     };
     pub const zero_means_default = .{ "window_seconds", "idle_alert_window_seconds", "stopped_alert_window_seconds" };

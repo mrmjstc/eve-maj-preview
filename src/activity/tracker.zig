@@ -150,11 +150,15 @@ pub const MiningWindow = struct {
         self.lasers.stop(now.ms);
     }
 
-    /// Forgets the ship's lasers, as after undocking in what may be another ship.
+    /// Forgets the ship's lasers, as after undocking, maybe in another ship, or changing system.
     pub fn resetLasers(self: *MiningWindow) void {
         self.lasers = .{};
         self.idle_since = .{};
         self.is_idle_alerted = false;
+    }
+
+    pub fn laserCounts(self: *MiningWindow, now: Ticks) lasers_mod.Counts {
+        return self.lasers.counts(now.ms);
     }
 
     /// m3 per second (see WindowSum.rate); warm-up runs to the newest yield, since yields come in cycles.

@@ -35,6 +35,7 @@
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 - Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
 - Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
+- Mining Rate: a circle per fitted laser on thumbnails and the Client List, filled while it cycles
 
 ### Changed
 - Idle CPU use cut by about 90%: the tick slows to once a second when nothing is happening, and window scans are cheaper
@@ -133,6 +134,7 @@
 - Tray: Minimize and Close Group act on the saved groups, like their hotkeys
 - Game Events: Crystal Broke's `{crystal}` no longer ends in "it was fitted with"
 - Game Events: Cargo Full alerts once per full hold instead of once per laser
+- Thumbnail texts show non-ASCII characters, like Cyrillic chat alerts, instead of garbling them
 
 ## [1.0.9] - 2026-10-29
 

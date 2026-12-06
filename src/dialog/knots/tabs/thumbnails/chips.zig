@@ -155,9 +155,11 @@ pub const CHIPS = [_]Chip{
         .show_field = "shown",
         .needs_show_text = true,
         .sub_gate_field = "show_isk_rate",
+        .lasers_field = "show_lasers",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show M: Prefix", .hint = "Puts M: before the rate so it's easy to tell apart." } },
+            .{ .toggle = .{ .field = "show_lasers", .label = "Show Lasers", .hint = "A circle per fitted laser, filled while it cycles." } },
         } ++ STYLE_ROWS ++ [_]Row{
             RATE_WINDOW,
             UPDATE_INTERVAL,
@@ -282,6 +284,8 @@ pub const Chip = struct {
     unique_field: ?[]const u8 = null,
     /// A toggle whose later rows wait on it.
     sub_gate_field: ?[]const u8 = null,
+    /// A toggle that adds a line of sample lasers under the sample.
+    lasers_field: ?[]const u8 = null,
     /// What its settings say while Log Monitoring is off; null for a text the logs don't drive.
     chatlog_notice: ?[]const u8 = null,
     rows: []const Row,
@@ -298,6 +302,7 @@ pub const Look = struct {
     background_color: u32,
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
+    shows_lasers: bool,
 };
 
 /// Kept from one opening of the window to the next.
@@ -336,6 +341,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
         .color = if (is_unique) style.UNIQUE_SAMPLE else if (fields.color) |field| switch_ref.get(field) else 0xFFFFFFFF,
         .background_color = ref.get(fields.bg_color),
         .off_switch = off_switch,
+        .shows_lasers = if (chip.lasers_field) |field| ref.get(field) else false,
     };
 }
 
