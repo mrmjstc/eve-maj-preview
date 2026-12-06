@@ -21,19 +21,29 @@ The one file of EVE's it will touch is its graphics settings file (`core_public_
 - **Live Thumbnails**: Real-time DWM thumbnails of EVE client windows
 - **Configuration Editor**: A settings window for editing profiles without touching files directly
 - **Compact List View**: Single-panel alternative to thumbnails, one row per client with state, name, and system/notification text
+- **Map Panel**: A region map with its gates, security, kills, jumps and sovereignty, your characters on it, and intel reports pinned to their systems
+- **Intel Panel**: Every report from your intel channels in one list, beside the map or on its own
+- **Alert History**: A panel of recent alerts, so one you missed is still there
+- **Eve Stars**: Plan routes and set destinations in your game clients through evestars.net
 - **Multi-Application Support**: Configurable window filters to track any Windows app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
+- **Chat Events**: Alerts on messages in the chat channels you choose
 - **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
+- **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
+- **Thumbnail Spaces**: Screen areas that arrange each hotkey group's thumbnails for you
 - **Quick Groups**: Temporary hotkey groups
 - **Notified-Character Cycling**: Hotkey to jump between recently notified characters
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
+- **CPU Priority**: Gives the client you're on more of the PC than the ones in the background
+- **Ultra Potato Mode**: Sets EVE's heaviest graphics options to their lowest quality
 - **Per-Character Customization**: Override colors, sizes, names, hotkeys, and more
 - **Log Monitoring**: Tracks system changes and combat/mining events from EVE logs
 - **Combat DPS Overlay**: Real-time incoming/outgoing DPS per character
 - **Mining Rate Overlay**: Real-time units/min with laser-idle and mining-stopped alerts
+- **More Overlays**: Bounty ISK rate, CPU, RAM and VRAM use, and ping per client
 - **Protocol Handler**: `evemajpreview://` URLs for external control - character switching, profile loading, hotkeys, etc
 - **Updates**: One-click updates from GitHub, with optional Auto-Update
 - **No Telemetry**: I don't need to know you're using the app, that's insane
