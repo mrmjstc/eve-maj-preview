@@ -36,6 +36,13 @@ jobs:
       - name: Run the source checks
         run: python tools/checks/run_all.py
 
+      # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
+      - name: Fetch dependencies
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 3; $i++) { zig build --fetch; if ($LASTEXITCODE -eq 0) { exit 0 } }
+          exit 1
+
       - name: Run the unit tests
         run: zig build test
 
