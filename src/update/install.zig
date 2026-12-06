@@ -1,7 +1,7 @@
 //! Downloading the found release, checking it against the signed checksums, and handing over to it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const http_client = @import("../util/http_client.zig");
+const http_client = @import("../platform/http_client.zig");
 const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
 const release = @import("release.zig");

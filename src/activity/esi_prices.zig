@@ -1,6 +1,6 @@
 //! Jita buy prices for ores from EVE's public ESI API, fetched in parallel.
 const std = @import("std");
-const http_client = @import("../util/http_client.zig");
+const http_client = @import("../platform/http_client.zig");
 const threads_mod = @import("../util/threads.zig");
 const log = @import("../log.zig");
 

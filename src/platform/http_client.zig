@@ -1,6 +1,6 @@
 //! One-shot HTTP requests over WinHTTP, each bounded by timeouts so none can hang its thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../log.zig");
 
 const DWORD = win32.DWORD;

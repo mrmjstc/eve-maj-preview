@@ -70,6 +70,7 @@ field-case clients/auto_colors.zig systemColors:  # data/colors.json's key
 field-case clients/auto_colors.zig characterColors:  # data/colors.json's key
 
 # http_client.Session.fetch logs its own failures, so its callers may stop without logging again.
+bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure
 bare-catch map/stats_feed.zig session.fetch(  # the callee logs
 bare-catch map/zkill_feed.zig session.fetch(  # the callee logs
 bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure, and the empty batch still goes so the main thread waits

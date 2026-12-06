@@ -1,7 +1,7 @@
 //! Checking GitHub for a newer release, and the result the tray menu, the config dialog and an install read.
 const std = @import("std");
 const build_options = @import("build_options");
-const http_client = @import("util/http_client.zig");
+const http_client = @import("platform/http_client.zig");
 const release = @import("update/release.zig");
 const log = @import("log.zig");
 

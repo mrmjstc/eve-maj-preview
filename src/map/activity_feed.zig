@@ -1,9 +1,9 @@
 //! Fetches Eve Stars' kill and jump sums, and its NPC kills for the last two hours, on background threads, and hands each to the main thread.
 const std = @import("std");
+const http_client = @import("../platform/http_client.zig");
 const types = @import("../config/types.zig");
 const activity_mod = @import("activity.zig");
 const evestars = @import("evestars.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const log = @import("../log.zig");

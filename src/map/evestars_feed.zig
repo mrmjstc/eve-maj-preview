@@ -1,7 +1,7 @@
 //! Calls Eve Stars on background threads, and hands each reply to the main thread.
 const std = @import("std");
+const http_client = @import("../platform/http_client.zig");
 const evestars = @import("evestars.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const log = @import("../log.zig");
@@ -10,8 +10,6 @@ const slog = log.Scoped("map");
 
 /// A send answers only once every character's waypoints are set, an ESI call each.
 const SEND_TIMEOUT_MS: c_int = 120_000;
-
-const Method = enum { get, post, put };
 
 /// Lives as long as the app, since its threads may outlast the panel's window.
 pub const EveStarsFeed = struct {
@@ -95,7 +93,7 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
             url: []u8,
             /// Owned.
             header: []u8,
-            method: Method,
+            verb: http_client.Verb,
             /// Owned; null for a call that sends none.
             body: ?[]u8,
 
@@ -111,9 +109,9 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
         }
 
         /// Whether the call started, false if one is running or it couldn't, which it logs; `url`, `token` and `body` are copied.
-        pub fn start(self: *Self, allocator: std.mem.Allocator, token: []const u8, url: []const u8, method: Method, body: ?[]const u8) bool {
+        pub fn start(self: *Self, allocator: std.mem.Allocator, token: []const u8, url: []const u8, verb: http_client.Verb, body: ?[]const u8) bool {
             if (!self.job.claim()) return false;
-            self.spawnCall(allocator, token, url, method, body) catch |err| {
+            self.spawnCall(allocator, token, url, verb, body) catch |err| {
                 slog.err("Failed to start a call to Eve Stars: {}", .{err});
                 self.job.finish();
                 return false;
@@ -127,14 +125,14 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
             return delivery.reply;
         }
 
-        fn spawnCall(self: *Self, allocator: std.mem.Allocator, token: []const u8, url: []const u8, method: Method, body: ?[]const u8) !void {
+        fn spawnCall(self: *Self, allocator: std.mem.Allocator, token: []const u8, url: []const u8, verb: http_client.Verb, body: ?[]const u8) !void {
             const owned_url = try allocator.dupe(u8, url);
             errdefer allocator.free(owned_url);
             const header = try evestars.authorization(allocator, token);
             errdefer allocator.free(header);
             const owned_body: ?[]u8 = if (body) |text| try allocator.dupe(u8, text) else null;
             errdefer if (owned_body) |text| allocator.free(text);
-            try detached.spawn(thread, .{ self, allocator, Request{ .url = owned_url, .header = header, .method = method, .body = owned_body } });
+            try detached.spawn(thread, .{ self, allocator, Request{ .url = owned_url, .header = header, .verb = verb, .body = owned_body } });
         }
 
         /// The call's thread, which owns `request`; touches nothing of the main thread's but this call's job and the allocator.
@@ -155,7 +153,7 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
             defer session.deinit();
             const headers = [_]http_client.Header{.{ .name = "Authorization", .value = request.header }};
             var options: http_client.FetchOptions = .{ .extra_headers = &headers };
-            switch (request.method) {
+            switch (request.verb) {
                 .get => {},
                 .post => {
                     options.payload = "";

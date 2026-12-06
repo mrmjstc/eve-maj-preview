@@ -1,7 +1,7 @@
 //! Follows zKillboard's live kills on background threads, one run at a time, and hands each run's kills and names to the main thread.
 const std = @import("std");
+const http_client = @import("../platform/http_client.zig");
 const zkill = @import("zkill.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const log = @import("../log.zig");
