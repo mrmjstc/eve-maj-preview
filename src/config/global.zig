@@ -148,6 +148,8 @@ pub const GlobalConfig = struct {
     dialogY: ?i32 = null,
     /// The version that last opened the configuration window, so the first to open it after an update shows What's New; empty before any did.
     lastSeenVersion: []const u8 = "",
+    /// Fingerprints of the changelog's Unreleased lines in lastSeenVersion, so What's New leaves them out next time.
+    lastSeenChanges: std.ArrayList(u32) = .empty,
     /// The release tag Auto-Update last restarted into; if it's offered again, the install didn't take, so it isn't retried at startup.
     lastAutoUpdateVersion: []const u8 = "",
     load_report: LoadReport = .{},
@@ -155,7 +157,7 @@ pub const GlobalConfig = struct {
     pub const runtime_fields = .{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY", "lastSeenVersion", "lastAutoUpdateVersion" };
+    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY", "lastSeenVersion", "lastSeenChanges", "lastAutoUpdateVersion" };
 
     pub fn validate(self: *GlobalConfig) void {
         ranges_mod.clamp(GlobalConfig, self);
@@ -382,21 +384,23 @@ pub const GlobalConfig = struct {
         try self.oreTable.append(self.allocator, added);
     }
 
-    /// Copies `version`.
-    pub fn saveLastSeenVersion(self: *GlobalConfig, io: std.Io, version: []const u8) !void {
-        try self.saveString(io, &self.lastSeenVersion, version);
+    /// Copies `version` and `changes`.
+    pub fn saveLastSeen(self: *GlobalConfig, io: std.Io, version: []const u8, changes: []const u32) !void {
+        const owned = try self.allocator.dupe(u8, version);
+        errdefer self.allocator.free(owned);
+        try self.lastSeenChanges.ensureTotalCapacity(self.allocator, changes.len);
+        self.allocator.free(self.lastSeenVersion);
+        self.lastSeenVersion = owned;
+        self.lastSeenChanges.clearRetainingCapacity();
+        self.lastSeenChanges.appendSliceAssumeCapacity(changes);
+        try self.save(io);
     }
 
     /// Copies `tag`.
     pub fn saveLastAutoUpdateVersion(self: *GlobalConfig, io: std.Io, tag: []const u8) !void {
-        try self.saveString(io, &self.lastAutoUpdateVersion, tag);
-    }
-
-    /// `field` is one of self's owned strings, replaced with a copy of `value`.
-    fn saveString(self: *GlobalConfig, io: std.Io, field: *[]const u8, value: []const u8) !void {
-        const owned = try self.allocator.dupe(u8, value);
-        self.allocator.free(field.*);
-        field.* = owned;
+        const owned = try self.allocator.dupe(u8, tag);
+        self.allocator.free(self.lastAutoUpdateVersion);
+        self.lastAutoUpdateVersion = owned;
         try self.save(io);
     }
 

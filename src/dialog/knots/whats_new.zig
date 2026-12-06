@@ -24,11 +24,15 @@ const CHANGELOG = @embedFile("changelog");
 pub const State = struct {
     is_checked: bool = false,
     is_open: bool = false,
-    /// Borrows from CHANGELOG.
+    /// Holds sections and their bodies; null until the window has checked.
+    arena: ?std.heap.ArenaAllocator = null,
+    /// Names and dates borrow from CHANGELOG; bodies, only the lines not seen before, from arena.
     sections: std.ArrayList(changelog.Section) = .empty,
 
-    pub fn deinit(self: *State, allocator: std.mem.Allocator) void {
-        self.sections.deinit(allocator);
+    pub fn deinit(self: *State) void {
+        if (self.arena) |*arena| arena.deinit();
+        self.arena = null;
+        self.sections = .empty;
     }
 };
 
@@ -65,26 +69,38 @@ fn openIfUpdated(window: *Window) void {
     const app_context = window.session.appContext();
     const settings = app_context.global_settings;
     if (std.mem.eql(u8, settings.lastSeenVersion, build_options.version)) return;
-    if (!settings.isFirstRun()) collect(window, settings.lastSeenVersion) catch |err| {
+    const notes = &window.whats_new;
+    notes.arena = .init(window.allocator);
+    const arena = notes.arena.?.allocator();
+    if (!settings.isFirstRun()) collect(notes, arena, settings.lastSeenVersion, settings.lastSeenChanges.items) catch |err| {
         slog.warn("Failed to read what's new in v{s}, trying again next time: {}", .{ build_options.version, err });
         return;
     };
-    settings.saveLastSeenVersion(app_context.io, build_options.version) catch |err| {
+    const changes = changelog.unreleasedFingerprints(arena, CHANGELOG) catch |err| {
+        slog.warn("Failed to record v{s} as seen, so What's New shows again next start: {}", .{ build_options.version, err });
+        return;
+    };
+    settings.saveLastSeen(app_context.io, build_options.version, changes) catch |err| {
         slog.warn("Failed to record v{s} as seen, so What's New shows again next start: {}", .{ build_options.version, err });
     };
 }
 
-/// Opens the prompt if any section is new since `last_seen_text`, which is empty for a version that didn't record one.
-fn collect(window: *Window, last_seen_text: []const u8) !void {
+/// Opens the prompt if any section has lines new since `last_seen_text`, which is empty if no version recorded one.
+fn collect(notes: *State, arena: std.mem.Allocator, last_seen_text: []const u8, seen_lines: []const u32) !void {
     const current = try release.parseTagVersion(build_options.version);
-    const last_seen: ?std.SemanticVersion = if (last_seen_text.len == 0) null else release.parseTagVersion(last_seen_text) catch |err| blk: {
-        slog.warn("Failed to read the last seen version '{s}', so showing only this version's changes: {}", .{ last_seen_text, err });
-        break :blk null;
+    const seen: changelog.Seen = .{
+        .version = if (last_seen_text.len == 0) null else release.parseTagVersion(last_seen_text) catch |err| blk: {
+            slog.warn("Failed to read the last seen version '{s}', so showing only this version's changes: {}", .{ last_seen_text, err });
+            break :blk null;
+        },
+        .lines = seen_lines,
     };
-    const notes = &window.whats_new;
     var sections: changelog.Sections = .init(CHANGELOG);
     while (sections.next()) |section| {
-        if (changelog.isNew(section, current, last_seen)) try notes.sections.append(window.allocator, section);
+        if (!changelog.isNew(section, current, seen)) continue;
+        const body = try changelog.unseenBody(arena, section.body, seen.lines);
+        if (body.len == 0) continue;
+        try notes.sections.append(arena, .{ .name = section.name, .date = section.date, .body = body });
     }
     notes.is_open = notes.sections.items.len > 0;
     if (notes.is_open) slog.info("Showing what's new since '{s}'", .{last_seen_text});
