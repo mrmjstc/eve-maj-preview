@@ -1021,7 +1021,7 @@
   "Failed to start region selection: {err}": "Fehler beim Starten der Regionenauswahl: {err}",
   "Selection too small: drag a larger area.": "Auswahl zu klein: Zieh einen größeren Bereich auf.",
   "Space region set": "Region des Bereichs festgelegt",
-  "What's New": "Was ist neu",
+  "What's New in v{version}": "Was ist neu in v{version}",
   "Update Available!": "Update verfügbar!",
   "A new version is available:": "Eine neue Version ist verfügbar:",
   "Update Channel": "Update-Kanal",

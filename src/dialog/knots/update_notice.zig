@@ -21,6 +21,8 @@ const slog = log.Scoped("dialog_knots");
 /// The update check runs in the background, so a window opened at startup looks once more after this.
 const RETRY_DELAY_MS = 4000;
 const BYTES_PER_MB = 1024.0 * 1024.0;
+const MODAL_KEY: ui.Key = .str("knots.update");
+const ACTIONS_KEY: ui.Key = .str("knots.update.actions");
 
 const Check = enum { pending, retrying, done };
 
@@ -54,7 +56,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const notice = &window.update_notice;
     if (!notice.is_open) return;
     const found = notice.found orelse return;
-    const dialog = try widgets.openModal(context, .src(@src()), &notice.is_open, &style.modal_wide, lang.text("Update Available!"));
+    const dialog = try widgets.openModal(context, MODAL_KEY, &notice.is_open, &style.modal_notes, lang.text("Update Available!"));
     const line = Rect{ .key = .src(@src()), .style = &style.text_link_row };
     _ = try line.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("A new version is available:"), .style = &style.modal_text_inline });
@@ -62,7 +64,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         if (!win32.shellOpenUrl(found.page_url)) slog.warn("Failed to open '{s}' in the browser", .{found.page_url});
     }
     try line.close(context);
-    if (found.notes) |notes| try notesColumn(context, .str("knots.update.note"), notes);
+    if (found.notes) |notes| {
+        const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.update.scroll"), ACTIONS_KEY);
+        try notesColumn(context, .str("knots.update.note"), notes);
+        try scroll.close(context);
+    }
     const can_install = release.filesFor(found, notice.kind) != null;
     try progressLine(window, context, can_install);
     try actions(window, context, found, can_install);
@@ -116,7 +122,7 @@ fn progressLine(window: *Window, context: *ui.Frame, can_install: bool) !void {
 
 fn actions(window: *Window, context: *ui.Frame, found: release.Found, can_install: bool) !void {
     const install = &window.host.install;
-    const row = Rect{ .key = .src(@src()), .style = &style.modal_actions };
+    const row = Rect{ .key = ACTIONS_KEY, .style = &style.modal_actions };
     _ = try row.open(context);
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Close"), .style = &style.outline_button })).clicked) {
         window.update_notice.is_open = false;

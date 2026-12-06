@@ -814,10 +814,12 @@ pub const disabled_button: Style = .{
     .active = &.{ .state_layer = 0 },
 };
 
+const MODAL_PADDING = 16;
 /// Not scrolled: its wrapped text can measure a fraction over and show a scrollbar.
 pub const modal: Style = .{
     .width = .fixed(360),
     .gap = 12,
+    .padding = .all(MODAL_PADDING),
     .overflow = .visible,
     .background = .{ .color = PANEL },
     .border_color = .{ .color = BORDER },
@@ -831,6 +833,8 @@ pub const modal_backdrop: Style = .{
     .backdrop = .{ .blur = 3 },
     .padding = .init(HEADER_HEIGHT + MODAL_MARGIN, MODAL_MARGIN, MODAL_MARGIN, MODAL_MARGIN),
 };
+/// The window's height no prompt can use: the title bar, the margins and the prompt's own padding.
+pub const MODAL_CHROME_HEIGHT = HEADER_HEIGHT + 2 * MODAL_MARGIN + 2 * MODAL_PADDING;
 
 pub const modal_text: Style = .{ .foreground = .{ .color = TEXT_SECONDARY }, .wrap = true, .width = .grow() };
 /// The update prompt's release notes, a line apart.
@@ -1336,8 +1340,17 @@ pub const import_section_cell: Style = .{ .width = .grow() };
 /// A group of the Import dialog's sections: its checkbox over its grid.
 pub const import_section_group: Style = .{ .width = .grow(), .direction = .column, .gap = 6, .padding = .init(6, 0, 0, 0) };
 
-/// Room for the Import dialog's lists and an update's notes, scrolling once they outgrow the window.
+/// Room for the Import dialog's lists, scrolling once they outgrow the window.
 pub const modal_wide: Style = modal.with(.{ .width = .fixed(520), .overflow = .scroll_y });
+/// modal_wide whose notes scroll in a widgets.openModalScroll pane instead, so its buttons stay in sight.
+pub const modal_notes: Style = modal_wide.with(.{ .overflow = .hidden });
+/// widgets.openModalScroll's pane, which it gives a height.
+pub const modal_scroll: ScrollPane = .{
+    .pane = &modal_scroll_pane,
+    .scrolling = &modal_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .content = &.{ .width = .grow(), .direction = .column, .gap = modal.gap.? },
+};
+const modal_scroll_pane: Style = .{ .width = .grow(), .direction = .column, .overflow = .scroll_y };
 
 /// Modal text that sits on a line with something after it, e.g. a link.
 pub const modal_text_inline: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };

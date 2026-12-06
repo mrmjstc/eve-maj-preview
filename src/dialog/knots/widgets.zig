@@ -723,6 +723,28 @@ pub const Widgets = struct {
         return .{ .pane = pane, .content = content };
     }
 
+    /// A scrolling middle for openModal's `modal_key` prompt, short enough that `footer`, its last row, stays in the window.
+    pub fn openModalScroll(self: *Widgets, context: *ui.Frame, modal_key: ui.Key, key: ui.Key, footer: ui.Key) !ScrollPane {
+        const ui_state = context.ui();
+        const heading_key = modal_key.indexed(MODAL_HEADING_INDEX);
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, heading_key.hash());
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, footer.hash());
+        // Last frame's: what's above the pane and below it keep their heights whatever the pane's.
+        const heading = measuredBox(ui_state, heading_key);
+        const pane = measuredBox(ui_state, key);
+        const last = measuredBox(ui_state, footer);
+        if (last.h() == 0) context.requestRedraw();
+        const window_height: f32 = @floatFromInt(context.input().logical_extent.height);
+        const above = pane.y() - heading.y();
+        const below = last.y() + last.h() - (pane.y() + pane.h());
+        const max_height = @max(0, window_height - style.MODAL_CHROME_HEIGHT - above - below);
+        return self.openScrollPane(context, key, .{
+            .pane = try withMaxHeight(context, style.modal_scroll.pane, max_height),
+            .scrolling = try withMaxHeight(context, style.modal_scroll.scrolling, max_height),
+            .content = style.modal_scroll.content,
+        });
+    }
+
     /// Returns the index clicked, unless it's `selected`.
     pub fn segmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
         const group = Rect{ .key = key, .style = &style.segmented };
@@ -1474,6 +1496,13 @@ fn presetIndex(argb: u32) ?usize {
         if (accent & 0x00FFFFFF == argb & 0x00FFFFFF) return index;
     }
     return null;
+}
+
+/// `base` fitting its content up to `max_height`, made in the frame's arena.
+fn withMaxHeight(context: *ui.Frame, base: *const ui.Style, max_height: f32) !*const ui.Style {
+    const sized = try context.arena().create(ui.Style);
+    sized.* = base.with(.{ .height = .{ .kind = .fit, .max = max_height } });
+    return sized;
 }
 
 /// A swatch named `name` with its colour's hex as the value; `is_chosen` makes it one of a set of radio buttons.

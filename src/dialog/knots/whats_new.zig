@@ -19,6 +19,8 @@ const slog = log.Scoped("dialog_knots");
 
 /// docs/CHANGELOG.md as this version was built with it, so it needs no download.
 const CHANGELOG = @embedFile("changelog");
+const MODAL_KEY: ui.Key = .str("knots.whats_new");
+const ACTIONS_KEY: ui.Key = .str("knots.whats_new.actions");
 
 /// One window's, reset as each opens.
 pub const State = struct {
@@ -43,18 +45,17 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         openIfUpdated(window);
     }
     if (!notes.is_open) return;
-    const dialog = try widgets.openModal(context, .src(@src()), &notes.is_open, &style.modal_wide, lang.text("What's New"));
+    const dialog_title = try lang.format(context.arena(), "What's New in v{version}", .{ .version = build_options.version });
+    const dialog = try widgets.openModal(context, MODAL_KEY, &notes.is_open, &style.modal_notes, dialog_title);
+    const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.whats_new.scroll"), ACTIONS_KEY);
+    // The window's title names a lone version.
+    const shows_versions = notes.sections.items.len > 1;
     for (notes.sections.items, 0..) |section, index| {
-        // Unreleased is what this dev build was made from.
-        const name = if (section.isUnreleased()) build_options.version else section.name;
-        const title = if (section.date.len == 0)
-            try context.arena().print("v{s}", .{name})
-        else
-            try context.arena().print("v{s}  \u{00B7}  {s}", .{ name, section.date });
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.whats_new.title").indexed(index), .content = title, .style = &style.heading });
+        if (shows_versions) try versionTitle(context, section, index);
         try update_notice.notesColumn(context, ui.Key.str("knots.whats_new.notes").indexed(index), section.body);
     }
-    const row = Rect{ .key = .src(@src()), .style = &style.modal_actions };
+    try scroll.close(context);
+    const row = Rect{ .key = ACTIONS_KEY, .style = &style.modal_actions };
     _ = try row.open(context);
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Close"), .style = &style.outline_button })).clicked) {
         notes.is_open = false;
@@ -62,6 +63,16 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     try row.close(context);
     try dialog.close(context);
+}
+
+fn versionTitle(context: *ui.Frame, section: changelog.Section, index: usize) !void {
+    // Unreleased is what this dev build was made from.
+    const name = if (section.isUnreleased()) build_options.version else section.name;
+    const title = if (section.date.len == 0)
+        try context.arena().print("v{s}", .{name})
+    else
+        try context.arena().print("v{s}  \u{00B7}  {s}", .{ name, section.date });
+    try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.whats_new.title").indexed(index), .content = title, .style = &style.heading });
 }
 
 /// Records this version as seen; a fresh install only starts counting from it.

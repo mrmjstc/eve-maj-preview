@@ -1021,7 +1021,7 @@
   "Failed to start region selection: {err}": "Не удалось запустить выбор области: {err}",
   "Selection too small: drag a larger area.": "Выделение слишком маленькое: выделите область побольше.",
   "Space region set": "Область пространства установлена",
-  "What's New": "Что нового",
+  "What's New in v{version}": "Что нового в v{version}",
   "Update Available!": "Доступно обновление!",
   "A new version is available:": "Доступна новая версия:",
   "Update Channel": "Канал обновлений",

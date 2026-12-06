@@ -40,7 +40,7 @@ pub const Found = struct {
     version: []const u8,
     /// The release's page, or RELEASES_URL when GitHub gave another site's; borrows from Found's owner.
     page_url: []const u8,
-    /// Every newer release's notes under its tag, or null; borrows from Found's owner.
+    /// Every newer release's notes, under its tag when there are several, or null; borrows from Found's owner.
     notes: ?[]const u8,
     assets: Assets,
 
@@ -146,16 +146,24 @@ fn readCandidate(value: std.json.Value, includes_prereleases: bool) ?Candidate {
 
 /// Stable releases' notes each list their own changes, but a dev build's repeat every unreleased change, so only the chosen one's are kept.
 fn collectNotes(arena: std.mem.Allocator, releases: []const std.json.Value, current: std.SemanticVersion, chosen: std.SemanticVersion, includes_prereleases: bool) !?[]const u8 {
-    var notes: std.ArrayList(u8) = .empty;
+    const TaggedNotes = struct { tag: []const u8, body: []const u8 };
+    var kept: std.ArrayList(TaggedNotes) = .empty;
     for (releases) |value| {
         const candidate = readCandidate(value, includes_prereleases) orelse continue;
         if (orderVersions(candidate.version, current) != .gt) continue;
         if (candidate.is_prerelease and orderVersions(candidate.version, chosen) != .eq) continue;
         const body = stringField(value.object, "body") orelse continue;
-        if (notes.items.len > 0) try notes.appendSlice(arena, "\n\n");
-        try notes.print(arena, "{s}\n\n{s}", .{ candidate.tag, body });
+        try kept.append(arena, .{ .tag = candidate.tag, .body = body });
     }
-    return if (notes.items.len > 0) notes.items else null;
+    if (kept.items.len == 0) return null;
+    // The prompt already names the one release, above its notes.
+    if (kept.items.len == 1) return kept.items[0].body;
+    var notes: std.ArrayList(u8) = .empty;
+    for (kept.items, 0..) |release, index| {
+        if (index > 0) try notes.appendSlice(arena, "\n\n");
+        try notes.print(arena, "{s}\n\n{s}", .{ release.tag, release.body });
+    }
+    return notes.items;
 }
 
 /// The release's page, opened through the shell, so only this repo's is trusted.
@@ -233,12 +241,12 @@ fn testPick(arena: std.mem.Allocator, current: []const u8, includes_prereleases:
     return pickNewest(arena, TEST_RELEASES, try parseTagVersion(current), includes_prereleases);
 }
 
-test "pickNewest skips drafts and prereleases off the dev channel" {
+test "pickNewest skips drafts and prereleases off the dev channel, leaving one release's notes untagged" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", false)) orelse return error.TestExpectedRelease;
     try testing.expectEqualStrings("v1.0.10", found.version);
-    try testing.expectEqualStrings("v1.0.10\n\n1.0.10 notes", found.notes.?);
+    try testing.expectEqualStrings("1.0.10 notes", found.notes.?);
 }
 
 test "pickNewest on the dev channel takes the newest prerelease, keeping stable notes but only its own dev notes" {
