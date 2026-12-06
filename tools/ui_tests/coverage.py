@@ -3,7 +3,8 @@
 Usage: python tools/ui_tests/coverage.py [--all]
 
 A setting is `Struct.key`, its field's JSON key, read from the Zig source by following Config's and
-GlobalConfig's fields; alert types are `NotificationType.X`. Tests claim settings with @covers. Without --all,
+GlobalConfig's fields; a field of a generated type (`style: TextStyle(...)`) is `Struct.field.key`, so each
+text's style counts apart. Alert types are `NotificationType.X`. Tests claim settings with @covers. Without --all,
 only structs with untested settings are listed.
 """
 
@@ -53,15 +54,15 @@ NOT_TESTED = {
     "ChatlogConfig.idlePollThreshold": "poll backoff on quiet logs; timing only",
     "ChatlogConfig.maxPollMultiplier": "poll backoff on quiet logs; timing only",
     "ChatAlertConfig.name": "a label in the dialog only",
-    "PingTextStyle.shown": "needs a client connected to a game server",
-    "PingTextStyle.color": "needs a client connected to a game server",
-    "PingTextStyle.bgColor": "needs a client connected to a game server",
-    "PingTextStyle.fontSize": "needs a client connected to a game server",
-    "PingTextStyle.fontName": "needs a client connected to a game server",
-    "PingTextStyle.fontWeight": "needs a client connected to a game server",
-    "PingTextStyle.position": "needs a client connected to a game server",
-    "PingTextStyle.offsetX": "needs a client connected to a game server",
-    "PingTextStyle.offsetY": "needs a client connected to a game server",
+    "PingText.shown": "needs a client connected to a game server",
+    "PingText.color": "needs a client connected to a game server",
+    "PingText.style.bgColor": "needs a client connected to a game server",
+    "PingText.style.fontSize": "needs a client connected to a game server",
+    "PingText.style.fontName": "needs a client connected to a game server",
+    "PingText.style.fontWeight": "needs a client connected to a game server",
+    "PingText.style.position": "needs a client connected to a game server",
+    "PingText.style.offsetX": "needs a client connected to a game server",
+    "PingText.style.offsetY": "needs a client connected to a game server",
     "PingConfig.updateIntervalMs": "needs a client connected to a game server",
     "ThumbnailConfig.systemConnectionJumps": "drawn into the connection map's image only",
     "ThumbnailConfig.showSystemConnectionIntel": "drawn into the connection map's image only",
@@ -102,6 +103,16 @@ def parse_structs() -> dict[str, list[tuple[str, str]]]:
     return structs
 
 
+def parse_generics() -> dict[str, list[tuple[str, str]]]:
+    """Function returning a struct type to that struct's (field, type) pairs, across src/config/."""
+    generics: dict[str, list[tuple[str, str]]] = {}
+    for path in [CONFIG_DIR.with_suffix(".zig"), *CONFIG_DIR.glob("*.zig")]:
+        source = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^pub fn (\w+)\([^)]*\) type \{\n    return struct \{\n(.*?)\n    \};", source, re.S | re.M):
+            generics[match.group(1)] = re.findall(r"^        ([a-zA-Z]\w*): ([^=\n]+?)\s*(?:=|,)", match.group(2), re.M)
+    return generics
+
+
 def json_name(field: str) -> str:
     """The field's JSON key, as wire.zig's jsonName saves it."""
     first, *rest = field.split("_")
@@ -117,21 +128,26 @@ def notification_types() -> list[str]:
 def settings() -> dict[str, list[str]]:
     """Struct name to its setting fields, for every struct reachable from ROOTS."""
     structs = parse_structs()
+    generics = parse_generics()
     found: dict[str, list[str]] = {}
-    pending = list(ROOTS)
+    pending = [(name, structs.get(name, [])) for name in ROOTS]
     while pending:
-        name = pending.pop()
+        name, fields = pending.pop()
         if name in found:
             continue
         found[name] = []
-        for field, type_text in structs.get(name, []):
+        for field, type_text in fields:
             if field in SKIPPED_FIELDS:
+                continue
+            generic = re.match(r"(\w+)\(", type_text)
+            if generic and generic.group(1) in generics:
+                pending.append((f"{name}.{json_name(field)}", generics[generic.group(1)]))
                 continue
             nested = [t for t in re.findall(r"\w+", type_text) if t in structs and t not in VALUE_TYPES]
             if "NotificationTypeConfigs" in nested:
-                pending.append("NotificationTypeConfig")
+                pending.append(("NotificationTypeConfig", structs["NotificationTypeConfig"]))
             elif nested:
-                pending.extend(nested)
+                pending.extend((n, structs[n]) for n in nested)
             else:
                 found[name].append(json_name(field))
     found["NotificationType"] = notification_types()

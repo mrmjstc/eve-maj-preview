@@ -9,177 +9,98 @@ const color_mod = @import("../util/color.zig");
 const BORDER_WIDTH = .{ 1, 50 };
 /// How much of the border colour a blankDimsBorder fill keeps over black.
 const BLANK_BORDER_PERCENT = 25;
+const TEXT_BG_COLOR = 0xE6000000;
 
-/// Where and how a thumbnail draws its alerts; what they say and their colour are notifications'.
-pub const AlertTextStyle = struct {
-    position: types.TextPosition = .Center,
+/// Where a text sits until it's moved, which differs from text to text.
+pub const TextPlacement = struct {
+    position: types.TextPosition,
     offset_x: i32 = 0,
     offset_y: i32 = 0,
-    font_name: []const u8 = types.DEFAULT_FONT,
-    font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
-    bg_color: u32 = 0xE6000000,
+};
 
-    pub const ranges = .{
-        .offset_x = ranges_mod.TEXT_OFFSET,
-        .offset_y = ranges_mod.TEXT_OFFSET,
-        .font_size = ranges_mod.FONT_SIZE,
-    };
+/// Where and how a thumbnail draws its alerts; what they say and their colour are notifications'.
+pub const AlertText = struct {
+    style: TextStyle(.{ .position = .Center }) = .{},
 
-    pub fn validate(self: *AlertTextStyle) void {
-        ranges_mod.clamp(AlertTextStyle, self);
+    pub fn validate(self: *AlertText) void {
+        ranges_mod.clamp(AlertText, self);
     }
 
-    pub const Wire = wire.Wire(AlertTextStyle);
+    pub const Wire = wire.Wire(AlertText);
 };
 
 /// The incoming and outgoing DPS texts; combat holds what the tracker measures.
-pub const CombatTextStyle = struct {
+pub const CombatText = struct {
     shown: bool = false,
-    show_incoming: bool = true,
-    show_outgoing: bool = true,
-    incoming_color: u32 = activity.INCOMING_COLOR,
-    outgoing_color: u32 = activity.OUTGOING_COLOR,
-    incoming_bg_color: u32 = 0xE6000000,
-    outgoing_bg_color: u32 = 0xE6000000,
-    incoming_font_size: i32 = types.DEFAULT_FONT_SIZE,
-    incoming_font_name: []const u8 = types.DEFAULT_FONT,
-    incoming_font_weight: types.FontWeight = .Regular,
-    outgoing_font_size: i32 = types.DEFAULT_FONT_SIZE,
-    outgoing_font_name: []const u8 = types.DEFAULT_FONT,
-    outgoing_font_weight: types.FontWeight = .Regular,
-    incoming_position: types.TextPosition = .TopCenter,
-    outgoing_position: types.TextPosition = .TopCenter,
-    incoming_offset_x: i32 = 0,
-    incoming_offset_y: i32 = 0,
-    outgoing_offset_x: i32 = 0,
-    outgoing_offset_y: i32 = 24,
-    incoming_show_prefix: bool = true,
-    outgoing_show_prefix: bool = true,
+    incoming: DpsText(activity.INCOMING_COLOR, .{ .position = .TopCenter }) = .{},
+    outgoing: DpsText(activity.OUTGOING_COLOR, .{ .position = .TopCenter, .offset_y = 24 }) = .{},
 
-    pub const ranges = .{
-        .incoming_font_size = ranges_mod.FONT_SIZE,
-        .outgoing_font_size = ranges_mod.FONT_SIZE,
-        .incoming_offset_x = ranges_mod.TEXT_OFFSET,
-        .incoming_offset_y = ranges_mod.TEXT_OFFSET,
-        .outgoing_offset_x = ranges_mod.TEXT_OFFSET,
-        .outgoing_offset_y = ranges_mod.TEXT_OFFSET,
-    };
-
-    pub fn validate(self: *CombatTextStyle) void {
-        ranges_mod.clamp(CombatTextStyle, self);
+    pub fn validate(self: *CombatText) void {
+        ranges_mod.clamp(CombatText, self);
     }
 
-    pub const Wire = wire.Wire(CombatTextStyle);
+    pub const Wire = wire.Wire(CombatText);
 };
 
 /// The mining rate text; mining holds what the tracker measures and the rates' units.
-pub const MiningTextStyle = struct {
+pub const MiningText = struct {
     shown: bool = false,
     /// A second line, priced from the ore table.
     show_isk_rate: bool = true,
     /// A last line with a circle per fitted laser, filled while it cycles.
     show_lasers: bool = true,
-    color: u32 = activity.MINING_COLOR,
-    bg_color: u32 = 0xE6000000,
-    font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_name: []const u8 = types.DEFAULT_FONT,
-    font_weight: types.FontWeight = .Regular,
-    position: types.TextPosition = .BottomRight,
-    offset_x: i32 = 0,
-    offset_y: i32 = 0,
     show_prefix: bool = true,
+    color: u32 = activity.MINING_COLOR,
+    style: TextStyle(.{ .position = .BottomRight }) = .{},
 
-    pub const ranges = .{
-        .font_size = ranges_mod.FONT_SIZE,
-        .offset_x = ranges_mod.TEXT_OFFSET,
-        .offset_y = ranges_mod.TEXT_OFFSET,
-    };
-
-    pub fn validate(self: *MiningTextStyle) void {
-        ranges_mod.clamp(MiningTextStyle, self);
+    pub fn validate(self: *MiningText) void {
+        ranges_mod.clamp(MiningText, self);
     }
 
-    pub const Wire = wire.Wire(MiningTextStyle);
+    pub const Wire = wire.Wire(MiningText);
 };
 
 /// The bounty rate text; bounty holds what the tracker measures and the rate's unit.
-pub const BountyTextStyle = struct {
+pub const BountyText = struct {
     shown: bool = false,
-    color: u32 = activity.BOUNTY_COLOR,
-    bg_color: u32 = 0xE6000000,
-    font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_name: []const u8 = types.DEFAULT_FONT,
-    font_weight: types.FontWeight = .Regular,
-    position: types.TextPosition = .TopRight,
-    offset_x: i32 = 0,
-    offset_y: i32 = 0,
     show_prefix: bool = true,
+    color: u32 = activity.BOUNTY_COLOR,
+    style: TextStyle(.{ .position = .TopRight }) = .{},
 
-    pub const ranges = .{
-        .font_size = ranges_mod.FONT_SIZE,
-        .offset_x = ranges_mod.TEXT_OFFSET,
-        .offset_y = ranges_mod.TEXT_OFFSET,
-    };
-
-    pub fn validate(self: *BountyTextStyle) void {
-        ranges_mod.clamp(BountyTextStyle, self);
+    pub fn validate(self: *BountyText) void {
+        ranges_mod.clamp(BountyText, self);
     }
 
-    pub const Wire = wire.Wire(BountyTextStyle);
+    pub const Wire = wire.Wire(BountyText);
 };
 
 /// The CPU, RAM and VRAM text; resources holds how often they're sampled.
-pub const ResourcesTextStyle = struct {
+pub const ResourcesText = struct {
     shown: bool = false,
     show_cpu: bool = true,
     show_ram: bool = true,
     show_vram: bool = true,
     color: u32 = 0xFFFFFFFF,
-    bg_color: u32 = 0xE6000000,
-    font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_name: []const u8 = types.DEFAULT_FONT,
-    font_weight: types.FontWeight = .Regular,
-    position: types.TextPosition = .LeftCenter,
-    offset_x: i32 = 0,
-    offset_y: i32 = 0,
+    style: TextStyle(.{ .position = .LeftCenter }) = .{},
 
-    pub const ranges = .{
-        .font_size = ranges_mod.FONT_SIZE,
-        .offset_x = ranges_mod.TEXT_OFFSET,
-        .offset_y = ranges_mod.TEXT_OFFSET,
-    };
-
-    pub fn validate(self: *ResourcesTextStyle) void {
-        ranges_mod.clamp(ResourcesTextStyle, self);
+    pub fn validate(self: *ResourcesText) void {
+        ranges_mod.clamp(ResourcesText, self);
     }
 
-    pub const Wire = wire.Wire(ResourcesTextStyle);
+    pub const Wire = wire.Wire(ResourcesText);
 };
 
 /// The ping text; ping holds how often clients are pinged.
-pub const PingTextStyle = struct {
+pub const PingText = struct {
     shown: bool = false,
     color: u32 = 0xFFFFFFFF,
-    bg_color: u32 = 0xE6000000,
-    font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_name: []const u8 = types.DEFAULT_FONT,
-    font_weight: types.FontWeight = .Regular,
-    position: types.TextPosition = .RightCenter,
-    offset_x: i32 = 0,
-    offset_y: i32 = 24,
+    style: TextStyle(.{ .position = .RightCenter, .offset_y = 24 }) = .{},
 
-    pub const ranges = .{
-        .font_size = ranges_mod.FONT_SIZE,
-        .offset_x = ranges_mod.TEXT_OFFSET,
-        .offset_y = ranges_mod.TEXT_OFFSET,
-    };
-
-    pub fn validate(self: *PingTextStyle) void {
-        ranges_mod.clamp(PingTextStyle, self);
+    pub fn validate(self: *PingText) void {
+        ranges_mod.clamp(PingText, self);
     }
 
-    pub const Wire = wire.Wire(PingTextStyle);
+    pub const Wire = wire.Wire(PingText);
 };
 
 /// Decided live by ThumbnailWindow.effectiveRenderState, never saved.
@@ -280,12 +201,12 @@ pub const ThumbnailConfig = struct {
     exclusionOverlayColor: u32 = 0x33A62222,
     checkMarkOverlayStyle: types.CheckMarkOverlayStyle = .Check,
     checkMarkOverlayColor: u32 = 0x332EB84D,
-    alertText: AlertTextStyle = .{},
-    combatText: CombatTextStyle = .{},
-    miningText: MiningTextStyle = .{},
-    bountyText: BountyTextStyle = .{},
-    resourcesText: ResourcesTextStyle = .{},
-    pingText: PingTextStyle = .{},
+    alertText: AlertText = .{},
+    combatText: CombatText = .{},
+    miningText: MiningText = .{},
+    bountyText: BountyText = .{},
+    resourcesText: ResourcesText = .{},
+    pingText: PingText = .{},
     thumbnailOpacity: u8 = 255,
     applyOpacityToOverlayTexts: bool = true,
     activeThumbnailHidden: bool = false,
@@ -348,3 +269,48 @@ pub const ThumbnailConfig = struct {
 
     pub const Wire = wire.Wire(ThumbnailConfig);
 };
+
+/// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.
+pub fn TextStyle(comptime placement: TextPlacement) type {
+    return struct {
+        position: types.TextPosition = placement.position,
+        offset_x: i32 = placement.offset_x,
+        offset_y: i32 = placement.offset_y,
+        font_name: []const u8 = types.DEFAULT_FONT,
+        font_size: i32 = types.DEFAULT_FONT_SIZE,
+        font_weight: types.FontWeight = .Regular,
+        bg_color: u32 = TEXT_BG_COLOR,
+
+        const Self = @This();
+
+        pub const ranges = .{
+            .offset_x = ranges_mod.TEXT_OFFSET,
+            .offset_y = ranges_mod.TEXT_OFFSET,
+            .font_size = ranges_mod.FONT_SIZE,
+        };
+
+        pub fn validate(self: *Self) void {
+            ranges_mod.clamp(Self, self);
+        }
+
+        pub const Wire = wire.Wire(Self);
+    };
+}
+
+/// One of the DPS texts, generated per colour and placement as TextStyle is.
+pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) type {
+    return struct {
+        shown: bool = true,
+        show_prefix: bool = true,
+        color: u32 = default_color,
+        style: TextStyle(placement) = .{},
+
+        const Self = @This();
+
+        pub fn validate(self: *Self) void {
+            ranges_mod.clamp(Self, self);
+        }
+
+        pub const Wire = wire.Wire(Self);
+    };
+}

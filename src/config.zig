@@ -86,12 +86,12 @@ pub const ChatAlertConfig = chat_alerts.ChatAlertConfig;
 pub const StateVisualConfig = thumbnail_mod.StateVisualConfig;
 pub const ThumbnailState = thumbnail_mod.ThumbnailState;
 pub const ThumbnailConfig = thumbnail_mod.ThumbnailConfig;
-pub const AlertTextStyle = thumbnail_mod.AlertTextStyle;
-pub const CombatTextStyle = thumbnail_mod.CombatTextStyle;
-pub const MiningTextStyle = thumbnail_mod.MiningTextStyle;
-pub const BountyTextStyle = thumbnail_mod.BountyTextStyle;
-pub const ResourcesTextStyle = thumbnail_mod.ResourcesTextStyle;
-pub const PingTextStyle = thumbnail_mod.PingTextStyle;
+pub const AlertText = thumbnail_mod.AlertText;
+pub const CombatText = thumbnail_mod.CombatText;
+pub const MiningText = thumbnail_mod.MiningText;
+pub const BountyText = thumbnail_mod.BountyText;
+pub const ResourcesText = thumbnail_mod.ResourcesText;
+pub const PingText = thumbnail_mod.PingText;
 pub const DisplayConfig = display_mod.DisplayConfig;
 pub const ListViewConfig = panels.ListViewConfig;
 pub const HistoryPanelConfig = panels.HistoryPanelConfig;
@@ -111,7 +111,7 @@ pub const HotkeysConfig = hotkeys_mod.HotkeysConfig;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.CASE_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.STYLE_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
@@ -575,6 +575,18 @@ test "an alert type given in part keeps its own defaults for the fields left out
     try testing.expectEqualStrings("Out", type_config.custom_text orelse "");
     try testing.expectEqual(@as(u32, 0), type_config.throttle_ms);
     try testing.expectEqual(@as(u32, 3000), type_config.duration_ms);
+}
+
+test "a text style given in part keeps its own text's defaults for the fields left out" {
+    var config = try testConfig(
+        \\{"formatVersion": 10, "thumbnail": {"combatText": {"outgoing": {"style": {"fontSize": 14}}}}}
+    );
+    defer config.deinit();
+
+    const outgoing = config.thumbnail.combatText.outgoing;
+    try testing.expectEqual(@as(i32, 14), outgoing.style.font_size);
+    try testing.expectEqual(@as(i32, 24), outgoing.style.offset_y);
+    try testing.expectEqual(activity.OUTGOING_COLOR, outgoing.color);
 }
 
 test "a profile's saved names load and save back unchanged, the space direction's underscores included" {

@@ -21,7 +21,9 @@ const LIST_POSITION_VERSION = 7;
 /// Profiles from before this kept settings with the view that first showed them; see regroupFromViews.
 const REGROUP_VERSION = 8;
 /// Profiles from before this saved some keys in snake_case and some enum tags in lowercase; see camelFromSnake.
-pub const CASE_VERSION = 9;
+const CASE_VERSION = 9;
+/// Profiles from before this kept each rate and alert text's font, background and place beside its other settings; see stylesIntoSections.
+pub const STYLE_VERSION = 10;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -79,6 +81,18 @@ const LOWERCASE_TAGS = [_]struct { section: []const u8, key: []const u8 }{
     .{ .section = "mining", .key = "iskRateUnit" },
     .{ .section = "bounty", .key = "iskRateUnit" },
     .{ .section = "travel", .key = "thresholdMode" },
+};
+
+/// The keys of a text's style, which moved into its `style`.
+const STYLE_KEYS = [_][]const u8{ "position", "offsetX", "offsetY", "fontName", "fontSize", "fontWeight", "bgColor" };
+
+/// The thumbnail texts whose style keys moved into their `style`.
+const STYLED_TEXTS = [_][]const u8{ "alertText", "miningText", "bountyText", "resourcesText", "pingText" };
+
+/// combatText's two texts, which took the keys named after them, and their old show switches.
+const DPS_TEXTS = [_]struct { name: []const u8, show: []const u8 }{
+    .{ .name = "incoming", .show = "showIncoming" },
+    .{ .name = "outgoing", .show = "showOutgoing" },
 };
 
 /// A display setting that moved into its own section under a new name.
@@ -212,6 +226,7 @@ pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
     try listPositionFromStart(arena, root);
     try regroupFromViews(arena, root);
     try camelFromSnake(arena, root);
+    try stylesIntoSections(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -412,6 +427,69 @@ fn titleTag(arena: std.mem.Allocator, object: *Value, key: []const u8) !void {
     const titled = try arena.dupe(u8, tag.string);
     titled[0] = std.ascii.toUpper(titled[0]);
     tag.* = .{ .string = titled };
+}
+
+/// Moves each text's style keys into its `style`, and combatText's incoming and outgoing keys into sections of their own; a key already moved wins.
+fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
+    if (root.* != .object) return;
+    const version = values.integerAt(root.*, "formatVersion") orelse 1;
+    if (version >= STYLE_VERSION) return;
+    const thumbnail = root.object.getPtr("thumbnail") orelse return;
+    if (thumbnail.* != .object) return;
+    for (STYLED_TEXTS) |name| {
+        const text = thumbnail.object.getPtr(name) orelse continue;
+        if (text.* != .object) continue;
+        try styleIntoSection(arena, &text.object);
+    }
+    const combat = thumbnail.object.getPtr("combatText") orelse return;
+    if (combat.* != .object) return;
+    for (DPS_TEXTS) |dps| try dpsIntoSection(arena, &combat.object, dps.name, dps.show);
+}
+
+fn styleIntoSection(arena: std.mem.Allocator, text: *std.json.ObjectMap) !void {
+    var style = objectOrEmpty(text.get("style"));
+    for (STYLE_KEYS) |key| {
+        const value = text.get(key) orelse continue;
+        _ = text.orderedRemove(key);
+        if (style.get(key) == null) try style.put(arena, key, value);
+    }
+    try text.put(arena, "style", .{ .object = style });
+}
+
+/// Moves `name`-prefixed keys, e.g. incomingFontSize, into `name` without the prefix, and `show` as its `shown`.
+fn dpsIntoSection(arena: std.mem.Allocator, combat: *std.json.ObjectMap, name: []const u8, show: []const u8) !void {
+    var moved: std.ArrayList([]const u8) = .empty;
+    var it = combat.iterator();
+    while (it.next()) |entry| {
+        const key = entry.key_ptr.*;
+        const is_prefixed = key.len > name.len and std.mem.startsWith(u8, key, name) and std.ascii.isUpper(key[name.len]);
+        if (is_prefixed or std.mem.eql(u8, key, show)) try moved.append(arena, key);
+    }
+    if (moved.items.len == 0) return;
+    var section = objectOrEmpty(combat.get(name));
+    var style = objectOrEmpty(section.get("style"));
+    for (moved.items) |key| {
+        const value = combat.get(key).?;
+        _ = combat.orderedRemove(key);
+        const new_key = if (std.mem.eql(u8, key, show)) "shown" else try lowerFirst(arena, key[name.len..]);
+        const target = if (isListed(&STYLE_KEYS, new_key)) &style else &section;
+        if (target.get(new_key) == null) try target.put(arena, new_key, value);
+    }
+    try section.put(arena, "style", .{ .object = style });
+    try combat.put(arena, name, .{ .object = section });
+}
+
+/// `value`'s object, or a new one when it's missing or holds something else.
+fn objectOrEmpty(value: ?Value) std.json.ObjectMap {
+    const object = value orelse return .empty;
+    return if (object == .object) object.object else .empty;
+}
+
+/// `word` must not be empty.
+fn lowerFirst(arena: std.mem.Allocator, word: []const u8) ![]const u8 {
+    const lowered = try arena.dupe(u8, word);
+    lowered[0] = std.ascii.toLower(lowered[0]);
+    return lowered;
 }
 
 /// Moves the old fit region and not-logged-in space into thumbnailSpaces.
@@ -694,8 +772,8 @@ test "an old profile's alerts split into notifications and thumbnail.alertText" 
     try testing.expect(values.get(notifications, "fontSize") == null);
     const thumbnail = root.object.get("thumbnail").?;
     const alert_text = values.get(thumbnail, "alertText").?;
-    try testing.expectEqual(@as(i64, 14), values.integerAt(alert_text, "fontSize").?);
-    try testing.expectEqualStrings("0x80000000", values.stringAt(alert_text, "bgColor").?);
+    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(alert_text, "style"), "fontSize").?);
+    try testing.expectEqualStrings("0x80000000", values.stringAt(values.get(alert_text, "style"), "bgColor").?);
     try testing.expect(values.get(alert_text, "color") == null);
     try testing.expect(values.get(thumbnail, "notifications") == null);
     try testing.expectEqual(@as(i64, 300), values.integerAt(thumbnail, "width").?);
@@ -708,7 +786,7 @@ test "an alert setting already in its new section wins, and a regrouped profile'
         \\{"formatVersion":7,"thumbnail":{"notifications":{"tts_volume":40,"font_size":14},"alertText":{"font_size":20}},"notifications":{"tts_volume":70}}
     );
     try testing.expectEqual(@as(i64, 70), values.integerAt(both.object.get("notifications").?, "ttsVolume").?);
-    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(both.object.get("thumbnail"), "alertText"), "fontSize").?);
+    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(values.get(both.object.get("thumbnail"), "alertText"), "style"), "fontSize").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":8,"thumbnail":{"notifications":{"tts_volume":40}}}
     );
@@ -725,7 +803,7 @@ test "an old profile's combat and mining texts move to thumbnail, enabled as sho
     const thumbnail = root.object.get("thumbnail").?;
     const combat_text = values.get(thumbnail, "combatText").?;
     try testing.expectEqual(true, values.boolAt(combat_text, "shown").?);
-    try testing.expectEqual(@as(i64, 16), values.integerAt(combat_text, "incomingFontSize").?);
+    try testing.expectEqual(@as(i64, 16), values.integerAt(values.get(values.get(combat_text, "incoming"), "style"), "fontSize").?);
     const combat = root.object.get("combat").?;
     try testing.expect(values.get(combat, "enabled") == null);
     try testing.expect(values.get(combat, "incomingFontSize") == null);
@@ -733,7 +811,7 @@ test "an old profile's combat and mining texts move to thumbnail, enabled as sho
     try testing.expectEqualStrings("Smartbomb", values.stringAt(combat, "damageAlertExcludedWeapons").?);
     const mining_text = values.get(thumbnail, "miningText").?;
     try testing.expectEqual(false, values.boolAt(mining_text, "showIskRate").?);
-    try testing.expectEqual(@as(i64, 12), values.integerAt(mining_text, "offsetX").?);
+    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(mining_text, "style"), "offsetX").?);
     const mining = root.object.get("mining").?;
     try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
     try testing.expectEqual(@as(i64, 3), values.integerAt(mining, "idleAlertThreshold").?);
@@ -748,13 +826,13 @@ test "an old profile's bounty, resources and ping texts move to thumbnail, keepi
         \\"resources":{"enabled":true,"show_ram":false,"update_interval_ms":5000},"ping":{"enabled":true,"offset_y":30}}
     );
     const thumbnail = root.object.get("thumbnail").?;
-    try testing.expectEqualStrings("Center", values.stringAt(values.get(thumbnail, "bountyText"), "position").?);
+    try testing.expectEqualStrings("Center", values.stringAt(values.get(values.get(thumbnail, "bountyText"), "style"), "position").?);
     try testing.expectEqualStrings("Minute", values.stringAt(root.object.get("bounty"), "iskRateUnit").?);
     const resources_text = values.get(thumbnail, "resourcesText").?;
     try testing.expectEqual(true, values.boolAt(resources_text, "shown").?);
     try testing.expectEqual(false, values.boolAt(resources_text, "showRam").?);
     try testing.expectEqual(@as(i64, 5000), values.integerAt(root.object.get("resources"), "updateIntervalMs").?);
-    try testing.expectEqual(@as(i64, 30), values.integerAt(values.get(thumbnail, "pingText"), "offsetY").?);
+    try testing.expectEqual(@as(i64, 30), values.integerAt(values.get(values.get(thumbnail, "pingText"), "style"), "offsetY").?);
     try testing.expect(values.get(root.object.get("ping"), "enabled") == null);
 }
 
@@ -840,13 +918,13 @@ test "an old profile's snake_case keys and lowercase tags become camelCase and T
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const root = try migrated(arena.allocator(),
-        \\{"formatVersion":8,"thumbnail":{"combatText":{"font_size":12},"borderColor":"#FF000000"},
+        \\{"formatVersion":8,"thumbnail":{"miningText":{"font_size":12},"borderColor":"#FF000000"},
         \\"mining":{"m3_rate_unit":"minute","isk_rate_unit":"hour"},"travel":{"threshold_mode":"count","window_seconds":60},
         \\"notifications":{"type_configs":{"Decloak":{"custom_text":"Gone"}}},
         \\"chatAlerts":[{"kind":"keyword","max_jumps":3}],"windowFilters":[{"class_names":["trinityWindow"]}]}
     );
     const thumbnail = root.object.get("thumbnail").?;
-    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(thumbnail, "combatText"), "fontSize").?);
+    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(values.get(thumbnail, "miningText"), "style"), "fontSize").?);
     try testing.expect(values.get(thumbnail, "borderColor") != null);
     const mining = root.object.get("mining");
     try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
@@ -874,4 +952,44 @@ test "a camelCase key wins over its snake_case twin, and a current profile is le
     );
     try testing.expectEqual(@as(i64, 60), values.integerAt(current.object.get("travel"), "window_seconds").?);
     try testing.expectEqualStrings("count", values.stringAt(current.object.get("travel"), "thresholdMode").?);
+}
+
+test "an old profile's text styles move into style, and combat's into incoming and outgoing" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const root = try migrated(arena.allocator(),
+        \\{"formatVersion":9,"thumbnail":{"pingText":{"shown":true,"color":"0xFF00FF00","fontSize":14,"bgColor":"0x80000000"},
+        \\"combatText":{"shown":true,"showOutgoing":false,"incomingColor":"0xFFFF0000","incomingShowPrefix":false,"incomingOffsetY":8,"outgoingFontName":"Arial"}}}
+    );
+    const thumbnail = root.object.get("thumbnail").?;
+    const ping = values.get(thumbnail, "pingText");
+    try testing.expectEqual(true, values.boolAt(ping, "shown").?);
+    try testing.expectEqualStrings("0xFF00FF00", values.stringAt(ping, "color").?);
+    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(ping, "style"), "fontSize").?);
+    try testing.expectEqualStrings("0x80000000", values.stringAt(values.get(ping, "style"), "bgColor").?);
+    try testing.expect(values.get(ping, "fontSize") == null);
+    const combat = values.get(thumbnail, "combatText");
+    try testing.expectEqual(true, values.boolAt(combat, "shown").?);
+    const incoming = values.get(combat, "incoming");
+    try testing.expectEqualStrings("0xFFFF0000", values.stringAt(incoming, "color").?);
+    try testing.expectEqual(false, values.boolAt(incoming, "showPrefix").?);
+    try testing.expectEqual(@as(i64, 8), values.integerAt(values.get(incoming, "style"), "offsetY").?);
+    const outgoing = values.get(combat, "outgoing");
+    try testing.expectEqual(false, values.boolAt(outgoing, "shown").?);
+    try testing.expectEqualStrings("Arial", values.stringAt(values.get(outgoing, "style"), "fontName").?);
+    try testing.expect(values.get(combat, "incomingColor") == null);
+    try testing.expect(values.get(combat, "showOutgoing") == null);
+}
+
+test "a text style already in style wins, and a current profile's styles are left alone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":9,"thumbnail":{"miningText":{"fontSize":14,"style":{"fontSize":20}}}}
+    );
+    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(values.get(old.object.get("thumbnail"), "miningText"), "style"), "fontSize").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":10,"thumbnail":{"miningText":{"fontSize":14}}}
+    );
+    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
 }

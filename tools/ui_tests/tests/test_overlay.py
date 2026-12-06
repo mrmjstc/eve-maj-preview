@@ -54,17 +54,32 @@ def block(texts: list[dict]) -> dict:
 @dataclass
 class Element:
     struct: str
-    section: str
-    keys: dict
+    # Its section's path under thumbnail; empty for the thumbnail's own texts, whose keys start with `prefix`.
+    path: tuple[str, ...] = ()
+    prefix: str = ""
     show: dict = field(default_factory=dict)
     feed: object = None
 
 
-def style_keys(prefix: str = "") -> dict:
-    """Each snake-case style name to its JSON key, under `prefix` if any."""
-    names = ("Position", "OffsetX", "OffsetY", "FontName", "FontSize", "FontWeight", "Color", "BgColor")
-    snakes = ("position", "offset_x", "offset_y", "font_name", "font_size", "font_weight", "color", "bg_color")
-    return {snake: prefix + name if prefix else name[0].lower() + name[1:] for snake, name in zip(snakes, names)}
+def camel(name: str) -> str:
+    first, *rest = name.split("_")
+    return first + "".join(word.title() for word in rest)
+
+
+def setting(spec: Element, name: str) -> tuple[tuple[str, ...], str]:
+    """Where style setting `name` (e.g. offset_x) is saved: its path under thumbnail, and its key."""
+    if spec.prefix:
+        key = camel(name)
+        return (), spec.prefix + key[0].upper() + key[1:]
+    if name == "color":
+        return spec.path, "color"
+    return spec.path + ("style",), camel(name)
+
+
+def covered(spec: Element, name: str) -> str:
+    """Style setting `name` as coverage.py names it."""
+    path, key = setting(spec, name)
+    return ".".join((spec.struct, *path[len(spec.path):], key))
 
 
 # Mining and bounty rates wait until their lines span 3 s (activity/tracker.zig's MIN_RATE_SPAN_MS).
@@ -79,24 +94,31 @@ def feed_lines(make_line, count: int = 8, spacing_s: float = 0.3):
     return feed
 
 
+COMBAT_SHOWN = {"thumbnail": {"combatText": {"shown": True}}}
 ELEMENTS = {
-    "character_name": Element("ThumbnailConfig", "thumbnail", style_keys("characterName")),
-    "system_name": Element("ThumbnailConfig", "thumbnail", style_keys("systemName"), {"thumbnail": {"showSystemName": True}}),
-    "group_badge": Element("ThumbnailConfig", "thumbnail", style_keys("quickGroupBadge"),
-                           {"thumbnail": {"showQuickGroupBadge": True}, "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]}),
-    "session_timer": Element("ThumbnailConfig", "thumbnail", style_keys("sessionTimer"), {"thumbnail": {"showSessionTimer": True}}),
-    "incoming_dps": Element("CombatTextStyle", "combatText", style_keys("incoming"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_in(100))),
-    "outgoing_dps": Element("CombatTextStyle", "combatText", style_keys("outgoing"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_out(100))),
-    "mining": Element("MiningTextStyle", "miningText", style_keys(), {"thumbnail": {"miningText": {"shown": True}}}, feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)),
-    "bounty": Element("BountyTextStyle", "bountyText", style_keys(), {"thumbnail": {"bountyText": {"shown": True}}}, feed_lines(lambda i: bounty(100000 + i), 5, RATED_SPACING_S)),
-    "resources": Element("ResourcesTextStyle", "resourcesText", style_keys(), {"thumbnail": {"resourcesText": {"shown": True}}, "resources": {"updateIntervalMs": 1000}}),
+    "character_name": Element("ThumbnailConfig", prefix="characterName"),
+    "system_name": Element("ThumbnailConfig", prefix="systemName", show={"thumbnail": {"showSystemName": True}}),
+    "group_badge": Element("ThumbnailConfig", prefix="quickGroupBadge",
+                           show={"thumbnail": {"showQuickGroupBadge": True}, "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]}),
+    "session_timer": Element("ThumbnailConfig", prefix="sessionTimer", show={"thumbnail": {"showSessionTimer": True}}),
+    "incoming_dps": Element("CombatText.incoming", ("combatText", "incoming"), show=COMBAT_SHOWN, feed=feed_lines(lambda _: combat_in(100))),
+    "outgoing_dps": Element("CombatText.outgoing", ("combatText", "outgoing"), show=COMBAT_SHOWN, feed=feed_lines(lambda _: combat_out(100))),
+    "mining": Element("MiningText", ("miningText",), show={"thumbnail": {"miningText": {"shown": True}}}, feed=feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)),
+    "bounty": Element("BountyText", ("bountyText",), show={"thumbnail": {"bountyText": {"shown": True}}}, feed=feed_lines(lambda i: bounty(100000 + i), 5, RATED_SPACING_S)),
+    "resources": Element("ResourcesText", ("resourcesText",), show={"thumbnail": {"resourcesText": {"shown": True}}, "resources": {"updateIntervalMs": 1000}}),
 }
 
 
 def element_settings(spec: Element, **values) -> dict:
-    """`values` keyed by the snake-case names in Element.keys."""
-    settings = {spec.keys[name]: value for name, value in values.items()}
-    return {"thumbnail": settings} if spec.section == "thumbnail" else {"thumbnail": {spec.section: settings}}
+    """`values` keyed by style setting, e.g. offset_x."""
+    thumbnail: dict = {}
+    for name, value in values.items():
+        path, key = setting(spec, name)
+        section = thumbnail
+        for part in path:
+            section = section.setdefault(part, {})
+        section[key] = value
+    return {"thumbnail": thumbnail}
 
 
 def show_element(session, name: str, profile: dict | None = None) -> list[dict]:
@@ -115,7 +137,7 @@ def show_element(session, name: str, profile: dict | None = None) -> list[dict]:
 def make_style_test(name: str, spec: Element):
     keys = ("position", "offset_x", "offset_y", "font_size", "color", "bg_color", "font_name", "font_weight")
 
-    @covers(*(f"{spec.struct}.{spec.keys[key]}" for key in keys))
+    @covers(*(covered(spec, key) for key in keys))
     def test(session):
         styled = element_settings(spec, position="BottomRight", offset_x=-6, offset_y=-3, font_size=10,
                                   color=hex_color(TEXT_COLOR), bg_color=hex_color(BG_COLOR), font_name="Segoe UI", font_weight="Regular")
@@ -197,11 +219,11 @@ def test_a_characters_display_name_and_colour_replace_its_own(session):
     check((text["text"], text["color"]) == ("Main", RED), f"name reads '{text['text']}' in {text['color']:08X}")
 
 
-@covers("CombatTextStyle.shown", "CombatTextStyle.showIncoming", "CombatTextStyle.showOutgoing",
-        "CombatTextStyle.incomingShowPrefix", "CombatTextStyle.outgoingShowPrefix")
+@covers("CombatText.shown", "CombatText.incoming.shown", "CombatText.outgoing.shown",
+        "CombatText.incoming.showPrefix", "CombatText.outgoing.showPrefix")
 def test_the_combat_texts_show_and_prefix_as_set(session):
     for show_in, show_out, prefixed in ((True, True, True), (True, False, False), (False, True, True)):
-        combat = {"shown": True, "showIncoming": show_in, "showOutgoing": show_out, "incomingShowPrefix": prefixed, "outgoingShowPrefix": prefixed}
+        combat = {"shown": True, "incoming": {"shown": show_in, "showPrefix": prefixed}, "outgoing": {"shown": show_out, "showPrefix": prefixed}}
         session.use({"thumbnail": {"combatText": combat}})
         logs = session.start_logged_client(ALPHA)
         feed_lines(lambda i: combat_in(100) if i % 2 else combat_out(100), 10)(logs)
@@ -215,7 +237,7 @@ def test_the_combat_texts_show_and_prefix_as_set(session):
             check(not session.drawn_texts(ALPHA, element), f"{combat}: {element} shows")
 
 
-@covers("MiningTextStyle.shown", "MiningTextStyle.showPrefix", "MiningTextStyle.showIskRate",
+@covers("MiningText.shown", "MiningText.showPrefix", "MiningText.showIskRate",
         "MiningConfig.m3RateUnit", "MiningConfig.iskRateUnit")
 def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
     for settings, units, lines in (({"showPrefix": True, "showIskRate": True, "showLasers": False}, ("Minute", "Minute"), 2),
@@ -234,7 +256,7 @@ def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
             check(texts[1].endswith(f"ISK/{suffix}"), f"iskRateUnit={units[1]}: ISK line reads '{texts[1]}'")
 
 
-@covers("MiningTextStyle.showLasers")
+@covers("MiningText.showLasers")
 def test_the_mining_text_ends_with_a_circle_per_laser(session):
     session.use({"thumbnail": {"miningText": {"shown": True, "showIskRate": False, "showLasers": True}}})
     logs = session.start_logged_client(ALPHA)
@@ -244,7 +266,7 @@ def test_the_mining_text_ends_with_a_circle_per_laser(session):
     check(len(texts) == 2, f"mining reads {texts}, expected the rate then the lasers")
 
 
-@covers("BountyTextStyle.shown", "BountyTextStyle.showPrefix", "BountyConfig.iskRateUnit")
+@covers("BountyText.shown", "BountyText.showPrefix", "BountyConfig.iskRateUnit")
 def test_the_bounty_text_shows_its_prefix_and_unit_as_set(session):
     for prefixed, unit in ((True, "Hour"), (False, "Minute")):
         session.use({"thumbnail": {"bountyText": {"shown": True, "showPrefix": prefixed}}, "bounty": {"iskRateUnit": unit}})
@@ -255,7 +277,7 @@ def test_the_bounty_text_shows_its_prefix_and_unit_as_set(session):
         check(text.startswith("ISK: ") == prefixed and text.endswith(f"ISK/{suffix}"), f"prefix {prefixed}, unit {unit}: bounty reads '{text}'")
 
 
-@covers("ResourcesTextStyle.shown", "ResourcesTextStyle.showCpu", "ResourcesTextStyle.showRam", "ResourcesTextStyle.showVram",
+@covers("ResourcesText.shown", "ResourcesText.showCpu", "ResourcesText.showRam", "ResourcesText.showVram",
         "ResourcesConfig.updateIntervalMs")
 def test_the_resources_text_shows_the_lines_turned_on(session):
     for settings, starts in (({"showCpu": True, "showRam": True, "showVram": False}, ["CPU:", "RAM:"]),
@@ -281,10 +303,10 @@ def raise_cargo_alert(session, profile: dict) -> dict:
     return wait_for("the alert text on Alpha's thumbnail", lambda: session.overlay(ALPHA)["notifications"] and session.overlay(ALPHA))
 
 
-@covers("AlertTextStyle.position", "AlertTextStyle.offsetX", "AlertTextStyle.offsetY", "AlertTextStyle.bgColor", "NotificationConfig.color")
+@covers("AlertText.style.position", "AlertText.style.offsetX", "AlertText.style.offsetY", "AlertText.style.bgColor", "NotificationConfig.color")
 def test_alert_text_sits_where_set_in_its_colours(session):
-    alert_text = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR)}
-    overlay = raise_cargo_alert(session, merged(OWN_BG_ALPHA, {"thumbnail": {"alertText": alert_text}, "notifications": {"color": hex_color(GREEN)}}))
+    style = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR)}
+    overlay = raise_cargo_alert(session, merged(OWN_BG_ALPHA, {"thumbnail": {"alertText": {"style": style}}, "notifications": {"color": hex_color(GREEN)}}))
     box = overlay["notifications"]
     expected = placed("TopRight", (box["width"], box["height"]), (overlay["width"], overlay["height"]), (-8, 6))
     check((box["left"], box["top"]) == expected, f"alert text at ({box['left']}, {box['top']}), expected {expected}")
@@ -292,12 +314,12 @@ def test_alert_text_sits_where_set_in_its_colours(session):
           f"alert colours {overlay['notifications_bg_color']:08X}/{overlay['notification_color']:08X}")
 
 
-@covers("AlertTextStyle.fontSize", "AlertTextStyle.fontName", "AlertTextStyle.fontWeight")
+@covers("AlertText.style.fontSize", "AlertText.style.fontName", "AlertText.style.fontWeight")
 def test_alert_text_takes_its_font(session):
     base = {"fontSize": 10, "fontName": "Segoe UI", "fontWeight": "Regular"}
     sizes = {}
     for label, change in (("base", {}), ("size", {"fontSize": 22}), ("name", {"fontName": "Courier New"}), ("weight", {"fontWeight": "Bold"})):
-        sizes[label] = raise_cargo_alert(session, {"thumbnail": {"alertText": {**base, **change}}})["notifications"]
+        sizes[label] = raise_cargo_alert(session, {"thumbnail": {"alertText": {"style": {**base, **change}}}})["notifications"]
     check(sizes["size"]["height"] > sizes["base"]["height"], f"alert text {sizes['size']['height']} high at 22, {sizes['base']['height']} at 10")
     check(sizes["name"]["width"] != sizes["base"]["width"], "alert text kept its width in another font")
     check(sizes["weight"]["width"] > sizes["base"]["width"], "alert text isn't wider in bold")

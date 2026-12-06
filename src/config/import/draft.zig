@@ -117,8 +117,8 @@ pub const Draft = struct {
             try self.setString(prefix ++ "FontName", name);
             try self.setNumber(prefix ++ "FontSize", size);
         }
-        try self.setString("thumbnail.alertText.fontName", name);
-        try self.setNumber("thumbnail.alertText.fontSize", size);
+        try self.setString("thumbnail.alertText.style.fontName", name);
+        try self.setNumber("thumbnail.alertText.style.fontSize", size);
     }
 
     /// The character's entry in the draft, added the first time it's named; valid until the next item is added.

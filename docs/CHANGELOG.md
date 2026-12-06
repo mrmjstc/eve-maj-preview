@@ -31,7 +31,7 @@
 - Client List rates have their own switches and show their units
 - Notifications are now called alerts
 - Log Monitoring is shared by every profile
-- Profiles: alert, text overlay and intel settings regrouped by feature, and every key saved in camelCase; older versions reset them
+- Profiles: alert, text overlay and intel settings regrouped by feature, text styles grouped, and every key saved in camelCase; older versions reset them
 - Mining Idle is now Laser Idle: fires when a laser sits idle while another keeps mining
 - Eve Stars: token stored encrypted, and avoided systems come from your Eve Stars saved list
 - Systems, Travel Mode jumps and activity readings survive a profile switch

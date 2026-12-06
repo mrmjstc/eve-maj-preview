@@ -3,26 +3,23 @@ pub const Fields = struct {
     position: []const u8,
     offset_x: []const u8,
     offset_y: []const u8,
-    /// Null where the overlay has no text colour of its own.
-    color: ?[]const u8,
+    color: []const u8,
     font_size: []const u8,
     font_name: []const u8,
     font_weight: []const u8,
     bg_color: []const u8,
 
-    /// The activity overlays' names: `incoming_` for Combat's incoming text, none for Mining's.
-    pub fn snakeCase(comptime prefix: []const u8, comptime has_color: bool) Fields {
-        return .{
-            .position = prefix ++ "position",
-            .offset_x = prefix ++ "offset_x",
-            .offset_y = prefix ++ "offset_y",
-            .color = if (has_color) prefix ++ "color" else null,
-            .font_size = prefix ++ "font_size",
-            .font_name = prefix ++ "font_name",
-            .font_weight = prefix ++ "font_weight",
-            .bg_color = prefix ++ "bg_color",
-        };
-    }
+    /// A text with a section of its own: its style's names in `style`, its colour beside it.
+    pub const nested: Fields = .{
+        .position = "position",
+        .offset_x = "offset_x",
+        .offset_y = "offset_y",
+        .color = "color",
+        .font_size = "font_size",
+        .font_name = "font_name",
+        .font_weight = "font_weight",
+        .bg_color = "bg_color",
+    };
 
     /// The thumbnail's own overlays' names, e.g. `characterName` gives `characterNameFontSize`.
     pub fn camelCase(comptime prefix: []const u8) Fields {

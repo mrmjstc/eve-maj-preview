@@ -363,7 +363,7 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
         // One shared background, which each overlay text here has its own of.
         const color = values.withAlpha(background, alpha);
-        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.bgColor" }) |path| {
+        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.style.bgColor" }) |path| {
             try draft.setColor(path, color);
         }
     }

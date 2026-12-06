@@ -46,6 +46,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 7 migrates on load: `display.startX`/`startY` are copied into `listView.x`/`y`, which the Client List used to share with the thumbnails' start position.
 - `formatVersion` below 8 migrates on load: `thumbnail.notifications` splits, its `position`/`offset_x`/`offset_y`/`font_name`/`font_size`/`font_weight`/`bg_color` going to `thumbnail.alertText` and the rest to `notifications`; `combat`'s, `mining`'s, `bounty`'s, `resources`' and `ping`'s text settings move to `thumbnail.combatText`, `miningText`, `bountyText`, `resourcesText` and `pingText`, `enabled` becoming `shown`; `mapPanel.intelShrinkSec`/`intelShowClear` move to `intel.shrinkSec`/`showClear`, and `historyPanel`'s `fontName`/`fontSize`/`fontWeight`/`showTimestamp`/`mergeEnabled`/`mergeWindowSec` are copied into `intelPanel`; a key already in its new section wins.
 - `formatVersion` below 9 migrates on load: the snake_case keys of `thumbnail`'s rate and alert texts, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `notifications`, `chatAlerts` and `windowFilters` become camelCase (`type_configs` becomes `typeConfigs`), and `m3RateUnit`, `iskRateUnit`, `thresholdMode` and a chat alert's `kind` are capitalized (`minute` becomes `Minute`).
+- `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -59,6 +60,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **font size** | 6–72 |
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
+| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset, default `0`), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) and `bgColor` (colour, default `0xE6000000`). A text's table gives its own default place, which a `style` saved in part keeps. |
 | **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
@@ -72,7 +74,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `9` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `10` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
 Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
@@ -201,12 +203,7 @@ Where and how thumbnails draw their alerts; what an alert says and its colour ar
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `position` | enum | `Center` | position | |
-| `offsetX`, `offsetY` | int | `0` | offset | |
-| `fontName` | string | `"Geist"` | | |
-| `fontSize` | int | `12` | font size | |
-| `fontWeight` | enum | `Regular` | weight | |
-| `bgColor` | colour | `0xE6000000` | | |
+| `style` | text style | `Center` | | |
 
 ### thumbnail.combatText
 
@@ -214,19 +211,16 @@ The thumbnails' incoming and outgoing DPS texts; what's measured is in [combat](
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `shown` | bool | `false` | | |
-| `showIncoming`, `showOutgoing` | bool | `true` | | |
-| `incomingColor` | colour | `0xFFE05A4E` | | |
-| `outgoingColor` | colour | `0xFF68CA6B` | | |
-| `incomingBgColor`, `outgoingBgColor` | colour | `0xE6000000` | | |
-| `incomingFontName`, `outgoingFontName` | string | `"Geist"` | | |
-| `incomingFontSize`, `outgoingFontSize` | int | `12` | font size | |
-| `incomingFontWeight`, `outgoingFontWeight` | enum | `Regular` | weight | |
-| `incomingPosition` | enum | `TopCenter` | position | |
-| `outgoingPosition` | enum | `TopCenter` | position | |
-| `incomingOffsetX`, `incomingOffsetY`, `outgoingOffsetX` | int | `0` | offset | |
-| `outgoingOffsetY` | int | `24` | offset | Below Incoming DPS. |
-| `incomingShowPrefix`, `outgoingShowPrefix` | bool | `true` | | `IN:` and `OUT:` |
+| `shown` | bool | `false` | | Both texts. |
+
+**Each DPS text**: `incoming`, `outgoing`.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `true` | | |
+| `showPrefix` | bool | `true` | | `IN:` and `OUT:` |
+| `color` | colour | `0xFFE05A4E`, `0xFF68CA6B` | | |
+| `style` | text style | `TopCenter`; outgoing's `offsetY` `24` | | Outgoing sits below incoming. |
 
 ### thumbnail.miningText
 
@@ -237,14 +231,9 @@ The thumbnails' mining rate text; what's measured, and the rates' units, are in 
 | `shown` | bool | `false` | | |
 | `showIskRate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
 | `showLasers` | bool | `true` | | Last line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
-| `color` | colour | `0xFF7E98E7` | | |
-| `bgColor` | colour | `0xE6000000` | | |
-| `fontName` | string | `"Geist"` | | |
-| `fontSize` | int | `12` | font size | |
-| `fontWeight` | enum | `Regular` | weight | |
-| `position` | enum | `BottomRight` | position | |
-| `offsetX`, `offsetY` | int | `0` | offset | |
 | `showPrefix` | bool | `true` | | `M:` |
+| `color` | colour | `0xFF7E98E7` | | |
+| `style` | text style | `BottomRight` | | |
 
 ### thumbnail.bountyText
 
@@ -253,14 +242,9 @@ The thumbnails' bounty rate text; what's measured, and the rate's unit, are in [
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
-| `color` | colour | `0xFFE1C747` | | |
-| `bgColor` | colour | `0xE6000000` | | |
-| `fontName` | string | `"Geist"` | | |
-| `fontSize` | int | `12` | font size | |
-| `fontWeight` | enum | `Regular` | weight | |
-| `position` | enum | `TopRight` | position | |
-| `offsetX`, `offsetY` | int | `0` | offset | |
 | `showPrefix` | bool | `true` | | `ISK:` |
+| `color` | colour | `0xFFE1C747` | | |
+| `style` | text style | `TopRight` | | |
 
 ### thumbnail.resourcesText
 
@@ -273,12 +257,7 @@ The thumbnails' CPU / RAM / VRAM text; how often it's sampled is in [resources](
 | `showRam` | bool | `true` | | Working set, MB. |
 | `showVram` | bool | `true` | | Dedicated GPU memory, MB, via the "GPU Process Memory" perf counter. Omitted when unavailable. |
 | `color` | colour | `0xFFFFFFFF` | | |
-| `bgColor` | colour | `0xE6000000` | | |
-| `fontName` | string | `"Geist"` | | |
-| `fontSize` | int | `12` | font size | |
-| `fontWeight` | enum | `Regular` | weight | |
-| `position` | enum | `LeftCenter` | position | |
-| `offsetX`, `offsetY` | int | `0` | offset | |
+| `style` | text style | `LeftCenter` | | |
 
 ### thumbnail.pingText
 
@@ -288,12 +267,7 @@ The thumbnails' ping text; how often it's measured is in [ping](#ping).
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `color` | colour | `0xFFFFFFFF` | | |
-| `bgColor` | colour | `0xE6000000` | | |
-| `fontName` | string | `"Geist"` | | |
-| `fontSize` | int | `12` | font size | |
-| `fontWeight` | enum | `Regular` | weight | |
-| `position` | enum | `RightCenter` | position | |
-| `offsetX`, `offsetY` | int | `0`, `24` | offset | |
+| `style` | text style | `RightCenter`, `offsetY` `24` | | |
 
 ### notifications
 

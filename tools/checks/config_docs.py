@@ -41,34 +41,44 @@ class Struct:
 
 
 def parse_structs(path, text):
-    """Every `const Name = struct { ... }` in a file, nested ones included."""
+    """Every `const Name = struct { ... }` in a file, nested ones included, and every `fn Name(...) type { return struct { ... } }` as Name."""
     tokens = tokenize(text)
     structs = []
     for k in range(len(tokens) - 4):
         if tokens[k].text == "const" and tokens[k + 1].kind == "ident" and tokens[k + 2].kind == "=" and tokens[k + 3].text == "struct" and tokens[k + 4].kind == "{":
-            struct = Struct(tokens[k + 1].text, path)
-            open_brace, close = k + 4, matching(tokens, k + 4)
-            j, depth, previous = open_brace + 1, 0, "{"
-            while j < close:
-                token = tokens[j]
-                if depth == 0 and token.kind == "ident" and tokens[j + 1].kind == ":" and previous in ("{", ",", ";", "}"):
-                    end = j + 2
-                    while end < close and not (tokens[end].kind in (",", "=") and depth_between(tokens, j + 2, end) == 0):
-                        end = matching(tokens, end) + 1 if tokens[end].kind in "([{" else end + 1
-                    struct.fields[token.text] = tokens[j + 2:end]
-                if depth == 0 and token.text == "runtime_fields" and tokens[j + 1].kind == "=":
-                    struct.runtime_fields = {t.text for t in tokens[j + 2:matching(tokens, j + 3) + 1] if t.kind == "string"}
-                if token.text == "MapValue" and tokens[j + 1].kind == "=" and tokens[j + 2].kind == "ident":
-                    struct.map_value = tokens[j + 2].text
-                if token.kind in "([{":
-                    depth += 1
-                elif token.kind in ")]}":
-                    depth -= 1
-                if depth == 0:
-                    previous = token.kind
-                j += 1
-            structs.append(struct)
+            structs.append(parse_body(tokens[k + 1].text, path, tokens, k + 4))
+        elif tokens[k].text == "fn" and tokens[k + 1].kind == "ident" and tokens[k + 2].kind == "(":
+            after = matching(tokens, k + 2) + 1
+            texts = [token.text for token in tokens[after:after + 4]]
+            if texts == ["type", "{", "return", "struct"] and tokens[after + 4].kind == "{":
+                structs.append(parse_body(tokens[k + 1].text, path, tokens, after + 4))
     return structs
+
+
+def parse_body(name, path, tokens, open_brace):
+    """The struct whose fields follow `open_brace`."""
+    struct = Struct(name, path)
+    close = matching(tokens, open_brace)
+    j, depth, previous = open_brace + 1, 0, "{"
+    while j < close:
+        token = tokens[j]
+        if depth == 0 and token.kind == "ident" and tokens[j + 1].kind == ":" and previous in ("{", ",", ";", "}"):
+            end = j + 2
+            while end < close and not (tokens[end].kind in (",", "=") and depth_between(tokens, j + 2, end) == 0):
+                end = matching(tokens, end) + 1 if tokens[end].kind in "([{" else end + 1
+            struct.fields[token.text] = tokens[j + 2:end]
+        if depth == 0 and token.text == "runtime_fields" and tokens[j + 1].kind == "=":
+            struct.runtime_fields = {t.text for t in tokens[j + 2:matching(tokens, j + 3) + 1] if t.kind == "string"}
+        if token.text == "MapValue" and tokens[j + 1].kind == "=" and tokens[j + 2].kind == "ident":
+            struct.map_value = tokens[j + 2].text
+        if token.kind in "([{":
+            depth += 1
+        elif token.kind in ")]}":
+            depth -= 1
+        if depth == 0:
+            previous = token.kind
+        j += 1
+    return struct
 
 
 def depth_between(tokens, start, end):
