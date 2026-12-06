@@ -13,8 +13,8 @@ pub const WindowFilterConfig = struct {
     /// Loaded when a profile has no windowFilters key (see Config.wire_defaults).
     pub const DEFAULT: Wire = .{
         .name = "EVE Online",
-        .class_names = &.{"trinityWindow"},
-        .executable_names = &.{"exefile.exe"},
+        .classNames = &.{"trinityWindow"},
+        .executableNames = &.{"exefile.exe"},
     };
 
     pub fn matchesClass(self: *const WindowFilterConfig, class_name: []const u8) bool {

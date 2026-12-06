@@ -111,7 +111,7 @@ pub const HotkeysConfig = hotkeys_mod.HotkeysConfig;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.REGROUP_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.CASE_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
@@ -556,7 +556,7 @@ test "a tracker runs for the shown client list's rate without the thumbnails' ov
 
 test "the mining tracker runs for Laser Idle or Mining Stopped with no rate shown" {
     var config = try testConfig(
-        \\{"notifications": {"type_configs": {"MiningStopped": {"enabled": false}}}}
+        \\{"formatVersion": 9, "notifications": {"typeConfigs": {"MiningStopped": {"enabled": false}}}}
     );
     defer config.deinit();
 
@@ -567,7 +567,7 @@ test "the mining tracker runs for Laser Idle or Mining Stopped with no rate show
 
 test "an alert type given in part keeps its own defaults for the fields left out" {
     var config = try testConfig(
-        \\{"notifications": {"type_configs": {"CycleExclusion": {"custom_text": "Out"}}}}
+        \\{"formatVersion": 9, "notifications": {"typeConfigs": {"CycleExclusion": {"customText": "Out"}}}}
     );
     defer config.deinit();
 
@@ -575,6 +575,22 @@ test "an alert type given in part keeps its own defaults for the fields left out
     try testing.expectEqualStrings("Out", type_config.custom_text orelse "");
     try testing.expectEqual(@as(u32, 0), type_config.throttle_ms);
     try testing.expectEqual(@as(u32, 3000), type_config.duration_ms);
+}
+
+test "a profile's saved names load and save back unchanged, the space direction's underscores included" {
+    var config = try testConfig(
+        \\{"formatVersion": 9, "mining": {"m3RateUnit": "Minute"}, "travel": {"windowSeconds": 45},
+        \\"thumbnailSpaces": [{"name": "Everyone", "direction": "ColumnFirst_TTB_LTR"}]}
+    );
+    defer config.deinit();
+
+    try testing.expectEqual(RateUnit.minute, config.mining.m3_rate_unit);
+    try testing.expectEqual(@as(u32, 45), config.travel.window_seconds);
+    const json = try config.toJsonString(testing.allocator);
+    defer testing.allocator.free(json);
+    try testing.expect(std.mem.find(u8, json, "\"m3RateUnit\": \"Minute\"") != null);
+    try testing.expect(std.mem.find(u8, json, "\"windowSeconds\": 45") != null);
+    try testing.expect(std.mem.find(u8, json, "\"direction\": \"ColumnFirst_TTB_LTR\"") != null);
 }
 
 test "getOrCreateCharacter returns an existing character rather than adding another" {

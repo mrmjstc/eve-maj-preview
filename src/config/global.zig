@@ -517,3 +517,10 @@ test "updateLastUsed keeps the new name when the save fails" {
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));
     try testing.expectEqualStrings("second", settings.lastUsedProfile);
 }
+
+test "saved global settings keep their lowercase log level and language" {
+    var settings = try GlobalConfig.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"language\": \"de\"}");
+    defer settings.deinit();
+    try testing.expectEqual(log.LogLevel.info, settings.logLevel);
+    try testing.expectEqual(types.Language.de, settings.language);
+}

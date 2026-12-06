@@ -2,8 +2,8 @@
 
 Usage: python tools/ui_tests/coverage.py [--all]
 
-A setting is `Struct.field`, read from the Zig source by following Config's and GlobalConfig's
-fields; alert types are `NotificationType.X`. Tests claim settings with @covers. Without --all,
+A setting is `Struct.key`, its field's JSON key, read from the Zig source by following Config's and
+GlobalConfig's fields; alert types are `NotificationType.X`. Tests claim settings with @covers. Without --all,
 only structs with untested settings are listed.
 """
 
@@ -44,25 +44,25 @@ NOT_TESTED = {
     "CharacterConfig.windowSize": "only for the config dialog's preview",
     "ThumbnailSpace.name": "a label in the dialog only",
     "InteractionConfig.animationStyle": "turns Windows' animation off only for the instant of each call; restoring it is tested",    "NotificationType.Generic": "only the config dialog's Test button raises it",
-    "NotificationTypeConfig.sound_volume": "audio output",
-    "NotificationConfig.tts_volume": "audio output",
-    "NotificationConfig.tts_rate": "audio output",
-    "NotificationConfig.tts_max_waiting": "audio output",
-    "NotificationConfig.tts_speak_character_name": "the spoken words, which aren't recorded",
-    "NotificationConfig.tts_use_display_name": "the spoken words, which aren't recorded",
+    "NotificationTypeConfig.soundVolume": "audio output",
+    "NotificationConfig.ttsVolume": "audio output",
+    "NotificationConfig.ttsRate": "audio output",
+    "NotificationConfig.ttsMaxWaiting": "audio output",
+    "NotificationConfig.ttsSpeakCharacterName": "the spoken words, which aren't recorded",
+    "NotificationConfig.ttsUseDisplayName": "the spoken words, which aren't recorded",
     "ChatlogConfig.idlePollThreshold": "poll backoff on quiet logs; timing only",
     "ChatlogConfig.maxPollMultiplier": "poll backoff on quiet logs; timing only",
     "ChatAlertConfig.name": "a label in the dialog only",
     "PingTextStyle.shown": "needs a client connected to a game server",
     "PingTextStyle.color": "needs a client connected to a game server",
-    "PingTextStyle.bg_color": "needs a client connected to a game server",
-    "PingTextStyle.font_size": "needs a client connected to a game server",
-    "PingTextStyle.font_name": "needs a client connected to a game server",
-    "PingTextStyle.font_weight": "needs a client connected to a game server",
+    "PingTextStyle.bgColor": "needs a client connected to a game server",
+    "PingTextStyle.fontSize": "needs a client connected to a game server",
+    "PingTextStyle.fontName": "needs a client connected to a game server",
+    "PingTextStyle.fontWeight": "needs a client connected to a game server",
     "PingTextStyle.position": "needs a client connected to a game server",
-    "PingTextStyle.offset_x": "needs a client connected to a game server",
-    "PingTextStyle.offset_y": "needs a client connected to a game server",
-    "PingConfig.update_interval_ms": "needs a client connected to a game server",
+    "PingTextStyle.offsetX": "needs a client connected to a game server",
+    "PingTextStyle.offsetY": "needs a client connected to a game server",
+    "PingConfig.updateIntervalMs": "needs a client connected to a game server",
     "ThumbnailConfig.systemConnectionJumps": "drawn into the connection map's image only",
     "ThumbnailConfig.showSystemConnectionIntel": "drawn into the connection map's image only",
     "GlobalConfig.language": "words only the config dialog and the drag hint draw, neither recorded",
@@ -102,6 +102,12 @@ def parse_structs() -> dict[str, list[tuple[str, str]]]:
     return structs
 
 
+def json_name(field: str) -> str:
+    """The field's JSON key, as wire.zig's jsonName saves it."""
+    first, *rest = field.split("_")
+    return first + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
 def notification_types() -> list[str]:
     source = NOTIFICATION_FILE.read_text(encoding="utf-8")
     body = re.search(r"pub const NotificationType = enum[^{]*\{(.*?)\n\s*(?:pub fn|\};)", source, re.S).group(1)
@@ -127,7 +133,7 @@ def settings() -> dict[str, list[str]]:
             elif nested:
                 pending.extend(nested)
             else:
-                found[name].append(field)
+                found[name].append(json_name(field))
     found["NotificationType"] = notification_types()
     return {name: fields for name, fields in found.items() if fields}
 

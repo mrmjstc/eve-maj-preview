@@ -459,7 +459,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 - One file per section (`thumbnail.zig`, `display.zig`, `panels.zig`, `intel.zig`, `behavior.zig`, `activity.zig`, `notifications.zig`, `chatlog.zig`, `characters.zig`, `hotkeys.zig`, `spaces.zig`, ...). Types holding saved settings are named `XxxConfig`, and a thumbnail text's look `XxxTextStyle`.
 - What a feature does is configured in its own section (`notifications`, `intel`, `combat`, `mining`, ...), which every view reads. A view's section holds only how that view draws it (`thumbnail.alertText`, `thumbnail.combatText`, ...).
 - **Serialization and validation:**
-  - `wire.zig`: generates each section's JSON shape, and its encode, decode, free and clone functions, from the struct's fields at comptime. A section opts in with `pub const Wire = wire.Wire(Self)`.
+  - `wire.zig`: generates each section's JSON shape, and its encode, decode, free and clone functions, from the struct's fields at comptime. A section opts in with `pub const Wire = wire.Wire(Self)`. Fields save under camelCase keys (`jsonName`) and enum tags in TitleCase (`jsonTag`), so a snake_case field `font_size` saves as `fontSize`.
     - Field names pick special encodings: a `u32` named `*Color` is written as a hex string, and a `KeyList` as key codes.
     - Fields listed in `runtime_fields` aren't saved.
     - `wire_defaults` gives the default for a missing key when the field's own default can't express it, e.g. a non-empty list.

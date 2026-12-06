@@ -151,6 +151,12 @@ def parse_doc(text, names_fields):
     return scopes, headings, contents
 
 
+def json_name(field):
+    """The field's JSON key, as wire.zig's jsonName saves it."""
+    first, *rest = field.split("_")
+    return first + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
 def join(base, path):
     return path if base in ("top", "global") else f"{base}.{path}"
 
@@ -177,7 +183,7 @@ def main():
             used.add(allowing)
 
     def saved_fields(struct):
-        return {name: t for name, t in struct.fields.items() if name not in struct.runtime_fields}
+        return {json_name(name): t for name, t in struct.fields.items() if name not in struct.runtime_fields}
 
     def compare(struct, scope, prefix, heading_line):
         rows = scopes.get(scope, {})

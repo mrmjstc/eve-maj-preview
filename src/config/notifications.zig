@@ -110,7 +110,7 @@ pub const NotificationTypeConfigs = struct {
         pub fn jsonStringify(self: Wire, json_writer: anytype) !void {
             try json_writer.beginObject();
             inline for (@typeInfo(notification.NotificationType).@"enum".field_names) |name| {
-                try json_writer.objectField(name);
+                try json_writer.objectField(wire.jsonTag(notification.NotificationType, name));
                 try json_writer.write(self.map.get(@field(notification.NotificationType, name)));
             }
             try json_writer.endObject();
@@ -124,14 +124,14 @@ pub const NotificationTypeConfigs = struct {
             if (source != .object) return result;
             var it = source.object.iterator();
             while (it.next()) |entry| {
-                const notification_type = std.meta.stringToEnum(notification.NotificationType, entry.key_ptr.*) orelse continue;
+                const notification_type = wire.tagFromJson(notification.NotificationType, entry.key_ptr.*) orelse continue;
                 const type_wire = try std.json.parseFromValue(NotificationTypeConfig.Wire, allocator, entry.value_ptr.*, options);
                 defer type_wire.deinit();
                 var wire_value = type_wire.value;
                 // type_wire's arena is freed by the defer above, so its strings must be re-duped.
-                if (wire_value.sound_path) |sound_path| wire_value.sound_path = try allocator.dupe(u8, sound_path);
-                if (wire_value.custom_text) |custom_text| wire_value.custom_text = try allocator.dupe(u8, custom_text);
-                if (wire_value.custom_text_alt) |custom_text_alt| wire_value.custom_text_alt = try allocator.dupe(u8, custom_text_alt);
+                if (wire_value.soundPath) |sound_path| wire_value.soundPath = try allocator.dupe(u8, sound_path);
+                if (wire_value.customText) |custom_text| wire_value.customText = try allocator.dupe(u8, custom_text);
+                if (wire_value.customTextAlt) |custom_text_alt| wire_value.customTextAlt = try allocator.dupe(u8, custom_text_alt);
                 // A field left out takes this type's default, not NotificationTypeConfig's: they differ for throttle_ms and duration_ms.
                 const type_defaults = DEFAULT_WIRE_MAP.get(notification_type);
                 inline for (@typeInfo(NotificationTypeConfig.Wire).@"struct".field_names) |name| {
@@ -164,12 +164,12 @@ pub const NotificationTypeConfigs = struct {
 
     /// One type's settings by name, so an edit path can reach them (see config/patch.zig).
     pub fn childAt(self: *NotificationTypeConfigs, key: []const u8) ?*NotificationTypeConfig {
-        const notification_type = std.meta.stringToEnum(notification.NotificationType, key) orelse return null;
+        const notification_type = wire.tagFromJson(notification.NotificationType, key) orelse return null;
         return self.map.getPtr(notification_type);
     }
 
     pub fn childAtConst(self: *const NotificationTypeConfigs, key: []const u8) ?*const NotificationTypeConfig {
-        const notification_type = std.meta.stringToEnum(notification.NotificationType, key) orelse return null;
+        const notification_type = wire.tagFromJson(notification.NotificationType, key) orelse return null;
         return self.map.getPtrConst(notification_type);
     }
 };
@@ -224,7 +224,7 @@ test "a type's left-out fields take that type's defaults, not the general ones" 
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     var configs = try parseTestConfigs(arena_state.allocator(),
-        \\{"ProfileSwitch":{"enabled":false},"TakingDamage":{"tts_enabled":true},"ChatKeyword":{"show_border":true},"FleetInvite":{"flash_border":true}}
+        \\{"ProfileSwitch":{"enabled":false},"TakingDamage":{"ttsEnabled":true},"ChatKeyword":{"showBorder":true},"FleetInvite":{"flashBorder":true}}
     );
     defer configs.deinit(testing.allocator);
     const profile_switch = configs.get(.ProfileSwitch);
@@ -252,7 +252,7 @@ test "saved strings survive the per-type parse's arena" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     var configs = try parseTestConfigs(arena_state.allocator(),
-        \\{"Decloak":{"sound_path":"C:\\sounds\\decloak.wav","custom_text":"{character} decloaked","custom_text_alt":"Cloak back up"}}
+        \\{"Decloak":{"soundPath":"C:\\sounds\\decloak.wav","customText":"{character} decloaked","customTextAlt":"Cloak back up"}}
     );
     defer configs.deinit(testing.allocator);
     const decloak = configs.get(.Decloak);

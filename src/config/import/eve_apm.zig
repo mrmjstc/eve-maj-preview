@@ -363,7 +363,7 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
         // One shared background, which each overlay text here has its own of.
         const color = values.withAlpha(background, alpha);
-        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.bg_color" }) |path| {
+        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.bgColor" }) |path| {
             try draft.setColor(path, color);
         }
     }
@@ -539,13 +539,13 @@ fn notifications(draft: *Draft, ini: *const Ini) !void {
             try draft.note("Event type \"{evt}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "evt", .value = event }});
             continue;
         };
-        const base = try draft.arena.print("notifications.type_configs.{s}.", .{target});
+        const base = try draft.arena.print("notifications.typeConfigs.{s}.", .{target});
         try draft.setBool(try concat(draft, base, "enabled"), true);
         const duration_key = try draft.arena.print("eventDurations\\{s}", .{event});
-        try draft.setNumber(try concat(draft, base, "duration_ms"), intValue(ini.get("combatMessages", duration_key)) orelse default_duration);
-        try draft.setColor(try concat(draft, base, "border_color"), color);
+        try draft.setNumber(try concat(draft, base, "durationMs"), intValue(ini.get("combatMessages", duration_key)) orelse default_duration);
+        try draft.setColor(try concat(draft, base, "borderColor"), color);
         const suppress_key = try draft.arena.print("suppressFocused\\{s}", .{event});
-        try draft.setBool(try concat(draft, base, "suppress_when_focused"), qtBool(ini.get("combatMessages", suppress_key)) orelse suppresses_all);
+        try draft.setBool(try concat(draft, base, "suppressWhenFocused"), qtBool(ini.get("combatMessages", suppress_key)) orelse suppresses_all);
     }
 }
 

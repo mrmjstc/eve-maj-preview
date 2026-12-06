@@ -22,6 +22,9 @@ pub const LogLevel = enum(u8) {
     warn,
     err,
 
+    /// Saved in the global settings as these lowercase names.
+    pub const saves_tags_verbatim = true;
+
     fn asString(self: LogLevel) []const u8 {
         return switch (self) {
             .debug => "DEBUG",

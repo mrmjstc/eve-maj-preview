@@ -27,6 +27,8 @@ OneDrive  # where Documents can live
 zig  # the `zig build test` command
 breakpoint  # Zig's @breakpoint builtin
 ParseFromValueError  # std.json's error set
+snake_case  # the naming convention, which wire.zig's saved names convert from
+TitleCase  # the naming convention saved enum tags use
 # Other programs, formats and services.
 sRGB  # colour space
 GitHub  # releases API host

@@ -61,20 +61,21 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
     try config_mod.migrateProfileJson(draft.arena, &migrated);
     var out: std.ArrayList(Section) = .empty;
     inline for (comptime wire.savedFields(Config)) |f| {
-        if (comptime isStamp(f.name)) continue;
-        const raw = values.get(migrated, f.name);
-        const words = comptime sectionWords(f.name);
+        const key = comptime wire.jsonName(f.name);
+        if (comptime isStamp(key)) continue;
+        const raw = values.get(migrated, key);
+        const words = comptime sectionWords(key);
         if (comptime isList(f.type)) {
             const item_count = if (raw) |value| (if (value == .array) value.array.items.len else 0) else 0;
             try out.append(draft.arena, .{
-                .id = f.name,
+                .id = key,
                 .title = words.title,
                 .hint = try draft.countText(words.hint, item_count),
                 .available = item_count > 0,
             });
         } else {
             const is_in_file = if (raw) |value| value != .null else false;
-            try out.append(draft.arena, .{ .id = f.name, .title = words.title, .hint = .{ .key = words.hint }, .available = is_in_file });
+            try out.append(draft.arena, .{ .id = key, .title = words.title, .hint = .{ .key = words.hint }, .available = is_in_file });
         }
     }
     // Log Monitoring moved into the global settings, but a profile saved before then still holds it.
@@ -95,8 +96,9 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
 
     const config = try Config.buildConfigFromJson(draft.arena, text, "import");
     inline for (comptime wire.savedFields(Config)) |f| {
-        if (comptime isStamp(f.name)) continue;
-        if (draft_mod.isChosen(chosen, f.name)) try importSection(draft, &config, readable_root, f.name);
+        const key = comptime wire.jsonName(f.name);
+        if (comptime isStamp(key)) continue;
+        if (draft_mod.isChosen(chosen, key)) try importSection(draft, &config, readable_root, key);
     }
     if (draft_mod.isChosen(chosen, "chatlog")) try importChatlog(draft, readable_root);
     for (skipped.items) |path| {
@@ -116,6 +118,8 @@ fn importChatlog(draft: *Draft, root: Value) !void {
 }
 
 fn sectionWords(comptime name: []const u8) SectionWords {
+    // A comptime lookup in a map this size outgrows the default quota.
+    @setEvalBranchQuota(10_000);
     return SECTIONS.get(name) orelse @compileError("own.zig's SECTIONS has no words for profile section '" ++ name ++ "'");
 }
 

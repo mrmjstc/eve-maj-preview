@@ -60,13 +60,11 @@ class Element:
     feed: object = None
 
 
-def thumbnail_keys(prefix: str) -> dict:
+def style_keys(prefix: str = "") -> dict:
+    """Each snake-case style name to its JSON key, under `prefix` if any."""
     names = ("Position", "OffsetX", "OffsetY", "FontName", "FontSize", "FontWeight", "Color", "BgColor")
-    return {snake: prefix + name for snake, name in zip(("position", "offset_x", "offset_y", "font_name", "font_size", "font_weight", "color", "bg_color"), names)}
-
-
-def stat_keys(prefix: str = "") -> dict:
-    return {snake: prefix + snake for snake in ("position", "offset_x", "offset_y", "font_name", "font_size", "font_weight", "color", "bg_color")}
+    snakes = ("position", "offset_x", "offset_y", "font_name", "font_size", "font_weight", "color", "bg_color")
+    return {snake: prefix + name if prefix else name[0].lower() + name[1:] for snake, name in zip(snakes, names)}
 
 
 # Mining and bounty rates wait until their lines span 3 s (activity/tracker.zig's MIN_RATE_SPAN_MS).
@@ -82,16 +80,16 @@ def feed_lines(make_line, count: int = 8, spacing_s: float = 0.3):
 
 
 ELEMENTS = {
-    "character_name": Element("ThumbnailConfig", "thumbnail", thumbnail_keys("characterName")),
-    "system_name": Element("ThumbnailConfig", "thumbnail", thumbnail_keys("systemName"), {"thumbnail": {"showSystemName": True}}),
-    "group_badge": Element("ThumbnailConfig", "thumbnail", thumbnail_keys("quickGroupBadge"),
+    "character_name": Element("ThumbnailConfig", "thumbnail", style_keys("characterName")),
+    "system_name": Element("ThumbnailConfig", "thumbnail", style_keys("systemName"), {"thumbnail": {"showSystemName": True}}),
+    "group_badge": Element("ThumbnailConfig", "thumbnail", style_keys("quickGroupBadge"),
                            {"thumbnail": {"showQuickGroupBadge": True}, "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]}),
-    "session_timer": Element("ThumbnailConfig", "thumbnail", thumbnail_keys("sessionTimer"), {"thumbnail": {"showSessionTimer": True}}),
-    "incoming_dps": Element("CombatTextStyle", "combatText", stat_keys("incoming_"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_in(100))),
-    "outgoing_dps": Element("CombatTextStyle", "combatText", stat_keys("outgoing_"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_out(100))),
-    "mining": Element("MiningTextStyle", "miningText", stat_keys(), {"thumbnail": {"miningText": {"shown": True}}}, feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)),
-    "bounty": Element("BountyTextStyle", "bountyText", stat_keys(), {"thumbnail": {"bountyText": {"shown": True}}}, feed_lines(lambda i: bounty(100000 + i), 5, RATED_SPACING_S)),
-    "resources": Element("ResourcesTextStyle", "resourcesText", stat_keys(), {"thumbnail": {"resourcesText": {"shown": True}}, "resources": {"update_interval_ms": 1000}}),
+    "session_timer": Element("ThumbnailConfig", "thumbnail", style_keys("sessionTimer"), {"thumbnail": {"showSessionTimer": True}}),
+    "incoming_dps": Element("CombatTextStyle", "combatText", style_keys("incoming"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_in(100))),
+    "outgoing_dps": Element("CombatTextStyle", "combatText", style_keys("outgoing"), {"thumbnail": {"combatText": {"shown": True}}}, feed_lines(lambda _: combat_out(100))),
+    "mining": Element("MiningTextStyle", "miningText", style_keys(), {"thumbnail": {"miningText": {"shown": True}}}, feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)),
+    "bounty": Element("BountyTextStyle", "bountyText", style_keys(), {"thumbnail": {"bountyText": {"shown": True}}}, feed_lines(lambda i: bounty(100000 + i), 5, RATED_SPACING_S)),
+    "resources": Element("ResourcesTextStyle", "resourcesText", style_keys(), {"thumbnail": {"resourcesText": {"shown": True}}, "resources": {"updateIntervalMs": 1000}}),
 }
 
 
@@ -199,11 +197,11 @@ def test_a_characters_display_name_and_colour_replace_its_own(session):
     check((text["text"], text["color"]) == ("Main", RED), f"name reads '{text['text']}' in {text['color']:08X}")
 
 
-@covers("CombatTextStyle.shown", "CombatTextStyle.show_incoming", "CombatTextStyle.show_outgoing",
-        "CombatTextStyle.incoming_show_prefix", "CombatTextStyle.outgoing_show_prefix")
+@covers("CombatTextStyle.shown", "CombatTextStyle.showIncoming", "CombatTextStyle.showOutgoing",
+        "CombatTextStyle.incomingShowPrefix", "CombatTextStyle.outgoingShowPrefix")
 def test_the_combat_texts_show_and_prefix_as_set(session):
     for show_in, show_out, prefixed in ((True, True, True), (True, False, False), (False, True, True)):
-        combat = {"shown": True, "show_incoming": show_in, "show_outgoing": show_out, "incoming_show_prefix": prefixed, "outgoing_show_prefix": prefixed}
+        combat = {"shown": True, "showIncoming": show_in, "showOutgoing": show_out, "incomingShowPrefix": prefixed, "outgoingShowPrefix": prefixed}
         session.use({"thumbnail": {"combatText": combat}})
         logs = session.start_logged_client(ALPHA)
         feed_lines(lambda i: combat_in(100) if i % 2 else combat_out(100), 10)(logs)
@@ -217,28 +215,28 @@ def test_the_combat_texts_show_and_prefix_as_set(session):
             check(not session.drawn_texts(ALPHA, element), f"{combat}: {element} shows")
 
 
-@covers("MiningTextStyle.shown", "MiningTextStyle.show_prefix", "MiningTextStyle.show_isk_rate",
-        "MiningConfig.m3_rate_unit", "MiningConfig.isk_rate_unit")
+@covers("MiningTextStyle.shown", "MiningTextStyle.showPrefix", "MiningTextStyle.showIskRate",
+        "MiningConfig.m3RateUnit", "MiningConfig.iskRateUnit")
 def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
-    for settings, units, lines in (({"show_prefix": True, "show_isk_rate": True, "show_lasers": False}, ("minute", "minute"), 2),
-                                   ({"show_prefix": False, "show_isk_rate": False, "show_lasers": False}, ("hour", "hour"), 1)):
-        session.use({"thumbnail": {"miningText": {"shown": True, **settings}}, "mining": {"m3_rate_unit": units[0], "isk_rate_unit": units[1]}})
+    for settings, units, lines in (({"showPrefix": True, "showIskRate": True, "showLasers": False}, ("Minute", "Minute"), 2),
+                                   ({"showPrefix": False, "showIskRate": False, "showLasers": False}, ("Hour", "Hour"), 1)):
+        session.use({"thumbnail": {"miningText": {"shown": True, **settings}}, "mining": {"m3RateUnit": units[0], "iskRateUnit": units[1]}})
         logs = session.start_logged_client(ALPHA)
         feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)(logs)
         session.wait_for_text(ALPHA, "mining", timeout_s=8.0)
         time.sleep(0.3)
         texts = [t["text"] for t in session.drawn_texts(ALPHA, "mining")]
-        suffix = "min" if units[0] == "minute" else "hr"
+        suffix = "min" if units[0] == "Minute" else "hr"
         check(len(texts) == lines, f"{settings}: {len(texts)} mining line(s) {texts}, expected {lines}")
-        check(texts[0].startswith("M: ") == settings["show_prefix"], f"{settings}: mining reads '{texts[0]}'")
-        check(texts[0].endswith(f"m3/{suffix}"), f"m3_rate_unit={units[0]}: mining reads '{texts[0]}'")
+        check(texts[0].startswith("M: ") == settings["showPrefix"], f"{settings}: mining reads '{texts[0]}'")
+        check(texts[0].endswith(f"m3/{suffix}"), f"m3RateUnit={units[0]}: mining reads '{texts[0]}'")
         if lines == 2:
-            check(texts[1].endswith(f"ISK/{suffix}"), f"isk_rate_unit={units[1]}: ISK line reads '{texts[1]}'")
+            check(texts[1].endswith(f"ISK/{suffix}"), f"iskRateUnit={units[1]}: ISK line reads '{texts[1]}'")
 
 
-@covers("MiningTextStyle.show_lasers")
+@covers("MiningTextStyle.showLasers")
 def test_the_mining_text_ends_with_a_circle_per_laser(session):
-    session.use({"thumbnail": {"miningText": {"shown": True, "show_isk_rate": False, "show_lasers": True}}})
+    session.use({"thumbnail": {"miningText": {"shown": True, "showIskRate": False, "showLasers": True}}})
     logs = session.start_logged_client(ALPHA)
     mine_two_lasers(logs)
     texts = wait_for("Alpha's lasers under the mining rate", lambda: (lambda drawn: drawn if drawn[-1:] == [TWO_LASERS] else None)(
@@ -246,23 +244,23 @@ def test_the_mining_text_ends_with_a_circle_per_laser(session):
     check(len(texts) == 2, f"mining reads {texts}, expected the rate then the lasers")
 
 
-@covers("BountyTextStyle.shown", "BountyTextStyle.show_prefix", "BountyConfig.isk_rate_unit")
+@covers("BountyTextStyle.shown", "BountyTextStyle.showPrefix", "BountyConfig.iskRateUnit")
 def test_the_bounty_text_shows_its_prefix_and_unit_as_set(session):
-    for prefixed, unit in ((True, "hour"), (False, "minute")):
-        session.use({"thumbnail": {"bountyText": {"shown": True, "show_prefix": prefixed}}, "bounty": {"isk_rate_unit": unit}})
+    for prefixed, unit in ((True, "Hour"), (False, "Minute")):
+        session.use({"thumbnail": {"bountyText": {"shown": True, "showPrefix": prefixed}}, "bounty": {"iskRateUnit": unit}})
         logs = session.start_logged_client(ALPHA)
         feed_lines(lambda i: bounty(100000 + i), 5, RATED_SPACING_S)(logs)
         text = session.wait_for_text(ALPHA, "bounty", timeout_s=8.0)["text"]
-        suffix = "hr" if unit == "hour" else "min"
+        suffix = "hr" if unit == "Hour" else "min"
         check(text.startswith("ISK: ") == prefixed and text.endswith(f"ISK/{suffix}"), f"prefix {prefixed}, unit {unit}: bounty reads '{text}'")
 
 
-@covers("ResourcesTextStyle.shown", "ResourcesTextStyle.show_cpu", "ResourcesTextStyle.show_ram", "ResourcesTextStyle.show_vram",
-        "ResourcesConfig.update_interval_ms")
+@covers("ResourcesTextStyle.shown", "ResourcesTextStyle.showCpu", "ResourcesTextStyle.showRam", "ResourcesTextStyle.showVram",
+        "ResourcesConfig.updateIntervalMs")
 def test_the_resources_text_shows_the_lines_turned_on(session):
-    for settings, starts in (({"show_cpu": True, "show_ram": True, "show_vram": False}, ["CPU:", "RAM:"]),
-                             ({"show_cpu": False, "show_ram": True, "show_vram": False}, ["RAM:"])):
-        session.use({"thumbnail": {"resourcesText": {"shown": True, **settings}}, "resources": {"update_interval_ms": 1000}})
+    for settings, starts in (({"showCpu": True, "showRam": True, "showVram": False}, ["CPU:", "RAM:"]),
+                             ({"showCpu": False, "showRam": True, "showVram": False}, ["RAM:"])):
+        session.use({"thumbnail": {"resourcesText": {"shown": True, **settings}}, "resources": {"updateIntervalMs": 1000}})
         session.start_logged_client(ALPHA)
         session.wait_for_text(ALPHA, "resources", timeout_s=8.0)
         time.sleep(0.3)
@@ -283,9 +281,9 @@ def raise_cargo_alert(session, profile: dict) -> dict:
     return wait_for("the alert text on Alpha's thumbnail", lambda: session.overlay(ALPHA)["notifications"] and session.overlay(ALPHA))
 
 
-@covers("AlertTextStyle.position", "AlertTextStyle.offset_x", "AlertTextStyle.offset_y", "AlertTextStyle.bg_color", "NotificationConfig.color")
+@covers("AlertTextStyle.position", "AlertTextStyle.offsetX", "AlertTextStyle.offsetY", "AlertTextStyle.bgColor", "NotificationConfig.color")
 def test_alert_text_sits_where_set_in_its_colours(session):
-    alert_text = {"position": "TopRight", "offset_x": -8, "offset_y": 6, "bg_color": hex_color(BG_COLOR)}
+    alert_text = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR)}
     overlay = raise_cargo_alert(session, merged(OWN_BG_ALPHA, {"thumbnail": {"alertText": alert_text}, "notifications": {"color": hex_color(GREEN)}}))
     box = overlay["notifications"]
     expected = placed("TopRight", (box["width"], box["height"]), (overlay["width"], overlay["height"]), (-8, 6))
@@ -294,11 +292,11 @@ def test_alert_text_sits_where_set_in_its_colours(session):
           f"alert colours {overlay['notifications_bg_color']:08X}/{overlay['notification_color']:08X}")
 
 
-@covers("AlertTextStyle.font_size", "AlertTextStyle.font_name", "AlertTextStyle.font_weight")
+@covers("AlertTextStyle.fontSize", "AlertTextStyle.fontName", "AlertTextStyle.fontWeight")
 def test_alert_text_takes_its_font(session):
-    base = {"font_size": 10, "font_name": "Segoe UI", "font_weight": "Regular"}
+    base = {"fontSize": 10, "fontName": "Segoe UI", "fontWeight": "Regular"}
     sizes = {}
-    for label, change in (("base", {}), ("size", {"font_size": 22}), ("name", {"font_name": "Courier New"}), ("weight", {"font_weight": "Bold"})):
+    for label, change in (("base", {}), ("size", {"fontSize": 22}), ("name", {"fontName": "Courier New"}), ("weight", {"fontWeight": "Bold"})):
         sizes[label] = raise_cargo_alert(session, {"thumbnail": {"alertText": {**base, **change}}})["notifications"]
     check(sizes["size"]["height"] > sizes["base"]["height"], f"alert text {sizes['size']['height']} high at 22, {sizes['base']['height']} at 10")
     check(sizes["name"]["width"] != sizes["base"]["width"], "alert text kept its width in another font")
@@ -385,7 +383,7 @@ def test_the_minimized_state_look_applies_to_a_minimized_client(session):
 
 def test_the_alert_state_look_applies_while_an_alert_is_up(session):
     logs = two_clients(session, {"thumbnail": {"alert": {"showBorder": True, "borderColor": hex_color(BLUE)}},
-                                 "notifications": {"type_configs": {"CargoFull": {"show_border": True}}}}, logged=True)
+                                 "notifications": {"typeConfigs": {"CargoFull": {"showBorder": True}}}}, logged=True)
     session.switch_to(BRAVO)
     logs.alert("CargoFull")
     wait_for_border(session, ALPHA, {"shows_border": True, "border_color": BLUE}, "alert state")

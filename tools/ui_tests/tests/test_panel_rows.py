@@ -332,7 +332,7 @@ def test_a_totals_line_adds_up_the_shown_rates(session):
 def show_history(session, alerts: tuple[str, ...] = (), rules: list | None = None, **history_settings):
     """Shows the panel with Alpha logged in; `alerts` are types whose throttle is lifted so each repeats."""
     session.use({"historyPanel": {"show": True, "x": 700, "y": 200, "width": 600, "height": 600, **history_settings},
-                 "notifications": {"type_configs": {t: {"throttle_ms": 0} for t in alerts}}, "chatAlerts": rules or [],
+                 "notifications": {"typeConfigs": {t: {"throttleMs": 0} for t in alerts}}, "chatAlerts": rules or [],
                  "mapPanel": QUIET_MAP})
     logs = session.start_logged_client(ALPHA, channels=(CHAT,))
     session.wait_for_panel_window("EVE_HISTORY_PANEL_CLASS")
@@ -433,7 +433,7 @@ def test_the_category_chips_show_as_set(session):
     stays("no category chips", lambda: not chips & set(strings(session, HISTORY)), 1.0, details=lambda: strings(session, HISTORY))
 
 
-CHAT_RULE = {"name": "Cynos", "kind": "keyword", "channels": CHAT, "keywords": "cyno", "cooldown_ms": 0}
+CHAT_RULE = {"name": "Cynos", "kind": "Keyword", "channels": CHAT, "keywords": "cyno", "cooldownMs": 0}
 # Each category's filter, an alert in it, and an alert outside it to show the filter left the rest alone.
 CATEGORIES = {
     "Fleet": ("showFleet", "FleetInvite", "CargoFull"),
@@ -472,7 +472,7 @@ for _category in CATEGORIES:
 
 # The Intel Panel: Alpha sits in Jita; Perimeter is one jump away, Amarr many.
 
-INTEL_RULE = {"name": "Intel", "kind": "intel", "channels": INTEL_CHANNEL, "max_jumps": 30, "cooldown_ms": 0}
+INTEL_RULE = {"name": "Intel", "kind": "Intel", "channels": INTEL_CHANNEL, "maxJumps": 30, "cooldownMs": 0}
 
 
 def show_intel(session, map_settings: dict | None = None, rule_alert: dict | None = None, **intel_settings):
@@ -571,19 +571,19 @@ def test_intel_rows_can_draw_systems_in_their_name_colour(session):
     check(not same_color(*colors), f"Perimeter drawn in {colors[0]:08X} either way")
 
 
-@covers("NotificationTypeConfig.color_system_name")
+@covers("NotificationTypeConfig.colorSystemName")
 def test_an_intel_alert_can_lead_with_the_system_in_its_colour(session):
     # Intel stays out of the History Panel, so this reads the alert the client list shows on Alpha's row.
     for colored in (True, False):
         session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 420}, "mapPanel": QUIET_MAP,
-                     "chatAlerts": [{**INTEL_RULE, "alert": {"color_system_name": colored}}]})
+                     "chatAlerts": [{**INTEL_RULE, "alert": {"colorSystemName": colored}}]})
         logs = session.start_logged_client(ALPHA, system="Jita", channels=(INTEL_CHANNEL,))
         session.wait_for_panel_window(LIST_CLASS)
         report(logs, "Perimeter +1 neut")
         text = session.wait_for_alert(ALPHA, "ChatIntel")["text"]
         wait_for("the intel alert on Alpha's row", lambda: drawn_as_row(session, LIST, text), details=lambda: strings(session, LIST))
         lead = text_named(session, LIST, "Perimeter")
-        check((lead is not None) == colored, f"color_system_name {colored}: Perimeter drawn on its own is {lead}")
+        check((lead is not None) == colored, f"colorSystemName {colored}: Perimeter drawn on its own is {lead}")
         if lead:
             check(not same_color(lead["color"], LIST_NAME_COLOR), f"Perimeter led in the plain text colour {lead['color']:08X}")
 
@@ -591,7 +591,7 @@ def test_an_intel_alert_can_lead_with_the_system_in_its_colour(session):
 @covers("IntelPanelConfig.muteSounds")
 def test_muting_the_intel_panel_silences_intel_sounds(session):
     for muted, plays in ((False, True), (True, False)):
-        logs = show_intel(session, rule_alert={"sound_enabled": True, "sound_path": "missing.wav"}, muteSounds=muted)
+        logs = show_intel(session, rule_alert={"soundEnabled": True, "soundPath": "missing.wav"}, muteSounds=muted)
         before = (session.state() or {}).get("sounds_played", 0)
         report(logs, "Perimeter +1 neut")
         session.wait_for_alert(ALPHA, "ChatIntel")

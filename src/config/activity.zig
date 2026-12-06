@@ -143,6 +143,8 @@ pub const TravelConfig = struct {
     };
     pub const zero_means_default = .{"window_seconds"};
 
+    pub const Wire = wire.Wire(TravelConfig);
+
     pub fn validate(self: *TravelConfig) void {
         ranges_mod.clamp(TravelConfig, self);
     }

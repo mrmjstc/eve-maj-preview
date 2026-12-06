@@ -11,7 +11,7 @@ CARGO = "CargoFull"
 
 
 def cargo(**type_config) -> dict:
-    return {"notifications": {"type_configs": {CARGO: type_config}}}
+    return {"notifications": {"typeConfigs": {CARGO: type_config}}}
 
 
 def no_alert(session, name: str, notification_type: str, for_s: float = 1.5):
@@ -104,18 +104,18 @@ def test_an_alert_is_recorded_in_history(session):
              lambda: any(e["notification_type"] == CARGO and e["character_name"] == ALPHA for e in session.history()))
 
 
-@covers("NotificationTypeConfig.show_text")
+@covers("NotificationTypeConfig.showText")
 def test_show_text_off_keeps_the_alert_without_words(session):
-    session.use(cargo(show_text=False))
+    session.use(cargo(showText=False))
     logs = session.start_logged_client(ALPHA)
     logs.alert(CARGO)
     check(session.wait_for_alert(ALPHA, CARGO)["shows_text"] is False, "the alert still shows its text")
 
 
-@covers("NotificationTypeConfig.duration_ms")
+@covers("NotificationTypeConfig.durationMs")
 def test_an_alert_goes_after_its_duration(session):
     for duration, stays_up in ((800, False), (10000, True)):
-        session.use(cargo(duration_ms=duration))
+        session.use(cargo(durationMs=duration))
         logs = session.start_logged_client(ALPHA)
         logs.alert(CARGO)
         session.wait_for_alert(ALPHA, CARGO)
@@ -123,9 +123,9 @@ def test_an_alert_goes_after_its_duration(session):
         check((CARGO in session.alerts(ALPHA)) == stays_up, f"duration {duration}: alert {'gone' if stays_up else 'still up'} after 2s")
 
 
-@covers("NotificationTypeConfig.suppress_when_focused")
+@covers("NotificationTypeConfig.suppressWhenFocused")
 def test_suppress_when_focused_holds_the_alert_back_from_the_focused_client(session):
-    session.use(cargo(suppress_when_focused=True))
+    session.use(cargo(suppressWhenFocused=True))
     logs = session.start_logged_client(ALPHA)
     session.switch_to(ALPHA)
     logs.alert(CARGO)
@@ -133,9 +133,9 @@ def test_suppress_when_focused_holds_the_alert_back_from_the_focused_client(sess
     check(session.history_count(CARGO) == 1, "a held-back alert should still be recorded in history")
 
 
-@covers("NotificationTypeConfig.suppress_when_clicked", "NotificationConfig.suppress_click_duration_ms")
+@covers("NotificationTypeConfig.suppressWhenClicked", "NotificationConfig.suppressClickDurationMs")
 def test_suppress_when_clicked_holds_alerts_back_just_after_a_click(session):
-    session.use({"notifications": {"suppress_click_duration_ms": 2000, "type_configs": {CARGO: {"suppress_when_clicked": True}}}})
+    session.use({"notifications": {"suppressClickDurationMs": 2000, "typeConfigs": {CARGO: {"suppressWhenClicked": True}}}})
     logs = session.start_logged_client(ALPHA)
     session.start_client(BRAVO)
     session.wait_for_thumbnails({ALPHA, BRAVO})
@@ -150,10 +150,10 @@ def test_suppress_when_clicked_holds_alerts_back_just_after_a_click(session):
     session.park_cursor()
 
 
-@covers("NotificationTypeConfig.show_hidden_thumbnail")
+@covers("NotificationTypeConfig.showHiddenThumbnail")
 def test_an_alert_can_show_a_hidden_thumbnail_while_it_lasts(session):
     for reveals in (True, False):
-        session.use(cargo(show_hidden_thumbnail=reveals, duration_ms=3000))
+        session.use(cargo(showHiddenThumbnail=reveals, durationMs=3000))
         logs = session.start_logged_client(ALPHA)
         session.wait_for_thumbnails({ALPHA})
         session.protocol("evemajpreview://hotkey/toggle_visibility")
@@ -166,10 +166,10 @@ def test_an_alert_can_show_a_hidden_thumbnail_while_it_lasts(session):
         session.protocol("evemajpreview://hotkey/toggle_visibility")
 
 
-@covers("NotificationTypeConfig.throttle_ms")
+@covers("NotificationTypeConfig.throttleMs")
 def test_throttle_drops_a_repeat_shown_too_soon(session):
     for throttle, repeats in ((10000, False), (0, True)):
-        session.use(cargo(duration_ms=500, throttle_ms=throttle))
+        session.use(cargo(durationMs=500, throttleMs=throttle))
         logs = session.start_logged_client(ALPHA)
         logs.alert(CARGO)
         session.wait_for_alert(ALPHA, CARGO)
@@ -181,10 +181,10 @@ def test_throttle_drops_a_repeat_shown_too_soon(session):
             no_alert(session, ALPHA, CARGO, 1.0)
 
 
-@covers("NotificationTypeConfig.border_color", "NotificationTypeConfig.text_color", "NotificationTypeConfig.chip_color",
-        "NotificationTypeConfig.show_border", "NotificationTypeConfig.flash_border")
+@covers("NotificationTypeConfig.borderColor", "NotificationTypeConfig.textColor", "NotificationTypeConfig.chipColor",
+        "NotificationTypeConfig.showBorder", "NotificationTypeConfig.flashBorder")
 def test_an_alerts_border_and_text_follow_its_settings(session):
-    session.use(cargo(border_color=f"0x{RED:08X}", text_color=f"0x{GREEN:08X}", chip_color=f"0x{BLUE:08X}", show_border=True, flash_border=True))
+    session.use(cargo(borderColor=f"0x{RED:08X}", textColor=f"0x{GREEN:08X}", chipColor=f"0x{BLUE:08X}", showBorder=True, flashBorder=True))
     logs = session.start_logged_client(ALPHA)
     logs.alert(CARGO)
     alert = session.wait_for_alert(ALPHA, CARGO)
@@ -193,19 +193,19 @@ def test_an_alerts_border_and_text_follow_its_settings(session):
     check(actual == expected, f"alert looks like {actual}, expected {expected}")
 
 
-@covers("NotificationTypeConfig.custom_text")
+@covers("NotificationTypeConfig.customText")
 def test_custom_text_fills_its_placeholders(session):
-    session.use(cargo(custom_text="{module} full on {character}"))
+    session.use(cargo(customText="{module} full on {character}"))
     logs = session.start_logged_client(ALPHA)
     logs.alert(CARGO)
     text = session.wait_for_alert(ALPHA, CARGO)["text"]
     check(text == f"Miner II full on {ALPHA}", f"alert text is '{text}'")
 
 
-@covers("NotificationTypeConfig.custom_text_alt", "NotificationType.CycleExclusion")
+@covers("NotificationTypeConfig.customTextAlt", "NotificationType.CycleExclusion")
 def test_the_second_custom_text_is_for_the_types_other_state(session):
     # Given in part, so this also checks the rest keeps CycleExclusion's defaults: without its zero throttle, the second toggle is held back.
-    session.use({"notifications": {"type_configs": {"CycleExclusion": {"custom_text": "Out: {character}", "custom_text_alt": "Back: {character}"}}}})
+    session.use({"notifications": {"typeConfigs": {"CycleExclusion": {"customText": "Out: {character}", "customTextAlt": "Back: {character}"}}}})
     session.start_logged_client(ALPHA)
     session.switch_to(ALPHA)
     newest_text = lambda: next((a["text"] for a in session.client_state(ALPHA).get("alerts", []) if a["notification_type"] == "CycleExclusion"), None)
@@ -220,11 +220,11 @@ def plays(session) -> tuple[int, int]:
     return state.get("sounds_played", 0), state.get("speeches_started", 0)
 
 
-@covers("NotificationTypeConfig.tts_enabled", "NotificationTypeConfig.sound_enabled", "NotificationTypeConfig.sound_path")
+@covers("NotificationTypeConfig.ttsEnabled", "NotificationTypeConfig.soundEnabled", "NotificationTypeConfig.soundPath")
 def test_an_alert_speaks_and_plays_its_sound_when_set_to(session):
     # A path that doesn't exist, so nothing is actually heard.
-    for type_config, expected in (({"tts_enabled": True}, (0, 1)), ({"sound_enabled": True, "sound_path": "missing.wav"}, (1, 0)),
-                                  ({"sound_enabled": True}, (0, 0))):
+    for type_config, expected in (({"ttsEnabled": True}, (0, 1)), ({"soundEnabled": True, "soundPath": "missing.wav"}, (1, 0)),
+                                  ({"soundEnabled": True}, (0, 0))):
         session.use(cargo(**type_config))
         logs = session.start_logged_client(ALPHA)
         before = plays(session)
@@ -238,7 +238,7 @@ def test_an_alert_speaks_and_plays_its_sound_when_set_to(session):
 
 @covers("HotkeysConfig.hotkeyToggleAlertMute")
 def test_the_mute_key_silences_alerts_until_pressed_again(session):
-    session.use({**cargo(tts_enabled=True, throttle_ms=0), "hotkeys": {"hotkeyToggleAlertMute": f"0x{VK_F13:02X}"}})
+    session.use({**cargo(ttsEnabled=True, throttleMs=0), "hotkeys": {"hotkeyToggleAlertMute": f"0x{VK_F13:02X}"}})
     logs = session.start_logged_client(ALPHA)
     session.switch_to(ALPHA)
     session.press(VK_F13)
@@ -287,9 +287,9 @@ def test_the_notified_keys_visit_clients_with_recent_alerts(session):
     session.wait_for_foreground(visited[0])
 
 
-@covers("NotificationConfig.notified_cycle_retention_seconds")
+@covers("NotificationConfig.notifiedCycleRetentionSeconds")
 def test_a_client_drops_out_of_the_notified_cycle_after_the_retention(session):
-    session.use({"notifications": {"notified_cycle_retention_seconds": 5}, "hotkeys": {"hotkeyCycleNotified": f"0x{VK_F13:02X}"}})
+    session.use({"notifications": {"notifiedCycleRetentionSeconds": 5}, "hotkeys": {"hotkeyCycleNotified": f"0x{VK_F13:02X}"}})
     session.start_logged_client(ALPHA)
     bravo = session.start_logged_client(BRAVO)
     bravo.alert(CARGO)

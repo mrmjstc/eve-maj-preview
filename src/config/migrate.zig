@@ -19,7 +19,9 @@ const LIST_RATES_VERSION = 6;
 /// Profiles from before this kept the client list's position in display.startX/startY, the unplaced thumbnails' start.
 const LIST_POSITION_VERSION = 7;
 /// Profiles from before this kept settings with the view that first showed them; see regroupFromViews.
-pub const REGROUP_VERSION = 8;
+const REGROUP_VERSION = 8;
+/// Profiles from before this saved some keys in snake_case and some enum tags in lowercase; see camelFromSnake.
+pub const CASE_VERSION = 9;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -51,6 +53,33 @@ const TEXT_SPLITS = [_]TextSplit{
 
 /// The History Panel's settings the Intel Panel used to follow, copied so it keeps looking the same.
 const INTEL_LIST_KEYS = [_][]const u8{ "fontName", "fontSize", "fontWeight", "showTimestamp", "mergeEnabled", "mergeWindowSec" };
+
+/// Sections, by path from the root, whose keys were saved in snake_case at any depth.
+const SNAKE_SECTIONS = [_][]const []const u8{
+    &.{ "thumbnail", "alertText" },
+    &.{ "thumbnail", "combatText" },
+    &.{ "thumbnail", "miningText" },
+    &.{ "thumbnail", "bountyText" },
+    &.{ "thumbnail", "resourcesText" },
+    &.{ "thumbnail", "pingText" },
+    &.{"combat"},
+    &.{"mining"},
+    &.{"bounty"},
+    &.{"resources"},
+    &.{"ping"},
+    &.{"travel"},
+    &.{"notifications"},
+    &.{"chatAlerts"},
+    &.{"windowFilters"},
+};
+
+/// Enum values, by section and renamed key, saved in lowercase.
+const LOWERCASE_TAGS = [_]struct { section: []const u8, key: []const u8 }{
+    .{ .section = "mining", .key = "m3RateUnit" },
+    .{ .section = "mining", .key = "iskRateUnit" },
+    .{ .section = "bounty", .key = "iskRateUnit" },
+    .{ .section = "travel", .key = "thresholdMode" },
+};
 
 /// A display setting that moved into its own section under a new name.
 const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
@@ -182,6 +211,7 @@ pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
     try listRatesFromOverlays(arena, root);
     try listPositionFromStart(arena, root);
     try regroupFromViews(arena, root);
+    try camelFromSnake(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -311,6 +341,77 @@ fn isListed(list: []const []const u8, key: []const u8) bool {
         if (std.mem.eql(u8, listed, key)) return true;
     }
     return false;
+}
+
+/// Renames to the camelCase keys and TitleCase tags wire.zig saves.
+fn camelFromSnake(arena: std.mem.Allocator, root: *Value) !void {
+    if (root.* != .object) return;
+    const version = values.integerAt(root.*, "formatVersion") orelse 1;
+    if (version >= CASE_VERSION) return;
+    for (SNAKE_SECTIONS) |path| {
+        if (valueAt(root, path)) |section| try camelKeys(arena, section);
+    }
+    for (LOWERCASE_TAGS) |tag| {
+        const section = root.object.getPtr(tag.section) orelse continue;
+        try titleTag(arena, section, tag.key);
+    }
+    const chat_alerts = root.object.getPtr("chatAlerts") orelse return;
+    if (chat_alerts.* != .array) return;
+    for (chat_alerts.array.items) |*alert| try titleTag(arena, alert, "kind");
+}
+
+fn valueAt(root: *Value, path: []const []const u8) ?*Value {
+    var value = root;
+    for (path) |name| {
+        if (value.* != .object) return null;
+        value = value.object.getPtr(name) orelse return null;
+    }
+    return value;
+}
+
+/// Renames the keys of every object in `value`; a key already in camelCase wins over its snake_case twin.
+fn camelKeys(arena: std.mem.Allocator, value: *Value) !void {
+    switch (value.*) {
+        .object => |*object| {
+            var renamed: std.json.ObjectMap = .empty;
+            var it = object.iterator();
+            while (it.next()) |entry| {
+                try camelKeys(arena, entry.value_ptr);
+                const key = try camelKey(arena, entry.key_ptr.*);
+                const was_camel = key.ptr == entry.key_ptr.ptr;
+                const slot = try renamed.getOrPut(arena, key);
+                if (!slot.found_existing or was_camel) slot.value_ptr.* = entry.value_ptr.*;
+            }
+            object.* = renamed;
+        },
+        .array => |*array| for (array.items) |*item| try camelKeys(arena, item),
+        else => {},
+    }
+}
+
+/// Borrows `key` when it has no underscore.
+fn camelKey(arena: std.mem.Allocator, key: []const u8) ![]const u8 {
+    if (std.mem.findScalar(u8, key, '_') == null) return key;
+    var out: std.ArrayList(u8) = .empty;
+    var starts_word = false;
+    for (key) |char| {
+        if (char == '_') {
+            starts_word = true;
+            continue;
+        }
+        try out.append(arena, if (starts_word) std.ascii.toUpper(char) else char);
+        starts_word = false;
+    }
+    return out.items;
+}
+
+fn titleTag(arena: std.mem.Allocator, object: *Value, key: []const u8) !void {
+    if (object.* != .object) return;
+    const tag = object.object.getPtr(key) orelse return;
+    if (tag.* != .string or tag.string.len == 0) return;
+    const titled = try arena.dupe(u8, tag.string);
+    titled[0] = std.ascii.toUpper(titled[0]);
+    tag.* = .{ .string = titled };
 }
 
 /// Moves the old fit region and not-logged-in space into thumbnailSpaces.
@@ -588,13 +689,13 @@ test "an old profile's alerts split into notifications and thumbnail.alertText" 
     const notifications = root.object.get("notifications").?;
     try testing.expectEqual(false, values.boolAt(notifications, "enabled").?);
     try testing.expectEqualStrings("0xFF112233", values.stringAt(notifications, "color").?);
-    try testing.expectEqual(@as(i64, 40), values.integerAt(notifications, "tts_volume").?);
-    try testing.expect(values.get(values.get(notifications, "type_configs"), "FleetInvite") != null);
-    try testing.expect(values.get(notifications, "font_size") == null);
+    try testing.expectEqual(@as(i64, 40), values.integerAt(notifications, "ttsVolume").?);
+    try testing.expect(values.get(values.get(notifications, "typeConfigs"), "FleetInvite") != null);
+    try testing.expect(values.get(notifications, "fontSize") == null);
     const thumbnail = root.object.get("thumbnail").?;
     const alert_text = values.get(thumbnail, "alertText").?;
-    try testing.expectEqual(@as(i64, 14), values.integerAt(alert_text, "font_size").?);
-    try testing.expectEqualStrings("0x80000000", values.stringAt(alert_text, "bg_color").?);
+    try testing.expectEqual(@as(i64, 14), values.integerAt(alert_text, "fontSize").?);
+    try testing.expectEqualStrings("0x80000000", values.stringAt(alert_text, "bgColor").?);
     try testing.expect(values.get(alert_text, "color") == null);
     try testing.expect(values.get(thumbnail, "notifications") == null);
     try testing.expectEqual(@as(i64, 300), values.integerAt(thumbnail, "width").?);
@@ -606,8 +707,8 @@ test "an alert setting already in its new section wins, and a regrouped profile'
     const both = try migrated(arena.allocator(),
         \\{"formatVersion":7,"thumbnail":{"notifications":{"tts_volume":40,"font_size":14},"alertText":{"font_size":20}},"notifications":{"tts_volume":70}}
     );
-    try testing.expectEqual(@as(i64, 70), values.integerAt(both.object.get("notifications").?, "tts_volume").?);
-    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(both.object.get("thumbnail"), "alertText"), "font_size").?);
+    try testing.expectEqual(@as(i64, 70), values.integerAt(both.object.get("notifications").?, "ttsVolume").?);
+    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(both.object.get("thumbnail"), "alertText"), "fontSize").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":8,"thumbnail":{"notifications":{"tts_volume":40}}}
     );
@@ -624,19 +725,19 @@ test "an old profile's combat and mining texts move to thumbnail, enabled as sho
     const thumbnail = root.object.get("thumbnail").?;
     const combat_text = values.get(thumbnail, "combatText").?;
     try testing.expectEqual(true, values.boolAt(combat_text, "shown").?);
-    try testing.expectEqual(@as(i64, 16), values.integerAt(combat_text, "incoming_font_size").?);
+    try testing.expectEqual(@as(i64, 16), values.integerAt(combat_text, "incomingFontSize").?);
     const combat = root.object.get("combat").?;
     try testing.expect(values.get(combat, "enabled") == null);
-    try testing.expect(values.get(combat, "incoming_font_size") == null);
-    try testing.expectEqual(@as(i64, 30), values.integerAt(combat, "window_seconds").?);
-    try testing.expectEqualStrings("Smartbomb", values.stringAt(combat, "damage_alert_excluded_weapons").?);
+    try testing.expect(values.get(combat, "incomingFontSize") == null);
+    try testing.expectEqual(@as(i64, 30), values.integerAt(combat, "windowSeconds").?);
+    try testing.expectEqualStrings("Smartbomb", values.stringAt(combat, "damageAlertExcludedWeapons").?);
     const mining_text = values.get(thumbnail, "miningText").?;
-    try testing.expectEqual(false, values.boolAt(mining_text, "show_isk_rate").?);
-    try testing.expectEqual(@as(i64, 12), values.integerAt(mining_text, "offset_x").?);
+    try testing.expectEqual(false, values.boolAt(mining_text, "showIskRate").?);
+    try testing.expectEqual(@as(i64, 12), values.integerAt(mining_text, "offsetX").?);
     const mining = root.object.get("mining").?;
-    try testing.expectEqualStrings("minute", values.stringAt(mining, "m3_rate_unit").?);
-    try testing.expectEqual(@as(i64, 3), values.integerAt(mining, "idle_alert_threshold").?);
-    try testing.expect(values.get(mining, "show_isk_rate") == null);
+    try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
+    try testing.expectEqual(@as(i64, 3), values.integerAt(mining, "idleAlertThreshold").?);
+    try testing.expect(values.get(mining, "showIskRate") == null);
 }
 
 test "an old profile's bounty, resources and ping texts move to thumbnail, keeping their sampling" {
@@ -648,12 +749,12 @@ test "an old profile's bounty, resources and ping texts move to thumbnail, keepi
     );
     const thumbnail = root.object.get("thumbnail").?;
     try testing.expectEqualStrings("Center", values.stringAt(values.get(thumbnail, "bountyText"), "position").?);
-    try testing.expectEqualStrings("minute", values.stringAt(root.object.get("bounty"), "isk_rate_unit").?);
+    try testing.expectEqualStrings("Minute", values.stringAt(root.object.get("bounty"), "iskRateUnit").?);
     const resources_text = values.get(thumbnail, "resourcesText").?;
     try testing.expectEqual(true, values.boolAt(resources_text, "shown").?);
-    try testing.expectEqual(false, values.boolAt(resources_text, "show_ram").?);
-    try testing.expectEqual(@as(i64, 5000), values.integerAt(root.object.get("resources"), "update_interval_ms").?);
-    try testing.expectEqual(@as(i64, 30), values.integerAt(values.get(thumbnail, "pingText"), "offset_y").?);
+    try testing.expectEqual(false, values.boolAt(resources_text, "showRam").?);
+    try testing.expectEqual(@as(i64, 5000), values.integerAt(root.object.get("resources"), "updateIntervalMs").?);
+    try testing.expectEqual(@as(i64, 30), values.integerAt(values.get(thumbnail, "pingText"), "offsetY").?);
     try testing.expect(values.get(root.object.get("ping"), "enabled") == null);
 }
 
@@ -733,4 +834,44 @@ test "global settings saved before Log Monitoring was shared have no chatlog sec
     try testing.expect(!hasSharedChatlog(older));
     const newer = try std.json.parseFromSliceLeaky(Value, arena.allocator(), "{\"chatlog\":{}}", .{});
     try testing.expect(hasSharedChatlog(newer));
+}
+
+test "an old profile's snake_case keys and lowercase tags become camelCase and TitleCase" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const root = try migrated(arena.allocator(),
+        \\{"formatVersion":8,"thumbnail":{"combatText":{"font_size":12},"borderColor":"#FF000000"},
+        \\"mining":{"m3_rate_unit":"minute","isk_rate_unit":"hour"},"travel":{"threshold_mode":"count","window_seconds":60},
+        \\"notifications":{"type_configs":{"Decloak":{"custom_text":"Gone"}}},
+        \\"chatAlerts":[{"kind":"keyword","max_jumps":3}],"windowFilters":[{"class_names":["trinityWindow"]}]}
+    );
+    const thumbnail = root.object.get("thumbnail").?;
+    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(thumbnail, "combatText"), "fontSize").?);
+    try testing.expect(values.get(thumbnail, "borderColor") != null);
+    const mining = root.object.get("mining");
+    try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
+    try testing.expectEqualStrings("Hour", values.stringAt(mining, "iskRateUnit").?);
+    const travel = root.object.get("travel");
+    try testing.expectEqualStrings("Count", values.stringAt(travel, "thresholdMode").?);
+    try testing.expectEqual(@as(i64, 60), values.integerAt(travel, "windowSeconds").?);
+    const type_configs = values.get(root.object.get("notifications"), "typeConfigs");
+    try testing.expectEqualStrings("Gone", values.stringAt(values.get(type_configs, "Decloak"), "customText").?);
+    const alert = root.object.get("chatAlerts").?.array.items[0];
+    try testing.expectEqualStrings("Keyword", values.stringAt(alert, "kind").?);
+    try testing.expectEqual(@as(i64, 3), values.integerAt(alert, "maxJumps").?);
+    try testing.expectEqual(@as(usize, 1), values.arrayAt(root.object.get("windowFilters").?.array.items[0], "classNames").len);
+}
+
+test "a camelCase key wins over its snake_case twin, and a current profile is left alone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":8,"travel":{"windowSeconds":45,"window_seconds":60}}
+    );
+    try testing.expectEqual(@as(i64, 45), values.integerAt(old.object.get("travel"), "windowSeconds").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":9,"travel":{"window_seconds":60,"thresholdMode":"count"}}
+    );
+    try testing.expectEqual(@as(i64, 60), values.integerAt(current.object.get("travel"), "window_seconds").?);
+    try testing.expectEqualStrings("count", values.stringAt(current.object.get("travel"), "thresholdMode").?);
 }
