@@ -8,6 +8,7 @@ const widgets = @import("widgets.zig");
 const glyphs = @import("glyphs.zig");
 const import_dialog = @import("import_dialog.zig");
 const update_notice = @import("update_notice.zig");
+const whats_new = @import("whats_new.zig");
 const search = @import("search.zig");
 const hotkey = @import("hotkey.zig");
 const header = @import("header.zig");
@@ -241,6 +242,8 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
 
     try profile_menu.popups(window, context);
     try import_dialog.show(window, context);
+    try whats_new.show(window, context);
+    // After What's New, so an update found since opens over it.
     try update_notice.show(window, context);
     try unsavedPrompt(window, context);
     // Last, so it opens over the Import dialog that queued its switch.

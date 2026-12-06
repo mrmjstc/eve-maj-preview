@@ -5,6 +5,7 @@
 ### Added
 - Update Now: downloads, verifies and installs a new version, then restarts
 - Update Channel setting: Stable, or Dev for test builds between releases
+- What's New: the first time settings open after an update, shows the changelog since the last version seen
 - Startup splash showing the app logo for 2 seconds
 - First run opens the configuration window
 - Intel Map: region and New Eden map with live intel, characters, Sov, incursions, storms, jump ranges and search

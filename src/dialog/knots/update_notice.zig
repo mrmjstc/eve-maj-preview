@@ -62,11 +62,28 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         if (!win32.shellOpenUrl(found.page_url)) slog.warn("Failed to open '{s}' in the browser", .{found.page_url});
     }
     try line.close(context);
-    if (found.notes) |notes| try notesColumn(context, notes);
+    if (found.notes) |notes| try notesColumn(context, .str("knots.update.note"), notes);
     const can_install = release.filesFor(found, notice.kind) != null;
     try progressLine(window, context, can_install);
     try actions(window, context, found, can_install);
     try dialog.close(context);
+}
+
+/// A Text a line, its Markdown drawn as headings and bullets, since knots shows text as typed; keyed `base_key`, its lines indexed from it.
+pub fn notesColumn(context: *ui.Frame, base_key: ui.Key, notes: []const u8) !void {
+    const column = Rect{ .key = base_key, .style = &style.release_notes };
+    _ = try column.open(context);
+    var lines: release_notes.Lines = .init(notes);
+    var index: usize = 0;
+    while (lines.next()) |line| : (index += 1) {
+        const key = base_key.indexed(index);
+        try context.e(switch (line.kind) {
+            .heading => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.subheading },
+            .bullet => Text{ .selectable = false, .key = key, .content = try context.arena().print("\u{2022}  {s}", .{line.text}), .style = &style.modal_text },
+            .text => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.modal_text },
+        });
+    }
+    try column.close(context);
 }
 
 /// What Update Now is doing, why it stopped, or why it can't run.
@@ -122,23 +139,6 @@ fn actions(window: *Window, context: *ui.Frame, found: release.Found, can_instal
 /// Allocated in `arena`, since the count comes from a download.
 fn megabytes(arena: std.mem.Allocator, bytes: u64) ![]const u8 {
     return arena.print("{d:.1}", .{@as(f64, @floatFromInt(bytes)) / BYTES_PER_MB});
-}
-
-/// A Text a line, its Markdown drawn as headings and bullets, since knots shows text as typed.
-fn notesColumn(context: *ui.Frame, notes: []const u8) !void {
-    const column = Rect{ .key = .src(@src()), .style = &style.release_notes };
-    _ = try column.open(context);
-    var lines: release_notes.Lines = .init(notes);
-    var index: usize = 0;
-    while (lines.next()) |line| : (index += 1) {
-        const key = ui.Key.str("knots.update.note").indexed(index);
-        try context.e(switch (line.kind) {
-            .heading => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.subheading },
-            .bullet => Text{ .selectable = false, .key = key, .content = try context.arena().print("\u{2022}  {s}", .{line.text}), .style = &style.modal_text },
-            .text => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.modal_text },
-        });
-    }
-    try column.close(context);
 }
 
 /// Once when the window opens, and once more if the check hadn't finished yet.

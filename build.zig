@@ -42,6 +42,8 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
     exe.root_module.addOptions("build_options", options);
+    // Embedded for What's New, which shows the sections an update brought.
+    exe.root_module.addAnonymousImport("changelog", .{ .root_source_file = b.path("docs/CHANGELOG.md") });
 
     exe.root_module.linkSystemLibrary("c", .{});
     exe.root_module.linkSystemLibrary("user32", .{});

@@ -144,12 +144,14 @@ pub const GlobalConfig = struct {
     evestarsTokenProtected: []const u8 = "",
     dialogX: ?i32 = null,
     dialogY: ?i32 = null,
+    /// The version that last opened the configuration window, so the first to open it after an update shows What's New; empty before any did.
+    lastSeenVersion: []const u8 = "",
     load_report: LoadReport = .{},
 
     pub const runtime_fields = .{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY" };
+    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY", "lastSeenVersion" };
 
     pub fn validate(self: *GlobalConfig) void {
         ranges_mod.clamp(GlobalConfig, self);
@@ -374,6 +376,14 @@ pub const GlobalConfig = struct {
         errdefer self.allocator.free(added.name);
         added.validate();
         try self.oreTable.append(self.allocator, added);
+    }
+
+    /// Copies `version`.
+    pub fn saveLastSeenVersion(self: *GlobalConfig, io: std.Io, version: []const u8) !void {
+        const owned = try self.allocator.dupe(u8, version);
+        self.allocator.free(self.lastSeenVersion);
+        self.lastSeenVersion = owned;
+        try self.save(io);
     }
 
     pub fn saveDialogPosition(self: *GlobalConfig, io: std.Io, x: i32, y: i32) !void {

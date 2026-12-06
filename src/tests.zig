@@ -135,6 +135,7 @@ test {
     _ = @import("thumbnail/look.zig");
     _ = @import("thumbnail/state.zig");
     _ = @import("travel/stragglers.zig");
+    _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/atomic_file.zig");
