@@ -118,6 +118,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.closeStage(context);
     try window.notification_history.picker.partList(window, context, &partRows(&profile.historyPanel), partSwitch);
     try bench.openInspector(context);
+    window.widgets.restartRows();
     // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
     var inspector_ref = ref;
     inspector_ref.index = 1;

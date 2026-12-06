@@ -136,6 +136,7 @@
 - Game Events: Crystal Broke's `{crystal}` no longer ends in "it was fitted with"
 - Game Events: Cargo Full alerts once per full hold instead of once per laser
 - Thumbnail texts show non-ASCII characters, like Cyrillic chat alerts, instead of garbling them
+- Alert History: no stray divider above the inspector's first row
 
 ## [1.0.9] - 2026-10-29
 
