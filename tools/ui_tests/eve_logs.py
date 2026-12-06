@@ -26,7 +26,7 @@ ALERT_LINES = {
     "MiningCompression": "(notify) Successfully compressed Veldspar into 10 Compressed Veldspar",
     "AsteroidDepleted": "(notify) Your Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.",
     "CargoFull": "(notify) Your Miner II has completed operations. Ship's cargo hold is full.",
-    "CrystalBroke": "(notify) Mining Laser Upgrade II deactivates due to the destruction of the Mining Crystal II.",
+    "CrystalBroke": "(notify) Modulated Strip Miner II deactivates due to the destruction of the Complex Asteroid Mining Crystal Type B II it was fitted with.",
     "WarpScrambled": "(combat) Warp scramble attempt from Hostile Pilot to you!",
     "WarpDisrupted": "(combat) Warp disruption attempt from Hostile Pilot to you!",
     "EcmJammed": "(combat) You're jammed by Hostile Pilot - Magnetometric ECM II",

@@ -136,12 +136,12 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .CloakFailed };
     }
 
-    // "[module] deactivates due to the destruction of the [crystal]"
+    // "[module] deactivates due to the destruction of the [crystal] it was fitted with."
     if (std.mem.find(u8, trimmed, "deactivates due to the destruction") != null) {
         return .{
             .notification_type = .CrystalBroke,
             .source = withoutYour(textBefore(trimmed, " deactivates due to the destruction")),
-            .target = textAfter(trimmed, "destruction of the "),
+            .target = textBetween(trimmed, "destruction of the ", " it was fitted with") orelse textAfter(trimmed, "destruction of the "),
         };
     }
 
@@ -350,6 +350,11 @@ test "classify reads the module and crystal when a crystal breaks" {
     const broke = classify("[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Veldspar Mining Crystal II.").?;
     try testing.expectEqualStrings("Modulated Strip Miner II", broke.source.?);
     try testing.expectEqualStrings("Veldspar Mining Crystal II", broke.target.?);
+}
+
+test "classify ends the crystal's name before 'it was fitted with'" {
+    const broke = classify("[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Complex Asteroid Mining Crystal Type B II it was fitted with. ").?;
+    try testing.expectEqualStrings("Complex Asteroid Mining Crystal Type B II", broke.target.?);
 }
 
 test "classify reads who scrambled or disrupted you" {
