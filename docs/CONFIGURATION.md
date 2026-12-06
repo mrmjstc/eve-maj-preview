@@ -875,6 +875,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
+| `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
 | `runOnStartup` | bool | `false` | `HKCU\…\Run` entry, re-applied each launch, and removed while off. |
 | `autoRegisterProtocol` | bool | `true` | Register `evemajpreview://` at startup if missing. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |

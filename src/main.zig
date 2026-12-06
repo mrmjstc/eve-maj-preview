@@ -41,7 +41,7 @@ const INSTANCE_WAIT_INTERVAL_MS = 100;
 const DETACHED_EXIT_WAIT_MS = 2000;
 /// Far past the replaced version's exit, which waits at most DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
-/// The splash's own 2 s and a little more, so a slow network barely holds up startup.
+/// Nothing shows while it waits, so a slow network barely holds up startup; Update Now offers what a late check finds.
 const UPDATE_CHECK_WAIT_MS = 3000;
 const PUMP_INTERVAL_MS = 15;
 
@@ -109,8 +109,6 @@ fn mainImpl(init: std.process.Init) !void {
     fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
-    // The replaced version's splash already covered an update.
-    if (!parsed.is_after_update) splash.show(instance);
 
     // Before the App, whose deinit unregisters the hotkey manager's hooks through this thread.
     hooks.setAllocator(allocator);
@@ -137,17 +135,14 @@ fn mainImpl(init: std.process.Init) !void {
     defer sound.shutdown();
 
     const timer_hwnd = try createTimerWindow();
-    if (updateBeforeStart(allocator, init.io, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
+    if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
 
-    if (parsed.should_open_config) {
-        knots_host.open();
-    } else if (app.global_settings.isFirstRun()) {
-        slog.info("First run, opening the configuration window", .{});
-        splash.afterClose(knots_host.open);
-    }
+    const is_first_run = app.global_settings.isFirstRun();
+    if (is_first_run) slog.info("First run, opening the configuration window", .{});
+    if (parsed.should_open_config or is_first_run) knots_host.open();
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
@@ -239,8 +234,8 @@ fn waitForBackgroundThreads(app: *App, io: std.Io) void {
     std.process.exit(0);
 }
 
-/// While the splash is up, before the App shows anything: true once a newer release has taken over, so this copy exits.
-fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *const config.GlobalConfig, is_after_update: bool) bool {
+/// Before the App shows anything: true once a newer release has taken over, so this copy exits.
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig, is_after_update: bool) bool {
     if (settings.disableUpdateChecks) {
         slog.info("Update checks are disabled", .{});
         return false;
@@ -251,14 +246,11 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
     if (is_after_update) return false;
-    splash.hold();
-    const is_handed_over = installFoundUpdate(allocator, io, timer_hwnd);
-    // Kept up while this copy exits, as the new version shows none.
-    if (!is_handed_over) splash.release();
-    return is_handed_over;
+    return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
 }
 
-fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND) bool {
+/// Installs a found release once: one still offered after restarting into it is left to Update Now, so a broken release can't reinstall at every start.
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig) bool {
     switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {
@@ -270,13 +262,25 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win3
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
     const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
+    if (std.mem.eql(u8, found.version, settings.lastAutoUpdateVersion)) {
+        slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
+        return false;
+    }
     slog.info("Installing {s} before starting", .{found.version});
-    splash.showProgress(0);
+    // Left up as this copy exits, since the new one shows none.
+    splash.show(instance);
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
     const is_handed_over = knots_host.installAtStartup(timer_hwnd, found, install.detectKind()) and
         pumpMessagesUntil(io, showInstallProgress, null) == .quit;
-    if (!is_handed_over) splash.showProgress(1);
-    return is_handed_over;
+    if (!is_handed_over) {
+        splash.close();
+        return false;
+    }
+    // Saved before this copy lets go of the instance mutex, which the new copy waits on before reading settings.
+    settings.saveLastAutoUpdateVersion(io, found.version) catch |err| {
+        slog.warn("Failed to record '{s}' as installed, so if it didn't take it installs again next start: {}", .{ found.version, err });
+    };
+    return true;
 }
 
 /// Keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.

@@ -35,7 +35,7 @@ The one file of EVE's it will touch is its graphics settings file (`core_public_
 - **Combat DPS Overlay**: Real-time incoming/outgoing DPS per character
 - **Mining Rate Overlay**: Real-time units/min with laser-idle and mining-stopped alerts
 - **Protocol Handler**: `evemajpreview://` URLs for external control - character switching, profile loading, hotkeys, etc
-- **Auto-Update**: Off by default; turned on, installs a new release from GitHub while the startup splash shows, after checking its signed checksums. Update Now installs one the configuration window finds, and the Dev update channel adds test builds
+- **Auto-Update**: Off by default; turned on, installs a new release from GitHub at startup, showing a splash that fills in as it goes, after checking its signed checksums. Update Now installs one the configuration window finds, and the Dev update channel adds test builds
 - **No Telemetry**: I don't need to know you're using the app, that's insane
 
 ## Installation

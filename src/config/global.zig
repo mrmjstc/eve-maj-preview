@@ -146,12 +146,14 @@ pub const GlobalConfig = struct {
     dialogY: ?i32 = null,
     /// The version that last opened the configuration window, so the first to open it after an update shows What's New; empty before any did.
     lastSeenVersion: []const u8 = "",
+    /// The release tag Auto-Update last restarted into; if it's offered again, the install didn't take, so it isn't retried at startup.
+    lastAutoUpdateVersion: []const u8 = "",
     load_report: LoadReport = .{},
 
     pub const runtime_fields = .{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY", "lastSeenVersion" };
+    pub const running_fields = .{ "lastUsedProfile", "dialogX", "dialogY", "lastSeenVersion", "lastAutoUpdateVersion" };
 
     pub fn validate(self: *GlobalConfig) void {
         ranges_mod.clamp(GlobalConfig, self);
@@ -380,9 +382,19 @@ pub const GlobalConfig = struct {
 
     /// Copies `version`.
     pub fn saveLastSeenVersion(self: *GlobalConfig, io: std.Io, version: []const u8) !void {
-        const owned = try self.allocator.dupe(u8, version);
-        self.allocator.free(self.lastSeenVersion);
-        self.lastSeenVersion = owned;
+        try self.saveString(io, &self.lastSeenVersion, version);
+    }
+
+    /// Copies `tag`.
+    pub fn saveLastAutoUpdateVersion(self: *GlobalConfig, io: std.Io, tag: []const u8) !void {
+        try self.saveString(io, &self.lastAutoUpdateVersion, tag);
+    }
+
+    /// `field` is one of self's owned strings, replaced with a copy of `value`.
+    fn saveString(self: *GlobalConfig, io: std.Io, field: *[]const u8, value: []const u8) !void {
+        const owned = try self.allocator.dupe(u8, value);
+        self.allocator.free(field.*);
+        field.* = owned;
         try self.save(io);
     }
 

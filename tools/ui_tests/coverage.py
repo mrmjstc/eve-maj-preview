@@ -22,7 +22,8 @@ ROOTS = ("Config", "GlobalConfig")
 VALUE_TYPES = {"KeyList", "Argb", "Position", "WindowSize"}
 # Runtime bookkeeping, not settings.
 SKIPPED_FIELDS = {"allocator", "profile_name", "app", "formatVersion", "id", "load_report", "lastUsedProfile",
-                  "orePricesFetchedAtSeconds", "evestarsTokenProtected", "dialogX", "dialogY"}
+                  "orePricesFetchedAtSeconds", "evestarsTokenProtected", "dialogX", "dialogY",
+                  "lastSeenVersion", "lastAutoUpdateVersion"}
 
 # Settings with nothing an end-to-end test can observe, or deliberately left manual; each with why.
 NOT_TESTED = {
