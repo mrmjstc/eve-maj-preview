@@ -131,6 +131,7 @@
 - Game Events: custom sounds on Fleet Follow and Fleet Regrouped no longer crash the app
 - Tray: Minimize and Close Group act on the saved groups, like their hotkeys
 - Game Events: Crystal Broke's `{crystal}` no longer ends in "it was fitted with"
+- Game Events: Cargo Full alerts once per full hold instead of once per laser
 
 ## [1.0.9] - 2026-10-29
 

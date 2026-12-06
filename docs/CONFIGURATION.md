@@ -348,7 +348,7 @@ A key left out takes that type's own default.
 | `AsteroidDepleted` | Mining | Asteroid depleted | `{module}` | |
 | `MiningIdle` | Mining | See [mining](#mining) | | |
 | `MiningStopped` | Mining | See [mining](#mining) | | |
-| `CargoFull` | Mining | `Ship's cargo hold is full` | `{module}` | |
+| `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |

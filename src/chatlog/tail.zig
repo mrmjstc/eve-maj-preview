@@ -47,6 +47,8 @@ pub const LogFile = struct {
     system_name_buffer: std.ArrayList(u8) = .empty,
     last_system_hash: u64 = 0,
     long_line_warning_count: u32 = 0,
+    /// From a Cargo Full alert until ore goes in or is compressed, so each laser's own Cargo Full line stays quiet.
+    is_hold_full: bool = false,
 
     pub fn init(allocator: std.mem.Allocator, path: []const u8, character_name: []const u8, channel_name: []const u8, is_chatlog: bool) !LogFile {
         const owned_path = try allocator.dupe(u8, path);

@@ -140,7 +140,10 @@ pub const Interpreter = struct {
         if (parsed.system) |change| self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
         if (parsed.activity) |activity| switch (activity) {
             .event => self.handleGamelogEvent(file, line, now),
-            .mining => self.handleMiningEvent(file, line, now),
+            .mining => {
+                file.is_hold_full = false;
+                self.handleMiningEvent(file, line, now);
+            },
             .bounty => self.handleBountyEvent(file, line, now),
         };
     }
@@ -296,6 +299,11 @@ pub const Interpreter = struct {
         }
 
         const notification = gamelog_events.classify(stripped_text) orelse return;
+        if (notification.notification_type == .MiningCompression) file.is_hold_full = false;
+        if (notification.notification_type == .CargoFull) {
+            if (file.is_hold_full) return;
+            file.is_hold_full = true;
+        }
         self.queueNotification(file.character_name, notification);
         slog.debug("Gamelog event: {s} -> {s}", .{ file.character_name, event_text });
     }
@@ -462,6 +470,28 @@ test "a gamelog event queues its notification for the log's character" {
     const event = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", event.character_name);
     try testing.expectEqual(notification_mod.NotificationType.FleetInvite, event.notification.notification_type);
+}
+
+test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var file = gamelog("Alpha");
+    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:01:00 ] (mining) You mined 61 units of Xenotime", NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(@as(usize, 2), fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(@as(usize, 4), fixture.queuedNotifications().len);
+    try testing.expectEqual(notification_mod.NotificationType.CargoFull, fixture.queuedNotifications()[3].notification.notification_type);
 }
 
 test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't arm the damage alert" {
