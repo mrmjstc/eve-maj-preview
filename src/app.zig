@@ -29,6 +29,7 @@ const alert_effects = @import("notifications/alert_effects.zig");
 const notifier_mod = @import("notifications/notifier.zig");
 const intel_mod = @import("map/intel.zig");
 const list_view = @import("panels/list_view.zig");
+const intel_panel_mod = @import("panels/intel_panel.zig");
 const map_panel_mod = @import("panels/map_panel.zig");
 const panel_host = @import("panels/panel_host.zig");
 const panel_look = @import("panels/panel_look.zig");
@@ -100,6 +101,8 @@ pub const Persistent = struct {
     /// The pins and reports the Map Panel, Intel Panel and thumbnails show.
     intel: intel_mod.Intel = .{},
     map_panel: map_panel_mod.MapPanel,
+    /// Lists `intel`'s reports.
+    intel_panel: intel_panel_mod.IntelPanel = .{},
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
@@ -188,7 +191,8 @@ pub const App = struct {
         self.timer_hwnd = timer_hwnd;
         self.store.live.logSettings();
         if (self.state_report != null) self.startRecorders();
-        self.persistent.notifications.start(self.panelContext(), PANEL_HOST, &self.persistent.intel.history);
+        self.persistent.notifications.start(self.panelContext(), PANEL_HOST);
+        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .intel_history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
         self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
@@ -235,6 +239,7 @@ pub const App = struct {
         self.scout.deinit();
         self.persistent.map_panel.deinit(self.allocator);
         self.persistent.notifications.deinit(self.allocator);
+        self.persistent.intel_panel.deinit();
         self.store.deinit();
         self.character_ids.deinit();
         self.global_settings.deinit();
@@ -412,8 +417,7 @@ pub const App = struct {
     /// After a dialog edit to the live profile.
     fn onLiveProfileEdited(self: *App, layout: dialog_host.LiveLayout) void {
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .all);
-        self.persistent.map_panel.sync(self.panelContext());
-        self.persistent.notifications.sync(self.panelContext());
+        self.syncPanels();
         self.followViewMode();
         self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
@@ -523,7 +527,7 @@ pub const App = struct {
         defer findings.deinit(self.allocator);
         if (findings.isEmpty()) return;
         self.deliverChatlogFindings(&findings);
-        self.persistent.notifications.update(&self.store.live, self.panelPresence(), &self.persistent.intel.history);
+        self.updateAlertPanels(self.panelPresence());
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
         self.renderListWindow();
     }
@@ -539,7 +543,7 @@ pub const App = struct {
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
         const presence = self.panelPresence();
         self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
-        self.persistent.notifications.update(&self.store.live, presence, &self.persistent.intel.history);
+        self.updateAlertPanels(presence);
 
         self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, self.rebuilt.thumbnail_set, &self.notifier());
 
@@ -547,6 +551,20 @@ pub const App = struct {
             self.last_travel_check = tick_start;
             travel_left_behind.check(&self.notifier(), &self.persistent.exclusions, tick_start);
         }
+    }
+
+    /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
+    fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
+        self.persistent.notifications.update(&self.store.live, presence);
+        self.persistent.intel_panel.update(&self.persistent.intel.history, &self.store.live, presence);
+    }
+
+    /// Matches every panel to the running profile, after a dialog edit or a new profile.
+    pub fn syncPanels(self: *App) void {
+        const context = self.panelContext();
+        self.persistent.map_panel.sync(context);
+        self.persistent.notifications.sync(context);
+        self.persistent.intel_panel.sync(context);
     }
 
     /// Once the saved prices are older than orePriceRefresh allows, and only with no client open, so it never competes with the game.
@@ -603,7 +621,7 @@ pub const App = struct {
             .panel_hwnds = .init(.{
                 .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
                 .history = if (self.persistent.notifications.panel.window) |*window| window.panel.hwnd else null,
-                .intel = if (self.persistent.notifications.intel_panel.window) |*window| window.panel.hwnd else null,
+                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
                 .map = if (self.persistent.map_panel.window) |*window| window.panel.hwnd else null,
             }),
             .are_alerts_muted = self.persistent.notifications.alert_effects.is_muted,
@@ -646,12 +664,12 @@ pub const App = struct {
 
     fn toggleIntelPanel(self: *App) void {
         const presence = self.panelPresence();
-        self.persistent.notifications.intel_panel.toggle(self.panelContext(), presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
+        self.persistent.intel_panel.toggle(self.panelContext(), presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
     }
 
     pub fn isIntelPanelVisible(self: *const App) bool {
         const presence = self.panelPresence();
-        return self.persistent.notifications.intel_panel.isVisible(&self.store.live, presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
+        return self.persistent.intel_panel.isVisible(&self.store.live, presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
     }
 
     fn panelPresence(self: *const App) panel_look.Presence {

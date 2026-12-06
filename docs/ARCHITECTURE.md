@@ -49,7 +49,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 7. **Startup update:** Create the hidden timer window. Unless update checks are disabled, start the update check thread (`update.zig`); with Auto-Update (`autoUpdate`), wait for it (at most 3 s, showing nothing), and if it finds a newer release, install it through the dialog host's Update Now behind a grey splash that colours in from the bottom up as the download goes, then exit without starting the App. There is no splash otherwise. A copy started with `--after-update` doesn't wait or install, and a release Auto-Update already restarted into (`lastAutoUpdateVersion`) is left to Update Now, so a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
    - Hand the timer window to `App.start`, which does the rest of this step.
-   - Start `NotificationCenter`, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
+   - Start `NotificationCenter`, the Intel Panel, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `ChatlogMonitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `moveOnStartup` is on.
 9. **Background services:** Install the focus grant (`platform/focus_grant.zig`).
@@ -72,7 +72,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions`, `auto_move` (`AutoMoveVerifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `map_panel` (`MapPanel`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions`, `auto_move` (`AutoMoveVerifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `intel_panel` (`IntelPanel`), `map_panel` (`MapPanel`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -158,7 +158,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 20. AutoMinimizer.check             minimize idle clients on the roster
 21. ChatlogMonitor.update + drain   findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 22. MapPanel.update                 take new feed snapshots, render the map
-23. NotificationCenter.update       History and Intel panels, after the chatlog so they list this tick's alerts
+23. updateAlertPanels              History and Intel panels, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier
 25. travel_left_behind.check        every 2 s
 26. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
@@ -423,7 +423,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 - `notifications/dispatch.zig`: shows a notification on a roster client if `rules.zig` (pure) allows it, and adds sound, speech, history and notified-queue entries. `stack.zig` holds a client's on-screen alerts and throttle timestamps, kept on the roster.
 - `notifications/alert_effects.zig` (`AlertEffects`, kept on `NotificationCenter`): speech and sound, plus the session-only audio mute.
 - The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
-- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), the History and Intel panels (`panels/history_panel.zig`, `panels/intel_panel.zig`), and `AlertEffects`.
+- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), the History Panel (`panels/history_panel.zig`), and `AlertEffects`. The Intel Panel (`panels/intel_panel.zig`) lists `Intel`'s reports, so it sits on `App.persistent` beside `intel`.
 - `travel/`: Travel Mode's left-behind check, which alerts characters still in a system the rest of their group has moved on from. `left_behind.zig` runs it every 2 s from the tick; `stragglers.zig` (pure) works out the group's system and who's behind.
 
 ## Configuration model (`config.zig`, `config/`)

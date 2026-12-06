@@ -90,8 +90,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             app.persistent.roster.restartMinimizeDelays(win32.Ticks.now());
             // Not dumped as at startup: it stalled switches with the debug console open.
             slog.info("Loaded new config: {s}", .{app.store.saved.profile_name});
-            app.persistent.map_panel.sync(app.panelContext());
-            app.persistent.notifications.sync(app.panelContext());
+            app.syncPanels();
         },
         .record_last_used_profile => app.global_settings.updateLastUsed(app.io, app.store.saved.profile_name) catch |err| {
             slog.warn("Failed to update global settings: {}", .{err});
