@@ -29,6 +29,7 @@ const alert_effects = @import("notifications/alert_effects.zig");
 const notifier_mod = @import("notifications/notifier.zig");
 const intel_mod = @import("map/intel.zig");
 const list_view = @import("panels/list_view.zig");
+const history_panel_mod = @import("panels/history_panel.zig");
 const intel_panel_mod = @import("panels/intel_panel.zig");
 const map_panel_mod = @import("panels/map_panel.zig");
 const panel_host = @import("panels/panel_host.zig");
@@ -98,6 +99,8 @@ pub const Persistent = struct {
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.AutoMoveVerifier,
     notifications: center.NotificationCenter = .{},
+    /// Lists `notifications`' history.
+    history_panel: history_panel_mod.HistoryPanel = .{},
     /// The pins and reports the Map Panel, Intel Panel and thumbnails show.
     intel: intel_mod.Intel = .{},
     map_panel: map_panel_mod.MapPanel,
@@ -191,7 +194,7 @@ pub const App = struct {
         self.timer_hwnd = timer_hwnd;
         self.store.live.logSettings();
         if (self.state_report != null) self.startRecorders();
-        self.persistent.notifications.start(self.panelContext(), PANEL_HOST);
+        self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
         self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .intel_history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
         self.scout.listenForEvents(wakeFromEvent);
@@ -238,6 +241,7 @@ pub const App = struct {
         self.persistent.roster.deinit();
         self.scout.deinit();
         self.persistent.map_panel.deinit(self.allocator);
+        self.persistent.history_panel.deinit();
         self.persistent.notifications.deinit(self.allocator);
         self.persistent.intel_panel.deinit();
         self.store.deinit();
@@ -557,7 +561,7 @@ pub const App = struct {
 
     /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
     fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
-        self.persistent.notifications.update(&self.store.live, presence);
+        self.persistent.history_panel.update(&self.persistent.notifications.history, &self.store.live, presence);
         self.persistent.intel_panel.update(&self.persistent.intel.history, &self.store.live, presence);
     }
 
@@ -565,7 +569,7 @@ pub const App = struct {
     pub fn syncPanels(self: *App) void {
         const context = self.panelContext();
         self.persistent.map_panel.sync(context);
-        self.persistent.notifications.sync(context);
+        self.persistent.history_panel.sync(context);
         self.persistent.intel_panel.sync(context);
     }
 
@@ -622,7 +626,7 @@ pub const App = struct {
             .intel_history = &self.persistent.intel.history,
             .panel_hwnds = .init(.{
                 .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
-                .history = if (self.persistent.notifications.panel.window) |*window| window.panel.hwnd else null,
+                .history = if (self.persistent.history_panel.window) |*window| window.panel.hwnd else null,
                 .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
                 .map = if (self.persistent.map_panel.window) |*window| window.panel.hwnd else null,
             }),
@@ -657,7 +661,7 @@ pub const App = struct {
     }
 
     fn toggleNotificationHistory(self: *App) void {
-        self.persistent.notifications.panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
     }
 
     fn toggleMapPanel(self: *App) void {

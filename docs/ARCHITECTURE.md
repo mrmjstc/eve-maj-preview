@@ -55,7 +55,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
    - A release Auto-Update already restarted into (`lastAutoUpdateVersion`) is left to Update Now. So a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
    - Hand the timer window to `App.start`, which does the rest of this step.
-   - Start `NotificationCenter`, the Intel Panel, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
+   - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `ChatlogMonitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `moveOnStartup` is on.
 9. **Background services:** Install the focus grant (`platform/focus_grant.zig`).
@@ -78,7 +78,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`AutoMoveVerifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `intel_panel` (`IntelPanel`), `map_panel` (`MapPanel`), `cpu_priority` (`CpuPriority`), `ore_prices` (ore price `Fetcher`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`AutoMoveVerifier`), `notifications` (`NotificationCenter`), `history_panel` (`HistoryPanel`), `intel` (`Intel`), `intel_panel` (`IntelPanel`), `map_panel` (`MapPanel`), `cpu_priority` (`CpuPriority`), `ore_prices` (ore price `Fetcher`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -448,7 +448,8 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 - `notifications/dispatch.zig`: shows a notification on a roster client if `rules.zig` (pure) allows it, and adds sound, speech, history and notified-queue entries. `stack.zig` holds a client's on-screen alerts and throttle timestamps, kept on the roster.
 - `notifications/alert_effects.zig` (`AlertEffects`, kept on `NotificationCenter`): speech and sound, plus the session-only audio mute.
 - The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
-- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), the History Panel (`panels/history_panel.zig`), and `AlertEffects`. The Intel Panel (`panels/intel_panel.zig`) lists `Intel`'s reports, so it sits on `App.persistent` beside `intel`.
+- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
+- The panels sit on `App.persistent` beside what they list: the History Panel (`panels/history_panel.zig`) beside `notifications`, and the Intel Panel (`panels/intel_panel.zig`) beside `intel`. So `notifications/` and `map/` import no panel code.
 - `travel/`: Travel Mode's left-behind check, which alerts characters still in a system the rest of their group has moved on from. `left_behind.zig` runs it every 2 s from the tick; `stragglers.zig` (pure) works out the group's system and who's behind.
 
 ## Configuration model (`config.zig`, `config/`)
