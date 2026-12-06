@@ -615,10 +615,12 @@ pub const link: Style = .{
 /// One of three equal columns, as the credits list them.
 pub const thanks_name: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
 
+/// Prompts keep clear of it, since it draws over them.
+const HEADER_HEIGHT = 44;
 /// The window's title bar: the brand, then the window's buttons flush with its top and right edges.
 pub const header: Style = .{
     .width = .grow(),
-    .height = .fixed(44),
+    .height = .fixed(HEADER_HEIGHT),
     .direction = .row,
     .@"align" = .center,
     .gap = 8,
@@ -822,8 +824,13 @@ pub const modal: Style = .{
     .radius = .md,
 };
 
+/// Between a prompt and the window's edges, or the title bar above it.
+const MODAL_MARGIN = 24;
 /// Blurs the dialog behind on top of knots' dimming, so the modal reads as in front.
-pub const modal_backdrop: Style = .{ .backdrop = .{ .blur = 3 } };
+pub const modal_backdrop: Style = .{
+    .backdrop = .{ .blur = 3 },
+    .padding = .init(HEADER_HEIGHT + MODAL_MARGIN, MODAL_MARGIN, MODAL_MARGIN, MODAL_MARGIN),
+};
 
 pub const modal_text: Style = .{ .foreground = .{ .color = TEXT_SECONDARY }, .wrap = true, .width = .grow() };
 /// The update prompt's release notes, a line apart.
