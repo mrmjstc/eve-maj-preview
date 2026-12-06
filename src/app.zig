@@ -545,7 +545,9 @@ pub const App = struct {
         self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
         self.updateAlertPanels(presence);
 
-        self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, self.rebuilt.thumbnail_set, &self.notifier());
+        self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, &self.notifier());
+        // The trackers' pushed stats mark thumbnails dirty.
+        if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
 
         if (schedule.isDue(tick_start.elapsedSince(self.last_travel_check), TRAVEL_CHECK_INTERVAL_MS, self.tick_interval_ms)) {
             self.last_travel_check = tick_start;

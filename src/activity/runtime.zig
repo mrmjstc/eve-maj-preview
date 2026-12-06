@@ -2,7 +2,6 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const config_mod = @import("../config.zig");
-const set = @import("../thumbnail/set.zig");
 const stats_mod = @import("stats.zig");
 const roster_mod = @import("../clients/roster.zig");
 const scout = @import("../clients/scout.zig");
@@ -14,7 +13,6 @@ const ping_mod = @import("ping.zig");
 const schedule = @import("../util/schedule.zig");
 const log = @import("../log.zig");
 
-const ThumbnailSet = set.ThumbnailSet;
 const ActivityStats = stats_mod.ActivityStats;
 const Roster = roster_mod.Roster;
 const Config = config_mod.Config;
@@ -127,7 +125,7 @@ pub const Trackers = struct {
     }
 
     /// `now` is the tick's start, so the schedule holds however long the work takes.
-    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks, tick_interval_ms: u64, thumbnail_set: ?*ThumbnailSet, notifier: *const Notifier) void {
+    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
         const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
         if (self.combat) |t| pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
         if (self.mining) |t| {
@@ -159,8 +157,6 @@ pub const Trackers = struct {
             }
             if (has_changed) pushPing(tracker, notifier.roster, windows);
         }
-
-        if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
     }
 
     fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
