@@ -212,7 +212,7 @@ class Monitor:
 
 
 def monitors() -> list[Monitor]:
-    """In EnumDisplayMonitors order, which is what DisplayConfig.monitorIndex counts."""
+    """In EnumDisplayMonitors order, which is what Display.monitorIndex counts."""
     found: list[Monitor] = []
 
     def visit(hmonitor, _hdc, _rect, _lparam):
@@ -370,9 +370,11 @@ def default_profile() -> dict:
     """A partial profile: anything left out loads with its default."""
     return {
         "app": "eve-maj-preview",
-        "formatVersion": 8,
+        "formatVersion": 11,
         "thumbnail": {"width": 240, "height": 135, "showLivePreview": True, "activeThumbnailHidden": False},
         "display": {"startX": 100, "startY": 100, "newThumbnailSpacing": 10, "placementMode": "Manual"},
+        # On, it stops a bystander taking focus as it opens, which many tests rely on; test_switching turns it on.
+        "interaction": {"blockFocusStealing": False},
     }
 
 
@@ -519,7 +521,7 @@ class Session:
     def _has_leaked_state(self) -> bool:
         """What a profile switch keeps, which would carry one test's changes into the next."""
         state = self.state() or {}
-        return bool(state.get("excluded_characters")) or bool(state.get("are_hotkeys_suspended"))
+        return any(bool(state.get(key)) for key in ("excluded_characters", "checked_characters", "are_hotkeys_suspended"))
 
     def _prepare(self):
         shutil.copy2(APP_EXE, self.dir)
@@ -536,6 +538,7 @@ class Session:
             "logLevel": "info",
             "autoRegisterProtocol": False,
             "disableUpdateChecks": True,
+            "orePriceRefresh": "Never",
             "evestarsEnabled": False,
             "runOnStartup": False,
             **self.global_settings,
@@ -692,6 +695,9 @@ class Session:
     def excluded(self) -> list[str]:
         return (self.state() or {}).get("excluded_characters", [])
 
+    def checked(self) -> list[str]:
+        return (self.state() or {}).get("checked_characters", [])
+
     def active_hwnd(self) -> int | None:
         return (self.state() or {}).get("active_hwnd")
 
@@ -847,7 +853,7 @@ def scaled(value: int, scale: float) -> int:
 
 
 def covers(*keys: str):
-    """Marks the settings a test proves, as `Struct.field` from src/config/ (or `NotificationType.X`), for coverage.py."""
+    """Marks the settings a test proves, as `Struct.field` from src/config/ (or `Kind.X`), for coverage.py."""
     def mark(test):
         test.covers = keys
         return test

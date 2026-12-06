@@ -20,8 +20,10 @@ pub const HookBindings = struct {
     name: []const u8,
     /// Resets hook-specific state that mustn't outlive the hook, like presses still held.
     on_uninstall: *const fn () void,
-    /// Combined vk to hotkey ID; null until setAllocator.
-    map: ?std.AutoHashMap(u32, c_int) = null,
+    /// Null until setAllocator and after deinit, so register fails then.
+    allocator: ?std.mem.Allocator = null,
+    /// Combined vk to hotkey ID.
+    map: std.AutoHashMapUnmanaged(u32, c_int) = .empty,
     hook: ?win32.HHOOK = null,
     target_hwnd: ?win32.HWND = null,
     /// Disables dispatch's bare-key fallback, so an unbound combo passes through.
@@ -62,7 +64,7 @@ pub const HookBindings = struct {
 
     /// Once at startup, before hook_thread.start, so no other thread can reach the map yet; `allocator` must outlive deinit.
     pub fn setAllocator(self: *HookBindings, allocator: std.mem.Allocator) void {
-        self.map = .init(allocator);
+        self.allocator = allocator;
     }
 
     /// Installs the hook on first registration, logging if that fails; error.AlreadyBound, unlogged, when another ID holds the combo, which keeps it.
@@ -114,8 +116,7 @@ pub const HookBindings = struct {
 
     /// Hook thread only; whether a binding matched (see press_rules.bindingFor) and the focus filter let it through.
     pub fn dispatch(self: *const HookBindings, base_vk: u32, modifiers: u32, is_repeat: bool) bool {
-        const map = if (self.map) |*m| m else return false;
-        const id = press_rules.bindingFor(map, base_vk, modifiers, self.requires_exact_modifiers) orelse return false;
+        const id = press_rules.bindingFor(&self.map, base_vk, modifiers, self.requires_exact_modifiers) orelse return false;
         if (!g_focus_filter.allows(id, win32.GetForegroundWindow())) return false;
 
         if (self.target_hwnd) |hwnd| {
@@ -148,11 +149,11 @@ pub const HookBindings = struct {
         switch (change) {
             .register => |binding| try self.add(binding.target_hwnd, binding.combined_vk, binding.id, request),
             .unregister => |combined_vk| {
-                if (self.map) |*map| _ = map.remove(combined_vk);
+                _ = self.map.remove(combined_vk);
                 self.uninstallIfUnused(request);
             },
             .unregister_all => {
-                if (self.map) |*map| map.clearRetainingCapacity();
+                self.map.clearRetainingCapacity();
                 self.uninstallIfUnused(request);
             },
             .requires_exact_modifiers => |is_exact| self.requires_exact_modifiers = is_exact,
@@ -172,30 +173,30 @@ pub const HookBindings = struct {
             },
             .deinit => {
                 self.uninstall(request);
-                if (self.map) |*map| map.deinit();
-                self.map = null;
+                if (self.allocator) |allocator| self.map.deinit(allocator);
+                self.map = .empty;
+                self.allocator = null;
             },
         }
     }
 
     fn add(self: *HookBindings, target_hwnd: win32.HWND, combined_vk: u32, id: c_int, request: *ChangeRequest) !void {
-        const map = if (self.map) |*m| m else return error.MissingAllocator;
-        if (map.get(combined_vk)) |bound_id| {
+        const allocator = self.allocator orelse return error.MissingAllocator;
+        if (self.map.get(combined_vk)) |bound_id| {
             if (bound_id != id) return error.AlreadyBound;
         }
         self.target_hwnd = target_hwnd;
-        try map.put(combined_vk, id);
+        try self.map.put(allocator, combined_vk, id);
         if (self.hook == null) {
             self.install(request) catch |err| {
-                _ = map.remove(combined_vk);
+                _ = self.map.remove(combined_vk);
                 return err;
             };
         }
     }
 
     fn isEmpty(self: *const HookBindings) bool {
-        const map = self.map orelse return true;
-        return map.count() == 0;
+        return self.map.count() == 0;
     }
 
     /// Records a failure in `request` for logHookChange rather than logging it here.
@@ -274,7 +275,7 @@ fn testBindings() HookBindings {
 
 test "a hold keeps the hook in use with nothing bound until it's released" {
     var bindings = testBindings();
-    defer bindings.map.?.deinit();
+    defer bindings.map.deinit(testing.allocator);
     var request: HookBindings.ChangeRequest = .{ .bindings = &bindings, .change = .hold };
     try testing.expect(!bindings.isInUse());
 
@@ -288,7 +289,7 @@ test "a hold keeps the hook in use with nothing bound until it's released" {
 
 test "holds nest, and an unmatched release leaves the count at zero" {
     var bindings = testBindings();
-    defer bindings.map.?.deinit();
+    defer bindings.map.deinit(testing.allocator);
     var request: HookBindings.ChangeRequest = .{ .bindings = &bindings, .change = .hold };
 
     try bindings.apply(.hold, &request);
@@ -297,13 +298,13 @@ test "holds nest, and an unmatched release leaves the count at zero" {
     try testing.expect(bindings.isInUse());
     try bindings.apply(.release_hold, &request);
     try bindings.apply(.release_hold, &request);
-    try testing.expectEqual(@as(u32, 0), bindings.hold_count);
+    try testing.expectEqual(0, bindings.hold_count);
     try testing.expect(!bindings.isInUse());
 }
 
 test "a binding keeps the hook in use without a hold" {
     var bindings = testBindings();
-    defer bindings.map.?.deinit();
-    try bindings.map.?.put(0x41, 7);
+    defer bindings.map.deinit(testing.allocator);
+    try bindings.map.put(testing.allocator, 0x41, 7);
     try testing.expect(bindings.isInUse());
 }

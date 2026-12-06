@@ -49,7 +49,7 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     return clampToRect(position, monitor_rect);
 }
 
-/// Ignores excludeFromMinimize: a new client is still at the login screen, so it has no character yet.
+/// Ignores exclude_from_minimize: a new client is still at the login screen, so it has no character yet.
 pub fn minimizeNewClient(config: *const config_mod.Config, source_hwnd: win32.HWND) void {
     animation.showClient(config, source_hwnd, win32.SW_FORCEMINIMIZE);
     slog.info("Started a new client minimized", .{});
@@ -87,7 +87,7 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
         const position = config.getCharacterWindowPosition(eve_window.character_name) orelse continue;
         moveClientToPosition(config, eve_window.hwnd, position);
-        notifier.notify(eve_window.hwnd, .{ .notification_type = .SavedPositionMove });
+        notifier.notify(eve_window.hwnd, .{ .notification_type = .saved_position_move });
         moved_count += 1;
         slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, position.x, position.y });
     }
@@ -114,13 +114,13 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
             continue;
         }
 
-        if (config.closeAll.excludeCycleExcludedClients and exclusions.contains(eve_window.character_name)) {
+        if (config.close_all.exclude_cycle_excluded_clients and exclusions.contains(eve_window.character_name)) {
             slog.debug("Skipping cycle-excluded character: {s}", .{eve_window.character_name});
             excluded_count += 1;
             continue;
         }
 
-        if (config.closeAll.excludeLoginScreenClients and scout.isGenericCharacterName(eve_window.character_name)) {
+        if (config.close_all.exclude_login_screen_clients and scout.isGenericCharacterName(eve_window.character_name)) {
             slog.debug("Skipping login-screen client (hwnd {*})", .{eve_window.hwnd});
             excluded_count += 1;
             continue;
@@ -139,13 +139,13 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
 }
 
 /// Minimizes or closes the group's running members; ignores the Close All exclusions, since the group's members were picked for it.
-pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_mod.Config, groups: []const config_mod.HotkeyGroupConfig, group_index: usize, action: GroupAction) void {
+pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_mod.Config, groups: []const config_mod.HotkeyGroup, group_index: usize, action: GroupAction) void {
     if (group_index >= groups.len) {
         slog.err("Failed to {s} group: index {} is out of range", .{ @tagName(action), group_index });
         return;
     }
     const group = &groups[group_index];
-    var name_buf: [config_mod.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+    var name_buf: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_name = group.displayName(&name_buf, group_index);
 
     var applied_count: usize = 0;

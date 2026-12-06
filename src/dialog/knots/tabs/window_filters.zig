@@ -3,7 +3,6 @@ const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const window_picker = @import("../window_picker.zig");
@@ -15,7 +14,7 @@ const window_mod = @import("../window.zig");
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const ProfileRef = session.Ref(config.Config);
-const FilterRef = session.Ref(config.WindowFilterConfig);
+const FilterRef = session.Ref(config.WindowFilter);
 const Window = window_mod.Window;
 
 const NEW_FILTER_NAME = "New Filter";
@@ -34,7 +33,7 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    var is_enabled = window.window_filters.are_filters_enabled orelse (profile.ptr.windowFilters.items.len > 0);
+    var is_enabled = window.window_filters.are_filters_enabled orelse (profile.ptr.window_filters.items.len > 0);
     const section = try window.widgets.openSection(context, "Window Filters", "Tracks other apps by window class or executable. Off shows only EVE.", &style.section);
     if (try window.widgets.checkbox(context, .src(@src()), "Enable Window Filters", &is_enabled)) window.window_filters.are_filters_enabled = is_enabled;
 
@@ -45,12 +44,12 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// The built-in EVE filter is the profile default and isn't editable here, so it's left out of the roster.
-fn isBuiltIn(filter: *const config.WindowFilterConfig) bool {
-    return std.mem.eql(u8, filter.name, config.WindowFilterConfig.DEFAULT.name);
+fn isBuiltIn(filter: *const config.WindowFilter) bool {
+    return std.mem.eql(u8, filter.name, config.WindowFilter.DEFAULT.name);
 }
 
 fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const filters = profile.ptr.windowFilters.items;
+    const filters = profile.ptr.window_filters.items;
     var first_editable: ?usize = null;
     var is_selected_editable = false;
     for (filters, 0..) |*filter, index| {
@@ -82,11 +81,11 @@ fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 fn addFilter(window: *Window, profile: ProfileRef) void {
-    if (profile.append("windowFilters", .{ .name = lang.text(NEW_FILTER_NAME), .enabled = true })) |added| window.window_filters.selected.index = added.index;
+    if (profile.append("window_filters", .{ .name = lang.text(NEW_FILTER_NAME), .enabled = true })) |added| window.window_filters.selected.index = added.index;
 }
 
 fn filterDetail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
-    const filter = profile.item("windowFilters", index);
+    const filter = profile.item("window_filters", index);
     const stack = Rect{ .key = .src(@src()), .style = &style.detail_fit };
     _ = try stack.open(context);
 
@@ -111,7 +110,7 @@ fn filterDetail(window: *Window, context: *ui.Frame, profile: ProfileRef, index:
     try executables.close(context);
     try window.widgets.hintText(context, ui.Key.str("knots.filter.exes.hint").indexed(index), "Separate names with commas.");
     const detect = try window.widgets.openBinding(context, ui.Key.str("knots.filter.detect").indexed(index), "Detect");
-    if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .refresh, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.window_filters.picker, index);
+    if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.window_filters.picker, index);
     try detect.close(context);
     try window.widgets.hintText(context, ui.Key.str("knots.filter.detect.hint").indexed(index), "Pick an open window to fill in this filter.");
     try picker(window, context, profile, filter);
@@ -150,8 +149,8 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
         const clash = characterIndex(profile, new_name);
         if (clash == null or clash == entry) profile.item("characters", entry).set("name", new_name);
     }
-    for (0..profile.ptr.hotkeyGroups.items.len) |group_index| {
-        const group = profile.item("hotkeyGroups", group_index);
+    for (0..profile.ptr.hotkey_groups.items.len) |group_index| {
+        const group = profile.item("hotkey_groups", group_index);
         const members = group.ptr.characters.items;
         const old_index = for (members, 0..) |member, at| {
             if (std.mem.eql(u8, member, old_name)) break at;
@@ -164,11 +163,11 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
 }
 
 fn removeFilter(window: *Window, profile: ProfileRef, index: usize) void {
-    const name = std.mem.trim(u8, profile.ptr.windowFilters.items[index].name, " ");
+    const name = std.mem.trim(u8, profile.ptr.window_filters.items[index].name, " ");
     if (name.len > 0) {
         if (characterIndex(profile, name)) |entry| profile.remove("characters", entry);
     }
-    profile.remove("windowFilters", index);
+    profile.remove("window_filters", index);
     if (window.window_filters.selected.index >= index) window.window_filters.selected.index -|= 1;
     window_picker.close(&window.window_filters.picker);
 }

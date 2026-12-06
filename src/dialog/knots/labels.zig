@@ -1,7 +1,8 @@
 //! Display labels the configuration window derives from setting names; no I/O.
 const std = @import("std");
+const wire = @import("../../config/wire.zig");
 
-/// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<tag>".
+/// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<saved tag>".
 const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
     // The fill direction as arrows: the way along a row (or column), then the way to the next.
     .{ "RegionFitDirection.RowFirst_LTR_TTB", "Rows \u{2192} \u{2193}" },
@@ -15,8 +16,8 @@ const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
     .{ "BorderStyle.DashDot", "Dash-Dot" },
     .{ "ExclusionOverlayStyle.X", "Cross" },
     .{ "HoverCursor.Default", "Default (Arrow)" },
-    .{ "LogLevel.warn", "Warning" },
-    .{ "LogLevel.err", "Error" },
+    .{ "Level.warn", "Warning" },
+    .{ "Level.err", "Error" },
     // Each language in its own words, so it can be found whatever the window is showing.
     .{ "Language.en", "English" },
     .{ "Language.de", "Deutsch" },
@@ -29,35 +30,35 @@ const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
 
 /// The Hotkeys tab's row label for each fixed binding, keyed by setting name; a back/forward pair's halves share their row's.
 const HOTKEY_LABELS = std.StaticStringMap(HotkeyLabel).initComptime(.{
-    .{ "hotkeyCloseAll", HotkeyLabel{ .text = "Close All Clients" } },
-    .{ "hotkeyCloseActive", HotkeyLabel{ .text = "Close Focused Client" } },
-    .{ "hotkeyMinimizeAll", HotkeyLabel{ .text = "Minimize All Clients" } },
-    .{ "hotkeyToggleVisibility", HotkeyLabel{ .text = "Toggle Thumbnail Visibility" } },
-    .{ "hotkeyToggleAutoMinimize", HotkeyLabel{ .text = "Toggle Auto-Minimize" } },
-    .{ "hotkeyMoveToSavedPositions", HotkeyLabel{ .text = "Move Windows to Saved Positions" } },
-    .{ "hotkeyToggleDragging", HotkeyLabel{ .text = "Toggle Thumbnail Dragging" } },
-    .{ "hotkeyToggleTravelMode", HotkeyLabel{ .text = "Toggle Travel Mode" } },
-    .{ "hotkeyToggleNotificationHistory", HotkeyLabel{ .text = "Toggle Alert History" } },
-    .{ "hotkeyToggleMapPanel", HotkeyLabel{ .text = "Toggle Map" } },
-    .{ "hotkeyToggleIntelPanel", HotkeyLabel{ .text = "Toggle Intel Panel" } },
-    .{ "hotkeyClearNotificationHistory", HotkeyLabel{ .text = "Clear Alert History" } },
-    .{ "hotkeyPreviousExcluded", HotkeyLabel{ .text = "Excluded Characters", .half = .back } },
-    .{ "hotkeyNextExcluded", HotkeyLabel{ .text = "Excluded Characters", .half = .forward } },
-    .{ "hotkeyPreviousNotified", HotkeyLabel{ .text = "Notified Characters", .half = .back } },
-    .{ "hotkeyCycleNotified", HotkeyLabel{ .text = "Notified Characters", .half = .forward } },
-    .{ "hotkeyToggleExclusion", HotkeyLabel{ .text = "Toggle Character Exclusion" } },
-    .{ "hotkeySuspend", HotkeyLabel{ .text = "Toggle Suspend Hotkeys" } },
-    .{ "hotkeyToggleAlertMute", HotkeyLabel{ .text = "Mute Audio Alerts" } },
-    .{ "hotkeyExitApp", HotkeyLabel{ .text = "Exit App" } },
-    .{ "hotkeyCycleAllClientsBackward", HotkeyLabel{ .text = "Logged-In Clients", .half = .back } },
-    .{ "hotkeyCycleAllClientsForward", HotkeyLabel{ .text = "Logged-In Clients", .half = .forward } },
-    .{ "hotkeyCycleNotLoggedInBackward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .back } },
-    .{ "hotkeyCycleNotLoggedInForward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .forward } },
-    .{ "hotkeyPreviousProfile", HotkeyLabel{ .text = "Profile", .half = .back } },
-    .{ "hotkeyNextProfile", HotkeyLabel{ .text = "Profile", .half = .forward } },
-    .{ "hotkeyReturnToLastApp", HotkeyLabel{ .text = "Return to Last App" } },
-    .{ "hotkeyCycleAppsBackward", HotkeyLabel{ .text = "Cycle Apps", .half = .back } },
-    .{ "hotkeyCycleAppsForward", HotkeyLabel{ .text = "Cycle Apps", .half = .forward } },
+    .{ "hotkey_close_all", HotkeyLabel{ .text = "Close All Clients" } },
+    .{ "hotkey_close_active", HotkeyLabel{ .text = "Close Focused Client" } },
+    .{ "hotkey_minimize_all", HotkeyLabel{ .text = "Minimize All Clients" } },
+    .{ "hotkey_toggle_visibility", HotkeyLabel{ .text = "Toggle Thumbnail Visibility" } },
+    .{ "hotkey_toggle_auto_minimize", HotkeyLabel{ .text = "Toggle Auto-Minimize" } },
+    .{ "hotkey_move_to_saved_positions", HotkeyLabel{ .text = "Move Windows to Saved Positions" } },
+    .{ "hotkey_toggle_dragging", HotkeyLabel{ .text = "Toggle Thumbnail Dragging" } },
+    .{ "hotkey_toggle_travel_mode", HotkeyLabel{ .text = "Toggle Travel Mode" } },
+    .{ "hotkey_toggle_notification_history", HotkeyLabel{ .text = "Toggle Alert History" } },
+    .{ "hotkey_toggle_map_panel", HotkeyLabel{ .text = "Toggle Map" } },
+    .{ "hotkey_toggle_intel_panel", HotkeyLabel{ .text = "Toggle Intel Panel" } },
+    .{ "hotkey_clear_notification_history", HotkeyLabel{ .text = "Clear Alert History" } },
+    .{ "hotkey_previous_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .back } },
+    .{ "hotkey_next_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .forward } },
+    .{ "hotkey_previous_notified", HotkeyLabel{ .text = "Notified Characters", .half = .back } },
+    .{ "hotkey_cycle_notified", HotkeyLabel{ .text = "Notified Characters", .half = .forward } },
+    .{ "hotkey_toggle_exclusion", HotkeyLabel{ .text = "Toggle Character Exclusion" } },
+    .{ "hotkey_suspend", HotkeyLabel{ .text = "Toggle Suspend Hotkeys" } },
+    .{ "hotkey_toggle_alert_mute", HotkeyLabel{ .text = "Mute Audio Alerts" } },
+    .{ "hotkey_exit_app", HotkeyLabel{ .text = "Exit App" } },
+    .{ "hotkey_cycle_all_clients_backward", HotkeyLabel{ .text = "Logged-In Clients", .half = .back } },
+    .{ "hotkey_cycle_all_clients_forward", HotkeyLabel{ .text = "Logged-In Clients", .half = .forward } },
+    .{ "hotkey_cycle_not_logged_in_backward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .back } },
+    .{ "hotkey_cycle_not_logged_in_forward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .forward } },
+    .{ "hotkey_previous_profile", HotkeyLabel{ .text = "Profile", .half = .back } },
+    .{ "hotkey_next_profile", HotkeyLabel{ .text = "Profile", .half = .forward } },
+    .{ "hotkey_return_to_last_app", HotkeyLabel{ .text = "Return to Last App" } },
+    .{ "hotkey_cycle_apps_backward", HotkeyLabel{ .text = "Cycle Apps", .half = .back } },
+    .{ "hotkey_cycle_apps_forward", HotkeyLabel{ .text = "Cycle Apps", .half = .forward } },
 });
 
 /// Which half of a back/forward row a hotkey is, or `none` for a row of its own.
@@ -74,11 +75,11 @@ pub fn hotkeyLabel(comptime field: []const u8) HotkeyLabel {
     return comptime HOTKEY_LABELS.get(field) orelse @compileError("no label for hotkey setting " ++ field);
 }
 
-/// An enum's tags as words, in declaration order: "TopLeft" reads "Top Left", unless OVERRIDES has better.
+/// An enum's tags as words, in declaration order: `top_left`, saved as "TopLeft", reads "Top Left", unless OVERRIDES has better.
 pub fn enumLabels(comptime E: type) [std.enums.values(E).len][]const u8 {
     const values = std.enums.values(E);
     var labels: [values.len][]const u8 = undefined;
-    for (values, &labels) |value, *label| label.* = comptime tagLabel(E, @tagName(value));
+    for (values, &labels) |value, *label| label.* = comptime tagLabel(E, wire.jsonTag(E, @tagName(value)));
     return labels;
 }
 
@@ -124,14 +125,14 @@ test "spellOut keeps a run of capitals together" {
 }
 
 test "enumLabels takes an override by the enum's own name" {
-    const HoverCursor = enum { Default, Hand };
+    const HoverCursor = enum { default, hand };
     const labels = comptime enumLabels(HoverCursor);
     try std.testing.expectEqualStrings("Default (Arrow)", labels[0]);
     try std.testing.expectEqualStrings("Hand", labels[1]);
 }
 
 test "enumLabels follows the enum's declaration order" {
-    const Position = enum { TopLeft, BottomRight };
+    const Position = enum { top_left, bottom_right };
     const labels = comptime enumLabels(Position);
     try std.testing.expectEqualStrings("Top Left", labels[0]);
     try std.testing.expectEqualStrings("Bottom Right", labels[1]);

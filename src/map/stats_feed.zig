@@ -2,10 +2,10 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const wic = @import("../platform/wic.zig");
+const http_client = @import("../platform/http_client.zig");
 const files = @import("../config/files.zig");
 const stats = @import("stats.zig");
 const holder_colors = @import("holder_colors.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const atomic_file = @import("../util/atomic_file.zig");
@@ -73,7 +73,7 @@ pub fn destroySnapshot(snapshot: *Snapshot) void {
     allocator.destroy(snapshot);
 }
 
-/// Shares only the feed's job, logo colours and allocator with the main thread; alone uses the logo colours' file.
+/// Shares only the feed's job, logo colours and allocator with the main thread, and is the only user of the logo colours' file.
 fn fetchThread(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io) void {
     defer feed.job.finish();
     const snapshot = fetchSnapshot(allocator) catch |err| {
@@ -108,10 +108,8 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
     var colors = readLogoColors(allocator, io);
     if (colors.count > 0) publishColors(feed, allocator, &colors);
 
-    var session = http_client.Session.init() catch |err| {
-        slog.warn("Failed to fetch alliance logos: {}", .{err});
-        return;
-    };
+    // Logs its own failure.
+    var session = http_client.Session.init() catch return;
     defer session.deinit();
     var fetched_count: usize = 0;
     for (alliance_ids) |id| {
@@ -221,7 +219,6 @@ fn fetchHolderNames(session: *const http_client.Session, snapshot: *Snapshot) vo
     var arena: std.heap.ArenaAllocator = .init(snapshot.allocator);
     defer arena.deinit();
     const ids = snapshot.holder_ids.items;
-    if (ids.len == 0) return;
     const request = stats.namesRequest(arena.allocator(), ids[0..@min(ids.len, MAX_NAMES_REQUESTED)]) catch |err| {
         slog.warn("Failed to ask ESI who holds systems: {}", .{err});
         return;

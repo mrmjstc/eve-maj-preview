@@ -5,6 +5,7 @@ const win32 = @import("../../platform/win32.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const focus_grant = @import("../../platform/focus_grant.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -77,8 +78,8 @@ const Field = enum { width, height };
 
 /// The size fields sit in a row above Save/Cancel, each the width of the button below it.
 const Controls = struct {
-    fields: [2]win32.RECT,
-    buttons: [2]win32.RECT,
+    fields: std.EnumArray(Field, win32.RECT),
+    buttons: std.EnumArray(Button, win32.RECT),
 };
 
 pub const Labels = struct {
@@ -467,22 +468,22 @@ pub const Overlay = struct {
         const button_y = y + height + gap;
 
         return .{
-            .fields = .{
-                .{ .left = x, .top = y, .right = x + width, .bottom = y + height },
-                .{ .left = x + width + gap, .top = y, .right = x + group_width, .bottom = y + height },
-            },
-            .buttons = .{
-                .{ .left = x, .top = button_y, .right = x + width, .bottom = button_y + height },
-                .{ .left = x + width + gap, .top = button_y, .right = x + group_width, .bottom = button_y + height },
-            },
+            .fields = .init(.{
+                .width = .{ .left = x, .top = y, .right = x + width, .bottom = y + height },
+                .height = .{ .left = x + width + gap, .top = y, .right = x + group_width, .bottom = y + height },
+            }),
+            .buttons = .init(.{
+                .save = .{ .left = x, .top = button_y, .right = x + width, .bottom = button_y + height },
+                .cancel = .{ .left = x + width + gap, .top = button_y, .right = x + group_width, .bottom = button_y + height },
+            }),
         };
     }
 
     fn buttonAt(self: *Overlay, point: win32.POINT) ?Button {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).buttons;
-        inline for (.{ Button.save, Button.cancel }) |button| {
-            if (win32.rectContains(rects[@backingInt(button)], point)) return button;
+        for (std.enums.values(Button)) |button| {
+            if (win32.rectContains(rects.get(button), point)) return button;
         }
         return null;
     }
@@ -490,8 +491,8 @@ pub const Overlay = struct {
     fn fieldAt(self: *Overlay, point: win32.POINT) ?Field {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).fields;
-        inline for (.{ Field.width, Field.height }) |field| {
-            if (win32.rectContains(rects[@backingInt(field)], point)) return field;
+        for (std.enums.values(Field)) |field| {
+            if (win32.rectContains(rects.get(field), point)) return field;
         }
         return null;
     }
@@ -594,8 +595,8 @@ pub const Overlay = struct {
     fn drawButtons(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap) void {
         if (self.session.edit_handle != .none) return;
         const rects = self.controlRects(self.session.edit_rect).buttons;
-        self.drawButton(bitmap, rects[@backingInt(Button.save)], labelText(&self.session.labels.save), .save);
-        self.drawButton(bitmap, rects[@backingInt(Button.cancel)], labelText(&self.session.labels.cancel), .cancel);
+        self.drawButton(bitmap, rects.get(.save), labelText(&self.session.labels.save), .save);
+        self.drawButton(bitmap, rects.get(.cancel), labelText(&self.session.labels.cancel), .cancel);
     }
 
     fn drawField(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap, rect: win32.RECT, field: Field, length: i32) void {
@@ -621,8 +622,8 @@ pub const Overlay = struct {
     /// Shown while drawing too, so they follow the region as it's dragged out.
     fn drawFields(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap, region: win32.RECT) void {
         const rects = self.controlRects(region).fields;
-        self.drawField(bitmap, rects[@backingInt(Field.width)], .width, win32.rectWidth(region));
-        self.drawField(bitmap, rects[@backingInt(Field.height)], .height, win32.rectHeight(region));
+        self.drawField(bitmap, rects.get(.width), .width, win32.rectWidth(region));
+        self.drawField(bitmap, rects.get(.height), .height, win32.rectHeight(region));
     }
 
     fn toLocal(self: *const Overlay, rect: win32.RECT) win32.RECT {
@@ -698,7 +699,7 @@ pub const Overlay = struct {
 
 /// Zero-padded fixed-size copy of `text` (UTF-8), truncated at a character boundary so a NUL always fits.
 pub fn fixedText(comptime size: usize, text: []const u8) [size]u8 {
-    var out = std.mem.zeroes([size]u8);
+    var out: [size]u8 = @splat(0);
     var length = @min(text.len, size - 1);
     while (length > 0 and length < text.len and (text[length] & 0xC0) == 0x80) length -= 1;
     @memcpy(out[0..length], text[0..length]);
@@ -731,7 +732,7 @@ fn grabForegroundFocus(hwnd: win32.HWND) void {
         }
     }
 
-    _ = win32.SetForegroundWindow(hwnd);
+    _ = focus_grant.setForegroundWindow(hwnd);
     _ = win32.BringWindowToTop(hwnd);
     _ = win32.SetFocus(hwnd);
 

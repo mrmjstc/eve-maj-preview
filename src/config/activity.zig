@@ -10,7 +10,7 @@ pub const MINING_COLOR: u32 = 0xFF7E98E7;
 pub const BOUNTY_COLOR: u32 = 0xFFE1C747;
 
 /// The tracker runs while the thumbnails or the client list show its rates; see Config.tracksCombat.
-pub const CombatConfig = struct {
+pub const Combat = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
     /// Comma-separated, case-insensitive weapon-name substrings whose hits count toward DPS but don't trigger the Taking Damage alert.
@@ -22,11 +22,11 @@ pub const CombatConfig = struct {
     };
     pub const zero_means_default = .{"window_seconds"};
 
-    pub fn validate(self: *CombatConfig) void {
-        ranges_mod.clamp(CombatConfig, self);
+    pub fn validate(self: *Combat) void {
+        ranges_mod.clamp(Combat, self);
     }
 
-    pub const Wire = wire.Wire(CombatConfig);
+    pub const Wire = wire.Wire(Combat);
 };
 
 pub const RateUnit = enum {
@@ -49,12 +49,12 @@ pub const RateUnit = enum {
     }
 };
 
-/// The tracker, and with it the Mining Idle and Stopped alerts, runs while the thumbnails or the client list show its rate; see Config.tracksMining.
-pub const MiningConfig = struct {
+/// The tracker runs while its rate is shown or the Laser Idle or Mining Stopped alert is on; see Config.tracksMining.
+pub const Mining = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
+    /// How long a laser may sit idle, while another keeps mining, before Laser Idle fires.
     idle_alert_window_seconds: u32 = 30,
-    idle_alert_threshold: u32 = 1,
     stopped_alert_window_seconds: u32 = 60,
     /// The m3 rate's period; isk_rate_unit is the ISK rate's.
     m3_rate_unit: RateUnit = .hour,
@@ -63,21 +63,21 @@ pub const MiningConfig = struct {
     pub const ranges = .{
         .window_seconds = .{ 30, 3600 },
         .update_interval_ms = UPDATE_INTERVAL_MS,
-        .idle_alert_window_seconds = .{ 30, 600 },
+        // Under lasers.zig's FORGET_IDLE_MS, after which an idle laser is no longer counted as fitted.
+        .idle_alert_window_seconds = .{ 30, 240 },
         .stopped_alert_window_seconds = .{ 30, 3600 },
-        .idle_alert_threshold = .{ 0, 60 },
     };
     pub const zero_means_default = .{ "window_seconds", "idle_alert_window_seconds", "stopped_alert_window_seconds" };
 
-    pub fn validate(self: *MiningConfig) void {
-        ranges_mod.clamp(MiningConfig, self);
+    pub fn validate(self: *Mining) void {
+        ranges_mod.clamp(Mining, self);
     }
 
-    pub const Wire = wire.Wire(MiningConfig);
+    pub const Wire = wire.Wire(Mining);
 };
 
 /// Like Mining's ISK rate, without an m3 rate or ore table, since bounties already arrive in ISK; see Config.tracksBounty.
-pub const BountyConfig = struct {
+pub const Bounty = struct {
     window_seconds: u32 = 1200,
     update_interval_ms: u32 = 1000,
     isk_rate_unit: RateUnit = .hour,
@@ -88,15 +88,15 @@ pub const BountyConfig = struct {
     };
     pub const zero_means_default = .{"window_seconds"};
 
-    pub fn validate(self: *BountyConfig) void {
-        ranges_mod.clamp(BountyConfig, self);
+    pub fn validate(self: *Bounty) void {
+        ranges_mod.clamp(Bounty, self);
     }
 
-    pub const Wire = wire.Wire(BountyConfig);
+    pub const Wire = wire.Wire(Bounty);
 };
 
 /// Each client's CPU, RAM and VRAM, sampled while the thumbnails show them; see Config.tracksResources.
-pub const ResourcesConfig = struct {
+pub const Resources = struct {
     update_interval_ms: u32 = 10000,
 
     pub const ranges = .{
@@ -104,32 +104,32 @@ pub const ResourcesConfig = struct {
         .update_interval_ms = .{ 1000, 60000 },
     };
 
-    pub fn validate(self: *ResourcesConfig) void {
-        ranges_mod.clamp(ResourcesConfig, self);
+    pub fn validate(self: *Resources) void {
+        ranges_mod.clamp(Resources, self);
     }
 
-    pub const Wire = wire.Wire(ResourcesConfig);
+    pub const Wire = wire.Wire(Resources);
 };
 
 /// Each client's round trip to its server, pinged while the thumbnails show it; see Config.tracksPing.
-pub const PingConfig = struct {
+pub const Ping = struct {
     update_interval_ms: u32 = 10000,
 
     pub const ranges = .{
-        // Like ResourcesConfig's ceiling, since a ping rarely changes between samples.
+        // Like Resources's ceiling, since a ping rarely changes between samples.
         .update_interval_ms = .{ 1000, 60000 },
     };
 
-    pub fn validate(self: *PingConfig) void {
-        ranges_mod.clamp(PingConfig, self);
+    pub fn validate(self: *Ping) void {
+        ranges_mod.clamp(Ping, self);
     }
 
-    pub const Wire = wire.Wire(PingConfig);
+    pub const Wire = wire.Wire(Ping);
 };
 
 pub const TravelThresholdMode = enum { percent, count };
 
-pub const TravelConfig = struct {
+pub const Travel = struct {
     enabled: bool = false,
     window_seconds: u32 = 30,
     threshold_mode: TravelThresholdMode = .percent,
@@ -143,7 +143,9 @@ pub const TravelConfig = struct {
     };
     pub const zero_means_default = .{"window_seconds"};
 
-    pub fn validate(self: *TravelConfig) void {
-        ranges_mod.clamp(TravelConfig, self);
+    pub const Wire = wire.Wire(Travel);
+
+    pub fn validate(self: *Travel) void {
+        ranges_mod.clamp(Travel, self);
     }
 };

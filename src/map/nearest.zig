@@ -22,7 +22,7 @@ pub fn nearest(distances: *const universe.Distances, positions: []const ?SystemI
     var found: ?Nearest = null;
     for (positions[0..@min(positions.len, MAX_POSITIONS)], 0..) |position, index| {
         const system = position orelse continue;
-        const jumps = distances[system];
+        const jumps = distances[system.toInt()];
         if (jumps == universe.UNREACHED) continue;
         const best_jumps = if (found) |best| best.jumps else universe.UNREACHED;
         if (jumps > best_jumps) continue;
@@ -46,11 +46,11 @@ test "the nearest position wins, and ties are all kept" {
     universe.measureDistances(jita, universe.UNREACHED - 1, &distances);
 
     const found = nearest(&distances, &.{ amarr, perimeter, perimeter }) orelse return error.TestExpectedNearest;
-    try testing.expectEqual(@as(u8, 1), found.jumps);
+    try testing.expectEqual(1, found.jumps);
     try testing.expect(!found.tied.isSet(0));
     try testing.expect(found.tied.isSet(1));
     try testing.expect(found.tied.isSet(2));
-    try testing.expectEqual(@as(usize, 1), found.first_index);
+    try testing.expectEqual(1, found.first_index);
 }
 
 test "unknown positions and ones out of range count for nothing" {

@@ -49,9 +49,9 @@ fn dragOfSecondRow(top: f32) Drag {
 
 test "a row dragged down past the next row's middle goes after it" {
     const before = insertIndex(&ROW_MIDDLES, dragOfSecondRow(16));
-    try testing.expectEqual(@as(usize, 3), before);
+    try testing.expectEqual(3, before);
     try testing.expect(isMove(1, before));
-    try testing.expectEqual(@as(usize, 2), landingIndex(1, before));
+    try testing.expectEqual(2, landingIndex(1, before));
 }
 
 test "a row not dragged past a neighbour's middle stays put" {
@@ -61,8 +61,8 @@ test "a row not dragged past a neighbour's middle stays put" {
 
 test "a row dragged up past the row above's middle goes first" {
     const before = insertIndex(&ROW_MIDDLES, dragOfSecondRow(4));
-    try testing.expectEqual(@as(usize, 0), before);
-    try testing.expectEqual(@as(usize, 0), landingIndex(1, before));
+    try testing.expectEqual(0, before);
+    try testing.expectEqual(0, landingIndex(1, before));
 }
 
 test "a row dragged past the last goes to the end" {
@@ -81,5 +81,5 @@ test "rows above the gap swap at the lifted row's top, and rows below at its bot
     // Measured with the gap under row 2, row 2 is above it, so the lifted top hasn't reached its middle.
     const lagged: Drag = .{ .from = 1, .measured_slot = 2, .top = 16, .row_height = 10 };
     try testing.expect(!isMove(1, insertIndex(&ROW_MIDDLES, lagged)));
-    try testing.expectEqual(@as(usize, 3), insertIndex(&ROW_MIDDLES, dragOfSecondRow(16)));
+    try testing.expectEqual(3, insertIndex(&ROW_MIDDLES, dragOfSecondRow(16)));
 }

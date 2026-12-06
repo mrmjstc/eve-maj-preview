@@ -27,13 +27,13 @@ pub const AlertEffects = struct {
     }
 
     /// Speaks the popup's phrase and plays its sound unless muted; `is_minor` ones are dropped first when they back up.
-    pub fn play(self: *const AlertEffects, notification_config: *const config.NotificationConfig, type_config: config.NotificationTypeConfig, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
+    pub fn play(self: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
         if (self.is_muted) return;
         self.playUnmuted(notification_config, type_config, text, spoken_name, is_minor);
     }
 
     /// play, ignoring the mute, for the config dialog's Test Notification.
-    pub fn playUnmuted(self: *const AlertEffects, notification_config: *const config.NotificationConfig, type_config: config.NotificationTypeConfig, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
+    pub fn playUnmuted(self: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
         if (type_config.tts_enabled) {
             if (self.play_counts) |counts| counts.speeches +%= 1;
             tts.setVoiceSettings(notification_config.tts_volume, notification_config.tts_rate);
@@ -61,8 +61,8 @@ pub const AlertEffects = struct {
 /// Stops the speech or sound thread once no alert in `profile` uses it, whether or not alerts are muted.
 pub fn releaseUnused(profile: *const config.Config) void {
     const settings = &profile.notifications;
-    const chat_rules = profile.chatAlerts.items;
-    const is_intel_muted = profile.intelPanel.muteSounds;
+    const chat_rules = profile.chat_alerts.items;
+    const is_intel_muted = profile.intel_panel.mute_sounds;
     if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .speech)) tts.stopIfIdle();
     if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .sound)) sound.stopIfIdle();
 }

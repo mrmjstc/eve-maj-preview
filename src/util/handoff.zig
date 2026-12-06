@@ -170,7 +170,7 @@ test "a stack loses nothing pushed from several threads at once" {
     var count: usize = 0;
     var next = stack.takeAll();
     while (next) |node| : (next = node.next) count += 1;
-    try testing.expectEqual(@as(usize, PUSHING_THREAD_COUNT * PUSHES_PER_THREAD), count);
+    try testing.expectEqual(PUSHING_THREAD_COUNT * PUSHES_PER_THREAD, count);
 }
 
 test "a failure is reported once" {

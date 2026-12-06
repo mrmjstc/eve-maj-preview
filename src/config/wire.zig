@@ -6,7 +6,6 @@ const field_strings = @import("field_strings.zig");
 const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;
-const KeyListWire = key_list.KeyListWire;
 const slog = log.Scoped("config");
 
 /// ARGB color, serialized as an 8-digit hex string, e.g. "0xFF606060".
@@ -31,10 +30,10 @@ pub const Argb = struct {
 pub const SavedField = struct {
     name: [:0]const u8,
     type: type,
-    attrs: std.lang.Type.Struct.FieldAttributes,
+    attributes: std.lang.Type.Struct.FieldAttributes,
 
-    pub inline fn defaultValue(comptime f: SavedField) ?f.type {
-        return f.attrs.defaultValue(f.type);
+    pub fn defaultValue(comptime field: SavedField) ?field.type {
+        return field.attributes.defaultValue(field.type);
     }
 };
 
@@ -74,8 +73,8 @@ pub fn savedFields(comptime R: type) []const SavedField {
     comptime {
         const info = @typeInfo(R).@"struct";
         var out: []const SavedField = &.{};
-        for (info.field_names, info.field_types, info.field_attrs) |name, F, attrs| {
-            if (isSaved(R, name)) out = out ++ &[_]SavedField{.{ .name = name, .type = F, .attrs = attrs }};
+        for (info.field_names, info.field_types, info.field_attrs) |name, F, attributes| {
+            if (isSaved(R, name)) out = out ++ &[_]SavedField{.{ .name = name, .type = F, .attributes = attributes }};
         }
         return out;
     }
@@ -105,7 +104,7 @@ pub fn free(comptime T: type, value: *T, allocator: std.mem.Allocator) void {
     deinit(T, value, allocator);
 }
 
-/// The saved type of field `name`: a section's `Wire`, a hex string for colours, or a KeyList's hex strings (see isColorField/isKeyField).
+/// The saved type of field `name`: a section's `Wire`, a hex colour, a KeyList's hex strings (see isColorField/isKeyField), or a WireEnum.
 pub fn FieldWire(comptime T: type, comptime name: []const u8) type {
     if (isNested(T)) return T.Wire;
     if (OptionalNested(T)) |N| return ?N.Wire;
@@ -115,9 +114,51 @@ pub fn FieldWire(comptime T: type, comptime name: []const u8) type {
         if (T == ?u32) return ?Argb;
         @compileError("colour field '" ++ name ++ "' must be u32 or ?u32, found " ++ @typeName(T));
     }
-    if (T == KeyList) return ?KeyListWire;
-    if (isKeyField(name) and (T == u32 or T == ?u32)) @compileError("key field '" ++ name ++ "' must be a KeyList");
+    if (T == KeyList) return ?key_list.Wire;
+    if (isKeyField(jsonName(name)) and (T == u32 or T == ?u32)) @compileError("key field '" ++ name ++ "' must be a KeyList");
+    if (@typeInfo(T) == .@"enum") return WireEnum(T);
+    if (@typeInfo(T) == .optional and @typeInfo(@typeInfo(T).optional.child) == .@"enum") return ?WireEnum(@typeInfo(T).optional.child);
+    if (@typeInfo(T) == .@"struct") assertSavesAsNamed(T);
     return T;
+}
+
+/// The JSON key of field `name`: its snake_case words joined in camelCase, e.g. `font_size` saves as "fontSize".
+pub fn jsonName(comptime name: []const u8) [:0]const u8 {
+    return comptime joinWords(name, false);
+}
+
+/// The JSON name of enum tag `tag`: its snake_case words in TitleCase, e.g. `top_left` saves as "TopLeft"; unchanged if `E` declares `saves_tags_verbatim`.
+pub fn jsonTag(comptime E: type, comptime tag: [:0]const u8) [:0]const u8 {
+    if (@hasDecl(E, "saves_tags_verbatim")) return tag;
+    return comptime joinWords(tag, true);
+}
+
+/// The enum `E` saves as: the same values, named by jsonTag; `E` itself when that changes no name.
+pub fn WireEnum(comptime E: type) type {
+    if (@hasDecl(E, "saves_tags_verbatim")) return E;
+    const info = @typeInfo(E).@"enum";
+    @setEvalBranchQuota(100 * info.field_names.len);
+    for (info.field_names) |tag| {
+        if (!std.mem.eql(u8, tag, jsonTag(E, tag))) break;
+    } else return E;
+    comptime var names: [info.field_names.len][:0]const u8 = undefined;
+    comptime var values: [info.field_names.len]info.tag_type = undefined;
+    for (info.field_names, info.field_values, &names, &values) |tag, value, *name, *saved_value| {
+        name.* = jsonTag(E, tag);
+        saved_value.* = value;
+    }
+    return @Enum(info.tag_type, .exhaustive, &names, &values);
+}
+
+/// `value` as the enum it saves as, e.g. for a JSON file that should name it as a profile does.
+pub fn savedTag(value: anytype) WireEnum(@TypeOf(value)) {
+    return retag(WireEnum(@TypeOf(value)), value);
+}
+
+/// The tag of `E` saved as `text`, or null when none is.
+pub fn tagFromJson(comptime E: type, text: []const u8) ?E {
+    const saved = std.meta.stringToEnum(WireEnum(E), text) orelse return null;
+    return @fromBackingInt(@intCast(@backingInt(saved)));
 }
 
 /// Borrows rather than allocates, so it only takes lists whose items are already their saved form (e.g. names).
@@ -128,10 +169,12 @@ pub fn fieldToWire(comptime T: type, comptime name: []const u8, value: T) FieldW
         if (WireOf(Item) != Item) @compileError(name ++ "'s items have their own saved form, so save it with toWireAlloc");
         return value.items;
     }
-    return switch (FieldWire(T, name)) {
+    const W = FieldWire(T, name);
+    if (comptime W != T and isEnumWire(W)) return retag(W, value);
+    return switch (W) {
         Argb => .{ .value = value },
         ?Argb => if (value) |v| .{ .value = v } else null,
-        ?KeyListWire => if (value.isEmpty()) null else .{ .value = value },
+        ?key_list.Wire => if (value.isEmpty()) null else .{ .value = value },
         else => value,
     };
 }
@@ -148,6 +191,7 @@ pub fn fieldFromWire(comptime T: type, saved_value: anytype, allocator: std.mem.
     }
     if (T == []const u8) return try allocator.dupe(u8, saved_value);
     if (T == ?[]const u8) return if (saved_value) |s| try allocator.dupe(u8, s) else null;
+    if (comptime @TypeOf(saved_value) != T and isEnumWire(@TypeOf(saved_value))) return retag(T, saved_value);
     return plainFromWire(T, saved_value);
 }
 
@@ -166,7 +210,7 @@ pub fn freeField(comptime T: type, value: *T, default: ?T, allocator: std.mem.Al
     }
 }
 
-/// `R`'s saved fields with the same names, order and defaults, colours and key codes as hex strings.
+/// `R`'s saved fields under their jsonName, in order with their defaults, colours and key codes as hex strings.
 pub fn Wire(comptime R: type) type {
     return comptime blk: {
         const fields = savedFields(R);
@@ -174,7 +218,7 @@ pub fn Wire(comptime R: type) type {
         @setEvalBranchQuota(10_000_000);
         var names: [fields.len][]const u8 = undefined;
         var types: [fields.len]type = undefined;
-        var attrs: [fields.len]std.lang.Type.Struct.FieldAttributes = undefined;
+        var attributes: [fields.len]std.lang.Type.Struct.FieldAttributes = undefined;
         for (fields, 0..) |f, i| {
             const W = FieldWire(f.type, f.name);
             const wire_default: W = if (hasWireDefault(R, f.name)) @field(R.wire_defaults, f.name) else if (ListItem(f.type) != null) &.{} else field_default: {
@@ -185,11 +229,14 @@ pub fn Wire(comptime R: type) type {
                 }
                 break :field_default fieldToWire(f.type, f.name, default);
             };
-            names[i] = f.name;
+            names[i] = jsonName(f.name);
+            for (names[0..i], fields[0..i]) |earlier, earlier_field| {
+                if (std.mem.eql(u8, earlier, names[i])) @compileError(@typeName(R) ++ "." ++ f.name ++ " saves under the same name as " ++ earlier_field.name);
+            }
             types[i] = W;
-            attrs[i] = .{ .default_value_ptr = @ptrCast(&wire_default) };
+            attributes[i] = .{ .default_value_ptr = @ptrCast(&wire_default) };
         }
-        break :blk @Struct(.auto, null, &names, &types, &attrs);
+        break :blk @Struct(.auto, null, &names, &types, &attributes);
     };
 }
 
@@ -198,7 +245,7 @@ pub fn toWire(comptime R: type, value: R) Wire(R) {
     const W = Wire(R);
     var out: W = undefined;
     inline for (comptime savedFields(R)) |f| {
-        @field(out, f.name) = fieldToWire(f.type, f.name, @field(value, f.name));
+        @field(out, jsonName(f.name)) = fieldToWire(f.type, f.name, @field(value, f.name));
     }
     return out;
 }
@@ -208,7 +255,7 @@ pub fn toWireAlloc(comptime R: type, allocator: std.mem.Allocator, value: *const
     const W = Wire(R);
     var out: W = undefined;
     inline for (comptime savedFields(R)) |f| {
-        @field(out, f.name) = try fieldToWireAlloc(f.type, f.name, allocator, @field(value, f.name));
+        @field(out, jsonName(f.name)) = try fieldToWireAlloc(f.type, f.name, allocator, @field(value, f.name));
     }
     return out;
 }
@@ -224,7 +271,7 @@ pub fn fromWire(comptime R: type, saved: Wire(R), allocator: std.mem.Allocator) 
 /// `out` must still hold its defaults; on failure it holds only what loaded, so `deinit` frees it.
 pub fn fromWireInto(comptime R: type, saved: Wire(R), allocator: std.mem.Allocator, out: *R) !void {
     inline for (comptime savedFields(R)) |f| {
-        @field(out, f.name) = try fieldFromWire(f.type, @field(saved, f.name), allocator);
+        @field(out, f.name) = try fieldFromWire(f.type, @field(saved, jsonName(f.name)), allocator);
     }
 }
 
@@ -273,7 +320,7 @@ pub fn hasPointers(comptime T: type) bool {
     }
 }
 
-/// Parses via std.json.Value, which Argb and KeyListWire need, dropping a value that doesn't fit with a warning so that setting keeps its default.
+/// Parses via std.json.Value, which Argb and key_list.Wire need, dropping a value that doesn't fit with a warning so that setting keeps its default.
 pub fn parse(comptime T: type, allocator: std.mem.Allocator, json_text: []const u8) !std.json.Parsed(T) {
     return parseMigrated(T, allocator, json_text, null);
 }
@@ -300,7 +347,18 @@ pub fn toJsonAlloc(allocator: std.mem.Allocator, settings: anytype) ![]u8 {
     });
 }
 
-/// One log call per JSON line, since the logger silently drops any single write over 2048 bytes.
+/// Like toJsonAlloc, without the fields named in `left_out`, by their Zig names.
+pub fn toJsonAllocWithout(allocator: std.mem.Allocator, settings: anytype, comptime left_out: []const []const u8) ![]u8 {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const saved = try settings.toWire(arena.allocator());
+    return std.json.Stringify.valueAlloc(allocator, Omitting(@TypeOf(saved), left_out){ .saved = saved }, .{
+        .whitespace = .indent_2,
+        .emit_null_optional_fields = false,
+    });
+}
+
+/// One log call per JSON line, since the logger cuts a line past 2048 bytes short.
 pub fn logJson(allocator: std.mem.Allocator, settings: anytype) void {
     const json = toJsonAlloc(allocator, settings) catch |err| {
         slog.warn("Failed to serialize {s} for logging: {}", .{ @typeName(@TypeOf(settings.*)), err });
@@ -310,6 +368,79 @@ pub fn logJson(allocator: std.mem.Allocator, settings: anytype) void {
 
     var lines = std.mem.splitScalar(u8, json, '\n');
     while (lines.next()) |line| slog.debug("{s}", .{line});
+}
+
+/// Writes `W` as std.json would, leaving out `left_out`.
+fn Omitting(comptime W: type, comptime left_out: []const []const u8) type {
+    const info = @typeInfo(W).@"struct";
+    const is_kept = comptime blk: {
+        @setEvalBranchQuota(100_000);
+        var kept: [info.field_names.len]bool = @splat(true);
+        for (left_out) |omitted| {
+            const json_name = jsonName(omitted);
+            if (!@hasField(W, json_name)) @compileError(@typeName(W) ++ " saves no field '" ++ omitted ++ "'");
+            for (info.field_names, 0..) |name, index| {
+                if (std.mem.eql(u8, name, json_name)) kept[index] = false;
+            }
+        }
+        break :blk kept;
+    };
+    return struct {
+        saved: W,
+
+        pub fn jsonStringify(self: @This(), json_writer: anytype) !void {
+            try json_writer.beginObject();
+            inline for (info.field_names, info.field_types, is_kept) |name, F, keeps| {
+                const value = @field(self.saved, name);
+                const is_null = @typeInfo(F) == .optional and value == null;
+                if (keeps and !(is_null and !json_writer.options.emit_null_optional_fields)) {
+                    try json_writer.objectField(name);
+                    try json_writer.write(value);
+                }
+            }
+            try json_writer.endObject();
+        }
+    };
+}
+
+fn joinWords(comptime name: []const u8, comptime capitalizes_first: bool) [:0]const u8 {
+    var buffer: [name.len:0]u8 = undefined;
+    var length: usize = 0;
+    var starts_word = capitalizes_first;
+    var has_capital = false;
+    for (name) |char| {
+        if (char == '_') {
+            starts_word = true;
+            continue;
+        }
+        if (char >= 'A' and char <= 'Z') has_capital = true;
+        buffer[length] = if (starts_word) std.ascii.toUpper(char) else char;
+        starts_word = false;
+        length += 1;
+    }
+    if (has_capital and length < name.len) @compileError("'" ++ name ++ "' mixes capitals and underscores, so it has no JSON name; an enum can declare saves_tags_verbatim");
+    buffer[length] = 0;
+    const joined = buffer[0..length :0].*;
+    return &joined;
+}
+
+fn isEnumWire(comptime W: type) bool {
+    const info = @typeInfo(W);
+    return info == .@"enum" or (info == .optional and @typeInfo(info.optional.child) == .@"enum");
+}
+
+/// Between an enum or optional enum and its WireEnum, which share values.
+fn retag(comptime To: type, value: anytype) To {
+    if (@typeInfo(To) == .optional) return if (value) |v| retag(@typeInfo(To).optional.child, v) else null;
+    return @fromBackingInt(@intCast(@backingInt(value)));
+}
+
+/// A struct without a `Wire` saves under its Zig field names and tags, so they must already be their JSON names.
+fn assertSavesAsNamed(comptime T: type) void {
+    const info = @typeInfo(T).@"struct";
+    for (info.field_names, info.field_types) |name, F| {
+        if (!std.mem.eql(u8, name, jsonName(name)) or (@typeInfo(F) == .@"enum" and WireEnum(F) != F)) @compileError(@typeName(T) ++ " needs a Wire to save its field '" ++ name ++ "' under its JSON name");
+    }
 }
 
 /// A `u32`/`?u32` field whose name ends in "color"/"Color" is an ARGB colour, saved as a hex string.
@@ -329,6 +460,9 @@ fn isKeyField(comptime name: []const u8) bool {
 /// A field in `R.wire_defaults` loads with that default when its key is missing, for defaults a runtime field can't hold (e.g. a non-empty list).
 fn hasWireDefault(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "wire_defaults")) return false;
+    inline for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
+        if (!@hasField(R, default)) @compileError(@typeName(R) ++ ".wire_defaults names '" ++ default ++ "', which isn't a field");
+    }
     return @hasField(@TypeOf(R.wire_defaults), name);
 }
 
@@ -356,6 +490,7 @@ fn freeList(comptime T: type, list: *std.ArrayList(T), allocator: std.mem.Alloca
 fn isSaved(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "runtime_fields")) return true;
     inline for (R.runtime_fields) |runtime| {
+        if (!@hasField(R, runtime)) @compileError(@typeName(R) ++ ".runtime_fields names '" ++ runtime ++ "', which isn't a field");
         if (comptime std.mem.eql(u8, runtime, name)) return false;
     }
     return true;
@@ -365,7 +500,7 @@ fn plainFromWire(comptime T: type, value: anytype) T {
     return switch (@TypeOf(value)) {
         Argb => value.value,
         ?Argb => if (value) |v| v.value else null,
-        ?KeyListWire => if (value) |v| v.value else .empty,
+        ?key_list.Wire => if (value) |v| v.value else .empty,
         else => value,
     };
 }
@@ -404,10 +539,10 @@ const TestWire = struct {
 };
 
 test "parseHexColor reads 0x, # and bare hex" {
-    try testing.expectEqual(@as(u32, 0xFF112233), try parseHexColor("0xFF112233"));
-    try testing.expectEqual(@as(u32, 0xFF112233), try parseHexColor("0Xff112233"));
-    try testing.expectEqual(@as(u32, 0x112233), try parseHexColor("#112233"));
-    try testing.expectEqual(@as(u32, 0xABC), try parseHexColor("abc"));
+    try testing.expectEqual(0xFF112233, try parseHexColor("0xFF112233"));
+    try testing.expectEqual(0xFF112233, try parseHexColor("0Xff112233"));
+    try testing.expectEqual(0x112233, try parseHexColor("#112233"));
+    try testing.expectEqual(0xABC, try parseHexColor("abc"));
 }
 
 test "parseHexColor rejects short and non-hex input" {
@@ -423,19 +558,19 @@ test "parse keeps each readable setting and defaults the ones that aren't" {
     ;
     const parsed = try parse(TestWire, testing.allocator, json);
     defer parsed.deinit();
-    try testing.expectEqual(@as(i32, 7), parsed.value.size);
+    try testing.expectEqual(7, parsed.value.size);
     try testing.expect(parsed.value.mode == .a);
-    try testing.expectEqual(@as(u32, 1), parsed.value.color.value);
-    try testing.expectEqual(@as(usize, 2), parsed.value.names.len);
+    try testing.expectEqual(1, parsed.value.color.value);
+    try testing.expectEqual(2, parsed.value.names.len);
     try testing.expectEqualStrings("b", parsed.value.names[1]);
-    try testing.expectEqual(@as(i32, 1), parsed.value.inner.x);
-    try testing.expectEqual(@as(i32, 3), parsed.value.inner.y);
+    try testing.expectEqual(1, parsed.value.inner.x);
+    try testing.expectEqual(3, parsed.value.inner.y);
 }
 
 test "parse takes the last of a repeated setting" {
     const parsed = try parse(TestWire, testing.allocator, "{\"size\": 7, \"size\": 9}");
     defer parsed.deinit();
-    try testing.expectEqual(@as(i32, 9), parsed.value.size);
+    try testing.expectEqual(9, parsed.value.size);
 }
 
 test "parse fails only when the file itself isn't an object of settings" {
@@ -447,8 +582,42 @@ test "parse fails only when the file itself isn't an object of settings" {
 }
 
 test "isColorField and isKeyField recognise fields by name" {
-    try testing.expect(isColorField("borderColor") and isColorField("color"));
+    try testing.expect(isColorField("border_color") and isColorField("color"));
     try testing.expect(!isColorField("colour") and !isColorField("colorMode"));
     try testing.expect(isKeyField("hotkeyMinimizeAll") and isKeyField("cycleForwardKey"));
     try testing.expect(!isKeyField("keyboardLayout") and !isKeyField("monkey"));
+}
+
+test "jsonName joins snake_case words in camelCase and keeps a camelCase name" {
+    try testing.expectEqualStrings("m3RateUnit", jsonName("m3_rate_unit"));
+    try testing.expectEqualStrings("extraRegionId1", jsonName("extra_region_id1"));
+    try testing.expectEqualStrings("startX", jsonName("startX"));
+    try testing.expectEqualStrings("x", jsonName("x"));
+}
+
+test "jsonTag saves a tag in TitleCase unless its enum saves tags verbatim" {
+    const Verbatim = enum {
+        en,
+        pub const saves_tags_verbatim = true;
+    };
+    try testing.expectEqualStrings("NpcDelta", jsonTag(enum { npc_delta }, "npc_delta"));
+    try testing.expectEqualStrings("X", jsonTag(enum { x }, "x"));
+    try testing.expectEqualStrings("en", jsonTag(Verbatim, "en"));
+    try testing.expect(WireEnum(Verbatim) == Verbatim);
+    const Titled = enum { Already };
+    try testing.expect(WireEnum(Titled) == Titled);
+}
+
+test "a section saves its snake_case fields and lowercase tags under their JSON names and reads them back" {
+    const Unit = enum { minute, per_hour };
+    const Section = struct { rate_unit: Unit = .minute, window_seconds: u32 = 30 };
+    const saved = toWire(Section, .{ .rate_unit = .per_hour, .window_seconds = 45 });
+    var json: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer json.deinit();
+    try std.json.Stringify.value(saved, .{}, &json.writer);
+    try testing.expectEqualStrings("{\"rateUnit\":\"PerHour\",\"windowSeconds\":45}", json.written());
+    const read = try fromWire(Section, saved, testing.allocator);
+    try testing.expectEqual(Unit.per_hour, read.rate_unit);
+    try testing.expectEqual(Unit.minute, tagFromJson(Unit, "Minute").?);
+    try testing.expect(tagFromJson(Unit, "minute") == null);
 }

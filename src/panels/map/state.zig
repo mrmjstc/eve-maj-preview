@@ -6,6 +6,7 @@ const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const marks_mod = @import("marks.zig");
 const menu_mod = @import("menu.zig");
+const pinned_list = @import("pinned_list.zig");
 const search_mod = @import("search.zig");
 const timer_list = @import("timer_list.zig");
 const wormhole_list = @import("wormhole_list.zig");
@@ -16,22 +17,53 @@ const layout_mod = @import("../../map/layout.zig");
 const zkill = @import("../../map/zkill.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const overview_mod = @import("../../map/overview.zig");
+const types = @import("../../config/types.zig");
 
+const ExitIndex = layout_mod.ExitIndex;
 const Layout = layout_mod.Layout;
+const NodeIndex = layout_mod.NodeIndex;
+const PortalIndex = layout_mod.PortalIndex;
 const Regions = layout_mod.Regions;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
+const TrafficSpan = types.TrafficSpan;
 
-pub const Hover = struct {
-    kind: Kind = .none,
-    /// What `kind` points at: a layout, card or popup row's place, a RegionIndex, or a bar button's or card tab's enum value.
-    index: u16 = 0,
+/// What the pointer is over; card and popup rows are indices.
+pub const Hover = union(enum) {
+    none,
+    node: NodeIndex,
+    exit: ExitIndex,
+    portal: PortalIndex,
+    region: RegionIndex,
+    title,
+    metric: metric_segments.MetricSegment,
+    span: TrafficSpan,
+    toggle: look.Toggle,
+    /// A card's part that does nothing, such as a bar's padding, which keeps a click off the map.
+    bar,
+    intel_header,
+    card_tab: look.CardTab,
+    intel_row: usize,
+    kill_row: usize,
+    wormhole_header,
+    wormhole_tab: wormholes.Hub,
+    wormhole_row: usize,
+    timer_header,
+    timer_row: usize,
+    route_header,
+    route_row: usize,
+    pinned_header,
+    pinned_row: usize,
+    popup_row: usize,
+    submenu_row: usize,
+    nested_row: usize,
+    search_box,
+    map_control: look.MapControl,
 
-    /// `bar` is a card's part that does nothing, such as a bar's padding, which keeps a click off the map.
-    pub const Kind = enum { none, node, exit, portal, region, title, metric, span, toggle, bar, intel_header, card_tab, intel_row, kill_row, wormhole_header, wormhole_tab, wormhole_row, timer_header, timer_row, route_header, route_row, popup_row, submenu_row, nested_row, search_box, map_control };
+    pub const Kind = std.meta.Tag(Hover);
 
     pub fn eql(self: Hover, other: Hover) bool {
-        return self.kind == other.kind and self.index == other.index;
+        return std.meta.eql(self, other);
     }
 };
 
@@ -75,7 +107,7 @@ pub const MapState = struct {
     label_widths: LabelWidths = .{},
     /// What `label_widths` were measured for.
     label_widths_signature: ?u64 = null,
-    hover: Hover = .{},
+    hover: Hover = .none,
     /// Null unless the left button is down on empty map.
     pan: ?MapPan = null,
     /// In ms since boot, of the last wheel notch over the map.
@@ -120,6 +152,15 @@ pub const MapState = struct {
     route_card: ?look.ListCard = null,
     /// How many routes that card lists; set each render before the areas are measured, as the column shows with it.
     route_count: usize = 0,
+    /// Where the last render drew the Pinned card; null while nothing is pinned.
+    pinned_card: ?look.ListCard = null,
+    /// What that card lists, in the order pinned; rebuilt each render before the areas are measured, as the column shows with it.
+    pinned_entries: [pinned_list.MAX_ENTRIES]SystemIndex = undefined,
+    pinned_entry_count: usize = 0,
+    /// The first entry showing.
+    pinned_scroll: usize = 0,
+    /// Open from the start, as its systems are the user's own picks.
+    is_pinned_collapsed: bool = false,
     /// Where the last render drew the sov timer card; null while no region shown has a timer.
     timer_card: ?look.ListCard = null,
     /// What that card lists, soonest first; rebuilt each render.
@@ -148,9 +189,9 @@ pub const MapState = struct {
         return self.menu != null or self.region_menu != null or self.layers_menu != null or self.search != null;
     }
 
-    /// Null unless the hover is of `kind`.
-    pub fn hoveredIndex(self: *const MapState, kind: Hover.Kind) ?usize {
-        return if (self.hover.kind == kind) self.hover.index else null;
+    /// The row under the pointer, if it's a `kind` row.
+    pub fn hoveredRow(self: *const MapState, comptime kind: Hover.Kind) ?usize {
+        return if (self.hover == kind) @field(self.hover, @tagName(kind)) else null;
     }
 
     pub fn showRegions(self: *MapState, regions: Regions) void {
@@ -160,7 +201,7 @@ pub const MapState = struct {
         self.is_picking_region = false;
         self.is_choosing_regions = false;
         self.chosen_regions = null;
-        self.hover = .{};
+        self.hover = .none;
     }
 
     /// Those New Eden rings: the Ctrl-clicked ones while choosing, else those shown.
@@ -172,52 +213,57 @@ pub const MapState = struct {
     pub fn hitTest(self: *const MapState, areas: look.Areas, x: i32, y: i32) Hover {
         if (self.isPopupOpen()) {
             if (self.popup.hitAt(x, y)) |hit| return switch (hit) {
-                .main => |row_index| .{ .kind = .popup_row, .index = @intCast(row_index) },
-                .submenu => |row_index| .{ .kind = .submenu_row, .index = @intCast(row_index) },
-                .nested => |row_index| .{ .kind = .nested_row, .index = @intCast(row_index) },
+                .main => |row_index| .{ .popup_row = row_index },
+                .submenu => |row_index| .{ .submenu_row = row_index },
+                .nested => |row_index| .{ .nested_row = row_index },
             };
         }
-        if (areas.search_box.containsPoint(x, y)) return .{ .kind = .search_box };
-        if (self.isPopupOpen()) return .{};
-        if (self.chrome.title.containsPoint(x, y)) return .{ .kind = .title };
-        if (self.chrome.segmentAt(x, y)) |segment| return .{ .kind = .metric, .index = @backingInt(segment) };
-        if (self.chrome.spanAt(x, y)) |span| return .{ .kind = .span, .index = @backingInt(span) };
-        if (self.chrome.toggleAt(x, y)) |toggle| return .{ .kind = .toggle, .index = @backingInt(toggle) };
-        if (self.chrome.hasBarAt(x, y)) return .{ .kind = .bar };
-        if (areas.mapControlAt(x, y)) |control| return .{ .kind = .map_control, .index = @backingInt(control) };
+        if (areas.search_box.containsPoint(x, y)) return .search_box;
+        if (self.isPopupOpen()) return .none;
+        if (self.chrome.title.containsPoint(x, y)) return .title;
+        if (self.chrome.segmentAt(x, y)) |segment| return .{ .metric = segment };
+        if (self.chrome.spanAt(x, y)) |span| return .{ .span = span };
+        if (self.chrome.toggleAt(x, y)) |toggle| return .{ .toggle = toggle };
+        if (self.chrome.hasBarAt(x, y)) return .bar;
+        if (areas.mapControlAt(x, y)) |control| return .{ .map_control = control };
         if (self.route_card) |*card| {
-            if (card.header.containsPoint(x, y)) return .{ .kind = .route_header };
-            if (card.rowAt(x, y)) |row_index| return .{ .kind = .route_row, .index = @intCast(row_index) };
-            if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
+            if (card.header.containsPoint(x, y)) return .route_header;
+            if (card.rowAt(x, y)) |row_index| return .{ .route_row = row_index };
+            if (card.box.containsPoint(x, y)) return .bar;
+        }
+        if (self.pinned_card) |*card| {
+            if (card.header.containsPoint(x, y)) return .pinned_header;
+            if (card.rowAt(x, y)) |row_index| return .{ .pinned_row = row_index };
+            if (card.box.containsPoint(x, y)) return .bar;
         }
         if (self.intel_card) |*card| {
-            if (card.tabAt(x, y)) |tab| return .{ .kind = .card_tab, .index = @backingInt(tab) };
-            if (card.header.containsPoint(x, y)) return .{ .kind = .intel_header };
-            if (card.rowAt(x, y)) |row_index| return .{ .kind = if (card.tab == .kills) .kill_row else .intel_row, .index = @intCast(row_index) };
-            if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
+            if (card.tabAt(x, y)) |tab| return .{ .card_tab = tab };
+            if (card.header.containsPoint(x, y)) return .intel_header;
+            if (card.rowAt(x, y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
+            if (card.box.containsPoint(x, y)) return .bar;
         }
         if (self.wormhole_card) |*card| {
-            if (card.tabAt(x, y)) |hub| return .{ .kind = .wormhole_tab, .index = @backingInt(hub) };
-            if (card.header.containsPoint(x, y)) return .{ .kind = .wormhole_header };
-            if (card.rowAt(x, y)) |row_index| return .{ .kind = .wormhole_row, .index = @intCast(row_index) };
-            if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
+            if (card.tabAt(x, y)) |hub| return .{ .wormhole_tab = hub };
+            if (card.header.containsPoint(x, y)) return .wormhole_header;
+            if (card.rowAt(x, y)) |row_index| return .{ .wormhole_row = row_index };
+            if (card.box.containsPoint(x, y)) return .bar;
         }
         if (self.timer_card) |*card| {
-            if (card.header.containsPoint(x, y)) return .{ .kind = .timer_header };
-            if (card.rowAt(x, y)) |row_index| return .{ .kind = .timer_row, .index = @intCast(row_index) };
-            if (card.box.containsPoint(x, y)) return .{ .kind = .bar };
+            if (card.header.containsPoint(x, y)) return .timer_header;
+            if (card.rowAt(x, y)) |row_index| return .{ .timer_row = row_index };
+            if (card.box.containsPoint(x, y)) return .bar;
         }
         if (self.is_picking_region) {
-            const region = self.overview.regionAt(x, y) orelse return .{};
-            return .{ .kind = .region, .index = region };
+            const region = self.overview.regionAt(x, y) orelse return .none;
+            return .{ .region = region };
         }
         // An exit's or portal's name lies over the map, so it beats a system just behind its padding.
-        if (self.layout.exitLabelAt(x, y)) |exit| return .{ .kind = .exit, .index = exit };
-        if (self.layout.portalLabelAt(x, y)) |portal| return .{ .kind = .portal, .index = portal };
-        if (self.layout.nodeAt(x, y)) |node| return .{ .kind = .node, .index = node };
-        if (self.layout.exitAt(x, y)) |exit| return .{ .kind = .exit, .index = exit };
-        if (self.layout.portalAt(x, y)) |portal| return .{ .kind = .portal, .index = portal };
-        return .{};
+        if (self.layout.exitLabelAt(x, y)) |exit| return .{ .exit = exit };
+        if (self.layout.portalLabelAt(x, y)) |portal| return .{ .portal = portal };
+        if (self.layout.nodeAt(x, y)) |node| return .{ .node = node };
+        if (self.layout.exitAt(x, y)) |exit| return .{ .exit = exit };
+        if (self.layout.portalAt(x, y)) |portal| return .{ .portal = portal };
+        return .none;
     }
 
     /// A jump range is showing and doesn't take in `system`; its origin counts as taken in.
@@ -233,6 +279,13 @@ pub const MapState = struct {
         return self.wormhole_entries[index];
     }
 
+    /// The system a Pinned card row shows; null past the list.
+    pub fn pinnedEntryAt(self: *const MapState, row_index: usize) ?SystemIndex {
+        const index = self.pinned_scroll + row_index;
+        if (index >= self.pinned_entry_count) return null;
+        return self.pinned_entries[index];
+    }
+
     /// The entry a sov timer card row shows; null past the list.
     pub fn timerEntryAt(self: *const MapState, row_index: usize) ?timer_list.Entry {
         if (row_index >= self.timer_entry_count) return null;
@@ -243,14 +296,14 @@ pub const MapState = struct {
     pub fn focusNode(self: *const MapState) ?layout_mod.Node {
         const system = self.focus_system orelse return null;
         const index = self.layout.nodeOf(system) orelse return null;
-        return self.layout.nodes[index];
+        return self.layout.nodes[index.toInt()];
     }
 
     /// Has something at it, so its name stands out from the quiet ones.
     pub fn isNoteworthy(self: *const MapState, system: SystemIndex) bool {
         if (self.focus_system == system or self.marks.countAt(system) > 0) return true;
         if (self.reach != null and !self.isOutOfRange(system)) return true;
-        return self.hover.kind == .node and self.layout.nodes[self.hover.index].system == system;
+        return self.hover == .node and self.layout.nodes[self.hover.node.toInt()].system == system;
     }
 
     /// What a render shows that only input changes.
@@ -263,8 +316,10 @@ pub const MapState = struct {
         hasher.update(std.mem.asBytes(&self.wormhole_hub));
         hasher.update(std.mem.asBytes(&self.is_wormholes_collapsed));
         hasher.update(std.mem.asBytes(&self.is_timers_collapsed));
-        hasher.update(std.mem.asBytes(&self.hover.kind));
-        hasher.update(std.mem.asBytes(&self.hover.index));
+        hasher.update(std.mem.sliceAsBytes(self.pinned_entries[0..self.pinned_entry_count]));
+        hasher.update(std.mem.asBytes(&self.pinned_scroll));
+        hasher.update(std.mem.asBytes(&self.is_pinned_collapsed));
+        std.hash.autoHash(hasher, self.hover);
         if (self.focus_system) |system| hasher.update(std.mem.asBytes(&system));
         if (self.reach) |*reach| {
             hasher.update(std.mem.asBytes(&reach.origin));
@@ -283,7 +338,9 @@ pub const MapState = struct {
 
 const testing = std.testing;
 
-const TEST_AREAS: look.Areas = .init(800, 600, 30, false);
+/// A panel with no title bar, its body at the corner.
+const TEST_BOUNDS: layout_mod.Box = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };
+const TEST_AREAS: look.Areas = .init(TEST_BOUNDS, 30, false);
 
 fn forgeState() MapState {
     var state: MapState = .{ .regions = .one(universe.systemInfo(universe.findSystem("Jita").?).region) };
@@ -292,57 +349,56 @@ fn forgeState() MapState {
 }
 
 fn jitaNode(state: *const MapState) layout_mod.Node {
-    return state.layout.nodes[state.layout.nodeOf(universe.findSystem("Jita").?).?];
+    return state.layout.nodes[state.layout.nodeOf(universe.findSystem("Jita").?).?.toInt()];
 }
 
 test "a system's marker takes the hover" {
     const state = forgeState();
     const jita = jitaNode(&state);
     const hover = state.hitTest(TEST_AREAS, jita.x, jita.y);
-    try testing.expectEqual(Hover.Kind.node, hover.kind);
-    try testing.expectEqual(universe.findSystem("Jita").?, state.layout.nodes[hover.index].system);
+    try testing.expectEqual(universe.findSystem("Jita").?, state.layout.nodes[hover.node.toInt()].system);
 }
 
 test "a map control lies over the map" {
     const state = forgeState();
     const box = TEST_AREAS.mapControlBox(.fit);
     const hover = state.hitTest(TEST_AREAS, box.left + 1, box.top + 1);
-    try testing.expect(hover.eql(.{ .kind = .map_control, .index = @backingInt(look.MapControl.fit) }));
+    try testing.expect(hover.eql(.{ .map_control = look.MapControl.fit }));
 }
 
 test "the bars find their buttons, and their padding keeps a click off the map" {
     var state = forgeState();
     state.chrome = .init(TEST_AREAS, .{ .title_width = 80, .title_height = 20, .metric_widths = @splat(40), .toggle_widths = @splat(50) });
     const kills = state.chrome.metrics[@backingInt(metric_segments.MetricSegment.kills)];
-    try testing.expect(state.hitTest(TEST_AREAS, kills.left, kills.top).eql(.{ .kind = .metric, .index = @backingInt(metric_segments.MetricSegment.kills) }));
+    try testing.expect(state.hitTest(TEST_AREAS, kills.left, kills.top).eql(.{ .metric = metric_segments.MetricSegment.kills }));
     const follow = state.chrome.toggles[@backingInt(look.Toggle.follow)];
-    try testing.expect(state.hitTest(TEST_AREAS, follow.left, follow.top).eql(.{ .kind = .toggle, .index = @backingInt(look.Toggle.follow) }));
+    try testing.expect(state.hitTest(TEST_AREAS, follow.left, follow.top).eql(.{ .toggle = look.Toggle.follow }));
     const bar = state.chrome.toggle_bar;
-    try testing.expectEqual(Hover.Kind.bar, state.hitTest(TEST_AREAS, bar.left, bar.top).kind);
+    try testing.expectEqual(Hover.Kind.bar, std.meta.activeTag(state.hitTest(TEST_AREAS, bar.left, bar.top)));
     const title = state.chrome.title;
-    try testing.expectEqual(Hover.Kind.title, state.hitTest(TEST_AREAS, title.left, title.top).kind);
+    try testing.expectEqual(Hover.Kind.title, std.meta.activeTag(state.hitTest(TEST_AREAS, title.left, title.top)));
 }
 
 test "while a popup is open the map takes no hover, though the search box still does" {
     var state = forgeState();
     state.search = .{};
     const jita = jitaNode(&state);
-    try testing.expectEqual(Hover.Kind.none, state.hitTest(TEST_AREAS, jita.x, jita.y).kind);
+    try testing.expectEqual(Hover.Kind.none, std.meta.activeTag(state.hitTest(TEST_AREAS, jita.x, jita.y)));
     const box = TEST_AREAS.search_box;
-    try testing.expectEqual(Hover.Kind.search_box, state.hitTest(TEST_AREAS, box.left + 1, box.top + 1).kind);
+    try testing.expectEqual(Hover.Kind.search_box, std.meta.activeTag(state.hitTest(TEST_AREAS, box.left + 1, box.top + 1)));
 }
 
 test "the Intel card's header and rows take the hover, and the rest of it keeps a click off the map" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     const card: look.IntelCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
         .row_height = 40,
     });
     state.intel_card = card;
-    try testing.expectEqual(Hover.Kind.intel_header, state.hitTest(areas, card.header.left, card.header.top).kind);
-    try testing.expectEqual(Hover.Kind.bar, state.hitTest(areas, card.box.left, card.box.bottom - 1).kind);
+    try testing.expectEqual(Hover.Kind.intel_header, std.meta.activeTag(state.hitTest(areas, card.header.left, card.header.top)));
+    try testing.expectEqual(Hover.Kind.bar, std.meta.activeTag(state.hitTest(areas, card.box.left, card.box.bottom - 1)));
     state.intel_card = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -350,12 +406,12 @@ test "the Intel card's header and rows take the hover, and the rest of it keeps 
         .row_count = 2,
     });
     const second = state.intel_card.?.rows[1];
-    try testing.expect(state.hitTest(areas, second.left, second.top).eql(.{ .kind = .intel_row, .index = 1 }));
+    try testing.expect(state.hitTest(areas, second.left, second.top).eql(.{ .intel_row = 1 }));
 }
 
 test "the side card's tabs take the hover before its header, and the Kills tab's rows are kill rows" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     var card: look.IntelCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -370,13 +426,13 @@ test "the side card's tabs take the hover before its header, and the Kills tab's
         .bottom = card.header.bottom,
     };
     state.intel_card = card;
-    try testing.expect(state.hitTest(areas, card.header.left + 61, card.header.top).eql(.{ .kind = .card_tab, .index = @backingInt(look.CardTab.kills) }));
-    try testing.expect(state.hitTest(areas, card.rows[0].left, card.rows[0].top).eql(.{ .kind = .kill_row, .index = 0 }));
+    try testing.expect(state.hitTest(areas, card.header.left + 61, card.header.top).eql(.{ .card_tab = look.CardTab.kills }));
+    try testing.expect(state.hitTest(areas, card.rows[0].left, card.rows[0].top).eql(.{ .kill_row = 0 }));
 }
 
 test "the route card's header and rows take the hover, before the Intel card under it" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     const card: look.ListCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -390,8 +446,29 @@ test "the route card's header and rows take the hover, before the Intel card und
         .row_height = 40,
         .row_count = 2,
     });
-    try testing.expectEqual(Hover.Kind.route_header, state.hitTest(areas, card.header.left, card.header.top).kind);
-    try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .kind = .route_row, .index = 1 }));
+    try testing.expectEqual(Hover.Kind.route_header, std.meta.activeTag(state.hitTest(areas, card.header.left, card.header.top)));
+    try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .route_row = 1 }));
+}
+
+test "the Pinned card's header and rows take the hover, and a row finds its system past the scroll" {
+    var state = forgeState();
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
+    const card: look.ListCard = .init(areas, .{
+        .top = areas.intelTop(),
+        .header_height = look.intelHeaderHeight(areas.card_height),
+        .row_height = 20,
+        .row_count = 2,
+    }, areas.sideBottom());
+    state.pinned_card = card;
+    const amarr = universe.findSystem("Amarr").?;
+    state.pinned_entries[0] = universe.findSystem("Jita").?;
+    state.pinned_entries[1] = amarr;
+    state.pinned_entry_count = 2;
+    try testing.expectEqual(Hover.Kind.pinned_header, std.meta.activeTag(state.hitTest(areas, card.header.left, card.header.top)));
+    try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .pinned_row = 1 }));
+    state.pinned_scroll = 1;
+    try testing.expectEqual(amarr, state.pinnedEntryAt(0));
+    try testing.expectEqual(null, state.pinnedEntryAt(1));
 }
 
 test "picking a region hits its bubble rather than the map behind" {
@@ -399,8 +476,8 @@ test "picking a region hits its bubble rather than the map behind" {
     state.is_picking_region = true;
     state.overview.build(TEST_AREAS.map);
     const region = universe.systemInfo(universe.findSystem("Amarr").?).region;
-    const bubble = state.overview.bubbles[region];
-    try testing.expect(state.hitTest(TEST_AREAS, bubble.x, bubble.y).eql(.{ .kind = .region, .index = region }));
+    const bubble = state.overview.bubbles[region.toInt()];
+    try testing.expect(state.hitTest(TEST_AREAS, bubble.x, bubble.y).eql(.{ .region = region }));
 }
 
 test "showing other regions drops the selection, the pick and the zoom" {
@@ -409,7 +486,7 @@ test "showing other regions drops the selection, the pick and the zoom" {
     state.is_picking_region = true;
     state.layout.view.zoom = 3;
     state.showRegions(.one(universe.systemInfo(universe.findSystem("Amarr").?).region));
-    try testing.expectEqual(@as(?SystemIndex, null), state.focus_system);
+    try testing.expectEqual(null, state.focus_system);
     try testing.expect(!state.is_picking_region);
     try testing.expect(state.layout.view.isFitted());
 }

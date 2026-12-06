@@ -11,12 +11,12 @@ const ProfileStore = config_mod.ProfileStore;
 pub fn menuContents(config: *const Config, comptime section: []const u8, settings_label: []const u8, can_hide: bool) panel_menu_look.Contents {
     const settings = &@field(config, section);
     return .{
-        .is_on_top = settings.alwaysOnTop,
-        .is_locked = settings.lockPosition,
+        .is_on_top = settings.always_on_top,
+        .is_locked = settings.lock_position,
         .opacity = settings.opacity,
         .settings_label = settings_label,
         .can_hide = can_hide,
-        .accent = config.accentColor,
+        .accent = config.accent_color,
     };
 }
 
@@ -25,7 +25,7 @@ pub fn runMenuAction(store: *ProfileStore, comptime section: []const u8, action:
     switch (action) {
         .toggle => |toggle| switch (toggle) {
             .keep_on_top => toggleOnTop(store, section),
-            .lock_position => store.updateSection(section, .{ .lockPosition = !@field(store.live, section).lockPosition }),
+            .lock_position => store.updateSection(section, .{ .lock_position = !@field(store.live, section).lock_position }),
             .group_by_system => return false,
         },
         .opacity => |opacity| if (opacity.is_final) store.updateSection(section, .{ .opacity = opacity.value }) else store.previewSection(section, .{ .opacity = opacity.value }),
@@ -36,7 +36,7 @@ pub fn runMenuAction(store: *ProfileStore, comptime section: []const u8, action:
 
 /// The header's pin and the menu's Keep on Top.
 pub fn toggleOnTop(store: *ProfileStore, comptime section: []const u8) void {
-    store.updateSection(section, .{ .alwaysOnTop = !@field(store.live, section).alwaysOnTop });
+    store.updateSection(section, .{ .always_on_top = !@field(store.live, section).always_on_top });
 }
 
 pub fn toggleCollapsed(store: *ProfileStore, comptime section: []const u8) void {
@@ -45,7 +45,7 @@ pub fn toggleCollapsed(store: *ProfileStore, comptime section: []const u8) void 
 
 /// For a panel keeping its own x and y, while its section remembers its position.
 pub fn savePosition(store: *ProfileStore, comptime section: []const u8, panel: *const PanelWindow) void {
-    if (!@field(store.live, section).rememberPosition) return;
+    if (!@field(store.live, section).remember_position) return;
     const top_left = panel.topLeft() orelse return;
     store.updateSection(section, .{ .x = top_left.x, .y = top_left.y });
 }

@@ -39,7 +39,7 @@ pub const KeyList = struct {
 
     /// `index` must be below len; later keys move up one.
     pub fn remove(self: *KeyList, index: usize) void {
-        std.mem.copyForwards(u32, self.keys[index .. self.len - 1], self.keys[index + 1 .. self.len]);
+        @memmove(self.keys[index .. self.len - 1], self.keys[index + 1 .. self.len]);
         self.len -= 1;
         self.keys[self.len] = 0;
     }
@@ -55,10 +55,10 @@ pub const KeyList = struct {
 };
 
 /// One "0x0278" string, as profiles saved before alternates, or an array of them; loading also takes hand-edited combos like "Ctrl+F9".
-pub const KeyListWire = struct {
+pub const Wire = struct {
     value: KeyList,
 
-    pub fn jsonStringify(self: KeyListWire, json_writer: anytype) !void {
+    pub fn jsonStringify(self: Wire, json_writer: anytype) !void {
         const keys = self.value.slice();
         if (keys.len == 1) return writeKey(json_writer, keys[0]);
         try json_writer.beginArray();
@@ -72,7 +72,7 @@ pub const KeyListWire = struct {
     }
 
     /// Skips an unreadable key with a warning, rather than failing the whole profile to defaults.
-    pub fn jsonParseFromValue(_: std.mem.Allocator, source: std.json.Value, _: std.json.ParseOptions) !KeyListWire {
+    pub fn jsonParseFromValue(_: std.mem.Allocator, source: std.json.Value, _: std.json.ParseOptions) !Wire {
         var list: KeyList = .empty;
         switch (source) {
             .string => |text| appendParsed(&list, text),
@@ -111,11 +111,11 @@ const testing = std.testing;
 fn parseJson(json: []const u8) !KeyList {
     const tree = try std.json.parseFromSlice(std.json.Value, testing.allocator, json, .{});
     defer tree.deinit();
-    return (try KeyListWire.jsonParseFromValue(testing.allocator, tree.value, .{})).value;
+    return (try Wire.jsonParseFromValue(testing.allocator, tree.value, .{})).value;
 }
 
 fn stringify(list: KeyList) ![]u8 {
-    return std.json.Stringify.valueAlloc(testing.allocator, KeyListWire{ .value = list }, .{});
+    return std.json.Stringify.valueAlloc(testing.allocator, Wire{ .value = list }, .{});
 }
 
 test "a single key string loads as a one-key list" {

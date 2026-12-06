@@ -1,15 +1,15 @@
-//! The Text Overlays section's thumbnail preview: drawn from the edited settings at its real size on a bench, its texts dragged into place and clicked to edit under it; main thread only.
+//! The Appearance tab's thumbnail preview, pinned above its sections, its texts dragged into place and clicked to edit; and the Text Overlays parts list and settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
-const session = @import("../../session.zig");
+const laser_glyphs = @import("../../../../activity/laser_glyphs.zig");
+const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const color_convert = @import("../../color_convert.zig");
 const chips = @import("chips.zig");
-const images = @import("../../images.zig");
 const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -22,8 +22,12 @@ const Tooltip = ui.component.Tooltip;
 const Box = widgets.Box;
 const measuredBox = widgets.measuredBox;
 const Window = window_mod.Window;
+const Corners = pixel_buffer.Corners;
 
 const BENCH_KEY: ui.Key = .str("knots.stage.bench");
+const PINNED_KEY: ui.Key = .str("knots.stage.pinned");
+/// The pinned preview's tallest, so a big thumbnail shrinks rather than crowding out the settings under it.
+const MAX_STAGE_HEIGHT: f32 = 180;
 /// Within this many stage pixels a dragged chip locks flush to its anchor.
 const SNAP_DISTANCE: f32 = 5;
 const CLIENT_BACKGROUND = 0xFF2A3240;
@@ -50,16 +54,19 @@ pub const Kept = struct {
     picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name },
 };
 
-/// At the thumbnail's size, shrunk only to fit the stage, over the parts list and the selected text's settings.
-pub fn show(window: *Window, context: *ui.Frame) !void {
+/// At the thumbnail's size, shrunk to fit the strip and MAX_STAGE_HEIGHT; pinned above the Appearance tab's scrolling sections.
+pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const thumbnail = &window.session.profile().ptr.thumbnail;
     const width: f32 = @floatFromInt(@max(thumbnail.width, 1));
     const height: f32 = @floatFromInt(@max(thumbnail.height, 1));
     const arena = context.arena();
     const ui_state = context.ui();
-    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
+    _ = try card.open(context);
+    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
     const room = bench.available_width;
-    const scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
+    const width_scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
+    const scale = @min(width_scale, MAX_STAGE_HEIGHT / height);
     const stage_size = [2]f32{ @round(width * scale), @round(height * scale) };
 
     try bench.openStage(context, scale, &window.kept.stage.picker.shows_off);
@@ -69,9 +76,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const stage_key: ui.Key = .str("knots.stage");
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, stage_key.hash());
     const stage_box = measuredBox(ui_state, stage_key);
-    const opacity = @as(f32, @floatFromInt(thumbnail.thumbnailOpacity)) / 255.0;
+    const opacity = @as(f32, @floatFromInt(thumbnail.thumbnail_opacity)) / 255.0;
     // Opaque, since the real fill ignores alpha.
-    const background = if (thumbnail.showLivePreview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().ptr.focusedBorderColor()) | 0xFF000000;
+    const background = if (thumbnail.show_live_preview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().ptr.focusedBorderColor()) | 0xFF000000;
     const stage_style = try arena.create(ui.Style);
     stage_style.* = .{
         .width = .fixed(stage_size[0]),
@@ -81,7 +88,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     };
     const stage = Rect{ .key = stage_key, .style = stage_style };
     _ = try stage.open(context);
-    if (thumbnail.showLivePreview) try stageBackground(window, context, stage_size, opacity);
+    if (thumbnail.show_live_preview) try stageBackground(window, context, stage_size, opacity);
 
     inline for (chips.CHIPS, 0..) |chip, index| {
         try showChip(window, context, chip, index, stage_box, stage_size, scale);
@@ -90,7 +97,15 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
     try stage.close(context);
     try frame.close(context);
-    try bench.closeStage(context);
+    try bench.endStage(context);
+    try bench.close(context);
+    try card.close(context);
+}
+
+/// The parts list beside the selected text's settings, for the Text Overlays section under its switch.
+pub fn showDesk(window: *Window, context: *ui.Frame) !void {
+    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    try bench.openDesk(context, &style.bench_desk_flush);
     try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
     try bench.openInspector(context);
     inline for (chips.CHIPS, 0..) |chip, index| {
@@ -174,31 +189,58 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     const tip = Tooltip{ .key = key.indexed(2), .content = try chips.tipText(arena, look.off_switch), .style = trigger_style, .parts = .{ .popup = &style.row_tooltip } };
     _ = try tip.open(context);
     const padding = [2]f32{ draw.TEXT_PADDING_X * scale, draw.TEXT_PADDING_Y * scale };
+    const corner_radius = @min(@as(f32, @floatFromInt(look.background_corner_radius)) * scale, @min(chip_size[0], chip_size[1]) / 2);
     const chip_style = try arena.create(ui.Style);
     chip_style.* = style.overlay_text.with(.{
         .padding = .xy(padding[0], padding[1]),
+        .radius = .{ .radius = chipRadius(draw.freeCorners(f32, position, chip_size, stage_size), corner_radius) },
         .background = if (is_shown) .{ .color = color_convert.fromArgb(look.background_color) } else .{ .color = style.CHIP_OFF_FILL },
         .border_color = if (is_outlined) .accent else .{ .color = .transparent },
+        .direction = .column,
+        // Lined up as the thumbnail lines up a text's lines.
+        .@"align" = switch (draw.horizontalAlignOf(look.position)) {
+            .left => .start,
+            .center => .center,
+            .right => .end,
+        },
     });
     const button = Button{ .key = key, .style = chip_style };
     const response = try button.openResponse(context);
     try ui_state.setAccessibilityName(response.id, lang.text(chip.label));
     const is_hovered = response.hovered;
     if (is_hovered) ui_state.requestCursor(.move);
+    const foreground: ui.Color.Input = if (is_shown) color_convert.solid(look.color) else .{ .color = style.TEXT };
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .font = switch (look.font_weight) {
-            .Regular, .Italic => style.FONT_REGULAR,
-            .Bold, .BoldItalic => style.FONT_SEMIBOLD,
+            .regular, .italic => style.FONT_REGULAR,
+            .bold, .bold_italic => style.FONT_SEMIBOLD,
         },
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
-        .foreground = if (is_shown) color_convert.solid(look.color) else .{ .color = style.TEXT },
+        .foreground = foreground,
     };
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = chip.sample, .style = text_style });
+    const content = if (look.shows_prefix) try std.mem.concat(arena, u8, &.{ chip.prefix orelse "", chip.sample }) else chip.sample;
+    const line_style = try arena.create(ui.Style);
+    line_style.* = .{ .direction = .row, .@"align" = .center, .gap = panel_preview.scaled(scale, laser_glyphs.TEXT_GAP) };
+    const line = Rect{ .key = widgets.partKey(key, .line), .style = line_style };
+    _ = try line.open(context);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = content, .style = text_style });
+    if (look.shows_lasers) try panel_preview.laserGlyphs(context, widgets.partKey(key, .lasers), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
+    try line.close(context);
     // Hover, light and selection draw the accent outline instead.
-    if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, key.indexed(3), chip_size, padding);
+    if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, widgets.partKey(key, .outline), chip_size, padding);
     try button.close(context);
     try tip.close(context);
+}
+
+/// `radius` on each of `free`'s corners and none on the rest, as draw.fillTextBackground rounds a text's background.
+fn chipRadius(free: Corners, radius: f32) ui.Radius {
+    var values: [4]f32 = @splat(0);
+    // In knots' order, clockwise from the top left.
+    for ([_]pixel_buffer.Corner{ .top_left, .top_right, .bottom_right, .bottom_left }, &values) |corner, *value| {
+        if (free.contains(corner)) value.* = radius;
+    }
+    return .{ .value = values };
 }
 
 /// Where the settings put a chip, by the thumbnails' own rule with the offsets scaled.
@@ -262,22 +304,22 @@ fn stageBackground(window: *Window, context: *ui.Frame, stage_size: [2]f32, opac
 /// Drawn by the thumbnail's own border code at real size, then scaled with the stage.
 fn focusedBorder(context: *ui.Frame, profile: *const config.Config, stage_size: [2]f32) !void {
     const thumbnail = &profile.thumbnail;
-    if (!thumbnail.showBorderWhenFocused) return;
+    if (!thumbnail.show_border_when_focused) return;
     const border_color = profile.focusedBorderColor();
     const width: usize = @intCast(@max(thumbnail.width, 1));
     const height: usize = @intCast(@max(thumbnail.height, 1));
     // drawBorder needs room for both sides.
-    const border_width = @min(thumbnail.borderWidth, @min(width, height) / 2);
+    const border_width = @min(thumbnail.border_width, @min(width, height) / 2);
     const pixels = try context.arena().alloc(u32, width * height);
     @memset(pixels, 0);
-    draw.drawBorder(.{ .pixels = pixels.ptr, .width = width, .height = height }, border_width, border_color, thumbnail.borderStyle);
+    draw.drawBorder(.{ .pixels = pixels.ptr, .width = width, .height = height }, border_width, border_color, thumbnail.border_style);
 
     const look = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
         .width = @intCast(width),
         .height = @intCast(height),
         .border_width = @intCast(border_width),
         .color = border_color,
-        .style = @backingInt(thumbnail.borderStyle),
+        .style = @backingInt(thumbnail.border_style),
     };
     const image_style = try context.arena().create(ui.Style);
     image_style.* = .{
@@ -310,7 +352,7 @@ fn scaleAlpha(argb: u32, alpha: f32) ui.Color {
 
 comptime {
     // zoneFor relies on TextPosition's reading order.
-    std.debug.assert(@backingInt(types.TextPosition.TopLeft) == 0);
-    std.debug.assert(@backingInt(types.TextPosition.Center) == 4);
-    std.debug.assert(@backingInt(types.TextPosition.BottomRight) == 8);
+    std.debug.assert(@backingInt(types.TextPosition.top_left) == 0);
+    std.debug.assert(@backingInt(types.TextPosition.center) == 4);
+    std.debug.assert(@backingInt(types.TextPosition.bottom_right) == 8);
 }

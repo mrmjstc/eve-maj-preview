@@ -2,7 +2,7 @@
 
 import time
 
-from eve_logs import bounty, combat_in, combat_out, mined, pace
+from eve_logs import TWO_LASERS, bounty, combat_in, combat_out, mine_two_lasers, mined, pace
 from harness import ALPHA, BRAVO, check, check_font, client_to_screen, covers, monitors, pixel, stays, wait_for, wheel
 
 GLOBAL_SETTINGS = {"chatlog": {"enabled": True}}
@@ -16,6 +16,7 @@ RGB = 0x00FFFFFF
 LIST_NAME_COLOR = 0xFFE8E6E1
 REGIONS = {"The Forge": 10000002, "Domain": 10000043, "Lonetrek": 10000016, "Sinq Laison": 10000032}
 SOLITUDE = 10000044
+AMARR_ID = 30002187
 
 
 def strings(session, kind: str) -> list[str]:
@@ -37,7 +38,8 @@ LIST_ALONE = "ClientList"
 
 
 def show_list(session, **list_settings):
-    session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 320, **list_settings},
+    # Lasers off unless asked for, so a mining rate ends in its unit like the other rates.
+    session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 320, "showMiningLasers": False, **list_settings},
                  "mapPanel": QUIET_MAP})
 
 
@@ -57,7 +59,7 @@ def name_top(session, name: str) -> int:
     return session.wait_for_panel_text(LIST, name)["top"]
 
 
-@covers("ListViewConfig.order")
+@covers("ListView.order")
 def test_the_client_list_orders_rows_as_set(session):
     for order, first in (("ConfiguredCharacters", BRAVO), ("Alphabetical", ALPHA)):
         session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"order": order}, "mapPanel": QUIET_MAP,
@@ -70,7 +72,7 @@ def test_the_client_list_orders_rows_as_set(session):
                  lambda: None not in tops().values() and tops()[first] < tops()[second], details=tops)
 
 
-@covers("CharacterConfig.hideFromClientList")
+@covers("Character.hideFromClientList")
 def test_a_character_hidden_from_the_client_list_gets_no_row(session):
     session.use({"display": {"viewMode": "ThumbnailsAndList"}, "mapPanel": QUIET_MAP,
                  "characters": [{"name": BRAVO, "hideFromClientList": True}]})
@@ -79,7 +81,7 @@ def test_a_character_hidden_from_the_client_list_gets_no_row(session):
     stays("no row for Bravo", lambda: BRAVO not in strings(session, LIST), 1.0, details=lambda: strings(session, LIST))
 
 
-@covers("ListViewConfig.columns")
+@covers("ListView.columns")
 def test_the_client_list_lays_rows_out_in_columns(session):
     for columns, side_by_side in ((2, True), (1, False)):
         show_list(session, columns=columns)
@@ -91,7 +93,7 @@ def test_the_client_list_lays_rows_out_in_columns(session):
         wait_for(f"columns={columns}: the list {columns * 320} wide", lambda: width() == columns * 320, details=width)
 
 
-@covers("ListViewConfig.fontSize")
+@covers("ListView.fontSize")
 def test_a_bigger_font_makes_taller_rows(session):
     heights = []
     for size in (12, 20):
@@ -101,7 +103,7 @@ def test_a_bigger_font_makes_taller_rows(session):
     check(heights[1] > heights[0], f"the list is {heights[1]} high at font size 20, {heights[0]} at 12")
 
 
-@covers("ListViewConfig.fontName", "ListViewConfig.fontWeight")
+@covers("ListView.fontName", "ListView.fontWeight")
 def test_the_list_draws_in_its_font(session):
     show_list(session, fontName="Courier New", fontWeight="Italic")
     session.start_client(ALPHA)
@@ -109,7 +111,7 @@ def test_the_list_draws_in_its_font(session):
     check_font("the name", session.wait_for_panel_text(LIST, ALPHA), "Courier New", is_bold=True, is_italic=True)
 
 
-@covers("ListViewConfig.showSystemName", "ListViewConfig.systemNameColor")
+@covers("ListView.showSystemName", "ListView.systemNameColor")
 def test_each_row_names_its_system_in_the_system_colour(session):
     list_two(session, systemNameColor="0xFF2468AC")
     jita = session.wait_for_panel_text(LIST, "Jita")
@@ -118,7 +120,7 @@ def test_each_row_names_its_system_in_the_system_colour(session):
     stays("no system names", lambda: not {"Jita", "Amarr"} & set(strings(session, LIST)), 1.0, details=lambda: strings(session, LIST))
 
 
-@covers("ListViewConfig.showSystemSecurity")
+@covers("ListView.showSystemSecurity")
 def test_system_security_shows_beside_the_name_as_set(session):
     list_two(session, showSystemSecurity=True)
     # Jita and Amarr (0.99) both read 0.9: security is cut to tenths, not rounded.
@@ -127,7 +129,7 @@ def test_system_security_shows_beside_the_name_as_set(session):
     stays("no security figures", lambda: "0.9" not in strings(session, LIST), 1.0, details=lambda: strings(session, LIST))
 
 
-@covers("ListViewConfig.groupBySystem")
+@covers("ListView.groupBySystem")
 def test_grouping_by_system_puts_rows_under_system_headings(session):
     list_two(session, groupBySystem=True)
     session.wait_for_panel_text(LIST, "JITA")
@@ -137,7 +139,7 @@ def test_grouping_by_system_puts_rows_under_system_headings(session):
     stays("no system headings", lambda: "JITA" not in strings(session, LIST), 1.0, details=lambda: strings(session, LIST))
 
 
-@covers("ListViewConfig.useUniqueSystemColors")
+@covers("ListView.useUniqueSystemColors")
 def test_unique_system_colours_tell_systems_apart(session):
     list_two(session, useUniqueSystemColors=True, systemNameColor="0xFF2468AC")
     jita, amarr = (session.wait_for_panel_text(LIST, system)["color"] for system in ("Jita", "Amarr"))
@@ -145,7 +147,7 @@ def test_unique_system_colours_tell_systems_apart(session):
     check(not same_color(jita, 0xFF2468AC), "Jita kept the plain system colour")
 
 
-@covers("ListViewConfig.useUniqueCharacterNameColors")
+@covers("ListView.useUniqueCharacterNameColors")
 def test_unique_name_colours_tell_characters_apart(session):
     list_two(session, useUniqueCharacterNameColors=False)
     # Bravo opened last, so its row is drawn active until the switch to Alpha redraws it.
@@ -194,30 +196,30 @@ def badge_color(session, name: str):
     return (badge(session, name) or {}).get("color")
 
 
-@covers("ListViewConfig.indicatorStyle")
+@covers("ListView.indicatorStyle")
 def test_each_indicator_style_draws_its_own_shape(session):
     for style, is_corner_filled in (("Dot", False), ("Square", True)):
-        list_two(session, indicatorStyle=style, activeColor=ACTIVE_SETTING)
+        list_two(session, indicatorStyle=style, activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
         drawn = wait_for(f"{style}: Alpha's indicator in the active colour",
                          lambda: (lambda found: found if found and found["color"] == rgb(ACTIVE) else None)(badge(session, ALPHA)),
                          details=lambda: badge(session, ALPHA))
         check(drawn["is_corner_filled"] == is_corner_filled, f"{style}: corner filled is {drawn['is_corner_filled']}")
     with_indicator = session.wait_for_panel_text(LIST, ALPHA)["left"]
-    list_two(session, indicatorStyle="None", activeColor=ACTIVE_SETTING)
+    list_two(session, indicatorStyle="None", activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
     # Without one the name takes its place: list_look.textLeft drops the indicator's width and gap.
     without = session.wait_for_panel_text(LIST, ALPHA)["left"]
     check(without == with_indicator - (2 * LIT_BADGE_RADIUS + INDICATOR_GAP), f"the name at {without} without an indicator, {with_indicator} with one")
 
 
-@covers("ListViewConfig.activeColor")
+@covers("ListView.activeColor")
 def test_the_active_row_indicator_takes_the_active_colour(session):
-    list_two(session, activeColor=ACTIVE_SETTING)
+    list_two(session, activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
     wait_for("Alpha's indicator in the active colour", lambda: badge_color(session, ALPHA) == rgb(ACTIVE),
              details=lambda: badge_color(session, ALPHA))
     check(badge_color(session, BRAVO) != rgb(ACTIVE), "Bravo's inactive indicator took the active colour")
 
 
-@covers("ListViewConfig.useUniqueActiveColors")
+@covers("ListView.useUniqueActiveColors")
 def test_unique_active_colours_give_each_character_its_own_indicator(session):
     list_two(session, activeColor=ACTIVE_SETTING, useUniqueActiveColors=True)
     alpha = wait_for("Alpha's indicator in a colour of its own", lambda: (lambda c: c if c and c != rgb(ACTIVE) else None)(badge_color(session, ALPHA)),
@@ -227,7 +229,7 @@ def test_unique_active_colours_give_each_character_its_own_indicator(session):
              details=lambda: badge_color(session, BRAVO))
 
 
-@covers("ListViewConfig.showNotifications", "ListViewConfig.notificationColor")
+@covers("ListView.showNotifications", "ListView.notificationColor")
 def test_a_row_shows_its_newest_alert_in_the_alert_colour(session):
     alpha = list_two(session, notificationColor="0xFF13579B")
     alpha.alert("CargoFull")
@@ -239,6 +241,22 @@ def test_a_row_shows_its_newest_alert_in_the_alert_colour(session):
     alpha.alert("CargoFull")
     session.wait_for_alert(ALPHA, "CargoFull")
     stays("no alert text in the list", lambda: text not in strings(session, LIST), 1.0, details=lambda: strings(session, LIST))
+
+
+# src/panels/list_look.zig: the chip pads its text this much each side, inside a 1px border.
+PILL_PADDING_X = 6
+CHIP = 0xFF2E5D3A
+
+
+@covers("ListView.notificationChipColor")
+def test_a_row_alert_sits_on_a_chip_in_the_chip_colour(session):
+    alpha = list_two(session, notificationChipColor=f"0x{CHIP:08X}")
+    alpha.alert("CargoFull")
+    drawn = session.wait_for_panel_text(LIST, session.wait_for_alert(ALPHA, "CargoFull")["text"])
+    window = session.wait_for_panel_window(LIST_CLASS)
+    # In the chip's left padding, clear of its border, its rounded corner and the text.
+    fill = lambda: pixel(*client_to_screen(window.hwnd, drawn["left"] - PILL_PADDING_X // 2, drawn["top"] + 6))
+    wait_for("the chip behind the alert in the chip colour", lambda: fill() == rgb(CHIP), details=fill)
 
 
 # Each rate: its settings' stem, its prefix, and lines that give it.
@@ -255,7 +273,7 @@ def make_stat_test(stat: str):
     stem, suffix, prefix, line = STATS[stat]
     shown, prefixed, colored = f"show{stem}{suffix}", f"show{stem}Prefix", f"{stem[0].lower()}{stem[1:]}{suffix}Color"
 
-    @covers(f"ListViewConfig.{shown}", f"ListViewConfig.{prefixed}", f"ListViewConfig.{colored}")
+    @covers(f"ListView.{shown}", f"ListView.{prefixed}", f"ListView.{colored}")
     def test(session):
         for has_prefix in (True, False):
             show_list(session, **{shown: True, prefixed: has_prefix, colored: f"0x{STAT_COLOR:08X}"})
@@ -286,7 +304,16 @@ for _stat in STATS:
     globals()[_test.__name__] = _test
 
 
-@covers("ListViewConfig.showTotals")
+@covers("ListView.showMiningLasers")
+def test_the_client_list_mining_rate_ends_with_a_circle_per_laser(session):
+    show_list(session, showMiningRate=True, showMiningLasers=True)
+    logs = session.start_logged_client(ALPHA)
+    mine_two_lasers(logs)
+    wait_for("Alpha's lasers after the mining rate", lambda: TWO_LASERS in strings(session, LIST),
+             timeout_s=8.0, details=lambda: strings(session, LIST))
+
+
+@covers("ListView.showTotals")
 def test_a_totals_line_adds_up_the_shown_rates(session):
     for totals in (True, False):
         show_list(session, showIncomingDps=True, showTotals=totals)
@@ -305,7 +332,7 @@ def test_a_totals_line_adds_up_the_shown_rates(session):
 def show_history(session, alerts: tuple[str, ...] = (), rules: list | None = None, **history_settings):
     """Shows the panel with Alpha logged in; `alerts` are types whose throttle is lifted so each repeats."""
     session.use({"historyPanel": {"show": True, "x": 700, "y": 200, "width": 600, "height": 600, **history_settings},
-                 "notifications": {"type_configs": {t: {"throttle_ms": 0} for t in alerts}}, "chatAlerts": rules or [],
+                 "notifications": {"typeConfigs": {t: {"throttleMs": 0} for t in alerts}}, "chatAlerts": rules or [],
                  "mapPanel": QUIET_MAP})
     logs = session.start_logged_client(ALPHA, channels=(CHAT,))
     session.wait_for_panel_window("EVE_HISTORY_PANEL_CLASS")
@@ -336,7 +363,7 @@ def row_gap(session, kind: str, text: str) -> int | None:
 FIVE_TYPES = ("FleetInvite", "CargoFull", "WarpScrambled", "Docking", "ConversationInvite")
 
 
-@covers("HistoryPanelConfig.maxRows")
+@covers("HistoryPanel.maxRows")
 def test_the_history_panel_lists_alerts_up_to_its_row_limit(session):
     for max_rows, expected in ((3, 3), (30, 5)):
         logs = show_history(session, maxRows=max_rows)
@@ -348,7 +375,7 @@ def test_the_history_panel_lists_alerts_up_to_its_row_limit(session):
                  details=lambda: strings(session, HISTORY))
 
 
-@covers("HistoryPanelConfig.fontSize")
+@covers("HistoryPanel.fontSize")
 def test_a_bigger_history_font_spaces_rows_further_apart(session):
     gaps = []
     for size in (9, 18):
@@ -361,7 +388,7 @@ def test_a_bigger_history_font_spaces_rows_further_apart(session):
     check(gaps[1] > gaps[0], f"history rows {gaps[1]} apart at size 18, {gaps[0]} at 9")
 
 
-@covers("HistoryPanelConfig.fontName", "HistoryPanelConfig.fontWeight")
+@covers("HistoryPanel.fontName", "HistoryPanel.fontWeight")
 def test_history_draws_in_its_font(session):
     logs = show_history(session, fontName="Courier New", fontWeight="Italic")
     logs.alert("CargoFull")
@@ -370,7 +397,7 @@ def test_history_draws_in_its_font(session):
     check_font("the name", session.wait_for_panel_text(HISTORY, ALPHA), "Courier New", is_bold=True, is_italic=True)
 
 
-@covers("HistoryPanelConfig.showTimestamp")
+@covers("HistoryPanel.showTimestamp")
 def test_history_rows_show_their_age_as_set(session):
     for shows in (True, False):
         logs = show_history(session, showTimestamp=shows)
@@ -382,13 +409,14 @@ def test_history_rows_show_their_age_as_set(session):
             stays("no ages", lambda: "just now" not in strings(session, HISTORY), 1.0, details=lambda: strings(session, HISTORY))
 
 
-@covers("HistoryPanelConfig.mergeEnabled", "HistoryPanelConfig.mergeWindowSec")
+@covers("HistoryPanel.mergeEnabled", "HistoryPanel.mergeWindowSec")
 def test_repeated_alerts_merge_into_one_row_within_the_window(session):
     for settings, gap_s, merges in (({"mergeEnabled": True, "mergeWindowSec": 10}, 0.3, True), ({"mergeEnabled": False}, 0.3, False),
                                     ({"mergeEnabled": True, "mergeWindowSec": 1}, 2.5, False)):
         logs = show_history(session, alerts=("CargoFull",), **settings)
         logs.alert("CargoFull")
         time.sleep(gap_s)
+        logs.make_room()
         logs.alert("CargoFull")
         wait_for("two Cargo Full entries", lambda: session.history_count("CargoFull") == 2, details=lambda: session.history_count("CargoFull"))
         if merges:
@@ -397,7 +425,7 @@ def test_repeated_alerts_merge_into_one_row_within_the_window(session):
             stays(f"{settings}: no merged row", lambda: "×2" not in strings(session, HISTORY), 1.0, details=lambda: strings(session, HISTORY))
 
 
-@covers("HistoryPanelConfig.showCategoryFilters")
+@covers("HistoryPanel.showCategoryFilters")
 def test_the_category_chips_show_as_set(session):
     chips = {"Fleet", "Mining", "Combat", "Nav", "Chat", "General"}
     show_history(session, showCategoryFilters=True)
@@ -406,7 +434,7 @@ def test_the_category_chips_show_as_set(session):
     stays("no category chips", lambda: not chips & set(strings(session, HISTORY)), 1.0, details=lambda: strings(session, HISTORY))
 
 
-CHAT_RULE = {"name": "Cynos", "kind": "keyword", "channels": CHAT, "keywords": "cyno", "cooldown_ms": 0}
+CHAT_RULE = {"name": "Cynos", "kind": "Keyword", "channels": CHAT, "keywords": "cyno", "cooldownMs": 0}
 # Each category's filter, an alert in it, and an alert outside it to show the filter left the rest alone.
 CATEGORIES = {
     "Fleet": ("showFleet", "FleetInvite", "CargoFull"),
@@ -421,7 +449,7 @@ CATEGORIES = {
 def make_category_test(category: str):
     field, inside, outside = CATEGORIES[category]
 
-    @covers(f"HistoryPanelConfig.{field}")
+    @covers(f"HistoryPanel.{field}")
     def test(session):
         logs = show_history(session, rules=[CHAT_RULE], **{field: False})
         for notification_type in (inside, outside):
@@ -445,7 +473,7 @@ for _category in CATEGORIES:
 
 # The Intel Panel: Alpha sits in Jita; Perimeter is one jump away, Amarr many.
 
-INTEL_RULE = {"name": "Intel", "kind": "intel", "channels": INTEL_CHANNEL, "max_jumps": 30, "cooldown_ms": 0}
+INTEL_RULE = {"name": "Intel", "kind": "Intel", "channels": INTEL_CHANNEL, "maxJumps": 30, "cooldownMs": 0}
 
 
 def show_intel(session, map_settings: dict | None = None, rule_alert: dict | None = None, **intel_settings):
@@ -476,7 +504,7 @@ def repeat_report(logs, text: str):
     pace(0.2)
 
 
-@covers("IntelPanelConfig.range")
+@covers("IntelPanel.range")
 def test_the_intel_range_filter_keeps_far_reports_out(session):
     for intel_range, shows_far in (("All", True), ("OneJump", False)):
         logs = show_intel(session, range=intel_range)
@@ -489,7 +517,7 @@ def test_the_intel_range_filter_keeps_far_reports_out(session):
             stays(f"range {intel_range}: no Amarr row", lambda: "Amarr" not in strings(session, INTEL), 1.0, details=lambda: strings(session, INTEL))
 
 
-@covers("IntelPanelConfig.attached")
+@covers("IntelPanel.attached")
 def test_attached_intel_shows_inside_the_map_instead_of_its_own_window(session):
     logs = show_intel(session, map_settings={"show": True, "hideWhenNoCharacters": False}, attached=True)
     map_window = session.wait_for_panel_window("EVE_MAP_PANEL_CLASS")
@@ -501,7 +529,7 @@ def test_attached_intel_shows_inside_the_map_instead_of_its_own_window(session):
     check(session.panel_window(INTEL_CLASS) is None, "attached intel opened its own window")
 
 
-@covers("IntelPanelConfig.showTimestamp", "IntelPanelConfig.mergeEnabled", "IntelPanelConfig.mergeWindowSec")
+@covers("IntelPanel.showTimestamp", "IntelPanel.mergeEnabled", "IntelPanel.mergeWindowSec")
 def test_intel_rows_show_their_age_and_merge_repeats(session):
     logs = show_intel(session, showTimestamp=True, mergeEnabled=True, mergeWindowSec=30)
     repeat_report(logs, "Perimeter +1 neut")
@@ -514,7 +542,7 @@ def test_intel_rows_show_their_age_and_merge_repeats(session):
           details=lambda: strings(session, INTEL))
 
 
-@covers("IntelPanelConfig.fontSize")
+@covers("IntelPanel.fontSize")
 def test_a_bigger_intel_font_spaces_rows_further_apart(session):
     gaps = []
     for size in (9, 18):
@@ -526,7 +554,7 @@ def test_a_bigger_intel_font_spaces_rows_further_apart(session):
     check(gaps[1] > gaps[0], f"intel rows {gaps[1]} apart at size 18, {gaps[0]} at 9")
 
 
-@covers("IntelPanelConfig.fontName", "IntelPanelConfig.fontWeight")
+@covers("IntelPanel.fontName", "IntelPanel.fontWeight")
 def test_intel_draws_in_its_font(session):
     logs = show_intel(session, fontName="Courier New", fontWeight="Italic")
     report(logs, "Perimeter +1 neut")
@@ -534,7 +562,7 @@ def test_intel_draws_in_its_font(session):
     check_font("the system", session.wait_for_panel_text(INTEL, "Perimeter"), "Courier New", is_bold=True, is_italic=True)
 
 
-@covers("IntelPanelConfig.colorSystemNames")
+@covers("IntelPanel.colorSystemNames")
 def test_intel_rows_can_draw_systems_in_their_name_colour(session):
     colors = []
     for colored in (True, False):
@@ -544,27 +572,27 @@ def test_intel_rows_can_draw_systems_in_their_name_colour(session):
     check(not same_color(*colors), f"Perimeter drawn in {colors[0]:08X} either way")
 
 
-@covers("NotificationTypeConfig.color_system_name")
+@covers("Alert.colorSystemName")
 def test_an_intel_alert_can_lead_with_the_system_in_its_colour(session):
     # Intel stays out of the History Panel, so this reads the alert the client list shows on Alpha's row.
     for colored in (True, False):
         session.use({"display": {"viewMode": LIST_ALONE}, "listView": {"x": 700, "y": 300, "columnWidth": 420}, "mapPanel": QUIET_MAP,
-                     "chatAlerts": [{**INTEL_RULE, "alert": {"color_system_name": colored}}]})
+                     "chatAlerts": [{**INTEL_RULE, "alert": {"colorSystemName": colored}}]})
         logs = session.start_logged_client(ALPHA, system="Jita", channels=(INTEL_CHANNEL,))
         session.wait_for_panel_window(LIST_CLASS)
         report(logs, "Perimeter +1 neut")
         text = session.wait_for_alert(ALPHA, "ChatIntel")["text"]
         wait_for("the intel alert on Alpha's row", lambda: drawn_as_row(session, LIST, text), details=lambda: strings(session, LIST))
         lead = text_named(session, LIST, "Perimeter")
-        check((lead is not None) == colored, f"color_system_name {colored}: Perimeter drawn on its own is {lead}")
+        check((lead is not None) == colored, f"colorSystemName {colored}: Perimeter drawn on its own is {lead}")
         if lead:
             check(not same_color(lead["color"], LIST_NAME_COLOR), f"Perimeter led in the plain text colour {lead['color']:08X}")
 
 
-@covers("IntelPanelConfig.muteSounds")
+@covers("IntelPanel.muteSounds")
 def test_muting_the_intel_panel_silences_intel_sounds(session):
     for muted, plays in ((False, True), (True, False)):
-        logs = show_intel(session, rule_alert={"sound_enabled": True, "sound_path": "missing.wav"}, muteSounds=muted)
+        logs = show_intel(session, rule_alert={"soundEnabled": True, "soundPath": "missing.wav"}, muteSounds=muted)
         before = (session.state() or {}).get("sounds_played", 0)
         report(logs, "Perimeter +1 neut")
         session.wait_for_alert(ALPHA, "ChatIntel")
@@ -590,20 +618,28 @@ def map_names(session, wanted) -> set[str]:
     return {name for name in wanted if any(name in text and " - " not in text for text in strings(session, MAP))}
 
 
-@covers("MapPanelConfig.regionId")
+@covers("MapPanel.regionId")
 def test_the_map_opens_on_its_region(session):
     show_map(session, regionId=REGIONS["Domain"], followActive=False)
     wait_for("the map to show Domain", lambda: map_names(session, REGIONS) == {"Domain"}, details=lambda: strings(session, MAP))
 
 
-@covers("MapPanelConfig.extraRegionId1", "MapPanelConfig.extraRegionId2", "MapPanelConfig.extraRegionId3")
+@covers("MapPanel.extraRegionId1", "MapPanel.extraRegionId2", "MapPanel.extraRegionId3")
 def test_the_map_shows_up_to_three_more_regions(session):
     show_map(session, regionId=REGIONS["The Forge"], extraRegionId1=REGIONS["Domain"], extraRegionId2=REGIONS["Lonetrek"],
              extraRegionId3=REGIONS["Sinq Laison"], followActive=False)
     wait_for("the map to name all four regions", lambda: map_names(session, REGIONS) == set(REGIONS), details=lambda: strings(session, MAP))
 
 
-@covers("MapPanelConfig.followActive")
+@covers("MapPanel.pinnedSystemIds")
+def test_the_pinned_card_lists_pinned_systems_outside_the_regions_shown(session):
+    # Amarr is in Domain, so with The Forge shown only the card names it.
+    show_map(session, regionId=REGIONS["The Forge"], followActive=False, pinnedSystemIds=[AMARR_ID])
+    session.wait_for_panel_text(MAP, "Pinned")
+    session.wait_for_panel_text(MAP, "Amarr")
+
+
+@covers("MapPanel.followActive")
 def test_the_map_follows_the_active_client_into_its_region_as_set(session):
     # Not following first: a map that followed into Domain stays there while the next profile names the same region it did.
     for follows, expected in ((False, "The Forge"), (True, "Domain")):
@@ -616,7 +652,7 @@ def test_the_map_follows_the_active_client_into_its_region_as_set(session):
               details=lambda: strings(session, MAP))
 
 
-@covers("MapPanelConfig.showCharacterNames")
+@covers("MapPanel.showCharacterNames")
 def test_the_map_names_characters_beside_their_systems_as_set(session):
     for shows in (True, False):
         # Following, so the map is on Jita's region whatever the last test left it on.
@@ -629,7 +665,7 @@ def test_the_map_names_characters_beside_their_systems_as_set(session):
             stays("no character names on the map", lambda: ALPHA not in strings(session, MAP), 1.5, details=lambda: strings(session, MAP))
 
 
-@covers("MapPanelConfig.wheelOpensNewEden")
+@covers("MapPanel.wheelOpensNewEden")
 def test_wheeling_out_of_a_fitted_map_opens_new_eden_as_set(session):
     # Off first, as the map stays in New Eden across a profile switch.
     for opens in (False, True):
@@ -646,7 +682,7 @@ def test_wheeling_out_of_a_fitted_map_opens_new_eden_as_set(session):
             stays("the map to stay on Domain", lambda: "New Eden" not in strings(session, MAP), 1.5, details=lambda: strings(session, MAP))
 
 
-@covers("MapPanelConfig.metric")
+@covers("MapPanel.metric")
 def test_the_metric_bar_picks_the_set_metric(session):
     show_map(session, metric="Security")
     security_picked = session.wait_for_panel_text(MAP, "Security")["color"]
@@ -659,7 +695,7 @@ def test_the_metric_bar_picks_the_set_metric(session):
     check(not same_color(security_picked, security_idle), f"Security drawn in {security_idle:08X} picked or not")
 
 
-@covers("MapPanelConfig.fontName", "MapPanelConfig.fontSize", "MapPanelConfig.fontWeight")
+@covers("MapPanel.fontName", "MapPanel.fontSize", "MapPanel.fontWeight")
 def test_the_map_labels_systems_in_its_font(session):
     # A small region, as a crowded one shows its systems as pips with no names.
     show_map(session, regionId=SOLITUDE, followActive=False, fontName="Courier New", fontSize=12, fontWeight="Italic")

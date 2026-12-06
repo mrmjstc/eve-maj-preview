@@ -1,5 +1,7 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
+const focus_grant = @import("../platform/focus_grant.zig");
+const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -10,27 +12,27 @@ const App = app_mod.App;
 const slog = log.Scoped("focus");
 
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
-pub const FocusTracker = struct {
-    foreground_hook: ?win32.HANDLE = null,
+pub const Tracker = struct {
+    foreground_hook: ?win32.HWINEVENTHOOK = null,
     is_hide_timer_pending: bool = false,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
     synced_hwnd: ?win32.HWND = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
     last_non_eve_foreground: ?win32.HWND = null,
 
-    pub fn start(self: *FocusTracker) void {
+    pub fn start(self: *Tracker) void {
         self.foreground_hook = win32.setWinEventHook(win32.EVENT_SYSTEM_FOREGROUND, foregroundProc);
         if (self.foreground_hook == null) slog.err("Failed to set up focus event hook", .{});
     }
 
     /// Before the timer window is destroyed.
-    pub fn deinit(self: *FocusTracker, timer_hwnd: ?win32.HWND) void {
+    pub fn deinit(self: *Tracker, timer_hwnd: ?win32.HWND) void {
         if (self.foreground_hook) |hook| _ = win32.UnhookWinEvent(hook);
         self.foreground_hook = null;
         self.cancelHideTimer(timer_hwnd);
     }
 
-    fn startHideTimer(self: *FocusTracker, timer_hwnd: ?win32.HWND, delay_ms: u32) void {
+    fn startHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND, delay_ms: u32) void {
         const hwnd = timer_hwnd orelse return;
         if (win32.SetTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID, delay_ms, null) == 0) {
             slog.err("Failed to start hide debounce timer", .{});
@@ -39,7 +41,7 @@ pub const FocusTracker = struct {
         self.is_hide_timer_pending = true;
     }
 
-    fn cancelHideTimer(self: *FocusTracker, timer_hwnd: ?win32.HWND) void {
+    fn cancelHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND) void {
         if (!self.is_hide_timer_pending) return;
         if (timer_hwnd) |hwnd| _ = win32.KillTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID);
         self.is_hide_timer_pending = false;
@@ -57,7 +59,7 @@ pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
     }
 
     app.persistent.roster.setActive(hwnd);
-    app.persistent.client_speed.focusClient(&app.global_settings.clientSpeed, app.scout.getWindows(), hwnd, win32.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, win32.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(hwnd)) app.persistent.auto_minimizer.recordFocus(hwnd);
     syncCycles(app, hwnd);
@@ -84,7 +86,7 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
     if (was_renamed) syncCycles(app, active);
 }
 
-/// The hide debounce timer fired, so no EVE window has had focus for hideDebounceMs.
+/// The hide debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
 pub fn onHideTimer(app: *App) void {
     app.focus.cancelHideTimer(app.timer_hwnd);
     const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
@@ -99,8 +101,10 @@ fn syncCycles(app: *App, hwnd: win32.HWND) void {
     app.syncCyclesToFocused(client.character_name, hwnd);
 }
 
-fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const app = app_mod.g_app orelse return;
+    app.wake();
+    logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {
         if (thumbnail_set.getThumbnailByOverlayHwnd(hwnd) != null) {
@@ -114,10 +118,13 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
         }
     }
 
+    // Windows lifts the lock on a click or an Alt press, but not when focus leaves EVE another way.
+    if (!app.persistent.roster.isEveClient(hwnd)) focus_grant.unlock();
+
     if (!app.persistent.roster.contains(hwnd)) {
         app.focus.synced_hwnd = null;
-        // A client opens focused before a scan finds it: not another app, nor a reason to hide; afterActiveRefresh takes it up.
-        if (scout.matchesFilters(app.store.saved.windowFilters.items, hwnd)) {
+        // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
+        if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
             app.focus.cancelHideTimer(app.timer_hwnd);
             return;
@@ -135,4 +142,12 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
     }
 
     _ = onClientFocused(app, hwnd);
+}
+
+/// Diagnostics for switch-backs: what took the foreground, and how long since a key press reached a window.
+fn logForegroundEvent(hwnd: win32.HWND) void {
+    const last_press_ms = keyboard_hook.lastPassedPressMs();
+    const now_ms: u32 = @truncate(win32.GetTickCount64());
+    const since_press_ms: ?u32 = if (last_press_ms == 0) null else now_ms -% last_press_ms;
+    slog.debug("Foreground event for {*} (foreground now {?*}), last key press to a window {?d} ms ago", .{ hwnd, win32.GetForegroundWindow(), since_press_ms });
 }

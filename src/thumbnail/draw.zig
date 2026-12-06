@@ -1,12 +1,15 @@
-//! Pixel drawing for thumbnail overlays: text placement, borders and the exclusion overlay.
+//! Pixel drawing for thumbnail overlays: text placement, borders, and the exclusion and check mark overlays.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
+const box_mod = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
+const Box = box_mod.Box;
 const Canvas = pixel_buffer.Canvas;
+const Corners = pixel_buffer.Corners;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
 
@@ -18,6 +21,22 @@ const HATCH_PATTERN_LENGTH = 6;
 const HATCH_MARK_LENGTH = 3;
 const DASH_LENGTH = 8;
 const DASH_GAP = 4;
+/// The check's three points, as fractions of its square's side from the square's centre; y grows downward.
+const CHECK_START: Point = .{ -0.4, 0.0 };
+const CHECK_VERTEX: Point = .{ -0.1, 0.3 };
+const CHECK_END: Point = .{ 0.45, -0.3 };
+const CHECK_STROKES = [_]Stroke{ .{ CHECK_START, CHECK_VERTEX }, .{ CHECK_VERTEX, CHECK_END } };
+/// How far the cross's arms reach from its centre, as a fraction of its square's side.
+const CROSS_REACH = 0.42;
+const CROSS_STROKES = [_]Stroke{
+    .{ .{ -CROSS_REACH, -CROSS_REACH }, .{ CROSS_REACH, CROSS_REACH } },
+    .{ .{ -CROSS_REACH, CROSS_REACH }, .{ CROSS_REACH, -CROSS_REACH } },
+};
+/// A glyph's square as a fraction of the thumbnail's shorter side, so the cross and the check match.
+const GLYPH_SIZE = 0.6;
+const STROKE_THICKNESS = 0.1;
+/// A ring's stroke as a fraction of its radius, so the no-entry sign and the circled check match.
+const RING_THICKNESS = 0.18;
 
 pub const TextDimensions = struct {
     width: usize,
@@ -34,6 +53,10 @@ pub const HorizontalAlign = enum { left, center, right };
 const VerticalAlign = enum { top, middle, bottom };
 
 const Diagonal = enum { backslash, slash };
+
+const Point = @Vector(2, f32);
+/// A line's two ends, as fractions of its glyph's square from the square's centre.
+const Stroke = [2]Point;
 
 const BorderRegion = struct {
     x_start: usize,
@@ -62,9 +85,9 @@ const LengthwisePattern = struct {
 
 pub fn horizontalAlignOf(position: TextPosition) HorizontalAlign {
     return switch (position) {
-        .TopLeft, .LeftCenter, .BottomLeft => .left,
-        .TopCenter, .Center, .BottomCenter => .center,
-        .TopRight, .RightCenter, .BottomRight => .right,
+        .top_left, .left_center, .bottom_left => .left,
+        .top_center, .center, .bottom_center => .center,
+        .top_right, .right_center, .bottom_right => .right,
     };
 }
 
@@ -110,15 +133,32 @@ pub fn placedOrigin(comptime T: type, position: TextPosition, size: [2]T, box: [
     };
 }
 
-/// Clipped to the buffer.
-pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, text_height: usize, color: u32) void {
+/// Clipped to the buffer; of `corners`, rounds only those freeCorners leaves.
+pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, text_height: usize, color: u32, radius: i32, corners: Corners) void {
     const start_x: usize = @intCast(@max(0, x));
     const start_y: usize = @intCast(@max(0, y));
     const end_y = @min(start_y + text_height, canvas.height);
     const end_x = @min(start_x + text_width, canvas.width);
     if (end_x <= start_x or end_y <= start_y) return;
+    const box: Box = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
+    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.right - box.left, box.bottom - box.top }, .{ @intCast(canvas.width), @intCast(canvas.height) });
     // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
-    pixel_buffer.fillRect(canvas, start_x, start_y, end_x - start_x, end_y - start_y, color_mod.premultiplyAlpha(color));
+    pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);
+}
+
+/// The corners of a `size` box at `origin` whose sides beside them both stay clear of `bounds`' edges, so one flush against an edge squares off there.
+/// `T`: i32 for the thumbnails' pixels, f32 for the configuration window's scaled preview.
+pub fn freeCorners(comptime T: type, origin: [2]T, size: [2]T, bounds: [2]T) Corners {
+    const touches_left = origin[0] <= 0;
+    const touches_top = origin[1] <= 0;
+    const touches_right = origin[0] + size[0] >= bounds[0];
+    const touches_bottom = origin[1] + size[1] >= bounds[1];
+    return .init(.{
+        .top_left = !touches_left and !touches_top,
+        .top_right = !touches_right and !touches_top,
+        .bottom_left = !touches_left and !touches_bottom,
+        .bottom_right = !touches_right and !touches_bottom,
+    });
 }
 
 /// Onto an already-cleared buffer.
@@ -131,13 +171,13 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
     const blended = color_mod.premultiplyAlpha(color);
 
     switch (style) {
-        .None => {},
-        .SolidTint => @memset(pixels[0 .. width * height], blended),
-        .CircleSlash => {
+        .none => {},
+        .solid_tint => @memset(pixels[0 .. width * height], blended),
+        .circle_slash => {
             const center_x: f32 = @as(f32, @floatFromInt(width)) / 2;
             const center_y: f32 = @as(f32, @floatFromInt(height)) / 2;
             const radius = @min(center_x, center_y) * 0.7;
-            const thickness = @max(2.0, radius * 0.18);
+            const thickness = @max(2.0, radius * RING_THICKNESS);
             // Slash extends a bit past the ring, matching the standard "no entry" glyph.
             const slash_reach = radius * 1.15;
             const sqrt2 = @sqrt(@as(f32, 2.0));
@@ -156,7 +196,7 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
                 }
             }
         },
-        .DiagonalHatch => {
+        .diagonal_hatch => {
             for (0..height) |y| {
                 const row_start = y * width;
                 for (0..width) |x| {
@@ -166,7 +206,7 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
                 }
             }
         },
-        .Checkerboard => {
+        .checkerboard => {
             const square_size = 8;
             for (0..height) |y| {
                 const row_start = y * width;
@@ -177,11 +217,34 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
                 }
             }
         },
-        .X => {
-            drawDiagonalBand(canvas, blended, .backslash);
-            drawDiagonalBand(canvas, blended, .slash);
+        .x => drawGlyph(canvas, blended, canvasCenter(canvas), shortSide(canvas) * GLYPH_SIZE, &CROSS_STROKES),
+        .diagonal_slash => drawDiagonalBand(canvas, blended, .slash),
+    }
+}
+
+/// Onto an already-cleared buffer, over any exclusion overlay.
+pub fn drawCheckMarkOverlay(canvas: Canvas, color: u32, style: types.CheckMarkOverlayStyle) void {
+    const alpha = (color >> 24) & 0xFF;
+    if (alpha == 0) return;
+    const blended = color_mod.premultiplyAlpha(color);
+    const short_side = shortSide(canvas);
+    const center = canvasCenter(canvas);
+
+    switch (style) {
+        .none => {},
+        .solid_tint => @memset(canvas.pixels[0 .. canvas.width * canvas.height], blended),
+        .check => drawGlyph(canvas, blended, center, short_side * GLYPH_SIZE, &CHECK_STROKES),
+        .circle_check => {
+            const radius = short_side * 0.35;
+            drawRing(canvas, blended, center, radius, @max(2.0, radius * RING_THICKNESS));
+            drawGlyph(canvas, blended, center, radius * 1.1, &CHECK_STROKES);
         },
-        .DiagonalSlash => drawDiagonalBand(canvas, blended, .slash),
+        .corner_check => {
+            const size = short_side * 0.3;
+            const margin = short_side * 0.06;
+            const width: f32 = @floatFromInt(canvas.width);
+            drawGlyph(canvas, blended, .{ width - margin - size / 2, margin + size / 2 }, size, &CHECK_STROKES);
+        },
     }
 }
 
@@ -190,7 +253,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
     const width = canvas.width;
     const height = canvas.height;
     switch (style) {
-        .Solid => {
+        .solid => {
             @memset(pixels[0 .. border_width * width], color);
             @memset(pixels[(height - border_width) * width .. height * width], color);
 
@@ -201,12 +264,12 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
                 @memset(pixels[row + width - border_width .. row + width], color);
             }
         },
-        .Dashed => drawLengthwisePattern(canvas, border_width, color, .{ .mark = DASH_LENGTH, .gap = DASH_GAP }),
-        .Dotted => {
+        .dashed => drawLengthwisePattern(canvas, border_width, color, .{ .mark = DASH_LENGTH, .gap = DASH_GAP }),
+        .dotted => {
             const dot_length = if (border_width == 0) 0 else @max(1, border_width);
             drawLengthwisePattern(canvas, border_width, color, .{ .mark = dot_length, .gap = dot_length * 2 });
         },
-        .Double => {
+        .double => {
             // CSS-style double border; too thin for a gap, it renders solid.
             const line_width = if (border_width == 0) 0 else @max(1, border_width / 3);
             const inner_start = border_width - line_width;
@@ -226,7 +289,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
                 @memset(pixels[row + width - line_width .. row + width], color);
             }
         },
-        .DiagonalHatch => {
+        .diagonal_hatch => {
             for (borderRegions(width, height, border_width)) |region| {
                 for (region.y_start..region.y_end) |y| {
                     const row_start = y * width;
@@ -238,7 +301,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
                 }
             }
         },
-        .DashDot => {
+        .dash_dot => {
             const dot_length: usize = if (border_width == 0) 0 else @max(1, border_width);
             drawLengthwisePattern(canvas, border_width, color, .{
                 .mark = DASH_LENGTH,
@@ -247,7 +310,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
                 .second_gap = DASH_GAP,
             });
         },
-        .CornerBrackets => {
+        .corner_brackets => {
             // Capped at a third of the shorter side so adjacent corners' brackets never meet.
             const arm_length = @min(border_width * 4, @min(width, height) / 3);
 
@@ -265,7 +328,7 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
 
 /// With padding, in the font already selected into `dc`.
 pub fn measureText(dc: win32.HDC, text: []const u8) TextDimensions {
-    const text_size = gdi_overlay.measureTextSize(TEXT_BUFFER_SIZE, dc, text);
+    const text_size = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text);
     return .{
         .width = @intCast(@max(0, text_size.cx) + (TEXT_PADDING_X * 2)),
         .height = @intCast(@max(0, text_size.cy) + (TEXT_PADDING_Y * 2)),
@@ -274,25 +337,25 @@ pub fn measureText(dc: win32.HDC, text: []const u8) TextDimensions {
 
 /// In the font already selected into `dc`, inside measureText's padding.
 pub fn renderText(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawText(TEXT_BUFFER_SIZE, dc, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, text, color);
+    gdi_overlay.drawTextUtf8(TEXT_BUFFER_SIZE, dc, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, text, color);
 }
 
 /// Like renderText, with the first `lead_length` bytes in `lead_color`.
 pub fn renderTextWithLead(dc: win32.HDC, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
     renderText(dc, text[0..lead_length], x, y, lead_color);
-    const lead_width = gdi_overlay.measureTextSize(TEXT_BUFFER_SIZE, dc, text[0..lead_length]).cx;
+    const lead_width = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text[0..lead_length]).cx;
     renderText(dc, text[lead_length..], x + lead_width, y, color);
 }
 
 fn verticalAlignOf(position: TextPosition) VerticalAlign {
     return switch (position) {
-        .TopLeft, .TopCenter, .TopRight => .top,
-        .LeftCenter, .Center, .RightCenter => .middle,
-        .BottomLeft, .BottomCenter, .BottomRight => .bottom,
+        .top_left, .top_center, .top_right => .top,
+        .left_center, .center, .right_center => .middle,
+        .bottom_left, .bottom_center, .bottom_right => .bottom,
     };
 }
 
-/// None, half or all of `free`; step 0, 1 or 2.
+/// None, half or all of `free`, for `step` 0, 1 or 2.
 fn alongFreeSpace(comptime T: type, free: T, step: u2) T {
     return switch (step) {
         0 => 0,
@@ -319,6 +382,63 @@ fn drawDiagonalBand(canvas: Canvas, color: u32, diagonal: Diagonal) void {
         const end: usize = @intCast(@max(0, @min(signed_width, center_x + half_width + 1)));
         if (start < end) @memset(row[start..end], color);
     }
+}
+
+fn shortSide(canvas: Canvas) f32 {
+    return @floatFromInt(@min(canvas.width, canvas.height));
+}
+
+fn canvasCenter(canvas: Canvas) Point {
+    return .{ @as(f32, @floatFromInt(canvas.width)) / 2, @as(f32, @floatFromInt(canvas.height)) / 2 };
+}
+
+/// `strokes` sized to a `size`-wide square centred on `center`, clipped to the canvas.
+fn drawGlyph(canvas: Canvas, color: u32, center: Point, size: f32, strokes: []const Stroke) void {
+    const thickness = @max(2.0, size * STROKE_THICKNESS);
+    const side: Point = @splat(size);
+    const reach = size / 2 + thickness;
+    const rows = clippedSpan(center[1], reach, canvas.height);
+    const columns = clippedSpan(center[0], reach, canvas.width);
+    for (rows[0]..rows[1]) |y| {
+        for (columns[0]..columns[1]) |x| {
+            const point: Point = .{ @floatFromInt(x), @floatFromInt(y) };
+            for (strokes) |stroke| {
+                if (distanceToSegment(point, center + stroke[0] * side, center + stroke[1] * side) > thickness / 2) continue;
+                canvas.pixels[y * canvas.width + x] = color;
+                break;
+            }
+        }
+    }
+}
+
+fn drawRing(canvas: Canvas, color: u32, center: Point, radius: f32, thickness: f32) void {
+    const reach = radius + thickness;
+    const rows = clippedSpan(center[1], reach, canvas.height);
+    const columns = clippedSpan(center[0], reach, canvas.width);
+    for (rows[0]..rows[1]) |y| {
+        for (columns[0]..columns[1]) |x| {
+            const point: Point = .{ @floatFromInt(x), @floatFromInt(y) };
+            const offset = point - center;
+            const distance = @sqrt(@reduce(.Add, offset * offset));
+            if (@abs(distance - radius) <= thickness / 2) canvas.pixels[y * canvas.width + x] = color;
+        }
+    }
+}
+
+/// The pixel indices within `reach` of `center`, kept inside 0..`limit`.
+fn clippedSpan(center: f32, reach: f32, limit: usize) [2]usize {
+    const float_limit: f32 = @floatFromInt(limit);
+    const high: usize = @intFromFloat(std.math.clamp(center + reach + 1, 0, float_limit));
+    const low: usize = @intFromFloat(std.math.clamp(center - reach, 0, float_limit));
+    return .{ @min(low, high), high };
+}
+
+fn distanceToSegment(point: Point, start: Point, end: Point) f32 {
+    const segment = end - start;
+    const length_squared = @reduce(.Add, segment * segment);
+    const along = if (length_squared == 0) 0 else std.math.clamp(@reduce(.Add, (point - start) * segment) / length_squared, 0, 1);
+    const offset = point - (start + segment * @as(Point, @splat(along)));
+    return @sqrt(@reduce(.Add, offset * offset));
 }
 
 /// Top, bottom, left, right; each runs its edge's full length.
@@ -351,8 +471,8 @@ fn drawLengthwisePattern(canvas: Canvas, border_width: usize, color: u32, patter
 test "calculateTextPosition centres text and clamps it inside the overlay" {
     const text: TextDimensions = .{ .width = 20, .height = 10 };
     const overlay: TextDimensions = .{ .width = 100, .height = 50 };
-    try std.testing.expectEqual(TextOrigin{ .x = 40, .y = 20 }, calculateTextPosition(.Center, text, overlay, 0, 0));
-    try std.testing.expectEqual(TextOrigin{ .x = 80, .y = 40 }, calculateTextPosition(.BottomRight, text, overlay, 30, 30));
+    try std.testing.expectEqual(TextOrigin{ .x = 40, .y = 20 }, calculateTextPosition(.center, text, overlay, 0, 0));
+    try std.testing.expectEqual(TextOrigin{ .x = 80, .y = 40 }, calculateTextPosition(.bottom_right, text, overlay, 30, 30));
 }
 
 test "the preview's anchors match the thumbnails' at real size" {
@@ -367,35 +487,80 @@ test "the preview's anchors match the thumbnails' at real size" {
 }
 
 test "placedOrigin keeps something bigger than its box at the box's start" {
-    try std.testing.expectEqual([2]f32{ 0, 0 }, placedOrigin(f32, .BottomRight, .{ 50, 50 }, .{ 20, 20 }, .{ 5, 5 }));
+    try std.testing.expectEqual([2]f32{ 0, 0 }, placedOrigin(f32, .bottom_right, .{ 50, 50 }, .{ 20, 20 }, .{ 5, 5 }));
+}
+
+test "a text in a corner rounds only the corner facing into the thumbnail" {
+    try std.testing.expect(freeCorners(i32, .{ 0, 0 }, .{ 30, 10 }, .{ 100, 50 }).eql(.initOne(.bottom_right)));
+    try std.testing.expect(freeCorners(i32, .{ 70, 40 }, .{ 30, 10 }, .{ 100, 50 }).eql(.initOne(.top_left)));
+}
+
+test "a text on one side squares both corners on that side" {
+    const left_center = freeCorners(f32, .{ 0, 20 }, .{ 30, 10 }, .{ 100, 50 });
+    try std.testing.expect(left_center.eql(.init(.{ .top_right = true, .bottom_right = true })));
+}
+
+test "a text clear of every side rounds all four corners" {
+    try std.testing.expect(freeCorners(i32, .{ 5, 5 }, .{ 30, 10 }, .{ 100, 50 }).eql(.full));
 }
 
 test "alignedLineX keeps a line wider than its block at the block's start" {
-    try std.testing.expectEqual(@as(i32, 7), alignedLineX(7, 10, 30, .center));
-    try std.testing.expectEqual(@as(i32, 7), alignedLineX(7, 10, 30, .right));
+    try std.testing.expectEqual(7, alignedLineX(7, 10, 30, .center));
+    try std.testing.expectEqual(7, alignedLineX(7, 10, 30, .right));
 }
 
 test "borderRegions covers each edge at the border's width" {
     const regions = borderRegions(100, 50, 3);
-    try std.testing.expectEqual(@as(usize, 3), regions[0].y_end);
-    try std.testing.expectEqual(@as(usize, 47), regions[1].y_start);
-    try std.testing.expectEqual(@as(usize, 3), regions[2].x_end);
-    try std.testing.expectEqual(@as(usize, 97), regions[3].x_start);
+    try std.testing.expectEqual(3, regions[0].y_end);
+    try std.testing.expectEqual(47, regions[1].y_start);
+    try std.testing.expectEqual(3, regions[2].x_end);
+    try std.testing.expectEqual(97, regions[3].x_start);
 }
 
 test "a dash-dot border repeats a dash, a gap, a dot and a gap" {
     var pixels: [40 * 6]u32 = @splat(0);
-    drawBorder(.{ .pixels = &pixels, .width = 40, .height = 6 }, 1, 0xFFFFFFFF, .DashDot);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH - 1]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[DASH_LENGTH]);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH + DASH_GAP]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[DASH_LENGTH + DASH_GAP + 1]);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH + DASH_GAP + 1 + DASH_GAP]);
+    drawBorder(.{ .pixels = &pixels, .width = 40, .height = 6 }, 1, 0xFFFFFFFF, .dash_dot);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH - 1]);
+    try std.testing.expectEqual(0, pixels[DASH_LENGTH]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH + DASH_GAP]);
+    try std.testing.expectEqual(0, pixels[DASH_LENGTH + DASH_GAP + 1]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH + DASH_GAP + 1 + DASH_GAP]);
 }
 
 test "a solid border leaves the inside untouched" {
     var pixels: [8 * 6]u32 = @splat(0);
-    drawBorder(.{ .pixels = &pixels, .width = 8, .height = 6 }, 1, 0xFFFFFFFF, .Solid);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[0]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[2 * 8 + 3]);
+    drawBorder(.{ .pixels = &pixels, .width = 8, .height = 6 }, 1, 0xFFFFFFFF, .solid);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[0]);
+    try std.testing.expectEqual(0, pixels[2 * 8 + 3]);
+}
+
+test "a check mark covers its vertex and leaves the corners clear" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    drawCheckMarkOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .check);
+    // The vertex sits at (20 - 0.1 * 24, 20 + 0.3 * 24).
+    try std.testing.expect(pixels[27 * 40 + 18] != 0);
+    try std.testing.expectEqual(0, pixels[0]);
+    try std.testing.expectEqual(0, pixels[39 * 40 + 39]);
+}
+
+test "a corner check mark stays in the top-right corner" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    drawCheckMarkOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .corner_check);
+    var drawn_count: usize = 0;
+    for (0..40) |y| {
+        for (0..40) |x| {
+            if (pixels[y * 40 + x] == 0) continue;
+            try std.testing.expect(x >= 20 and y < 20);
+            drawn_count += 1;
+        }
+    }
+    try std.testing.expect(drawn_count > 0);
+}
+
+test "the exclusion cross covers its centre and leaves the corners clear" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    drawExclusionOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .x);
+    try std.testing.expect(pixels[20 * 40 + 20] != 0);
+    try std.testing.expectEqual(0, pixels[0]);
+    try std.testing.expectEqual(0, pixels[39 * 40 + 39]);
 }

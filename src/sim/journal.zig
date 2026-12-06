@@ -82,7 +82,7 @@ test "the journal keeps only its newest entries" {
     var journal: Journal = .init(testing.allocator);
     defer journal.deinit();
     for (0..CAPACITY + 3) |index| journal.add(.info, TEST_CLOCK, "entry {d}", .{index});
-    try testing.expectEqual(@as(usize, CAPACITY), journal.entries.items.len);
+    try testing.expectEqual(CAPACITY, journal.entries.items.len);
     try testing.expectEqualStrings("entry 3", journal.entries.items[0].text);
 }
 
@@ -91,5 +91,5 @@ test "an overlong entry is cut rather than dropped" {
     defer journal.deinit();
     const long: [MAX_TEXT_LENGTH + 50]u8 = @splat('x');
     journal.add(.warning, TEST_CLOCK, "{s}", .{&long});
-    try testing.expectEqual(@as(usize, MAX_TEXT_LENGTH), journal.entries.items[0].text.len);
+    try testing.expectEqual(MAX_TEXT_LENGTH, journal.entries.items[0].text.len);
 }

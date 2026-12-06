@@ -38,7 +38,7 @@ pub const DragOverlays = struct {
     /// Called once when a drag starts; `dragged_character` is null when `dragging_hwnd` isn't a thumbnail's, which leaves out the ghosts.
     pub fn show(self: *DragOverlays, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging_hwnd: win32.HWND, dragged_character: ?[]const u8) void {
         if (dragged_character) |name| {
-            if (config.snapping.showGhostPositionBorders) self.ghost.show(instance, font_cache, config, name);
+            if (config.snapping.show_ghost_position_borders) self.ghost.show(instance, font_cache, config, name);
         }
         showHint(&self.hint, instance, font_cache, config, dragging_hwnd);
     }
@@ -191,5 +191,5 @@ fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cach
         slog.err("Failed to get font for drag hint: {}", .{err});
         return;
     };
-    hint_box.show(instance, font, color.withAlpha(config.thumbnail.characterNameColor, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
+    hint_box.show(instance, font, color.withAlpha(config.thumbnail.character_name_text.color, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
 }

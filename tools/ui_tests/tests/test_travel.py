@@ -8,7 +8,7 @@ LEFT_BEHIND = "TravelLeftBehind"
 
 
 def travel(**settings) -> dict:
-    return {"travel": {"enabled": True, "window_seconds": 1, **settings}}
+    return {"travel": {"enabled": True, "windowSeconds": 1, **settings}}
 
 
 def split_up(logs: dict):
@@ -27,27 +27,27 @@ def none_left_behind(session, for_s: float = 4.0):
     stays("no one alerted as left behind", lambda: all(LEFT_BEHIND not in session.alerts(n) for n in (ALPHA, BRAVO, CHARLIE)), for_s)
 
 
-@covers("NotificationType.TravelLeftBehind", "TravelConfig.enabled", "TravelConfig.window_seconds",
-        "TravelConfig.threshold_mode", "TravelConfig.threshold_percent")
+@covers("Kind.TravelLeftBehind", "Travel.enabled", "Travel.windowSeconds",
+        "Travel.thresholdMode", "Travel.thresholdPercent")
 def test_a_client_left_behind_by_most_of_the_group_is_alerted(session):
-    split_up(start(session, travel(threshold_mode="percent", threshold_percent=50.0)))
+    split_up(start(session, travel(thresholdMode="Percent", thresholdPercent=50.0)))
     session.wait_for_alert(CHARLIE, LEFT_BEHIND, timeout_s=6.0)
 
 
 def test_travel_mode_is_off_by_default(session):
-    split_up(start(session, {"travel": {"window_seconds": 1}}))
+    split_up(start(session, {"travel": {"windowSeconds": 1}}))
     none_left_behind(session)
 
 
-@covers("TravelConfig.threshold_count")
+@covers("Travel.thresholdCount")
 def test_a_count_threshold_needs_that_many_together(session):
-    split_up(start(session, travel(threshold_mode="count", threshold_count=3)))
+    split_up(start(session, travel(thresholdMode="Count", thresholdCount=3)))
     none_left_behind(session)
 
 
-@covers("HotkeysConfig.hotkeyToggleTravelMode")
+@covers("Hotkeys.hotkeyToggleTravelMode")
 def test_the_travel_mode_key_turns_it_on(session):
-    logs = start(session, {"travel": {"window_seconds": 1}, "hotkeys": {"hotkeyToggleTravelMode": f"0x{VK_F13:02X}"}})
+    logs = start(session, {"travel": {"windowSeconds": 1}, "hotkeys": {"hotkeyToggleTravelMode": f"0x{VK_F13:02X}"}})
     session.switch_to(ALPHA)
     session.press(VK_F13)
     split_up(logs)

@@ -5,6 +5,9 @@ const format = @import("../util/format.zig");
 
 const RateUnit = activity.RateUnit;
 
+const ACTIVE_LASER = "\u{25CF}";
+const IDLE_LASER = "\u{25CB}";
+
 pub const Kind = enum { incoming_dps, outgoing_dps, mining_volume, mining_isk, bounty_isk };
 
 pub const Reading = struct {
@@ -26,6 +29,12 @@ pub fn write(writer: *std.Io.Writer, reading: Reading) void {
         .mining_isk, .bounty_isk => writer.writeAll(format.formatIskAbbreviated(&number_buf, reading.value)) catch {},
     }
     if (reading.unit) |unit| writer.print(" {s}/{s}", .{ quantity(reading.kind), unit.suffix() }) catch {};
+}
+
+/// A filled circle per cycling laser, then a hollow one per idle laser: laser_glyphs' drawing as text, for the state file.
+pub fn writeLasers(writer: *std.Io.Writer, active_count: u8, fitted_count: u8) void {
+    for (0..active_count) |_| writer.writeAll(ACTIVE_LASER) catch {};
+    for (active_count..@max(active_count, fitted_count)) |_| writer.writeAll(IDLE_LASER) catch {};
 }
 
 fn prefix(kind: Kind) []const u8 {
@@ -64,4 +73,11 @@ test "write adds the prefix and rounds by kind" {
 test "write groups mined volume and ends a rate with its period" {
     try expectText("M: 1,284 m3/hr", .{ .kind = .mining_volume, .value = 1284, .has_prefix = true, .unit = .hour });
     try expectText("200k ISK/min", .{ .kind = .bounty_isk, .value = 200_000, .has_prefix = false, .unit = .minute });
+}
+
+test "writeLasers fills a circle per cycling laser and leaves the idle ones hollow" {
+    var buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    writeLasers(&writer, 1, 3);
+    try testing.expectEqualStrings("\u{25CF}\u{25CB}\u{25CB}", writer.buffered());
 }

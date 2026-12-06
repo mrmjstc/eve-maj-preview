@@ -3,7 +3,7 @@
 Usage, from anywhere in the repo:
     python tools/checks/run_all.py
 
-duplicates.py is left out: its matches are for review, not a gate. The exit code is 1 if any checker failed.
+duplicates.py gates only on stale allowlist entries: its matches are for review. The exit code is 1 if any checker failed.
 """
 import os
 import subprocess
@@ -11,7 +11,8 @@ import sys
 
 from shared import CHECKS
 
-GATES = ("style_check", "config_docs", "dead_code", "import_cycles", "lang_keys", "stale_refs", "knots_patches")
+# Each checker with the arguments it gates with.
+GATES = (("style_check",), ("config_docs",), ("dead_code",), ("import_cycles",), ("lang_keys",), ("stale_refs",), ("knots_patches",), ("duplicates", "--stale"))
 
 
 def main():
@@ -19,8 +20,8 @@ def main():
     # Piped, a child would write in the console's code page; findings quote source text, which can be any Unicode.
     environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     failed = []
-    for name in GATES:
-        result = subprocess.run([sys.executable, os.path.join(CHECKS, name + ".py")], capture_output=True, encoding="utf-8", errors="replace", env=environment)
+    for name, *arguments in GATES:
+        result = subprocess.run([sys.executable, os.path.join(CHECKS, name + ".py"), *arguments], capture_output=True, encoding="utf-8", errors="replace", env=environment)
         if result.returncode == 0:
             print(f"{name}: ok")
             continue

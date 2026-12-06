@@ -134,18 +134,18 @@ fn testRegion(width: i32, height: i32) win32.RECT {
 
 test "calculateRegionFitGrid gives a single thumbnail the whole region" {
     const grid = calculateRegionFitGrid(testRegion(1600, 900), 1, 0, 0, WIDESCREEN, null);
-    try testing.expectEqual(@as(u32, 1), grid.columns);
-    try testing.expectEqual(@as(u32, 1), grid.rows);
-    try testing.expectEqual(@as(i32, 1600), grid.cell_width);
-    try testing.expectEqual(@as(i32, 900), grid.cell_height);
+    try testing.expectEqual(1, grid.columns);
+    try testing.expectEqual(1, grid.rows);
+    try testing.expectEqual(1600, grid.cell_width);
+    try testing.expectEqual(900, grid.cell_height);
 }
 
 test "calculateRegionFitGrid lays four widescreen thumbnails out 2x2" {
     const grid = calculateRegionFitGrid(testRegion(1600, 900), 4, 0, 0, WIDESCREEN, null);
-    try testing.expectEqual(@as(u32, 2), grid.columns);
-    try testing.expectEqual(@as(u32, 2), grid.rows);
-    try testing.expectEqual(@as(i32, 800), grid.cell_width);
-    try testing.expectEqual(@as(i32, 450), grid.cell_height);
+    try testing.expectEqual(2, grid.columns);
+    try testing.expectEqual(2, grid.rows);
+    try testing.expectEqual(800, grid.cell_width);
+    try testing.expectEqual(450, grid.cell_height);
 }
 
 test "calculateRegionFitGrid fits every count without a spare row or column" {
@@ -166,29 +166,29 @@ test "calculateRegionFitGrid breaks a capped tie toward the axis with more room"
     const cap: RegionFitCap = .{ .width = 400, .height = 225 };
 
     const tall = calculateRegionFitGrid(testRegion(800, 1800), 2, 0, 0, WIDESCREEN, cap);
-    try testing.expectEqual(@as(u32, 1), tall.columns);
-    try testing.expectEqual(@as(u32, 2), tall.rows);
-    try testing.expectEqual(@as(i32, 400), tall.cell_width);
+    try testing.expectEqual(1, tall.columns);
+    try testing.expectEqual(2, tall.rows);
+    try testing.expectEqual(400, tall.cell_width);
 
     const wide = calculateRegionFitGrid(testRegion(1800, 800), 2, 0, 0, WIDESCREEN, cap);
-    try testing.expectEqual(@as(u32, 2), wide.columns);
-    try testing.expectEqual(@as(u32, 1), wide.rows);
-    try testing.expectEqual(@as(i32, 225), wide.cell_height);
+    try testing.expectEqual(2, wide.columns);
+    try testing.expectEqual(1, wide.rows);
+    try testing.expectEqual(225, wide.cell_height);
 }
 
 test "fitAspect fits the box by its tighter side and never goes below 1px" {
     const wide = fitAspect(100, 10, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 18), wide.width);
-    try testing.expectEqual(@as(i32, 10), wide.height);
+    try testing.expectEqual(18, wide.width);
+    try testing.expectEqual(10, wide.height);
 
     const tall = fitAspect(160, 900, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 160), tall.width);
-    try testing.expectEqual(@as(i32, 90), tall.height);
+    try testing.expectEqual(160, tall.width);
+    try testing.expectEqual(90, tall.height);
 
     const empty = fitAspect(0, 10, WIDESCREEN);
-    try testing.expectEqual(@as(i32, 1), empty.width);
-    try testing.expectEqual(@as(i32, 1), empty.height);
-    try testing.expectEqual(@as(i32, 1), fitAspect(-5, -5, WIDESCREEN).width);
+    try testing.expectEqual(1, empty.width);
+    try testing.expectEqual(1, empty.height);
+    try testing.expectEqual(1, fitAspect(-5, -5, WIDESCREEN).width);
 }
 
 test "regionFitColumnRow starts each direction in its own corner" {
@@ -229,9 +229,9 @@ test "regionFitPositionForGrid strides by cell size plus spacing from the region
     const region: win32.RECT = .{ .left = 100, .top = 50, .right = 1710, .bottom = 960 };
     const grid: RegionFitGrid = .{ .columns = 2, .rows = 2, .cell_width = 800, .cell_height = 450 };
     const bottom_right = regionFitPositionForGrid(region, grid, 3, .RowFirst_LTR_TTB, 10);
-    try testing.expectEqual(@as(i32, 910), bottom_right.x);
-    try testing.expectEqual(@as(i32, 510), bottom_right.y);
+    try testing.expectEqual(910, bottom_right.x);
+    try testing.expectEqual(510, bottom_right.y);
     const mirrored = regionFitPositionForGrid(region, grid, 3, .RowFirst_RTL_TTB, 10);
-    try testing.expectEqual(@as(i32, 100), mirrored.x);
-    try testing.expectEqual(@as(i32, 510), mirrored.y);
+    try testing.expectEqual(100, mirrored.x);
+    try testing.expectEqual(510, mirrored.y);
 }

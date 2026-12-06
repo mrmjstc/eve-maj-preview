@@ -25,22 +25,26 @@ const CpuSample = struct {
     wall_time: win32.Ticks,
 };
 
+const VramQuery = struct {
+    query: win32.PDH_HQUERY,
+    counter: win32.PDH_HCOUNTER,
+};
+
 /// Main thread only, so unlocked.
 pub const ResourceTracker = struct {
     allocator: std.mem.Allocator,
-    cpu_samples: std.AutoHashMap(win32.DWORD, CpuSample),
-    stats: std.AutoHashMap(win32.DWORD, ProcessResourceStats),
+    cpu_samples: std.AutoHashMapUnmanaged(win32.DWORD, CpuSample),
+    stats: std.AutoHashMapUnmanaged(win32.DWORD, ProcessResourceStats),
     logical_processor_count: f32,
-    pdh_query: win32.PDH_HQUERY = null,
-    pdh_counter: win32.PDH_HCOUNTER = null,
-    is_vram_available: bool = false,
+    /// Null when the PDH counter couldn't be set up, so VRAM use doesn't show.
+    vram_query: ?VramQuery = null,
     pdh_buffer: std.ArrayList(u8) = .empty,
 
     pub fn init(allocator: std.mem.Allocator) ResourceTracker {
         var self: ResourceTracker = .{
             .allocator = allocator,
-            .cpu_samples = .init(allocator),
-            .stats = .init(allocator),
+            .cpu_samples = .empty,
+            .stats = .empty,
             .logical_processor_count = @floatFromInt(@max(win32.GetActiveProcessorCount(win32.ALL_PROCESSOR_GROUPS), 1)),
         };
         self.initVram();
@@ -48,29 +52,28 @@ pub const ResourceTracker = struct {
     }
 
     fn initVram(self: *ResourceTracker) void {
-        var query: win32.PDH_HQUERY = null;
-        const open_status = win32.PdhOpenQueryA(null, 0, &query);
-        if (open_status != 0) {
+        var opened_query: ?win32.PDH_HQUERY = null;
+        const open_status = win32.PdhOpenQueryA(null, 0, &opened_query);
+        if (open_status != 0 or opened_query == null) {
             slog.warn("Failed to open a PDH query, so VRAM use won't show: 0x{X}", .{@as(u32, @bitCast(open_status))});
             return;
         }
-        var counter: win32.PDH_HCOUNTER = null;
-        const add_status = win32.PdhAddEnglishCounterA(query, VRAM_COUNTER_PATH, 0, &counter);
-        if (add_status != 0) {
+        const query = opened_query.?;
+        var added_counter: ?win32.PDH_HCOUNTER = null;
+        const add_status = win32.PdhAddEnglishCounterA(query, VRAM_COUNTER_PATH, 0, &added_counter);
+        if (add_status != 0 or added_counter == null) {
             slog.warn("Failed to add PDH counter '{s}', so VRAM use won't show: 0x{X}", .{ VRAM_COUNTER_PATH, @as(u32, @bitCast(add_status)) });
             _ = win32.PdhCloseQuery(query);
             return;
         }
-        self.pdh_query = query;
-        self.pdh_counter = counter;
-        self.is_vram_available = true;
+        self.vram_query = .{ .query = query, .counter = added_counter.? };
     }
 
     pub fn deinit(self: *ResourceTracker) void {
-        if (self.pdh_query) |q| _ = win32.PdhCloseQuery(q);
+        if (self.vram_query) |vram_query| _ = win32.PdhCloseQuery(vram_query.query);
         self.pdh_buffer.deinit(self.allocator);
-        self.cpu_samples.deinit();
-        self.stats.deinit();
+        self.cpu_samples.deinit(self.allocator);
+        self.stats.deinit(self.allocator);
     }
 
     pub fn getStats(self: *const ResourceTracker, process_id: win32.DWORD) ProcessResourceStats {
@@ -83,8 +86,8 @@ pub const ResourceTracker = struct {
             if (eve_window.process_id == 0) continue;
             self.sampleCpuAndRam(eve_window.process_id, now);
         }
-        if (self.is_vram_available) {
-            self.pollVram(windows) catch |err| {
+        if (self.vram_query) |vram_query| {
+            self.pollVram(vram_query, windows) catch |err| {
                 slog.warn("Failed to poll VRAM use: {}", .{err});
             };
         }
@@ -96,7 +99,7 @@ pub const ResourceTracker = struct {
         const handle = win32.OpenProcess(win32.PROCESS_QUERY_LIMITED_INFORMATION, win32.FALSE, process_id) orelse return;
         defer _ = win32.CloseHandle(handle);
 
-        const entry = self.stats.getOrPut(process_id) catch |err| {
+        const entry = self.stats.getOrPut(self.allocator, process_id) catch |err| {
             slog.warn("Failed to track stats for pid {}: {}", .{ process_id, err });
             return;
         };
@@ -116,7 +119,7 @@ pub const ResourceTracker = struct {
                     entry.value_ptr.cpu_percent = @floatCast(std.math.clamp(raw_percent, 0.0, 100.0));
                 }
             }
-            self.cpu_samples.put(process_id, .{ .cpu_time_ms = cpu_time_ms, .wall_time = now }) catch |err| {
+            self.cpu_samples.put(self.allocator, process_id, .{ .cpu_time_ms = cpu_time_ms, .wall_time = now }) catch |err| {
                 slog.warn("Failed to record CPU sample for pid {}: {}", .{ process_id, err });
             };
         }
@@ -129,7 +132,7 @@ pub const ResourceTracker = struct {
     }
 
     /// One wildcard query covers every process; each instance is matched to a client by its pid.
-    fn pollVram(self: *ResourceTracker, windows: []const scout.EveWindow) !void {
+    fn pollVram(self: *ResourceTracker, vram_query: VramQuery, windows: []const scout.EveWindow) !void {
         for (windows) |eve_window| {
             if (self.stats.getPtr(eve_window.process_id)) |process_stats| {
                 process_stats.vram_mb = 0;
@@ -137,17 +140,17 @@ pub const ResourceTracker = struct {
             }
         }
 
-        if (win32.PdhCollectQueryData(self.pdh_query) != 0) return error.CollectQueryDataFailed;
+        if (win32.PdhCollectQueryData(vram_query.query) != 0) return error.CollectQueryDataFailed;
 
         var buffer_size: win32.DWORD = 0;
         var item_count: win32.DWORD = 0;
-        const size_status = win32.PdhGetFormattedCounterArrayA(self.pdh_counter, win32.PDH_FMT_LARGE, &buffer_size, &item_count, null);
+        const size_status = win32.PdhGetFormattedCounterArrayA(vram_query.counter, win32.PDH_FMT_LARGE, &buffer_size, &item_count, null);
         if (size_status != win32.PDH_MORE_DATA or buffer_size == 0) return;
 
         try self.pdh_buffer.resize(self.allocator, buffer_size);
         var out_size = buffer_size;
         var out_count: win32.DWORD = 0;
-        if (win32.PdhGetFormattedCounterArrayA(self.pdh_counter, win32.PDH_FMT_LARGE, &out_size, &out_count, self.pdh_buffer.items.ptr) != 0) return error.GetCounterArrayFailed;
+        if (win32.PdhGetFormattedCounterArrayA(vram_query.counter, win32.PDH_FMT_LARGE, &out_size, &out_count, self.pdh_buffer.items.ptr) != 0) return error.GetCounterArrayFailed;
 
         const items: [*]win32.PDH_FMT_COUNTERVALUE_ITEM_A = @ptrCast(@alignCast(self.pdh_buffer.items.ptr));
         for (items[0..out_count]) |item| {
@@ -201,8 +204,8 @@ fn parsePidFromInstanceName(name: []const u8) ?win32.DWORD {
 const testing = std.testing;
 
 test "parsePidFromInstanceName reads the pid and rejects names without one" {
-    try testing.expectEqual(@as(?win32.DWORD, 1234), parsePidFromInstanceName("pid_1234_luid_0x0_0xABCD_phys_0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("luid_0x0_0xABCD_phys_0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("pid__luid_0x0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("pid_99999999999_luid_0x0"));
+    try testing.expectEqual(1234, parsePidFromInstanceName("pid_1234_luid_0x0_0xABCD_phys_0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("luid_0x0_0xABCD_phys_0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("pid__luid_0x0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("pid_99999999999_luid_0x0"));
 }

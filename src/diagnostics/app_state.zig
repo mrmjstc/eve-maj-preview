@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const config = @import("../config.zig");
+const wire = @import("../config/wire.zig");
 const roster = @import("../clients/roster.zig");
 const window = @import("../thumbnail/window.zig");
 const overlay = @import("../thumbnail/overlay.zig");
@@ -45,7 +46,9 @@ pub const Sources = struct {
     /// Borrowed for one capture.
     excluded_characters: []const []const u8,
     /// Borrowed for one capture.
-    hotkey_groups: []const config.HotkeyGroupConfig,
+    checked_characters: []const []const u8,
+    /// Borrowed for one capture.
+    hotkey_groups: []const config.HotkeyGroup,
     /// Borrowed for one capture.
     thumbnails: []const window.ThumbnailWindow,
     /// Borrowed for one capture.
@@ -82,13 +85,14 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
         const active = client.notifications.items();
         const alerts = try arena.alloc(Snapshot.Alert, active.len);
         for (active, alerts) |*alert, *alert_entry| alert_entry.* = .{
-            .notification_type = alert.notification_type,
+            .notification_type = wire.savedTag(alert.notification_type),
             .text = alert.text,
             .shows_text = alert.shows_text,
             .shows_border = alert.shows_border,
             .flashes_border = alert.flashes_border,
             .border_color = alert.border_color_override,
             .text_color = alert.text_color_override,
+            .chip_color = alert.chip_color_override,
         };
         entry.* = .{
             .character_name = client.character_name,
@@ -99,6 +103,8 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
             .outgoing_dps = client.stats.outgoing_dps,
             .mining_rate = client.stats.mining_rate,
             .mining_isk_rate = client.stats.mining_isk_rate,
+            .active_laser_count = client.stats.active_laser_count,
+            .fitted_laser_count = client.stats.fitted_laser_count,
             .bounty_isk_rate = client.stats.bounty_isk_rate,
         };
     }
@@ -109,6 +115,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
         .active_hwnd = if (sources.active_hwnd) |hwnd| @intFromPtr(hwnd) else null,
         .are_hotkeys_suspended = sources.are_hotkeys_suspended,
         .excluded_characters = sources.excluded_characters,
+        .checked_characters = sources.checked_characters,
         .groups = groups,
         .thumbnails = thumbnails,
         .clients = clients,
@@ -143,6 +150,7 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .box = snapshotBox(drawn_text.box),
         .color = drawn_text.color,
         .bg_color = drawn_text.bg_color,
+        .bg_corner_radius = drawn_text.bg_corner_radius,
         .font = if (drawn_text.font) |*font| snapshotFont(font) else null,
     };
     return .{
@@ -152,13 +160,17 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .shows_border = settings.show_border,
         .border_width = settings.border_width,
         .border_color = settings.border_color,
-        .border_style = settings.border_style,
+        .border_style = wire.savedTag(settings.border_style),
         .shows_exclusion = settings.show_exclusion_overlay,
-        .exclusion_style = settings.exclusion_overlay_style,
+        .exclusion_style = wire.savedTag(settings.exclusion_overlay_style),
         .exclusion_color = settings.exclusion_overlay_color,
+        .shows_check_mark = settings.show_check_mark_overlay,
+        .check_mark_style = wire.savedTag(settings.check_mark_overlay_style),
+        .check_mark_color = settings.check_mark_overlay_color,
         .texts = texts,
         .notifications = if (drawn.notifications) |box| snapshotBox(box) else null,
         .notifications_bg_color = drawn.notifications_bg_color,
+        .notifications_bg_corner_radius = drawn.notifications_bg_corner_radius,
         .notification_color = drawn.notification_color,
         .connection_map = if (drawn.connection_map) |box| snapshotBox(box) else null,
     };
@@ -178,7 +190,7 @@ fn historyEntries(arena: std.mem.Allocator, source: *const history_mod.Notificat
     const copies = source.snapshot(try arena.alloc(history_mod.Entry, state_file.HISTORY_LIMIT));
     const entries = try arena.alloc(Snapshot.HistoryEntry, copies.len);
     for (copies, entries) |*recorded, *entry| {
-        entry.* = .{ .notification_type = recorded.notification_type, .character_name = recorded.characterName(), .text = recorded.text() };
+        entry.* = .{ .notification_type = wire.savedTag(recorded.notification_type), .character_name = recorded.characterName(), .text = recorded.text() };
     }
     return entries;
 }

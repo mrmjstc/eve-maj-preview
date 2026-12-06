@@ -15,7 +15,7 @@ pub const SITE_URL = "https://evestars.net";
 const BASE_URL = SITE_URL ++ "/api/v1";
 /// More groups and characters than this go unlisted.
 pub const MAX_TARGETS = 64;
-/// A send's result and the Ansiblex warning.
+/// Room for a send's result and the Ansiblex warning.
 const NOTICE_MAX_LINES = 2;
 pub const ANSIBLEX_ZONE_COUNT = 5;
 
@@ -108,7 +108,7 @@ pub const AvoidedPlace = struct {
     id: u32,
     kind: Kind,
     /// Which one, for a constellation the map knows.
-    constellation: ?u16 = null,
+    constellation: ?universe.ConstellationIndex = null,
     /// Which one, for a region the map knows.
     region: ?RegionIndex = null,
 
@@ -139,8 +139,8 @@ pub const AvoidList = struct {
     }
 
     pub fn avoidanceOf(self: *const AvoidList, system: SystemIndex) Avoidance {
-        if (self.listed.isSet(system)) return .listed;
-        return if (self.in_area.isSet(system)) .in_area else .none;
+        if (self.listed.isSet(system.toInt())) return .listed;
+        return if (self.in_area.isSet(system.toInt())) .in_area else .none;
     }
 
     pub fn isAvoided(self: *const AvoidList, system: SystemIndex) bool {
@@ -165,20 +165,20 @@ pub const AvoidList = struct {
     pub fn toggled(self: *const AvoidList, system: SystemIndex) !AvoidList {
         var changed = self.*;
         const system_id = universe.systemInfo(system).id;
-        if (self.listed.isSet(system)) {
+        if (self.listed.isSet(system.toInt())) {
             changed.count = 0;
             for (self.slice()) |place| {
                 if (place.kind == .system and place.id == system_id) continue;
                 changed.places[changed.count] = place;
                 changed.count += 1;
             }
-            changed.listed.unset(system);
+            changed.listed.unset(system.toInt());
             return changed;
         }
         if (self.count == MAX_AVOIDED_PLACES) return error.AvoidListFull;
         changed.places[changed.count] = .{ .id = system_id, .kind = .system };
         changed.count += 1;
-        changed.listed.set(system);
+        changed.listed.set(system.toInt());
         return changed;
     }
 
@@ -195,7 +195,7 @@ pub const AvoidList = struct {
 
 /// Who a destination can be sent to.
 pub const Target = struct {
-    /// Goes to Eve Stars rather than the name, which a group and a character can share.
+    /// Sent to Eve Stars instead of the name, which a group and a character can share.
     id: u64,
     name: Text,
     kind: Kind,
@@ -369,7 +369,7 @@ pub fn parseAvoid(arena: std.mem.Allocator, body: []const u8) !AvoidList {
     for (answer.avoid) |row| {
         var place: AvoidedPlace = .{ .id = row.id, .kind = std.meta.stringToEnum(AvoidedPlace.Kind, row.kind) orelse .other };
         switch (place.kind) {
-            .system => if (universe.findSystemById(row.id)) |system| list.listed.set(system),
+            .system => if (universe.findSystemById(row.id)) |system| list.listed.set(system.toInt()),
             .constellation => place.constellation = findConstellation(row.name),
             .region => place.region = universe.findRegionById(row.id),
             .other => {},
@@ -476,9 +476,9 @@ fn errorAnswerOf(arena: std.mem.Allocator, body: []const u8) ErrorAnswer {
 }
 
 /// Eve Stars names constellations, which the map knows only by name; searched linearly, as this runs once per answer.
-fn findConstellation(name: []const u8) ?u16 {
+fn findConstellation(name: []const u8) ?universe.ConstellationIndex {
     for (0..universe.SYSTEM_COUNT) |index| {
-        const constellation = universe.systemInfo(@intCast(index)).constellation;
+        const constellation = universe.systemInfo(.fromInt(index)).constellation;
         if (std.mem.eql(u8, universe.constellationName(constellation), name)) return constellation;
     }
     return null;
@@ -488,7 +488,7 @@ fn markAreas(list: *AvoidList) void {
     for (list.slice()) |place| {
         if (place.constellation == null and place.region == null) continue;
         for (0..universe.SYSTEM_COUNT) |index| {
-            const info = universe.systemInfo(@intCast(index));
+            const info = universe.systemInfo(.fromInt(index));
             const is_inside = if (place.region) |region| region == info.region else if (place.constellation) |constellation| constellation == info.constellation else false;
             if (is_inside) list.in_area.set(index);
         }
@@ -521,9 +521,9 @@ fn writeAvoidZones(writer: *std.Io.Writer, options: *const RouteOptions) !void {
 
 fn securityParameter(preference: types.RoutePreference) []const u8 {
     return switch (preference) {
-        .Shorter => "shortest",
-        .Safer => "safest",
-        .LessSecure => "unsafest",
+        .shorter => "shortest",
+        .safer => "safest",
+        .less_secure => "unsafest",
     };
 }
 
@@ -532,7 +532,7 @@ fn isOffline(row: CharacterRow) bool {
     return row.online == false;
 }
 
-/// Of `member_ids`; searched linearly, as an account has only a few dozen characters.
+/// How many of `member_ids` could take the route; searched linearly, as an account has only a few dozen characters.
 fn reachableCount(characters: []const CharacterRow, member_ids: []const u64) usize {
     var count: usize = 0;
     for (characters) |row| {
@@ -562,38 +562,38 @@ test "parseBridges reads each gate's ends, and whether the list is ready" {
         \\{"id":3,"from":{"id":30000142},"to":{"id":31000005}}]}
     );
     try testing.expect(bridges.is_ready);
-    try testing.expectEqual(@as(usize, 2), bridges.count);
+    try testing.expectEqual(2, bridges.count);
     try testing.expectEqual(universe.findSystem("Jita").?, bridges.bridges[0].from);
     try testing.expect(bridges.isTwoWay(bridges.bridges[0]));
     try testing.expect(!(try parseBridges(arena.allocator(), "{\"ready\":false}")).is_ready);
 }
 
 test "sendUrl leaves out the start, so each character sets off from where it is" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Shorter, .uses_ansiblex = false });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .shorter, .uses_ansiblex = false });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=shortest&bridges=false&avoid=saved", url);
 }
 
 test "sendUrl lists every target in the one call" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{ 1, 2, 3 }, &.{ .preference = .Shorter, .uses_ansiblex = false });
+    const url = try sendUrl(testing.allocator, 30002187, &.{ 1, 2, 3 }, &.{ .preference = .shorter, .uses_ansiblex = false });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=1,2,3&security=shortest&bridges=false&avoid=saved", url);
 }
 
 test "sendUrl carries the route's options" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .LessSecure, .uses_ansiblex = true });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .less_secure, .uses_ansiblex = true });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=unsafest&bridges=true&avoid=saved", url);
 }
 
 test "sendUrl asks for every waypoint only when set to" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Shorter, .uses_ansiblex = false, .sets_every_waypoint = true });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .shorter, .uses_ansiblex = false, .sets_every_waypoint = true });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=shortest&bridges=false&avoid=saved&waypoints=every", url);
 }
 
 test "sendUrl sends refused zones only with Ansiblex on" {
-    var options: RouteOptions = .{ .preference = .Shorter, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
+    var options: RouteOptions = .{ .preference = .shorter, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
     const with_gates = try sendUrl(testing.allocator, 1, &.{2}, &options);
     defer testing.allocator.free(with_gates);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=1&send=2&security=shortest&bridges=true&avoid=saved&avoidZones=1,5", with_gates);
@@ -605,14 +605,14 @@ test "sendUrl sends refused zones only with Ansiblex on" {
 }
 
 test "sendUrl pins an alternative through its via" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Safer, .uses_ansiblex = false, .via_id = 30004080 });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .safer, .uses_ansiblex = false, .via_id = 30004080 });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=safest&bridges=false&avoid=saved&via=30004080", url);
 }
 
 test "routeUrl plans from a start with the others, and sends nothing" {
     const url = try routeUrl(testing.allocator, 30000142, 30002187, &.{
-        .preference = .Shorter,
+        .preference = .shorter,
         .uses_ansiblex = true,
         .avoids_zone = .{ true, false, false, false, false },
     });
@@ -630,15 +630,15 @@ test "parseRoutes walks each route's legs from the start, and keeps an alternati
         \\{"rank":2,"jumps":2,"killsLastHour":3,"via":{"id":30000139,"name":"Urlen"},
         \\"legs":[{"from":{"id":30000142},"to":{"id":30000139}},{"from":{"id":30000139},"to":{"id":30000144}}]}]}
     );
-    try testing.expectEqual(@as(usize, 2), routes.count);
+    try testing.expectEqual(2, routes.count);
     try testing.expect(routes.is_missing_ansiblex);
     const fastest = &routes.slice()[0];
-    try testing.expectEqual(@as(u32, 66), fastest.kills_last_hour);
-    try testing.expectEqual(@as(?SystemIndex, null), fastest.via);
+    try testing.expectEqual(66, fastest.kills_last_hour);
+    try testing.expectEqual(null, fastest.via);
     try testing.expectEqualSlices(SystemIndex, &.{ universe.findSystem("Jita").?, universe.findSystem("Perimeter").? }, fastest.slice());
     const other = &routes.slice()[1];
     try testing.expectEqual(universe.findSystem("Urlen"), other.via);
-    try testing.expectEqual(@as(usize, 3), other.system_count);
+    try testing.expectEqual(3, other.system_count);
 }
 
 test "parseAvoid marks named systems apart from those inside an avoided area, and keeps kinds it doesn't know" {
@@ -648,7 +648,7 @@ test "parseAvoid marks named systems apart from those inside an avoided area, an
         \\{"avoid":[{"id":30002813,"name":"Tama","kind":"system"},{"id":10000002,"name":"The Forge","kind":"region"},
         \\{"id":1,"name":"Somewhere","kind":"faction"}],"changedAt":"2026-11-02T18:20:00.000Z"}
     );
-    try testing.expectEqual(@as(usize, 3), list.count);
+    try testing.expectEqual(3, list.count);
     try testing.expectEqual(Avoidance.listed, list.avoidanceOf(universe.findSystem("Tama").?));
     try testing.expectEqual(Avoidance.in_area, list.avoidanceOf(universe.findSystem("Jita").?));
     try testing.expectEqual(Avoidance.none, list.avoidanceOf(universe.findSystem("Amarr").?));
@@ -677,8 +677,8 @@ test "toggled names a system, then takes it off again, leaving the rest in order
 
     const removed = try added.toggled(universe.findSystem("Tama").?);
     try testing.expectEqual(Avoidance.none, removed.avoidanceOf(universe.findSystem("Tama").?));
-    try testing.expectEqual(@as(usize, 2), removed.count);
-    try testing.expectEqual(@as(u32, 10000002), removed.slice()[0].id);
+    try testing.expectEqual(2, removed.count);
+    try testing.expectEqual(10000002, removed.slice()[0].id);
 }
 
 test "a system inside an avoided area is listed on its own when toggled" {
@@ -712,20 +712,20 @@ test "parseTargets lists groups first, drops offline characters and carries why 
         \\"groups":[{"id":9,"name":"Haulers","characters":[1,2]},{"id":8,"name":"Scouts","characters":[2]}]}
     ;
     const targets = try parseTargets(arena.allocator(), body);
-    try testing.expectEqual(@as(usize, 4), targets.count);
+    try testing.expectEqual(4, targets.count);
     const items = targets.slice();
     try testing.expectEqual(Target.Kind.group, items[0].kind);
-    try testing.expectEqual(@as(usize, 1), items[0].character_count);
+    try testing.expectEqual(1, items[0].character_count);
     try testing.expect(items[0].can_send);
-    try testing.expectEqual(@as(usize, 0), items[1].character_count);
+    try testing.expectEqual(0, items[1].character_count);
     try testing.expect(!items[1].can_send);
     try testing.expectEqualStrings(NO_ONE_ONLINE, items[1].why.slice());
     try testing.expectEqualStrings("Alpha", items[2].name.slice());
     try testing.expectEqualStrings("Charlie", items[3].name.slice());
     try testing.expect(!items[3].can_send);
     try testing.expectEqualStrings("Sign in again.", items[3].why.slice());
-    try testing.expectEqual(@as(usize, 1), targets.sendableCharacterCount());
-    try testing.expectEqual(@as(usize, 2), targets.groupCount());
+    try testing.expectEqual(1, targets.sendableCharacterCount());
+    try testing.expectEqual(2, targets.groupCount());
 }
 
 test "parseSend sums up a partial send in one line, and only nobody set counts as failing" {
@@ -739,7 +739,7 @@ test "parseSend sums up a partial send in one line, and only nobody set counts a
     const notice = try parseSend(arena.allocator(), body);
     try testing.expect(!notice.is_failure);
     try testing.expectEqualStrings("Amarr: set for 1 of 2", notice.line(0));
-    try testing.expectEqual(@as(usize, 1), notice.line_count);
+    try testing.expectEqual(1, notice.line_count);
 
     const nobody = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Bravo\"},\"set\":false,\"said\":\"Not logged in.\"}]}");
     try testing.expect(nobody.is_failure);
@@ -762,7 +762,7 @@ test "parseSend says when Eve Stars had no Ansiblex gates to plot with" {
     try testing.expectEqualStrings(ANSIBLEX_NOT_READY, notice.line(1));
 
     const without = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"ansiblex\":null,\"sent\":[]}");
-    try testing.expectEqual(@as(usize, 1), without.line_count);
+    try testing.expectEqual(1, without.line_count);
 }
 
 test "failureOf words what a status means, and passes on a 400's reason" {

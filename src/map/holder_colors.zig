@@ -8,11 +8,11 @@ const slog = log.Scoped("map");
 
 /// The most alliances whose logo colours are kept, against about 70 holding space today; one more starts the list again.
 pub const MAX_ALLIANCES = 200;
-/// A cache file with another is ignored, so a change to how colours are picked takes effect.
+/// A cache file with another version is ignored, so a change to how colours are picked takes effect.
 const CACHE_VERSION = 1;
 /// Kept for a logo with no colour to pick, so it isn't fetched again.
 pub const NO_COLOR: u32 = 0;
-/// NPC factions' IDs lie here; alliances' never do.
+/// Where NPC faction IDs start; alliance IDs are never in their range.
 const FIRST_FACTION_ID = 500_000;
 const LAST_FACTION_ID = 500_999;
 /// A pixel more see-through than this is the logo's background.
@@ -240,25 +240,25 @@ test "logo colours read back as written, a missing colour included" {
     const json_text = try colors.toJson(testing.allocator);
     defer testing.allocator.free(json_text);
     const read = LogoColors.parse(testing.allocator, json_text);
-    try testing.expectEqual(@as(usize, 2), read.count);
-    try testing.expectEqual(@as(?u32, 0xFFE8C547), read.get(1354830081));
-    try testing.expectEqual(@as(?u32, NO_COLOR), read.get(99003581));
-    try testing.expectEqual(@as(?u32, null), read.get(498125261));
+    try testing.expectEqual(2, read.count);
+    try testing.expectEqual(0xFFE8C547, read.get(1354830081));
+    try testing.expectEqual(NO_COLOR, read.get(99003581));
+    try testing.expectEqual(null, read.get(498125261));
 }
 
 test "a cache from another version, or that doesn't parse, is ignored" {
-    try testing.expectEqual(@as(usize, 0), LogoColors.parse(testing.allocator, "{\"version\":0,\"alliances\":[{\"id\":99,\"color\":\"0xFFFF0000\"}]}").count);
-    try testing.expectEqual(@as(usize, 0), LogoColors.parse(testing.allocator, "{not json").count);
+    try testing.expectEqual(0, LogoColors.parse(testing.allocator, "{\"version\":0,\"alliances\":[{\"id\":99,\"color\":\"0xFFFF0000\"}]}").count);
+    try testing.expectEqual(0, LogoColors.parse(testing.allocator, "{not json").count);
     const read = LogoColors.parse(testing.allocator, "{\"version\":1,\"alliances\":[{\"id\":99,\"color\":\"0xFF00FF00\"}]}");
-    try testing.expectEqual(@as(?u32, 0xFF00FF00), read.get(99));
+    try testing.expectEqual(0xFF00FF00, read.get(99));
 }
 
 test "a full list starts again rather than growing" {
     var colors: LogoColors = .{};
     for (0..MAX_ALLIANCES) |index| colors.put(@intCast(index + 1), 0xFF123456);
-    try testing.expectEqual(@as(usize, MAX_ALLIANCES), colors.count);
+    try testing.expectEqual(MAX_ALLIANCES, colors.count);
     colors.put(MAX_ALLIANCES + 1, 0xFF654321);
-    try testing.expectEqual(@as(usize, 1), colors.count);
-    try testing.expectEqual(@as(?u32, null), colors.get(1));
-    try testing.expectEqual(@as(?u32, 0xFF654321), colors.get(MAX_ALLIANCES + 1));
+    try testing.expectEqual(1, colors.count);
+    try testing.expectEqual(null, colors.get(1));
+    try testing.expectEqual(0xFF654321, colors.get(MAX_ALLIANCES + 1));
 }

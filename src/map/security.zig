@@ -5,7 +5,7 @@ const color = @import("../util/color.zig");
 
 /// Fits securityText's longest result.
 pub const SECURITY_TEXT_MAX = 8;
-/// Lifts -1.0 from 1.7:1 to 4.3:1 against a popup's fill.
+/// Raises -1.0's contrast against a popup's fill from 1.7:1 to 4.3:1.
 const SECURITY_TEXT_LIGHTEN_PERCENT = 40;
 /// EVE's own colours, by shown security in tenths from 0 up.
 const SECURITY_COLORS = [_]u32{ 0xFFF00000, 0xFFD73000, 0xFFF04800, 0xFFF06000, 0xFFD77700, 0xFFEFEF00, 0xFF8FEF2F, 0xFF00F000, 0xFF00EF47, 0xFF48F0C0, 0xFF2FEFEF };

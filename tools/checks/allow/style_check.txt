@@ -5,7 +5,7 @@
 bare-catch log.zig catch  # the logger's own lock, file and rotate paths
 # §4 exception, teardown and crash paths that can't act on a failure.
 bare-catch crash.zig catch {}  # mid-crash stack trace writes; nothing to do but log what fit
-bare-catch update.zig self.mutex.lock(io) catch return;  # UpdateStatus.deinit, a teardown path
+bare-catch update.zig self.mutex.lock(io) catch return;  # update.Status.deinit, a teardown path
 # §4 exception, high-frequency bounded formatting whose truncation is visible on screen.
 bare-catch activity/stat_text.zig catch {}  # write, per row and thumbnail per tick
 bare-catch config/readable.zig writer.print("{s}" ++ text_format, .{separator} ++ args) catch {};  # a setting's path label for messages; a truncated label still reads
@@ -24,11 +24,12 @@ receiver activity/runtime.zig fn reconcile(  # writes the tracker slot it's hand
 receiver activity/runtime.zig fn setupSampler(  # writes the tracker slot it's handed, a field of self
 receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
-receiver clients/scout.zig pub fn listenForEvents(  # stores self as the callbacks' mutable Scout
+receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
 receiver dialog/knots/hotkey.zig fn manualEditFor(  # returns a mutable pointer into self.manual
 receiver dialog/knots/pickers.zig fn startPicker(  # hands self to the picker thread, which clears is_busy
+receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window it holds by value, through a pointer capture
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
@@ -52,6 +53,8 @@ anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file he
 
 # §2 repeated numbers that are data or a published formula, not values two places must keep in step.
 repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equal by coincidence
+repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
+repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
 # §1: a constant built from a type above it, which the rule itself allows.
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
@@ -59,14 +62,15 @@ orelse-unreachable dialog/knots/host.zig const host = hostPtr() orelse unreachab
 message-quote hotkeys/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to create the {s} window: {}"  # name is a fixed panel name like "Map Panel", never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window to its panel: {}"  # name is a fixed panel name like "Map Panel", never user text
+message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.NAME is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.NAME is a fixed panel name, never user text
 
 # Built from the Button enum above it, so it can't sit with the constants.
 
 # §2 deviation, fields mirroring a saved file's JSON keys, which existing files already use.
-field-case clients/auto_colors.zig systemColors:  # data/colors.json's key
-field-case clients/auto_colors.zig characterColors:  # data/colors.json's key
 
 # http_client.Session.fetch logs its own failures, so its callers may stop without logging again.
+bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure
 bare-catch map/stats_feed.zig session.fetch(  # the callee logs
 bare-catch map/zkill_feed.zig session.fetch(  # the callee logs
 bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure, and the empty batch still goes so the main thread waits
@@ -80,6 +84,7 @@ receiver platform/panel_window.zig pub fn followSize(  # writes `native` through
 abbreviation platform/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way
 # Reads like a slice, which callers use it as.
 abbreviation config/key_list.zig len: u  # KeyList stands in for a slice, whose length is .len
+abbreviation config/thumbnail.zig blank_dims_border: bool  # "dims" is the verb: the fill dims the border colour
 # OKLab's published terms, which STYLE.md section 2 allows.
 comparator-pair util/color.zig const a = chroma  # OKLab a
 comparator-pair util/color.zig const b = chroma  # OKLab b
@@ -89,10 +94,27 @@ comparator-pair util/color.zig const b = chroma  # OKLab b
 extern sim/win32_sim.zig pub extern  # process creation, file copy and FillRect, used by the simulator alone
 decl-order sim/win32_sim.zig pub extern  # declarations grouped by API area, as win32.zig's are (§8)
 field-case sim/win32_sim.zig :  # STARTUPINFOA, PROCESS_INFORMATION and CreateProcessA mirror Win32's names
+tag-case config/wire.zig const Titled = enum { Already };  # tests that an enum whose tags already read as saved is its own WireEnum
 bare-catch map/activity_feed.zig const last_hour = fetch(allocator, urls[0], header) catch return;  # fetch is Session.fetch, which logs every failure itself
 bare-catch map/activity_feed.zig const two_hours = fetch(allocator, urls[1], header) catch return;  # fetch is Session.fetch, which logs every failure itself
 receiver clients/roster.zig fn rename(  # replaces the name a client in self owns
 receiver clients/roster.zig fn clearSystem(  # frees a system name a client in self owns
 receiver clients/roster.zig fn refreshClientConfig(  # replaces the display name a client in self owns
 receiver hotkeys/manager.zig pub fn syncCharacterCursors(  # moves cursors stored in the hotkey map it owns
-receiver performance/client_speed.zig pub fn restoreAll(  # writes each process's applied speed through the map's value iterator
+receiver performance/cpu_priority.zig pub fn restoreAll(  # writes each process's applied speed through the map's value iterator
+
+# §6 exceptions, inline: each needs a comptime value or doesn't compile without it.
+inline-tuple activity/ores.zig inline for (.{ true, false }) |is_exact|  # find takes is_exact at comptime
+inline-fn chatlog/utf16.zig inline fn encode(  # doesn't compile without it: callers use the result as comptime-known
+# §6 exceptions, enum-index: the map chrome's segmented bars are laid out by position through shared slice helpers.
+enum-index panels/map/input.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/look.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs
+# §6 exception, enum-from-int: grid arithmetic is the boundary, and row and column are in range by construction.
+enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction
+# §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
+enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result

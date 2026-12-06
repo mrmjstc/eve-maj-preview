@@ -262,8 +262,8 @@ test "the chat test's systems are as many jumps from Jita as its steps say" {
     universe.measureDistances(jita, 5, &distances);
     for ([_][]const u8{ "Perimeter", "New Caldari", "Muvolailen" }) |name| {
         const system = universe.findSystem(name) orelse return error.TestUnexpectedResult;
-        try testing.expectEqual(@as(u8, 1), distances[system]);
+        try testing.expectEqual(1, distances[system.toInt()]);
     }
     const out_of_range = universe.findSystem("C-J6MT") orelse return error.TestUnexpectedResult;
-    try testing.expectEqual(universe.UNREACHED, distances[out_of_range]);
+    try testing.expectEqual(universe.UNREACHED, distances[out_of_range.toInt()]);
 }

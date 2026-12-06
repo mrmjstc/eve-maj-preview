@@ -1,21 +1,19 @@
-//! The configuration window's frame: categorised tab sidebar, the open tab, the Save footer and the unsaved-changes prompts; main thread only.
+//! The configuration window's frame: categorised tab sidebar with the profile button at its foot, the open tab, the Save footer and the unsaved-changes prompts; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const host = @import("host.zig");
-const session = @import("session.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
 const glyphs = @import("glyphs.zig");
 const import_dialog = @import("import_dialog.zig");
 const update_notice = @import("update_notice.zig");
-const search = @import("search.zig");
-const hotkey = @import("hotkey.zig");
+const whats_new = @import("whats_new.zig");
+const tab_mod = @import("tab.zig");
 const header = @import("header.zig");
+const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
-const status = @import("status.zig");
 const lang = @import("../../lang/lang.zig");
 const about = @import("tabs/about.zig");
-const backups = @import("tabs/backups.zig");
+const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
@@ -38,123 +36,8 @@ const Text = ui.component.Text;
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Window = window_mod.Window;
-
-/// A heading in the sidebar over the tabs that belong to it.
-const Category = enum {
-    clients,
-    display,
-    input,
-    alerts,
-    app,
-
-    fn label(self: Category) []const u8 {
-        return switch (self) {
-            .app => "APP",
-            .clients => "CLIENTS",
-            .display => "DISPLAY",
-            .input => "INPUT",
-            .alerts => "ALERTS",
-        };
-    }
-};
-
-/// In sidebar order, each category's tabs together.
-const Tab = enum {
-    characters,
-    hotkey_groups,
-    client_windows,
-    performance,
-    appearance,
-    placement,
-    mining,
-    map_panel,
-    hotkeys,
-    mouse,
-    notifications,
-    event_alerts,
-    chat_alerts,
-    notification_history,
-    general,
-    backups,
-    about,
-
-    fn label(self: Tab) []const u8 {
-        return switch (self) {
-            .characters => "Characters",
-            .hotkey_groups => "Hotkey Groups",
-            .client_windows => "Client Windows",
-            .appearance => "Appearance",
-            .placement => "Placement",
-            .mining => "Mining",
-            .notification_history => "Alert History",
-            .map_panel => "Map & Intel",
-            .hotkeys => "Hotkeys",
-            .mouse => "Mouse",
-            .notifications => "Alert Options",
-            .event_alerts => "Game Events",
-            .chat_alerts => "Chat Events",
-            .general => "General",
-            .performance => "Performance",
-            .about => "About",
-            .backups => "Backups",
-        };
-    }
-
-    fn category(self: Tab) Category {
-        return switch (self) {
-            .characters, .hotkey_groups, .client_windows, .performance => .clients,
-            .appearance, .placement, .mining, .map_panel => .display,
-            .hotkeys, .mouse => .input,
-            .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
-            .about, .backups, .general => .app,
-        };
-    }
-
-    fn glyph(self: Tab) glyphs.Glyph {
-        return switch (self) {
-            .characters => .person,
-            .hotkey_groups => .split_square,
-            .client_windows => .open_window,
-            .appearance => .thumbnail,
-            .placement => .tiles,
-            .mining => .pickaxe,
-            .notification_history => .clock,
-            .map_panel => .map,
-            .hotkeys => .keyboard,
-            .mouse => .pointer,
-            .notifications => .envelope,
-            .event_alerts => .bell,
-            .chat_alerts => .speech,
-            .general => .gear,
-            .performance => .bolt,
-            .about => .info,
-            .backups => .reset,
-        };
-    }
-
-    fn isAdvanced(self: Tab) bool {
-        return switch (self) {
-            .mining => true,
-            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about, .backups => false,
-        };
-    }
-
-    /// Fills the content area itself instead of scrolling in it.
-    fn fills(self: Tab) bool {
-        return switch (self) {
-            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about, .backups => false,
-        };
-    }
-
-    // The sidebar heads each category once, so its tabs must be adjacent.
-    comptime {
-        const tabs = std.enums.values(Tab);
-        for (tabs[0 .. tabs.len - 1], tabs[1..]) |previous, tab| {
-            std.debug.assert(@backingInt(previous.category()) <= @backingInt(tab.category()));
-        }
-    }
-};
+const Category = tab_mod.Category;
+const Tab = tab_mod.Tab;
 
 /// Which tabs the sidebar offers this frame.
 const Offered = struct {
@@ -168,6 +51,8 @@ const Offered = struct {
 /// One window's, reset as each opens.
 pub const State = struct {
     is_close_prompt_open: bool = false,
+    /// The tab whose sections widgets listed last frame, which the sidebar lists under it.
+    listed_tab: ?Tab = null,
 };
 
 /// Kept from one opening of the window to the next.
@@ -187,7 +72,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     applyAccent(window, context);
-    const offered = Offered{ .is_advanced_mode = window.session.global().get("advancedMode") };
+    const offered = Offered{ .is_advanced_mode = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| selectTab(window, context, switch (page) {
         .client_list => .appearance,
         .history_panel => .notification_history,
@@ -211,30 +96,49 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     const body = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .row } };
     _ = try body.open(context);
     try sidebar(window, context, offered);
-    const fill = Rect{ .key = widgets.TAB_CONTENT_KEY, .style = &style.content_fill };
+    // The footer spans only the open tab, so the sidebar runs down to the window's bottom edge.
+    const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
+    _ = try main.open(context);
+    // Outside the scroll pane, so the preview stays in sight while the sections it shows scroll by.
+    if (window.kept.form.tab == .appearance and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
+    var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
     if (window.kept.form.tab.fills()) {
-        _ = try fill.open(context);
+        fill = try window.widgets.openFillingTab(context, widgets.TAB_CONTENT_KEY);
     } else {
         scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, style.content_scroll);
     }
+    window.form.listed_tab = null;
     if (window.search.needsIndex()) {
         try indexTabs(window, context, offered);
     } else {
-        if (window.search.isActive() and !window.search.tabHasMatches(@backingInt(window.kept.form.tab))) {
-            if (window.search.firstMatchingTab()) |first| selectTab(window, context, @fromBackingInt(@intCast(first)));
+        if (window.search.isActive() and !window.search.tabHasMatches(window.kept.form.tab)) {
+            if (window.search.firstMatchingTab()) |first| selectTab(window, context, first);
         }
-        try showTab(window, context, window.kept.form.tab);
+        const tab = window.kept.form.tab;
+        // A tab that fills the content area doesn't scroll to its sections.
+        if (!tab.fills()) {
+            window.widgets.listSections();
+            window.form.listed_tab = tab;
+        }
+        try showTab(window, context, tab);
     }
-    if (scroll) |pane| try pane.close(context) else try fill.close(context);
+    if (scroll) |pane| try pane.close(context);
+    if (fill) |content| try content.close(context);
+    try footer(window, context);
+    try main.close(context);
     try body.close(context);
-    if (window.widgets.takeNoticeTarget()) |target| selectTab(window, context, switch (target) {
+    if (window.widgets.takeTabTarget()) |target| selectTab(window, context, switch (target) {
         .notifications => .notifications,
         .log_monitoring => .general,
+        .characters => .characters,
     });
 
-    try footer(window, context);
+    try profile_menu.popups(window, context);
+    try backups.show(window, context);
     try import_dialog.show(window, context);
+    try whats_new.show(window, context);
+    // After What's New, so an update found since opens over it.
     try update_notice.show(window, context);
     try unsavedPrompt(window, context);
     // Last, so it opens over the Import dialog that queued its switch.
@@ -251,7 +155,6 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
     defer _ = window.widgets.useAlignedRows(was_aligned);
     switch (tab) {
         .about => try about.show(window, context),
-        .backups => try backups.show(window, context),
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
         .map_panel => try map_panel.show(window, context),
@@ -276,7 +179,7 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
     _ = try hidden.open(context);
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
-        window.search.beginCapture(@backingInt(tab));
+        window.search.beginCapture(tab);
         try showTab(window, context, tab);
     }
     window.search.endIndex();
@@ -287,10 +190,12 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
 fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
     const bar = Rect{ .key = .src(@src()), .style = try sidebarStyle(context, offered) };
     _ = try bar.open(context);
+    const tabs = Rect{ .key = .src(@src()), .style = &style.sidebar_tabs };
+    _ = try tabs.open(context);
     var last_category: ?Category = null;
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
-        if (!window.search.tabHasMatches(@backingInt(tab))) continue;
+        if (!window.search.tabHasMatches(tab)) continue;
         if (last_category != tab.category()) {
             last_category = tab.category();
             const index = @backingInt(tab.category());
@@ -305,7 +210,13 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
             });
         }
         try tabItem(window, context, tab);
+        if (tab == window.kept.form.tab and window.form.listed_tab == tab) try sectionLinks(window, context);
     }
+    try tabs.close(context);
+    const foot = Rect{ .key = .src(@src()), .style = &style.sidebar_foot };
+    _ = try foot.open(context);
+    try profile_menu.profileButton(window, context);
+    try foot.close(context);
     try bar.close(context);
 }
 
@@ -313,7 +224,7 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
 fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     const item_padding = comptime style.tab_item.padding.?;
     const category_padding = comptime style.tab_category.padding.?;
-    const bar_padding = comptime style.sidebar.padding.?;
+    const tabs_padding = comptime style.sidebar_tabs.padding.?;
     const bar_border = 1;
     var widest: f32 = 0;
     for (std.enums.values(Tab)) |tab| {
@@ -323,7 +234,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
         const category_width = try widgets.textWidth(context, lang.text(tab.category().label()), &style.tab_category_text);
         widest = @max(widest, category_padding.left() + category_width + category_padding.right());
     }
-    const width = std.math.clamp(@ceil(bar_padding.left() + widest + bar_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
+    const width = std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
     const sized = try context.arena().create(ui.Style);
     sized.* = style.sidebar.with(.{ .width = .fixed(width) });
     return sized;
@@ -343,7 +254,7 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
     const glyph_key = ui.Key.str("knots.tab.glyph").indexed(index);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), tint.value),
+        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, tint.value),
         .style = &style.tab_glyph,
     });
     try context.e(Text{
@@ -354,6 +265,26 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
     });
     try item.close(context);
     if (response.clicked and !is_active) selectTab(window, context, tab);
+}
+
+/// Under the open tab, its sections to jump to; one section has nothing to jump between.
+fn sectionLinks(window: *Window, context: *ui.Frame) !void {
+    const links = window.widgets.sectionLinks();
+    if (links.len < 2) return;
+    for (links, 0..) |link, index| {
+        const item = Button{ .key = ui.Key.str("knots.tab.section").indexed(index), .style = &style.tab_section };
+        const response = try item.openResponse(context);
+        const shown = lang.text(link.title);
+        try context.ui().setAccessibilityName(response.id, shown);
+        try context.e(Text{
+            .selectable = false,
+            .key = ui.Key.str("knots.tab.section.label").indexed(index),
+            .content = shown,
+            .style = if (response.hovered) &style.tab_section_label_lit else &style.tab_section_label,
+        });
+        try item.close(context);
+        if (response.clicked) try window.widgets.scrollTabToSection(context, link.id);
+    }
 }
 
 /// The new tab starts at its top.
@@ -445,9 +376,9 @@ fn switchPrompt(window: *Window, context: *ui.Frame) !void {
     }
 }
 
-/// The edited profile's accentColor tints the window, or the one a prompt is picking for a new profile.
+/// The edited profile's accent_color tints the window, or the one a prompt is picking for a new profile.
 fn applyAccent(window: *Window, context: *ui.Frame) void {
-    const argb = header.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accentColor;
+    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accent_color;
     const r: u8 = @truncate(argb >> 16);
     const g: u8 = @truncate(argb >> 8);
     const b: u8 = @truncate(argb);

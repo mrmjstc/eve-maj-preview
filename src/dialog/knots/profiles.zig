@@ -2,9 +2,6 @@
 const std = @import("std");
 const config = @import("../../config.zig");
 const profile_files = @import("../../config/profiles.zig");
-const host = @import("host.zig");
-const session = @import("session.zig");
-const status = @import("status.zig");
 const style = @import("style.zig");
 const import_dialog = @import("import_dialog.zig");
 const window_mod = @import("window.zig");
@@ -18,7 +15,7 @@ pub const displayName = config.profileDisplayName;
 
 /// A new profile's accent colour, Config's own default.
 pub const DEFAULT_ACCENT = blk: {
-    const index = std.meta.fieldIndex(config.Config, "accentColor").?;
+    const index = std.meta.fieldIndex(config.Config, "accent_color").?;
     break :blk @typeInfo(config.Config).@"struct".field_attrs[index].defaultValue(u32).?;
 };
 /// For the name prompts; part of en.json's keys, so changing the limit means updating them.
@@ -38,13 +35,13 @@ pub const Action = enum {
     /// Moved to a backup, not deleted.
     delete,
     reset,
-    /// Of the saved file, so unsaved edits aren't in it.
+    /// Backs up the saved file, so unsaved edits aren't in it.
     back_up,
-    /// Under the profile's name; the pending backup says which.
+    /// Restores a backup under its profile's name; the pending backup says which.
     restore,
-    /// Over the existing profile, after backing it up; the pending backup says which.
+    /// Restores a backup over the existing profile, after backing that up; the pending backup says which.
     replace_with_backup,
-    /// For good; the name is the backup's file name.
+    /// Deletes a backup for good; the name is the backup's file name.
     delete_backup,
     /// A new profile from the Import dialog's chosen sections.
     import_new,

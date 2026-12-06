@@ -11,10 +11,10 @@ GLOBAL_SETTINGS = {"advancedMode": True}
 # One of each listed thing, so the list tabs show a selected item's settings.
 PROFILE = {"characters": [{"name": ALPHA}], "hotkeyGroups": [{"name": "Group A"}], "chatAlerts": [{"name": "Watch", "channels": "Test Chat"}]}
 # Mining, About and Backups have no switches.
-TABS = ("Characters", "Hotkey Groups", "Client Windows", "Appearance", "Placement", "Map & Intel", "Hotkeys", "Mouse",
+TABS = ("Characters", "Client Windows", "Appearance", "Placement", "Map & Intel", "Hotkeys", "Hotkey Groups", "Mouse",
         "Alert Options", "Game Events", "Chat Events", "Alert History", "General")
 # Left alone, as they'd touch the registry or the network.
-UNSAFE_SWITCHES = {"Run on Startup", "Auto-Register Protocol Handler", "Check for Updates", "Enable Eve Stars"}
+UNSAFE_SWITCHES = {"Run on Startup", "Auto-Register Protocol Handler", "Check for Updates", "Auto-Update", "Enable Eve Stars"}
 # The dialog's own state: Show Off ghosts a preview's off parts, Window Filters is on while the list has filters, Same for All Texts copies styling as you edit.
 UNSAVED_SWITCHES = {"Show Off", "Enable Window Filters", "Same for All Texts"}
 SKIPPED_SWITCHES = UNSAFE_SWITCHES | UNSAVED_SWITCHES

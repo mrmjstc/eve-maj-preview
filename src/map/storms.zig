@@ -49,8 +49,8 @@ pub const Storm = struct {
     /// Null outside the storm.
     pub fn zoneOf(self: *const Storm, system: SystemIndex) ?Zone {
         if (system == self.center) return .center;
-        if (self.core.isSet(system)) return .core;
-        return if (self.covered.isSet(system)) .periphery else null;
+        if (self.core.isSet(system.toInt())) return .core;
+        return if (self.covered.isSet(system.toInt())) .periphery else null;
     }
 };
 
@@ -86,8 +86,8 @@ pub const Storms = struct {
     pub fn edgeMark(self: *const Storms, first: SystemIndex, second: SystemIndex) ?EdgeMark {
         var mark: ?EdgeMark = null;
         for (self.slice()) |*storm| {
-            if (storm.core.isSet(first) and storm.core.isSet(second)) return .{ .kind = storm.kind, .is_core = true };
-            if (mark == null and storm.covered.isSet(first) and storm.covered.isSet(second)) mark = .{ .kind = storm.kind, .is_core = false };
+            if (storm.core.isSet(first.toInt()) and storm.core.isSet(second.toInt())) return .{ .kind = storm.kind, .is_core = true };
+            if (mark == null and storm.covered.isSet(first.toInt()) and storm.covered.isSet(second.toInt())) mark = .{ .kind = storm.kind, .is_core = false };
         }
         return mark;
     }
@@ -116,10 +116,10 @@ const REPLY =
 
 test "parse reads the storms and skips other oddities" {
     const parsed: Storms = try .parse(testing.allocator, REPLY);
-    try testing.expectEqual(@as(usize, 2), parsed.count);
+    try testing.expectEqual(2, parsed.count);
     try testing.expectEqual(Kind.gamma, parsed.storms[0].kind);
     try testing.expectEqualStrings("OEG-K9", universe.systemName(parsed.storms[0].center));
-    try testing.expectEqual(@as(u32, 17), parsed.storms[0].hours_in_system);
+    try testing.expectEqual(17, parsed.storms[0].hours_in_system);
     try testing.expectEqual(Kind.electric, parsed.storms[1].kind);
 }
 
@@ -128,7 +128,7 @@ test "parse skips a storm it can't place or name" {
         \\[{"observation_type":"gamma_a","observation_category":"storm","system_id":31000005},
         \\{"observation_type":"sleet_a","observation_category":"storm","system_id":30000439}]
     );
-    try testing.expectEqual(@as(usize, 0), parsed.count);
+    try testing.expectEqual(0, parsed.count);
 }
 
 test "parse fails on a malformed reply" {
@@ -148,7 +148,7 @@ test "a storm's zones run out from its centre by gate jumps" {
             2, 3 => .periphery,
             else => null,
         };
-        try testing.expectEqual(expected, storm.zoneOf(@intCast(index)));
+        try testing.expectEqual(expected, storm.zoneOf(.fromInt(index)));
     }
 }
 
@@ -162,10 +162,10 @@ test "a gate's mark is the core's where the core covers both ends, and none past
     var distances: universe.Distances = undefined;
     universe.measureDistances(storm.center, 4, &distances);
     const third = std.mem.findScalar(u8, &distances, 3).?;
-    var outward = universe.neighbours(@intCast(third));
+    var outward = universe.neighbours(.fromInt(third));
     while (outward.next()) |neighbour| {
-        if (distances[neighbour] == 4) try testing.expect(parsed.edgeMark(@intCast(third), neighbour) == null);
-        if (distances[neighbour] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(@intCast(third), neighbour).?);
+        if (distances[neighbour.toInt()] == 4) try testing.expect(parsed.edgeMark(.fromInt(third), neighbour) == null);
+        if (distances[neighbour.toInt()] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(.fromInt(third), neighbour).?);
     }
 }
 

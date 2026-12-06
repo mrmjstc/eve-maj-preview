@@ -55,7 +55,7 @@ const MID_BASE: u32 = palette.CAUTION;
 const CLEAR_COLOR: u32 = 0xFF5EC98F;
 
 /// The filter's segments, left to right.
-pub const RANGE_ORDER = [_]IntelRange{ .OneJump, .FiveJumps, .TenJumps, .All };
+pub const RANGE_ORDER = [_]IntelRange{ .one_jump, .five_jumps, .ten_jumps, .all };
 pub const RANGE_COUNT = RANGE_ORDER.len;
 
 /// A coloured label and what's behind it.
@@ -102,20 +102,20 @@ pub fn layOutRange(label_widths: [RANGE_COUNT]i32, left: i32, top: i32) RangeLay
 
 pub fn rangeLabel(range: IntelRange) []const u8 {
     return switch (range) {
-        .OneJump => "1j",
-        .FiveJumps => "5j",
-        .TenJumps => "10j",
-        .All => "All",
+        .one_jump => "1j",
+        .five_jumps => "5j",
+        .ten_jumps => "10j",
+        .all => "All",
     };
 }
 
 /// A report `jumps` away shows in `range`; one no client can reach shows only in All.
 pub fn isWithin(range: IntelRange, jumps: ?u8) bool {
     const limit: u8 = switch (range) {
-        .OneJump => 1,
-        .FiveJumps => 5,
-        .TenJumps => 10,
-        .All => return true,
+        .one_jump => 1,
+        .five_jumps => 5,
+        .ten_jumps => 10,
+        .all => return true,
     };
     const distance = jumps orelse return false;
     return distance <= limit;
@@ -157,10 +157,10 @@ pub fn emptyText(buffer: *[TEXT_MAX]u8, range: IntelRange) []const u8 {
 const testing = std.testing;
 
 test "isWithin keeps reports at the limit and drops unreachable ones unless showing all" {
-    try testing.expect(isWithin(.FiveJumps, 5));
-    try testing.expect(!isWithin(.FiveJumps, 6));
-    try testing.expect(!isWithin(.TenJumps, null));
-    try testing.expect(isWithin(.All, null));
+    try testing.expect(isWithin(.five_jumps, 5));
+    try testing.expect(!isWithin(.five_jumps, 6));
+    try testing.expect(!isWithin(.ten_jumps, null));
+    try testing.expect(isWithin(.all, null));
 }
 
 test "pillSwatch is loudest close by" {
@@ -181,8 +181,8 @@ test "layOutRange puts the segments side by side inside their bar" {
     try testing.expect(layout.segments[0].left > layout.bar.left);
     try testing.expect(layout.segments[RANGE_COUNT - 1].right < layout.bar.right);
     try testing.expect(layout.segments[1].left > layout.segments[0].right);
-    try testing.expectEqual(@as(?IntelRange, .FiveJumps), layout.rangeAt(layout.segments[1].left, layout.segments[1].top));
-    try testing.expectEqual(@as(?IntelRange, null), layout.rangeAt(layout.segments[0].right, layout.segments[0].top));
+    try testing.expectEqual(.five_jumps, layout.rangeAt(layout.segments[1].left, layout.segments[1].top));
+    try testing.expectEqual(null, layout.rangeAt(layout.segments[0].right, layout.segments[0].top));
     try testing.expect(layout.bottom > layout.bar.bottom);
 }
 

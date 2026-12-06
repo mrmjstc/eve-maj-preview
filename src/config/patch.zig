@@ -6,7 +6,7 @@ const key_list = @import("key_list.zig");
 pub const Op = struct {
     /// `set` for any field; lists whose items have an `id` also take `insert`, `remove` and `move`.
     op: []const u8,
-    /// Field names, with an item's `id` inside a keyed list: `["characters", 12, "opacity"]`.
+    /// Saved names, as wire.jsonName gives them, with an item's `id` inside a keyed list: `["characters", 12, "opacity"]`.
     path: []const std.json.Value,
     /// Not optional: std.json would read a `null` value, which unsets a setting, as the field being absent.
     value: std.json.Value = .null,
@@ -32,7 +32,7 @@ pub const Context = struct {
     arena: std.mem.Allocator,
     /// The document's own allocator, which owns everything an edit stores.
     allocator: std.mem.Allocator,
-    /// Borrowed from whoever owns the document; what an `insert` gives its item.
+    /// Borrowed from whoever owns the document; hands out the id an `insert` gives its item.
     ids: *Ids,
 };
 
@@ -42,7 +42,7 @@ pub fn isSection(comptime T: type, path: []const []const u8) bool {
     if (comptime !isStruct(T)) return false;
     if (path.len == 0) return true;
     inline for (comptime wire.savedFields(T)) |f| {
-        if (std.mem.eql(u8, path[0], f.name)) return isSection(comptime (OptionalStruct(f.type) orelse f.type), path[1..]);
+        if (std.mem.eql(u8, path[0], wire.jsonName(f.name))) return isSection(comptime (OptionalStruct(f.type) orelse f.type), path[1..]);
     }
     return false;
 }
@@ -75,7 +75,7 @@ pub fn writeAt(json_writer: anytype, comptime T: type, target: *const T, path: [
         return writeAt(json_writer, ChildOf(T), child, path[1..]);
     } else {
         inline for (comptime wire.savedFields(T)) |f| {
-            if (std.mem.eql(u8, key, f.name)) return writeFieldAt(json_writer, f.type, f.name, &@field(target, f.name), path[1..]);
+            if (std.mem.eql(u8, key, wire.jsonName(f.name))) return writeFieldAt(json_writer, f.type, f.name, &@field(target, f.name), path[1..]);
         }
         return error.MissingField;
     }
@@ -87,7 +87,7 @@ pub fn apply(comptime T: type, document: *T, op: Op, context: Context) !?u32 {
     return applyIn(T, document, op.path, kind, op, context);
 }
 
-/// A keyed map (NotificationTypeConfigs) is reached by child name rather than field, and saves in its own shape.
+/// A keyed map (Alerts) is reached by child name rather than field, and saves in its own shape.
 fn isKeyedMap(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasDecl(T, "childAt");
 }
@@ -101,7 +101,7 @@ fn hasId(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasField(T, "id");
 }
 
-/// A struct edited field by field: a section with a generated `Wire`, or a plain one saved as its own fields (SnappingConfig, Position).
+/// A struct edited field by field: a section with a generated `Wire`, or a plain one saved as its own fields (Snapping, Position).
 fn isStruct(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and wire.ListItem(T) == null and !isKeyedMap(T) and T != key_list.KeyList;
 }
@@ -121,7 +121,7 @@ fn writeValue(json_writer: anytype, comptime T: type, comptime name: []const u8,
             try json_writer.write(value.id);
         }
         inline for (comptime wire.savedFields(T)) |f| {
-            try json_writer.objectField(f.name);
+            try json_writer.objectField(wire.jsonName(f.name));
             try writeValue(json_writer, f.type, f.name, &@field(value, f.name));
         }
         return json_writer.endObject();
@@ -163,7 +163,7 @@ fn applyIn(comptime T: type, target: *T, path: []const std.json.Value, kind: Kin
         return applyIn(ChildOf(T), child, path[1..], kind, op, context);
     } else {
         inline for (comptime wire.savedFields(T)) |f| {
-            if (std.mem.eql(u8, key, f.name)) return applyField(f.type, f.name, &@field(target, f.name), f.defaultValue(), path[1..], kind, op, context);
+            if (std.mem.eql(u8, key, wire.jsonName(f.name))) return applyField(f.type, f.name, &@field(target, f.name), f.defaultValue(), path[1..], kind, op, context);
         }
         return error.MissingField;
     }

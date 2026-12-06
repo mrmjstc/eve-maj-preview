@@ -15,7 +15,7 @@ const slog = log.Scoped("hotkeys");
 
 /// Every cycle's position but the per-character hotkeys', which the hotkey manager's map keeps.
 pub const CycleState = struct {
-    /// Each hotkey group's position, in the saved config.hotkeyGroups order; null = not yet cycled, and empty until reset.
+    /// Each hotkey group's position, in the saved config.hotkey_groups order; null = not yet cycled, and empty until reset.
     group_cursors: std.ArrayList(?usize) = .empty,
     /// Where the last group cycle landed, for a character in several groups sharing a key.
     last_cycled_group: ?usize = null,
@@ -33,7 +33,7 @@ pub const CycleState = struct {
         self.group_cursors.deinit(allocator);
         if (self.last_notified_name) |name| allocator.free(name);
         if (self.last_all_clients_name) |name| allocator.free(name);
-        self.character_order.deinit();
+        self.character_order.deinit(allocator);
     }
 
     /// Back to no cycle position, for `group_count` saved groups; as when the hotkey manager is recreated after a Save or profile switch.
@@ -83,7 +83,7 @@ pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.Cha
 
 /// Cycles the groups' members as one list; logged-out clients join if any group includes them, ends stop only if all do.
 pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_forward: bool) ?win32.HWND {
-    const groups = commands.config.hotkeyGroups.items;
+    const groups = commands.config.hotkey_groups.items;
     if (commands.cycle.group_cursors.items.len != groups.len) {
         slog.warn("Failed to cycle group: its cycle positions weren't kept", .{});
         return null;
@@ -231,7 +231,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
         }
     }
 
-    const respects_exclusions = commands.liveGlobal().cycleAllClientsRespectExclusions;
+    const respects_exclusions = commands.liveGlobal().cycle_all_clients_respect_exclusions;
     var it: CycleOrder = .init(found_index, window_count, .{ .is_forward = is_forward });
     while (it.next()) |index| {
         const eve_window = windows[order[index]];
@@ -300,9 +300,9 @@ pub fn syncToFocusedCharacter(commands: *const Commands, character_name: []const
     const is_already_synced = if (commands.cycle.last_all_clients_name) |last| std.mem.eql(u8, last, character_name) else false;
     if (!is_already_synced) setOwnedCursorName(commands.allocator, &commands.cycle.last_all_clients_name, character_name, "all-clients");
 
-    const groups = commands.config.hotkeyGroups.items;
+    const groups = commands.config.hotkey_groups.items;
     if (commands.cycle.group_cursors.items.len == groups.len) {
-        cycle_order.syncGroupCycleIndex(groups, commands.cycle.group_cursors.items, character_name, commands.live().hotkeys.resetGroupIndexOnNonGroupFocus);
+        cycle_order.syncGroupCycleIndex(groups, commands.cycle.group_cursors.items, character_name, commands.live().hotkeys.reset_group_index_on_non_group_focus);
     }
     return true;
 }

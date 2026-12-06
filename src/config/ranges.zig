@@ -109,33 +109,33 @@ const TestParent = struct {
 test "clamp pulls each field into its range" {
     var low: TestSettings = .{ .opacity = 10, .window_seconds = 5_000, .offset = -900 };
     clamp(TestSettings, &low);
-    try testing.expectEqual(@as(u8, 51), low.opacity);
-    try testing.expectEqual(@as(u32, 3600), low.window_seconds);
-    try testing.expectEqual(@as(?i32, -500), low.offset);
+    try testing.expectEqual(51, low.opacity);
+    try testing.expectEqual(3600, low.window_seconds);
+    try testing.expectEqual(-500, low.offset);
 
     var fine: TestSettings = .{ .opacity = 128, .window_seconds = 30, .offset = 12 };
     clamp(TestSettings, &fine);
-    try testing.expectEqual(@as(u8, 128), fine.opacity);
-    try testing.expectEqual(@as(u32, 30), fine.window_seconds);
-    try testing.expectEqual(@as(?i32, 12), fine.offset);
+    try testing.expectEqual(128, fine.opacity);
+    try testing.expectEqual(30, fine.window_seconds);
+    try testing.expectEqual(12, fine.offset);
 }
 
 test "clamp swaps a zero-means-default 0 for the default, and clamps other zeros" {
     var settings: TestSettings = .{ .opacity = 0, .window_seconds = 0 };
     clamp(TestSettings, &settings);
-    try testing.expectEqual(@as(u32, 60), settings.window_seconds);
-    try testing.expectEqual(@as(u8, 51), settings.opacity);
+    try testing.expectEqual(60, settings.window_seconds);
+    try testing.expectEqual(51, settings.opacity);
 }
 
 test "clamp leaves an unset optional unset" {
     var settings: TestSettings = .{};
     clamp(TestSettings, &settings);
-    try testing.expectEqual(@as(?i32, null), settings.offset);
+    try testing.expectEqual(null, settings.offset);
 }
 
 test "clamp validates nested settings, including a set optional" {
     var parent: TestParent = .{ .settings = .{ .opacity = 1 }, .extra = .{ .opacity = 2 } };
     clamp(TestParent, &parent);
-    try testing.expectEqual(@as(u8, 51), parent.settings.opacity);
-    try testing.expectEqual(@as(u8, 51), parent.extra.?.opacity);
+    try testing.expectEqual(51, parent.settings.opacity);
+    try testing.expectEqual(51, parent.extra.?.opacity);
 }

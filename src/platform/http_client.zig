@@ -1,6 +1,6 @@
 //! One-shot HTTP requests over WinHTTP, each bounded by timeouts so none can hang its thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../log.zig");
 
 const DWORD = win32.DWORD;
@@ -40,6 +40,13 @@ pub const FetchOptions = struct {
     extra_headers: []const Header = &.{},
     /// How long the response may take, for a server that works before it answers; null for TIMEOUT_MS.
     receive_timeout_ms: ?c_int = null,
+};
+
+/// Where download sends a body as it arrives.
+pub const ChunkSink = struct {
+    context: *anyopaque,
+    /// Called with each part of the body in order; an error stops the download.
+    write: *const fn (context: *anyopaque, chunk: []const u8) anyerror!void,
 };
 
 pub const Response = struct {
@@ -106,8 +113,23 @@ pub const Session = struct {
 
     /// Follows redirects and returns whatever status the final response has; logs every failure itself.
     pub fn send(self: *const Session, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions) !Response {
+        return self.sendTo(allocator, url, options, null);
+    }
+
+    /// A GET whose 200 body goes to `sink` as it arrives rather than into memory; logs every failure itself.
+    pub fn download(self: *const Session, allocator: std.mem.Allocator, url: []const u8, sink: ChunkSink) !void {
+        const response = try self.sendTo(allocator, url, .{}, sink);
+        defer response.deinit(allocator);
+        if (response.status != 200) {
+            slog.warn("Failed to download '{s}': status {d}: {s}", .{ url, response.status, loggedBody(response.body) });
+            return error.RequestFailed;
+        }
+    }
+
+    /// `sink` takes a 200 response's body, leaving Response.body empty.
+    fn sendTo(self: *const Session, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions, sink: ?ChunkSink) !Response {
         var win32_error: DWORD = 0;
-        return self.sendUnlogged(allocator, url, options, &win32_error) catch |err| {
+        return self.sendUnlogged(allocator, url, options, sink, &win32_error) catch |err| {
             if (win32_error != 0) {
                 slog.warn("Failed to fetch '{s}' (error {d}): {}", .{ url, win32_error, err });
             } else {
@@ -118,7 +140,7 @@ pub const Session = struct {
     }
 
     /// Sets `win32_error` when a WinHTTP call fails, since the handle cleanup that follows would overwrite GetLastError.
-    fn sendUnlogged(self: *const Session, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions, win32_error: *DWORD) !Response {
+    fn sendUnlogged(self: *const Session, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions, sink: ?ChunkSink, win32_error: *DWORD) !Response {
         const wide_url = try std.unicode.utf8ToUtf16LeAllocZ(allocator, url);
         defer allocator.free(wide_url);
 
@@ -170,7 +192,7 @@ pub const Session = struct {
             return winHttpFailure(win32_error, error.QueryStatusFailed);
         }
 
-        const body = try readBody(allocator, request, win32_error);
+        const body = try readBody(allocator, request, if (status == 200) sink else null, win32_error);
         errdefer allocator.free(body);
         const final_url = try finalUrl(allocator, request, win32_error);
         return .{ .status = status, .body = body, .url = final_url, .retry_after_seconds = retryAfterSeconds(request) };
@@ -205,8 +227,8 @@ fn headerBlock(allocator: std.mem.Allocator, options: FetchOptions) ![:0]u16 {
     return std.unicode.utf8ToUtf16LeAllocZ(allocator, text.written());
 }
 
-/// Caller frees.
-fn readBody(allocator: std.mem.Allocator, request: HINTERNET, win32_error: *DWORD) ![]u8 {
+/// Caller frees; empty when `sink` took the body.
+fn readBody(allocator: std.mem.Allocator, request: HINTERNET, sink: ?ChunkSink, win32_error: *DWORD) ![]u8 {
     var body: std.ArrayList(u8) = .empty;
     errdefer body.deinit(allocator);
     var chunk: [READ_CHUNK_BYTES]u8 = undefined;
@@ -214,6 +236,10 @@ fn readBody(allocator: std.mem.Allocator, request: HINTERNET, win32_error: *DWOR
         var bytes_read: DWORD = 0;
         if (!win32.toBool(win32.WinHttpReadData(request, &chunk, chunk.len, &bytes_read))) return winHttpFailure(win32_error, error.ReadDataFailed);
         if (bytes_read == 0) break;
+        if (sink) |taker| {
+            try taker.write(taker.context, chunk[0..bytes_read]);
+            continue;
+        }
         if (body.items.len + bytes_read > MAX_BODY_BYTES) return error.ResponseTooLarge;
         try body.appendSlice(allocator, chunk[0..bytes_read]);
     }

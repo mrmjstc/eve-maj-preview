@@ -8,13 +8,13 @@ const config = @import("../config.zig");
 pub const CAPACITY: usize = 3;
 
 const FLASH_PHASE_MS: u64 = 150;
-const FLASH_CYCLES: u64 = 4;
+const FLASH_CYCLES: u64 = 6;
 const FLASH_TOTAL_MS: u64 = FLASH_PHASE_MS * FLASH_CYCLES * 2;
 
 pub const ActiveNotification = struct {
     /// Owned by the NotificationStack holding it.
     text: []const u8,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     start_time: win32.Ticks,
     duration_ms: u32,
     suppresses_when_focused: bool,
@@ -23,12 +23,13 @@ pub const ActiveNotification = struct {
     shows_text: bool = true,
     border_color_override: ?u32 = null,
     text_color_override: ?u32 = null,
+    chip_color_override: ?u32 = null,
     lead: ?notification.Lead = null,
     shows_border: bool = true,
     flashes_border: bool = false,
 
     /// `owned_text` must come from the allocator later passed to the stack, which frees it on removal.
-    pub fn fromConfig(owned_text: []const u8, notification_type: notification.NotificationType, type_config: config.NotificationTypeConfig, now: win32.Ticks, duration_ms: u32) ActiveNotification {
+    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, type_config: config.Alert, now: win32.Ticks, duration_ms: u32) ActiveNotification {
         return .{
             .text = owned_text,
             .notification_type = notification_type,
@@ -40,6 +41,7 @@ pub const ActiveNotification = struct {
             .shows_text = type_config.show_text,
             .border_color_override = type_config.border_color,
             .text_color_override = type_config.text_color,
+            .chip_color_override = type_config.chip_color,
             .shows_border = type_config.show_border,
             .flashes_border = type_config.flash_border,
         };
@@ -63,7 +65,7 @@ pub const NotificationStack = struct {
     /// Bumped on every change, so a render can tell the entries changed without reading text that may since have been freed.
     revision: u32 = 0,
     /// Suppressed attempts don't update this, so throttle_ms anchors to the last one actually displayed.
-    last_shown_by_type: std.enums.EnumArray(notification.NotificationType, win32.Ticks) = .initFill(.{}),
+    last_shown_by_type: std.enums.EnumArray(notification.Kind, win32.Ticks) = .initFill(.{}),
 
     pub fn items(self: *const NotificationStack) []const ActiveNotification {
         return self.entries[0..self.entry_count];
@@ -93,13 +95,13 @@ pub const NotificationStack = struct {
         return false;
     }
 
-    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.NotificationType, throttle_ms: u32, now: win32.Ticks) bool {
+    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.Kind, throttle_ms: u32, now: win32.Ticks) bool {
         if (throttle_ms == 0) return false;
         const last = self.last_shown_by_type.get(notification_type);
         return !last.isZero() and now.elapsedSince(last) < throttle_ms;
     }
 
-    pub fn markShown(self: *NotificationStack, notification_type: notification.NotificationType, now: win32.Ticks) void {
+    pub fn markShown(self: *NotificationStack, notification_type: notification.Kind, now: win32.Ticks) void {
         self.last_shown_by_type.set(notification_type, now);
     }
 
@@ -137,6 +139,15 @@ pub const NotificationStack = struct {
             }
         };
         return self.removeIf(allocator, Context{});
+    }
+
+    /// Whether a flash or an expiry changes how it's drawn within `window_ms`.
+    pub fn changesWithin(self: *const NotificationStack, now: win32.Ticks, window_ms: u64) bool {
+        for (self.items()) |entry| {
+            if (entry.isFlashing(now)) return true;
+            if (entry.duration_ms > 0 and now.elapsedSince(entry.start_time) + window_ms >= entry.duration_ms) return true;
+        }
+        return false;
     }
 
     /// Returns whether anything expired; duration_ms == 0 means permanent.
@@ -191,7 +202,7 @@ pub const NotificationStack = struct {
 
 const testing = std.testing;
 
-fn testEntry(notification_type: notification.NotificationType, reveals_thumbnail: bool, duration_ms: u32) !ActiveNotification {
+fn testEntry(notification_type: notification.Kind, reveals_thumbnail: bool, duration_ms: u32) !ActiveNotification {
     return .{
         .text = try testing.allocator.dupe(u8, "alert"),
         .notification_type = notification_type,
@@ -211,31 +222,41 @@ test "an empty stack reveals nothing" {
 test "one revealing entry among others reveals the thumbnail" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
     try testing.expect(!notifications.revealsThumbnail());
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, true, 0));
     try testing.expect(notifications.revealsThumbnail());
 }
 
 test "the thumbnail stops being revealed once the revealing entry expires" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, true, 500));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, true, 500));
     try testing.expect(notifications.expire(testing.allocator, .{ .ms = 1500 }));
     try testing.expect(!notifications.revealsThumbnail());
     try testing.expectEqual(1, notifications.entry_count);
 }
 
+test "a timed entry changes the stack once it's about to expire, a permanent one never" {
+    var notifications: NotificationStack = .{};
+    defer notifications.deinit(testing.allocator);
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    try testing.expect(!notifications.changesWithin(.{ .ms = 100_000 }, 1000));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, false, 5000));
+    try testing.expect(!notifications.changesWithin(.{ .ms = 4999 }, 1000));
+    try testing.expect(notifications.changesWithin(.{ .ms = 5000 }, 1000));
+}
+
 test "dismissing log-driven entries keeps the user's own actions" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    notifications.push(testing.allocator, try testEntry(.ProfileSwitch, false, 0));
-    notifications.push(testing.allocator, try testEntry(.TakingDamage, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.profile_switch, false, 0));
+    notifications.push(testing.allocator, try testEntry(.taking_damage, false, 0));
     try testing.expect(notifications.dismissLogDriven(testing.allocator));
     try testing.expectEqual(1, notifications.entry_count);
-    try testing.expectEqual(notification.NotificationType.ProfileSwitch, notifications.entries[0].notification_type);
+    try testing.expectEqual(notification.Kind.profile_switch, notifications.entries[0].notification_type);
     try testing.expect(!notifications.dismissLogDriven(testing.allocator));
 }
 
@@ -243,19 +264,19 @@ test "newestWithText skips entries without text, which newest still returns" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
     try testing.expect(notifications.newestWithText() == null);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    var silent = try testEntry(.FleetFollow, false, 0);
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    var silent = try testEntry(.fleet_follow, false, 0);
     silent.shows_text = false;
     notifications.push(testing.allocator, silent);
-    try testing.expectEqual(notification.NotificationType.FleetFollow, notifications.newest().?.notification_type);
-    try testing.expectEqual(notification.NotificationType.FleetInvite, notifications.newestWithText().?.notification_type);
+    try testing.expectEqual(notification.Kind.fleet_follow, notifications.newest().?.notification_type);
+    try testing.expectEqual(notification.Kind.fleet_invite, notifications.newestWithText().?.notification_type);
 }
 
 test "pushing a type already shown replaces its entry" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, true, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
     try testing.expectEqual(1, notifications.entry_count);
     try testing.expect(!notifications.revealsThumbnail());
 }
@@ -263,10 +284,10 @@ test "pushing a type already shown replaces its entry" {
 test "a full stack evicts its oldest entry" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, true, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetRegroup, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetDisband, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_regroup, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_disband, false, 0));
     try testing.expectEqual(CAPACITY, notifications.entry_count);
     try testing.expect(!notifications.revealsThumbnail());
 }

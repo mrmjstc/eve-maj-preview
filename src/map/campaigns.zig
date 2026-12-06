@@ -119,15 +119,15 @@ const SYSTEM_ID = 30001057;
 
 test "parse reads each campaign's system, kind, defender, scores and start" {
     const parsed: Campaigns = try .parse(testing.allocator, REPLY);
-    try testing.expectEqual(@as(usize, 2), parsed.count);
+    try testing.expectEqual(2, parsed.count);
     const campaign = parsed.campaigns[0];
     try testing.expectEqual(universe.findSystemById(SYSTEM_ID).?, campaign.system);
     try testing.expectEqual(Kind.ihub_defense, campaign.kind);
-    try testing.expectEqual(@as(u32, 99013045), campaign.defender_id);
-    try testing.expectEqual(@as(u8, 60), campaign.defender_percent);
-    try testing.expectEqual(@as(u8, 40), campaign.attackers_percent);
+    try testing.expectEqual(99013045, campaign.defender_id);
+    try testing.expectEqual(60, campaign.defender_percent);
+    try testing.expectEqual(40, campaign.attackers_percent);
     try testing.expectEqual(try parseUtcSeconds("2026-11-09T22:54:09Z"), campaign.start_seconds);
-    try testing.expectEqual(@as(u32, 0), parsed.campaigns[1].defender_id);
+    try testing.expectEqual(0, parsed.campaigns[1].defender_id);
 }
 
 test "soonestIn picks the campaign starting first in a system" {
@@ -141,8 +141,8 @@ test "parse fails on a malformed reply" {
 }
 
 test "parseUtcSeconds reads ESI's times" {
-    try testing.expectEqual(@as(i64, 0), try parseUtcSeconds("1970-01-01T00:00:00Z"));
-    try testing.expectEqual(@as(i64, 951782400), try parseUtcSeconds("2000-02-29T00:00:00Z"));
-    try testing.expectEqual(@as(i64, 1794264849), try parseUtcSeconds("2026-11-09T22:54:09Z"));
+    try testing.expectEqual(0, try parseUtcSeconds("1970-01-01T00:00:00Z"));
+    try testing.expectEqual(951782400, try parseUtcSeconds("2000-02-29T00:00:00Z"));
+    try testing.expectEqual(1794264849, try parseUtcSeconds("2026-11-09T22:54:09Z"));
     try testing.expectError(error.InvalidTimestamp, parseUtcSeconds("2026-11-09 22:54"));
 }

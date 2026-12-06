@@ -202,7 +202,7 @@ pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config 
     };
 }
 
-/// Malformed, it's backed up and defaults load, or error.UnreadableProfileKept; a name differing only in case takes the file's spelling.
+/// A malformed file is backed up and defaults load, or it fails with UnreadableProfileKept; a name differing only in case takes the file's spelling.
 pub fn loadExisting(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
     try validateName(name);
     try ensureDir(allocator, io);
@@ -280,7 +280,7 @@ pub fn save(config: *const Config, allocator: std.mem.Allocator, io: std.Io, fil
 pub fn writeDefault(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
     var config = try Config.getDefaultsWithProfile(allocator, name);
     defer config.deinit();
-    if (accent_color) |c| config.accentColor = c;
+    if (accent_color) |c| config.accent_color = c;
 
     const profile_path = try path(allocator, name);
     defer allocator.free(profile_path);
@@ -316,7 +316,7 @@ fn copyFrom(allocator: std.mem.Allocator, io: std.Io, source_path: []const u8, t
     const color = accent_color orelse return;
     var config = try loadExisting(allocator, io, target);
     defer config.deinit();
-    config.accentColor = color;
+    config.accent_color = color;
     try save(&config, allocator, io, target_path);
 }
 
@@ -457,11 +457,11 @@ test "displayName drops only a trailing .json" {
 }
 
 test "accentFromJson reads the hex accent and ignores the other settings" {
-    try testing.expectEqual(@as(?u32, 0xFF5EC9C9), try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
+    try testing.expectEqual(0xFF5EC9C9, try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
 }
 
 test "accentFromJson is null for a profile that doesn't set an accent" {
-    try testing.expectEqual(@as(?u32, null), try accentFromJson(testing.allocator, "{\"display\":{}}"));
+    try testing.expectEqual(null, try accentFromJson(testing.allocator, "{\"display\":{}}"));
 }
 
 test "accentFromJson rejects an accent that isn't a hex string" {
@@ -477,12 +477,12 @@ test "checkDeletable refuses the default profile" {
 test "parseBackupName splits a timestamped backup into its time and profile name" {
     const parsed = parseBackupName("1717171717_My_Alts.json");
     try testing.expectEqualStrings("My_Alts", parsed.name);
-    try testing.expectEqual(@as(?u64, 1717171717), parsed.saved_at_seconds);
+    try testing.expectEqual(1717171717, parsed.saved_at_seconds);
 }
 
 test "parseBackupName keeps a backup named any other way whole, with no time" {
     const parsed = parseBackupName("Main_Old.json");
     try testing.expectEqualStrings("Main_Old", parsed.name);
-    try testing.expectEqual(@as(?u64, null), parsed.saved_at_seconds);
+    try testing.expectEqual(null, parsed.saved_at_seconds);
     try testing.expectEqualStrings("Main", parseBackupName("Main.json").name);
 }

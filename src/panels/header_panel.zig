@@ -13,6 +13,7 @@ pub const HeaderInput = struct {
     hovered: ?panel_header.Hit = null,
     /// Set while a WM_MOUSELEAVE is armed, so it's armed once per visit.
     is_tracking_leave: bool = false,
+    panel_drag: drag.PanelDrag = .{},
 
     /// Returns whether the hovered part changed.
     fn hover(self: *HeaderInput, hwnd: win32.HWND, hit: ?panel_header.Hit) bool {
@@ -51,7 +52,8 @@ pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) ty
                 }
             }
             const thumbnail_set = if (window) |open| open.host.thumbnail_set() else null;
-            if (drag.handleMessage(thumbnail_set, hwnd, msg, wParam, lParam, panel_header.HEIGHT)) |result| return result;
+            const panel_drag = if (window) |open| &open.header_input.panel_drag else null;
+            if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam, panel_header.HEIGHT)) |result| return result;
             const open = window orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
             switch (msg) {
                 win32.WM_EXITSIZEMOVE => {

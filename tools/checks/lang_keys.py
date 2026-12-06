@@ -10,7 +10,7 @@ An entry that no longer matches anything is an error too.
 
 Rules:
     missing-key     a literal the code translates that en.json lacks, so no language can translate it
-    unused-key      an en.json key no literal, enum tag (as enumLabels spells it) or ++ join produces
+    unused-key      an en.json key no literal, enum tag (as enumLabels spells its saved name) or ++ join produces
     untranslated    an en.json key a language file lacks
     raw-text        (advisory) a literal drawn as `.content = "..."` in dialog/ or drag/, never translated
 
@@ -182,6 +182,13 @@ class File:
                 self.calls.append(Call(self.path, function, receiver, token.text, split_top(tokens, k + 2, close), tokens, token.line))
 
 
+def saved_tag(tag):
+    """wire.jsonTag: a snake_case tag saves in TitleCase ("top_left" -> "TopLeft"); one with capitals is saved verbatim."""
+    if tag != tag.lower():
+        return tag
+    return "".join(word[:1].upper() + word[1:] for word in tag.split("_"))
+
+
 def spell_out(tag):
     """labels.zig's spellOut: "TopLeft" -> "Top Left", "EVEFocus" -> "EVE Focus", "next_profile" -> "Next profile"."""
     out = tag[0].upper()
@@ -197,10 +204,25 @@ def spell_out(tag):
     return out
 
 
+def module_named(files, path, stem):
+    """The file `stem`.zig nearest `path`, walking up its folders, for a field like window.bind in a file that doesn't import bind."""
+    folder = os.path.dirname(path)
+    while True:
+        candidate = f"{folder}/{stem}.zig" if folder else f"{stem}.zig"
+        if candidate in files:
+            return candidate
+        if not folder:
+            return None
+        folder = os.path.dirname(folder)
+
+
 def resolve(files, call, by_name):
     """The functions a call may reach, with the offset from its argument index to their parameter index."""
-    if call.receiver and call.receiver in files[call.path].aliases:
-        target = files.get(files[call.path].aliases[call.receiver])
+    target_path = files[call.path].aliases.get(call.receiver) if call.receiver else None
+    if call.receiver and target_path is None:
+        target_path = module_named(files, call.path, call.receiver)
+    if target_path is not None:
+        target = files.get(target_path)
         named = [f for f in (target.functions if target else []) if f.name == call.name]
         # A field named like the import, e.g. window.bind, reaches the module's methods.
         return [(f, 0) for f in named if len(f.params) == len(call.args)] + \
@@ -357,7 +379,7 @@ def main():
             findings.append(("missing-key", f"src/{path}:{line}", f"'{text}' is translated but missing from en.json", text, False))
 
     produced = {t.text for f in files.values() if not f.path.startswith("lang/") for t in f.tokens if t.kind == "string"}
-    produced |= {spell_out(m[0]) for s in sources.values() for m in s.members if m[3] == "enum"}
+    produced |= {spell_out(saved_tag(m[0])) for s in sources.values() for m in s.members if m[3] == "enum"}
     produced |= joined_strings(files)
     for key in english:
         if key not in produced:

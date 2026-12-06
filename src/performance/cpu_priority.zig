@@ -1,4 +1,4 @@
-//! Sets each EVE client's CPU priority and efficiency mode as Client Speed asks, and puts them back on exit.
+//! Sets each EVE client's CPU priority and efficiency mode as the CPU Priority settings ask, and puts them back on exit.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const config = @import("../config.zig");
@@ -7,13 +7,13 @@ const plan = @import("plan.zig");
 const log = @import("../log.zig");
 
 const Speed = plan.Speed;
-const slog = log.Scoped("client_speed");
+const slog = log.Scoped("cpu_priority");
 
 /// Processes let go of in one tick; any more wait for the next.
 const MAX_FORGOTTEN_PER_TICK = 64;
 
 /// App owns it, so it outlives a Save or profile switch; main thread only.
-pub const ClientSpeed = struct {
+pub const CpuPriority = struct {
     allocator: std.mem.Allocator,
     /// Each client process opened, by ID; its handle stays open while it's a client, so the ID can't be reused meanwhile.
     processes: std.AutoHashMapUnmanaged(win32.DWORD, Process) = .empty,
@@ -30,11 +30,11 @@ pub const ClientSpeed = struct {
         applied: ?Speed = null,
     };
 
-    pub fn init(allocator: std.mem.Allocator) ClientSpeed {
+    pub fn init(allocator: std.mem.Allocator) CpuPriority {
         return .{ .allocator = allocator };
     }
 
-    pub fn deinit(self: *ClientSpeed) void {
+    pub fn deinit(self: *CpuPriority) void {
         self.restoreAll();
         var processes = self.processes.valueIterator();
         while (processes.next()) |process| _ = win32.CloseHandle(process.handle);
@@ -43,7 +43,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Every client changed back to Windows' default; also for an exit that skips deinit.
-    pub fn restoreAll(self: *ClientSpeed) void {
+    pub fn restoreAll(self: *CpuPriority) void {
         var processes = self.processes.valueIterator();
         while (processes.next()) |process| {
             const applied = process.applied orelse continue;
@@ -55,7 +55,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
-    pub fn focusClient(self: *ClientSpeed, settings: *const config.ClientSpeedConfig, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
+    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
         const window = for (windows) |candidate| {
             if (candidate.hwnd == hwnd) break candidate;
         } else return;
@@ -67,18 +67,23 @@ pub const ClientSpeed = struct {
         self.setSpeed(options, window.process_id, plan.wantedSpeed(options, .focused), false);
     }
 
+    /// Focus moved lately enough that the background clients are still to be slowed.
+    pub fn isSettling(self: *const CpuPriority, now: win32.Ticks) bool {
+        return now.elapsedSince(self.focused_at) < plan.SETTLE_MS;
+    }
+
     /// Each tick, after the scan: every client to the speed its role wants, and processes no longer clients put back and let go.
-    pub fn update(self: *ClientSpeed, settings: *const config.ClientSpeedConfig, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    pub fn update(self: *CpuPriority, settings: *const config.CpuPriority, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
         const options = optionsOf(settings);
         if (!options.isAnyOn() and self.processes.count() == 0 and self.refused.count() == 0) return;
         self.forgetGone(windows);
-        const is_settling = now.elapsedSince(self.focused_at) < plan.SETTLE_MS;
+        const is_settling = self.isSettling(now);
         for (windows) |window| {
             if (!window.is_eve_client) continue;
             const role: plan.Role = if (self.focused_process_id == window.process_id)
                 .focused
-            else if (profile.keepsFullSpeed(window.character_name))
-                .kept_at_full_speed
+            else if (profile.isExcludedFromCpuPriority(window.character_name))
+                .excluded
             else
                 .background;
             self.setSpeed(options, window.process_id, plan.wantedSpeed(options, role), is_settling);
@@ -87,7 +92,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Windows can put a slowed client back to Normal priority as it takes focus, undoing the raise.
-    fn reassertFocused(self: *ClientSpeed) void {
+    fn reassertFocused(self: *CpuPriority) void {
         const process_id = self.focused_process_id orelse return;
         const process = self.processes.getPtr(process_id) orelse return;
         const applied = process.applied orelse return;
@@ -99,7 +104,7 @@ pub const ClientSpeed = struct {
         slog.debug("Client pid {d}'s priority was changed outside the app, so it's set to {s} again", .{ process_id, @tagName(applied.priority) });
     }
 
-    fn setSpeed(self: *ClientSpeed, options: plan.Options, process_id: win32.DWORD, wanted: Speed, is_settling: bool) void {
+    fn setSpeed(self: *CpuPriority, options: plan.Options, process_id: win32.DWORD, wanted: Speed, is_settling: bool) void {
         if (self.refused.contains(process_id)) return;
         const existing = self.processes.getPtr(process_id);
         const applied = if (existing) |process| process.applied else null;
@@ -113,14 +118,14 @@ pub const ClientSpeed = struct {
         slog.debug("Client pid {d} now at {s} priority, {s} throttling", .{ process_id, @tagName(next.priority), @tagName(next.throttle) });
     }
 
-    fn open(self: *ClientSpeed, process_id: win32.DWORD) ?*Process {
+    fn open(self: *CpuPriority, process_id: win32.DWORD) ?*Process {
         const handle = win32.OpenProcess(win32.PROCESS_SET_INFORMATION | win32.PROCESS_QUERY_LIMITED_INFORMATION, win32.FALSE, process_id) orelse {
             self.refuse(process_id, error.OpenProcessFailed);
             return null;
         };
         const entry = self.processes.getOrPut(self.allocator, process_id) catch |err| {
             _ = win32.CloseHandle(handle);
-            slog.warn("Failed to track client pid {d} for Client Speed, leaving it as it is: {}", .{ process_id, err });
+            slog.warn("Failed to track client pid {d} for CPU Priority, leaving it as it is: {}", .{ process_id, err });
             return null;
         };
         entry.value_ptr.* = .{ .handle = handle };
@@ -128,7 +133,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Logs why and lets go of the process, which is left as it is and not tried again.
-    fn refuse(self: *ClientSpeed, process_id: win32.DWORD, err: anyerror) void {
+    fn refuse(self: *CpuPriority, process_id: win32.DWORD, err: anyerror) void {
         const last_error = win32.GetLastError();
         slog.warn("Failed to change the speed of client pid {d} (Windows error {d}), leaving it as it is; if EVE runs as administrator, this app must too: {}", .{ process_id, last_error, err });
         if (self.processes.fetchRemove(process_id)) |removed| _ = win32.CloseHandle(removed.value.handle);
@@ -138,7 +143,7 @@ pub const ClientSpeed = struct {
     }
 
     /// Puts back a process that's still running but no longer a client, e.g. once a window filter stops matching it.
-    fn forgetGone(self: *ClientSpeed, windows: []const scout.EveWindow) void {
+    fn forgetGone(self: *CpuPriority, windows: []const scout.EveWindow) void {
         var gone: [MAX_FORGOTTEN_PER_TICK]win32.DWORD = undefined;
         var gone_count: usize = 0;
         var processes = self.processes.iterator();
@@ -170,11 +175,11 @@ pub const ClientSpeed = struct {
     }
 };
 
-fn optionsOf(settings: *const config.ClientSpeedConfig) plan.Options {
+fn optionsOf(settings: *const config.CpuPriority) plan.Options {
     return .{
-        .raises_focused = settings.raiseFocusedClient,
-        .lowers_background = settings.lowerBackgroundClients,
-        .throttles_background = settings.backgroundEfficiencyMode,
+        .raises_focused = settings.raise_focused_client,
+        .lowers_background = settings.lower_background_clients,
+        .throttles_background = settings.background_efficiency_mode,
     };
 }
 

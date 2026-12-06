@@ -26,17 +26,17 @@ pub const Reach = struct {
         var reach: Reach = .{ .origin = origin, .ship = ship };
         const range = rangeLightYears(ship);
         for (0..universe.SYSTEM_COUNT) |index| {
-            const system: SystemIndex = @intCast(index);
+            const system: SystemIndex = .fromInt(index);
             if (system == origin or !acceptsJumps(system) or distanceLightYears(origin, system) > range) continue;
             reach.systems.set(index);
-            reach.region_counts[universe.systemInfo(system).region] += 1;
+            reach.region_counts[universe.systemInfo(system).region.toInt()] += 1;
             reach.count += 1;
         }
         return reach;
     }
 
     pub fn includes(self: *const Reach, system: SystemIndex) bool {
-        return self.systems.isSet(system);
+        return self.systems.isSet(system.toInt());
     }
 };
 
@@ -129,6 +129,6 @@ test "a reach leaves out its origin, and its region counts add up to it" {
     try testing.expect(!reach.includes(origin));
     var total: u32 = 0;
     for (reach.region_counts) |count| total += count;
-    try testing.expectEqual(@as(u32, reach.count), total);
+    try testing.expectEqual(reach.count, total);
     try testing.expectEqual(reach.systems.count(), reach.count);
 }

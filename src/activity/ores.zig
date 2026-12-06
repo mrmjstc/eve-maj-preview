@@ -9,7 +9,7 @@ pub const Ore = struct {
     price: f64 = 0,
 };
 
-/// The prices are a Jita snapshot that drifts; Fetch Prices overrides them.
+/// The prices are a Jita snapshot that drifts; a price fetch overrides them.
 pub const CATALOG = [_]Ore{
     .{ .name = "Veldspar", .category = "Ore", .volume_m3 = 0.10, .price = 11.53 },
     .{ .name = "Mordunium", .category = "Ore", .volume_m3 = 0.10, .price = 12.83 },
@@ -107,7 +107,7 @@ pub fn volume(name: []const u8) ?f64 {
 }
 
 /// An exact name beats a grade variant; within each, a saved price beats the catalogue's snapshot.
-/// `saved`: a slice of anything with `name` and `price`, e.g. GlobalConfig.oreTable's items.
+/// `saved`: a slice of anything with `name` and `price`, e.g. Global.ore_table's items.
 pub fn price(saved: anytype, name: []const u8) ?f64 {
     inline for (.{ true, false }) |is_exact| {
         if (find(saved, name, is_exact)) |entry| return entry.price;
@@ -116,7 +116,13 @@ pub fn price(saved: anytype, name: []const u8) ?f64 {
     return null;
 }
 
-/// `entries` is a slice of anything with a `name` field; past `is_exact`, a grade variant of the name matches too.
+/// Never-fetched prices count as stale, since the catalogue's snapshot is older still, and so does a fetch dated in the future by a wrong clock.
+pub fn arePricesStale(fetched_at_seconds: i64, now_seconds: i64, max_age_seconds: i64) bool {
+    if (fetched_at_seconds <= 0 or fetched_at_seconds > now_seconds) return true;
+    return now_seconds - fetched_at_seconds >= max_age_seconds;
+}
+
+/// `entries` is a slice of anything with a `name` field; unless `is_exact`, a grade variant of the name matches too.
 pub fn find(entries: anytype, name: []const u8, comptime is_exact: bool) ?@TypeOf(entries[0]) {
     for (entries) |entry| {
         const is_match = if (is_exact) std.mem.eql(u8, entry.name, name) else isGradeVariant(name, entry.name);
@@ -150,17 +156,26 @@ test "isGradeVariant matches the base ore name as a whole word" {
 }
 
 test "a grade variant has its base ore's volume, and an unknown name none" {
-    try testing.expectEqual(@as(?f64, 0.10), volume("Veldspar"));
-    try testing.expectEqual(@as(?f64, 0.10), volume("Veldspar II-Grade"));
-    try testing.expectEqual(@as(?f64, null), volume("Not An Ore"));
+    try testing.expectEqual(0.10, volume("Veldspar"));
+    try testing.expectEqual(0.10, volume("Veldspar II-Grade"));
+    try testing.expectEqual(null, volume("Not An Ore"));
 }
 
 test "a saved price beats the catalogue's, and an exact name beats a grade variant" {
     const Saved = struct { name: []const u8, price: f64 };
     const saved = [_]Saved{.{ .name = "Veldspar", .price = 20 }};
-    try testing.expectEqual(@as(?f64, 20), price(&saved, "Veldspar"));
-    try testing.expectEqual(@as(?f64, 20), price(&saved, "Dense Veldspar"));
+    try testing.expectEqual(20, price(&saved, "Veldspar"));
+    try testing.expectEqual(20, price(&saved, "Dense Veldspar"));
     const none: []const Saved = &.{};
-    try testing.expectEqual(@as(?f64, 11.53), price(none, "Veldspar"));
-    try testing.expectEqual(@as(?f64, null), price(&saved, "Unobtainium"));
+    try testing.expectEqual(11.53, price(none, "Veldspar"));
+    try testing.expectEqual(null, price(&saved, "Unobtainium"));
+}
+
+test "prices go stale at their max age, or at once if never fetched or dated in the future" {
+    const fetched_at = 1_700_000_000;
+    const max_age = std.time.s_per_week;
+    try testing.expect(!arePricesStale(fetched_at, fetched_at + max_age - 1, max_age));
+    try testing.expect(arePricesStale(fetched_at, fetched_at + max_age, max_age));
+    try testing.expect(arePricesStale(0, fetched_at, max_age));
+    try testing.expect(arePricesStale(fetched_at + 60, fetched_at, max_age));
 }

@@ -12,6 +12,11 @@ const slog = log.Scoped("sim");
 /// Under %TEMP%: the client copies, saved systems and this tool's log.
 const WORK_DIR_NAME = "EveMajSimulator";
 const CLIENT_FLAG = "--client";
+/// Milliseconds each client message waits, to reproduce focus races under load; clients inherit it from the simulator.
+const CLIENT_LAG_ENV = "EVE_MAJ_SIM_CLIENT_LAG_MS";
+
+/// Every level is compiled in, so log.setLevel decides what's written.
+pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
 
 pub fn main(init: std.process.Init) void {
     // Before any window, or Windows bitmap-stretches them on scaled monitors.
@@ -38,7 +43,7 @@ fn mainImpl(init: std.process.Init) !void {
     // First, so even a client's log lands in the work folder rather than beside the exe.
     try useWorkDir(init.io, work_dir);
 
-    if (args.len >= 3 and std.mem.eql(u8, args[1], CLIENT_FLAG)) return client_window.run(args[2]);
+    if (args.len >= 3 and std.mem.eql(u8, args[1], CLIENT_FLAG)) return client_window.run(args[2], clientLagMs(init.environ_map.get(CLIENT_LAG_ENV)));
 
     const documents_dir = win32.getKnownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| blk: {
         slog.warn("Failed to resolve the Documents folder, using USERPROFILE\\Documents: {}", .{err});
@@ -50,6 +55,15 @@ fn mainImpl(init: std.process.Init) !void {
     var fleet: Fleet = try .init(allocator, init.io, work_dir, documents_dir);
     defer fleet.deinit();
     try window.run(allocator, init.io, &fleet);
+}
+
+/// 0, no lag, when unset or unreadable.
+fn clientLagMs(value: ?[]const u8) u32 {
+    const text = value orelse return 0;
+    return std.fmt.parseInt(u32, text, 10) catch |err| blk: {
+        slog.warn("Failed to read {s} '{s}', running without lag: {}", .{ CLIENT_LAG_ENV, text, err });
+        break :blk 0;
+    };
 }
 
 fn useWorkDir(io: std.Io, work_dir: []const u8) !void {

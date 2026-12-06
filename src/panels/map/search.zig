@@ -10,7 +10,7 @@ const fixed_text = @import("../../util/fixed_text.zig");
 const FixedText = fixed_text.FixedText;
 const PopupRow = popup_look.PopupRow;
 
-/// One a hit, or the status line while there are none.
+/// One row per hit, or the status line while there are none.
 pub const MAX_ROWS = search.MAX_HITS;
 /// WM_CHAR's character for the Backspace key.
 const BACKSPACE = 0x08;
@@ -93,7 +93,7 @@ pub const Search = struct {
         var changed = self.deleteSelection();
         for (text) |char| {
             if (!isNameChar(char) or self.length == self.buffer.len) continue;
-            std.mem.copyBackwards(u8, self.buffer[self.cursor + 1 .. self.length + 1], self.buffer[self.cursor..self.length]);
+            @memmove(self.buffer[self.cursor + 1 .. self.length + 1], self.buffer[self.cursor..self.length]);
             self.buffer[self.cursor] = char;
             self.length += 1;
             self.cursor += 1;
@@ -190,7 +190,7 @@ pub const Search = struct {
     fn deleteSelection(self: *Search) bool {
         const range = self.selection();
         if (range.start == range.end) return false;
-        std.mem.copyForwards(u8, self.buffer[range.start..], self.buffer[range.end..self.length]);
+        @memmove(self.buffer[range.start .. range.start + self.length - range.end], self.buffer[range.end..self.length]);
         self.length -= range.end - range.start;
         self.cursor = range.start;
         self.anchor = range.start;
@@ -263,7 +263,7 @@ test "typing finds what starts with the query, and Backspace takes a letter off"
 test "Backspace on an empty query leaves it empty" {
     var shown: Search = .{};
     try testing.expect(shown.typeChar(BACKSPACE));
-    try testing.expectEqual(@as(usize, 0), shown.length);
+    try testing.expectEqual(0, shown.length);
 }
 
 test "characters names can't hold are ignored, as is typing past the box" {
@@ -315,20 +315,20 @@ test "an arrow without Shift collapses the selection to its side" {
     shown.move(.word_right, .extend);
     try testing.expectEqualStrings("Man ", shown.selectedText());
     shown.move(.left, .move);
-    try testing.expectEqual(@as(usize, 4), shown.cursor);
+    try testing.expectEqual(4, shown.cursor);
     try testing.expectEqualStrings("", shown.selectedText());
     shown.move(.word_left, .move);
-    try testing.expectEqual(@as(usize, 0), shown.cursor);
+    try testing.expectEqual(0, shown.cursor);
 }
 
 test "a click picks the gap nearest it" {
     var stops: Stops = .{};
-    try testing.expectEqual(@as(usize, 0), stops.indexAt(50));
+    try testing.expectEqual(0, stops.indexAt(50));
     stops.x_positions[0..3].* = .{ 10, 20, 30 };
     stops.count = 3;
-    try testing.expectEqual(@as(usize, 0), stops.indexAt(0));
-    try testing.expectEqual(@as(usize, 1), stops.indexAt(23));
-    try testing.expectEqual(@as(usize, 2), stops.indexAt(99));
+    try testing.expectEqual(0, stops.indexAt(0));
+    try testing.expectEqual(1, stops.indexAt(23));
+    try testing.expectEqual(2, stops.indexAt(99));
 }
 
 test "the picked result stays among the hits, and typing goes back to the first" {
@@ -336,11 +336,11 @@ test "the picked result stays among the hits, and typing goes back to the first"
     typeText(&shown, "a");
     try testing.expect(shown.hits.count > 1);
     shown.pickPrevious();
-    try testing.expectEqual(@as(usize, 0), shown.picked_index);
+    try testing.expectEqual(0, shown.picked_index);
     for (0..search.MAX_HITS + 2) |_| shown.pickNext();
     try testing.expectEqual(shown.hits.count - 1, shown.picked_index);
     _ = shown.typeChar('m');
-    try testing.expectEqual(@as(usize, 0), shown.picked_index);
+    try testing.expectEqual(0, shown.picked_index);
 }
 
 test "with no hits there's one unlit status line, and nothing to pick" {
@@ -349,10 +349,10 @@ test "with no hits there's one unlit status line, and nothing to pick" {
     try testing.expectEqualStrings("Type a name", shown.fill(&buffer)[0].text.slice());
     typeText(&shown, "zzzzzz");
     const rows = shown.fill(&buffer);
-    try testing.expectEqual(@as(usize, 1), rows.len);
+    try testing.expectEqual(1, rows.len);
     try testing.expectEqualStrings("Nothing found", rows[0].text.slice());
-    try testing.expectEqual(@as(?usize, null), shown.litRow());
-    try testing.expectEqual(@as(?search.Hit, null), shown.hitAt(0));
+    try testing.expectEqual(null, shown.litRow());
+    try testing.expectEqual(null, shown.hitAt(0));
 }
 
 test "a search result names the system, its security and its region" {
@@ -367,7 +367,7 @@ test "a search result's accent covers its security alone" {
 }
 
 test "a region's search result says it's a region" {
-    const hit = hitLabel(.{ .region = 0 });
+    const hit = hitLabel(.{ .region = .fromInt(0) });
     try testing.expect(std.mem.endsWith(u8, hit.text.slice(), "  Region"));
     try testing.expect(hit.security == null);
 }

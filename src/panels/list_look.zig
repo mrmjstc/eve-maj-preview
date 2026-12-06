@@ -10,8 +10,8 @@ const strings = @import("../util/strings.zig");
 const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
 
-const ListViewConfig = panels.ListViewConfig;
-const CharacterConfig = characters.CharacterConfig;
+const ListView = panels.ListView;
+const Character = characters.Character;
 const IndicatorStyle = types.ListIndicatorStyle;
 const RateUnit = activity.RateUnit;
 
@@ -36,6 +36,10 @@ pub const MIN_NAME_WIDTH: i32 = 60;
 pub const LINE_GAP: i32 = 1;
 pub const PILL_PADDING_X: i32 = 6;
 pub const PILL_RADIUS: usize = palette.RADIUS;
+/// Round a row whose alert shows a border.
+pub const ALERT_BORDER_WIDTH: usize = 2;
+/// Inside the row's edges, so neighbouring rows' borders don't merge into one twice as thick.
+pub const ALERT_BORDER_INSET: i32 = 1;
 /// A system's heading over its rows, while they're grouped.
 pub const GROUP_HEADING_HEIGHT: i32 = 24;
 /// Between a heading's parts and its rule.
@@ -43,7 +47,7 @@ pub const GROUP_HEADING_GAP: i32 = 6;
 /// The heading over clients whose system isn't known.
 pub const NO_SYSTEM_TEXT = "NO SYSTEM";
 pub const CORNER_RADIUS: usize = palette.WINDOW_RADIUS;
-const MAX_COLUMNS: i32 = ListViewConfig.ranges.columns[1];
+const MAX_COLUMNS: i32 = ListView.ranges.columns[1];
 const MIN_ROW_HEIGHT: i32 = 26;
 /// Space around a line of text, so a 13 px font just fills the 26 px minimum row.
 const ROW_TEXT_PADDING: i32 = 8;
@@ -61,7 +65,6 @@ pub const STAT_TEXT_MAX = 24;
 const SMALL_FONT_STEP: i32 = 2;
 const MIN_SMALL_FONT_SIZE: i32 = 8;
 const ACTIVE_TINT_PERCENT = 12;
-const ALERT_TINT_PERCENT = 8;
 const GLOW_PERCENT = 25;
 const PILL_FILL_PERCENT = 18;
 const PILL_BORDER_PERCENT = 45;
@@ -91,6 +94,9 @@ pub const StatReading = struct {
     has_prefix: bool,
     /// Written after the value as " m3/min" or " ISK/hr"; null for DPS.
     unit: ?RateUnit = null,
+    /// Mining's lasers, drawn after its rate; zero fitted draws none.
+    active_laser_count: u8 = 0,
+    fitted_laser_count: u8 = 0,
 };
 
 /// In pixels.
@@ -106,9 +112,9 @@ pub const Metrics = struct {
 
 /// The list's own settings, and the overlays' whose rate units it follows.
 pub const StatSettings = struct {
-    list_settings: *const ListViewConfig,
-    mining: *const activity.MiningConfig,
-    bounty: *const activity.BountyConfig,
+    list_settings: *const ListView,
+    mining: *const activity.Mining,
+    bounty: *const activity.Bounty,
 };
 
 /// One stat summed over the rows showing it.
@@ -122,8 +128,7 @@ pub const Total = struct {
     }
 };
 
-/// In Stat order.
-pub const Totals = [STAT_COUNT]Total;
+pub const Totals = std.EnumArray(Stat, Total);
 
 /// What the row order and layout read of each client, for one render.
 pub const RowNames = struct {
@@ -137,8 +142,8 @@ pub const RowNames = struct {
 
 pub const OrderSettings = struct {
     order: types.ListViewOrder,
-    /// The profile's characters, whose order ConfiguredCharacters follows.
-    configured: []const CharacterConfig,
+    /// The profile's characters, whose order `configured_characters` follows.
+    configured: []const Character,
     groups_by_system: bool,
 };
 
@@ -149,7 +154,7 @@ pub const Line = struct {
     /// Into the rows.
     first_row_index: usize,
     row_count: usize,
-    /// Over the `row_count` rows from `first_row_index`, rather than those rows.
+    /// A system's heading over those rows, rather than the rows themselves.
     is_heading: bool = false,
 };
 
@@ -164,23 +169,23 @@ pub const LineSettings = struct {
 /// Where a row's name starts, from the panel's outer left edge.
 pub fn textLeft(style: IndicatorStyle) i32 {
     return switch (style) {
-        .Dot, .Square => PADDING_X + LIT_BADGE_RADIUS * 2 + INDICATOR_GAP,
-        .None => PADDING_X,
+        .dot, .square => PADDING_X + LIT_BADGE_RADIUS * 2 + INDICATOR_GAP,
+        .none => PADDING_X,
     };
 }
 
 /// Rows grow with the font so its text always fits; the header is the same in every panel.
-pub fn metrics(list_settings: *const ListViewConfig) Metrics {
+pub fn metrics(list_settings: *const ListView) Metrics {
     return .{
-        .column_width = list_settings.columnWidth,
+        .column_width = list_settings.column_width,
         .header_height = panel_header.HEIGHT,
-        .row_height = rowHeight(list_settings.fontSize),
-        .stats_row_height = statsRowHeight(list_settings.fontSize),
-        .footer_height = rowHeight(smallFontSize(list_settings.fontSize)),
+        .row_height = rowHeight(list_settings.font_size),
+        .stats_row_height = statsRowHeight(list_settings.font_size),
+        .footer_height = rowHeight(smallFontSize(list_settings.font_size)),
     };
 }
 
-/// A row whose main text is drawn at `font_size`; the History Panel's too.
+/// For a row whose main text is drawn at `font_size`; the History Panel uses it too.
 pub fn rowHeight(font_size: i32) i32 {
     return @max(MIN_ROW_HEIGHT, lineHeight(font_size) + ROW_TEXT_PADDING);
 }
@@ -202,19 +207,14 @@ pub fn activeTint(active_color: u32) u32 {
     return color.mix(active_color, PANEL, ACTIVE_TINT_PERCENT);
 }
 
-/// An alerting row's background, from its notification's colour.
-pub fn alertTint(alert_color: u32) u32 {
-    return color.mix(alert_color, PANEL, ALERT_TINT_PERCENT);
-}
-
 /// The halo round a lit dot on `background`.
 pub fn glowColor(dot_color: u32, background: u32) u32 {
     return color.mix(dot_color, background, GLOW_PERCENT);
 }
 
-/// Behind a notification on its row, from the notification's colour.
-pub fn pillFill(alert_color: u32) u32 {
-    return color.mix(alert_color, PANEL, PILL_FILL_PERCENT);
+/// Behind a notification on its row: its type's chip colour, else a shade of the notification's colour.
+pub fn pillFill(alert_color: u32, chip_color: ?u32) u32 {
+    return chip_color orelse color.mix(alert_color, PANEL, PILL_FILL_PERCENT);
 }
 
 pub fn pillBorder(alert_color: u32) u32 {
@@ -258,7 +258,7 @@ pub fn systemGroupOrder(allocator: std.mem.Allocator, names: []const []const u8)
     return order;
 }
 
-/// Sorts `rows`, indices into `names`: Alphabetical by display then character name, ConfiguredCharacters by the profile's list with others last.
+/// Sorts `rows`, indices into `names`: `alphabetical` by display then character name, `configured_characters` by the profile's list with others last.
 pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowNames, settings: OrderSettings) !void {
     const AlphabeticalContext = struct {
         names: []const RowNames,
@@ -280,7 +280,7 @@ pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const Row
     };
     const ConfiguredContext = struct {
         names: []const RowNames,
-        order_map: *const std.StringHashMap(usize),
+        order_map: *const std.StringHashMapUnmanaged(usize),
 
         fn lessThan(context: @This(), first_index: usize, second_index: usize) bool {
             return characters.orderMapLessThan(context.order_map, context.names[first_index].character_name, context.names[second_index].character_name, first_index, second_index);
@@ -288,12 +288,12 @@ pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const Row
     };
 
     switch (settings.order) {
-        .Tracked => {},
-        .Alphabetical => std.sort.pdq(usize, rows, AlphabeticalContext{ .names = names }, AlphabeticalContext.lessThan),
-        .ConfiguredCharacters => {
+        .tracked => {},
+        .alphabetical => std.sort.pdq(usize, rows, AlphabeticalContext{ .names = names }, AlphabeticalContext.lessThan),
+        .configured_characters => {
             // Built once per sort, not per comparison.
             var order_map = try characters.buildCharacterOrderMap(settings.configured, allocator);
-            defer order_map.deinit();
+            defer order_map.deinit(allocator);
             std.sort.pdq(usize, rows, ConfiguredContext{ .names = names, .order_map = &order_map }, ConfiguredContext.lessThan);
         },
     }
@@ -345,10 +345,10 @@ pub fn countText(buffer: *[COUNT_TEXT_MAX]u8, count: usize) []const u8 {
 pub fn showsStat(settings: StatSettings, stat: Stat) bool {
     const list_settings = settings.list_settings;
     return switch (stat) {
-        .incoming_dps => list_settings.showIncomingDps,
-        .outgoing_dps => list_settings.showOutgoingDps,
-        .mining_rate => list_settings.showMiningRate,
-        .bounty_rate => list_settings.showBountyRate,
+        .incoming_dps => list_settings.show_incoming_dps,
+        .outgoing_dps => list_settings.show_outgoing_dps,
+        .mining_rate => list_settings.show_mining_rate,
+        .bounty_rate => list_settings.show_bounty_rate,
     };
 }
 
@@ -362,18 +362,19 @@ pub fn showsAnyStat(settings: StatSettings) bool {
 
 /// The list keeps a totals line under its rows while this holds.
 pub fn showsTotals(settings: StatSettings) bool {
-    return settings.list_settings.showTotals and showsAnyStat(settings);
+    return settings.list_settings.show_totals and showsAnyStat(settings);
 }
 
 /// Adds a row's readings to `totals`.
 pub fn addReadings(totals: *Totals, readings: []const StatReading) void {
-    for (readings) |reading| totals[@backingInt(reading.stat)].add(reading.value);
+    for (readings) |reading| totals.getPtr(reading.stat).add(reading.value);
 }
 
 /// Each stat some row shows, in writing order.
 pub fn totalReadings(settings: StatSettings, totals: *const Totals, out: *[STAT_COUNT]StatReading) []const StatReading {
     var reading_count: usize = 0;
-    for (std.enums.values(Stat), totals) |stat, total| {
+    for (std.enums.values(Stat)) |stat| {
+        const total = totals.get(stat);
         if (total.row_count == 0) continue;
         out[reading_count] = .{
             .stat = stat,
@@ -395,21 +396,21 @@ pub fn rateUnit(settings: StatSettings, stat: Stat) ?RateUnit {
     };
 }
 
-pub fn hasPrefix(list_settings: *const ListViewConfig, stat: Stat) bool {
+pub fn hasPrefix(list_settings: *const ListView, stat: Stat) bool {
     return switch (stat) {
-        .incoming_dps => list_settings.showIncomingPrefix,
-        .outgoing_dps => list_settings.showOutgoingPrefix,
-        .mining_rate => list_settings.showMiningPrefix,
-        .bounty_rate => list_settings.showBountyPrefix,
+        .incoming_dps => list_settings.show_incoming_prefix,
+        .outgoing_dps => list_settings.show_outgoing_prefix,
+        .mining_rate => list_settings.show_mining_prefix,
+        .bounty_rate => list_settings.show_bounty_prefix,
     };
 }
 
-pub fn statColor(list_settings: *const ListViewConfig, stat: Stat) u32 {
+pub fn statColor(list_settings: *const ListView, stat: Stat) u32 {
     return switch (stat) {
-        .incoming_dps => list_settings.incomingDpsColor,
-        .outgoing_dps => list_settings.outgoingDpsColor,
-        .mining_rate => list_settings.miningRateColor,
-        .bounty_rate => list_settings.bountyRateColor,
+        .incoming_dps => list_settings.incoming_dps_color,
+        .outgoing_dps => list_settings.outgoing_dps_color,
+        .mining_rate => list_settings.mining_rate_color,
+        .bounty_rate => list_settings.bounty_rate_color,
     };
 }
 
@@ -447,9 +448,9 @@ fn groupRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowName
 }
 
 const testing = std.testing;
-const TEST_LIST_SETTINGS: ListViewConfig = .{};
-const TEST_MINING: activity.MiningConfig = .{};
-const TEST_BOUNTY: activity.BountyConfig = .{};
+const TEST_LIST_SETTINGS: ListView = .{};
+const TEST_MINING: activity.Mining = .{};
+const TEST_BOUNTY: activity.Bounty = .{};
 const TEST_STAT_SETTINGS: StatSettings = .{ .list_settings = &TEST_LIST_SETTINGS, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
 
 fn testNames(display_name: []const u8, character_name: []const u8, system_name: []const u8) RowNames {
@@ -457,22 +458,22 @@ fn testNames(display_name: []const u8, character_name: []const u8, system_name: 
 }
 
 test "textLeft starts the name at the padding when there's no indicator" {
-    try testing.expectEqual(PADDING_X, textLeft(.None));
-    try testing.expect(textLeft(.Dot) > textLeft(.None));
+    try testing.expectEqual(PADDING_X, textLeft(.none));
+    try testing.expect(textLeft(.dot) > textLeft(.none));
 }
 
 test "effectiveColumns caps at the row count and the maximum" {
-    try testing.expectEqual(@as(i32, 3), effectiveColumns(5, 3));
+    try testing.expectEqual(3, effectiveColumns(5, 3));
     try testing.expectEqual(MAX_COLUMNS, effectiveColumns(15, 20));
-    try testing.expectEqual(@as(i32, 1), effectiveColumns(0, 4));
+    try testing.expectEqual(1, effectiveColumns(0, 4));
 }
 
 test "metrics keeps the minimum row for the default font and grows rows for a large one" {
-    var list_settings: ListViewConfig = .{};
+    var list_settings: ListView = .{};
     const default_sizes = metrics(&list_settings);
     try testing.expectEqual(MIN_ROW_HEIGHT, default_sizes.row_height);
     try testing.expectEqual(panel_header.HEIGHT, default_sizes.header_height);
-    list_settings.fontSize = 24;
+    list_settings.font_size = 24;
     try testing.expect(metrics(&list_settings).row_height > MIN_ROW_HEIGHT);
 }
 
@@ -482,7 +483,7 @@ test "a row with stats is taller than one without" {
 }
 
 test "smallFontSize steps down but never below the minimum" {
-    try testing.expectEqual(@as(i32, 11), smallFontSize(13));
+    try testing.expectEqual(11, smallFontSize(13));
     try testing.expectEqual(MIN_SMALL_FONT_SIZE, smallFontSize(6));
 }
 
@@ -503,7 +504,7 @@ test "writeStat writes each of the list's stats as the thumbnails do" {
 }
 
 test "totalReadings sums the rows showing each stat, in the overlay's period" {
-    var totals: Totals = @splat(.{});
+    var totals: Totals = .initFill(.{});
     addReadings(&totals, &.{
         .{ .stat = .incoming_dps, .value = 100, .has_prefix = true },
         .{ .stat = .mining_rate, .value = 40, .has_prefix = true },
@@ -511,10 +512,10 @@ test "totalReadings sums the rows showing each stat, in the overlay's period" {
     addReadings(&totals, &.{.{ .stat = .incoming_dps, .value = 25, .has_prefix = true }});
     var out: [STAT_COUNT]StatReading = undefined;
     const readings = totalReadings(TEST_STAT_SETTINGS, &totals, &out);
-    try testing.expectEqual(@as(usize, 2), readings.len);
-    try testing.expectEqual(@as(f32, 125), readings[0].value);
-    try testing.expectEqual(@as(f32, 40), readings[1].value);
-    try testing.expectEqual(@as(?RateUnit, TEST_MINING.m3_rate_unit), readings[1].unit);
+    try testing.expectEqual(2, readings.len);
+    try testing.expectEqual(125, readings[0].value);
+    try testing.expectEqual(40, readings[1].value);
+    try testing.expectEqual(TEST_MINING.m3_rate_unit, readings[1].unit);
 }
 
 test "systemGroupOrder puts the biggest system first and clients without one last" {
@@ -527,32 +528,32 @@ test "systemGroupOrder puts the biggest system first and clients without one las
 test "alphabetical order goes by display name in natural order, then character name" {
     const names = [_]RowNames{ testNames("Client 10", "A", ""), testNames("client 2", "B", ""), testNames("Client 10", "0", "") };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .Alphabetical, .configured = &.{}, .groups_by_system = false });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .alphabetical, .configured = &.{}, .groups_by_system = false });
     try testing.expectEqualSlices(usize, &.{ 1, 2, 0 }, &rows);
 }
 
 test "configured order follows the profile's list and puts the rest last, as tracked" {
     const names = [_]RowNames{ testNames("x", "Unlisted", ""), testNames("x", "Bravo", ""), testNames("x", "Alpha", "") };
-    const configured = [_]CharacterConfig{ .{ .name = "Alpha" }, .{ .name = "Bravo" } };
+    const configured = [_]Character{ .{ .name = "Alpha" }, .{ .name = "Bravo" } };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .ConfiguredCharacters, .configured = &configured, .groups_by_system = false });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .configured_characters, .configured = &configured, .groups_by_system = false });
     try testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, &rows);
 }
 
 test "grouping by system keeps each group's order and puts a heading over it" {
     const names = [_]RowNames{ testNames("a", "a", "Jita"), testNames("b", "b", "Amarr"), testNames("c", "c", "Jita") };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .Tracked, .configured = &.{}, .groups_by_system = true });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .tracked, .configured = &.{}, .groups_by_system = true });
     try testing.expectEqualSlices(usize, &.{ 0, 2, 1 }, &rows);
 
     var lines: std.ArrayList(Line) = .empty;
     defer lines.deinit(testing.allocator);
     const bottom = try layOutLines(testing.allocator, &lines, &rows, &names, .{ .columns = 2, .groups_by_system = true, .top = 10, .row_height = 30 });
-    try testing.expectEqual(@as(usize, 4), lines.items.len);
+    try testing.expectEqual(4, lines.items.len);
     try testing.expect(lines.items[0].is_heading);
-    try testing.expectEqual(@as(usize, 2), lines.items[1].row_count);
+    try testing.expectEqual(2, lines.items[1].row_count);
     try testing.expect(lines.items[2].is_heading);
-    try testing.expectEqual(@as(i32, 10 + 2 * GROUP_HEADING_HEIGHT + 2 * 30), bottom);
+    try testing.expectEqual(10 + 2 * GROUP_HEADING_HEIGHT + 2 * 30, bottom);
 }
 
 test "ungrouped rows fill lines of the column count" {
@@ -561,8 +562,8 @@ test "ungrouped rows fill lines of the column count" {
     var lines: std.ArrayList(Line) = .empty;
     defer lines.deinit(testing.allocator);
     _ = try layOutLines(testing.allocator, &lines, &rows, &names, .{ .columns = 2, .groups_by_system = false, .top = 0, .row_height = 30 });
-    try testing.expectEqual(@as(usize, 2), lines.items.len);
-    try testing.expectEqual(@as(usize, 1), lines.items[1].row_count);
+    try testing.expectEqual(2, lines.items.len);
+    try testing.expectEqual(1, lines.items[1].row_count);
 }
 
 test "activeTint of the panel's own colour is the panel" {

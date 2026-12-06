@@ -12,9 +12,6 @@ const box = @import("../util/box.zig");
 const color = @import("../util/color.zig");
 
 const Box = box.Box;
-const HistoryPanelConfig = panels.HistoryPanelConfig;
-const NotificationConfig = notifications_mod.NotificationConfig;
-const NotificationCategory = notification.NotificationCategory;
 
 pub const HEADER_TEXT = "Alerts";
 /// Between a row's name and its message, and its message and timestamp.
@@ -65,7 +62,7 @@ const TILE_PERCENT = 14;
 const CHIP_COUNT_PERCENT = 75;
 
 /// The chips, left to right.
-pub const CATEGORY_ORDER = [_]NotificationCategory{ .Fleet, .Mining, .Combat, .Navigation, .Chat, .General };
+pub const CATEGORY_ORDER = [_]notification.Category{ .fleet, .mining, .combat, .navigation, .chat, .general };
 pub const CATEGORY_COUNT = CATEGORY_ORDER.len;
 
 /// The panel's sizes for the current settings, in pixels; its width and height are the configured ones.
@@ -80,7 +77,7 @@ pub const ChipLayout = struct {
     /// Below the bar's divider, where the rows start.
     bottom: i32,
 
-    pub fn categoryAt(self: *const ChipLayout, x: i32, y: i32) ?NotificationCategory {
+    pub fn categoryAt(self: *const ChipLayout, x: i32, y: i32) ?notification.Category {
         for (self.boxes, CATEGORY_ORDER) |chip, category| {
             if (chip.containsPoint(x, y)) return category;
         }
@@ -106,7 +103,7 @@ pub const Row = struct {
 
 pub const BuildOptions = struct {
     /// Whose category filters apply; null lists every entry.
-    filter: ?*const HistoryPanelConfig = null,
+    filter: ?*const panels.HistoryPanel = null,
     merges: bool,
     merge_window_ms: u64,
 };
@@ -125,8 +122,8 @@ pub const Names = struct {
 };
 
 /// Rows grow with the font as the client list's do.
-pub fn metrics(history_settings: *const HistoryPanelConfig) Metrics {
-    return .{ .row_height = list_look.rowHeight(history_settings.fontSize) };
+pub fn metrics(history_settings: *const panels.HistoryPanel) Metrics {
+    return .{ .row_height = list_look.rowHeight(history_settings.font_size) };
 }
 
 /// A chip's width round its label and count, each `*_width` wide.
@@ -152,42 +149,42 @@ pub fn layOutChips(widths: [CATEGORY_COUNT]i32, panel_width: i32, top: i32) Chip
     return layout;
 }
 
-pub fn categoryLabel(category: NotificationCategory) []const u8 {
+pub fn categoryLabel(category: notification.Category) []const u8 {
     return switch (category) {
-        .Fleet => "Fleet",
-        .Mining => "Mining",
-        .Combat => "Combat",
-        .Navigation => "Nav",
-        .Chat => "Chat",
-        .General => "General",
+        .fleet => "Fleet",
+        .mining => "Mining",
+        .combat => "Combat",
+        .navigation => "Nav",
+        .chat => "Chat",
+        .general => "General",
     };
 }
 
 /// A chip's dot and a row's glyph; hues kept clear of style.ACCENT_PRESETS, so no category reads as the accent.
-pub fn categoryColor(category: NotificationCategory) u32 {
+pub fn categoryColor(category: notification.Category) u32 {
     return switch (category) {
-        .Fleet => 0xFF8B91E4,
-        .Mining => 0xFFC7CE64,
-        .Combat => 0xFFE0676F,
-        .Navigation => 0xFFD590D4,
-        .Chat => 0xFF80C775,
-        .General => palette.TEXT_SECONDARY,
+        .fleet => 0xFF8B91E4,
+        .mining => 0xFFC7CE64,
+        .combat => 0xFFE0676F,
+        .navigation => 0xFFD590D4,
+        .chat => 0xFF80C775,
+        .general => palette.TEXT_SECONDARY,
     };
 }
 
-pub fn categoryGlyph(category: NotificationCategory) glyphs.Glyph {
+pub fn categoryGlyph(category: notification.Category) glyphs.Glyph {
     return switch (category) {
-        .Fleet => .group,
-        .Mining => .ore,
-        .Combat => .crosshair,
-        .Navigation => .arrow_right,
-        .Chat => .speech,
-        .General => .bell,
+        .fleet => .group,
+        .mining => .ore,
+        .combat => .crosshair,
+        .navigation => .arrow_right,
+        .chat => .speech,
+        .general => .bell,
     };
 }
 
 /// Behind a row's glyph.
-pub fn tileColor(category: NotificationCategory) u32 {
+pub fn tileColor(category: notification.Category) u32 {
     return color.mix(categoryColor(category), list_look.PANEL, TILE_PERCENT);
 }
 
@@ -196,26 +193,26 @@ pub fn chipCountColor(label_color: u32, background: u32) u32 {
     return color.mix(label_color, background, CHIP_COUNT_PERCENT);
 }
 
-pub fn isCategoryEnabled(history_settings: *const HistoryPanelConfig, category: NotificationCategory) bool {
+pub fn isCategoryEnabled(history_settings: *const panels.HistoryPanel, category: notification.Category) bool {
     return switch (category) {
-        .Fleet => history_settings.showFleet,
-        .Mining => history_settings.showMining,
-        .Combat => history_settings.showCombat,
-        .Navigation => history_settings.showNavigation,
-        .Chat => history_settings.showChat,
-        .General => history_settings.showGeneral,
+        .fleet => history_settings.show_fleet,
+        .mining => history_settings.show_mining,
+        .combat => history_settings.show_combat,
+        .navigation => history_settings.show_navigation,
+        .chat => history_settings.show_chat,
+        .general => history_settings.show_general,
     };
 }
 
 /// With the chips hidden every category shows, so none is dropped by a filter the user can't see or change.
-pub fn showsCategory(history_settings: *const HistoryPanelConfig, category: NotificationCategory) bool {
-    if (!history_settings.showCategoryFilters) return true;
+pub fn showsCategory(history_settings: *const panels.HistoryPanel, category: notification.Category) bool {
+    if (!history_settings.show_category_filters) return true;
     return isCategoryEnabled(history_settings, category);
 }
 
 /// The type's own text colour, else the notifications' default.
-pub fn messageColor(notifications: *const NotificationConfig, notification_type: notification.NotificationType) u32 {
-    return notifications.getTypeConfig(notification_type).text_color orelse notifications.color;
+pub fn messageColor(notifications: *const notifications_mod.Notifications, notification_type: notification.Kind) u32 {
+    return notifications.alertFor(notification_type).text_color orelse notifications.color;
 }
 
 /// A merged row's count; UTF-8, so drawn with the wide text calls.
@@ -241,8 +238,8 @@ pub fn splitAfterSystem(text: []const u8) AfterSystem {
     return .{ .distance = distance, .message = std.mem.trimStart(u8, rest, ": ") };
 }
 
-/// From a panel's mergeEnabled and mergeWindowSec; `filter` is BuildOptions.filter.
-pub fn buildOptions(merges: bool, merge_window_sec: i32, filter: ?*const HistoryPanelConfig) BuildOptions {
+/// From a panel's merge_enabled and merge_window_sec; `filter` is BuildOptions.filter.
+pub fn buildOptions(merges: bool, merge_window_sec: i32, filter: ?*const panels.HistoryPanel) BuildOptions {
     return .{ .filter = filter, .merges = merges, .merge_window_ms = @as(u64, @intCast(@max(0, merge_window_sec))) * std.time.ms_per_s };
 }
 
@@ -307,7 +304,7 @@ fn containsName(names: []const u8, name: []const u8) bool {
 const testing = std.testing;
 
 /// Never passed to Win32.
-fn testEntry(notification_type: notification.NotificationType, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
+fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
     var entry: history.Entry = .{ .source_hwnd = @ptrFromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
     @memcpy(entry.character_name_buf[0..character_name.len], character_name);
     entry.character_name_length = @intCast(character_name.len);
@@ -318,42 +315,42 @@ fn testEntry(notification_type: notification.NotificationType, character_name: [
 
 test "repeats within the merge window merge into one row, and an older one starts its own" {
     const entries = [_]history.Entry{
-        testEntry(.TakingDamage, "Alpha", "Under fire", 10_000),
-        testEntry(.TakingDamage, "Beta", "Under fire", 9_000),
-        testEntry(.TakingDamage, "Gamma", "Under fire", 1_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 10_000),
+        testEntry(.taking_damage, "Beta", "Under fire", 9_000),
+        testEntry(.taking_damage, "Gamma", "Under fire", 1_000),
     };
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, rows.len, .{ .merges = true, .merge_window_ms = 5_000 });
-    try testing.expectEqual(@as(usize, 2), row_count);
-    try testing.expectEqual(@as(usize, 2), rows[0].count);
-    try testing.expectEqual(@as(usize, 1), rows[0].last_index);
-    try testing.expectEqual(@as(usize, 2), rows[1].first_index);
+    try testing.expectEqual(2, row_count);
+    try testing.expectEqual(2, rows[0].count);
+    try testing.expectEqual(1, rows[0].last_index);
+    try testing.expectEqual(2, rows[1].first_index);
 }
 
 test "a filtered-out category is left out, and the rows stop at capacity" {
     const entries = [_]history.Entry{
-        testEntry(.MiningIdle, "Alpha", "Idle", 3_000),
-        testEntry(.TakingDamage, "Alpha", "Under fire", 2_000),
-        testEntry(.Docking, "Alpha", "Docked", 1_000),
+        testEntry(.mining_idle, "Alpha", "Idle", 3_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 2_000),
+        testEntry(.docking, "Alpha", "Docked", 1_000),
     };
-    var filter: HistoryPanelConfig = .{};
-    filter.showCategoryFilters = true;
-    filter.showMining = false;
+    var filter: panels.HistoryPanel = .{};
+    filter.show_category_filters = true;
+    filter.show_mining = false;
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, 1, .{ .filter = &filter, .merges = false, .merge_window_ms = 0 });
-    try testing.expectEqual(@as(usize, 1), row_count);
-    try testing.expectEqual(@as(usize, 1), rows[0].first_index);
+    try testing.expectEqual(1, row_count);
+    try testing.expectEqual(1, rows[0].first_index);
 }
 
 test "a merged row names each character once, newest first" {
     const entries = [_]history.Entry{
-        testEntry(.TakingDamage, "Alpha", "Under fire", 3_000),
-        testEntry(.TakingDamage, "Beta", "Under fire", 2_000),
-        testEntry(.TakingDamage, "Alpha", "Under fire", 1_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 3_000),
+        testEntry(.taking_damage, "Beta", "Under fire", 2_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 1_000),
     };
     const names = mergedNames(&entries, .{ .hwnd = @ptrFromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
-    try testing.expectEqual(@as(usize, 2), names.count);
+    try testing.expectEqual(2, names.count);
 }
 
 test "layOutChips keeps chips on one line while they fit, then wraps" {
@@ -370,15 +367,15 @@ test "categoryAt finds the chip under the cursor and misses the gaps" {
     const widths: [CATEGORY_COUNT]i32 = @splat(60);
     const layout = layOutChips(widths, 1000, 34);
     const first = layout.boxes[0];
-    try testing.expectEqual(@as(?NotificationCategory, .Fleet), layout.categoryAt(first.left, first.top));
-    try testing.expectEqual(@as(?NotificationCategory, null), layout.categoryAt(first.right, first.top));
+    try testing.expectEqual(.fleet, layout.categoryAt(first.left, first.top));
+    try testing.expectEqual(null, layout.categoryAt(first.right, first.top));
 }
 
 test "showsCategory ignores the filters while their chips are hidden" {
-    var history_settings: HistoryPanelConfig = .{ .showMining = false };
-    try testing.expect(!showsCategory(&history_settings, .Mining));
-    history_settings.showCategoryFilters = false;
-    try testing.expect(showsCategory(&history_settings, .Mining));
+    var history_settings: panels.HistoryPanel = .{ .show_mining = false };
+    try testing.expect(!showsCategory(&history_settings, .mining));
+    history_settings.show_category_filters = false;
+    try testing.expect(showsCategory(&history_settings, .mining));
 }
 
 test "mergedText marks the count with a multiplication sign" {

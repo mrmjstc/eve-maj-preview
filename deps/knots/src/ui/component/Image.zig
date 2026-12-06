@@ -74,6 +74,8 @@ pub fn open(self: *const Image, frame: *Frame) !Element.Id {
         .source = source,
         .tint = resolved.content.foreground,
         .@"opaque" = self.sampling_mode == .@"opaque",
+        // EVE-Maj patch: the style's radius rounds the image's corners.
+        .corner_radius = resolved.surface.corner_radius,
     } }, .{ .content = resolved.content });
 }
 

@@ -152,7 +152,7 @@ fn measure(scratch: *const gdi_overlay.OverlayBitmap, font: win32.HFONT, text: [
     return extent;
 }
 
-/// The text at MARGIN by `curve`: white on black for light text's, and black on white, read inverted, for dark text's.
+/// Renders `text` at MARGIN into `coverage`: white on black for the light curve, or black on white then inverted for the dark one.
 fn drawCoverage(scratch: *const gdi_overlay.OverlayBitmap, font: win32.HFONT, text: [*:0]const u8, length: c_int, width: usize, height: usize, curve: Curve, coverage: []u8) !void {
     const background: u32 = switch (curve) {
         .light => 0,

@@ -50,10 +50,10 @@ const testing = std.testing;
 
 test "indexOfString finds an exact match or returns null" {
     const list = [_][]const u8{ "Jita", "Amarr", "Jita" };
-    try testing.expectEqual(@as(?usize, 0), indexOfString(&list, "Jita"));
-    try testing.expectEqual(@as(?usize, 1), indexOfString(&list, "Amarr"));
-    try testing.expectEqual(@as(?usize, null), indexOfString(&list, "amarr"));
-    try testing.expectEqual(@as(?usize, null), indexOfString(&.{}, "Jita"));
+    try testing.expectEqual(0, indexOfString(&list, "Jita"));
+    try testing.expectEqual(1, indexOfString(&list, "Amarr"));
+    try testing.expectEqual(null, indexOfString(&list, "amarr"));
+    try testing.expectEqual(null, indexOfString(&.{}, "Jita"));
 }
 
 test "utf8Prefix doesn't cut a character in two" {

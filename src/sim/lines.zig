@@ -2,6 +2,7 @@
 const std = @import("std");
 const chat_lines = @import("../chatlog/lines.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
+const wire = @import("../config/wire.zig");
 
 pub const LOCAL_CHANNEL = "Local";
 /// EVE starts each chatlog line with one, inside the UTF-16 file's own.
@@ -17,6 +18,14 @@ const CHARACTER_ID_BASE = 1000000000;
 const CHARACTER_ID_SPAN = 1147483647;
 /// Fleet logs are named after the fleet's number; one fleet is enough here.
 const FLEET_CHANNEL_ID = "fleet_1207012318337";
+/// MINING_REPLAY's laser cycle.
+pub const MINING_CYCLE_SECONDS = 12;
+/// When the one-idle replay's second laser stops, from its start.
+pub const SECOND_LASER_STOP_SECONDS = 60;
+/// How long the one-idle replay's first laser cycles, past lasers.zig's 5-minute forget.
+pub const ONE_LASER_SECONDS = 8 * 60;
+/// A plain yield the one-idle replay repeats once MINING_REPLAY runs out.
+pub const REPEATED_YIELD_INDEX = 2;
 
 /// A UTC moment, broken down for EVE's stamps.
 pub const Stamp = struct {
@@ -54,7 +63,7 @@ pub const Stamp = struct {
     }
 };
 
-/// The one-shot gamelog lines, each raising one NotificationType.
+/// The one-shot gamelog lines, each raising one notification.Kind.
 pub const Alert = enum {
     fleet_invite,
     fleet_follow,
@@ -66,6 +75,7 @@ pub const Alert = enum {
     crystal_broke,
     warp_scrambled,
     warp_disrupted,
+    ecm_jammed,
     decloak,
     observatory_decloak,
     cloak_failed,
@@ -82,7 +92,7 @@ pub const Alert = enum {
     jump_cloning,
     conversation_invite,
 
-    /// The NotificationType it raises, spelled as notification.zig spells it.
+    /// The notification.Kind it raises, by the name profiles save it under.
     pub fn notificationName(self: Alert) []const u8 {
         return switch (self) {
             .fleet_invite => "FleetInvite",
@@ -95,6 +105,7 @@ pub const Alert = enum {
             .crystal_broke => "CrystalBroke",
             .warp_scrambled => "WarpScrambled",
             .warp_disrupted => "WarpDisrupted",
+            .ecm_jammed => "EcmJammed",
             .decloak => "Decloak",
             .observatory_decloak => "ObservatoryDecloak",
             .cloak_failed => "CloakFailed",
@@ -123,9 +134,10 @@ pub const Alert = enum {
             .mining_compression => try writer.writeAll("(notify) Successfully compressed Veldspar into 10 Compressed Veldspar"),
             .asteroid_depleted => try writer.writeAll("(notify) Your Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory."),
             .cargo_full => try writer.writeAll("(notify) Your Miner II has completed operations. Ship's cargo hold is full."),
-            .crystal_broke => try writer.writeAll("(notify) Mining Laser Upgrade II deactivates due to the destruction of the Mining Crystal II."),
+            .crystal_broke => try writer.writeAll("(notify) Modulated Strip Miner II deactivates due to the destruction of the Complex Asteroid Mining Crystal Type B II it was fitted with."),
             .warp_scrambled => try writer.writeAll("(combat) Warp scramble attempt from Hostile Pilot to you!"),
             .warp_disrupted => try writer.writeAll("(combat) Warp disruption attempt from Hostile Pilot to you!"),
+            .ecm_jammed => try writer.writeAll("(combat) You're jammed by Hostile Pilot - Magnetometric ECM II"),
             .decloak => try writer.writeAll("(notify) Your cloak deactivates due to proximity to a nearby Purifier."),
             .observatory_decloak => try writer.writeAll("(notify) Your cloak deactivates due to a pulse from a Mobile Observatory in the area."),
             .cloak_failed => try writer.writeAll("(notify) Your cloaking systems are unable to activate due to your ship being within 2000m of a hostile."),
@@ -169,6 +181,8 @@ const Replayed = struct {
     offset_seconds: u16,
     /// After the timestamp.
     text: []const u8,
+    /// An extra yield on top of a laser's own, so not a laser of its own.
+    is_critical: bool,
 };
 
 /// 3 minutes of real mining from a captured gamelog: two lasers on 12s cycles, with two critical successes.
@@ -201,7 +215,7 @@ pub const MINING_REPLAY = blk: {
             std.fmt.comptimePrint("(mining) <color=#fff0ff45>Critical mining success!<color=0x77ffffff><font size=10> You mined an additional <color=#fff0ff45><font size=12>{d}<color=0x77ffffff><font size=10> units of ", .{yield.units}) ++ ore
         else
             std.fmt.comptimePrint("(mining) <color=0x77ffffff>You mined <font size=12><color=#ff8dc169>{d}<color=0x77ffffff><font size=10> units of ", .{yield.units}) ++ ore;
-        line.* = .{ .offset_seconds = yield.offset_seconds, .text = text };
+        line.* = .{ .offset_seconds = yield.offset_seconds, .text = text, .is_critical = yield.is_critical };
     }
     const fixed = replay;
     break :blk fixed;
@@ -220,6 +234,17 @@ const Thousands = struct {
         }
     }
 };
+
+/// Whether the one-idle replay writes MINING_REPLAY's line `index`.
+pub fn keepsWithOneLaser(index: usize) bool {
+    const line = MINING_REPLAY[index];
+    if (line.offset_seconds < SECOND_LASER_STOP_SECONDS) return true;
+    if (line.is_critical) return false;
+    for (MINING_REPLAY[0..index]) |earlier| {
+        if (earlier.offset_seconds == line.offset_seconds and !earlier.is_critical) return false;
+    }
+    return true;
+}
 
 /// Hashed rather than random, so a character keeps one ID across runs, as in EVE.
 pub fn characterId(name: []const u8) u64 {
@@ -315,7 +340,7 @@ fn writeChannelId(writer: *std.Io.Writer, channel: []const u8) std.Io.Writer.Err
 const testing = std.testing;
 /// 2026-11-06 21:04:05 UTC.
 const TEST_SECONDS = 1793999045;
-/// TEST_SECONDS as a gamelog line starts.
+/// TEST_SECONDS stamped as a gamelog line starts with it.
 const TEST_LINE_START = "[ 2026.11.06 21:04:05 ] ";
 
 test "a log name's stamp reads back as the same moment" {
@@ -323,12 +348,12 @@ test "a log name's stamp reads back as the same moment" {
     var writer: std.Io.Writer = .fixed(&name_buf);
     try writeGamelogName(&writer, Stamp.fromUnix(TEST_SECONDS), 1480182092);
     const timestamp = chat_lines.logFileTimestamp(writer.buffered(), false);
-    try testing.expectEqual(@as(?i64, TEST_SECONDS), chat_lines.logTimestampToUnixSeconds(timestamp));
+    try testing.expectEqual(TEST_SECONDS, chat_lines.logTimestampToUnixSeconds(timestamp));
 }
 
 test "character IDs match the PowerShell simulator's" {
-    try testing.expectEqual(@as(u64, 1480182092), characterId("Test Client 1"));
-    try testing.expectEqual(@as(u64, 1443042026), characterId("Aria Kestrel"));
+    try testing.expectEqual(1480182092, characterId("Test Client 1"));
+    try testing.expectEqual(1443042026, characterId("Aria Kestrel"));
 }
 
 test "a player channel's ID is its name's MD5" {
@@ -389,7 +414,7 @@ test "every alert line raises the notification it's named for" {
         try writer.writeAll(TEST_LINE_START);
         try alert.write(&writer, "Amarr");
         const raised = gamelog_events.classify(writer.buffered()) orelse return error.TestUnexpectedResult;
-        try testing.expectEqualStrings(alert.notificationName(), @tagName(raised.notification_type));
+        try testing.expectEqualStrings(alert.notificationName(), @tagName(wire.savedTag(raised.notification_type)));
     }
 }
 
@@ -415,15 +440,27 @@ test "activity lines are counted as their activity" {
         var writer: std.Io.Writer = .fixed(&line_buf);
         try writer.writeAll(TEST_LINE_START);
         try pair[0].write(&writer, random_source.random());
-        try testing.expectEqual(@as(?chat_lines.Activity, pair[1]), chat_lines.parseGameLine(writer.buffered()).activity);
+        try testing.expectEqual(pair[1], chat_lines.parseGameLine(writer.buffered()).activity);
     }
 }
 
 test "the mining replay runs three minutes in order" {
-    try testing.expectEqual(@as(u16, 180), MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds);
+    try testing.expectEqual(180, MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds);
     for (MINING_REPLAY[0 .. MINING_REPLAY.len - 1], MINING_REPLAY[1..]) |first, second| {
         try testing.expect(first.offset_seconds <= second.offset_seconds);
     }
+}
+
+test "the one-idle replay mines with both lasers until the stop, then one yield a cycle" {
+    var yield_counts: [ONE_LASER_SECONDS / MINING_CYCLE_SECONDS + 1]u8 = @splat(0);
+    for (MINING_REPLAY, 0..) |line, index| {
+        if (keepsWithOneLaser(index) and !line.is_critical) yield_counts[line.offset_seconds / MINING_CYCLE_SECONDS] += 1;
+    }
+    for (yield_counts[0 .. MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds / MINING_CYCLE_SECONDS + 1], 0..) |count, cycle| {
+        const expected: u8 = if (cycle * MINING_CYCLE_SECONDS < SECOND_LASER_STOP_SECONDS) 2 else 1;
+        try testing.expectEqual(expected, count);
+    }
+    try testing.expect(!MINING_REPLAY[REPEATED_YIELD_INDEX].is_critical);
 }
 
 test "ISK amounts are grouped in thousands" {

@@ -4,10 +4,13 @@ const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
+const focus_grant = @import("../../platform/focus_grant.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const monitors = @import("../../layout/monitors.zig");
 const update = @import("../../update.zig");
+const install_mod = @import("../../update/install.zig");
+const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
 const keyboard_hook = @import("../../hotkeys/keyboard_hook.zig");
@@ -16,10 +19,9 @@ const dialog_host = @import("../dialog_host.zig");
 const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
-const header = @import("header.zig");
+const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const pickers_mod = @import("pickers.zig");
-const prices_mod = @import("prices.zig");
 const portraits_mod = @import("portraits.zig");
 const region_mod = @import("region.zig");
 const status = @import("status.zig");
@@ -27,20 +29,20 @@ const style = @import("style.zig");
 const color_convert = @import("color_convert.zig");
 const hotkey = @import("hotkey.zig");
 const event_alerts = @import("tabs/event_alerts.zig");
+const ore_prices = @import("../../activity/ore_prices.zig");
 const lang = @import("../../lang/lang.zig");
 const import_dialog = @import("import_dialog.zig");
 const mining = @import("tabs/mining.zig");
 const messages = @import("../../messages.zig");
 const log = @import("../../log.zig");
 
-const GlobalConfig = config.GlobalConfig;
 const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-const WINDOW_TITLE = "EVE-Maj Preview Configuration";
+const WINDOW_TITLE = "EVE-Maj Preview Settings";
 /// In logical pixels, like designWidth's; knots has no zoom yet.
 const DESIGN_HEIGHT = 990;
 const DEFAULT_POSITION: win32.POINT = .{ .x = 20, .y = 20 };
@@ -59,18 +61,20 @@ pub const Command = enum(usize) {
     discard,
     save_and_close,
     discard_and_close,
-    /// Whatever the header queued in profiles.zig.
+    /// Whatever the profile menu queued in profiles.zig.
     profile_action,
     /// Picker results wait in Pickers.takeAll; no command carries a pointer, since any process can post one.
     picked,
-    /// Fetch results wait in Prices.takeAll.
-    prices_fetched,
     /// Load results wait in Portraits.takeAll.
     portrait_loaded,
     /// Another language was picked: the window takes its width and title.
     fit_language,
     /// The update check started as the window opened has finished; the frame it draws shows what it found.
     update_checked,
+    /// Update Now's download moved on, or it stopped; the update notice shows how far it got.
+    update_progress,
+    /// Update Now handed over to the new version, so the app exits.
+    update_ready,
 };
 
 /// What the configuration window keeps for the app's whole run, open or not.
@@ -80,8 +84,6 @@ pub const Host = struct {
     session: Session,
     /// Its threads can outlive the window that started them.
     pickers: pickers_mod.Pickers,
-    /// Its thread can outlive the window that started it.
-    prices: prices_mod.Prices,
     /// Kept for the app's run, so a reopened window shows them at once.
     portraits: portraits_mod.Portraits,
     /// Its overlay can close after the window has.
@@ -107,11 +109,40 @@ pub const Host = struct {
     window_language: Language = .en,
     /// A fit_language command is on its way, so another isn't posted each frame until it runs.
     is_fit_posted: bool = false,
+    /// Update Now's, kept for the app's run since its thread can outlive the window.
+    install: install_mod.Install = .{},
+    /// The tray asked for the update notice, which the next frame opens.
+    is_update_requested: bool = false,
 
     /// The page openAt asked for since the last call, for form to show.
     pub fn takeRequestedPage(self: *Host) ?SettingsPage {
         defer self.requested_page = null;
         return self.requested_page;
+    }
+
+    /// Whether the tray asked for the update notice since the last call.
+    pub fn takeUpdateRequest(self: *Host) bool {
+        defer self.is_update_requested = false;
+        return self.is_update_requested;
+    }
+
+    /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
+    pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
+        const timer_hwnd = self.session.timerWindow() orelse {
+            slog.err("Failed to install the update: the timer window is missing", .{});
+            return false;
+        };
+        return self.startInstall(timer_hwnd, found, kind);
+    }
+
+    /// Progress goes to `timer_hwnd` as WM_KNOTS_COMMAND messages.
+    fn startInstall(self: *Host, timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+        return self.install.start(self.allocator, self.io, found, kind, .{
+            .hwnd = timer_hwnd,
+            .message = messages.WM_KNOTS_COMMAND,
+            .progress_command = @backingInt(Command.update_progress),
+            .ready_command = @backingInt(Command.update_ready),
+        });
     }
 
     /// The footer's Close: asks about unsaved changes like the title bar's close button.
@@ -185,7 +216,11 @@ pub const Host = struct {
             slog.err("Failed to fetch ore prices: the timer window is missing", .{});
             return false;
         };
-        return self.prices.fetch(self.io, timer_hwnd, @backingInt(Command.prices_fetched));
+        return self.session.appContext().ore_prices.fetch(self.io, .button, timer_hwnd);
+    }
+
+    pub fn isFetchingPrices(self: *const Host) bool {
+        return self.session.appContext().ore_prices.isFetching();
     }
 
     /// Lets the user draw space `space_id` on screen; see Region.start.
@@ -194,10 +229,10 @@ pub const Host = struct {
         self.region.start(&self.session, &window.status, space_id, is_editing, onRegionFinished, onRegionSelected);
     }
 
-    /// The header's name prompt names the restored profile; `backup` is copied.
+    /// The profile menu's name prompt names the restored profile; `backup` is copied.
     pub fn restoreBackup(self: *const Host, backup: []const u8, display_name: []const u8) void {
         const window = self.window orelse return;
-        header.openRestorePrompt(window, backup, display_name);
+        profile_menu.openRestorePrompt(window, backup, display_name);
     }
 
     /// `name` as typed; the profile is created and switched to between frames, then the import applied to it.
@@ -227,7 +262,7 @@ pub const Host = struct {
     /// Drops unsaved changes to both documents; between frames only.
     pub fn discardChanges(self: *Host) !void {
         try self.session.discard();
-        self.setAlwaysOnTop(self.session.appContext().global_settings.alwaysOnTop);
+        self.setAlwaysOnTop(self.session.appContext().global_settings.always_on_top);
     }
 
     fn open(self: *Host) void {
@@ -247,10 +282,10 @@ pub const Host = struct {
             .discard_and_close => if (self.discard()) self.closeWithoutAsking(),
             .profile_action => if (self.window) |window| profiles.runPending(window),
             .picked => self.applyPicked(),
-            .prices_fetched => self.applyPrices(),
             .portrait_loaded => self.applyPortraits(),
             .fit_language => self.fitLanguage(),
-            .update_checked => {},
+            .update_checked, .update_progress => {},
+            .update_ready => if (!self.closeForExit()) win32.PostQuitMessage(0),
         }
         self.redraw();
     }
@@ -274,7 +309,7 @@ pub const Host = struct {
             return;
         };
         defer self.session.end();
-        if (!self.session.global().get("disableUpdateChecks")) self.startUpdateCheck();
+        if (!self.session.global().get("disable_update_checks")) self.startUpdateCheck();
 
         var reopen_count: u32 = 0;
         while (true) : (reopen_count += 1) {
@@ -298,9 +333,9 @@ pub const Host = struct {
             return true;
         }
         const message = if (self.session.isDirty())
-            "The configuration window closed after repeated errors, and its unsaved changes were lost. The log has the details."
+            "The settings window closed after repeated errors, and its unsaved changes were lost. The log has the details."
         else
-            "The configuration window closed after repeated errors. The log has the details.";
+            "The settings window closed after repeated errors. The log has the details.";
         _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
         return false;
     }
@@ -315,8 +350,8 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        keyboard_hook.g_on_win_key = onWinKey;
-        defer keyboard_hook.g_on_win_key = null;
+        keyboard_hook.g_on_key_captured = onKeyCaptured;
+        defer keyboard_hook.g_on_key_captured = null;
         defer self.region.cancel();
         self.portraits.begin(self.session.timerWindow(), @backingInt(Command.portrait_loaded));
         for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
@@ -334,6 +369,8 @@ pub const Host = struct {
                     .width = designWidth(settings.language),
                     .height = DESIGN_HEIGHT,
                     .title = lang.text(WINDOW_TITLE),
+                    // header.zig draws the title bar.
+                    .decorations = .none,
                 },
                 .ui = .{
                     .theme = style.theme,
@@ -345,7 +382,7 @@ pub const Host = struct {
             }) catch |err| {
                 self.removePlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
-                _ = win32.MessageBoxA(null, "The configuration window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+                _ = win32.MessageBoxA(null, "The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
                 return;
             },
         };
@@ -361,10 +398,10 @@ pub const Host = struct {
         self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
         if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
         setIcon(hwnd);
-        styleTitleBar(hwnd);
+        styleFrame(hwnd);
         if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        if (settings.alwaysOnTop) self.setAlwaysOnTop(true);
-        _ = win32.SetForegroundWindow(hwnd);
+        if (settings.always_on_top) self.setAlwaysOnTop(true);
+        _ = focus_grant.setForegroundWindow(hwnd);
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
@@ -410,24 +447,15 @@ pub const Host = struct {
     }
 
     /// On a thread of its own, so About can show a release found since the app started.
-    fn startUpdateCheck(self: *const Host) void {
+    fn startUpdateCheck(self: *Host) void {
         const timer_hwnd = self.session.timerWindow() orelse {
             slog.err("Failed to check for updates: the timer window is missing", .{});
             return;
         };
-        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd }) catch |err| {
+        const includes_dev_builds = self.session.global().get("update_channel") == .dev;
+        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
-    }
-
-    fn applyPrices(self: *Host) void {
-        var next = self.prices.takeAll();
-        while (next) |fetched| {
-            next = fetched.next;
-            defer fetched.deinit();
-            // The window may have closed while the fetch ran.
-            if (self.window) |window| useFetched(window, fetched);
-        }
     }
 
     /// Stored even once the window has closed, since the cache outlives it.
@@ -536,7 +564,7 @@ pub const Host = struct {
     fn focus(self: *const Host) void {
         const window = self.hwnd orelse return;
         if (win32.toBool(win32.IsIconic(window))) _ = win32.ShowWindow(window, win32.SW_RESTORE);
-        _ = win32.SetForegroundWindow(window);
+        _ = focus_grant.setForegroundWindow(window);
     }
 
     fn savePosition(self: *const Host, window: win32.HWND) void {
@@ -567,11 +595,17 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .io = app_context.io,
         .session = .init(app_context, app_host),
         .pickers = .init(app_context.allocator),
-        .prices = .init(app_context.allocator),
         .portraits = .init(app_context),
         .region = .init(app_context.allocator),
     };
-    return .{ .redraw = requestFrame, .is_open = isOpen, .close_for_exit = closeForExit, .live_global = liveGlobal, .open_at = openAt };
+    return .{
+        .redraw = requestFrame,
+        .is_open = isOpen,
+        .close_for_exit = closeForExit,
+        .live_global = liveGlobal,
+        .open_at = openAt,
+        .use_fetched_ore_prices = useFetchedOrePrices,
+    };
 }
 
 /// At app exit; the Host stays in place, since a picker's or a load's thread may still reach it.
@@ -588,6 +622,32 @@ pub fn isOpen() bool {
 pub fn open() void {
     const host = hostPtr() orelse return;
     host.open();
+}
+
+/// Opens the window, or brings it forward, with the update notice showing.
+pub fn showUpdate() void {
+    const host = hostPtr() orelse return;
+    host.is_update_requested = true;
+    host.open();
+    host.redraw();
+}
+
+/// Before App.start, which gives the session its timer window; false, having logged why, if the install didn't start.
+pub fn installAtStartup(timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+    const host = hostPtr() orelse return false;
+    return host.startInstall(timer_hwnd, found, kind);
+}
+
+/// False once an install has failed, or before one starts.
+pub fn isInstalling() bool {
+    const host = hostPtr() orelse return false;
+    return host.install.isRunning();
+}
+
+/// See Install.doneFraction.
+pub fn installDoneFraction() f32 {
+    const host = hostPtr() orelse return 0;
+    return host.install.doneFraction();
 }
 
 /// Main thread, from the timer window's procedure.
@@ -612,6 +672,17 @@ fn openAt(page: SettingsPage) void {
     host.open();
 }
 
+/// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.
+fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
+    const host = hostPtr() orelse return;
+    const window = host.window orelse return;
+    switch (fetched.origin) {
+        .button => useFetched(window, fetched),
+        .stale => mirrorRefreshed(window, fetched),
+    }
+    host.redraw();
+}
+
 /// Returns whether the exit waits for the window to close, which then posts the quit itself.
 fn closeForExit() bool {
     const host = hostPtr() orelse return false;
@@ -619,7 +690,7 @@ fn closeForExit() bool {
 }
 
 /// Only reached through the hooks init returns, so g_host is set.
-fn liveGlobal() *const GlobalConfig {
+fn liveGlobal() *const config.Global {
     const host = hostPtr() orelse unreachable;
     return host.session.liveGlobal();
 }
@@ -629,11 +700,11 @@ fn requestFrame() void {
     host.redraw();
 }
 
-/// Windows hands a bare Win press to the Start Menu first, so the keyboard hook reports it.
-fn onWinKey(modifiers: u32) void {
+/// Windows handles a bare Win press or Alt+Tab before the window sees it, so the keyboard hook reports it.
+fn onKeyCaptured(combo: u32) void {
     const host = hostPtr() orelse return;
     const window = host.window orelse return;
-    window.hotkey.onWinKey(modifiers);
+    window.hotkey.onHookCapture(combo);
 }
 
 /// From the region overlay once it closes.
@@ -704,40 +775,46 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
 }
 
 /// Update check thread only.
-fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND) void {
-    update.checkForUpdatesBackground(allocator, io);
+fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, includes_dev_builds: bool) void {
+    update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
     if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(Command.update_checked), 0))) {
         slog.warn("Failed to show the update check's result: error {d}", .{win32.GetLastError()});
     }
 }
 
 /// Fetched prices fill in the table, kept until Save.
-fn useFetched(window: *Window, fetched: *const prices_mod.Fetched) void {
+fn useFetched(window: *Window, fetched: *const ore_prices.Fetched) void {
     if (fetched.has_failed) {
         window.status.show(.failure, "Failed to fetch prices from ESI.", .{});
         return;
     }
     for (fetched.prices) |price| mining.setOrePrice(window, price.name, price.price);
-    if (fetched.prices.len > 0) mining.stampPricesFetched(window);
-    window.status.show(if (fetched.prices.len > 0) .success else .failure, "Updated {fetched} of {total} price(s)", .{ .fetched = fetched.prices.len, .total = prices_mod.NAMES.len });
+    if (fetched.prices.len > 0) mining.stampPricesFetched(window, fetched.fetched_at_seconds);
+    window.status.show(if (fetched.prices.len > 0) .success else .failure, "Updated {fetched} of {total} price(s)", .{ .fetched = fetched.prices.len, .total = ore_prices.NAMES.len });
+}
+
+/// Copied into the draft as App saved them, so they neither read as unsaved nor get undone by the next Save.
+fn mirrorRefreshed(window: *Window, fetched: *const ore_prices.Fetched) void {
+    for (fetched.prices) |price| mining.setOrePrice(window, price.name, price.price);
+    mining.stampPricesFetched(window, fetched.fetched_at_seconds);
 }
 
 fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
     const chatlog = window.session.global().child("chatlog");
     switch (picked.target) {
-        .chatlog_dir => chatlog.set("chatlogDir", picked.path),
-        .gamelog_dir => chatlog.set("gamelogDir", picked.path),
+        .chatlog_dir => chatlog.set("chatlog_dir", picked.path),
+        .gamelog_dir => chatlog.set("gamelog_dir", picked.path),
         .import_file => import_dialog.loadFile(window, picked.path),
         .sound_file => useSound(event_alerts.typeRef(window, picked.index), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().ptr.chatAlerts.items.len) {
-            useSound(window.session.profile().item("chatAlerts", picked.index).child("alert"), picked.path);
+        .rule_sound_file => if (picked.index < window.session.profile().ptr.chat_alerts.items.len) {
+            useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
         },
     }
 }
 
 /// Picking a file means the sound is wanted.
-fn useSound(alert: session_mod.Ref(config.NotificationTypeConfig), path: []const u8) void {
+fn useSound(alert: session_mod.Ref(config.Alert), path: []const u8) void {
     alert.set("sound_path", path);
     alert.set("sound_enabled", true);
 }
@@ -780,11 +857,9 @@ fn setIcon(window: win32.HWND) void {
     _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
 }
 
-/// Colours the title bar like the header under it, so the two read as one bar.
-fn styleTitleBar(window: win32.HWND) void {
+/// A dark system menu, and a border in the window's own colours.
+fn styleFrame(window: win32.HWND) void {
     setWindowAttribute(window, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-    setWindowAttribute(window, win32.DWMWA_CAPTION_COLOR, toDwmColor(style.CHROME));
-    setWindowAttribute(window, win32.DWMWA_TEXT_COLOR, toDwmColor(style.MUTED));
     setWindowAttribute(window, win32.DWMWA_BORDER_COLOR, toDwmColor(style.BORDER));
 }
 
@@ -801,9 +876,9 @@ fn toDwmColor(color: ui.Color) win32.DWORD {
 }
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
-fn savedPosition(settings: *const GlobalConfig) win32.POINT {
-    const x = settings.dialogX orelse return DEFAULT_POSITION;
-    const y = settings.dialogY orelse return DEFAULT_POSITION;
+fn savedPosition(settings: *const config.Global) win32.POINT {
+    const x = settings.dialog_x orelse return DEFAULT_POSITION;
+    const y = settings.dialog_y orelse return DEFAULT_POSITION;
     const position: win32.POINT = .{ .x = x, .y = y };
     if (win32.isOnMonitor(position)) return position;
     slog.warn("Saved configuration window position ({d}, {d}) is off-screen, using the default", .{ x, y });

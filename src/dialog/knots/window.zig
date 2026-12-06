@@ -10,11 +10,12 @@ const hotkey_mod = @import("hotkey.zig");
 const suggest_mod = @import("suggest.zig");
 const images_mod = @import("images.zig");
 const form_mod = @import("form.zig");
-const header_mod = @import("header.zig");
+const profile_menu_mod = @import("profile_menu.zig");
 const profiles_mod = @import("profiles.zig");
 const import_dialog_mod = @import("import_dialog.zig");
 const update_notice_mod = @import("update_notice.zig");
-const backups_mod = @import("tabs/backups.zig");
+const whats_new_mod = @import("whats_new.zig");
+const backups_mod = @import("backups.zig");
 const characters_mod = @import("tabs/characters.zig");
 const chat_alerts_mod = @import("tabs/chat_alerts.zig");
 const client_list_mod = @import("tabs/client_list.zig");
@@ -64,10 +65,11 @@ pub const Window = struct {
     suggest: suggest_mod.Suggest = .{},
     images: images_mod.Images,
     form: form_mod.State = .{},
-    header: header_mod.State = .{},
+    profile_menu: profile_menu_mod.State = .{},
     profiles: profiles_mod.State = .{},
     import_dialog: import_dialog_mod.State,
     update_notice: update_notice_mod.State = .{},
+    whats_new: whats_new_mod.State = .{},
     backups: backups_mod.State = .{},
     client_list: client_list_mod.State = .{},
     client_windows: client_windows_mod.State = .{},
@@ -103,10 +105,11 @@ pub const Window = struct {
         self.performance.deinit();
         self.client_windows.deinit();
         self.backups.deinit();
-        self.update_notice.deinit(self.allocator);
+        self.update_notice.deinit();
+        self.whats_new.deinit();
         self.import_dialog.deinit(self.allocator);
         self.profiles.deinit(self.allocator);
-        self.header.deinit(self.allocator);
+        self.profile_menu.deinit(self.allocator);
         self.images.deinit();
         self.hotkey.deinit();
         self.search.deinit();

@@ -63,11 +63,11 @@ def test_a_space_taking_login_screens_holds_them_after_its_own(session):
 @covers("ThumbnailSpace.holdsUnassigned")
 def test_the_unassigned_space_holds_characters_in_no_space(session):
     groups = [{"name": "Fleet", "characters": [ALPHA]}]
-    session.use(spaces_profile([space("Unassigned Characters", ASIDE, holdsUnassigned=True), space("Fleet Space", ROW, groups=["Fleet"])], groups))
+    session.use(spaces_profile([space("Unassigned", ASIDE, holdsUnassigned=True), space("Fleet Space", ROW, groups=["Fleet"])], groups))
     session.start_clients(ALPHA, BRAVO)
     thumbnails = settled_thumbnails(session, {ALPHA, BRAVO})
     check_inside(thumbnails, [ALPHA], ROW, "the Fleet space")
-    check_inside(thumbnails, [BRAVO], ASIDE, "the Unassigned Characters space")
+    check_inside(thumbnails, [BRAVO], ASIDE, "the Unassigned space")
 
 
 @covers("ThumbnailSpace.takesUnassigned")

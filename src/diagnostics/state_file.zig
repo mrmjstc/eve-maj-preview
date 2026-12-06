@@ -3,11 +3,11 @@ const std = @import("std");
 const state = @import("../thumbnail/state.zig");
 const notification = @import("../notifications/notification.zig");
 const types = @import("../config/types.zig");
+const wire = @import("../config/wire.zig");
 const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const VisibilityState = state.VisibilityState;
-const NotificationType = notification.NotificationType;
 const slog = log.Scoped("state_file");
 
 /// Unset in normal use; tools/ui_tests sets it to an absolute path.
@@ -23,6 +23,8 @@ pub const Snapshot = struct {
     are_hotkeys_suspended: bool,
     /// Borrows from the cycle exclusions.
     excluded_characters: []const []const u8,
+    /// Borrows from the check marks.
+    checked_characters: []const []const u8,
     groups: []const Group,
     thumbnails: []const Thumbnail,
     clients: []const Client,
@@ -49,11 +51,13 @@ pub const Snapshot = struct {
         outgoing_dps: ?f32,
         mining_rate: ?f32,
         mining_isk_rate: ?f32,
+        active_laser_count: u8 = 0,
+        fitted_laser_count: u8 = 0,
         bounty_isk_rate: ?f32,
     };
 
     pub const Alert = struct {
-        notification_type: NotificationType,
+        notification_type: wire.WireEnum(notification.Kind),
         /// Borrows from the client's alert stack.
         text: []const u8,
         shows_text: bool,
@@ -63,10 +67,12 @@ pub const Snapshot = struct {
         border_color: ?u32,
         /// ARGB; null uses the alert text default.
         text_color: ?u32,
+        /// ARGB; null uses a shade of the border colour.
+        chip_color: ?u32,
     };
 
     pub const HistoryEntry = struct {
-        notification_type: NotificationType,
+        notification_type: wire.WireEnum(notification.Kind),
         /// Borrows from the history entry.
         character_name: []const u8,
         /// Borrows from the history entry.
@@ -102,14 +108,18 @@ pub const Snapshot = struct {
         shows_border: bool,
         border_width: u8,
         border_color: u32,
-        border_style: types.BorderStyle,
+        border_style: wire.WireEnum(types.BorderStyle),
         shows_exclusion: bool,
-        exclusion_style: types.ExclusionOverlayStyle,
+        exclusion_style: wire.WireEnum(types.ExclusionOverlayStyle),
         exclusion_color: u32,
+        shows_check_mark: bool,
+        check_mark_style: wire.WireEnum(types.CheckMarkOverlayStyle),
+        check_mark_color: u32,
         texts: []const Text,
         /// The alert block's background; null while no alert text shows.
         notifications: ?Box,
         notifications_bg_color: u32,
+        notifications_bg_corner_radius: i32,
         /// The newest alert line's colour; 0 while no alert text shows.
         notification_color: u32,
         /// Null while the plain system name shows instead.
@@ -124,6 +134,7 @@ pub const Snapshot = struct {
         box: Box,
         color: u32,
         bg_color: u32,
+        bg_corner_radius: i32,
         /// Null if GDI couldn't say.
         font: ?Font,
     };
@@ -217,6 +228,7 @@ fn emptySnapshot() Snapshot {
         .active_hwnd = null,
         .are_hotkeys_suspended = false,
         .excluded_characters = &.{},
+        .checked_characters = &.{},
         .groups = &.{},
         .thumbnails = &.{},
         .clients = &.{},
@@ -254,14 +266,14 @@ test "format lists each group's members under its name" {
 }
 
 test "format names alert types and leaves rates not yet measured as null" {
-    const alerts = [_]Snapshot.Alert{.{ .notification_type = .CargoFull, .text = "Cargo full", .shows_text = true, .shows_border = true, .flashes_border = false, .border_color = null, .text_color = null }};
+    const alerts = [_]Snapshot.Alert{.{ .notification_type = .CargoFull, .text = "Cargo full", .shows_text = true, .shows_border = true, .flashes_border = false, .border_color = null, .text_color = null, .chip_color = null }};
     const clients = [_]Snapshot.Client{.{ .character_name = "Alpha Pilot", .hwnd = 20, .system_name = "Jita", .alerts = &alerts, .incoming_dps = null, .outgoing_dps = 12.5, .mining_rate = null, .mining_isk_rate = null, .bounty_isk_rate = null }};
     var snapshot = emptySnapshot();
     snapshot.clients = &clients;
     const json = try format(testing.allocator, snapshot);
     defer testing.allocator.free(json);
     try testing.expect(std.mem.find(u8, json,
-        \\"alerts":[{"notification_type":"CargoFull","text":"Cargo full","shows_text":true,"shows_border":true,"flashes_border":false,"border_color":null,"text_color":null}],"incoming_dps":null,"outgoing_dps":12.5
+        \\"alerts":[{"notification_type":"CargoFull","text":"Cargo full","shows_text":true,"shows_border":true,"flashes_border":false,"border_color":null,"text_color":null,"chip_color":null}],"incoming_dps":null,"outgoing_dps":12.5
     ) != null);
 }
 

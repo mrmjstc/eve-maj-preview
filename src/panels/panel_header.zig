@@ -94,7 +94,7 @@ const testing = std.testing;
 
 test "buttons line up from the right edge in the order given" {
     const layout: Layout = .init(300, &.{ .clear, .pin });
-    try testing.expectEqual(@as(usize, 2), layout.button_count);
+    try testing.expectEqual(2, layout.button_count);
     try testing.expectEqual(300 - PADDING_RIGHT, layout.buttons[1].right);
     try testing.expectEqual(Action.pin, layout.actions[1]);
     try testing.expect(layout.buttons[0].right <= layout.buttons[1].left);
@@ -105,12 +105,12 @@ test "hitAt finds the chevron and buttons and leaves the rest of the header to d
     const layout: Layout = .init(300, &.{.pin});
     try testing.expect(sameHit(.chevron, layout.hitAt(layout.chevron.left + 1, HEIGHT / 2)));
     try testing.expect(sameHit(.{ .button = .pin }, layout.hitAt(layout.buttons[0].left + 1, HEIGHT / 2)));
-    try testing.expectEqual(@as(?Hit, null), layout.hitAt(150, HEIGHT / 2));
-    try testing.expectEqual(@as(?Hit, null), layout.hitAt(layout.chevron.left + 1, HEIGHT + 5));
+    try testing.expectEqual(null, layout.hitAt(150, HEIGHT / 2));
+    try testing.expectEqual(null, layout.hitAt(layout.chevron.left + 1, HEIGHT + 5));
 }
 
 test "a collapsed panel is as tall as its header" {
     try testing.expectEqual(HEIGHT, panelHeight(true, 400));
-    try testing.expectEqual(@as(i32, 400), panelHeight(false, 400));
+    try testing.expectEqual(400, panelHeight(false, 400));
     try testing.expectEqual(HEIGHT, panelHeight(false, 10));
 }

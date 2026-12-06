@@ -17,7 +17,7 @@ pub const Activity = struct {
     /// By SystemIndex, owned; npc_delta and holder stay unset, as those come from ESI.
     systems: []SystemStats,
     span: TrafficSpan,
-    /// Fewer than the span's where Eve Stars hasn't kept that many hours yet.
+    /// Fewer than the span's hours where Eve Stars hasn't kept that many yet.
     kill_hours: u32,
     /// 0 past the week Eve Stars keeps jumps for.
     jump_hours: u32,
@@ -41,7 +41,7 @@ pub const Activity = struct {
         };
         for (answer.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            systems[system] = .{ .ship_kills = row.shipKills, .pod_kills = row.podKills, .npc_kills = row.npcKills, .jumps = row.jumps orelse 0 };
+            systems[system.toInt()] = .{ .ship_kills = row.shipKills, .pod_kills = row.podKills, .npc_kills = row.npcKills, .jumps = row.jumps orelse 0 };
         }
         return activity;
     }
@@ -84,11 +84,11 @@ pub const NpcHours = struct {
         hours.* = .{ .allocator = allocator, .last_hour = last, .hour_before = before };
         for (last_hour.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            last[system] = row.npcKills;
+            last[system.toInt()] = row.npcKills;
         }
         for (two_hours.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            before[system] = row.npcKills -| last[system];
+            before[system.toInt()] = row.npcKills -| last[system.toInt()];
         }
         return hours;
     }
@@ -107,9 +107,9 @@ const Answer = struct { kills: SpanRow = .{}, jumps: ?SpanRow = null, systems: [
 
 pub fn spanHours(span: TrafficSpan) u32 {
     return switch (span) {
-        .Hour => 1,
-        .Day => 24,
-        .Week => 7 * 24,
+        .hour => 1,
+        .day => 24,
+        .week => 7 * 24,
     };
 }
 
@@ -133,7 +133,7 @@ fn parseAnswer(arena: std.mem.Allocator, body: []const u8) !Answer {
 const testing = std.testing;
 
 test "Activity sums each system it knows, and says how many hours each figure covers" {
-    const activity = try Activity.create(testing.allocator, .Day,
+    const activity = try Activity.create(testing.allocator, .day,
         \\{"hours":24,"in":null,
         \\"kills":{"hours":1,"from":"2026-11-14T22:07:13.000Z","to":"2026-11-14T23:07:13.000Z"},
         \\"jumps":{"hours":1,"from":"2026-11-14T21:50:20.000Z","to":"2026-11-14T22:50:20.000Z"},
@@ -142,21 +142,21 @@ test "Activity sums each system it knows, and says how many hours each figure co
         \\{"id":31000005,"name":"Thera","shipKills":2,"podKills":0,"npcKills":0,"jumps":0}]}
     );
     defer activity.destroy();
-    try testing.expectEqual(@as(u32, 1), activity.kill_hours);
-    try testing.expectEqual(@as(u32, 1), activity.jump_hours);
-    const jita = activity.systems[universe.findSystem("Jita").?];
-    try testing.expectEqual(@as(u32, 103), jita.ship_kills);
-    try testing.expectEqual(@as(u32, 40), jita.pod_kills);
-    try testing.expectEqual(@as(u32, 2703), jita.jumps);
-    try testing.expectEqual(@as(u32, 0), activity.systems[universe.findSystem("Amarr").?].ship_kills);
+    try testing.expectEqual(1, activity.kill_hours);
+    try testing.expectEqual(1, activity.jump_hours);
+    const jita = activity.systems[universe.findSystem("Jita").?.toInt()];
+    try testing.expectEqual(103, jita.ship_kills);
+    try testing.expectEqual(40, jita.pod_kills);
+    try testing.expectEqual(2703, jita.jumps);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Amarr").?.toInt()].ship_kills);
 }
 
 test "past a week Activity keeps the kills though Eve Stars has no jumps" {
-    const activity = try Activity.create(testing.allocator, .Week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
+    const activity = try Activity.create(testing.allocator, .week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
     defer activity.destroy();
-    try testing.expectEqual(@as(u32, 0), activity.jump_hours);
-    try testing.expectEqual(@as(u32, 9), activity.systems[universe.findSystem("Jita").?].ship_kills);
-    try testing.expectEqual(@as(u32, 0), activity.systems[universe.findSystem("Jita").?].jumps);
+    try testing.expectEqual(0, activity.jump_hours);
+    try testing.expectEqual(9, activity.systems[universe.findSystem("Jita").?.toInt()].ship_kills);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Jita").?.toInt()].jumps);
 }
 
 test "NpcHours takes the hour before from the two hours' sum" {
@@ -167,20 +167,20 @@ test "NpcHours takes the hour before from the two hours' sum" {
     )).?;
     defer hours.destroy();
     const jita = universe.findSystem("Jita").?;
-    try testing.expectEqual(@as(u32, 40), hours.last_hour[jita]);
-    try testing.expectEqual(@as(u32, 25), hours.hour_before[jita]);
-    try testing.expectEqual(@as(u32, 3), hours.hour_before[universe.findSystem("Amarr").?]);
+    try testing.expectEqual(40, hours.last_hour[jita.toInt()]);
+    try testing.expectEqual(25, hours.hour_before[jita.toInt()]);
+    try testing.expectEqual(3, hours.hour_before[universe.findSystem("Amarr").?.toInt()]);
 }
 
 test "NpcHours is null until Eve Stars keeps two hours, or while its answers end apart" {
     const one_kept = try NpcHours.create(testing.allocator, "{\"kills\":{\"hours\":1,\"to\":\"a\"}}", "{\"kills\":{\"hours\":1,\"to\":\"a\"}}");
-    try testing.expectEqual(@as(?*NpcHours, null), one_kept);
+    try testing.expectEqual(null, one_kept);
     const apart = try NpcHours.create(testing.allocator, "{\"kills\":{\"hours\":1,\"to\":\"b\"}}", "{\"kills\":{\"hours\":2,\"to\":\"a\"}}");
-    try testing.expectEqual(@as(?*NpcHours, null), apart);
+    try testing.expectEqual(null, apart);
 }
 
 test "the addresses ask for the hours wanted" {
-    const totals = try totalsUrl(testing.allocator, spanHours(.Week));
+    const totals = try totalsUrl(testing.allocator, spanHours(.week));
     defer testing.allocator.free(totals);
     try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=168", totals);
     const urls = try npcHoursUrls(testing.allocator);

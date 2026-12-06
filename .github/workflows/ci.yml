@@ -6,7 +6,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # setup-zig saves its cache even from a cancelled run, and a half-restored one breaks every later build.
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
@@ -23,6 +24,13 @@ jobs:
 
       - name: Run the source checks
         run: python tools/checks/run_all.py
+
+      # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
+      - name: Fetch dependencies
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 3; $i++) { zig build --fetch=all; if ($LASTEXITCODE -eq 0) { exit 0 } }
+          exit 1
 
       - name: Type-check the app and the simulator
         run: zig build check

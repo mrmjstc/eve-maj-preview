@@ -22,7 +22,7 @@ pub fn handleCopyData(app: *App, copy_data: *const win32.COPYDATASTRUCT) void {
     const command = url.parse(app.allocator, text) catch return;
     defer command.deinit(app.allocator);
     if (command.closeAction()) |action| {
-        if (!isAllowed(&app.global_settings.protocolLinks, action)) {
+        if (!isAllowed(&app.global_settings.protocol_links, action)) {
             slog.warn("Failed to run protocol command '{s}': links aren't allowed to {s}, which General > Protocol Links can change", .{ text, @tagName(action) });
             return;
         }
@@ -30,12 +30,12 @@ pub fn handleCopyData(app: *App, copy_data: *const win32.COPYDATASTRUCT) void {
     run(app, command);
 }
 
-fn isAllowed(links: *const config.ProtocolLinksConfig, action: url.CloseAction) bool {
+fn isAllowed(links: *const config.ProtocolLinks, action: url.CloseAction) bool {
     return switch (action) {
-        .close_all => links.allowCloseAll,
-        .close_active => links.allowCloseActive,
-        .close_group => links.allowCloseGroup,
-        .exit_app => links.allowExitApp,
+        .close_all => links.allow_close_all,
+        .close_active => links.allow_close_active,
+        .close_group => links.allow_close_group,
+        .exit_app => links.allow_exit_app,
     };
 }
 

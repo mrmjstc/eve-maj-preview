@@ -94,7 +94,7 @@ test "placeButtons fills barWidth exactly, divider room included" {
 }
 
 test "only the picked button takes the accent" {
-    try testing.expectEqual(@as(?u32, 0xFFD9A441), buttonFill(.picked, 0xFFD9A441));
-    try testing.expectEqual(@as(?u32, HOVER), buttonFill(.hovered, 0xFFD9A441));
-    try testing.expectEqual(@as(?u32, null), buttonFill(.idle, 0xFFD9A441));
+    try testing.expectEqual(0xFFD9A441, buttonFill(.picked, 0xFFD9A441));
+    try testing.expectEqual(HOVER, buttonFill(.hovered, 0xFFD9A441));
+    try testing.expectEqual(null, buttonFill(.idle, 0xFFD9A441));
 }

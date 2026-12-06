@@ -217,9 +217,9 @@ test "cancelling a client's task leaves its other work and other clients alone" 
     try schedule.add(100, "A", .mining, .{ .mining = 0 });
     try schedule.add(100, "B", .bounty, .{ .activity = .bounty });
     try schedule.add(100, "", .scenario, .{ .chat = .{ .channel = "Fleet", .speaker = "FC", .text = "bubble" } });
-    try testing.expectEqual(@as(usize, 1), schedule.cancel("A", .bounty));
+    try testing.expectEqual(1, schedule.cancel("A", .bounty));
     try testing.expect(schedule.isRunning("A", .mining));
     try testing.expect(schedule.isRunning("B", .bounty));
-    try testing.expectEqual(@as(usize, 1), schedule.pendingCount(.scenario));
-    try testing.expectEqual(@as(usize, 3), schedule.cancel(null, null));
+    try testing.expectEqual(1, schedule.pendingCount(.scenario));
+    try testing.expectEqual(3, schedule.cancel(null, null));
 }

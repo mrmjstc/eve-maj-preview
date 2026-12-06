@@ -9,8 +9,10 @@ const Notice = evestars.Notice;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("map");
 
-/// Soon enough for a login to show, well inside the lookups rate limit.
-const TARGETS_STALE_MS: u64 = 5 * std.time.ms_per_s;
+/// While the menu stays open: soon enough for a login to show, well inside the lookups rate limit.
+pub const TARGETS_STALE_MS: u64 = 5 * std.time.ms_per_s;
+/// While the map shows, so a menu seldom opens on a list much out of date.
+pub const TARGETS_SHOWN_STALE_MS: u64 = 30 * std.time.ms_per_s;
 const NOTICE_MS: u64 = 6 * std.time.ms_per_s;
 const FAILURE_NOTICE_MS: u64 = 20 * std.time.ms_per_s;
 /// Past the send's own timeout, so its reply is what clears the message.
@@ -54,7 +56,7 @@ pub const Destinations = struct {
     avoid_asked_ms: ?u64 = null,
     /// Raised by each change started, so a read begun before one is dropped.
     avoid_change_count: u32 = 0,
-    /// avoid_change_count as the newest read started.
+    /// avoid_change_count when the newest read started.
     avoid_read_change_count: u32 = 0,
     /// The ways to the system Show Route was asked for; null while none is shown.
     routes: ?evestars.Routes = null,
@@ -142,20 +144,20 @@ pub const Destinations = struct {
         }
     }
 
-    /// While the menu is open; its list is the newest known until the answer comes.
-    pub fn refreshTargets(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+    /// Asks for the characters once they're older than `max_age_ms`; the menu shows the newest known until the answer comes.
+    pub fn refreshTargets(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, max_age_ms: u64, now_ms: u64) void {
         if (self.targets_asked_ms) |asked_ms| {
-            if (now_ms -| asked_ms < TARGETS_STALE_MS) return;
+            if (now_ms -| asked_ms < max_age_ms) return;
         }
         self.targets_asked_ms = now_ms;
         self.feed.startCharacters(allocator, token);
     }
 
-    /// While the map shows Ansiblex gates; asking for the characters too while Eve Stars hasn't loaded the gates, as that's what starts it loading them.
+    /// Asks for the Ansiblex gates while the map shows them, and for the characters until Eve Stars has loaded the gates, as that starts the load.
     pub fn refreshBridges(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         if (now_ms < self.bridges_due_ms or self.feed.bridges.isBusy()) return;
         self.bridges_due_ms = now_ms + BRIDGES_STALE_MS;
-        if (!self.bridges.is_ready) self.refreshTargets(allocator, token, now_ms);
+        if (!self.bridges.is_ready) self.refreshTargets(allocator, token, TARGETS_STALE_MS, now_ms);
         self.feed.startBridges(allocator, token);
     }
 
@@ -224,7 +226,7 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 
-    /// Sets the shown route at `index` for the character called `character_name`, an alternative through its pin.
+    /// Sets the shown route at `index` for the character called `character_name`, sending an alternative through the system it goes via.
     pub fn sendRoute(self: *Destinations, request: RouteRequest, index: usize, character_name: []const u8) void {
         const routes = if (self.routes) |*shown| shown else return;
         if (index >= routes.count) return;

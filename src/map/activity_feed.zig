@@ -1,9 +1,9 @@
 //! Fetches Eve Stars' kill and jump sums, and its NPC kills for the last two hours, on background threads, and hands each to the main thread.
 const std = @import("std");
+const http_client = @import("../platform/http_client.zig");
 const types = @import("../config/types.zig");
 const activity_mod = @import("activity.zig");
 const evestars = @import("evestars.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const log = @import("../log.zig");
@@ -56,7 +56,7 @@ pub const ActivityFeed = struct {
         };
     }
 
-    /// Per tick while NPC delta shows and waits for its hour before: asks every NPC_HOURS_INTERVAL_MS.
+    /// Per tick while the NPC delta shows and still lacks the hour before: asks every NPC_HOURS_INTERVAL_MS.
     pub fn pollNpcHours(self: *ActivityFeed, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         if (now_ms < self.next_npc_hours_ms or !self.npc_hours.claim()) return;
         self.next_npc_hours_ms = now_ms + NPC_HOURS_INTERVAL_MS;

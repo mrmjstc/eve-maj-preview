@@ -13,6 +13,8 @@ pub const Client = struct {
     is_dragging: bool,
     is_focused: bool,
     was_minimized: bool,
+    /// Asked to minimize moments ago and not minimized yet, so asking again would only repeat the request.
+    is_minimize_pending: bool,
     /// The character's Exclude from Auto-Minimize setting.
     is_excluded: bool,
     /// Since it was last focused or minimized.
@@ -25,7 +27,7 @@ pub const Client = struct {
 
 /// Checked in order; a monitor's last active client is spared while focus is on another monitor, or outside EVE when the setting asks.
 pub fn shouldMinimize(settings: Settings, client: Client, eve_has_focus: bool) bool {
-    if (!client.is_eve_client or client.is_dragging or client.is_focused or client.was_minimized) return false;
+    if (!client.is_eve_client or client.is_dragging or client.is_focused or client.was_minimized or client.is_minimize_pending) return false;
     const is_spared_by_focus_loss = settings.exempts_last_active_on_focus_loss and !eve_has_focus;
     if ((client.is_on_other_monitor or is_spared_by_focus_loss) and client.is_last_active_on_its_monitor) return false;
     if (client.inactive_ms < settings.delay_ms) return false;
@@ -43,6 +45,7 @@ fn idle() Client {
         .is_dragging = false,
         .is_focused = false,
         .was_minimized = false,
+        .is_minimize_pending = false,
         .is_excluded = false,
         .inactive_ms = 5000,
         .is_on_other_monitor = false,
@@ -72,6 +75,10 @@ test "a window filter's window, a dragged, focused, minimized or excluded client
     try testing.expect(!shouldMinimize(SETTINGS, with("is_focused", true), true));
     try testing.expect(!shouldMinimize(SETTINGS, with("was_minimized", true), true));
     try testing.expect(!shouldMinimize(SETTINGS, with("is_excluded", true), true));
+}
+
+test "a client still getting to the last minimize request isn't asked again" {
+    try testing.expect(!shouldMinimize(SETTINGS, with("is_minimize_pending", true), true));
 }
 
 test "the last active client on another monitor is spared, but not one on the focused monitor" {

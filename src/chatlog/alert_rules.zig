@@ -7,7 +7,7 @@ const nearest = @import("../map/nearest.zig");
 const lines = @import("lines.zig");
 const glob = @import("../util/glob.zig");
 
-const ChatAlertConfig = chat_alerts.ChatAlertConfig;
+const ChatAlert = chat_alerts.ChatAlert;
 const ChatAlertKind = chat_alerts.ChatAlertKind;
 const SystemIndex = universe.SystemIndex;
 const ClientSet = std.bit_set.Static(MAX_CLIENTS);
@@ -39,7 +39,7 @@ const Keyword = struct {
 };
 
 const Rule = struct {
-    /// Its place in the profile's list, as rules here are sorted by kind.
+    /// Its place in the profile's list, as rules here are sorted.
     config_index: usize,
     kind: ChatAlertKind,
     /// In the rule set's arena.
@@ -62,7 +62,7 @@ pub const IntelReport = struct {
 };
 
 pub const Hit = struct {
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     /// The system or keyword it matched; borrows from the rule set or the embedded map.
     term: []const u8,
     /// Intel only.
@@ -81,13 +81,13 @@ pub const RuleSet = struct {
     allocator: std.mem.Allocator,
     /// Owned; a pointer, so a RuleSet can be moved.
     arena: *std.heap.ArenaAllocator,
-    /// By kind, then as listed in the profile; in `arena`.
+    /// See checksBefore; in `arena`.
     rules: []const Rule,
     /// Characters whose chat alerts the user turned off, in `arena`; they never receive one, so another client must.
     muted_characters: []const []const u8,
 
     /// Copies what it keeps; disabled rules, and ones that can't match, are left out.
-    pub fn init(allocator: std.mem.Allocator, configs: []const ChatAlertConfig, muted_characters: []const []const u8) !RuleSet {
+    pub fn init(allocator: std.mem.Allocator, configs: []const ChatAlert, muted_characters: []const []const u8) !RuleSet {
         const arena = try allocator.create(std.heap.ArenaAllocator);
         errdefer allocator.destroy(arena);
         arena.* = .init(allocator);
@@ -95,13 +95,12 @@ pub const RuleSet = struct {
         const arena_allocator = arena.allocator();
 
         var rules: std.ArrayList(Rule) = .empty;
-        for (std.enums.values(ChatAlertKind)) |kind| {
-            for (configs, 0..) |rule_config, config_index| {
-                if (rule_config.kind != kind or !rule_config.enabled) continue;
-                const rule = try compile(arena_allocator, rule_config, config_index);
-                if (canMatch(&rule)) try rules.append(arena_allocator, rule);
-            }
+        for (configs, 0..) |rule_config, config_index| {
+            if (!rule_config.enabled) continue;
+            const rule = try compile(arena_allocator, rule_config, config_index);
+            if (canMatch(&rule)) try rules.append(arena_allocator, rule);
         }
+        std.mem.sort(Rule, rules.items, {}, checksBefore);
 
         const muted = try arena_allocator.alloc([]const u8, muted_characters.len);
         for (muted, muted_characters) |*copy, name| copy.* = try arena_allocator.dupe(u8, name);
@@ -128,7 +127,7 @@ pub const RuleSet = struct {
         return false;
     }
 
-    /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report's first pins past the exclusions.
+    /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report pins its first even if excluded.
     pub fn intelReport(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, out: []SystemIndex) IntelReport {
         var folded_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
         const folded = foldCase(message.body, &folded_buf);
@@ -178,11 +177,17 @@ pub const RecentHits = struct {
 
     /// Whether `key` is still remembered; if not, it is for `lifetime_ms` from now.
     pub fn isRepeat(self: *RecentHits, key: u64, now_ms: u64, lifetime_ms: u64) bool {
+        if (self.contains(key, now_ms)) return true;
+        self.entries[self.next_index] = .{ .key = key, .expires_ms = now_ms + lifetime_ms };
+        self.next_index = (self.next_index + 1) % RECENT_HIT_CAPACITY;
+        return false;
+    }
+
+    /// Whether `key` is still remembered, without remembering it.
+    pub fn contains(self: *const RecentHits, key: u64, now_ms: u64) bool {
         for (self.entries) |entry| {
             if (entry.key == key and entry.expires_ms > now_ms) return true;
         }
-        self.entries[self.next_index] = .{ .key = key, .expires_ms = now_ms + lifetime_ms };
-        self.next_index = (self.next_index + 1) % RECENT_HIT_CAPACITY;
         return false;
     }
 };
@@ -196,7 +201,7 @@ pub fn messageKey(message: lines.ChatMessage) u64 {
     return hasher.final();
 }
 
-fn compile(arena: std.mem.Allocator, rule_config: ChatAlertConfig, config_index: usize) !Rule {
+fn compile(arena: std.mem.Allocator, rule_config: ChatAlert, config_index: usize) !Rule {
     var keywords: std.ArrayList(Keyword) = .empty;
     if (rule_config.kind == .keyword) {
         var parts = termIterator(rule_config.keywords);
@@ -222,6 +227,12 @@ fn compile(arena: std.mem.Allocator, rule_config: ChatAlertConfig, config_index:
         .max_jumps = rule_config.max_jumps,
         .cooldown_ms = rule_config.cooldown_ms,
     };
+}
+
+/// By kind, intel nearest range first so a closer rule isn't shadowed by a wider one, then as listed in the profile.
+fn checksBefore(_: void, first: Rule, second: Rule) bool {
+    if (first.kind != second.kind) return @backingInt(first.kind) < @backingInt(second.kind);
+    return first.kind == .intel and first.max_jumps < second.max_jumps;
 }
 
 fn termIterator(list: []const u8) std.mem.TokenIterator(u8, .scalar) {
@@ -406,10 +417,10 @@ test "an intel rule picks the client nearest the mentioned system" {
     const clients = [_]Client{ clientAt("Far", "Jita"), clientAt("Near", "Perimeter"), clientAt("Same", "Maurasi") };
 
     const hit = rules.firstHit("east.imperium", said("Maurasi hostile gang"), &clients).?;
-    try testing.expectEqual(notification.NotificationType.ChatIntel, hit.notification_type);
+    try testing.expectEqual(notification.Kind.chat_intel, hit.notification_type);
     try testing.expectEqualStrings("Maurasi", hit.term);
-    try testing.expectEqual(@as(?u8, 0), hit.jumps);
-    try testing.expectEqual(@as(usize, 1), hit.nearest_clients.count());
+    try testing.expectEqual(0, hit.jumps);
+    try testing.expectEqual(1, hit.nearest_clients.count());
     try testing.expect(hit.nearest_clients.isSet(2));
 }
 
@@ -419,7 +430,7 @@ test "an intel rule names every client tied for nearest, and only them" {
     const clients = [_]Client{ clientAt("Near", "Perimeter"), clientAt("Same", "Maurasi"), clientAt("Also Same", "Maurasi") };
 
     const hit = rules.firstHit("Fleet", said("Maurasi hostile gang"), &clients).?;
-    try testing.expectEqual(@as(usize, 2), hit.nearest_clients.count());
+    try testing.expectEqual(2, hit.nearest_clients.count());
     try testing.expect(hit.nearest_clients.isSet(1));
     try testing.expect(hit.nearest_clients.isSet(2));
 }
@@ -436,9 +447,9 @@ test "intelReport pins systems out of alert range, but not in other channels or 
     var rules: RuleSet = try .init(testing.allocator, &.{.{ .channels = "I. * Intel", .max_jumps = 1, .exclude = "nv" }}, NO_MUTES);
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 1), rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).pin_count);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("Corp", said("C-J6MT hostile"), &buffer).systems.len);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
+    try testing.expectEqual(1, rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("Corp", said("C-J6MT hostile"), &buffer).systems.len);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
 }
 
 test "an excluded line still reports its systems for the feed, without a pin" {
@@ -446,15 +457,15 @@ test "an excluded line still reports its systems for the feed, without a pin" {
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer);
-    try testing.expectEqual(@as(usize, 1), report.systems.len);
-    try testing.expectEqual(@as(usize, 0), report.pin_count);
+    try testing.expectEqual(1, report.systems.len);
+    try testing.expectEqual(0, report.pin_count);
 }
 
 test "a line excluded by one rule still pins for another following the channel" {
     var rules: RuleSet = try .init(testing.allocator, &.{ .{ .channels = "I. * Intel", .exclude = "nv" }, .{ .channels = "I. *" } }, NO_MUTES);
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 1), rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
+    try testing.expectEqual(1, rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
 }
 
 test "a starred system is found, in alerts and on the map" {
@@ -462,7 +473,7 @@ test "a starred system is found, in alerts and on the map" {
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("Hatsashin Purvanen  C-J6MT*"), &buffer);
-    try testing.expectEqual(@as(usize, 1), report.systems.len);
+    try testing.expectEqual(1, report.systems.len);
     try testing.expectEqual(universe.findSystem("C-J6MT").?, report.systems[0]);
     const clients = [_]Client{clientAt("Trader", "Perimeter")};
     try testing.expect(rules.firstHit("I. Delve Intel", said("Perimeter* 9+"), &clients) != null);
@@ -474,8 +485,8 @@ test "only a clear report's first system passes a rule's exclusions" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT clr, watch X-1QGA"), &buffer);
     try testing.expect(report.is_clear);
-    try testing.expectEqual(@as(usize, 2), report.systems.len);
-    try testing.expectEqual(@as(usize, 1), report.pin_count);
+    try testing.expectEqual(2, report.systems.len);
+    try testing.expectEqual(1, report.pin_count);
     try testing.expectEqual(universe.findSystem("C-J6MT").?, report.systems[0]);
 }
 
@@ -485,7 +496,7 @@ test "a rule without the exclusion keeps a clear report's other systems" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT clr, watch X-1QGA"), &buffer);
     try testing.expect(report.is_clear);
-    try testing.expectEqual(@as(usize, 2), report.pin_count);
+    try testing.expectEqual(2, report.pin_count);
 }
 
 test "a clear report passes a rule's exclusions, but a question or a denial doesn't count" {
@@ -493,12 +504,12 @@ test "a clear report passes a rule's exclusions, but a question or a denial does
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const clear = rules.intelReport("I. Delve Intel", said("C-J6MT CLR"), &buffer);
-    try testing.expectEqual(@as(usize, 1), clear.pin_count);
+    try testing.expectEqual(1, clear.pin_count);
     try testing.expect(clear.is_clear);
     try testing.expect(rules.intelReport("I. Delve Intel", said("C-J6MT clear"), &buffer).is_clear);
     try testing.expect(!rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).is_clear);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT clr?"), &buffer).pin_count);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT not clear"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT clr?"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT not clear"), &buffer).pin_count);
 }
 
 test "only channels a rule names are followed, and the Utopia in Corp stays quiet" {
@@ -524,9 +535,9 @@ test "a keyword matches a whole word in any case, in Russian too" {
     var rules: RuleSet = try .init(testing.allocator, &.{.{ .kind = .keyword, .channels = "*", .keywords = "bubble, warp in, Пузырь" }}, NO_MUTES);
     defer rules.deinit();
     const hit = rules.firstHit("Fleet", said("BUBBLE on gate"), &.{}).?;
-    try testing.expectEqual(notification.NotificationType.ChatKeyword, hit.notification_type);
+    try testing.expectEqual(notification.Kind.chat_keyword, hit.notification_type);
     try testing.expectEqualStrings("bubble", hit.term);
-    try testing.expectEqual(@as(usize, 0), hit.nearest_clients.count());
+    try testing.expectEqual(0, hit.nearest_clients.count());
     try testing.expect(rules.firstHit("Fleet", said("Warp In now"), &.{}) != null);
     try testing.expect(rules.firstHit("Fleet", said("пузырь на гейте"), &.{}) != null);
     try testing.expect(rules.firstHit("Fleet", said("bubbles everywhere"), &.{}) == null);
@@ -534,38 +545,51 @@ test "a keyword matches a whole word in any case, in Russian too" {
 }
 
 test "intel beats a keyword, however the rules are listed" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .kind = .keyword, .channels = "*", .keywords = "bubble" },
         .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
     };
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(notification.NotificationType.ChatIntel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
-    try testing.expectEqual(notification.NotificationType.ChatKeyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
+    try testing.expectEqual(notification.Kind.chat_intel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
+    try testing.expectEqual(notification.Kind.chat_keyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
 }
 
 test "a hit names its rule's place in the profile, not its place after sorting by kind" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .kind = .keyword, .channels = "*", .keywords = "bubble" },
         .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
     };
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(@as(usize, 1), rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
-    try testing.expectEqual(@as(usize, 0), rules.firstHit("Fleet", said("bubble"), &clients).?.rule_index);
+    try testing.expectEqual(1, rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
+    try testing.expectEqual(0, rules.firstHit("Fleet", said("bubble"), &clients).?.rule_index);
+}
+
+test "the nearest-range intel rule wins, however the rules are listed" {
+    const configs = [_]ChatAlert{
+        .{ .kind = .intel, .channels = "*", .max_jumps = 10 },
+        .{ .kind = .intel, .channels = "*", .max_jumps = 3 },
+        .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
+    };
+    var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
+    defer rules.deinit();
+    const clients = [_]Client{clientAt("Main", "Jita")};
+    try testing.expectEqual(2, rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
+    try testing.expectEqual(1, rules.firstHit("Fleet", said("Urlen hostile"), &clients).?.rule_index);
 }
 
 test "disabled rules and ones that can't match are left out" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .enabled = false, .channels = "*" },
         .{ .channels = " , " },
         .{ .kind = .keyword, .channels = "*", .keywords = " , " },
     };
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
-    try testing.expectEqual(@as(usize, 0), rules.rules.len);
+    try testing.expectEqual(0, rules.rules.len);
     try testing.expect(!rules.followsChannel("Fleet"));
 }
 
@@ -580,7 +604,7 @@ test "isMuted reads the copied character names" {
 test "mentionedSystems reads names in any case, and multi-word ones, each once" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const found = mentionedSystems("c-j6mt, Old Man Star (Jita) c-j6mt", &buffer);
-    try testing.expectEqual(@as(usize, 3), found.len);
+    try testing.expectEqual(3, found.len);
     try testing.expectEqualStrings("C-J6MT", universe.systemName(found[0]));
     try testing.expectEqualStrings("Old Man Star", universe.systemName(found[1]));
     try testing.expectEqualStrings("Jita", universe.systemName(found[2]));
@@ -588,13 +612,13 @@ test "mentionedSystems reads names in any case, and multi-word ones, each once" 
 
 test "a system named like an ordinary word must be written as it's spelled" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 0), mentionedSystems("that was a pain, reset it", &buffer).len);
-    try testing.expectEqual(@as(usize, 1), mentionedSystems("hostile in Pain", &buffer).len);
+    try testing.expectEqual(0, mentionedSystems("that was a pain, reset it", &buffer).len);
+    try testing.expectEqual(1, mentionedSystems("hostile in Pain", &buffer).len);
 }
 
 test "mentionedSystems stops at its limit" {
     var buffer: [2]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 2), mentionedSystems("Jita Amarr Dodixie", &buffer).len);
+    try testing.expectEqual(2, mentionedSystems("Jita Amarr Dodixie", &buffer).len);
 }
 
 test "RecentHits remembers a key until its lifetime ends" {
@@ -603,6 +627,14 @@ test "RecentHits remembers a key until its lifetime ends" {
     try testing.expect(recent.isRepeat(1, 1000 + DUPLICATE_WINDOW_MS - 1, DUPLICATE_WINDOW_MS));
     try testing.expect(!recent.isRepeat(1, 1000 + DUPLICATE_WINDOW_MS, DUPLICATE_WINDOW_MS));
     try testing.expect(!recent.isRepeat(2, 1000, DUPLICATE_WINDOW_MS));
+}
+
+test "RecentHits.contains finds a remembered key without remembering a new one" {
+    var recent: RecentHits = .{};
+    try testing.expect(!recent.contains(1, 1000));
+    try testing.expect(!recent.isRepeat(1, 1000, DUPLICATE_WINDOW_MS));
+    try testing.expect(recent.contains(1, 2000));
+    try testing.expect(!recent.contains(1, 1000 + DUPLICATE_WINDOW_MS));
 }
 
 test "RecentHits with no lifetime never repeats" {

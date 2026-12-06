@@ -44,7 +44,7 @@ pub const TOOLTIP_MAX_LINES = 14;
 pub const TOOLTIP_LINE_MAX = 128;
 /// Below a legend's title and scale.
 const LEGEND_MAX_ROWS = 6;
-/// The rows of a range's legend left to name regions, past its total and what the rest sum to.
+/// The rows a range's legend has left for naming regions, after its total and the line summing the rest.
 const RANGE_LEGEND_REGIONS = LEGEND_MAX_ROWS - 2;
 /// Past this, a line of who's in a system stops naming them.
 const MAX_CHARACTERS_NAMED = 4;
@@ -199,14 +199,14 @@ pub const Tooltip = struct {
 
 pub fn metricLabel(metric: MapMetric) []const u8 {
     return switch (metric) {
-        .Security => "Security",
-        .ShipKills => "Kills",
-        .PodKills => "Pods",
-        .NpcKills => "NPC",
-        .NpcDelta => "NPC delta",
-        .Jumps => "Jumps",
-        .Sovereignty => "Sov",
-        .FactionWarfare => "FW",
+        .security => "Security",
+        .ship_kills => "Kills",
+        .pod_kills => "Pods",
+        .npc_kills => "NPC",
+        .npc_delta => "NPC delta",
+        .jumps => "Jumps",
+        .sovereignty => "Sov",
+        .faction_warfare => "FW",
     };
 }
 
@@ -219,9 +219,9 @@ pub fn toggleLabel(toggle: look.Toggle) []const u8 {
 
 pub fn spanLabel(span: TrafficSpan) []const u8 {
     return switch (span) {
-        .Hour => "1h",
-        .Day => "24h",
-        .Week => "7d",
+        .hour => "1h",
+        .day => "24h",
+        .week => "7d",
     };
 }
 
@@ -255,7 +255,7 @@ pub fn systemTooltip(facts: SystemFacts) Tooltip {
     }
     if (facts.stats) |snapshot| {
         if (snapshot.holderName(facts.system)) |holder| tooltip.addRow("Sovereignty", "{s}", .{holder});
-        if (snapshot.has_warfare) addWarfare(&tooltip, snapshot.warfare[facts.system]);
+        if (snapshot.has_warfare) addWarfare(&tooltip, snapshot.warfare[facts.system.toInt()]);
     }
     tooltip.addRow("Planets", "{d} planets, {d} stations", .{ info.planet_count, info.station_count });
     if (facts.avoided_area) |area| {
@@ -282,7 +282,7 @@ pub fn regionTooltip(facts: RegionFacts) Tooltip {
     tooltip.add("{s}", .{universe.regionName(region)});
     tooltip.addRow("Systems", "{d}", .{facts.system_count});
     if (facts.client_count > 0) tooltip.addRow("Characters", "{d}", .{facts.client_count});
-    if (facts.reach) |shown| tooltip.addRow("Jump range", SYSTEMS_FORMAT, .{shown.region_counts[region]});
+    if (facts.reach) |shown| tooltip.addRow("Jump range", SYSTEMS_FORMAT, .{shown.region_counts[region.toInt()]});
     if (facts.storms) |reported| {
         for (reported.slice()) |*storm| {
             if (universe.systemInfo(storm.center).region == region) tooltip.addColoredRow("Storm", look.stormColor(storm.kind), "{s} at {s}", .{ stormName(storm.kind), universe.systemName(storm.center) });
@@ -314,12 +314,12 @@ pub fn securityLegend() Legend {
 /// `span` is what Eve Stars summed the figures over; null for ESI's last hour.
 pub fn heatLegend(metric: MapMetric, peak: u32, has_stats: bool, span: ?TrafficSpan) Legend {
     const name = switch (metric) {
-        .Security, .Sovereignty, .FactionWarfare => "",
-        .ShipKills => "Ship kills",
-        .PodKills => "Pod kills",
-        .NpcKills => "NPC kills",
-        .NpcDelta => "NPC delta",
-        .Jumps => "Jumps",
+        .security, .sovereignty, .faction_warfare => "",
+        .ship_kills => "Ship kills",
+        .pod_kills => "Pod kills",
+        .npc_kills => "NPC kills",
+        .npc_delta => "NPC delta",
+        .jumps => "Jumps",
     };
     var legend: Legend = .{ .title = if (span) |summed| .print("{s}, {s}", .{ name, spanLabel(summed) }) else .print("{s}", .{name}) };
     if (!has_stats) {
@@ -384,7 +384,7 @@ pub fn warfareLegend(snapshot: ?*const Snapshot, nodes: []const layout.Node) Leg
         return legend;
     };
     var counts: [faction_warfare.FACTIONS.len + 1]usize = @splat(0);
-    for (nodes) |node| counts[stats.warfare[node.system].occupier] += 1;
+    for (nodes) |node| counts[stats.warfare[node.system.toInt()].occupier] += 1;
     if (std.mem.allEqual(usize, counts[1..], 0)) {
         legend.add(.{ .swatch = look.HEAT_NONE, .text = .print("No warzone on the map", .{}) });
         return legend;
@@ -417,11 +417,11 @@ pub fn rangeLegend(reach: *const jump_range.Reach) Legend {
     legend.add(.{ .swatch = look.RANGE, .text = .print("Within {d:.1} ly", .{range}), .value = .print(SYSTEMS_FORMAT, .{reach.count}) });
 
     var order: [universe.REGION_COUNT]RegionIndex = undefined;
-    for (&order, 0..) |*region, index| region.* = @intCast(index);
+    for (&order, 0..) |*region, index| region.* = .fromInt(index);
     std.mem.sort(RegionIndex, &order, reach, reachesMore);
     var named_count: usize = 0;
     for (order[0..RANGE_LEGEND_REGIONS]) |region| {
-        const count = reach.region_counts[region];
+        const count = reach.region_counts[region.toInt()];
         if (count == 0) break;
         legend.add(.{ .swatch = look.RANGE, .text = .print("{s}", .{universe.regionName(region)}), .value = .print("{d}", .{count}) });
         named_count += count;
@@ -457,7 +457,7 @@ pub fn incursionLegend(incursions: *const Incursions, nodes: []const layout.Node
     var legend: Legend = .{ .title = .print("Incursions", .{}) };
     for (incursions.slice()) |*incursion| {
         for (nodes) |node| {
-            if (!incursion.infested.isSet(node.system)) continue;
+            if (!incursion.infested.isSet(node.system.toInt())) continue;
             legend.add(.{
                 .swatch = look.INCURSION,
                 .text = .print("{s}", .{universe.systemName(incursion.staging)}),
@@ -580,14 +580,14 @@ pub fn killAge(buffer: *[panel_look.TIME_TEXT_MAX]u8, kill: *const Kill, now_sec
 
 /// What a span sums, with how many hours each figure covers, which is fewer than the span's while Eve Stars' record is young.
 fn addSpanTraffic(tooltip: *Tooltip, activity: *const Activity, system: SystemIndex) void {
-    const stats = activity.systems[system];
+    const stats = activity.systems[system.toInt()];
     tooltip.addRow("Ship kills", "{d} ships, {d} pods in {d}h", .{ stats.ship_kills, stats.pod_kills, activity.kill_hours });
     tooltip.addRow("NPC kills", "{d} in {d}h", .{ stats.npc_kills, activity.kill_hours });
     if (activity.jump_hours > 0) tooltip.addRow("Jumps", "{d} in {d}h", .{ stats.jumps, activity.jump_hours });
 }
 
 fn addHourTraffic(tooltip: *Tooltip, snapshot: *const Snapshot, system: SystemIndex) void {
-    const stats = snapshot.systems[system];
+    const stats = snapshot.systems[system.toInt()];
     if (snapshot.has_kills) {
         tooltip.addRow("Ship kills", "{d} ships, {d} pods", .{ stats.ship_kills, stats.pod_kills });
         if (snapshot.has_npc_delta) {
@@ -659,7 +659,7 @@ fn signatureText(signature: *const FixedText) []const u8 {
     return if (signature.length > 0) signature.slice() else "unscanned";
 }
 
-/// A line a hub `system` links to, and for Turnur itself how many link to it.
+/// One line per hub `system` links to, and for Turnur itself how many systems link to it.
 fn addWormholes(tooltip: *Tooltip, connections: *const Connections, system: SystemIndex) void {
     if (universe.systemInfo(system).id == wormholes_mod.TURNUR_ID) tooltip.addColoredRow("Wormholes", look.WORMHOLE, "{d} connections from Turnur", .{connections.countTo(.turnur)});
     for (connections.slice()) |*connection| {
@@ -668,7 +668,7 @@ fn addWormholes(tooltip: *Tooltip, connections: *const Connections, system: Syst
     }
 }
 
-/// A line a gate out of `system`.
+/// One line per gate out of `system`.
 fn addBridges(tooltip: *Tooltip, bridges: *const Bridges, system: SystemIndex) void {
     for (bridges.slice()) |bridge| {
         if (bridge.from != system) continue;
@@ -686,13 +686,13 @@ fn stormName(kind: storms_mod.Kind) []const u8 {
 }
 
 fn reachesMore(reach: *const jump_range.Reach, first: RegionIndex, second: RegionIndex) bool {
-    const first_count = reach.region_counts[first];
-    const second_count = reach.region_counts[second];
+    const first_count = reach.region_counts[first.toInt()];
+    const second_count = reach.region_counts[second.toInt()];
     if (first_count != second_count) return first_count > second_count;
-    return first < second;
+    return first.toInt() < second.toInt();
 }
 
-/// Distances to two places, as one just past the range would round to it at one.
+/// Distances to two decimal places, since at one a distance just past the range would round down to it.
 fn addRange(tooltip: *Tooltip, reach: *const jump_range.Reach, system: SystemIndex) void {
     if (system == reach.origin) {
         tooltip.addRow("Jump range", "{s}, from here", .{jump_range.shipName(reach.ship)});
@@ -703,7 +703,7 @@ fn addRange(tooltip: *Tooltip, reach: *const jump_range.Reach, system: SystemInd
     tooltip.addColoredRow("Jump range", if (is_reached) list_look.NAME else list_look.MUTED, "{d:.2} ly from {s}{s}", .{ jump_range.distanceLightYears(reach.origin, system), universe.systemName(reach.origin), why_not });
 }
 
-/// One line a storm, as overlapping ones both apply.
+/// One line per storm, as overlapping ones both apply.
 fn addStorms(tooltip: *Tooltip, storms: *const Storms, system: SystemIndex) void {
     for (storms.slice()) |*storm| {
         const zone = storm.zoneOf(system) orelse continue;
@@ -721,7 +721,7 @@ fn addStorms(tooltip: *Tooltip, storms: *const Storms, system: SystemIndex) void
 /// A constellation holds one incursion at most, so the first found is the only one.
 fn addIncursion(tooltip: *Tooltip, incursions: *const Incursions, system: SystemIndex) void {
     for (incursions.slice()) |*incursion| {
-        if (!incursion.infested.isSet(system)) continue;
+        if (!incursion.infested.isSet(system.toInt())) continue;
         const state = incursionStateName(incursion.state);
         if (incursion.staging == system) {
             tooltip.addColoredRow("Incursion", look.INCURSION, "Staging here: {s}, {d}% influence", .{ state, incursion.influence_percent });
@@ -789,7 +789,7 @@ test "the sovereignty legend sums up what it doesn't name" {
         try snapshot.holder_names.append(testing.allocator, "");
     }
     const legend = sovereigntyLegend(&ranks, &snapshot);
-    try testing.expectEqual(@as(usize, LEGEND_MAX_ROWS), legend.row_count);
+    try testing.expectEqual(LEGEND_MAX_ROWS, legend.row_count);
     try testing.expectEqualStrings("Unknown", legend.rows[0].text.slice());
     try testing.expectEqualStrings("3", legend.rows[0].value.slice());
     try testing.expectEqualStrings("Others", legend.rows[LEGEND_MAX_ROWS - 2].text.slice());
@@ -806,17 +806,17 @@ test "the delta legend waits for a second hour, then spans the largest change" {
 }
 
 test "a heat legend says why it has no scale" {
-    try testing.expectEqualStrings("Waiting for figures", heatLegend(.ShipKills, 0, false, null).rows[0].text.slice());
-    try testing.expectEqualStrings("None on the map", heatLegend(.ShipKills, 0, true, null).rows[0].text.slice());
-    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ShipKills, 5, true, .Week).title.slice());
-    const legend = heatLegend(.Jumps, 40, true, null);
+    try testing.expectEqualStrings("Waiting for figures", heatLegend(.ship_kills, 0, false, null).rows[0].text.slice());
+    try testing.expectEqualStrings("None on the map", heatLegend(.ship_kills, 0, true, null).rows[0].text.slice());
+    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ship_kills, 5, true, .week).title.slice());
+    const legend = heatLegend(.jumps, 40, true, null);
     try testing.expectEqualStrings("Jumps", legend.title.slice());
     try testing.expectEqualStrings("40", legend.ramp_high.slice());
 }
 
 test "an exit's label names the system it leads to and its region" {
     const jita = universe.findSystem("Jita").?;
-    const exit: layout.Exit = .{ .from_index = 0, .destination = jita, .region = universe.systemInfo(jita).region, .x = 0, .y = 0 };
+    const exit: layout.Exit = .{ .from_index = .fromInt(0), .destination = jita, .region = universe.systemInfo(jita).region, .x = 0, .y = 0 };
     try testing.expectEqualStrings("Jita - The Forge", exitLabel(exit).slice());
 }
 
@@ -860,14 +860,14 @@ test "a system's tooltip reports what's known about it" {
 
 test "a tooltip without stats leaves those lines out" {
     const tooltip = systemTooltip(.{ .system = universe.findSystem("Jita").? });
-    try testing.expectEqual(@as(usize, 3), tooltip.line_count);
+    try testing.expectEqual(3, tooltip.line_count);
 }
 
 test "a span's tooltip gives Eve Stars' sums and the hours they cover" {
     const jita = universe.findSystem("Jita").?;
     var systems: [universe.SYSTEM_COUNT]stats_mod.SystemStats = @splat(.{});
-    systems[jita] = .{ .ship_kills = 103, .pod_kills = 40, .npc_kills = 188, .jumps = 2703 };
-    const activity: Activity = .{ .allocator = testing.allocator, .systems = &systems, .span = .Week, .kill_hours = 3, .jump_hours = 0 };
+    systems[jita.toInt()] = .{ .ship_kills = 103, .pod_kills = 40, .npc_kills = 188, .jumps = 2703 };
+    const activity: Activity = .{ .allocator = testing.allocator, .systems = &systems, .span = .week, .kill_hours = 3, .jump_hours = 0 };
     const tooltip = systemTooltip(.{ .system = jita, .activity = &activity });
     try testing.expectEqualStrings("103 ships, 40 pods in 3h", tooltip.line(2));
     try testing.expectEqualStrings("188 in 3h", tooltip.line(3));
@@ -917,8 +917,8 @@ test "a range with nothing in it says so" {
 test "a region's tooltip counts what's in jump range only while one shows" {
     const reach: jump_range.Reach = .measure(universe.findSystem("1DQ1-A").?, .titan);
     const region = universe.systemInfo(reach.origin).region;
-    try testing.expectEqual(@as(usize, 2), regionTooltip(.{ .region = region, .system_count = 10 }).line_count);
-    try testing.expectEqual(@as(usize, 3), regionTooltip(.{ .region = region, .system_count = 10, .reach = &reach }).line_count);
+    try testing.expectEqual(2, regionTooltip(.{ .region = region, .system_count = 10 }).line_count);
+    try testing.expectEqual(3, regionTooltip(.{ .region = region, .system_count = 10, .reach = &reach }).line_count);
 }
 
 test "a system's tooltip names the storm over it and how it stands" {
@@ -927,7 +927,7 @@ test "a system's tooltip names the storm over it and how it stands" {
     var links = universe.neighbours(center);
     try testing.expectEqualStrings("Gamma Ray, centered here, reported 17h ago", systemTooltip(.{ .system = center, .storms = &storms }).line(3));
     try testing.expectEqualStrings("Gamma Ray core, centered on OEG-K9", systemTooltip(.{ .system = links.next().?, .storms = &storms }).line(3));
-    try testing.expectEqual(@as(usize, 3), systemTooltip(.{ .system = universe.findSystem("Jita").?, .storms = &storms }).line_count);
+    try testing.expectEqual(3, systemTooltip(.{ .system = universe.findSystem("Jita").?, .storms = &storms }).line_count);
 }
 
 test "a region's tooltip names the storms centred in it" {
@@ -951,7 +951,7 @@ test "a system's tooltip says how it stands in an incursion" {
     const jita = universe.findSystem("Jita").?;
     try testing.expectEqualStrings("Staging here: Mobilizing, 50% influence", systemTooltip(.{ .system = jita, .incursions = &incursions }).line(3));
     try testing.expectEqualStrings("Staged from Jita: Mobilizing, 50% influence", systemTooltip(.{ .system = universe.findSystemById(30000144).?, .incursions = &incursions }).line(3));
-    try testing.expectEqual(@as(usize, 3), systemTooltip(.{ .system = universe.findSystem("Amarr").?, .incursions = &incursions }).line_count);
+    try testing.expectEqual(3, systemTooltip(.{ .system = universe.findSystem("Amarr").?, .incursions = &incursions }).line_count);
 }
 
 test "a region's tooltip names the incursions staging in it" {
@@ -1040,13 +1040,13 @@ test "a warzone system's tooltip names its occupier, contest and owner" {
 test "the warfare legend lists the occupiers on the map, most systems first" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
-    const nodes = [_]layout.Node{ .{ .system = 0, .x = 0, .y = 0 }, .{ .system = 1, .x = 0, .y = 0 }, .{ .system = 2, .x = 0, .y = 0 } };
+    const nodes = [_]layout.Node{ .{ .system = .fromInt(0), .x = 0, .y = 0 }, .{ .system = .fromInt(1), .x = 0, .y = 0 }, .{ .system = .fromInt(2), .x = 0, .y = 0 } };
     try testing.expectEqualStrings("No warzone on the map", warfareLegend(&snapshot, &nodes).rows[0].text.slice());
     snapshot.warfare[0] = .{ .occupier = 4 };
     snapshot.warfare[1] = .{ .occupier = 1 };
     snapshot.warfare[2] = .{ .occupier = 1 };
     const legend = warfareLegend(&snapshot, &nodes);
-    try testing.expectEqual(@as(usize, 2), legend.row_count);
+    try testing.expectEqual(2, legend.row_count);
     try testing.expectEqualStrings("Caldari State", legend.rows[0].text.slice());
     try testing.expectEqualStrings("2", legend.rows[0].value.slice());
 }

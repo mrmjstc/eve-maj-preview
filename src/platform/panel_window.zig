@@ -63,7 +63,9 @@ pub const PanelWindow = struct {
         return .{ .hwnd = hwnd, .allocator = allocator, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
     }
 
-    /// A window with a title bar, on the taskbar, painted on WM_PAINT through `paint`; `client_rect` is the area inside its frame.
+    /// A framed window on the taskbar, painted on WM_PAINT through `paint`, that draws its own title bar.
+    /// `class_name`: its window procedure passes WM_NCCALCSIZE to calcClientArea.
+    /// `client_rect`: the area inside its frame.
     pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
         const width = win32.rectWidth(client_rect);
         const height = win32.rectHeight(client_rect);
@@ -95,7 +97,8 @@ pub const PanelWindow = struct {
     pub fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
         var rect: win32.RECT = .{ .left = 0, .top = 0, .right = width, .bottom = height };
         if (!win32.toBool(win32.AdjustWindowRectExForDpi(&rect, NATIVE_STYLE, win32.FALSE, NATIVE_EX_STYLE, dpi))) slog.warn("Failed to measure the window's frame: error {d}", .{win32.GetLastError()});
-        return .{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) };
+        // No frame above, as calcClientArea gives the caption's room to the client area.
+        return .{ .cx = win32.rectWidth(rect), .cy = rect.bottom };
     }
 
     /// Moves the panel when its configured position changes.
@@ -138,7 +141,7 @@ pub const PanelWindow = struct {
         _ = win32.DestroyWindow(self.hwnd);
     }
 
-    /// Lets the window proc find `owner` through ownerOf; once `owner` is where it stays, as messages before then find none.
+    /// Lets the window proc find `owner` through ownerOf; call once `owner` is where it stays, as messages before then find none.
     pub fn attachOwner(self: *const PanelWindow, owner: *anyopaque) !void {
         if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return error.SetPropFailed;
     }
@@ -252,6 +255,33 @@ pub fn isPanel(hwnd: win32.HWND) bool {
     return win32.GetPropA(hwnd, PANEL_PROP) != null;
 }
 
+/// A normal window's WM_NCCALCSIZE: Windows' frame on the sides and bottom, and the client area up to the top edge.
+pub fn calcClientArea(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
+    if (wParam == 0) return win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
+    const params = win32.lparamToPtr(win32.NCCALCSIZE_PARAMS, lParam);
+    const top = params.rgrc[0].top;
+    const result = win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
+    params.rgrc[0].top = top;
+    // A maximized window's frame hangs off the screen's edges.
+    if (win32.isWindowZoomed(hwnd)) params.rgrc[0].top += resizeBorder(hwnd);
+    return result;
+}
+
+/// A normal window's WM_NCHITTEST for its frame: Windows' own edges, and the top edge inside the client area; HTCLIENT elsewhere.
+pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
+    const hit = win32.DefWindowProcA(hwnd, win32.WM_NCHITTEST, wParam, lParam);
+    if (hit != win32.HTCLIENT or win32.isWindowZoomed(hwnd)) return hit;
+    var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
+    _ = win32.ScreenToClient(hwnd, &point);
+    const border = resizeBorder(hwnd);
+    if (point.y >= border) return win32.HTCLIENT;
+    var client: win32.RECT = undefined;
+    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTTOP;
+    if (point.x < border) return win32.HTTOPLEFT;
+    if (point.x >= client.right - border) return win32.HTTOPRIGHT;
+    return win32.HTTOP;
+}
+
 /// What attachOwner stored on `hwnd`, which must be an `Owner`; null before then and once the panel is torn down.
 pub fn ownerOf(comptime Owner: type, hwnd: win32.HWND) ?*Owner {
     const owner = win32.GetPropA(hwnd, OWNER_PROP) orelse return null;
@@ -260,6 +290,12 @@ pub fn ownerOf(comptime Owner: type, hwnd: win32.HWND) ?*Owner {
 
 fn withTopmost(ex_style: win32.DWORD, is_topmost: bool) win32.DWORD {
     return if (is_topmost) ex_style | win32.WS_EX_TOPMOST else ex_style;
+}
+
+/// How deep a normal window's sizing frame is, which its top edge keeps inside the client area.
+fn resizeBorder(hwnd: win32.HWND) i32 {
+    const dpi = win32.GetDpiForWindow(hwnd);
+    return win32.GetSystemMetricsForDpi(win32.SM_CYSIZEFRAME, dpi) + win32.GetSystemMetricsForDpi(win32.SM_CXPADDEDBORDER, dpi);
 }
 
 fn markAsPanel(hwnd: win32.HWND) !void {

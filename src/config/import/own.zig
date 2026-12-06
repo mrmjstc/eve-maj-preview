@@ -8,7 +8,6 @@ const config_mod = @import("../../config.zig");
 
 const Value = std.json.Value;
 const Config = config_mod.Config;
-const ChatlogConfig = config_mod.ChatlogConfig;
 const Draft = draft_mod.Draft;
 const Section = draft_mod.Section;
 
@@ -43,6 +42,7 @@ const SECTIONS = std.StaticStringMap(SectionWords).initComptime(.{
     .{ "windowFilters", SectionWords{ .title = "Window Filters", .hint = "Window matching rules for other apps ({n})" } },
     .{ "autoMovePosition", SectionWords{ .title = "Auto-Move Windows", .hint = "Moving game windows to their saved positions" } },
     .{ "exclusion", SectionWords{ .title = "Cycle Exclusion", .hint = "Shift+click exclusion and excluded characters" } },
+    .{ "checkMark", SectionWords{ .title = "Check Marks", .hint = "Ctrl+click check marks" } },
     .{ "travel", SectionWords{ .title = "Travel Alerts", .hint = "Alerts for characters left behind while traveling" } },
     .{ "accentColor", SectionWords{ .title = "Accent Color", .hint = "The profile's color in this window" } },
 });
@@ -60,20 +60,21 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
     try config_mod.migrateProfileJson(draft.arena, &migrated);
     var out: std.ArrayList(Section) = .empty;
     inline for (comptime wire.savedFields(Config)) |f| {
-        if (comptime isStamp(f.name)) continue;
-        const raw = values.get(migrated, f.name);
-        const words = comptime sectionWords(f.name);
+        const key = comptime wire.jsonName(f.name);
+        if (comptime isStamp(key)) continue;
+        const raw = values.get(migrated, key);
+        const words = comptime sectionWords(key);
         if (comptime isList(f.type)) {
             const item_count = if (raw) |value| (if (value == .array) value.array.items.len else 0) else 0;
             try out.append(draft.arena, .{
-                .id = f.name,
+                .id = key,
                 .title = words.title,
                 .hint = try draft.countText(words.hint, item_count),
                 .available = item_count > 0,
             });
         } else {
             const is_in_file = if (raw) |value| value != .null else false;
-            try out.append(draft.arena, .{ .id = f.name, .title = words.title, .hint = .{ .key = words.hint }, .available = is_in_file });
+            try out.append(draft.arena, .{ .id = key, .title = words.title, .hint = .{ .key = words.hint }, .available = is_in_file });
         }
     }
     // Log Monitoring moved into the global settings, but a profile saved before then still holds it.
@@ -94,8 +95,9 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
 
     const config = try Config.buildConfigFromJson(draft.arena, text, "import");
     inline for (comptime wire.savedFields(Config)) |f| {
-        if (comptime isStamp(f.name)) continue;
-        if (draft_mod.isChosen(chosen, f.name)) try importSection(draft, &config, readable_root, f.name);
+        const key = comptime wire.jsonName(f.name);
+        if (comptime isStamp(key)) continue;
+        if (draft_mod.isChosen(chosen, key)) try importSection(draft, &config, readable_root, key);
     }
     if (draft_mod.isChosen(chosen, "chatlog")) try importChatlog(draft, readable_root);
     for (skipped.items) |path| {
@@ -108,13 +110,15 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
 /// Read as loading reads it, expanding its folders, since the global settings take it as it comes.
 fn importChatlog(draft: *Draft, root: Value) !void {
     var section = config_mod.migrateProfileChatlog(root) orelse return;
-    if (!readable.dropUnreadable(ChatlogConfig.Wire, draft.arena, &section, null)) return;
-    const saved = try std.json.parseFromValueLeaky(ChatlogConfig.Wire, draft.arena, section, readable.PARSE_OPTIONS);
-    const chatlog = try ChatlogConfig.fromWire(saved, draft.arena);
-    try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, ChatlogConfig, &chatlog, &.{}));
+    if (!readable.dropUnreadable(config_mod.Chatlog.Wire, draft.arena, &section, null)) return;
+    const saved = try std.json.parseFromValueLeaky(config_mod.Chatlog.Wire, draft.arena, section, readable.PARSE_OPTIONS);
+    const chatlog = try config_mod.Chatlog.fromWire(saved, draft.arena);
+    try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, config_mod.Chatlog, &chatlog, &.{}));
 }
 
 fn sectionWords(comptime name: []const u8) SectionWords {
+    // A comptime lookup in a map this size outgrows the default quota.
+    @setEvalBranchQuota(10_000);
     return SECTIONS.get(name) orelse @compileError("own.zig's SECTIONS has no words for profile section '" ++ name ++ "'");
 }
 
@@ -184,12 +188,12 @@ test "present keeps only the loaded fields the file has, at every depth" {
         \\{"delayMs":"250","nested":{"y":0},"unknown":1}
     );
     const kept = try present(arena, loaded, raw);
-    try testing.expectEqual(@as(usize, 2), kept.object.count());
+    try testing.expectEqual(2, kept.object.count());
     try testing.expect(kept.object.get("enabled") == null);
-    try testing.expectEqual(@as(i64, 250), kept.object.get("delayMs").?.integer);
+    try testing.expectEqual(250, kept.object.get("delayMs").?.integer);
     const nested = kept.object.get("nested").?;
-    try testing.expectEqual(@as(usize, 1), nested.object.count());
-    try testing.expectEqual(@as(i64, 2), nested.object.get("y").?.integer);
+    try testing.expectEqual(1, nested.object.count());
+    try testing.expectEqual(2, nested.object.get("y").?.integer);
 }
 
 test "present takes a loaded list whole when its length differs from the file's" {
@@ -198,9 +202,9 @@ test "present takes a loaded list whole when its length differs from the file's"
     const arena = arena_state.allocator();
     const loaded = try parseTestObject(arena, "[{\"a\":1,\"b\":2}]");
     const same_length = try present(arena, loaded, try parseTestObject(arena, "[{\"a\":0}]"));
-    try testing.expectEqual(@as(usize, 1), same_length.array.items[0].object.count());
+    try testing.expectEqual(1, same_length.array.items[0].object.count());
     const other_length = try present(arena, loaded, try parseTestObject(arena, "[]"));
-    try testing.expectEqual(@as(usize, 2), other_length.array.items[0].object.count());
+    try testing.expectEqual(2, other_length.array.items[0].object.count());
 }
 
 test "dropPlaceholderCharacters keeps real names in order" {
@@ -211,7 +215,7 @@ test "dropPlaceholderCharacters keeps real names in order" {
         \\[{"name":"Pilot A"},{"name":"Example Name1"},{"name":""},{"name":"Pilot B"}]
     );
     dropPlaceholderCharacters(&list);
-    try testing.expectEqual(@as(usize, 2), list.array.items.len);
+    try testing.expectEqual(2, list.array.items.len);
     try testing.expectEqualStrings("Pilot A", values.stringAt(list.array.items[0], "name").?);
     try testing.expectEqualStrings("Pilot B", values.stringAt(list.array.items[1], "name").?);
 }

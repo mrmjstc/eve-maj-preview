@@ -1,7 +1,7 @@
 //! Follows zKillboard's live kills on background threads, one run at a time, and hands each run's kills and names to the main thread.
 const std = @import("std");
+const http_client = @import("../platform/http_client.zig");
 const zkill = @import("zkill.zig");
-const http_client = @import("../util/http_client.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
 const log = @import("../log.zig");
@@ -95,7 +95,7 @@ pub const ZkillFeed = struct {
         return self.job.isBusy();
     }
 
-    /// Main thread, while not running: only ids `names` holds stay asked, so others are asked again; a failure may leave none.
+    /// Main thread, while not running: forgets every asked id that `names` doesn't hold, so those are asked again; a failure may forget them all.
     pub fn resetAsked(self: *ZkillFeed, allocator: std.mem.Allocator, names: *const zkill.Names) !void {
         self.asked_ids.clearAndFree(allocator);
         try self.asked_ids.ensureTotalCapacity(allocator, @intCast(names.count()));

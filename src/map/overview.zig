@@ -54,13 +54,13 @@ pub const Overview = struct {
         for (self.bubbles) |bubble| claims.add(bubbleBox(bubble));
 
         var order: [universe.REGION_COUNT]RegionIndex = undefined;
-        for (&order, 0..) |*slot, index| slot.* = @intCast(index);
+        for (&order, 0..) |*slot, index| slot.* = .fromInt(index);
         std.mem.sort(RegionIndex, &order, self, isBigger);
 
         for (order) |region| {
-            const bubble = &self.bubbles[region];
+            const bubble = &self.bubbles[region.toInt()];
             const clearance: i32 = @intFromFloat(@ceil(bubble.radius) + 2);
-            bubble.label = claims.claim(bubble.x, bubble.y, widths[region], line_height, clearance);
+            bubble.label = claims.claim(bubble.x, bubble.y, widths[region.toInt()], line_height, clearance);
         }
     }
 
@@ -74,12 +74,12 @@ pub const Overview = struct {
             const distance = delta_x * delta_x + delta_y * delta_y;
             if (distance >= nearest_distance) continue;
             nearest_distance = distance;
-            nearest = @intCast(index);
+            nearest = .fromInt(index);
         }
         if (nearest != null) return nearest;
         for (self.bubbles, 0..) |bubble, index| {
             const label = bubble.label orelse continue;
-            if (x >= label.left and x < label.right and y >= label.top and y < label.bottom) return @intCast(index);
+            if (x >= label.left and x < label.right and y >= label.top and y < label.bottom) return .fromInt(index);
         }
         return null;
     }
@@ -109,12 +109,12 @@ pub const Overview = struct {
 
     fn findLinks(self: *Overview) void {
         for (0..universe.SYSTEM_COUNT) |index| {
-            const system: universe.SystemIndex = @intCast(index);
+            const system: universe.SystemIndex = .fromInt(index);
             const region = universe.systemInfo(system).region;
             var links = universe.neighbours(system);
             while (links.next()) |neighbour| {
                 const other = universe.systemInfo(neighbour).region;
-                if (other > region) self.addLink(region, other);
+                if (other.toInt() > region.toInt()) self.addLink(region, other);
             }
         }
     }
@@ -129,10 +129,10 @@ pub const Overview = struct {
     }
 
     fn isBigger(self: *const Overview, first: RegionIndex, second: RegionIndex) bool {
-        const first_count = self.bubbles[first].system_count;
-        const second_count = self.bubbles[second].system_count;
+        const first_count = self.bubbles[first.toInt()].system_count;
+        const second_count = self.bubbles[second.toInt()].system_count;
         if (first_count != second_count) return first_count > second_count;
-        return first < second;
+        return first.toInt() < second.toInt();
     }
 };
 
@@ -141,11 +141,11 @@ fn centerPoints(overview: *Overview) [universe.REGION_COUNT][2]f32 {
     var totals: [universe.REGION_COUNT][2]f32 = @splat(.{ 0, 0 });
     var security_totals: [universe.REGION_COUNT]i32 = @splat(0);
     for (0..universe.SYSTEM_COUNT) |index| {
-        const info = universe.systemInfo(@intCast(index));
-        totals[info.region][0] += @floatFromInt(info.x);
-        totals[info.region][1] += @floatFromInt(info.y);
-        security_totals[info.region] += info.security_tenths;
-        overview.bubbles[info.region].system_count += 1;
+        const info = universe.systemInfo(.fromInt(index));
+        totals[info.region.toInt()][0] += @floatFromInt(info.x);
+        totals[info.region.toInt()][1] += @floatFromInt(info.y);
+        security_totals[info.region.toInt()] += info.security_tenths;
+        overview.bubbles[info.region.toInt()].system_count += 1;
     }
     for (&totals, &overview.bubbles, security_totals) |*total, *bubble, security_total| {
         const count: i32 = @max(1, bubble.system_count);
@@ -170,7 +170,7 @@ const TEST_LINE_HEIGHT = 13;
 
 fn regionNamed(name: []const u8) !RegionIndex {
     for (0..universe.REGION_COUNT) |index| {
-        const region: RegionIndex = @intCast(index);
+        const region: RegionIndex = .fromInt(index);
         if (std.mem.eql(u8, universe.regionName(region), name)) return region;
     }
     return error.TestExpectedRegion;
@@ -192,8 +192,8 @@ test "every region sits inside the area, and every gate between regions fits" {
 test "a region's security is the average of its systems" {
     var overview: Overview = .{};
     overview.build(TEST_AREA);
-    try testing.expect(overview.bubbles[try regionNamed("The Forge")].security_tenths > 0);
-    try testing.expect(overview.bubbles[try regionNamed("Delve")].security_tenths < 0);
+    try testing.expect(overview.bubbles[(try regionNamed("The Forge")).toInt()].security_tenths > 0);
+    try testing.expect(overview.bubbles[(try regionNamed("Delve")).toInt()].security_tenths < 0);
 }
 
 test "the overview joins neighbouring regions and not distant ones" {
@@ -205,8 +205,8 @@ test "the overview joins neighbouring regions and not distant ones" {
     var has_near = false;
     var has_far = false;
     for (overview.links[0..overview.link_count]) |link| {
-        if (link.first == @min(forge, lonetrek) and link.second == @max(forge, lonetrek)) has_near = true;
-        if (link.first == @min(forge, delve) and link.second == @max(forge, delve)) has_far = true;
+        if (link.first.toInt() == @min(forge.toInt(), lonetrek.toInt()) and link.second.toInt() == @max(forge.toInt(), lonetrek.toInt())) has_near = true;
+        if (link.first.toInt() == @min(forge.toInt(), delve.toInt()) and link.second.toInt() == @max(forge.toInt(), delve.toInt())) has_far = true;
     }
     try testing.expect(has_near);
     try testing.expect(!has_far);
@@ -236,7 +236,7 @@ test "regionAt finds a bubble within reach and misses empty space" {
     var overview: Overview = .{};
     overview.build(TEST_AREA);
     const forge = try regionNamed("The Forge");
-    const bubble = overview.bubbles[forge];
-    try testing.expectEqual(@as(?RegionIndex, forge), overview.regionAt(bubble.x + 1, bubble.y - 1));
+    const bubble = overview.bubbles[forge.toInt()];
+    try testing.expectEqual(forge, overview.regionAt(bubble.x + 1, bubble.y - 1));
     try testing.expect(overview.regionAt(TEST_AREA.left, TEST_AREA.top) == null);
 }

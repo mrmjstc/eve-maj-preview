@@ -1,0 +1,20 @@
+diff --git a/src/gpu/backend/vulkan/shaders/ui_primitives_fragment.zig b/src/gpu/backend/vulkan/shaders/ui_primitives_fragment.zig
+index db9c18b..8e74051 100644
+--- a/src/gpu/backend/vulkan/shaders/ui_primitives_fragment.zig
++++ b/src/gpu/backend/vulkan/shaders/ui_primitives_fragment.zig
+@@ -75,7 +75,14 @@ fn fragment(comptime encode_srgb: bool) void {
+     else
+         .{ sampled[0] * color[0], sampled[1] * color[1], sampled[2] * color[2], color[3] };
+ 
+-    const alpha = col[3] * ui.clipAlpha(clip_nodes, in_world_pos.*, in_clip_node.*);
++    // EVE-Maj patch: an image's rounded corners, positioned by its UV, which spans it from 0 to 1.
++    const is_image = in_prim_type.* > 1.5 and (in_prim_type.* < 2.5 or in_prim_type.* > 3.5);
++    const radius = in_corner_radius.*;
++    const corner_alpha = if (is_image and @max(@max(radius[0], radius[1]), @max(radius[2], radius[3])) > 0.0) blk: {
++        const local = (in_uv.* - @as(Vec2f, @splat(0.5))) * in_half_size.* * @as(Vec2f, @splat(2.0));
++        break :blk 1.0 - spirv.smoothstep(-0.5, 0.5, ui.sdRoundedBox(local, in_half_size.*, radius));
++    } else 1.0;
++    const alpha = col[3] * corner_alpha * ui.clipAlpha(clip_nodes, in_world_pos.*, in_clip_node.*);
+     if (comptime encode_srgb) {
+         const srgb = ui.linearToSrgb(Vec3f{ col[0], col[1], col[2] });
+         frag_color.* = .{ srgb[0], srgb[1], srgb[2], alpha };

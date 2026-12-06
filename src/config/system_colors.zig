@@ -3,16 +3,16 @@ const std = @import("std");
 const wire = @import("wire.zig");
 const glob = @import("../util/glob.zig");
 
-pub const SystemColorConfig = struct {
+pub const SystemColor = struct {
     /// Comma-separated exact names and `*`/`?`/`#` patterns.
-    systemName: []const u8 = "",
+    system_name: []const u8 = "",
     color: u32 = 0,
 
-    pub const Wire = wire.Wire(SystemColorConfig);
+    pub const Wire = wire.Wire(SystemColor);
 
-    /// `uses_wildcards` selects which kind of token in `systemName` is tried.
-    pub fn matches(self: SystemColorConfig, system_name: []const u8, uses_wildcards: bool) bool {
-        var tokens = std.mem.tokenizeScalar(u8, self.systemName, ',');
+    /// `uses_wildcards` selects which kind of token in `system_name` is tried.
+    pub fn matches(self: SystemColor, system_name: []const u8, uses_wildcards: bool) bool {
+        var tokens = std.mem.tokenizeScalar(u8, self.system_name, ',');
         while (tokens.next()) |raw| {
             const token = std.mem.trim(u8, raw, " \t");
             if (token.len == 0) continue;
@@ -28,7 +28,7 @@ pub const SystemColorConfig = struct {
 const testing = std.testing;
 
 test "matches tries exact names or patterns, whichever uses_wildcards selects" {
-    const entry: SystemColorConfig = .{ .systemName = "Jita, amarr ,J######, *-C?", .color = 0xFFFF0000 };
+    const entry: SystemColor = .{ .system_name = "Jita, amarr ,J######, *-C?", .color = 0xFFFF0000 };
     try testing.expect(entry.matches("Jita", false));
     try testing.expect(entry.matches("AMARR", false));
     try testing.expect(!entry.matches("Jita", true));
@@ -39,6 +39,6 @@ test "matches tries exact names or patterns, whichever uses_wildcards selects" {
 }
 
 test "matches ignores empty tokens" {
-    const entry: SystemColorConfig = .{ .systemName = " , ,", .color = 0xFFFF0000 };
+    const entry: SystemColor = .{ .system_name = " , ,", .color = 0xFFFF0000 };
     try testing.expect(!entry.matches("", false) and !entry.matches("Jita", true));
 }

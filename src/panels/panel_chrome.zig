@@ -41,8 +41,8 @@ pub const HeaderFonts = struct {
     small: gdi_overlay.CachedFont = .{},
 
     pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator) !void {
-        try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .Regular);
-        try self.small.ensure(allocator, "panel header small", palette.FACE, palette.SMALL_FONT_SIZE, .Regular);
+        try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
+        try self.small.ensure(allocator, "panel header small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
     }
 
     pub fn deinit(self: *HeaderFonts, allocator: std.mem.Allocator) void {
@@ -96,7 +96,7 @@ var g_recorder: ?*TextRecorder = null;
 /// The rendering panel's record, while g_recorder is set; main thread only.
 var g_record: ?*drawn_text.Record = null;
 
-/// With the panel's font selected and its text recorded, as Frame.end undoes.
+/// Leaves the panel's font selected and its text recording, both of which Frame.end undoes.
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
     startRecording(panel.hwnd);
@@ -128,12 +128,6 @@ pub fn stopRecording() void {
 pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: FontWeight) !void {
     try panel.ensureFont("panel", font_name, font_size, font_weight);
     try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
-}
-
-pub fn hashFonts(hasher: *std.hash.Wyhash, font_name: []const u8, font_size: i32, font_weight: FontWeight) void {
-    hasher.update(font_name);
-    hasher.update(std.mem.asBytes(&font_size));
-    hasher.update(std.mem.asBytes(&font_weight));
 }
 
 /// What to pass restoreFont once drawing is done, as a font still selected into the DC can't be deleted when the settings change.

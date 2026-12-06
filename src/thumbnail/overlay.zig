@@ -11,6 +11,7 @@ const window = @import("window.zig");
 const look = @import("look.zig");
 const stats_mod = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
+const laser_glyphs = @import("../activity/laser_glyphs.zig");
 const roster = @import("../clients/roster.zig");
 const spaces = @import("../layout/spaces.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
@@ -31,16 +32,17 @@ const TextPosition = types.TextPosition;
 const TextDimensions = draw.TextDimensions;
 const TextOrigin = draw.TextOrigin;
 const FontCache = font_cache_mod.FontCache;
+const Corners = pixel_buffer.Corners;
 const scalePixels = win32.scalePixels;
 const slog = log.Scoped("overlay");
 
-/// Character name, system, group badge, session timer, DPS in and out, mining (and its ISK line), bounty, up to three resource lines, and ping.
-const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 2 + 1 + 3 + 1;
+/// Character name, system, group badge, session timer, DPS in and out, mining's three lines, bounty, three resource lines, and ping.
+const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 3 + 1 + 3 + 1;
 const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
 /// Fits a system name; a longer text is kept cut short.
 const DRAWN_TEXT_SIZE = 64;
-/// Of the Map Panel's halo, so a new pin doesn't cover a map this small.
+/// A fraction of the Map Panel's ripple halo, so a new pin's doesn't cover a map this small.
 const CONNECTION_HALO_SCALE: f32 = 0.5;
 
 /// Keyed by font only, so whoever changes the text clears `dimensions`.
@@ -49,7 +51,7 @@ const MeasuredText = struct {
     /// Borrows from config.
     font_name: []const u8 = "",
     font_size: i32 = 0,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
 
     fn measure(self: *MeasuredText, layout: *Layout, font: win32.HFONT, text: []const u8, text_style: TextStyle) TextDimensions {
         if (self.dimensions) |cached| {
@@ -129,6 +131,7 @@ pub const DrawnText = struct {
     box: DrawnBox,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
     /// Null if GDI couldn't say.
     font: ?selected_font.SelectedFont,
 
@@ -144,6 +147,7 @@ pub const Drawn = struct {
     /// The alert block's background; null while no alert text shows.
     notifications: ?DrawnBox = null,
     notifications_bg_color: u32 = 0,
+    notifications_bg_corner_radius: i32 = 0,
     /// The newest alert line's colour; 0 while no alert text shows.
     notification_color: u32 = 0,
     /// Null while the plain system name shows instead.
@@ -162,6 +166,7 @@ const Placement = struct {
     offset_y: i32,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
 };
 
 pub const RenderCache = struct {
@@ -188,6 +193,14 @@ pub const RenderCache = struct {
     }
 };
 
+/// The mining lasers, after a stack's first text.
+const LaserLine = struct {
+    lasers: laser_glyphs.Lasers,
+    size: laser_glyphs.Size,
+    /// The lasers as text, which the state file records; borrowed for one render pass.
+    name: []const u8,
+};
+
 /// render_origin places the glyphs; in a stacked block the background differs from it.
 const DrawLine = struct {
     element: Element,
@@ -199,6 +212,11 @@ const DrawLine = struct {
     background_dimensions: TextDimensions,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
+    /// The ones a stacked block's row may round; draw.fillTextBackground squares those at the overlay's sides.
+    bg_corners: Corners,
+    /// Drawn as circles in place of `text`, which then only names them.
+    lasers: ?LaserLine = null,
 };
 
 /// The single-rect text runs one render lays out, before any of them is drawn.
@@ -264,22 +282,32 @@ const Layout = struct {
             .background_dimensions = dimensions,
             .color = placement.color,
             .bg_color = placement.bg_color,
+            .bg_corner_radius = placement.bg_corner_radius,
+            .bg_corners = .full,
         });
     }
 
     /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line.
-    fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, placement: Placement) void {
+    /// `laser_line`: drawn after the first text, on its row, and added last.
+    fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
+        for (texts, 0..) |text, i| dimensions[i] = self.measure(font, text);
+        const first_text_width = if (texts.len > 0) dimensions[0].width else 0;
+        const lasers_width: usize = if (laser_line) |line| @intCast(laser_glyphs.TEXT_GAP + line.size.width(line.lasers.fitted_count)) else 0;
+        if (texts.len > 0) dimensions[0].width += lasers_width;
+
         var block: TextDimensions = .{ .width = 0, .height = 0 };
-        for (texts, 0..) |text, i| {
-            dimensions[i] = self.measure(font, text);
-            block.width = @max(block.width, dimensions[i].width);
-            block.height += dimensions[i].height;
+        for (dimensions[0..texts.len]) |line_dimensions| {
+            block.width = @max(block.width, line_dimensions.width);
+            block.height += line_dimensions.height;
         }
         const origin = self.position(placement.anchor, block, placement.offset_x, placement.offset_y);
         const horizontal_align = draw.horizontalAlignOf(placement.anchor);
         var y = origin.y;
-        for (texts, dimensions[0..texts.len]) |text, line_dimensions| {
+        for (texts, dimensions[0..texts.len], 0..) |text, line_dimensions, i| {
+            var corners: Corners = .empty;
+            if (i == 0) corners.setUnion(.initMany(&.{ .top_left, .top_right }));
+            if (i == texts.len - 1) corners.setUnion(.initMany(&.{ .bottom_left, .bottom_right }));
             self.add(.{
                 .element = placement.element,
                 .font = font,
@@ -289,9 +317,28 @@ const Layout = struct {
                 .background_dimensions = .{ .width = block.width, .height = line_dimensions.height },
                 .color = placement.color,
                 .bg_color = placement.bg_color,
+                .bg_corner_radius = placement.bg_corner_radius,
+                .bg_corners = corners,
             });
             y += @as(i32, @intCast(line_dimensions.height));
         }
+        const line = laser_line orelse return;
+        if (texts.len == 0) return;
+        // Its box, which the state file records, is only the first row's part past the text.
+        const text_right = draw.alignedLineX(origin.x, block.width, dimensions[0].width, horizontal_align) + @as(i32, @intCast(first_text_width));
+        self.add(.{
+            .element = placement.element,
+            .font = font,
+            .text = line.name,
+            .render_origin = .{ .x = text_right - draw.TEXT_PADDING_X * 2 + laser_glyphs.TEXT_GAP, .y = origin.y },
+            .background_origin = .{ .x = text_right, .y = origin.y },
+            .background_dimensions = .{ .width = lasers_width, .height = dimensions[0].height },
+            .color = placement.color,
+            .bg_color = placement.bg_color,
+            .bg_corner_radius = placement.bg_corner_radius,
+            .bg_corners = .empty,
+            .lasers = line,
+        });
     }
 };
 
@@ -344,6 +391,9 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     if (settings.show_exclusion_overlay) {
         draw.drawExclusionOverlay(overlay.canvas(), settings.exclusion_overlay_color, settings.exclusion_overlay_style);
     }
+    if (settings.show_check_mark_overlay) {
+        draw.drawCheckMarkOverlay(overlay.canvas(), settings.check_mark_overlay_color, settings.check_mark_overlay_style);
+    }
 
     const dpi: u32 = win32.GetDpiForWindow(thumbnail.hwnd);
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
@@ -370,11 +420,13 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     const lines = layout.lines[0..layout.line_count];
     // Before the border, so it paints over them.
     for (lines) |line| {
-        draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color);
+        // Inside its row's background, which a square fill here would unround.
+        if (line.lasers != null) continue;
+        draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color, line.bg_corner_radius, line.bg_corners);
     }
     if (connection_font != null) drawConnectionMap(overlay.canvas(), &connection_map, settings);
     if (notifications) |block| {
-        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color);
+        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
     }
 
     if (settings.show_border) {
@@ -382,6 +434,11 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     }
 
     for (lines) |line| {
+        if (line.lasers) |laser_line| {
+            const center_y = line.render_origin.y + @as(i32, @intCast(line.background_dimensions.height / 2));
+            laser_glyphs.draw(overlay.canvas(), laser_line.size, laser_line.lasers, line.render_origin.x + draw.TEXT_PADDING_X, center_y, line.color | 0xFF00_0000);
+            continue;
+        }
         layout.select(line.font);
         draw.renderText(overlay.mem_dc, line.text, line.render_origin.x, line.render_origin.y, line.color);
     }
@@ -421,7 +478,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
 }
 
 /// Reads what only Win32 can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.
-pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, is_excluded_from_cycle: bool, active_source_hwnd: ?win32.HWND) RenderSettings {
+pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source_hwnd: ?win32.HWND) RenderSettings {
     // Read live, so fonts and size track the monitor this window is on now.
     const dpi_scale = win32.dpiToScale(win32.GetDpiForWindow(thumbnail.hwnd));
     const size = overlaySize(config, thumbnail, dpi_scale);
@@ -430,7 +487,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
         .state = thumbnail.effectiveRenderState(active_source_hwnd, readings.alerts),
         .is_shown = thumbnail.isShown(readings.alerts),
         .is_focused = thumbnail.isFocused(active_source_hwnd),
-        .is_excluded_from_cycle = is_excluded_from_cycle,
+        .marks = marks,
         .is_hidden_for_character = thumbnail.cached_is_thumbnail_hidden,
         .display_name = thumbnail.cached_display_name,
         .system_name = thumbnail.system_name,
@@ -465,6 +522,7 @@ fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?Notificat
             },
             .color = line.color,
             .bg_color = line.bg_color,
+            .bg_corner_radius = line.bg_corner_radius,
             .font = gdi_overlay.realizedFont(dc, line.font),
         };
         @memcpy(entry.text_buffer[0..length], line.text[0..length]);
@@ -472,6 +530,7 @@ fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?Notificat
     if (notifications) |block| {
         drawn.notifications = .{ .left = block.origin.x, .top = block.origin.y, .width = block.dimensions.width, .height = block.dimensions.height };
         drawn.notifications_bg_color = settings.notifications_bg_color;
+        drawn.notifications_bg_corner_radius = settings.notifications_bg_corner_radius;
         drawn.notification_color = settings.notification_lines[0].color;
     }
     if (connection_area) |area| drawn.connection_map = .{
@@ -514,47 +573,52 @@ fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, e
         .offset_y = text_style.offset_y,
         .color = text_style.color,
         .bg_color = text_style.bg_color,
+        .bg_corner_radius = text_style.bg_corner_radius,
     });
 }
 
 fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
-    const combat = &config.thumbnail.combatText;
+    const combat = &config.thumbnail.combat_text;
     if (!combat.shown) return;
-    const incoming = if (combat.show_incoming) stats.shownIncoming() else null;
+    const incoming = if (combat.incoming.shown) stats.shownIncoming() else null;
     if (incoming) |rate| {
-        const font = try fonts.getScaled(.combat, combat.incoming_font_name, combat.incoming_font_size, combat.incoming_font_weight);
-        const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming_show_prefix });
+        const style = &combat.incoming.style;
+        const font = try fonts.getScaled(.combat, style.font_name, style.font_size, style.font_weight);
+        const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
             .element = .incoming_dps,
-            .anchor = combat.incoming_position,
-            .offset_x = combat.incoming_offset_x,
-            .offset_y = combat.incoming_offset_y,
-            .color = combat.incoming_color,
+            .anchor = style.position,
+            .offset_x = style.offset_x,
+            .offset_y = style.offset_y,
+            .color = combat.incoming.color,
             .bg_color = settings.combat_incoming_bg_color,
+            .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
-    const outgoing = if (combat.show_outgoing) stats.shownOutgoing() else null;
+    const outgoing = if (combat.outgoing.shown) stats.shownOutgoing() else null;
     if (outgoing) |rate| {
-        const font = try fonts.getScaled(.combat_outgoing, combat.outgoing_font_name, combat.outgoing_font_size, combat.outgoing_font_weight);
-        const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing_show_prefix });
+        const style = &combat.outgoing.style;
+        const font = try fonts.getScaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
+        const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
             .element = .outgoing_dps,
-            .anchor = combat.outgoing_position,
-            .offset_x = combat.outgoing_offset_x,
-            .offset_y = combat.outgoing_offset_y,
-            .color = combat.outgoing_color,
+            .anchor = style.position,
+            .offset_x = style.offset_x,
+            .offset_y = style.offset_y,
+            .color = combat.outgoing.color,
             .bg_color = settings.combat_outgoing_bg_color,
+            .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
 }
 
 fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
-    const mining = &config.thumbnail.miningText;
+    const mining = &config.thumbnail.mining_text;
     if (!mining.shown) return;
     const rate = stats.shownMining() orelse return;
-    const font = try fonts.getScaled(.mining, mining.font_name, mining.font_size, mining.font_weight);
+    const font = try fonts.getScaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
 
-    var texts: [2][]const u8 = undefined;
+    var texts: [MAX_STACK_LINES][]const u8 = undefined;
     var text_count: usize = 1;
     const unit = config.mining.m3_rate_unit;
     texts[0] = statText(layout, .{ .kind = .mining_volume, .value = rate * unit.seconds(), .has_prefix = mining.show_prefix, .unit = unit });
@@ -562,33 +626,42 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const isk_rate = if (mining.show_isk_rate) stats.shownMiningIsk() else null;
     if (isk_rate) |isk_per_second| {
         const isk_unit = config.mining.isk_rate_unit;
-        texts[1] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
-        text_count = 2;
+        texts[text_count] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
+        text_count += 1;
     }
-    layout.addStack(font, texts[0..text_count], .{
+    var laser_line: ?LaserLine = null;
+    if (settings.mining_fitted_lasers > 0) {
+        const lasers: laser_glyphs.Lasers = .{ .active_count = settings.mining_active_lasers, .fitted_count = settings.mining_fitted_lasers };
+        var writer: std.Io.Writer = .fixed(layout.nextTextBuffer());
+        stat_text.writeLasers(&writer, lasers.active_count, lasers.fitted_count);
+        laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.style.font_size, fonts.scale))), .name = writer.buffered() };
+    }
+    layout.addStack(font, texts[0..text_count], laser_line, .{
         .element = .mining,
-        .anchor = mining.position,
-        .offset_x = mining.offset_x,
-        .offset_y = mining.offset_y,
+        .anchor = mining.style.position,
+        .offset_x = mining.style.offset_x,
+        .offset_y = mining.style.offset_y,
         .color = mining.color,
         .bg_color = settings.mining_bg_color,
+        .bg_corner_radius = scalePixels(mining.style.bg_corner_radius, fonts.scale),
     });
 }
 
 fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
-    const bounty = &config.thumbnail.bountyText;
+    const bounty = &config.thumbnail.bounty_text;
     if (!bounty.shown) return;
     const isk_per_second = stats.shownBounty() orelse return;
-    const font = try fonts.getScaled(.bounty, bounty.font_name, bounty.font_size, bounty.font_weight);
+    const font = try fonts.getScaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
     const text = statText(layout, .{ .kind = .bounty_isk, .value = isk_per_second * unit.seconds(), .has_prefix = bounty.show_prefix, .unit = unit });
     layout.addAt(font, text, layout.measure(font, text), .{
         .element = .bounty,
-        .anchor = bounty.position,
-        .offset_x = bounty.offset_x,
-        .offset_y = bounty.offset_y,
+        .anchor = bounty.style.position,
+        .offset_x = bounty.style.offset_x,
+        .offset_y = bounty.style.offset_y,
         .color = bounty.color,
         .bg_color = settings.bounty_bg_color,
+        .bg_corner_radius = scalePixels(bounty.style.bg_corner_radius, fonts.scale),
     });
 }
 
@@ -599,9 +672,9 @@ fn statText(layout: *Layout, reading: stat_text.Reading) []const u8 {
 }
 
 fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
-    const resources = &config.thumbnail.resourcesText;
+    const resources = &config.thumbnail.resources_text;
     if (!resources.shown or !stats.has_resources) return;
-    const font = try fonts.getScaled(.resources, resources.font_name, resources.font_size, resources.font_weight);
+    const font = try fonts.getScaled(.resources, resources.style.font_name, resources.style.font_size, resources.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
     var text_count: usize = 0;
@@ -617,28 +690,30 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         texts[text_count] = layout.print("VRAM: {d:.0}MB", .{stats.vram_mb});
         text_count += 1;
     }
-    if (text_count > 0) layout.addStack(font, texts[0..text_count], .{
+    if (text_count > 0) layout.addStack(font, texts[0..text_count], null, .{
         .element = .resources,
-        .anchor = resources.position,
-        .offset_x = resources.offset_x,
-        .offset_y = resources.offset_y,
+        .anchor = resources.style.position,
+        .offset_x = resources.style.offset_x,
+        .offset_y = resources.style.offset_y,
         .color = resources.color,
         .bg_color = settings.resources_bg_color,
+        .bg_corner_radius = scalePixels(resources.style.bg_corner_radius, fonts.scale),
     });
 }
 
 fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
-    const ping = &config.thumbnail.pingText;
+    const ping = &config.thumbnail.ping_text;
     if (!ping.shown or !stats.has_ping) return;
-    const font = try fonts.getScaled(.ping, ping.font_name, ping.font_size, ping.font_weight);
+    const font = try fonts.getScaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
     layout.addAt(font, text, layout.measure(font, text), .{
         .element = .ping,
-        .anchor = ping.position,
-        .offset_x = ping.offset_x,
-        .offset_y = ping.offset_y,
+        .anchor = ping.style.position,
+        .offset_x = ping.style.offset_x,
+        .offset_y = ping.style.offset_y,
         .color = ping.color,
         .bg_color = settings.ping_bg_color,
+        .bg_corner_radius = scalePixels(ping.style.bg_corner_radius, fonts.scale),
     });
 }
 
@@ -667,7 +742,7 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
     labels.measure(layout, font, map, settings);
 
     var connection_order: [connections_mod.CAPACITY]u16 = undefined;
-    var node_order: [connections_mod.CAPACITY]u16 = undefined;
+    var node_order: [connections_mod.CAPACITY]layout_mod.NodeIndex = undefined;
     var node_order_count: usize = 0;
     for (settings.connections.labelOrder(&connection_order)) |connection_index| {
         node_order[node_order_count] = map.nodeOf(connections[connection_index].system) orelse continue;
@@ -712,11 +787,11 @@ fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout,
     for (nodes) |node| drawIntelHalo(canvas, node.x, node.y, settings.connections.find(node.system));
     for (exits) |exit| drawIntelHalo(canvas, exit.x, exit.y, settings.connections.find(exit.destination));
     for (map.edges[0..map.edge_count]) |edge| {
-        const first = nodes[edge.first_index];
-        const second = nodes[edge.second_index];
+        const first = nodes[edge.first_index.toInt()];
+        const second = nodes[edge.second_index.toInt()];
         pixel_buffer.drawLine(canvas, first.x, first.y, second.x, second.y, markers.edgeColor(edge.kind));
     }
-    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index], exit, markers.EXIT);
+    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index.toInt()], exit, markers.EXIT);
     const marker_radius = markers.NODE_RADIUS;
     for (nodes) |node| {
         pixel_buffer.fillCircle(canvas, node.x, node.y, marker_radius, security.securityColor(universe.systemInfo(node.system).security_tenths));

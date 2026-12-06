@@ -1054,7 +1054,8 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
                     .uv1 = .{ 1, 1 },
                     .color = img.tint,
                     .border_color = zero4,
-                    .corner_radius = Radius.zero.value,
+                    // EVE-Maj patch: the shader rounds an image's corners as it does a rect's.
+                    .corner_radius = img.corner_radius.value,
                     .border_width = BorderWidth.zero.value,
                     .prim_type = if (img.@"opaque") 4.0 else 2.0,
                 };

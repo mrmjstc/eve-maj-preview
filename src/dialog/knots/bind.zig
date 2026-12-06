@@ -9,10 +9,13 @@ const labels = @import("labels.zig");
 const lang = @import("../../lang/lang.zig");
 const log = @import("../../log.zig");
 
+const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
 const ColorPicker = ui.component.ColorPicker;
 const SelectInput = ui.component.SelectInput;
+const Button = ui.component.Button;
+const Tooltip = ui.component.Tooltip;
 const slog = log.Scoped("dialog_knots");
 
 /// Leaves room on the font's row for its size and weight.
@@ -114,7 +117,7 @@ pub const Display = enum {
     percent_of_255,
 };
 
-/// What an optional number box was left holding when it lost focus.
+/// What an optional number control changed: nothing, unset, or a new value.
 pub const Typed = union(enum) { unchanged, cleared, value: f64 };
 
 pub const Bind = struct {
@@ -136,7 +139,7 @@ pub const Bind = struct {
         if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
     }
 
-    /// For a setting named for what it turns off, e.g. disableUpdateChecks: on while the setting is false.
+    /// For a setting named for what it turns off, e.g. disable_update_checks: on while the setting is false.
     pub fn invertedToggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         var is_checked: bool = !ref.get(field);
         if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, !is_checked);
@@ -163,7 +166,7 @@ pub const Bind = struct {
     pub fn unitNumberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, unit: []const u8, options: NumberOptions) !void {
         const key = fieldKey(ref, field);
         const shown_unit = shownUnit(ref, field, unit, options);
-        const box = try openUnitField(context, key.indexed(6), key.indexed(2), shown_unit);
+        const box = try openUnitField(context, key.indexed(6), key.indexed(2), shown_unit, try numberRoom(context, ref, field, options));
         try self.styledNumberBox(context, ref, field, options, &style.unit_field_input);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_unit, .style = &style.muted_text });
         try box.close(context);
@@ -195,6 +198,19 @@ pub const Bind = struct {
         const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
         try self.styledTextBox(context, ref, field, placeholder, box_style);
         try row.close(context);
+    }
+
+    /// A list item's name with its Remove button, together as wide as `text`'s box; returns whether Remove was confirmed.
+    pub fn textWithRemove(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8) !bool {
+        const key = fieldKey(ref, field);
+        const row = try self.widgets.openBinding(context, key, label);
+        const controls = Rect{ .key = key.indexed(7), .style = &style.text_input_with_button };
+        _ = try controls.open(context);
+        try self.textBox(context, ref, field, placeholder);
+        const is_removed = try self.widgets.removeButton(context, key.indexed(8));
+        try controls.close(context);
+        try row.close(context);
+        return is_removed;
     }
 
     /// Just the box, for a row with more in it, e.g. a Browse button.
@@ -243,7 +259,7 @@ pub const Bind = struct {
     /// optionalValueBox with `unit` inside the box, e.g. "px"; draws its frame and unit with `key` indices 5 and 6.
     pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
-        const field_rect = try openUnitField(context, key.indexed(6), key, shown_unit);
+        const field_rect = try openUnitField(context, key.indexed(6), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
         try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = shown_unit, .style = &style.muted_text });
         try field_rect.close(context);
@@ -293,7 +309,7 @@ pub const Bind = struct {
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
         const row = try self.widgets.openSliderBinding(context, key, label);
-        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null)) |value| {
+        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null, &style.unit_field_input)) |value| {
             ref.set(field, numberFrom(F, value));
         }
         try row.close(context);
@@ -354,9 +370,19 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// A 0-255 value's slider and %, in a row the caller opened with `key`; returns the new value if either changed it.
-    pub fn percentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: u8, min: f32, max: f32) !?u8 {
-        return self.percentSliderSized(context, key, value, min, max, null);
+    /// An override's 0-255 slider and %, in `key`'s row: unset shows `inherited` grayed; × unsets it, with `reset_tip` as its tooltip.
+    pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
+        const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
+        var typed: Typed = .unchanged;
+        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = @round(changed) };
+        const tip = Tooltip{ .key = key.indexed(7), .content = lang.text(reset_tip) };
+        _ = try tip.open(context);
+        const reset_key = widgets_mod.partKey(key, .wrapped);
+        const reset = Button{ .key = reset_key, .label = "\u{00D7}", .disabled = value == null, .style = if (value == null) &style.icon_button_disabled_text else &style.icon_button_danger_text };
+        if ((try context.interact(reset)).clicked and value != null) typed = .cleared;
+        try context.ui().setAccessibilityName(reset_key.hash(), lang.text(reset_tip));
+        try tip.close(context);
+        return typed;
     }
 
     /// An enum setting, offered by its tags spelled as words ("TopLeft" reads "Top Left").
@@ -375,6 +401,21 @@ pub const Bind = struct {
         const row = try self.widgets.openBinding(context, key, label);
         const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
         if (try self.widgets.segmented(context, key.indexed(2), option_labels, current)) |picked| ref.set(field, values[picked]);
+        try row.close(context);
+    }
+
+    /// Several bool settings as one row of buttons, each on or off by itself; `option_labels` names each of `fields` in order.
+    pub fn toggleSegments(self: *Bind, context: *ui.Frame, ref: anytype, comptime fields: []const []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
+        comptime std.debug.assert(option_labels.len == fields.len);
+        const key = fieldKey(ref, fields[0]);
+        const row = try self.widgets.openBinding(context, key, label);
+        var selected: [fields.len]bool = undefined;
+        inline for (fields, 0..) |field, index| selected[index] = ref.get(field);
+        if (try self.widgets.toggleSegments(context, key.indexed(2), option_labels, &selected)) |clicked| {
+            inline for (fields, 0..) |field, index| {
+                if (index == clicked) ref.set(field, !selected[index]);
+            }
+        }
         try row.close(context);
     }
 
@@ -476,18 +517,18 @@ pub const Bind = struct {
     }
 
     /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur, using `key` indices 4 to 6.
-    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8) !?f64 {
+    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
         const box_key = key.indexed(4);
-        const field_rect = try openUnitField(context, key.indexed(6), box_key, unit);
-        const typed = try self.valueBox(context, box_key, value, &style.unit_field_input);
+        const field_rect = try openUnitField(context, key.indexed(6), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
+        const typed = try self.valueBox(context, box_key, value, box_style);
         if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
     }
 
-    /// percentSlider with its own track width, or null for the row's usual one.
+    /// A 0-255 value's slider and %, `track_style` wide or the row's usual width when null; returns the new value if either changed it.
     fn percentSliderSized(self: *Bind, context: *ui.Frame, key: ui.Key, value: u8, min: f32, max: f32, track_style: ?*const ui.Style) !?u8 {
-        const changed = try self.sliderControls(context, key, @floatFromInt(value), .{ .min = min, .max = max }, .percent_of_255, track_style) orelse return null;
+        const changed = try self.sliderControls(context, key, @floatFromInt(value), .{ .min = min, .max = max }, .percent_of_255, track_style, &style.unit_field_input) orelse return null;
         return @intFromFloat(@round(changed));
     }
 
@@ -521,8 +562,8 @@ pub const Bind = struct {
         }
     }
 
-    /// The box takes `display`'s units, in the caller's row; returns the new value if either changed it.
-    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style) !?f64 {
+    /// The box takes `display`'s units and `box_style`'s look, in the caller's row; returns the new value if either changed it.
+    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style, box_style: *const ui.Style) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
         const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(2), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(2), &slider_value, range);
@@ -535,7 +576,7 @@ pub const Bind = struct {
             .value => "",
             .percent, .percent_of_255 => "%",
         };
-        const value_typed = try self.unitValueBox(context, key, shown, unit) orelse return changed;
+        const value_typed = try self.unitValueBox(context, key, shown, unit, box_style) orelse return changed;
         const raw: f64 = switch (display) {
             .value, .percent => value_typed,
             .percent_of_255 => value_typed / 100.0 * 255.0,
@@ -606,14 +647,26 @@ pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
     return .{ @as(f32, bounds[0]), @as(f32, bounds[1]) };
 }
 
-/// A number input and its unit in one box, outlined while `input_key` has focus and widened to fit `shown_unit`; the caller adds both and closes it.
-fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit: []const u8) !ui.component.Rect {
+/// A number input and its unit in one box, outlined while `input_key` has focus; the caller adds both and closes it.
+fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit: []const u8, number_room: f32) !Rect {
     const is_focused = context.ui().focused(input_key.hash());
     const unit_width = try widgets_mod.textWidth(context, shown_unit, &style.muted_text);
-    const width = @max(style.NUMBER_WIDTH, @ceil(style.UNIT_FIELD_NUMBER_ROOM + unit_width));
-    const field_rect = ui.component.Rect{ .key = key, .style = try widgets_mod.withWidth(context, if (is_focused) &style.unit_field_focused else &style.unit_field, width) };
+    const width = @max(style.NUMBER_WIDTH, @ceil(number_room + unit_width));
+    const field_rect = Rect{ .key = key, .style = try widgets_mod.withWidth(context, if (is_focused) &style.unit_field_focused else &style.unit_field, width) };
     _ = try field_rect.open(context);
     return field_rect;
+}
+
+/// A whole-number setting's room fits its widest bound, so a small count's box stays narrow; never more than the usual room.
+fn numberRoom(context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !f32 {
+    const F = FieldOf(@TypeOf(ref), field);
+    const N = if (@typeInfo(F) == .optional) @typeInfo(F).optional.child else F;
+    const T = @typeInfo(@FieldType(@TypeOf(ref), "ptr")).pointer.child;
+    const bounds = comptime rangeOf(T, field) orelse return style.UNIT_FIELD_NUMBER_ROOM;
+    if (@typeInfo(N) != .int or options.shows_seconds) return style.UNIT_FIELD_NUMBER_ROOM;
+    var widest: f32 = 0;
+    for (bounds) |bound| widest = @max(widest, try widgets_mod.textWidth(context, try context.arena().print("{d}", .{bound}), &style.unit_field_input));
+    return @min(style.UNIT_FIELD_NUMBER_ROOM, style.UNIT_FIELD_EDGES + widest);
 }
 
 /// `unit` translated, or `options.singular_unit` while the setting is 1.
@@ -633,7 +686,7 @@ fn FieldOf(comptime Ref: type, comptime field: []const u8) type {
 /// Null when `field` has no default, so its swatch offers no Reset.
 fn defaultOf(comptime Ref: type, comptime field: []const u8) ?@FieldType(@typeInfo(@FieldType(Ref, "ptr")).pointer.child, field) {
     const T = @typeInfo(@FieldType(Ref, "ptr")).pointer.child;
-    return comptime std.meta.fieldInfo(T, @field(std.meta.FieldEnum(T), field)).attrs.defaultValue(@FieldType(T, field));
+    return comptime @typeInfo(T).@"struct".field_attrs[std.meta.fieldIndex(T, field).?].defaultValue(@FieldType(T, field));
 }
 
 /// Unique per setting, and per item when the setting is in a list.
@@ -642,7 +695,7 @@ fn fieldKey(ref: anytype, comptime field: []const u8) ui.Key {
     return ui.Key.str("knots.bind:" ++ @typeName(T) ++ "." ++ field).indexed(ref.index);
 }
 
-/// Debug only: typing something else is the user's to see, as the box shows the old value again.
+/// Debug only: the user already sees the mistake, as the box goes back to the old value.
 fn logNotANumber(typed: []const u8, err: std.fmt.ParseFloatError) void {
     slog.debug("Kept the previous value: '{s}' isn't a number: {}", .{ typed, err });
 }

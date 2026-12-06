@@ -38,25 +38,25 @@ def test_logging_back_in_restores_the_character_name(session):
 
 
 def eve_filter(**overrides) -> dict:
-    return {"name": "EVE", "class_names": ["trinityWindow"], "executable_names": ["exefile.exe"], **overrides}
+    return {"name": "EVE", "classNames": ["trinityWindow"], "executableNames": ["exefile.exe"], **overrides}
 
 
-@covers("WindowFilterConfig.enabled")
+@covers("WindowFilter.enabled")
 def test_a_disabled_window_filter_finds_no_clients(session):
     session.use({"windowFilters": [eve_filter(enabled=False)]})
     session.start_client(ALPHA)
     session.assert_thumbnails_stay(set())
 
 
-@covers("WindowFilterConfig.class_names")
+@covers("WindowFilter.classNames")
 def test_a_window_filter_for_another_class_finds_no_clients(session):
-    session.use({"windowFilters": [eve_filter(class_names=["NotTrinity"])]})
+    session.use({"windowFilters": [eve_filter(classNames=["NotTrinity"])]})
     session.start_client(ALPHA)
     session.assert_thumbnails_stay(set())
 
 
-@covers("WindowFilterConfig.executable_names")
+@covers("WindowFilter.executableNames")
 def test_a_window_filter_for_another_executable_finds_no_clients(session):
-    session.use({"windowFilters": [eve_filter(executable_names=["other.exe"])]})
+    session.use({"windowFilters": [eve_filter(executableNames=["other.exe"])]})
     session.start_client(ALPHA)
     session.assert_thumbnails_stay(set())

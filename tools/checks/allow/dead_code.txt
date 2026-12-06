@@ -7,5 +7,3 @@ pub-unneeded platform/win32.zig *  # Win32 declarations
 pub-unneeded platform/virtual_keys.zig pub const VK_  # Win32 VK_* codes
 # The theme is one vocabulary tabs pick from; a value only style.zig composes today stays pub with its palette.
 pub-unneeded dialog/knots/style.zig *  # palette and Style values
-# config.zig re-exports every settings type, used or not, so callers never reach into config/.
-dead-pub config.zig pub const RateUnit  # settings type re-export

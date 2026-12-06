@@ -88,6 +88,8 @@ pub fn Queue(comptime T: type) type {
         items: std.ArrayList(T) = .empty,
         allocator: std.mem.Allocator,
         io: std.Io,
+        /// Borrowed; set after each push, for a queue only one thread pushes to.
+        pushed: ?*bool = null,
 
         const Self = @This();
 
@@ -105,9 +107,12 @@ pub fn Queue(comptime T: type) type {
         pub fn push(self: *Self, item: T) !void {
             var owned = item;
             errdefer owned.deinit(self.allocator);
-            try self.mutex.lock(self.io);
-            defer self.mutex.unlock(self.io);
-            try self.items.append(self.allocator, owned);
+            {
+                try self.mutex.lock(self.io);
+                defer self.mutex.unlock(self.io);
+                try self.items.append(self.allocator, owned);
+            }
+            if (self.pushed) |flag| flag.* = true;
         }
 
         /// Moves everything queued into `out`, which then owns it.
@@ -139,16 +144,25 @@ test "drain moves everything queued, in order, and empties the queue" {
     }
     try queue.drain(&out);
 
-    try testing.expectEqual(@as(usize, 2), out.items.len);
+    try testing.expectEqual(2, out.items.len);
     try testing.expectEqualStrings("Alpha", out.items[0].character_name);
     try testing.expectEqualStrings("Bravo", out.items[1].character_name);
-    try testing.expectEqual(@as(usize, 0), queue.items.items.len);
+    try testing.expectEqual(0, queue.items.items.len);
 }
 
 test "deinit frees what is still queued" {
     var queue: Queue(SessionStart) = .init(testing.allocator, testing.io);
     defer queue.deinit();
     try queue.push(try sessionStart(testing.allocator, "Alpha"));
+}
+
+test "push sets the pushed flag" {
+    var pushed = false;
+    var queue: Queue(SessionStart) = .init(testing.allocator, testing.io);
+    queue.pushed = &pushed;
+    defer queue.deinit();
+    try queue.push(try sessionStart(testing.allocator, "Alpha"));
+    try testing.expect(pushed);
 }
 
 test "push frees the item when it can't be queued" {

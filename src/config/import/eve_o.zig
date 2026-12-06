@@ -57,7 +57,7 @@ const NAMED_COLORS = [_]struct { []const u8, u24 }{
     .{ "white", 0xFFFFFF },           .{ "whitesmoke", 0xF5F5F5 },        .{ "yellow", 0xFFFF00 },               .{ "yellowgreen", 0x9ACD32 },
 };
 
-/// It has no wrapper key to recognise it by, so a few fields it always writes are.
+/// It has no wrapper key, so it's recognised by a few fields it always writes.
 pub fn isFile(root: Value) bool {
     if (values.get(root, "CycleGroup1ForwardHotkeys")) |v| {
         if (v == .array) return true;
@@ -68,7 +68,7 @@ pub fn isFile(root: Value) bool {
 pub fn sections(draft: *Draft, root: Value) ![]const Section {
     var positioned: std.array_hash_map.String(void) = .empty;
     var position_count: usize = 0;
-    inline for (.{ "FlatLayout", "PerClientThumbnailSize", "DisableThumbnail" }) |map| {
+    for ([_][]const u8{ "FlatLayout", "PerClientThumbnailSize", "DisableThumbnail" }) |map| {
         position_count += try countCharacters(draft.arena, values.objectAt(root, map), &positioned);
     }
     var colored: std.array_hash_map.String(void) = .empty;
@@ -237,13 +237,13 @@ fn appearance(draft: *Draft, root: Value) !void {
 
     if (values.stringAt(root, "OverlayLabelColor")) |raw| {
         if (color(raw)) |parsed| {
-            try draft.setColor("thumbnail.characterNameColor", parsed);
+            try draft.setColor("thumbnail.characterNameText.color", parsed);
         } else {
             try draft.note("Overlay label color \"{color}\" wasn't recognized and was skipped.", &.{.{ .name = "color", .value = raw }});
         }
     }
     try draft.setOverlayFont(null, values.jsonNumber(values.get(root, "OverlayLabelSize")));
-    try draft.setString("thumbnail.characterNamePosition", eve_apm.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
+    try draft.setString("thumbnail.characterNameText.style.position", eve_apm.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
 
     if (values.get(root, "HideThumbnailsOnLostFocus")) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
     if (values.get(root, "HideActiveClientThumbnail")) |v| try draft.setBool("thumbnail.activeThumbnailHidden", values.truthy(v));
@@ -362,10 +362,10 @@ fn parseTestObject(arena: std.mem.Allocator, text: []const u8) !Value {
 }
 
 test "color reads #RRGGBB, drops #AARRGGBB's alpha and knows .NET names in any case" {
-    try testing.expectEqual(@as(u32, 0xFF1A2B3C), color("#1A2B3C").?);
-    try testing.expectEqual(@as(u32, 0xFF1A2B3C), color("#801A2B3C").?);
-    try testing.expectEqual(@as(u32, 0xFF6495ED), color(" CornflowerBlue ").?);
-    try testing.expectEqual(@as(u32, 0xFF000000), color("black").?);
+    try testing.expectEqual(0xFF1A2B3C, color("#1A2B3C").?);
+    try testing.expectEqual(0xFF1A2B3C, color("#801A2B3C").?);
+    try testing.expectEqual(0xFF6495ED, color(" CornflowerBlue ").?);
+    try testing.expectEqual(0xFF000000, color("black").?);
     try testing.expect(color("#80GGGGGG") == null);
     try testing.expect(color("NotAColor") == null);
     try testing.expect(color(null) == null);
@@ -373,11 +373,11 @@ test "color reads #RRGGBB, drops #AARRGGBB's alpha and knows .NET names in any c
 
 test "pair reads WinForms' \"W, H\" strings" {
     const size = pair(.{ .string = "384, 216" }).?;
-    try testing.expectEqual(@as(f64, 384), size[0]);
-    try testing.expectEqual(@as(f64, 216), size[1]);
+    try testing.expectEqual(384, size[0]);
+    try testing.expectEqual(216, size[1]);
     const point = pair(.{ .string = "-1920,40" }).?;
-    try testing.expectEqual(@as(f64, -1920), point[0]);
-    try testing.expectEqual(@as(f64, 40), point[1]);
+    try testing.expectEqual(-1920, point[0]);
+    try testing.expectEqual(40, point[1]);
     try testing.expect(pair(.{ .string = "384" }) == null);
     try testing.expect(pair(.{ .integer = 384 }) == null);
     try testing.expect(pair(null) == null);
@@ -405,10 +405,10 @@ test "cycleGroupMembers sorts by ClientsOrder and drops placeholders" {
         \\{"CycleGroup2ClientsOrder":{"EVE - Pilot B":2,"Example Name1":0,"EVE - Pilot A":1}}
     );
     const members = try cycleGroupMembers(arena, root, 2);
-    try testing.expectEqual(@as(usize, 2), members.len);
+    try testing.expectEqual(2, members.len);
     try testing.expectEqualStrings("Pilot A", members[0]);
     try testing.expectEqualStrings("Pilot B", members[1]);
-    try testing.expectEqual(@as(usize, 0), (try cycleGroupMembers(arena, root, 1)).len);
+    try testing.expectEqual(0, (try cycleGroupMembers(arena, root, 1)).len);
 }
 
 test "isFile recognises EVE-O Preview by fields it always writes" {

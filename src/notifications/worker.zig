@@ -346,5 +346,5 @@ test "push keeps every alert" {
 
     var buffer: [8]u8 = undefined;
     try testing.expectEqualSlices(u8, &.{ 1, 2, 3 }, drainIds(&worker, &buffer));
-    try testing.expectEqual(@as(usize, 0), log_entries.count);
+    try testing.expectEqual(0, log_entries.count);
 }

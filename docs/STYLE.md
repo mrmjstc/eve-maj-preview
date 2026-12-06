@@ -52,12 +52,13 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 
 - **Deviation: constants.** Upstream Zig uses `snake_case` for constants. This codebase uses `SCREAMING_SNAKE` for module-level values (numbers, strings, IDs) so they stand out from locals. Keep it consistent; don't mix. Local `const` inside a function stays `snake_case`.
 - **Deviation: style values.** `dialog/knots/style.zig`'s `Style` values and theme are named like what they style (`pub const section: Style`), not `SCREAMING_SNAKE`. The plain numbers and colours there still are (`CONTROL_HEIGHT`, `BORDER`).
-- **Deviation: camelCase fields.** Only allowed where a struct mirrors an external schema: config types that serialize to the profile JSON (`startX`), and Win32 struct definitions in `platform/win32.zig`. Everything else is `snake_case`. The same goes for enum tags: ones saved into profiles by name (`FontWeight.BoldItalic`) keep their spelling.
+- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
 - **Deviation: Win32 message parameters.** Parameters carrying a Win32 message or hook's raw values keep their Win32 names, `wParam`, `lParam` and `nCode`, wherever they're passed on (window procedures, hook and enum callbacks, and helpers they hand them to). Never `lparam` or `code`. Other parameters of those callbacks follow the normal rules (`hwnd`, `msg`, `id_object`).
 - **Import aliases** use the file stem (`lines`, `wire`, `scout`). Add `_mod` only when the bare stem would clash with a field, local, parameter, capture, or declaration in that file (`config_mod`, because `config` is a common field name). Don't add `_mod` pre-emptively. The one exception is `platform/virtual_keys.zig`, imported as `vk` after the Win32 term (`VK_*`).
 - **Allocators**: `allocator` for a general allocator, `arena` when the caller is expected to pass an arena and the callee never frees. Not `alloc` or `gpa`.
 - **Log scope** is the file stem, prefixed by its folder when the stem alone is ambiguous (`"activity_tracker"`). Files in one feature may share a scope (`"config"`) when their messages belong together.
 - Name booleans as statements: `is_`, `has_` or `should_` for a state (`is_visible`, `is_enabled`, `has_focus`), past tense for a result of something that happened (`existed`, `added`), or a third-person verb (`wraps`, `shows_thumbnails`). A field mirroring an external API or the profile JSON keeps its name (knots' `.disabled`, config's `enabled`). Name counts `*_count` and indices `*_index`.
+- A type's name doesn't repeat its namespace, which callers already write: `chatlog.Monitor`, not `chatlog.ChatlogMonitor`, and `config.Thumbnail`, not `config.ThumbnailConfig`. A type named exactly for its file (`config.Config`) is fine. Don't alias such a name back to a bare one that's vague alone (`const Global = config.Global;`): write `config.Global`.
 - Name a function that returns a value for what it returns (`runningName()`, not `running()`), so the plain noun stays free for locals: Zig forbids shadowing.
 - A number used once, with a `///` saying why, may stay inline (`.min = 130`). A number two places must agree on gets a named constant (`NUMBER_WIDTH`).
 - Include units in names when the type doesn't carry them: `interval_ms`, `window_seconds`, `event_timestamp`.
@@ -73,6 +74,7 @@ Add a comment only when it explains why something is done, a non-obvious invaria
 
 - Never restate what the code does. No comments on obvious control flow, assignments, calls, or straightforward logic.
 - Keep comments terse: one short sentence or less, judged by what it says, not its punctuation. No comment blocks, section headers (`// ==== Helpers ====`), or narrating the implementation.
+- Short isn't cryptic. Write a plain sentence that reads right the first time: give it a subject and a verb, name what "it" or "that" means, and don't drop the words that connect the clauses. If a comment only fits by reading like a riddle, cut what it says rather than how it says it: `// Shown at the top, so it isn't mistaken for Close All Clients` rather than `// Top: seen, away from Close All`.
 - Two clauses may share a sentence with `;`. A comment that needs a third is carrying too much: shrink the signature, or move each fact onto the field it belongs to.
 - Don't add comments just because you changed nearby code. Remove or fix redundant or inaccurate comments in code you touch.
 - Judge a comment against the whole file and its callers, not the lines around it: what it claims may have changed further down, or a caller may already do what it describes.
@@ -96,7 +98,7 @@ A doc comment states a contract the signature can't express. These are worth wri
 - **Thread or lock requirements:** `/// Worker thread only.` or `/// Caller holds mutex.`
 - **Units and sentinels:** `/// YYYYMMDDHHMMSS, or 0 if unreadable.`
 - **Lifetime and order:** `/// Must only be called after the worker thread has stopped.`
-- **Shape of `anytype`:** `/// patch mirrors Config's nesting, e.g. .{ .display = .{ .startX = 10 } }.`
+- **Shape of `anytype`:** `/// patch mirrors Config's nesting, e.g. .{ .display = .{ .start_x = 10 } }.`
 - **Design choices a reader would otherwise "fix":** `/// Searched linearly: there are only ever a few dozen.`
 
 Zig gives parameters no doc comments, so when several parameters or an `anytype`'s members each need a contract, give each, or each kind, its own line under an optional one-line summary: ``/// `covered`: only the first MAX_COVERED count.`` or ``/// `Window` methods: `redraw` and `toggleCollapsed`.`` Prefer an options struct whose fields carry their own docs when the signature can take one.
@@ -134,6 +136,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
+- Each root (`main.zig`, `sim.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
 
 ## 5. Memory and ownership
 
@@ -141,6 +144,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - `deinit` frees everything the type owns and never fails.
 - Store an `allocator` field only when the struct owns allocations it has to free later. Otherwise take it as a parameter.
 - `std.ArrayList` is unmanaged (since 0.16): pass the allocator to `append`/`deinit`, and don't wrap it to hide that.
+- Hash maps are unmanaged too (`std.AutoHashMapUnmanaged`, `std.StringHashMapUnmanaged`, `std.array_hash_map`), as std's array hash maps already are: start from `.empty` and pass the allocator to `put`/`deinit`.
 - Document ownership on every `[]const u8` or pointer field or return value that isn't obviously owned: "Borrows from X" or "Owned; freed in deinit".
 - Use an arena for build-then-discard work (parsing an import, building a JSON reply). Free the arena, not its contents.
 - Pair every allocation in a loop with `errdefer` or explicit cleanup on the `continue` path (see `SystemNameSnapshot.capture`).
@@ -150,13 +154,20 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Decl literals:** prefer `.init`, `.empty`, `.{}` and `.fromMilliseconds(1)` where the result type is known: `.names = .init(allocator)`. For a local, put the type on the left so it is: `var arena: std.heap.ArenaAllocator = .init(allocator);`, not `var arena = std.heap.ArenaAllocator.init(allocator);`. The same goes for `try .init(...)` and struct literals (`const entry: PendingAutoMove = .{ ... }`).
   - **Exception, `catch`:** `catch` doesn't pass the result type to its left side, so `var session = Session.init() catch ...` keeps the type on the right.
   - **Deviation: knots UI.** Files importing `ui` build their trees from `const row = Rect{ ... }` literals; keep that form there.
-- **Deprecated std:** don't use what the standard library marks `/// Deprecated` (`std.fmt.bufPrint`, `std.mem.indexOf`, `std.StaticBitSet`, ...); use what its doc comment names. `style_check.py` lists them.
+- **Deprecated std:** don't use what the standard library marks `/// Deprecated` (`std.fmt.bufPrint`, `std.mem.indexOf`, `std.StaticBitSet`, ...); use what its doc comment names. `style_check.py` reads them from the installed std.
 - **`Self`:** use `const Self = @This();` only inside a type-returning function (generics). Everywhere else, name the type: `self: *ProfileStore`.
 - **Receivers:** `self: *const T` for read-only methods, `self: *T` for mutating ones, `self: T` only for small value types. A type declared inside a method that already has `self` names its receiver for what it is (`context`), since Zig forbids the shadow.
 - **Optionals:** unwrap with `orelse return`, `orelse continue`, or `if (x) |v|`. Avoid `.?` unless a line above proves it's non-null. `.?` on a comptime-known value is fine, since a null is a compile error rather than a crash.
 - **`unreachable`** is fine where a `///` documents the precondition that rules the case out, e.g. "`position` must be below the total". Never for values from the OS, files or users.
 - **Switches on project enums:** list every variant, no `else =>`, so adding a variant is a compile error at every site that needs updating.
 - **Saturating and wrapping operators** (`-|`, `+%`) show intent. Use them rather than manual clamps.
+- **`inline`** only where the code doesn't compile without it: Zig reserves it for semantics, not speed. An `inline for` over a tuple of plain values is a `for` over an array: `for ([_]u5{ 16, 8, 0 }) |shift|`.
+- **Enum-keyed arrays** are `std.EnumArray(E, T)`, not `[n]T` indexed by `@backingInt(e)`. An array laid out by position, which an enum only sometimes picks from, stays an array.
+- **A value whose meaning depends on a kind** is a tagged union (`union(enum) { node: NodeIndex, toggle: Toggle, ... }`), not a `kind` enum beside an integer holding whichever value it needs, so an enum never round-trips through an integer field.
+- **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
+- **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either. A lookup returns that type, not a bare `?u16` (`Layout.nodeAt` returns a `NodeIndex`).
+- **JSON is parsed into structs** whose fields are the JSON's names, with `.ignore_unknown_fields = true` for other programs' replies, or `std.json.ArrayHashMap` for an object of arbitrary keys. A `std.json.Value` is for JSON whose shape isn't known, or that's changed rather than read: `config/`'s field-by-field reading and migrations.
+- **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.
 - **Two or more `bool` parameters** become an options struct or an enum, so a call doesn't read `init(index, count, true, true)`.
@@ -176,6 +187,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.
+- Each handle type is its own `*opaque {}` (`HWND`, `HDC`, `HINTERNET`), as in `std.os.windows`, so the compiler catches one passed for another. Only kernel objects that any wait or `CloseHandle` takes stay `HANDLE`. A handle type is never optional: write `?HWND` where it can be null.
 - `HWND_TOP` as `@ptrFromInt(0)` doesn't compile against the non-`allowzero` `HWND`. Use `HWND_NOTOPMOST` with `SWP_NOZORDER` instead.
 - Extern callbacks (`WNDPROC`, WinEvent hooks) use `callconv(.c)`, can't return errors, and so follow the log-and-stop rule.
 
@@ -191,13 +203,14 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Pure modules carry `test` blocks at the bottom of the file and are listed in `src/tests.zig`.
 - Name tests as a claim: `test "undock line with a station containing ' to ' uses the last one"`.
 - Use `std.testing.allocator` so leaks fail the test.
+- `expectEqual` gives both arguments one type, so write `expectEqual(2, count)`, not `expectEqual(@as(u8, 2), count)`. Keep `@as` only where the value has no type without it (`@intCast(...)`, `.{ ... }`).
 - Test code doesn't touch Win32, the filesystem, or globals.
 
 ## Checklist for a file
 
 - [ ] One-line `//!` header
 - [ ] Imports ordered; `_mod` only where there's a clash; `slog` declared if the file logs
-- [ ] Constants `SCREAMING_SNAKE`, globals `g_`, fields `snake_case` (unless mirroring JSON or Win32)
+- [ ] Constants `SCREAMING_SNAKE`, globals `g_`, fields and enum tags `snake_case` (unless mirroring Win32 or another program's JSON)
 - [ ] No comment that restates code; every `///` states a contract
 - [ ] Every comment is one sentence and still true of the code as it stands
 - [ ] No comment refers to code that no longer exists, and no doc comment sits on the wrong declaration

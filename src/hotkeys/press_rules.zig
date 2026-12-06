@@ -113,7 +113,7 @@ pub const KeyPresses = struct {
 };
 
 /// The hotkey ID a press fires: its exact combo, else its bare key's unless `requires_exact_modifiers`, so a held modifier can't block it.
-pub fn bindingFor(map: *const std.AutoHashMap(u32, c_int), base_vk: u32, modifiers: u32, requires_exact_modifiers: bool) ?c_int {
+pub fn bindingFor(map: *const std.AutoHashMapUnmanaged(u32, c_int), base_vk: u32, modifiers: u32, requires_exact_modifiers: bool) ?c_int {
     if (map.get(vk.combineKey(base_vk, modifiers))) |id| return id;
     if (modifiers == 0 or requires_exact_modifiers) return null;
     return map.get(vk.combineKey(base_vk, 0));
@@ -122,10 +122,10 @@ pub fn bindingFor(map: *const std.AutoHashMap(u32, c_int), base_vk: u32, modifie
 const testing = std.testing;
 const SUSPEND_ID: c_int = 1001;
 
-fn bindingMap(entries: []const struct { u32, c_int }) !std.AutoHashMap(u32, c_int) {
-    var map: std.AutoHashMap(u32, c_int) = .init(testing.allocator);
-    errdefer map.deinit();
-    for (entries) |entry| try map.put(entry[0], entry[1]);
+fn bindingMap(entries: []const struct { u32, c_int }) !std.AutoHashMapUnmanaged(u32, c_int) {
+    var map: std.AutoHashMapUnmanaged(u32, c_int) = .empty;
+    errdefer map.deinit(testing.allocator);
+    for (entries) |entry| try map.put(testing.allocator, entry[0], entry[1]);
     return map;
 }
 
@@ -139,23 +139,23 @@ fn keyPress(vk_code: u8, timestamp_ms: u32) KeyEvent {
 
 test "a press fires its exact combo's hotkey before its bare key's" {
     var map = try bindingMap(&.{ .{ vk.combineKey('A', vk.MOD_CONTROL), 1 }, .{ vk.combineKey('A', 0), 2 } });
-    defer map.deinit();
-    try testing.expectEqual(@as(?c_int, 1), bindingFor(&map, 'A', vk.MOD_CONTROL, false));
-    try testing.expectEqual(@as(?c_int, 2), bindingFor(&map, 'A', 0, false));
+    defer map.deinit(testing.allocator);
+    try testing.expectEqual(1, bindingFor(&map, 'A', vk.MOD_CONTROL, false));
+    try testing.expectEqual(2, bindingFor(&map, 'A', 0, false));
 }
 
 test "an unbound combo falls back to its bare key unless modifiers must match exactly" {
     var map = try bindingMap(&.{.{ vk.combineKey('A', 0), 2 }});
-    defer map.deinit();
-    try testing.expectEqual(@as(?c_int, 2), bindingFor(&map, 'A', vk.MOD_CONTROL | vk.MOD_SHIFT, false));
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'A', vk.MOD_CONTROL, true));
+    defer map.deinit(testing.allocator);
+    try testing.expectEqual(2, bindingFor(&map, 'A', vk.MOD_CONTROL | vk.MOD_SHIFT, false));
+    try testing.expectEqual(null, bindingFor(&map, 'A', vk.MOD_CONTROL, true));
 }
 
 test "a modified binding never fires for its bare key" {
     var map = try bindingMap(&.{.{ vk.combineKey('A', vk.MOD_CONTROL), 1 }});
-    defer map.deinit();
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'A', 0, false));
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'B', vk.MOD_CONTROL, false));
+    defer map.deinit(testing.allocator);
+    try testing.expectEqual(null, bindingFor(&map, 'A', 0, false));
+    try testing.expectEqual(null, bindingFor(&map, 'B', vk.MOD_CONTROL, false));
 }
 
 test "the focus filter lets everything through unless EVE focus is required" {

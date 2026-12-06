@@ -27,14 +27,14 @@ def close_all(session, survivors: set[str]):
     stays(f"{sorted(survivors)} to stay open", lambda: session.running_names() == survivors, 0.5, details=session.running_names)
 
 
-@covers("CharacterConfig.excludeFromCloseAll")
+@covers("Character.excludeFromCloseAll")
 def test_close_all_spares_a_character_excluded_from_it(session):
     session.use(close_all_key(characters=[{"name": ALPHA, "excludeFromCloseAll": True}]))
     start(session, ALPHA, BRAVO)
     close_all(session, {ALPHA})
 
 
-@covers("CloseAllConfig.excludeCycleExcludedClients")
+@covers("CloseAll.excludeCycleExcludedClients")
 def test_close_all_can_spare_cycle_excluded_clients(session):
     session.use(close_all_key(closeAll={"excludeCycleExcludedClients": True}))
     start(session, ALPHA, BRAVO)
@@ -49,7 +49,7 @@ def test_close_all_closes_cycle_excluded_clients_by_default(session):
     close_all(session, set())
 
 
-@covers("CloseAllConfig.excludeLoginScreenClients")
+@covers("CloseAll.excludeLoginScreenClients")
 def test_close_all_can_spare_clients_at_the_login_screen(session):
     session.use(close_all_key(closeAll={"excludeLoginScreenClients": True}))
     start(session, ALPHA, BRAVO)
@@ -58,7 +58,7 @@ def test_close_all_can_spare_clients_at_the_login_screen(session):
     close_all(session, {BRAVO})
 
 
-@covers("ExclusionConfig.autoMinimizeExcluded")
+@covers("Exclusion.autoMinimizeExcluded")
 def test_excluding_a_client_can_minimize_it(session):
     session.use({"exclusion": {"autoMinimizeExcluded": True}})
     start(session, ALPHA, BRAVO)
@@ -66,7 +66,7 @@ def test_excluding_a_client_can_minimize_it(session):
     wait_for("Bravo to be minimized", lambda: session.clients[BRAVO].window().is_minimized)
 
 
-@covers("ExclusionConfig.logoutClearsExclusion")
+@covers("Exclusion.logoutClearsExclusion")
 def test_logging_out_clears_the_exclusion_by_default(session):
     session.use()
     start(session, ALPHA, BRAVO)
@@ -105,25 +105,25 @@ def test_links_cant_close_anything_by_default(session):
 
 
 @fresh({"protocolLinks": {"allowCloseAll": True}})
-@covers("ProtocolLinksConfig.allowCloseAll")
+@covers("ProtocolLinks.allowCloseAll")
 def test_links_can_close_all_when_allowed(session):
     protocol_close(session, "evemajpreview://hotkey/close_all", closes=True, expected_open=set())
 
 
 @fresh({"protocolLinks": {"allowCloseActive": True}})
-@covers("ProtocolLinksConfig.allowCloseActive")
+@covers("ProtocolLinks.allowCloseActive")
 def test_links_can_close_the_active_client_when_allowed(session):
     protocol_close(session, "evemajpreview://hotkey/close_active", closes=True, expected_open={BRAVO})
 
 
 @fresh({"protocolLinks": {"allowCloseGroup": True}})
-@covers("ProtocolLinksConfig.allowCloseGroup")
+@covers("ProtocolLinks.allowCloseGroup")
 def test_links_can_close_a_group_when_allowed(session):
     protocol_close(session, "evemajpreview://group/close/Fleet", closes=True, expected_open={BRAVO})
 
 
 @fresh({"protocolLinks": {"allowExitApp": True}})
-@covers("ProtocolLinksConfig.allowExitApp")
+@covers("ProtocolLinks.allowExitApp")
 def test_links_can_exit_the_app_when_allowed(session):
     session.use()
     session.protocol("evemajpreview://hotkey/exit_app")

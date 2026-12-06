@@ -1,6 +1,6 @@
 """Switching between clients through protocol links, which run the same code as the hotkeys."""
 
-from harness import ALPHA, BRAVO, CHARLIE, GENERIC_CHARACTER_NAME, check, wait_for
+from harness import ALPHA, BRAVO, CHARLIE, GENERIC_CHARACTER_NAME, check, covers, stays, wait_for
 
 
 def test_a_switch_link_brings_the_client_forward_and_marks_it_active(session):
@@ -48,3 +48,25 @@ def test_minimize_all_minimizes_every_client(session):
     session.protocol("evemajpreview://hotkey/minimize_all")
     wait_for("every client to be minimized", lambda: all(c.window().is_minimized for c in clients),
              details=lambda: {c.name: c.window().is_minimized for c in clients})
+
+
+def switch_then_open_bystander(session, blocks: bool):
+    """Switches to Alpha, then opens a window that tries to take focus as it opens."""
+    session.use({"interaction": {"blockFocusStealing": blocks}})
+    session.start_clients(ALPHA, BRAVO)
+    session.wait_for_thumbnails({ALPHA, BRAVO})
+    session.switch_to(BRAVO)
+    session.switch_to(ALPHA)
+    session.start_bystander()
+
+
+@covers("Interaction.blockFocusStealing")
+def test_block_focus_stealing_keeps_a_switched_to_client_in_front(session):
+    switch_then_open_bystander(session, blocks=True)
+    stays("Alpha to keep focus", lambda: session.foreground_client() == ALPHA, 2.0,
+          details=session.foreground_client)
+
+
+def test_without_block_focus_stealing_a_new_window_takes_focus(session):
+    switch_then_open_bystander(session, blocks=False)
+    session.wait_for_foreground("Bystander")

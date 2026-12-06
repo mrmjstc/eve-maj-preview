@@ -21,7 +21,7 @@ def start(session, *names: str):
     session.wait_for_thumbnails(set(names))
 
 
-@covers("HotkeyGroupConfig.characters")
+@covers("HotkeyGroup.characters")
 def test_a_group_cycles_in_its_listed_order(session):
     session.use(fleet(CHARLIE, ALPHA, BRAVO))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -40,7 +40,7 @@ def test_a_group_cycles_backward_in_reverse_order(session):
         session.wait_for_foreground(expected)
 
 
-@covers("HotkeyGroupConfig.forwardKey")
+@covers("HotkeyGroup.forwardKey")
 def test_a_groups_forward_key_cycles_it(session):
     session.use(fleet(ALPHA, BRAVO, CHARLIE, forwardKey=key(FORWARD)))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -50,7 +50,7 @@ def test_a_groups_forward_key_cycles_it(session):
         session.wait_for_foreground(expected)
 
 
-@covers("HotkeyGroupConfig.backwardKey")
+@covers("HotkeyGroup.backwardKey")
 def test_a_groups_backward_key_cycles_it_in_reverse(session):
     session.use(fleet(ALPHA, BRAVO, CHARLIE, backwardKey=key(BACKWARD)))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -60,7 +60,7 @@ def test_a_groups_backward_key_cycles_it_in_reverse(session):
         session.wait_for_foreground(expected)
 
 
-@covers("HotkeyGroupConfig.stopAtEnds")
+@covers("HotkeyGroup.stopAtEnds")
 def test_stop_at_ends_holds_on_the_last_member(session):
     session.use(fleet(ALPHA, BRAVO, stopAtEnds=True, forwardKey=key(FORWARD)))
     start(session, ALPHA, BRAVO)
@@ -72,7 +72,7 @@ def test_stop_at_ends_holds_on_the_last_member(session):
           details=session.foreground_client)
 
 
-@covers("HotkeyGroupConfig.includeNotLoggedIn")
+@covers("HotkeyGroup.includeNotLoggedIn")
 def test_include_not_logged_in_appends_login_screen_clients(session):
     session.use(fleet(ALPHA, BRAVO, includeNotLoggedIn=True, forwardKey=key(FORWARD)))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -94,7 +94,7 @@ def test_a_group_skips_excluded_members(session):
     session.wait_for_foreground(CHARLIE)
 
 
-@covers("HotkeysConfig.resetGroupIndexOnNonGroupFocus")
+@covers("Hotkeys.resetGroupIndexOnNonGroupFocus")
 def test_focusing_outside_the_group_restarts_it_when_reset_is_on(session):
     session.use({**fleet(ALPHA, BRAVO, CHARLIE, forwardKey=key(FORWARD)), "hotkeys": {"resetGroupIndexOnNonGroupFocus": True}})
     start(session, ALPHA, BRAVO, CHARLIE, DELTA)
@@ -113,7 +113,7 @@ def test_focusing_outside_the_group_keeps_its_place_by_default(session):
     session.wait_for_foreground(CHARLIE)
 
 
-@covers("HotkeyGroupConfig.assignKey")
+@covers("HotkeyGroup.assignKey")
 def test_the_assign_key_toggles_the_hovered_character_in_and_out(session):
     session.use(fleet(ALPHA, assignKey=key(ASSIGN)))
     start(session, ALPHA, BRAVO)
@@ -138,7 +138,7 @@ def test_assigning_to_a_saved_group_saves_the_profile(session):
              details=lambda: session.read_profile()["hotkeyGroups"][0]["characters"])
 
 
-@covers("HotkeyGroupConfig.temporaryMembership")
+@covers("HotkeyGroup.temporaryMembership")
 def test_assigning_to_a_temporary_group_leaves_the_saved_profile_alone(session):
     session.use(fleet(ALPHA, assignKey=key(ASSIGN), temporaryMembership=True))
     start(session, ALPHA, BRAVO)
@@ -152,7 +152,7 @@ def test_assigning_to_a_temporary_group_leaves_the_saved_profile_alone(session):
     check(BRAVO not in saved, f"the saved profile lists {saved}, but temporary members shouldn't be saved")
 
 
-@covers("HotkeyGroupConfig.minimizeKey")
+@covers("HotkeyGroup.minimizeKey")
 def test_the_minimize_key_minimizes_only_the_groups_members(session):
     session.use(fleet(ALPHA, BRAVO, minimizeKey=key(MINIMIZE)))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -163,7 +163,7 @@ def test_the_minimize_key_minimizes_only_the_groups_members(session):
     check(not clients[CHARLIE].window().is_minimized, "Charlie, outside the group, was minimized too")
 
 
-@covers("HotkeyGroupConfig.closeKey")
+@covers("HotkeyGroup.closeKey")
 def test_the_close_key_closes_only_the_groups_members(session):
     session.use(fleet(ALPHA, BRAVO, closeKey=key(CLOSE)))
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -172,7 +172,7 @@ def test_the_close_key_closes_only_the_groups_members(session):
     wait_for("Alpha and Bravo to close", lambda: session.running_names() == {CHARLIE}, details=session.running_names)
 
 
-@covers("HotkeyGroupConfig.showBadge", "HotkeyGroupConfig.name")
+@covers("HotkeyGroup.showBadge", "HotkeyGroup.name")
 def test_show_badge_puts_the_group_name_on_its_members_thumbnails(session):
     session.use(fleet(ALPHA, showBadge=True))
     start(session, ALPHA, BRAVO)

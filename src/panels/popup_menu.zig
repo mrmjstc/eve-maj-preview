@@ -16,9 +16,9 @@ pub const Hit = union(enum) { main: usize, submenu: usize, nested: usize };
 
 pub const Fonts = struct {
     chrome: panel_chrome.Text,
-    /// A `.title` row's, the same height as `chrome`'s name font.
+    /// A `.title` row's font, the same height as `chrome`'s name font.
     title: win32.HFONT,
-    /// A `.heading` row's, the same height as `chrome`'s small font; semibold, as the dialog's menu captions are.
+    /// A `.heading` row's font, the same height as `chrome`'s small font; semibold, as the dialog's menu captions are.
     heading: win32.HFONT,
 };
 
@@ -38,12 +38,12 @@ pub const DrawOptions = struct {
     /// So a list doesn't resize as its rows come and go.
     min_column_width: i32 = 0,
     lit_row: ?usize = null,
-    /// Set, the main list is drawn like the dialog's suggestions under a field, with its lit row in this colour; else it's a menu.
+    /// When set, the main list is drawn like the dialog's suggestions under a field, its lit row in this colour; otherwise it's a menu.
     flat_lit_color: ?u32 = null,
-    /// Of the main list's rows instead of a menu's, unless its text needs more.
+    /// The main list's row height in place of a menu's, unless its text needs more.
     row_height: ?i32 = null,
     submenu: ?Submenu = null,
-    /// A submenu of `submenu`, which it needs.
+    /// A submenu of `submenu`, so set only alongside it.
     nested: ?Submenu = null,
 };
 
@@ -55,7 +55,7 @@ const Kind = enum {
     list,
 };
 
-/// What a list lights: its lit row, in `lit_color`, and its ticks.
+/// How a list highlights: which row is lit and in what colour, and its ticks' colour.
 const BoxColors = struct { lit_row: ?usize, lit_color: u32, check_color: u32 };
 
 /// The widest of each part of a list's rows with accents, which sets where those parts line up.

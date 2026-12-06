@@ -7,8 +7,8 @@ const character_ids_mod = @import("../chatlog/character_ids.zig");
 const set = @import("../thumbnail/set.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
+const ore_prices_mod = @import("../activity/ore_prices.zig");
 
-const GlobalConfig = config.GlobalConfig;
 const ThumbnailSet = set.ThumbnailSet;
 
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
@@ -21,11 +21,13 @@ pub const Context = struct {
     /// Borrowed from App; `live` is what the window edits.
     store: *config.ProfileStore,
     /// Borrowed from App: the running settings, which the window edits through a draft.
-    global_settings: *GlobalConfig,
+    global_settings: *config.Global,
     /// Borrowed from App.
     scout: *const scout_mod.Scout,
     /// Borrowed from App; locks its own map.
     character_ids: *character_ids_mod.CharacterIds,
+    /// Borrowed from App, which hands its results back through DialogHooks.use_fetched_ore_prices.
+    ore_prices: *ore_prices_mod.Fetcher,
 };
 
 /// What the window asks App to do.
@@ -40,7 +42,7 @@ pub const Request = union(enum) {
 pub const Save = struct {
     is_profile_dirty: bool,
     /// Borrowed; App adopts a copy, so it's left as it was whether or not the save fails.
-    global_draft: ?*const GlobalConfig,
+    global_draft: ?*const config.Global,
 };
 
 /// App fills it in; main thread only.
@@ -66,7 +68,9 @@ pub const DialogHooks = struct {
     /// Returns whether the exit waits for the window to close, which then posts the quit itself.
     close_for_exit: *const fn () bool,
     /// The global settings as the window is editing them, else the saved ones.
-    live_global: *const fn () *const GlobalConfig,
+    live_global: *const fn () *const config.Global,
     /// Opens the window, or brings it forward, on `page`'s tab.
     open_at: *const fn (page: panel_host.SettingsPage) void,
+    /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
+    use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
 };

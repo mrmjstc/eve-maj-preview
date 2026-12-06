@@ -10,11 +10,14 @@
 # -DryRun builds and packages, then prints the release and announcement instead of publishing;
 # a stable tag whose section isn't promoted yet previews [Unreleased].
 # -RequireInstaller fails without Inno Setup rather than releasing the zip alone.
+# The updater's signing key comes from UPDATE_SIGNING_KEY, or locally from tools\update-signing-key.ps1's
+# saved one; -RequireSignature fails without one rather than releasing what the app won't install itself.
 
 param(
     [Parameter(Mandatory)][string]$Tag,
     [switch]$DryRun,
-    [switch]$RequireInstaller
+    [switch]$RequireInstaller,
+    [switch]$RequireSignature
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,7 +41,15 @@ try {
     $assets = @(New-PortableZip $version)
     $installer = New-Installer $version -Required:$RequireInstaller
     if ($installer) { $assets += $installer }
-    $assets += New-Checksums $assets
+    $sums = New-Checksums $assets
+    $assets += $sums
+    $signingKey = $env:UPDATE_SIGNING_KEY
+    if (-not $signingKey -and -not $env:CI) {
+        . (Join-Path (Get-RepoRoot) "tools\update-signing-key.ps1")
+        $signingKey = Get-UpdateSigningKey
+    }
+    $signature = New-SumsSignature $sums $signingKey -Required:$RequireSignature
+    if ($signature) { $assets += $signature }
 
     $notes = Get-ChangelogSection $(if ($isDev) { "Unreleased" } else { $version })
     if (-not $notes -and -not $isDev -and $DryRun) { $notes = Get-ChangelogSection "Unreleased" }

@@ -17,7 +17,7 @@ pub fn install() void {
     _ = win32.SetUnhandledExceptionFilter(unhandledExceptionFilter);
 }
 
-/// For main.zig's root `panic`: Zig's default handler only writes to stderr, which this GUI build doesn't show outside logLevel=debug.
+/// For main.zig's root `panic`: Zig's default handler only writes to stderr, which this GUI build doesn't show outside log_level=debug.
 pub fn handlePanic(message: []const u8, return_address: ?usize) noreturn {
     const base: usize = if (win32.GetModuleHandleA(null)) |h| @intFromPtr(h) else 0;
     // The base turns the trace's addresses into RVAs for llvm-symbolizer when the trace itself can't name them.

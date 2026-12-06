@@ -21,7 +21,7 @@ Tests sit at the bottom of the file they test, and each such file is listed in `
 - 1920x1080 at 100% scaling. Some tests place windows at fixed positions or count pixels.
 - Vulkan 1.3, for the config dialog tests.
 
-Each test module runs a copy of the app in a temporary folder with its own profiles, logs and settings, with protocol registration and update checks off. The simulator opens windows titled like EVE clients and writes the game and chat logs the app reads. The app reports what it shows through a state file, written only while `EVE_MAJ_STATE_FILE` is set (`src/diagnostics/state_file.zig`).
+Each test module runs a copy of the app in a temporary folder with its own profiles, logs and settings, with protocol registration and update checks off. The simulator opens windows titled like EVE clients and writes the game and chat logs the app reads. The app reports what it shows through a state file, written only while `EVE_MAJ_STATE_FILE` is set (`src/diagnostics/state_file.zig`). Setting `EVE_MAJ_SIM_CLIENT_LAG_MS` before starting the simulator makes its clients wait that long on every message, like EVE under heavy load.
 
 ### Running locally
 
@@ -65,7 +65,7 @@ A few tests are timing-sensitive. Rerun failures with `--failed` before investig
 Tests live in `tools/ui_tests/tests/test_*.py`, one module per area. A test is a function named as a claim that takes the `session`:
 
 ```python
-@covers("ListViewConfig.fontSize")
+@covers("ListView.fontSize")
 def test_a_bigger_font_makes_taller_rows(session):
     heights = []
     for size in (12, 20):
@@ -85,7 +85,7 @@ The rest of the helpers are in `tools/ui_tests/harness.py`.
 
 ### Coverage
 
-`@covers` names the settings a test proves, as `Struct.field` from `src/config/`, or `NotificationType.X` for an alert type.
+`@covers` names the settings a test proves, as `Struct.field` from `src/config/`, or `Kind.X` for an alert type.
 
 ```powershell
 python tools/ui_tests/coverage.py          # structs with untested settings

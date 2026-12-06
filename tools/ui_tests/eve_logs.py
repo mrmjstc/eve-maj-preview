@@ -17,7 +17,7 @@ LINE_BOM = "﻿"
 CHARACTER_ID_BASE = 1000000000
 CHARACTER_ID_SPAN = 1147483647
 
-# The one-shot gamelog lines from src/sim/lines.zig, each raising the NotificationType it's keyed by.
+# The one-shot gamelog lines from src/sim/lines.zig, each raising the Kind it's keyed by.
 ALERT_LINES = {
     "FleetInvite": "(question) Someone wants you to join their fleet, do you accept?",
     "FleetFollow": "(notify) Following Fleet Commander in warp",
@@ -26,9 +26,10 @@ ALERT_LINES = {
     "MiningCompression": "(notify) Successfully compressed Veldspar into 10 Compressed Veldspar",
     "AsteroidDepleted": "(notify) Your Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.",
     "CargoFull": "(notify) Your Miner II has completed operations. Ship's cargo hold is full.",
-    "CrystalBroke": "(notify) Mining Laser Upgrade II deactivates due to the destruction of the Mining Crystal II.",
+    "CrystalBroke": "(notify) Modulated Strip Miner II deactivates due to the destruction of the Complex Asteroid Mining Crystal Type B II it was fitted with.",
     "WarpScrambled": "(combat) Warp scramble attempt from Hostile Pilot to you!",
     "WarpDisrupted": "(combat) Warp disruption attempt from Hostile Pilot to you!",
+    "EcmJammed": "(combat) You're jammed by Hostile Pilot - Magnetometric ECM II",
     "Decloak": "(notify) Your cloak deactivates due to proximity to a nearby Purifier.",
     "ObservatoryDecloak": "(notify) Your cloak deactivates due to a pulse from a Mobile Observatory in the area.",
     "CloakFailed": "(notify) Your cloaking systems are unable to activate due to your ship being within 2000m of a hostile.",
@@ -118,6 +119,10 @@ class CharacterLogs:
     def alert(self, notification_type: str):
         self.game(ALERT_LINES[notification_type])
 
+    def make_room(self):
+        """Ore going in, so the hold has room and the next Cargo Full alerts again."""
+        self.game(mined(110))
+
     def jump(self, to: str):
         self.game(f"Jumping from {self.system} to {to}")
         self.system = to
@@ -158,6 +163,17 @@ class CharacterLogs:
     def _append(path: Path, data: bytes):
         with path.open("ab") as file:
             file.write(data)
+
+
+# Two lasers yielding together, a 4 s cycle apart: enough span for a rate, and the burst reads as two lasers.
+TWO_LASERS = "\u25CF\u25CF"
+
+
+def mine_two_lasers(logs):
+    for _ in range(2):
+        logs.game(mined(110))
+        logs.game(mined(110))
+        time.sleep(4.0)
 
 
 def pace(seconds: float = 0.05):

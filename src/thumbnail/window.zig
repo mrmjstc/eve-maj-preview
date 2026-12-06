@@ -19,7 +19,7 @@ const slog = log.Scoped("thumbnail");
 pub const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 pub const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
 /// The window property on both windows that holds the source client's HWND.
-pub const SOURCE_HWND_PROP = "SOURCE_HWND";
+const SOURCE_HWND_PROP = "SOURCE_HWND";
 
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };
@@ -38,7 +38,7 @@ pub const ThumbnailWindow = struct {
     system_name: []const u8,
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
-    /// Empty while showSystemConnections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
+    /// Empty while system_name_text.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
     connections: connections_mod.Connections = .{},
     needs_render: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
@@ -50,13 +50,13 @@ pub const ThumbnailWindow = struct {
     visibility_state: state.VisibilityState = .visible,
 
     cached_system_color: u32 = 0,
-    /// Null when "Unique Character Name Colors" is off; callers fall back to their default.
+    /// The character's own name colour, else its unique one; null for neither, or while not logged in.
     cached_character_color: ?u32 = null,
     /// Borrows from config or character_name.
     cached_display_name: []const u8 = "",
-    cached_border_colors: ?config_mod.CharacterBorderColorsConfig = null,
+    cached_border_colors: ?config_mod.CharacterBorderColors = null,
     cached_is_thumbnail_hidden: bool = false,
-    cached_thumbnail_size: ?config_mod.CharacterThumbnailSizeConfig = null,
+    cached_thumbnail_size: ?config_mod.CharacterThumbnailSize = null,
     cached_opacity: u8 = 255,
     cached_shows_live_preview: bool = true,
     cached_blank_color: u32 = 0,
@@ -74,7 +74,7 @@ pub const ThumbnailWindow = struct {
         self.cached_thumbnail_size = config.getCharacterSize(self.character_name);
         self.cached_opacity = config.getCharacterOpacity(self.character_name);
         self.cached_shows_live_preview = config.showsLivePreview(self.character_name);
-        const own_border = if (self.cached_border_colors) |colors| colors.activeBorderColor else null;
+        const own_border = if (self.cached_border_colors) |colors| colors.active_border_color else null;
         self.cached_blank_color = config.getBlankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
     }
 
@@ -104,7 +104,7 @@ pub const ThumbnailWindow = struct {
         return self.source_hwnd == active_source_hwnd;
     }
 
-    /// Only a style-lookup key (getStateConfig), never stored; `alerts` are its client's.
+    /// Only a style-lookup key (stateVisual), never stored; `alerts` are its client's.
     pub fn effectiveRenderState(self: *const ThumbnailWindow, active_source_hwnd: ?win32.HWND, alerts: *const stack.NotificationStack) ThumbnailState {
         return state.renderState(.{
             .is_dragged = self.is_dragged,
@@ -132,9 +132,11 @@ pub const ThumbnailWindow = struct {
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
-        const show_command: c_int = if (is_shown) win32.SW_SHOW else win32.SW_HIDE;
-        _ = win32.ShowWindow(self.hwnd, show_command);
-        _ = win32.ShowWindow(self.text_hwnd, show_command);
+        // Never activated: becoming the foreground window would take focus from the client.
+        const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
+        // Every render calls this, and ShowWindow is a slow kernel call even when nothing changes.
+        if (win32.isWindowVisible(self.hwnd) != is_shown) _ = win32.ShowWindow(self.hwnd, show_command);
+        if (win32.isWindowVisible(self.text_hwnd) != is_shown) _ = win32.ShowWindow(self.text_hwnd, show_command);
     }
 
     /// Keeps the text overlay above the thumbnail.
@@ -195,10 +197,10 @@ pub const ThumbnailWindow = struct {
             slog.debug("Failed to read the size of '{s}' to fill its background", .{self.character_name});
             return;
         }
-        const brush = win32.GetStockObject(win32.DC_BRUSH) orelse {
+        const brush: win32.HBRUSH = @ptrCast(win32.GetStockObject(win32.DC_BRUSH) orelse {
             slog.debug("Failed to get the DC brush to fill the background of '{s}'", .{self.character_name});
             return;
-        };
+        });
         _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
         _ = win32.FillRect(hdc, &rect, brush);
     }
@@ -225,7 +227,7 @@ pub const Handles = struct {
 };
 
 /// Passed in, since input handling sits above thumbnail/.
-pub const WindowProcs = struct {
+pub const Procs = struct {
     thumbnail: win32.WNDPROC,
     text: win32.WNDPROC,
 };
@@ -236,7 +238,7 @@ var g_has_registered_thumbnail_class: bool = false;
 var g_has_registered_text_class: bool = false;
 
 /// Once per process, since window classes outlive any one ThumbnailSet.
-pub fn registerClasses(instance: win32.HINSTANCE, window_procedures: WindowProcs) !void {
+pub fn registerClasses(instance: win32.HINSTANCE, window_procedures: Procs) !void {
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
@@ -311,8 +313,13 @@ pub fn create(allocator: std.mem.Allocator, instance: win32.HINSTANCE, source_hw
 /// Shows the text overlay once its first render is in place, so it never flashes up empty.
 pub fn showText(handles: Handles, position: config_mod.Position, size: Size) void {
     _ = win32.SetWindowPos(handles.text_hwnd, win32.HWND_TOPMOST, position.x, position.y, size.width, size.height, win32.SWP_NOACTIVATE);
-    _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOW);
+    _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOWNA);
     _ = win32.UpdateWindow(handles.text_hwnd);
+}
+
+/// The client a thumbnail or its text overlay shows, from the property create sets; null for any other window.
+pub fn sourceHwnd(hwnd: win32.HWND) ?win32.HWND {
+    return @ptrCast(win32.GetPropA(hwnd, SOURCE_HWND_PROP) orelse return null);
 }
 
 /// Render cache GDI objects first, and the DWM thumbnail before the window it draws into.

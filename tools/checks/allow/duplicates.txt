@@ -5,7 +5,7 @@
 notifications/sound.zig const anyopaque  # IMFMediaType/IMFAttributes vtable slots
 
 # The client simulator's window copies the configuration window's chrome, so the dialog's files stay untouched.
-dialog/knots/host.zig fn styleTitleBar(  # app icon and dark title bar
+dialog/knots/host.zig fn styleFrame(  # app icon and dark title bar
 sim/window.zig fn styleTitleBar(  # app icon and dark title bar
 dialog/knots/host.zig fn setWindowAttribute(  # DWM attribute helper
 sim/window.zig fn setWindowAttribute(  # DWM attribute helper
@@ -35,7 +35,7 @@ dialog/knots/tabs/window_filters.zig widgets.openDetailHeader  # filterDetail
 dialog/knots/bind.zig const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);  # rgb/choice
 
 # The name and confirm prompts end in the same Cancel row, each closing its own prompt.
-dialog/knots/header.zig const actions = Rect{ .key = .src(@src()), .style = &style.modal_actions };  # namePrompt/confirmPrompt
+dialog/knots/profile_menu.zig const actions = Rect{ .key = .src(@src()), .style = &style.modal_actions };  # namePrompt/confirmPrompt
 
 # Each panel tab's Layout section opens with the size row, then its own settings.
 dialog/knots/tabs/map_panel.zig try window.bind.sizeBoxes(context, ref, "width", "height");  # layout
@@ -58,7 +58,6 @@ clients/scout.zig if (id_object != 0) return;  # nameChange/windowDestroy callba
 clients/auto_colors.zig if (config.findSystemColor(system_name)) |custom_color| return custom_color;  # systemNameColor/knownSystemNameColor
 
 # Each modal's actions row holds its own buttons.
-dialog/knots/form.zig style.modal_actions  # prompts
 dialog/knots/update_notice.zig style.modal_actions  # show
 
 # STYLE.md §6: switches on project enums list every variant, so two that return early for the same ones repeat the list.

@@ -4,10 +4,7 @@ const notifications = @import("../config/notifications.zig");
 const chat_alerts = @import("../config/chat_alerts.zig");
 const notification = @import("notification.zig");
 
-const ChatAlertConfig = chat_alerts.ChatAlertConfig;
-const NotificationConfig = notifications.NotificationConfig;
-const NotificationTypeConfig = notifications.NotificationTypeConfig;
-const NotificationType = notification.NotificationType;
+const ChatAlert = chat_alerts.ChatAlert;
 
 /// Why a notification is held back.
 pub const Hold = enum { notifications_off, character_muted, type_off, focused, recently_clicked, throttled };
@@ -24,7 +21,7 @@ pub const Situation = struct {
 };
 
 /// Null when it shows; checked in order, so the first rule that holds it back is the one reported.
-pub fn holdReason(settings: *const NotificationConfig, type_config: NotificationTypeConfig, situation: Situation) ?Hold {
+pub fn holdReason(settings: *const notifications.Notifications, type_config: notifications.Alert, situation: Situation) ?Hold {
     if (!settings.enabled) return .notifications_off;
     if (situation.is_muted) return .character_muted;
     if (!type_config.enabled) return .type_off;
@@ -43,13 +40,13 @@ pub fn isRecordedInHistory(hold: ?Hold) bool {
     };
 }
 
-/// Whether an alert holdReason can let through plays `effect`; a character's mute doesn't count, as another may not be muted.
+/// Whether any alert holdReason could let through plays `effect`; a character's mute doesn't count, as another may not be muted.
 /// `is_intel_muted`: the Intel Panel's mute, which silences chat intel.
-pub fn hasAudibleAlert(settings: *const NotificationConfig, chat_rules: []const ChatAlertConfig, is_intel_muted: bool, effect: AudioEffect) bool {
+pub fn hasAudibleAlert(settings: *const notifications.Notifications, chat_rules: []const ChatAlert, is_intel_muted: bool, effect: AudioEffect) bool {
     if (!settings.enabled) return false;
-    for (std.enums.values(NotificationType)) |notification_type| {
-        if (notification_type == .ChatIntel and is_intel_muted) continue;
-        const type_config = settings.getTypeConfig(notification_type);
+    for (std.enums.values(notification.Kind)) |notification_type| {
+        if (notification_type == .chat_intel and is_intel_muted) continue;
+        const type_config = settings.alertFor(notification_type);
         if (type_config.enabled and plays(&type_config, effect)) return true;
     }
     for (chat_rules) |*rule| {
@@ -60,7 +57,7 @@ pub fn hasAudibleAlert(settings: *const NotificationConfig, chat_rules: []const 
     return false;
 }
 
-fn plays(type_config: *const NotificationTypeConfig, effect: AudioEffect) bool {
+fn plays(type_config: *const notifications.Alert, effect: AudioEffect) bool {
     return switch (effect) {
         .speech => type_config.tts_enabled,
         .sound => type_config.sound_enabled and type_config.sound_path != null,
@@ -97,8 +94,8 @@ test "focus holds it back only for a type set to suppress while focused" {
 }
 
 test "a click holds it back until the suppress-after-click time has passed" {
-    const settings: NotificationConfig = .{ .suppress_click_duration_ms = 2000 };
-    const type_config: NotificationTypeConfig = .{ .suppress_when_clicked = true };
+    const settings: notifications.Notifications = .{ .suppress_click_duration_ms = 2000 };
+    const type_config: notifications.Alert = .{ .suppress_when_clicked = true };
     try testing.expectEqual(Hold.recently_clicked, holdReason(&settings, type_config, with("since_click_ms", 1999)).?);
     try testing.expectEqual(null, holdReason(&settings, type_config, with("since_click_ms", 2000)));
     try testing.expectEqual(null, holdReason(&settings, .{ .suppress_when_clicked = false }, with("since_click_ms", 0)));
@@ -110,7 +107,7 @@ test "a throttled type is held back" {
 
 test "with several rules applying, the first in order is reported" {
     const everything: Situation = .{ .is_muted = true, .is_focused = true, .since_click_ms = 0, .is_throttled = true };
-    const suppressing: NotificationTypeConfig = .{ .suppress_when_focused = true, .suppress_when_clicked = true };
+    const suppressing: notifications.Alert = .{ .suppress_when_focused = true, .suppress_when_clicked = true };
     try testing.expectEqual(Hold.notifications_off, holdReason(&.{ .enabled = false }, suppressing, everything).?);
     try testing.expectEqual(Hold.character_muted, holdReason(&.{}, suppressing, everything).?);
     try testing.expectEqual(Hold.focused, holdReason(&.{}, suppressing, with("is_focused", true)).?);
@@ -130,20 +127,20 @@ test "history leaves out a notification that was switched off" {
 }
 
 test "speech and sound count only for alert types that can still fire" {
-    var settings: NotificationConfig = .{};
-    settings.type_configs.map.getPtr(.FleetInvite).* = .{ .tts_enabled = true, .enabled = false };
-    settings.type_configs.map.getPtr(.Docking).* = .{ .sound_enabled = true };
+    var settings: notifications.Notifications = .{};
+    settings.type_configs.map.getPtr(.fleet_invite).* = .{ .tts_enabled = true, .enabled = false };
+    settings.type_configs.map.getPtr(.docking).* = .{ .sound_enabled = true };
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .speech));
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .sound));
 
-    settings.type_configs.map.getPtr(.FleetInvite).enabled = true;
+    settings.type_configs.map.getPtr(.fleet_invite).enabled = true;
     try testing.expect(hasAudibleAlert(&settings, &.{}, false, .speech));
     settings.enabled = false;
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .speech));
 }
 
 test "a turned-off chat rule is silent, and the Intel Panel's mute silences intel rules but not keyword ones" {
-    const speaking: NotificationTypeConfig = .{ .tts_enabled = true };
+    const speaking: notifications.Alert = .{ .tts_enabled = true };
     try testing.expect(!hasAudibleAlert(&.{}, &.{.{ .enabled = false, .alert = speaking }}, false, .speech));
     try testing.expect(!hasAudibleAlert(&.{}, &.{.{ .kind = .intel, .alert = speaking }}, true, .speech));
     try testing.expect(hasAudibleAlert(&.{}, &.{.{ .kind = .keyword, .alert = speaking }}, true, .speech));

@@ -16,7 +16,6 @@ const membership = @import("membership.zig");
 const launch = @import("launch.zig");
 const log = @import("../log.zig");
 
-const GlobalConfig = config_mod.GlobalConfig;
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("hotkeys");
@@ -52,18 +51,20 @@ pub const Outcome = union(enum) {
 pub const Commands = struct {
     /// For the scratch lists the cycle and launch commands build; Commands itself owns nothing.
     allocator: std.mem.Allocator,
-    /// The saved profile, which the bindings and the groups and characters their ids index into come from; other settings read live().
+    /// The saved profile: the bindings come from it, and their ids index its groups and characters; other settings read live().
     config: *const config_mod.Config,
     /// Borrowed from App.
     store: *config_mod.ProfileStore,
     /// Borrowed from App: the saved copy.
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// Borrowed from App: the config window's draft while it's open, else the saved copy.
-    live_global: *const GlobalConfig,
+    live_global: *const config_mod.Global,
     /// Borrowed from App.
     scout: *scout_mod.Scout,
     /// Borrowed from App.
     exclusions: *exclusions_mod.Exclusions,
+    /// Borrowed from App.
+    check_marks: *exclusions_mod.Exclusions,
     /// Borrowed from App.
     notified_queue: *const notified_queue_mod.NotifiedQueue,
     /// Shows the alerts for membership changes and saved-position moves, and holds the alert mute.
@@ -78,7 +79,7 @@ pub const Commands = struct {
         return &self.store.live;
     }
 
-    pub fn liveGlobal(self: *const Commands) *const GlobalConfig {
+    pub fn liveGlobal(self: *const Commands) *const config_mod.Global {
         return self.live_global;
     }
 
@@ -124,11 +125,11 @@ pub const Commands = struct {
             },
             .minimize_group => |minimize| {
                 slog.info("Minimize group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkeyGroups.items, minimize.group_index, .minimize);
+                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
                 slog.info("Close group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkeyGroups.items, close.group_index, .close);
+                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
                 slog.info("Minimize all hotkey pressed", .{});
@@ -200,12 +201,12 @@ pub const Commands = struct {
     }
 
     fn profileSwitchTarget(self: *const Commands, profile_index: usize) Outcome {
-        const profile_hotkeys = self.global_settings.profileSwitchHotkeys.items;
+        const profile_hotkeys = self.global_settings.profile_switch_hotkeys.items;
         if (profile_index >= profile_hotkeys.len) {
             slog.err("Failed to switch profile: hotkey index {} is out of range", .{profile_index});
             return .none;
         }
-        const target_profile = profile_hotkeys[profile_index].targetProfile;
+        const target_profile = profile_hotkeys[profile_index].target_profile;
         slog.info("Switch to profile hotkey pressed: {s} -> {s}", .{ self.config.profile_name, target_profile });
         return .{ .switch_profile = target_profile };
     }

@@ -9,7 +9,7 @@ const CAPACITY = 64;
 const MESSAGE_MAX = 96;
 
 pub const Pin = struct {
-    system: SystemIndex = 0,
+    system: SystemIndex = .fromInt(0),
     /// In ms since boot; 0 for an unused slot.
     seen_ms: u64 = 0,
     /// The latest report called the system clear.
@@ -89,62 +89,62 @@ const TEST_LIFETIME_MS: u64 = 60_000;
 
 test "a pin lasts its lifetime and fades" {
     var pins: IntelPins = .{};
-    pins.add(7, "hostile", 1000);
-    const pin = pins.find(7, TEST_LIFETIME_MS, 1000).?;
+    pins.add(.fromInt(7), "hostile", 1000);
+    const pin = pins.find(.fromInt(7), TEST_LIFETIME_MS, 1000).?;
     try testing.expectEqualStrings("hostile", pin.message());
-    try testing.expectEqual(@as(u64, 100), pin.freshnessPercent(TEST_LIFETIME_MS, 1000));
-    try testing.expectEqual(@as(u64, 50), pin.freshnessPercent(TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS / 2));
-    try testing.expect(pins.find(7, TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS) == null);
-    try testing.expect(pins.find(8, TEST_LIFETIME_MS, 1000) == null);
+    try testing.expectEqual(100, pin.freshnessPercent(TEST_LIFETIME_MS, 1000));
+    try testing.expectEqual(50, pin.freshnessPercent(TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS / 2));
+    try testing.expect(pins.find(.fromInt(7), TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS) == null);
+    try testing.expect(pins.find(.fromInt(8), TEST_LIFETIME_MS, 1000) == null);
 }
 
 test "a repeat refreshes its pin rather than taking another" {
     var pins: IntelPins = .{};
-    pins.add(7, "first", 1000);
-    pins.add(7, "second", 2000);
-    try testing.expectEqualStrings("second", pins.find(7, TEST_LIFETIME_MS, 2000).?.message());
+    pins.add(.fromInt(7), "first", 1000);
+    pins.add(.fromInt(7), "second", 2000);
+    try testing.expectEqualStrings("second", pins.find(.fromInt(7), TEST_LIFETIME_MS, 2000).?.message());
     var used_count: usize = 0;
     for (pins.pins) |pin| {
         if (pin.seen_ms != 0) used_count += 1;
     }
-    try testing.expectEqual(@as(usize, 1), used_count);
+    try testing.expectEqual(1, used_count);
 }
 
 test "a full list drops its oldest pin" {
     var pins: IntelPins = .{};
-    for (0..CAPACITY) |index| pins.add(@intCast(index), "x", 1000 + index);
-    pins.add(CAPACITY, "newest", 5000);
-    try testing.expect(pins.find(0, TEST_LIFETIME_MS, 5000) == null);
-    try testing.expect(pins.find(1, TEST_LIFETIME_MS, 5000) != null);
-    try testing.expect(pins.find(CAPACITY, TEST_LIFETIME_MS, 5000) != null);
+    for (0..CAPACITY) |index| pins.add(.fromInt(index), "x", 1000 + index);
+    pins.add(.fromInt(CAPACITY), "newest", 5000);
+    try testing.expect(pins.find(.fromInt(0), TEST_LIFETIME_MS, 5000) == null);
+    try testing.expect(pins.find(.fromInt(1), TEST_LIFETIME_MS, 5000) != null);
+    try testing.expect(pins.find(.fromInt(CAPACITY), TEST_LIFETIME_MS, 5000) != null);
 }
 
 test "a clear report restarts a live pin, and a new sighting undoes it" {
     var pins: IntelPins = .{};
-    pins.add(7, "hostile", 1000);
-    pins.markClear(7, "clr", TEST_LIFETIME_MS, 3000);
-    const pin = pins.find(7, TEST_LIFETIME_MS, 3000).?;
+    pins.add(.fromInt(7), "hostile", 1000);
+    pins.markClear(.fromInt(7), "clr", TEST_LIFETIME_MS, 3000);
+    const pin = pins.find(.fromInt(7), TEST_LIFETIME_MS, 3000).?;
     try testing.expect(pin.is_clear);
     try testing.expectEqualStrings("clr", pin.message());
-    try testing.expectEqual(@as(u64, 3000), pin.seen_ms);
+    try testing.expectEqual(3000, pin.seen_ms);
 
-    pins.add(7, "back again", 4000);
-    try testing.expect(!pins.find(7, TEST_LIFETIME_MS, 4000).?.is_clear);
+    pins.add(.fromInt(7), "back again", 4000);
+    try testing.expect(!pins.find(.fromInt(7), TEST_LIFETIME_MS, 4000).?.is_clear);
 }
 
 test "a clear report adds no pin of its own" {
     var pins: IntelPins = .{};
-    pins.markClear(7, "clr", TEST_LIFETIME_MS, 1000);
-    try testing.expect(pins.find(7, TEST_LIFETIME_MS, 1000) == null);
-    pins.add(8, "hostile", 1000);
-    pins.markClear(8, "clr", TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS);
-    try testing.expect(pins.find(8, TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS) == null);
+    pins.markClear(.fromInt(7), "clr", TEST_LIFETIME_MS, 1000);
+    try testing.expect(pins.find(.fromInt(7), TEST_LIFETIME_MS, 1000) == null);
+    pins.add(.fromInt(8), "hostile", 1000);
+    pins.markClear(.fromInt(8), "clr", TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS);
+    try testing.expect(pins.find(.fromInt(8), TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS) == null);
 }
 
 test "a long message is cut without splitting a character" {
     var pins: IntelPins = .{};
     const padding: [MESSAGE_MAX - 1]u8 = @splat('x');
     const message = padding ++ "\u{0416}".*;
-    pins.add(7, &message, 1000);
-    try testing.expectEqual(MESSAGE_MAX - 1, pins.find(7, TEST_LIFETIME_MS, 1000).?.message().len);
+    pins.add(.fromInt(7), &message, 1000);
+    try testing.expectEqual(MESSAGE_MAX - 1, pins.find(.fromInt(7), TEST_LIFETIME_MS, 1000).?.message().len);
 }

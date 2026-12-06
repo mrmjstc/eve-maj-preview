@@ -97,8 +97,11 @@ pub const ClientSystems = struct {
 /// Null when it alerts no one: the user's own character said it, no rule matches, another client's copy alerted, or the term is cooling down.
 pub fn route(rules: *const RuleSet, recent_hits: *RecentHits, heard: Heard, clients: []const Client, now_ms: u64, out: *[alert_rules.MAX_CLIENTS][]const u8) ?Alert {
     if (heard.is_own_character) return null;
+    const message_key = alert_rules.messageKey(heard.message);
+    // Checked before matching too, since every client's log repeats the message and matching measures jumps.
+    if (recent_hits.contains(message_key, now_ms)) return null;
     const hit = rules.firstHit(heard.channel, heard.message, clients) orelse return null;
-    if (recent_hits.isRepeat(alert_rules.messageKey(heard.message), now_ms, alert_rules.DUPLICATE_WINDOW_MS)) return null;
+    if (recent_hits.isRepeat(message_key, now_ms, alert_rules.DUPLICATE_WINDOW_MS)) return null;
     if (recent_hits.isRepeat(hit.cooldown_key, now_ms, hit.cooldown_ms)) return null;
     return .{ .hit = hit, .recipients = recipients(rules, hit, heard.listener, clients, out) };
 }
@@ -152,7 +155,7 @@ test "a newer system update replaces a client's last one, and an older one is ig
     try testing.expectEqual(universe.findSystem("Jita"), systems.entries.items[0].system);
     try systems.record(testing.allocator, "Pilot", "Perimeter", 300);
     try testing.expectEqual(universe.findSystem("Perimeter"), systems.entries.items[0].system);
-    try testing.expectEqual(@as(usize, 1), systems.entries.items.len);
+    try testing.expectEqual(1, systems.entries.items.len);
 }
 
 test "a system update without a timestamp always applies" {
@@ -169,7 +172,7 @@ test "forget drops only that client" {
     try systems.record(testing.allocator, "First", "Jita", 1);
     try systems.record(testing.allocator, "Second", "Perimeter", 1);
     systems.forget(testing.allocator, "First");
-    try testing.expectEqual(@as(usize, 1), systems.entries.items.len);
+    try testing.expectEqual(1, systems.entries.items.len);
     try testing.expectEqualStrings("Second", systems.entries.items[0].character_name);
 }
 
@@ -184,7 +187,7 @@ test "alertable leaves out muted clients and ones off the gate map" {
 
     var buffer: [alert_rules.MAX_CLIENTS]Client = undefined;
     const clients = systems.alertable(&rules, &buffer);
-    try testing.expectEqual(@as(usize, 1), clients.len);
+    try testing.expectEqual(1, clients.len);
     try testing.expectEqualStrings("Trader", clients[0].character_name);
 }
 
@@ -213,7 +216,7 @@ test "an intel hit goes to every client tied for nearest" {
         .listener = "Near",
         .message = said("Scout", "Maurasi hostile gang"),
     }, &clients, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 2), alert.recipients.len);
+    try testing.expectEqual(2, alert.recipients.len);
     try testing.expectEqualStrings("Same", alert.recipients[0]);
     try testing.expectEqualStrings("Also Same", alert.recipients[1]);
 }
@@ -230,7 +233,7 @@ test "a keyword hit goes to the client that logged the line" {
         .listener = "Listener",
         .message = said("Scout", "cyno up"),
     }, &clients, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 1), alert.recipients.len);
+    try testing.expectEqual(1, alert.recipients.len);
     try testing.expectEqualStrings("Listener", alert.recipients[0]);
 }
 
@@ -260,7 +263,7 @@ test "a hit with every client muted still alerts, but goes to no one" {
         .listener = "Listener",
         .message = said("Scout", "cyno up"),
     }, &.{}, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 0), alert.recipients.len);
+    try testing.expectEqual(0, alert.recipients.len);
 }
 
 test "the same message logged by a second client alerts once" {

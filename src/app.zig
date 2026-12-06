@@ -15,6 +15,7 @@ const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
 const restart = @import("control/restart.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
+const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
 const hotkeys = @import("hotkeys/manager.zig");
 const commands_mod = @import("hotkeys/commands.zig");
@@ -28,14 +29,18 @@ const alert_effects = @import("notifications/alert_effects.zig");
 const notifier_mod = @import("notifications/notifier.zig");
 const intel_mod = @import("map/intel.zig");
 const list_view = @import("panels/list_view.zig");
+const history_panel_mod = @import("panels/history_panel.zig");
+const intel_panel_mod = @import("panels/intel_panel.zig");
 const map_panel_mod = @import("panels/map_panel.zig");
 const panel_host = @import("panels/panel_host.zig");
 const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const runtime = @import("activity/runtime.zig");
+const ores = @import("activity/ores.zig");
+const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
-const client_speed_mod = @import("performance/client_speed.zig");
+const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const registry = @import("protocol/registry.zig");
@@ -53,9 +58,11 @@ const slog = log.Scoped("app");
 
 /// Timed, not counted in ticks, so a slower scan interval doesn't stretch it.
 const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
-/// With nothing to draw, the tick only keeps up with the forced scan.
+/// With nothing happening, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
+/// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
+const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
 /// What the panels ask of App, which they can't import.
 pub const PANEL_HOST: panel_host.Host = .{
@@ -76,7 +83,7 @@ pub const DIALOG_HOST: dialog_host.Host = .{
 
 /// What main.zig loads from disk before building App.
 pub const Loaded = struct {
-    global_settings: config.GlobalConfig,
+    global_settings: config.Global,
     character_ids: CharacterIds,
     store: config.ProfileStore,
 };
@@ -88,25 +95,32 @@ pub const Persistent = struct {
     /// Unique system and character colours.
     auto_colors: auto_colors_mod.AutoColorStore,
     exclusions: exclusions_mod.Exclusions,
+    check_marks: exclusions_mod.Exclusions,
     /// So a client still loading through a profile switch is still corrected.
-    auto_move: auto_move_mod.AutoMoveVerifier,
+    auto_move: auto_move_mod.Verifier,
     notifications: center.NotificationCenter = .{},
+    /// Lists `notifications`' history.
+    history_panel: history_panel_mod.HistoryPanel = .{},
     /// The pins and reports the Map Panel, Intel Panel and thumbnails show.
     intel: intel_mod.Intel = .{},
     map_panel: map_panel_mod.MapPanel,
+    /// Lists `intel`'s reports.
+    intel_panel: intel_panel_mod.IntelPanel = .{},
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
-    client_speed: client_speed_mod.ClientSpeed,
+    cpu_priority: cpu_priority_mod.CpuPriority,
+    /// Its thread can outlive a Save or the configuration window that started it.
+    ore_prices: ore_prices_mod.Fetcher,
 };
 
-/// App's parts control/restart.zig rebuilds, so never cached elsewhere: read them from here each time.
+/// The parts control/restart.zig rebuilds, so never cache them elsewhere; read them from here each time.
 pub const Rebuilt = struct {
     thumbnail_set: ?*ThumbnailSet = null,
-    /// Built and torn down with `thumbnail_set`; non-null only while the view mode shows the client list.
+    /// Non-null only while the view mode shows the client list: made and dropped with `thumbnail_set`, and by followViewMode.
     list_window: ?list_view.ListWindow = null,
     hotkey_manager: ?*HotkeyManager = null,
     /// Rebuilt only when a reload changes the log folders.
-    chatlog_monitor: ?*chatlog.ChatlogMonitor = null,
+    chatlog_monitor: ?*chatlog.Monitor = null,
 };
 
 /// start brings its subsystems up and deinit tears them down; main thread only.
@@ -114,7 +128,7 @@ pub const App = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     store: config.ProfileStore,
-    global_settings: config.GlobalConfig,
+    global_settings: config.Global,
     character_ids: CharacterIds,
     /// Its WinEvent hooks find it once start calls listenForEvents, after which App mustn't move.
     scout: scout_mod.Scout,
@@ -123,11 +137,11 @@ pub const App = struct {
     instance: win32.HINSTANCE,
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
-    focus: focus_mod.FocusTracker = .{},
+    focus: focus_mod.Tracker = .{},
     trackers: runtime.Trackers,
     /// The hidden window whose WM_TIMER drives the tick; others post to it.
     timer_hwnd: ?win32.HWND = null,
-    tray_icon: ?tray.TrayIcon = null,
+    tray_icon: ?tray.Icon = null,
     /// Null until the dialog has started.
     dialog: ?dialog_host.DialogHooks = null,
     pending_profile_buf: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
@@ -135,7 +149,11 @@ pub const App = struct {
     pending_profile: ?[]const u8 = null,
     last_forced_scan: win32.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
+    /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
+    last_wake: win32.Ticks = .{},
     last_travel_check: win32.Ticks = .{},
+    /// Zero until the first tick, so that tick checks at once.
+    last_price_check: win32.Ticks = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
@@ -158,10 +176,12 @@ pub const App = struct {
                 .roster = .init(allocator),
                 .auto_colors = .init(allocator, io),
                 .exclusions = .init(allocator),
+                .check_marks = .init(allocator),
                 .auto_move = .init(allocator),
                 .map_panel = .{ .host = PANEL_HOST },
                 .auto_minimizer = .init(allocator),
-                .client_speed = .init(allocator),
+                .cpu_priority = .init(allocator),
+                .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
@@ -174,11 +194,12 @@ pub const App = struct {
         self.timer_hwnd = timer_hwnd;
         self.store.live.logSettings();
         if (self.state_report != null) self.startRecorders();
-        self.persistent.notifications.start(self.panelContext(), PANEL_HOST, &self.persistent.intel.history);
+        self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
+        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
-        self.scout.listenForEvents();
+        self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
-        self.tray_icon = try tray.TrayIcon.init(self.allocator, timer_hwnd);
+        self.tray_icon = try tray.Icon.init(self.allocator, timer_hwnd);
         try restart.run(self, timer_hwnd, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| {
             for (self.store.live.characters.items) |character_config| {
@@ -188,7 +209,8 @@ pub const App = struct {
             }
         }
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
-        if (self.store.live.autoMovePosition.moveOnStartup) self.moveClientsToSavedPositions();
+        if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
+        self.wake();
     }
 
     /// Safe after a startup that failed partway, but only once background threads have finished.
@@ -207,17 +229,21 @@ pub const App = struct {
         self.trackers.deinit();
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
-        self.persistent.client_speed.deinit();
+        self.persistent.cpu_priority.deinit();
+        self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
         self.persistent.exclusions.deinit();
+        self.persistent.check_marks.deinit();
         self.persistent.auto_colors.deinit();
         // Explorer would otherwise keep hiding the taskbar behind clients after the app has gone.
         if (self.taskbar_marks == true) taskbar.markClients(self.persistent.roster.clients.items, .all, false);
         self.persistent.roster.deinit();
         self.scout.deinit();
         self.persistent.map_panel.deinit(self.allocator);
+        self.persistent.history_panel.deinit();
         self.persistent.notifications.deinit(self.allocator);
+        self.persistent.intel_panel.deinit();
         self.store.deinit();
         self.character_ids.deinit();
         self.global_settings.deinit();
@@ -264,6 +290,7 @@ pub const App = struct {
             .live_global = if (self.dialog) |dialog| dialog.live_global() else &self.global_settings,
             .scout = &self.scout,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .notified_queue = &self.persistent.notifications.notified_queue,
             .notifier = self.notifier(),
             .roster = &self.persistent.roster,
@@ -289,6 +316,7 @@ pub const App = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .ore_prices = &self.persistent.ore_prices,
         };
     }
 
@@ -333,7 +361,7 @@ pub const App = struct {
         if (!save.is_profile_dirty and save.global_draft == null) return;
         const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
         // Adopting swaps in the replaced values, which a restart failing after it would otherwise leave in the window's draft.
-        var draft_copy: ?config.GlobalConfig = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
+        var draft_copy: ?config.Global = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
         defer if (draft_copy) |*copy| copy.deinit();
         try restart.run(self, timer_hwnd, null, if (draft_copy) |*copy| copy else null);
         if (save.global_draft == null) return;
@@ -342,22 +370,68 @@ pub const App = struct {
         applyGlobalSettings(&self.global_settings);
     }
 
+    /// On WM_ORE_PRICES_FETCHED: a refresh is saved, then every result goes to the configuration window.
+    pub fn applyFetchedOrePrices(self: *App) void {
+        var next = self.persistent.ore_prices.takeAll();
+        while (next) |fetched| {
+            next = fetched.next;
+            defer fetched.deinit();
+            switch (fetched.origin) {
+                .button => {},
+                .stale => if (!self.adoptOrePrices(fetched)) continue,
+            }
+            if (self.dialog) |dialog| dialog.use_fetched_ore_prices(fetched);
+        }
+    }
+
+    /// Returns false once it has logged why it didn't; the chatlog worker reads the prices, so it's paused meanwhile.
+    fn adoptOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) bool {
+        // The fetch's thread logged the failure.
+        if (fetched.has_failed) return false;
+        if (fetched.prices.len == 0) {
+            slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
+            return false;
+        }
+        const paused = self.pauseChatlogWorker();
+        defer if (paused) |monitor| monitor.startWorkerThread() catch |err| {
+            slog.err("Failed to restart the chatlog worker after refreshing ore prices: {}", .{err});
+        };
+        self.storeOrePrices(fetched) catch |err| {
+            slog.err("Failed to save the refreshed ore prices: {}", .{err});
+            return false;
+        };
+        slog.info("Refreshed {d} of {d} ore price(s)", .{ fetched.prices.len, ore_prices_mod.NAMES.len });
+        return true;
+    }
+
+    fn storeOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) !void {
+        for (fetched.prices) |price| try self.global_settings.setOrePrice(price.name, price.price);
+        self.global_settings.ore_prices_fetched_at_seconds = fetched.fetched_at_seconds;
+        try self.global_settings.save(self.io);
+    }
+
+    /// The monitor whose worker was running, for the caller to start again.
+    fn pauseChatlogWorker(self: *const App) ?*chatlog.Monitor {
+        const monitor = self.rebuilt.chatlog_monitor orelse return null;
+        if (monitor.worker_thread == null) return null;
+        monitor.stopWorkerThread();
+        return monitor;
+    }
+
     /// After a dialog edit to the live profile.
     fn onLiveProfileEdited(self: *App, layout: dialog_host.LiveLayout) void {
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .all);
-        self.persistent.map_panel.sync(self.panelContext());
-        self.persistent.notifications.sync(self.panelContext());
+        self.syncPanels();
+        self.followViewMode();
+        self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        // A view mode builds different windows, so it needs a new thumbnail set rather than a restyle.
-        if (thumbnail_set.view_mode != self.store.live.display.viewMode) {
-            self.destroyThumbnailSet();
-            self.buildThumbnailSet(self.scout.getWindows()) catch |err| {
-                slog.err("Failed to rebuild thumbnails for view mode {s}: {}", .{ @tagName(self.store.live.display.viewMode), err });
-                return;
-            };
-            slog.info("Rebuilt thumbnails for view mode {s}", .{@tagName(self.store.live.display.viewMode)});
-            return;
-        }
+        // Remakes the thumbnails followViewMode dropped, once a mode shows them again.
+        thumbnail_set.populate(self.scout.getWindows());
+    }
+
+    /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
+    pub fn restyleThumbnails(self: *App, layout: dialog_host.LiveLayout) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         if (self.rebuilt.list_window) |*list_window| list_window.sync();
         thumbnail_set.refreshAllThumbnailConfigCaches();
         // Moved before redrawing, so a re-shown thumbnail doesn't flash in its old place.
@@ -370,6 +444,20 @@ pub const App = struct {
         if (self.rebuilt.list_window) |*list_window| list_window.redraw();
     }
 
+    /// Applies the view mode in place: adds or removes the client list, and drops thumbnails for a mode without them, which populate remakes.
+    pub fn followViewMode(self: *App) void {
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
+        const view_mode = self.store.live.display.view_mode;
+        if (thumbnail_set.view_mode == view_mode) return;
+        thumbnail_set.followViewMode(view_mode);
+        if (!view_mode.showsClientList()) {
+            self.destroyListWindow();
+        } else if (self.rebuilt.list_window == null) {
+            self.createListWindow();
+        }
+        slog.info("Switched the thumbnails to view mode {s}", .{@tagName(view_mode)});
+    }
+
     pub fn tick(self: *App) void {
         log.flushConsole();
         const tick_start = win32.Ticks.now();
@@ -379,12 +467,16 @@ pub const App = struct {
         // Checked each tick rather than on Save, so an alert still playing then can finish first.
         if (should_force_scan) alert_effects.releaseUnused(&self.store.live);
 
-        var scout_result = self.scout.update(should_force_scan, self.store.saved.windowFilters.items);
+        var scout_result = self.scout.update(should_force_scan, self.store.saved.window_filters.items);
         defer scout_result.deinit(self.allocator);
+        // A client joining, leaving or logging in or out sets off follow-ups that the next ticks finish.
+        const has_client_changes = scout_result.windows.len != self.persistent.roster.clients.items.len or scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
+        if (has_client_changes) self.last_wake = tick_start;
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
+        self.checkOrePrices(scout_result.windows, tick_start);
         self.scheduleNextTick(scout_result.windows.len);
         self.publishState();
     }
@@ -392,11 +484,11 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.client_speed.update(&self.global_settings.clientSpeed, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, win32.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
-        self.clearLoggedOutExclusions(scout_result.name_changes.items);
+        self.clearLoggedOutMarks(scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
         if (scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0) {
             if (self.dialog) |dialog| dialog.redraw();
@@ -417,11 +509,7 @@ pub const App = struct {
             thumbnail_set.checkHoverZoom();
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
-                slog.err("Failed to render list window: {}", .{err});
-            };
-        }
+        self.renderListWindow();
         self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active_hwnd, dragged_hwnd);
     }
 
@@ -436,17 +524,67 @@ pub const App = struct {
         self.deliverChatlogFindings(&findings);
     }
 
+    /// On WM_CHATLOG_FINDINGS: what the worker just found, shown now rather than on the next tick.
+    pub fn showChatlogFindings(self: *App) void {
+        const monitor = self.rebuilt.chatlog_monitor orelse return;
+        var findings = monitor.drain();
+        defer findings.deinit(self.allocator);
+        if (findings.isEmpty()) return;
+        self.deliverChatlogFindings(&findings);
+        self.updateAlertPanels(self.panelPresence());
+        if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
+        self.renderListWindow();
+    }
+
+    fn renderListWindow(self: *App) void {
+        const list_window = if (self.rebuilt.list_window) |*list_window| list_window else return;
+        list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
+            slog.err("Failed to render list window: {}", .{err});
+        };
+    }
+
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
         const presence = self.panelPresence();
         self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
-        self.persistent.notifications.update(&self.store.live, presence, &self.persistent.intel.history);
+        self.updateAlertPanels(presence);
 
-        self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, self.rebuilt.thumbnail_set, &self.notifier());
+        self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, &self.notifier());
+        // The trackers' pushed stats mark thumbnails dirty.
+        if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
 
         if (schedule.isDue(tick_start.elapsedSince(self.last_travel_check), TRAVEL_CHECK_INTERVAL_MS, self.tick_interval_ms)) {
             self.last_travel_check = tick_start;
             travel_left_behind.check(&self.notifier(), &self.persistent.exclusions, tick_start);
+        }
+    }
+
+    /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
+    fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
+        self.persistent.history_panel.update(&self.store.live, presence);
+        self.persistent.intel_panel.update(&self.store.live, presence);
+    }
+
+    /// Matches every panel to the running profile, after a dialog edit or a new profile.
+    pub fn syncPanels(self: *App) void {
+        const context = self.panelContext();
+        self.persistent.map_panel.sync(context);
+        self.persistent.history_panel.sync(context);
+        self.persistent.intel_panel.sync(context);
+    }
+
+    /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
+    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+        // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
+        if (scout_mod.anyEveClient(windows)) return;
+        if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
+        self.last_price_check = tick_start;
+        const max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds() orelse return;
+        const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
+        if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
+        const timer_hwnd = self.timer_hwnd orelse return;
+        if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
+            slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
 
@@ -480,15 +618,16 @@ pub const App = struct {
             .active_hwnd = self.persistent.roster.active_hwnd,
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
-            .hotkey_groups = self.store.live.hotkeyGroups.items,
+            .checked_characters = self.persistent.check_marks.names.items,
+            .hotkey_groups = self.store.live.hotkey_groups.items,
             .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
             .clients = self.persistent.roster.clients.items,
             .history = &self.persistent.notifications.history,
             .intel_history = &self.persistent.intel.history,
             .panel_hwnds = .init(.{
                 .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
-                .history = if (self.persistent.notifications.panel.window) |*window| window.panel.hwnd else null,
-                .intel = if (self.persistent.notifications.intel_panel.window) |*window| window.panel.hwnd else null,
+                .history = if (self.persistent.history_panel.window) |*window| window.panel.hwnd else null,
+                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
                 .map = if (self.persistent.map_panel.window) |*window| window.panel.hwnd else null,
             }),
             .are_alerts_muted = self.persistent.notifications.alert_effects.is_muted,
@@ -496,22 +635,22 @@ pub const App = struct {
         };
     }
 
-    /// Writes what only teardown would, for an exit that skips it: Windows ending the session, or a background thread outlasting the wait at exit.
+    /// Saves what teardown would, for exits that skip teardown: Windows ending the session, or a background thread outlasting the exit wait.
     pub fn saveBeforeAbruptExit(self: *App) void {
         self.persistent.auto_colors.flush();
-        self.persistent.client_speed.restoreAll();
+        self.persistent.cpu_priority.restoreAll();
         log.flush();
     }
 
     /// Temporary; not saved to the profile.
     fn toggleAutoMinimize(self: *App) void {
         const is_enabled = self.persistent.auto_minimizer.toggle(&self.store.live);
-        self.notifier().notifyAll(.{ .notification_type = .AutoMinimizeToggle, .state = if (is_enabled) .on else .off });
+        self.notifier().notifyAll(.{ .notification_type = .auto_minimize_toggle, .state = if (is_enabled) .on else .off });
     }
 
     fn toggleDragging(self: *App) void {
-        const is_enabled = !self.store.live.interaction.enableDragging;
-        self.store.update(.{ .interaction = .{ .enableDragging = is_enabled } });
+        const is_enabled = !self.store.live.interaction.enable_dragging;
+        self.store.update(.{ .interaction = .{ .enable_dragging = is_enabled } });
         slog.info("Thumbnail dragging toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
     }
 
@@ -522,7 +661,7 @@ pub const App = struct {
     }
 
     fn toggleNotificationHistory(self: *App) void {
-        self.persistent.notifications.panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
     }
 
     fn toggleMapPanel(self: *App) void {
@@ -531,12 +670,15 @@ pub const App = struct {
 
     fn toggleIntelPanel(self: *App) void {
         const presence = self.panelPresence();
-        self.persistent.notifications.intel_panel.toggle(self.panelContext(), presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
+        const is_map_shown = self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in);
+        self.persistent.intel_panel.toggle(self.panelContext(), presence, is_map_shown);
+        // An attached Intel Panel is drawn inside the map, so turning it on has to show the map as well.
+        if (self.store.live.intel_panel.attached and !is_map_shown) self.toggleMapPanel();
     }
 
     pub fn isIntelPanelVisible(self: *const App) bool {
         const presence = self.panelPresence();
-        return self.persistent.notifications.intel_panel.isVisible(&self.store.live, presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
+        return self.persistent.intel_panel.isVisible(&self.store.live, presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
     }
 
     fn panelPresence(self: *const App) panel_look.Presence {
@@ -574,7 +716,7 @@ pub const App = struct {
             if (sighting.is_pinned) {
                 const intel_settings = &self.store.live.intel;
                 self.persistent.intel.pin(sighting.system, sighting.message, sighting.is_clear, .{
-                    .shows_clear = intel_settings.showClear,
+                    .shows_clear = intel_settings.show_clear,
                     .lifetime_ms = intel_settings.shrinkMs(),
                 }, now_ms);
             }
@@ -594,12 +736,14 @@ pub const App = struct {
         }
     }
 
-    fn clearLoggedOutExclusions(self: *App, name_changes: []const scout_mod.NameChange) void {
-        if (!self.store.live.exclusion.logoutClearsExclusion) return;
+    fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
+        const clears_exclusion = self.store.live.exclusion.logout_clears_exclusion;
+        const clears_check_mark = self.store.live.check_mark.logout_clears_check_mark;
+        if (!clears_exclusion and !clears_check_mark) return;
         for (name_changes) |change| {
-            if (scout_mod.isGenericCharacterName(change.new_name) and !scout_mod.isGenericCharacterName(change.old_name)) {
-                membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
-            }
+            if (!scout_mod.isGenericCharacterName(change.new_name) or scout_mod.isGenericCharacterName(change.old_name)) continue;
+            if (clears_exclusion) membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
+            if (clears_check_mark) membership.clearLoggedOutCheckMark(&self.commands(), change.old_name);
         }
     }
 
@@ -614,10 +758,66 @@ pub const App = struct {
     }
 
     pub fn tickIntervalFor(self: *const App, window_count: usize) win32.UINT {
-        const is_dialog_open = if (self.dialog) |dialog| dialog.is_open() else false;
+        const now = win32.Ticks.now();
+        return tick_pace.intervalFor(.{
+            .has_windows = window_count > 0,
+            .is_busy = self.isBusy(now),
+            .is_awake = !self.last_wake.isZero() and now.elapsedSince(self.last_wake) < tick_pace.AWAKE_MS,
+        }, self.store.saved.timer.scan_interval_ms, IDLE_TICK_INTERVAL_MS);
+    }
+
+    /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
+    pub fn wake(self: *App) void {
+        self.last_wake = win32.Ticks.now();
+        // With no clients, waking alone doesn't keep the tick fast, so the next tick would only undo it.
+        if (self.persistent.roster.clients.items.len == 0) return;
+        const fast_ms = self.store.saved.timer.scan_interval_ms;
+        if (self.tick_interval_ms == fast_ms) return;
+        const timer_hwnd = self.timer_hwnd orelse return;
+        if (!self.setTickInterval(timer_hwnd, fast_ms)) {
+            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms", .{ fast_ms, self.tick_interval_ms });
+        }
+    }
+
+    /// Before the message loop dispatches `msg`.
+    pub fn wakeForMessage(self: *App, msg: *const win32.MSG) void {
+        if (!tick_pace.isWakingMessage(msg.message)) return;
+        // The panels follow the cursor in their own window procedures, unlike thumbnails, whose hover zoom waits on the tick.
+        if (tick_pace.isPointerMove(msg.message) and self.isPanelWindow(msg.hwnd)) return;
+        self.wake();
+    }
+
+    fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
+        const target = hwnd orelse return false;
+        if (self.rebuilt.list_window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.history_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.intel_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.map_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        return false;
+    }
+
+    /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
+    fn isBusy(self: *const App, now: win32.Ticks) bool {
         // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
-        if (window_count == 0 and !is_dialog_open and self.state_report == null) return IDLE_TICK_INTERVAL_MS;
-        return self.store.saved.timer.scanIntervalMs;
+        if (self.state_report != null) return true;
+        if (self.dialog) |dialog| {
+            if (dialog.is_open()) return true;
+        }
+        const roster = &self.persistent.roster;
+        if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active_hwnd, now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_move.pending.items.len > 0) return true;
+        if (self.persistent.cpu_priority.isSettling(now)) return true;
+        const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
+        return thumbnail_set.draggedSourceHwnd() != null or thumbnail_set.isHoverZoomShown();
     }
 
     /// Mirrors `windows` into the roster, and takes the foreground window as its active one.
@@ -640,6 +840,7 @@ pub const App = struct {
         new_set.* = try ThumbnailSet.init(self.allocator, .{
             .store = &self.store,
             .exclusions = &self.persistent.exclusions,
+            .check_marks = &self.persistent.check_marks,
             .auto_colors = &self.persistent.auto_colors,
             .roster = &self.persistent.roster,
         }, .{
@@ -668,11 +869,13 @@ pub const App = struct {
         };
     }
 
+    fn destroyListWindow(self: *App) void {
+        if (self.rebuilt.list_window) |*list_window| list_window.deinit();
+        self.rebuilt.list_window = null;
+    }
+
     pub fn destroyThumbnailSet(self: *App) void {
-        if (self.rebuilt.list_window) |*list_window| {
-            list_window.deinit();
-            self.rebuilt.list_window = null;
-        }
+        self.destroyListWindow();
         const old_set = self.rebuilt.thumbnail_set orelse return;
         self.rebuilt.thumbnail_set = null;
         old_set.deinit();
@@ -713,7 +916,7 @@ pub const App = struct {
         }
     }
 
-    /// The History Panel's list and the Intel Panel's.
+    /// Empties the History Panel's list and the Intel Panel's.
     fn clearNotificationHistories(self: *App) void {
         self.persistent.notifications.history.clear();
         self.persistent.intel.history.clear();
@@ -752,13 +955,12 @@ pub const App = struct {
         };
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
-        // Before the restart, whose new thumbnail set records the focused client again.
         if (profile_changed) self.persistent.auto_minimizer.reset();
         try restart.run(self, timer_hwnd, new_store, null);
 
         if (profile_changed) {
-            self.notifier().notifyAll(.{ .notification_type = .ProfileSwitch, .target = config.profileDisplayName(self.store.live.profile_name) });
-            if (self.global_settings.moveOnProfileSwitch) self.moveClientsToSavedPositions();
+            self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
+            if (self.global_settings.move_on_profile_switch) self.moveClientsToSavedPositions();
         }
 
         slog.info("=== Profile reload complete: {s} ===", .{new_profile_name});
@@ -779,10 +981,10 @@ pub const App = struct {
             switch (client.last_sync) {
                 .none => {},
                 .joined => {
-                    if (live.autoMovePosition.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
-                    if (live.autoMinimize.startMinimized) actions.minimizeNewClient(live, client.hwnd);
+                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
+                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.hwnd);
                 },
-                .logged_in => if (live.autoMovePosition.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
+                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
             }
         }
         self.persistent.auto_move.verify(live);
@@ -790,7 +992,7 @@ pub const App = struct {
 
     /// After the tick's sync: marks every client when the setting changed or Explorer restarted, else only those that joined.
     fn syncTaskbarMarks(self: *App) void {
-        const should_hide = self.store.live.interaction.hideTaskbarOverClients;
+        const should_hide = self.store.live.interaction.hide_taskbar_over_clients;
         if (self.taskbar_marks == should_hide) {
             if (should_hide) taskbar.markClients(self.persistent.roster.clients.items, .joined, true);
             return;
@@ -821,12 +1023,12 @@ pub fn requestExit() void {
 }
 
 /// The settings that reach outside the app: the log, the Run key and the protocol handler.
-pub fn applyGlobalSettings(settings: *const config.GlobalConfig) void {
-    log.setLevel(settings.logLevel);
-    if (settings.logLevel == .debug) log.openDebugConsole() else log.closeDebugConsole();
+pub fn applyGlobalSettings(settings: *const config.Global) void {
+    log.setLevel(settings.log_level);
+    if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
     // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.
-    run_on_startup.apply(settings.runOnStartup);
-    if (settings.autoRegisterProtocol) registry.ensureRegistered();
+    run_on_startup.apply(settings.run_on_startup);
+    if (settings.auto_register_protocol) registry.ensureRegistered();
 }
 
 /// For the panels; null outside the run.
@@ -850,6 +1052,12 @@ fn currentExclusions() ?*const exclusions_mod.Exclusions {
 fn currentTimerWindow() ?win32.HWND {
     const app = g_app orelse return null;
     return app.timer_hwnd;
+}
+
+/// For Scout's hooks, which can't import App.
+fn wakeFromEvent() void {
+    const app = g_app orelse return;
+    app.wake();
 }
 
 fn saveDialogSettings(save: dialog_host.Save) !void {

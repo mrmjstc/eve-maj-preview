@@ -32,7 +32,7 @@ pub const ProfileStore = struct {
     }
 
     /// A runtime change, e.g. a drag or a toggle, saved to both copies so Save and Discard can't undo it.
-    /// `patch`: mirrors Config's nesting, e.g. `.{ .display = .{ .startX = 10 } }`.
+    /// `patch`: mirrors Config's nesting, e.g. `.{ .display = .{ .start_x = 10 } }`.
     pub fn update(self: *ProfileStore, patch: anytype) void {
         assign(Config, &self.live, patch);
         assign(Config, &self.saved, patch);
@@ -65,11 +65,18 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
-    /// `group_index` is into `saved`; returns whether `character_name` is now a member, never saving a temporary group's.
+    /// `group_index` is into `saved`; returns whether `character_name` is now a member, though a temporary group's membership is never saved.
     pub fn toggleGroupMember(self: *ProfileStore, group_index: usize, character_name: []const u8) !bool {
         const toggle = try toggleGroupMemberInBoth(&self.live, &self.saved, group_index, character_name);
         if (toggle.should_save) self.persist();
         return toggle.is_member;
+    }
+
+    /// Pins `system_id` to the Map Panel's Pinned card, or unpins it; returns whether it's now pinned.
+    pub fn togglePinnedSystem(self: *ProfileStore, system_id: u32) !bool {
+        const is_pinned = try togglePinnedSystemInBoth(&self.live, &self.saved, system_id);
+        self.persist();
+        return is_pinned;
     }
 
     /// Leaves `saved` as it was if the write fails, so the edits stay unsaved.
@@ -153,12 +160,12 @@ fn applyWindowPosition(config: *Config, character_name: ?[]const u8, position: ?
     if (character_name) |name| {
         if (position == null and config.findCharacter(name) == null) return;
         const character = try config.getOrCreateCharacter(name);
-        character.windowPosition = position;
-        character.windowSize = size;
+        character.window_position = position;
+        character.window_size = size;
     } else {
         for (config.characters.items) |*character| {
-            character.windowPosition = position;
-            character.windowSize = size;
+            character.window_position = position;
+            character.window_size = size;
         }
     }
 }
@@ -174,20 +181,20 @@ fn giveNewCharactersIds(live: *Config, saved: *Config, ids: *patch_mod.Ids) void
 }
 
 fn toggleGroupMemberInBoth(live: *Config, saved: *Config, group_index: usize, character_name: []const u8) !GroupToggle {
-    if (group_index >= saved.hotkeyGroups.items.len) return error.InvalidGroupIndex;
-    const group = &saved.hotkeyGroups.items[group_index];
+    if (group_index >= saved.hotkey_groups.items.len) return error.InvalidGroupIndex;
+    const group = &saved.hotkey_groups.items[group_index];
     const is_member = strings.indexOfString(group.characters.items, character_name) == null;
     try setMembership(saved, group, character_name, is_member);
     // Unsaved dialog edits may have moved or removed the group in `live`.
-    for (live.hotkeyGroups.items) |*live_group| {
+    for (live.hotkey_groups.items) |*live_group| {
         if (live_group.id != group.id) continue;
         try setMembership(live, live_group, character_name, is_member);
     }
-    return .{ .is_member = is_member, .should_save = !group.temporaryMembership };
+    return .{ .is_member = is_member, .should_save = !group.temporary_membership };
 }
 
 /// Idempotent, so both copies end up agreeing even if they didn't before.
-fn setMembership(config: *Config, group: *config_mod.HotkeyGroupConfig, character_name: []const u8, is_member: bool) !void {
+fn setMembership(config: *Config, group: *config_mod.HotkeyGroup, character_name: []const u8, is_member: bool) !void {
     const members = &group.characters;
     const index = strings.indexOfString(members.items, character_name);
     if (is_member and index == null) {
@@ -196,6 +203,25 @@ fn setMembership(config: *Config, group: *config_mod.HotkeyGroupConfig, characte
         try members.append(config.allocator, owned);
     } else if (!is_member) {
         if (index) |i| config.allocator.free(members.orderedRemove(i));
+    }
+}
+
+/// Decided by `live`, which the map shows.
+fn togglePinnedSystemInBoth(live: *Config, saved: *Config, system_id: u32) !bool {
+    const is_pinned = std.mem.findScalar(u32, live.map_panel.pinned_system_ids.items, system_id) == null;
+    try setPinned(saved, system_id, is_pinned);
+    try setPinned(live, system_id, is_pinned);
+    return is_pinned;
+}
+
+/// Idempotent, like setMembership.
+fn setPinned(config: *Config, system_id: u32, is_pinned: bool) !void {
+    const pinned = &config.map_panel.pinned_system_ids;
+    const index = std.mem.findScalar(u32, pinned.items, system_id);
+    if (is_pinned and index == null) {
+        try pinned.append(config.allocator, system_id);
+    } else if (!is_pinned) {
+        if (index) |i| _ = pinned.orderedRemove(i);
     }
 }
 
@@ -220,7 +246,7 @@ fn testStore(json_text: []const u8) !ProfileStore {
     return ProfileStore.init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
 }
 
-fn expectMembers(group: *const config_mod.HotkeyGroupConfig, expected: []const []const u8) !void {
+fn expectMembers(group: *const config_mod.HotkeyGroup, expected: []const []const u8) !void {
     try testing.expectEqual(expected.len, group.characters.items.len);
     for (expected, group.characters.items) |expected_name, actual_name| try testing.expectEqualStrings(expected_name, actual_name);
 }
@@ -233,13 +259,13 @@ test "a group toggle adds the character to both copies, and a second toggle remo
 
     const added = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try testing.expect(added.is_member and added.should_save);
-    try expectMembers(&store.live.hotkeyGroups.items[0], &.{"Alpha"});
-    try expectMembers(&store.saved.hotkeyGroups.items[0], &.{"Alpha"});
+    try expectMembers(&store.live.hotkey_groups.items[0], &.{"Alpha"});
+    try expectMembers(&store.saved.hotkey_groups.items[0], &.{"Alpha"});
 
     const removed = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try testing.expect(!removed.is_member);
-    try expectMembers(&store.live.hotkeyGroups.items[0], &.{});
-    try expectMembers(&store.saved.hotkeyGroups.items[0], &.{});
+    try expectMembers(&store.live.hotkey_groups.items[0], &.{});
+    try expectMembers(&store.saved.hotkey_groups.items[0], &.{});
 }
 
 test "a group toggle reaches the live group by id after the dialog reordered the groups" {
@@ -247,11 +273,11 @@ test "a group toggle reaches the live group by id after the dialog reordered the
         \\{"hotkeyGroups": [{"name": "Miners"}, {"name": "Scouts"}]}
     );
     defer store.deinit();
-    std.mem.swap(config_mod.HotkeyGroupConfig, &store.live.hotkeyGroups.items[0], &store.live.hotkeyGroups.items[1]);
+    std.mem.swap(config_mod.HotkeyGroup, &store.live.hotkey_groups.items[0], &store.live.hotkey_groups.items[1]);
 
     _ = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
-    try expectMembers(&store.live.hotkeyGroups.items[1], &.{"Alpha"});
-    try expectMembers(&store.live.hotkeyGroups.items[0], &.{});
+    try expectMembers(&store.live.hotkey_groups.items[1], &.{"Alpha"});
+    try expectMembers(&store.live.hotkey_groups.items[0], &.{});
 }
 
 test "a group toggle for a group the dialog removed changes only the saved copy" {
@@ -259,12 +285,12 @@ test "a group toggle for a group the dialog removed changes only the saved copy"
         \\{"hotkeyGroups": [{"name": "Miners"}, {"name": "Scouts"}]}
     );
     defer store.deinit();
-    var removed = store.live.hotkeyGroups.orderedRemove(0);
-    wire.free(config_mod.HotkeyGroupConfig, &removed, store.live.allocator);
+    var removed = store.live.hotkey_groups.orderedRemove(0);
+    wire.free(config_mod.HotkeyGroup, &removed, store.live.allocator);
 
     _ = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
-    try expectMembers(&store.saved.hotkeyGroups.items[0], &.{"Alpha"});
-    try expectMembers(&store.live.hotkeyGroups.items[0], &.{});
+    try expectMembers(&store.saved.hotkey_groups.items[0], &.{"Alpha"});
+    try expectMembers(&store.live.hotkey_groups.items[0], &.{});
 }
 
 test "a temporary group's toggle isn't saved" {
@@ -275,7 +301,7 @@ test "a temporary group's toggle isn't saved" {
 
     const toggle = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try testing.expect(toggle.is_member and !toggle.should_save);
-    try expectMembers(&store.live.hotkeyGroups.items[0], &.{"Alpha"});
+    try expectMembers(&store.live.hotkey_groups.items[0], &.{"Alpha"});
 }
 
 test "a group index past the saved groups is an error" {
@@ -285,13 +311,31 @@ test "a group index past the saved groups is an error" {
     try testing.expectError(error.InvalidGroupIndex, toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha"));
 }
 
+test "a pin toggle adds the system to both copies in the order pinned, and a second toggle removes it from both" {
+    var store = try testStore(
+        \\{"mapPanel": {"pinnedSystemIds": [30000142]}}
+    );
+    defer store.deinit();
+
+    try testing.expect(try togglePinnedSystemInBoth(&store.live, &store.saved, 30002187));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqualSlices(u32, &.{ 30000142, 30002187 }, config.map_panel.pinned_system_ids.items);
+    }
+    try testing.expect(!store.isDirty());
+
+    try testing.expect(!try togglePinnedSystemInBoth(&store.live, &store.saved, 30000142));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqualSlices(u32, &.{30002187}, config.map_panel.pinned_system_ids.items);
+    }
+}
+
 test "clearing a missing character's window position adds no character" {
     var store = try testStore("{}");
     defer store.deinit();
 
     try setWindowPositionInBoth(&store.live, &store.saved, &store.ids, "Alpha", null, null);
-    try testing.expectEqual(@as(usize, 0), store.live.characters.items.len);
-    try testing.expectEqual(@as(usize, 0), store.saved.characters.items.len);
+    try testing.expectEqual(0, store.live.characters.items.len);
+    try testing.expectEqual(0, store.saved.characters.items.len);
 }
 
 test "a window position without a name sets every character's" {
@@ -303,7 +347,7 @@ test "a window position without a name sets every character's" {
 
     try setWindowPositionInBoth(&store.live, &store.saved, &store.ids, null, position, .{ .width = 800, .height = 600 });
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
-        for (config.characters.items) |character| try testing.expectEqual(@as(?config_mod.Position, position), character.windowPosition);
+        for (config.characters.items) |character| try testing.expectEqual(position, character.window_position);
     }
 }
 
@@ -334,34 +378,34 @@ test "discard keeps the id of a character a position created" {
 test "a nested patch sets only the fields it names" {
     var store = try testStore("{}");
     defer store.deinit();
-    const start_y = store.live.display.startY;
+    const start_y = store.live.display.start_y;
 
-    assign(Config, &store.live, .{ .display = .{ .startX = 42 } });
-    try testing.expectEqual(@as(i32, 42), store.live.display.startX);
-    try testing.expectEqual(start_y, store.live.display.startY);
+    assign(Config, &store.live, .{ .display = .{ .start_x = 42 } });
+    try testing.expectEqual(42, store.live.display.start_x);
+    try testing.expectEqual(start_y, store.live.display.start_y);
 }
 
 test "a section preview sets only the fields it names, and only in the live copy" {
     var store = try testStore("{}");
     defer store.deinit();
-    const width = store.live.historyPanel.width;
+    const width = store.live.history_panel.width;
 
-    store.previewSection("historyPanel", .{ .opacity = 90 });
-    try testing.expectEqual(@as(u8, 90), store.live.historyPanel.opacity);
-    try testing.expectEqual(width, store.live.historyPanel.width);
-    try testing.expect(store.saved.historyPanel.opacity != 90);
+    store.previewSection("history_panel", .{ .opacity = 90 });
+    try testing.expectEqual(90, store.live.history_panel.opacity);
+    try testing.expectEqual(width, store.live.history_panel.width);
+    try testing.expect(store.saved.history_panel.opacity != 90);
 }
 
 test "a new store isn't dirty, a live edit makes it dirty, and discard undoes it" {
     var store = try testStore("{}");
     defer store.deinit();
-    const start_x = store.live.display.startX;
+    const start_x = store.live.display.start_x;
     try testing.expect(!store.isDirty());
 
-    store.live.display.startX = start_x + 5;
+    store.live.display.start_x = start_x + 5;
     try testing.expect(store.isDirty());
 
     try store.discard();
     try testing.expect(!store.isDirty());
-    try testing.expectEqual(start_x, store.live.display.startX);
+    try testing.expectEqual(start_x, store.live.display.start_x);
 }

@@ -35,7 +35,7 @@ def cycle_with(session, virtual_key: int, steps: int) -> list[str]:
     return visited
 
 
-@covers("GlobalConfig.hotkeyCycleAllClientsForward", "GlobalConfig.hotkeyCycleAllClientsBackward")
+@covers("Global.hotkeyCycleAllClientsForward", "Global.hotkeyCycleAllClientsBackward")
 def test_the_all_clients_keys_cycle_every_client_both_ways(session):
     session.use()
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -46,7 +46,7 @@ def test_the_all_clients_keys_cycle_every_client_both_ways(session):
     check(backward == list(reversed(forward[:2])), f"backward visited {backward}, expected {list(reversed(forward[:2]))}")
 
 
-@covers("GlobalConfig.hotkeyCycleNotLoggedInForward", "GlobalConfig.hotkeyCycleNotLoggedInBackward")
+@covers("Global.hotkeyCycleNotLoggedInForward", "Global.hotkeyCycleNotLoggedInBackward")
 def test_the_logged_out_keys_cycle_login_screen_clients_both_ways(session):
     session.use()
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -61,7 +61,7 @@ def test_the_logged_out_keys_cycle_login_screen_clients_both_ways(session):
     session.wait_for_foreground(forward[0])
 
 
-@covers("GlobalConfig.hotkeyNextProfile", "GlobalConfig.hotkeyPreviousProfile")
+@covers("Global.hotkeyNextProfile", "Global.hotkeyPreviousProfile")
 def test_the_profile_keys_step_to_another_profile_and_back(session):
     session.use()
     start(session, ALPHA)
@@ -74,7 +74,7 @@ def test_the_profile_keys_step_to_another_profile_and_back(session):
     wait_for(f"'{original}' to load again", lambda: session.profile_name() == original, details=session.profile_name)
 
 
-@covers("ProfileSwitchHotkeyConfig.hotkey", "ProfileSwitchHotkeyConfig.targetProfile")
+@covers("ProfileSwitchHotkey.hotkey", "ProfileSwitchHotkey.targetProfile")
 def test_a_profile_switch_key_loads_its_target(session):
     session.use()
     session.write_profile("target.json")
@@ -85,7 +85,7 @@ def test_a_profile_switch_key_loads_its_target(session):
 
 
 @fresh({"cycleAllClientsRespectExclusions": True, "hotkeyCycleAllClientsForward": key(ALL_FORWARD)})
-@covers("GlobalConfig.cycleAllClientsRespectExclusions")
+@covers("Global.cycleAllClientsRespectExclusions")
 def test_cycling_all_clients_can_skip_excluded_ones(session):
     session.use()
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -98,7 +98,7 @@ def test_cycling_all_clients_can_skip_excluded_ones(session):
 
 
 @fresh({"moveOnProfileSwitch": True})
-@covers("GlobalConfig.moveOnProfileSwitch")
+@covers("Global.moveOnProfileSwitch")
 def test_switching_profile_moves_clients_to_the_new_profiles_positions(session):
     session.use()
     start(session, ALPHA)

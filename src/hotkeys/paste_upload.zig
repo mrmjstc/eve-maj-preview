@@ -1,7 +1,7 @@
 //! A URL hotkey that uploads the clipboard's text to a paste site and opens the resulting page.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const http_client = @import("../util/http_client.zig");
+const http_client = @import("../platform/http_client.zig");
 const detached = @import("../util/detached.zig");
 const log = @import("../log.zig");
 

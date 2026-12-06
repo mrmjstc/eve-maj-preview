@@ -66,6 +66,8 @@ pub const Client = struct {
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
     inactive_since: win32.Ticks,
+    /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
+    minimize_requested_at: ?win32.Ticks = null,
     /// Owned; the profile's display name for the character, else a copy of character_name.
     display_name: []const u8 = "",
     /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
@@ -223,6 +225,14 @@ pub const Roster = struct {
         }
     }
 
+    /// Whether an alert flashes or expires within `window_ms`, which only a tick draws.
+    pub fn hasAlertChangeWithin(self: *const Roster, now: win32.Ticks, window_ms: u64) bool {
+        for (self.clients.items) |*client| {
+            if (client.notifications.changesWithin(now, window_ms)) return true;
+        }
+        return false;
+    }
+
     /// On a profile switch, since alerts carry the old profile's colours and durations; their throttle goes too.
     pub fn clearAlerts(self: *Roster) void {
         for (self.clients.items) |*client| {
@@ -375,7 +385,7 @@ test "a new window joins the roster with its name and login time" {
 
     const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqualStrings("Alpha", client.character_name);
-    try testing.expectEqual(@as(u64, 500), client.logged_in_at.ms);
+    try testing.expectEqual(500, client.logged_in_at.ms);
     try testing.expect(roster.isEveClient(@ptrFromInt(1)));
 }
 
@@ -386,9 +396,9 @@ test "a window logging in keeps its place, takes the new name and bumps its revi
     roster.sync(&.{ testWindow(1, "Alpha", 900), testWindow(2, "Beta", 700) });
 
     try testing.expectEqualStrings("Alpha", roster.clients.items[0].character_name);
-    try testing.expectEqual(@as(u64, 900), roster.clients.items[0].logged_in_at.ms);
-    try testing.expectEqual(@as(u32, 2), roster.clients.items[0].revision);
-    try testing.expectEqual(@as(u32, 0), roster.clients.items[1].revision);
+    try testing.expectEqual(900, roster.clients.items[0].logged_in_at.ms);
+    try testing.expectEqual(2, roster.clients.items[0].revision);
+    try testing.expectEqual(0, roster.clients.items[1].revision);
 }
 
 test "logging out renames the client to the login screen's name and clears its login time and system" {
@@ -435,7 +445,7 @@ test "logging out drops the client's alerts" {
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 0));
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
     roster.sync(&.{testWindow(1, "EVE", 0)});
 
     try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
@@ -446,12 +456,12 @@ test "a click dismisses click-suppressed alerts and bumps the revision" {
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 0));
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
     roster.recordClick(@ptrFromInt(1), .{ .ms = 2000 });
 
     try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
-    try testing.expectEqual(@as(u64, 2000), client.last_click_time.ms);
-    try testing.expectEqual(@as(u32, 1), client.revision);
+    try testing.expectEqual(2000, client.last_click_time.ms);
+    try testing.expectEqual(1, client.revision);
 }
 
 test "an alert past its duration expires; a profile switch clears the rest, throttle included" {
@@ -459,15 +469,15 @@ test "an alert past its duration expires; a profile switch clears the rest, thro
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 500));
-    client.notifications.push(testing.allocator, try testAlert(.MiningIdle, 0));
-    client.notifications.markShown(.MiningIdle, .{ .ms = 1000 });
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 500));
+    client.notifications.push(testing.allocator, try testAlert(.mining_idle, 0));
+    client.notifications.markShown(.mining_idle, .{ .ms = 1000 });
     roster.expireAlerts(.{ .ms = 1600 });
-    try testing.expectEqual(@as(usize, 1), client.notifications.items().len);
+    try testing.expectEqual(1, client.notifications.items().len);
 
     roster.clearAlerts();
     try testing.expect(client.notifications.isEmpty());
-    try testing.expect(!client.notifications.isThrottled(.MiningIdle, 60_000, .{ .ms = 1700 }));
+    try testing.expect(!client.notifications.isThrottled(.mining_idle, 60_000, .{ .ms = 1700 }));
 }
 
 test "a window gone from Scout's list leaves the roster" {
@@ -479,7 +489,7 @@ test "a window gone from Scout's list leaves the roster" {
 
     try testing.expect(!roster.contains(@ptrFromInt(1)));
     try testing.expect(roster.contains(@ptrFromInt(2)));
-    try testing.expectEqual(@as(usize, 1), roster.clients.items.len);
+    try testing.expectEqual(1, roster.clients.items.len);
 }
 
 test "two windows both named EVE stay two clients, and a name finds the first" {
@@ -487,7 +497,7 @@ test "two windows both named EVE stay two clients, and a name finds the first" {
     defer roster.deinit();
     roster.sync(&.{ testWindow(1, "EVE", 0), testWindow(2, "EVE", 0) });
 
-    try testing.expectEqual(@as(usize, 2), roster.clients.items.len);
+    try testing.expectEqual(2, roster.clients.items.len);
     const first = roster.byName("EVE") orelse return error.TestExpectedClient;
     try testing.expectEqual(@as(win32.HWND, @ptrFromInt(1)), first.hwnd);
 }
@@ -499,7 +509,7 @@ test "a sync with nothing changed leaves every revision alone" {
     roster.sync(&windows);
     roster.sync(&windows);
 
-    try testing.expectEqual(@as(u32, 0), roster.clients.items[0].revision);
+    try testing.expectEqual(0, roster.clients.items[0].revision);
 }
 
 test "a system update sets the system and bumps the revision; a jump records its time" {
@@ -511,8 +521,8 @@ test "a system update sets the system and bumps the revision; a jump records its
 
     const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqualStrings("Perimeter", client.system_name);
-    try testing.expectEqual(@as(u32, 2), client.revision);
-    try testing.expectEqual(@as(u64, 4_000), client.travel.last_jump_ms);
+    try testing.expectEqual(2, client.revision);
+    try testing.expectEqual(4_000, client.travel.last_jump_ms);
 }
 
 test "a system update older than the one shown is skipped, and an undated one always applies" {
@@ -534,12 +544,12 @@ test "a stats push that changes a reading bumps the revision, and clearing log r
     roster.sync(&.{testWindow(1, "Alpha", 500)});
     roster.updateStats(@ptrFromInt(1), ActivityStats.setDps, .{ 120.0, 80.0 });
     const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    try testing.expectEqual(@as(u32, 1), client.revision);
-    try testing.expectEqual(@as(?f32, 120.0), roster.readingsOf(@ptrFromInt(1)).stats.incoming_dps);
+    try testing.expectEqual(1, client.revision);
+    try testing.expectEqual(120.0, roster.readingsOf(@ptrFromInt(1)).stats.incoming_dps);
 
     roster.clearLogReadings();
     try testing.expect(!client.stats.has_dps);
-    try testing.expectEqual(@as(u32, 2), client.revision);
+    try testing.expectEqual(2, client.revision);
 }
 
 test "a window the roster doesn't track reads as no alerts, no readings and no session" {
@@ -548,14 +558,14 @@ test "a window the roster doesn't track reads as no alerts, no readings and no s
     const readings = roster.readingsOf(@ptrFromInt(7));
     try testing.expect(readings.alerts.isEmpty());
     try testing.expect(!readings.stats.has_dps);
-    try testing.expectEqual(@as(?u64, null), readings.sessionMinutes(.{ .ms = 60_000 }));
+    try testing.expectEqual(null, readings.sessionMinutes(.{ .ms = 60_000 }));
 }
 
 test "the session counts whole minutes from the client's login" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 1_000)});
-    try testing.expectEqual(@as(?u64, 2), roster.readingsOf(@ptrFromInt(1)).sessionMinutes(.{ .ms = 1_000 + 150_000 }));
+    try testing.expectEqual(2, roster.readingsOf(@ptrFromInt(1)).sessionMinutes(.{ .ms = 1_000 + 150_000 }));
 }
 
 test "clearing log readings empties every system and keeps travel" {
@@ -566,6 +576,6 @@ test "clearing log readings empties every system and keeps travel" {
     roster.clearLogReadings();
 
     try testing.expectEqualStrings("", roster.clients.items[0].system_name);
-    try testing.expectEqual(@as(u64, 4_000), roster.clients.items[0].travel.last_jump_ms);
-    try testing.expectEqual(@as(u32, 0), roster.clients.items[1].revision);
+    try testing.expectEqual(4_000, roster.clients.items[0].travel.last_jump_ms);
+    try testing.expectEqual(0, roster.clients.items[1].revision);
 }

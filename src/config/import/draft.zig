@@ -26,20 +26,6 @@ const MergedList = struct { name: []const u8, key_field: []const u8, keeps_ids: 
 pub const Text = struct {
     key: []const u8,
     parameters: []const Parameter = &.{},
-
-    pub fn jsonStringify(self: Text, json_writer: anytype) !void {
-        try json_writer.beginObject();
-        try json_writer.objectField("key");
-        try json_writer.write(self.key);
-        try json_writer.objectField("params");
-        try json_writer.beginObject();
-        for (self.parameters) |parameter| {
-            try json_writer.objectField(parameter.name);
-            if (parameter.should_translate) try json_writer.write(.{ .t = parameter.value }) else try json_writer.write(parameter.value);
-        }
-        try json_writer.endObject();
-        try json_writer.endObject();
-    }
 };
 
 /// A part of a settings file the user can choose to import; `available` is false when the file has nothing for it.
@@ -111,14 +97,12 @@ pub const Draft = struct {
         if (!keys.isEmpty()) try self.set(path, try values.keysValue(self.arena, keys));
     }
 
-    /// Older tools had one overlay font, which here each overlay text has its own of.
+    /// Older tools had one overlay font; here each overlay text has its own.
     pub fn setOverlayFont(self: *Draft, name: ?[]const u8, size: ?f64) !void {
-        inline for (.{ "thumbnail.characterName", "thumbnail.systemName", "thumbnail.quickGroupBadge" }) |prefix| {
-            try self.setString(prefix ++ "FontName", name);
-            try self.setNumber(prefix ++ "FontSize", size);
+        inline for (.{ "characterNameText", "systemNameText", "quickGroupBadgeText", "alertText" }) |section| {
+            try self.setString("thumbnail." ++ section ++ ".style.fontName", name);
+            try self.setNumber("thumbnail." ++ section ++ ".style.fontSize", size);
         }
-        try self.setString("thumbnail.alertText.font_name", name);
-        try self.setNumber("thumbnail.alertText.font_size", size);
     }
 
     /// The character's entry in the draft, added the first time it's named; valid until the next item is added.
@@ -259,7 +243,7 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_na
         while (it.next()) |field| {
             const name = field.key_ptr.*;
             if (std.mem.eql(u8, name, key_field) or std.mem.eql(u8, name, "id")) continue;
-            // A nested setting such as borderColors takes the fields the import names on top of those already set.
+            // A nested setting such as a character's border colours takes the fields the import names on top of those already set.
             const value = if (field.value_ptr.* == .object)
                 try overlay(arena, target.object.get(name), field.value_ptr.*)
             else
@@ -365,7 +349,7 @@ test "mergedList overlays an item of the same name, ignoring case, and appends n
     const existing = try parseTestJson(arena, "[{\"systemName\":\"Jita\",\"color\":\"0xFF000000\"}]");
     const incoming = try parseTestJson(arena, "[{\"systemName\":\"jita\",\"color\":\"0xFFFFFFFF\"},{\"systemName\":\"Amarr\"}]");
     const merged = try mergedList(arena, "systemName", existing, incoming);
-    try testing.expectEqual(@as(usize, 2), merged.array.items.len);
+    try testing.expectEqual(2, merged.array.items.len);
     try testing.expectEqualStrings("0xFFFFFFFF", merged.array.items[0].object.get("color").?.string);
     try testing.expectEqualStrings("Amarr", merged.array.items[1].object.get("systemName").?.string);
 }
@@ -377,7 +361,7 @@ test "mergedList drops an unnamed placeholder once the import names real entries
     const existing = try parseTestJson(arena, "[{\"name\":\"\",\"executable\":\"\",\"enabled\":false}]");
     const incoming = try parseTestJson(arena, "[{\"name\":\"Discord\"}]");
     const merged = try mergedList(arena, "name", existing, incoming);
-    try testing.expectEqual(@as(usize, 1), merged.array.items.len);
+    try testing.expectEqual(1, merged.array.items.len);
     try testing.expectEqualStrings("Discord", merged.array.items[0].object.get("name").?.string);
 }
 

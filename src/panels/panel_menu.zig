@@ -110,9 +110,9 @@ pub const PanelMenu = struct {
 
     fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: win32.HINSTANCE, owner: Owner, button: Box) !void {
         try Class.register(instance);
-        try self.label_font.ensure(allocator, "panel menu", palette.FACE, palette.FONT_SIZE, .Regular);
-        try self.picked_font.ensure(allocator, "panel menu picked", segmented.PICKED_FACE, palette.FONT_SIZE, .Regular);
-        try self.small_font.ensure(allocator, "panel menu small", palette.FACE, palette.SMALL_FONT_SIZE, .Regular);
+        try self.label_font.ensure(allocator, "panel menu", palette.FACE, palette.FONT_SIZE, .regular);
+        try self.picked_font.ensure(allocator, "panel menu picked", segmented.PICKED_FACE, palette.FONT_SIZE, .regular);
+        try self.small_font.ensure(allocator, "panel menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
         self.owner = owner;
         self.button = button;
         const left = button.right - panel_menu_look.WIDTH;

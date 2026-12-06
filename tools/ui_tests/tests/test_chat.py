@@ -9,11 +9,11 @@ INTEL = "Test Intel"
 
 
 def keyword_rule(**options) -> dict:
-    return {"name": "Cynos", "kind": "keyword", "channels": CHANNEL, "keywords": "cyno", "cooldown_ms": 0, **options}
+    return {"name": "Cynos", "kind": "Keyword", "channels": CHANNEL, "keywords": "cyno", "cooldownMs": 0, **options}
 
 
 def intel_rule(**options) -> dict:
-    return {"name": "Intel", "kind": "intel", "channels": INTEL, "max_jumps": 5, "cooldown_ms": 0, **options}
+    return {"name": "Intel", "kind": "Intel", "channels": INTEL, "maxJumps": 5, "cooldownMs": 0, **options}
 
 
 def start(session, rules: list[dict], **profile):
@@ -26,7 +26,7 @@ def no_alert(session, notification_type: str, for_s: float = 1.5):
           details=lambda: session.alerts(ALPHA))
 
 
-@covers("ChatAlertConfig.kind", "ChatAlertConfig.keywords", "ChatAlertConfig.channels", "NotificationType.ChatKeyword")
+@covers("ChatAlert.kind", "ChatAlert.keywords", "ChatAlert.channels", "Kind.ChatKeyword")
 def test_a_keyword_in_a_watched_channel_raises_an_alert(session):
     logs = start(session, [keyword_rule()])
     logs.say(CHANNEL, "Scout", "cyno up on the gate")
@@ -51,27 +51,27 @@ def test_a_channel_pattern_matches_by_wildcard(session):
     session.wait_for_alert(ALPHA, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.exclude")
+@covers("ChatAlert.exclude")
 def test_an_excluded_word_stops_the_alert(session):
     logs = start(session, [keyword_rule(exclude="fake")])
     logs.say(CHANNEL, "Scout", "fake cyno, ignore")
     no_alert(session, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.enabled")
+@covers("ChatAlert.enabled")
 def test_a_disabled_rule_raises_nothing(session):
     logs = start(session, [keyword_rule(enabled=False)])
     logs.say(CHANNEL, "Scout", "cyno up on the gate")
     no_alert(session, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.cooldown_ms")
+@covers("ChatAlert.cooldownMs")
 def test_the_cooldown_keeps_a_repeat_quiet(session):
     for cooldown, entries in ((60000, 1), (0, 2)):
         # A word of its own each round: a cooldown is kept by rule position and word, across profiles, so earlier hits
         # on "cyno" would count. Lines of their own too, as the app drops a line it saw in the last 5 s.
         word = f"beacon{cooldown}"
-        logs = start(session, [keyword_rule(keywords=word, cooldown_ms=cooldown)])
+        logs = start(session, [keyword_rule(keywords=word, cooldownMs=cooldown)])
         logs.say(CHANNEL, "Scout", f"{word} up on the gate")
         session.wait_for_alert(ALPHA, "ChatKeyword")
         pace(0.3)
@@ -83,13 +83,13 @@ def test_the_cooldown_keeps_a_repeat_quiet(session):
 
 
 def test_a_rule_has_its_own_alert_settings(session):
-    logs = start(session, [keyword_rule(alert={"show_text": False, "show_border": True})])
+    logs = start(session, [keyword_rule(alert={"showText": False, "showBorder": True})])
     logs.say(CHANNEL, "Scout", "cyno up on the gate")
     alert = session.wait_for_alert(ALPHA, "ChatKeyword")
     check((alert["shows_text"], alert["shows_border"]) == (False, True), f"alert shows_text={alert['shows_text']}, shows_border={alert['shows_border']}")
 
 
-@covers("CharacterConfig.excludeFromChatAlerts")
+@covers("Character.excludeFromChatAlerts")
 def test_a_character_excluded_from_chat_alerts_gets_none(session):
     logs = start(session, [keyword_rule()], characters=[{"name": ALPHA, "excludeFromChatAlerts": True}])
     session.start_logged_client(BRAVO, system="Jita", channels=(CHANNEL,))
@@ -99,7 +99,7 @@ def test_a_character_excluded_from_chat_alerts_gets_none(session):
 
 # Intel: Alpha sits in Jita; Perimeter is one jump away and Amarr many.
 
-@covers("NotificationType.ChatIntel", "ChatAlertConfig.max_jumps")
+@covers("Kind.ChatIntel", "ChatAlert.maxJumps")
 def test_intel_near_a_client_raises_an_alert_and_far_intel_doesnt(session):
     logs = start(session, [intel_rule()])
     logs.say(INTEL, "Scout", "Amarr +1 neut")
@@ -109,13 +109,13 @@ def test_intel_near_a_client_raises_an_alert_and_far_intel_doesnt(session):
 
 
 def test_intel_out_of_range_raises_nothing(session):
-    logs = start(session, [intel_rule(max_jumps=0)])
+    logs = start(session, [intel_rule(maxJumps=0)])
     logs.say(INTEL, "Scout", "Perimeter +1 neut")
     no_alert(session, "ChatIntel")
 
 
 def test_every_intel_report_is_listed_shown_or_not(session):
-    logs = start(session, [intel_rule(max_jumps=0)])
+    logs = start(session, [intel_rule(maxJumps=0)])
     logs.say(INTEL, "Scout", "Perimeter +1 neut")
     wait_for("the report in the intel history", lambda: (session.state() or {}).get("intel_history"),
              details=lambda: (session.state() or {}).get("intel_history"))

@@ -2,8 +2,9 @@
 
 Usage: python tools/ui_tests/coverage.py [--all]
 
-A setting is `Struct.field`, read from the Zig source by following Config's and GlobalConfig's
-fields; alert types are `NotificationType.X`. Tests claim settings with @covers. Without --all,
+A setting is `Struct.key`, its field's JSON key, read from the Zig source by following Config's and
+Global's fields; a field of a generated type (`style: TextStyle(...)`) is `Struct.field.key`, so each
+text's style counts apart. Alert types are `Kind.X`. Tests claim settings with @covers. Without --all,
 only structs with untested settings are listed.
 """
 
@@ -17,73 +18,77 @@ REPO = HERE.parents[1]
 CONFIG_DIR = REPO / "src" / "config"
 NOTIFICATION_FILE = REPO / "src" / "notifications" / "notification.zig"
 
-ROOTS = ("Config", "GlobalConfig")
+ROOTS = ("Config", "Global")
 # Types saved as one value, though declared as structs.
 VALUE_TYPES = {"KeyList", "Argb", "Position", "WindowSize"}
 # Runtime bookkeeping, not settings.
-SKIPPED_FIELDS = {"allocator", "profile_name", "app", "formatVersion", "id", "load_report", "lastUsedProfile",
-                  "orePricesFetchedAtSeconds", "evestarsTokenProtected", "dialogX", "dialogY"}
+SKIPPED_FIELDS = {"allocator", "profileName", "app", "formatVersion", "id", "loadReport", "lastUsedProfile",
+                  "orePricesFetchedAtSeconds", "evestarsTokenProtected", "dialogX", "dialogY",
+                  "lastSeenVersion", "lastSeenChanges", "lastAutoUpdateVersion"}
 
 # Settings with nothing an end-to-end test can observe, or deliberately left manual; each with why.
 NOT_TESTED = {
-    "WindowFilterConfig.name": "a label in the dialog only",
-    "HotkeyGroupConfig.name": "covered through showBadge and group links",
-    "GlobalConfig.runOnStartup": "writes the real Run registry key",
-    "GlobalConfig.autoRegisterProtocol": "writes the real protocol registration",
-    "GlobalConfig.disableUpdateChecks": "network",
-    "GlobalConfig.evestarsEnabled": "network",
-    "GlobalConfig.evestarsToken": "network",
-    "GlobalConfig.alwaysOnTop": "the config dialog's own window",
-    "GlobalConfig.advancedMode": "the config dialog only",
-    "TimerConfig.scanIntervalMs": "tick timing only; new windows are found by a once-a-second scan regardless",
-    "CharacterConfig.name": "the key every other character setting is found by",
-    "CharacterConfig.windowSize": "only for the config dialog's preview",
+    "WindowFilter.name": "a label in the dialog only",
+    "HotkeyGroup.name": "covered through showBadge and group links",
+    "Global.runOnStartup": "writes the real Run registry key",
+    "Global.autoRegisterProtocol": "writes the real protocol registration",
+    "Global.disableUpdateChecks": "network",
+    "Global.autoUpdate": "network",
+    "Global.updateChannel": "network",
+    "Global.orePriceRefresh": "network",
+    "Global.evestarsEnabled": "network",
+    "Global.evestarsToken": "network",
+    "Global.alwaysOnTop": "the config dialog's own window",
+    "Global.advancedMode": "the config dialog only",
+    "Timer.scanIntervalMs": "tick timing only; new windows are found by a once-a-second scan regardless",
+    "Character.name": "the key every other character setting is found by",
+    "Character.windowSize": "only for the config dialog's preview",
     "ThumbnailSpace.name": "a label in the dialog only",
-    "DisplayConfig.hideThumbnailsDuringRegionSelect": "the config dialog's region tool",
-    "InteractionConfig.animationStyle": "turns Windows' animation off only for the instant of each call; restoring it is tested",    "NotificationType.Generic": "only the config dialog's Test button raises it",
-    "NotificationTypeConfig.sound_volume": "audio output",
-    "NotificationConfig.tts_volume": "audio output",
-    "NotificationConfig.tts_rate": "audio output",
-    "NotificationConfig.tts_max_waiting": "audio output",
-    "NotificationConfig.tts_speak_character_name": "the spoken words, which aren't recorded",
-    "NotificationConfig.tts_use_display_name": "the spoken words, which aren't recorded",
-    "ChatlogConfig.idlePollThreshold": "poll backoff on quiet logs; timing only",
-    "ChatlogConfig.maxPollMultiplier": "poll backoff on quiet logs; timing only",
-    "ChatAlertConfig.name": "a label in the dialog only",
-    "PingTextStyle.shown": "needs a client connected to a game server",
-    "PingTextStyle.color": "needs a client connected to a game server",
-    "PingTextStyle.bg_color": "needs a client connected to a game server",
-    "PingTextStyle.font_size": "needs a client connected to a game server",
-    "PingTextStyle.font_name": "needs a client connected to a game server",
-    "PingTextStyle.font_weight": "needs a client connected to a game server",
-    "PingTextStyle.position": "needs a client connected to a game server",
-    "PingTextStyle.offset_x": "needs a client connected to a game server",
-    "PingTextStyle.offset_y": "needs a client connected to a game server",
-    "PingConfig.update_interval_ms": "needs a client connected to a game server",
-    "ThumbnailConfig.systemConnectionJumps": "drawn into the connection map's image only",
-    "ThumbnailConfig.showSystemConnectionIntel": "drawn into the connection map's image only",
-    "GlobalConfig.language": "words only the config dialog and the drag hint draw, neither recorded",
-    "UrlHotkeyConfig.uploadClipboard": "network",
-    "IntelConfig.shrinkSec": "drawn into the map's image only",
-    "IntelConfig.showClear": "drawn into the map's image only",
-    "MapPanelConfig.showIntel": "the pins are drawn into the map's image only",
-    "MapPanelConfig.liveStats": "network",
-    "MapPanelConfig.trafficSpan": "network",
-    "MapPanelConfig.showStorms": "network",
-    "MapPanelConfig.showIncursions": "network",
-    "MapPanelConfig.showSovTimers": "network",
-    "MapPanelConfig.showWormholes": "network",
-    "MapPanelConfig.showAnsiblex": "network",
-    "MapPanelConfig.showKills": "network",
-    "MapPanelConfig.killLifetimeMin": "network",
-    "MapPanelConfig.routePreference": "routes are sent to the game through ESI",
-    "MapPanelConfig.routeEveryWaypoint": "routes are sent to the game through ESI",
-    "MapPanelConfig.routeAnsiblex": "network",
-    "MapPanelConfig.routeAvoidZone1": "network",
-    "MapPanelConfig.routeAvoidZone2": "network",
-    "MapPanelConfig.routeAvoidZone3": "network",
-    "MapPanelConfig.routeAvoidZone4": "network",
-    "MapPanelConfig.routeAvoidZone5": "network",
+    "Interaction.animationStyle": "turns Windows' animation off only for the instant of each call; restoring it is tested",    "Kind.Generic": "only the config dialog's Test button raises it",
+    "Alert.soundVolume": "audio output",
+    "Notifications.ttsVolume": "audio output",
+    "Notifications.ttsRate": "audio output",
+    "Notifications.ttsMaxWaiting": "audio output",
+    "Notifications.ttsSpeakCharacterName": "the spoken words, which aren't recorded",
+    "Notifications.ttsUseDisplayName": "the spoken words, which aren't recorded",
+    "Chatlog.idlePollThreshold": "poll backoff on quiet logs; timing only",
+    "Chatlog.maxPollMultiplier": "poll backoff on quiet logs; timing only",
+    "ChatAlert.name": "a label in the dialog only",
+    "PingText.shown": "needs a client connected to a game server",
+    "PingText.color": "needs a client connected to a game server",
+    "PingText.style.bgColor": "needs a client connected to a game server",
+    "PingText.style.bgCornerRadius": "needs a client connected to a game server",
+    "PingText.style.fontSize": "needs a client connected to a game server",
+    "PingText.style.fontName": "needs a client connected to a game server",
+    "PingText.style.fontWeight": "needs a client connected to a game server",
+    "PingText.style.position": "needs a client connected to a game server",
+    "PingText.style.offsetX": "needs a client connected to a game server",
+    "PingText.style.offsetY": "needs a client connected to a game server",
+    "Ping.updateIntervalMs": "needs a client connected to a game server",
+    "SystemNameText.connectionJumps": "drawn into the connection map's image only",
+    "SystemNameText.showConnectionIntel": "drawn into the connection map's image only",
+    "Global.language": "words only the config dialog and the drag hint draw, neither recorded",
+    "UrlHotkey.uploadClipboard": "network",
+    "Intel.shrinkSec": "drawn into the map's image only",
+    "Intel.showClear": "drawn into the map's image only",
+    "MapPanel.showIntel": "the pins are drawn into the map's image only",
+    "MapPanel.liveStats": "network",
+    "MapPanel.trafficSpan": "network",
+    "MapPanel.showStorms": "network",
+    "MapPanel.showIncursions": "network",
+    "MapPanel.showSovTimers": "network",
+    "MapPanel.showWormholes": "network",
+    "MapPanel.showAnsiblex": "network",
+    "MapPanel.showKills": "network",
+    "MapPanel.killLifetimeMin": "network",
+    "MapPanel.routePreference": "routes are sent to the game through ESI",
+    "MapPanel.routeEveryWaypoint": "routes are sent to the game through ESI",
+    "MapPanel.routeAnsiblex": "network",
+    "MapPanel.routeAvoidZone1": "network",
+    "MapPanel.routeAvoidZone2": "network",
+    "MapPanel.routeAvoidZone3": "network",
+    "MapPanel.routeAvoidZone4": "network",
+    "MapPanel.routeAvoidZone5": "network",
 }
 
 
@@ -99,33 +104,56 @@ def parse_structs() -> dict[str, list[tuple[str, str]]]:
     return structs
 
 
+def parse_generics() -> dict[str, list[tuple[str, str]]]:
+    """Function returning a struct type to that struct's (field, type) pairs, across src/config/."""
+    generics: dict[str, list[tuple[str, str]]] = {}
+    for path in [CONFIG_DIR.with_suffix(".zig"), *CONFIG_DIR.glob("*.zig")]:
+        source = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^pub fn (\w+)\([^)]*\) type \{\n    return struct \{\n(.*?)\n    \};", source, re.S | re.M):
+            generics[match.group(1)] = re.findall(r"^        ([a-zA-Z]\w*): ([^=\n]+?)\s*(?:=|,)", match.group(2), re.M)
+    return generics
+
+
+def json_name(field: str) -> str:
+    """The field's JSON key, as wire.zig's jsonName saves it."""
+    first, *rest = field.split("_")
+    return first + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
 def notification_types() -> list[str]:
+    """Each alert type's saved name, as wire.zig's jsonTag spells its tag."""
     source = NOTIFICATION_FILE.read_text(encoding="utf-8")
-    body = re.search(r"pub const NotificationType = enum[^{]*\{(.*?)\n\s*(?:pub fn|\};)", source, re.S).group(1)
-    return re.findall(r"^\s+([A-Z]\w*),", body, re.M)
+    body = re.search(r"pub const Kind = enum[^{]*\{(.*?)\n\s*(?:pub fn|\};)", source, re.S).group(1)
+    tags = re.findall(r"^\s+([a-z]\w*),", body, re.M)
+    return ["".join(word[:1].upper() + word[1:] for word in tag.split("_")) for tag in tags]
 
 
 def settings() -> dict[str, list[str]]:
     """Struct name to its setting fields, for every struct reachable from ROOTS."""
     structs = parse_structs()
+    generics = parse_generics()
     found: dict[str, list[str]] = {}
-    pending = list(ROOTS)
+    pending = [(name, structs.get(name, [])) for name in ROOTS]
     while pending:
-        name = pending.pop()
+        name, fields = pending.pop()
         if name in found:
             continue
         found[name] = []
-        for field, type_text in structs.get(name, []):
-            if field in SKIPPED_FIELDS:
+        for field, type_text in fields:
+            if json_name(field) in SKIPPED_FIELDS:
+                continue
+            generic = re.match(r"(\w+)\(", type_text)
+            if generic and generic.group(1) in generics:
+                pending.append((f"{name}.{json_name(field)}", generics[generic.group(1)]))
                 continue
             nested = [t for t in re.findall(r"\w+", type_text) if t in structs and t not in VALUE_TYPES]
-            if "NotificationTypeConfigs" in nested:
-                pending.append("NotificationTypeConfig")
+            if "Alerts" in nested:
+                pending.append(("Alert", structs["Alert"]))
             elif nested:
-                pending.extend(nested)
+                pending.extend((n, structs[n]) for n in nested)
             else:
-                found[name].append(field)
-    found["NotificationType"] = notification_types()
+                found[name].append(json_name(field))
+    found["Kind"] = notification_types()
     return {name: fields for name, fields in found.items() if fields}
 
 

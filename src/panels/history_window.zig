@@ -1,0 +1,270 @@
+//! The window the History and Intel panels share: a header panel listing a notification history, set by its own settings section.
+const std = @import("std");
+const win32 = @import("../platform/win32.zig");
+const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const panel_window = @import("../platform/panel_window.zig");
+const config_mod = @import("../config.zig");
+const history_mod = @import("../notifications/history.zig");
+const header_panel = @import("header_panel.zig");
+const history_look = @import("history_look.zig");
+const history_rows = @import("history_rows.zig");
+const panel_chrome = @import("panel_chrome.zig");
+const panel_header = @import("panel_header.zig");
+const panel_look = @import("panel_look.zig");
+const panel_host = @import("panel_host.zig");
+const panel_lifecycle = @import("panel_lifecycle.zig");
+const panel_menu = @import("panel_menu.zig");
+const panel_menu_look = @import("panel_menu_look.zig");
+const panel_section = @import("panel_section.zig");
+const box = @import("../util/box.zig");
+const log = @import("../log.zig");
+
+const PanelWindow = panel_window.PanelWindow;
+const slog = log.Scoped("history_window");
+
+/// What a render hands its panel's `Content.draw`.
+pub const Scene = struct {
+    /// Borrows the render's snapshot; the rows index it.
+    entries: []const history_mod.Entry,
+    /// Before the panel's own filter.
+    total_count: usize,
+    width: i32,
+    height: i32,
+    /// Where a collapsed panel's summary ends; it starts at the frame's summary_left.
+    summary_right: i32,
+};
+
+/// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
+/// `Content` decls: `SECTION`, naming its Config field and SettingsPage tag, then `NAME`, `History`, its class, title and header.
+/// `Content` functions: `init`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
+pub fn HistoryWindow(comptime Content: type) type {
+    return struct {
+        const Self = @This();
+        const Settings = @FieldType(config_mod.Config, Content.SECTION);
+        const Class = header_panel.HeaderPanel(Self, Content.CLASS_NAME);
+
+        /// What the window borrows from App.
+        pub const Links = struct {
+            host: panel_host.Host,
+            /// Outlives the panel.
+            history: Content.History,
+        };
+
+        panel: PanelWindow,
+        /// Borrowed; outlives the window.
+        store: *config_mod.ProfileStore,
+        /// Borrowed; outlives the window.
+        config: *const config_mod.Config,
+        host: panel_host.Host,
+        instance: win32.HINSTANCE,
+        /// Borrowed; outlives the window.
+        history: Content.History,
+        rows: [history_mod.CAPACITY]history_look.Row = undefined,
+        row_count: usize = 0,
+        /// Each drawn row's top and bottom from the last render, for clicks.
+        row_spans: [history_mod.CAPACITY][2]i32 = undefined,
+        /// How many rows fitted at the last render.
+        drawn_count: usize = 0,
+        hovered_row: ?usize = null,
+        /// The configured font in bold, for what leads each row.
+        bold_font: gdi_overlay.CachedFont = .{},
+        header_fonts: panel_chrome.HeaderFonts = .{},
+        header_input: header_panel.HeaderInput = .{},
+        menu: panel_menu.PanelMenu = .{},
+        content: Content,
+
+        /// For panel_lifecycle: makes the window in `slot`, or logs why not and leaves it null.
+        pub fn create(slot: *?Self, context: panel_host.Context, links: ?Links) void {
+            const started = links orelse {
+                slog.err("Failed to create {s} window: the panel wasn't started", .{Content.NAME});
+                return;
+            };
+            panel_lifecycle.install(Self, slot, init(context, started), null, Content.NAME);
+        }
+
+        /// For panel_lifecycle.
+        pub fn destroy(slot: *?Self) void {
+            if (slot.*) |*window| window.deinit();
+            slot.* = null;
+        }
+
+        fn init(context: panel_host.Context, links: Links) !Self {
+            const settings = &@field(context.store.live, Content.SECTION);
+            try Class.register(context.instance);
+            const panel: PanelWindow = try .init(context.allocator, context.instance, Content.CLASS_NAME, Content.WINDOW_TITLE, panel_lifecycle.windowRect(settings), settings.always_on_top);
+            return .{
+                .panel = panel,
+                .store = context.store,
+                .config = &context.store.live,
+                .host = links.host,
+                .instance = context.instance,
+                .history = links.history,
+                .content = .init(),
+            };
+        }
+
+        pub fn deinit(self: *Self) void {
+            self.menu.deinit(self.panel.allocator);
+            self.header_fonts.deinit(self.panel.allocator);
+            self.bold_font.deinit(self.panel.allocator);
+            self.panel.deinit();
+        }
+
+        pub fn section(self: *const Self) *const Settings {
+            return &@field(self.config, Content.SECTION);
+        }
+
+        pub fn hide(self: *Self) void {
+            self.menu.close();
+            self.panel.hide();
+        }
+
+        pub fn headerLayout(self: *const Self) panel_header.Layout {
+            return .init(@max(1, self.section().width), &Content.HEADER_ACTIONS);
+        }
+
+        pub fn toggleCollapsed(self: *Self) void {
+            panel_section.toggleCollapsed(self.store, Content.SECTION);
+            self.redraw();
+        }
+
+        pub fn runHeaderAction(self: *Self, action: panel_header.Action) void {
+            switch (action) {
+                .pin => panel_section.toggleOnTop(self.store, Content.SECTION),
+                .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
+                .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.SECTION, .{ .mute_sounds = !self.section().mute_sounds }),
+                .clear => if (comptime @hasDecl(Content, "clear")) Content.clear(self),
+            }
+            self.redraw();
+            self.menu.refresh();
+        }
+
+        /// The ⋯ button in screen pixels.
+        fn menuButton(self: *const Self) ?box.Box {
+            const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
+            return panel_menu.screenBox(&self.panel, button);
+        }
+
+        pub fn menuContents(self: *const Self) panel_menu_look.Contents {
+            return panel_section.menuContents(self.config, Content.SECTION, Content.SETTINGS_LABEL, true);
+        }
+
+        pub fn runMenuAction(self: *Self, action: panel_menu_look.Action) void {
+            if (!panel_section.runMenuAction(self.store, Content.SECTION, action)) switch (action) {
+                .command => |command| switch (command) {
+                    .settings => self.host.run(.{ .open_settings = @field(panel_host.SettingsPage, Content.SECTION) }),
+                    .hide => {
+                        self.store.updateSection(Content.SECTION, .{ .show = false });
+                        self.hide();
+                        return;
+                    },
+                },
+                .toggle, .order, .opacity => {},
+            };
+            self.redraw();
+        }
+
+        pub fn isPositionLocked(self: *const Self) bool {
+            return self.section().lock_position;
+        }
+
+        pub fn saveWindowPosition(self: *const Self) void {
+            panel_section.savePosition(self.store, Content.SECTION, &self.panel);
+        }
+
+        /// Now, for input that changed what the panel shows, rather than on the next tick.
+        pub fn redraw(self: *Self) void {
+            self.render() catch |err| {
+                slog.err("Failed to redraw {s} window: {}", .{ Content.NAME, err });
+            };
+        }
+
+        pub fn onLeftClick(self: *Self, x: i32, y: i32) void {
+            if (self.section().collapsed) return;
+            Content.onLeftClick(self, x, y);
+        }
+
+        /// Null for a message left to Windows.
+        pub fn handleMessage(self: *Self, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
+            _ = hwnd;
+            _ = wParam;
+            switch (msg) {
+                win32.WM_MOUSEMOVE => Content.onMouseMove(self, win32.lparamX(lParam), win32.lparamY(lParam)),
+                win32.WM_MOUSELEAVE => Content.onMouseLeave(self),
+                else => {},
+            }
+            return null;
+        }
+
+        /// From the last render.
+        pub fn rowAt(self: *const Self, y: i32) ?usize {
+            for (self.row_spans[0..self.drawn_count], 0..) |span, index| {
+                if (y >= span[0] and y < span[1]) return index;
+            }
+            return null;
+        }
+
+        fn header(self: *const Self) panel_chrome.Header {
+            const settings = self.section();
+            return .{
+                .layout = self.headerLayout(),
+                .title = Content.HEADER_TEXT,
+                .is_collapsed = settings.collapsed,
+                .hovered = self.header_input.hovered,
+                .lit = .init(.{ .pin = settings.always_on_top, .mute = isMuted(settings) }),
+                .accent = self.config.accent_color,
+            };
+        }
+
+        fn isMuted(settings: *const Settings) bool {
+            return if (comptime @hasField(Settings, "mute_sounds")) settings.mute_sounds else false;
+        }
+
+        /// Every setting in the section is hashed, so none can change without a redraw.
+        fn computeRenderSignature(self: *const Self, entries: []const history_mod.Entry, total_count: usize, panel_header_state: *const panel_chrome.Header) u64 {
+            const settings = self.section();
+            var hasher: std.hash.Wyhash = .init(0);
+            panel_chrome.hashHeader(&hasher, panel_header_state);
+            panel_look.hashSettings(&hasher, settings.*);
+            hasher.update(std.mem.asBytes(&self.history.revision));
+            hasher.update(std.mem.asBytes(&total_count));
+            const hovered_row = self.hovered_row orelse std.math.maxInt(usize);
+            hasher.update(std.mem.asBytes(&hovered_row));
+            history_rows.hashEntries(&hasher, entries, &self.config.notifications, settings.show_timestamp);
+            Content.hash(self, &hasher);
+            return hasher.final();
+        }
+
+        /// Called every tick; redraws only when the render signature changed.
+        pub fn render(self: *Self) !void {
+            const settings = self.section();
+            self.panel.followTopmost(settings.always_on_top);
+            try panel_chrome.ensureFonts(&self.panel, settings.font_name, settings.font_size, settings.font_weight);
+            try self.bold_font.ensure(self.panel.allocator, Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
+            try self.header_fonts.ensure(self.panel.allocator);
+
+            var entry_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const all_entries = self.history.snapshot(&entry_buf);
+            var shown_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const entries = Content.buildRows(self, all_entries, &shown_buf);
+            const panel_header_state = self.header();
+            const signature = self.computeRenderSignature(entries, all_entries.len, &panel_header_state);
+            if (self.panel.isUnchanged(signature)) return;
+
+            const panel_width: i32 = @max(1, settings.width);
+            const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
+            const frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
+            defer frame.end();
+            self.drawn_count = 0;
+            Content.draw(self, &frame, .{
+                .entries = entries,
+                .total_count = all_entries.len,
+                .width = panel_width,
+                .height = panel_height,
+                .summary_right = panel_header_state.layout.content_right,
+            });
+            panel_chrome.finish(frame.canvas);
+            self.panel.present(settings.opacity, signature);
+        }
+    };
+}

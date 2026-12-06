@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -19,7 +19,7 @@ Paths are relative to the executable's folder.
 |---|---|
 | `profiles\<name>.json` | A profile. `default.json` is created on first run and can't be deleted. |
 | `profiles\global.settings.json` | [Global settings](#global-settings), shared by all profiles. |
-| `profiles\backup\<unix time>_<name>.json` | Profiles deleted, reset, imported over or backed up by hand, and profiles that failed to parse. Listed in the dialog's Backups tab. |
+| `profiles\backup\<unix time>_<name>.json` | Profiles deleted, reset, imported over or backed up by hand, and profiles that failed to parse. Listed in the profile menu's Restore From Backup. |
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
@@ -45,6 +45,9 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 6 migrates on load: `listView.showIncomingDps`/`showOutgoingDps`/`showMiningRate`/`showBountyRate` stay on only where `combat`/`mining`/`bounty.enabled` was on, and are removed otherwise.
 - `formatVersion` below 7 migrates on load: `display.startX`/`startY` are copied into `listView.x`/`y`, which the Client List used to share with the thumbnails' start position.
 - `formatVersion` below 8 migrates on load: `thumbnail.notifications` splits, its `position`/`offset_x`/`offset_y`/`font_name`/`font_size`/`font_weight`/`bg_color` going to `thumbnail.alertText` and the rest to `notifications`; `combat`'s, `mining`'s, `bounty`'s, `resources`' and `ping`'s text settings move to `thumbnail.combatText`, `miningText`, `bountyText`, `resourcesText` and `pingText`, `enabled` becoming `shown`; `mapPanel.intelShrinkSec`/`intelShowClear` move to `intel.shrinkSec`/`showClear`, and `historyPanel`'s `fontName`/`fontSize`/`fontWeight`/`showTimestamp`/`mergeEnabled`/`mergeWindowSec` are copied into `intelPanel`; a key already in its new section wins.
+- `formatVersion` below 9 migrates on load: the snake_case keys of `thumbnail`'s rate and alert texts, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `notifications`, `chatAlerts` and `windowFilters` become camelCase (`type_configs` becomes `typeConfigs`), and `m3RateUnit`, `iskRateUnit`, `thresholdMode` and a chat alert's `kind` are capitalized (`minute` becomes `Minute`).
+- `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
+- `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`, and `showSystemConnections`/`systemConnectionJumps`/`systemConnectionMapWidth`/`systemConnectionMapHeight`/`showSystemConnectionIntel` become `systemNameText`'s `showConnections`/`connectionJumps`/`connectionMapWidth`/`connectionMapHeight`/`showConnectionIntel`.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -58,6 +61,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **font size** | 6–72 |
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
+| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset, default `0`), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xE6000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
 | **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
@@ -71,10 +75,10 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `8` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
-Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
+Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
 
 ### thumbnail
 
@@ -108,72 +112,19 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `inactiveBorderStyle` | enum | `Solid` | as `borderStyle` |
 | `useUniqueCharacterBorderColors` | bool | `false` | Generated per-character focused border colour. `characters[].borderColors.activeBorderColor` wins. |
 
-**Character name**
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showCharacterName` | bool | `true` | |
-| `characterNameColor` | colour | `0x00FFFFFF` | |
-| `characterNameBgColor` | colour | `0xE6000000` | |
-| `useUniqueCharacterNameColors` | bool | `false` | Generated per-character colour. `characters[].nameColor` wins. |
-| `characterNameFontName` | string | `"Geist"` | |
-| `characterNameFontSize` | int | `12` | font size |
-| `characterNameFontWeight` | enum | `Regular` | weight |
-| `characterNamePosition` | enum | `TopLeft` | position |
-| `characterNameOffsetX`, `characterNameOffsetY` | int | `0` | offset |
-
-**System name** (needs chatlog monitoring)
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showSystemName` | bool | `false` | |
-| `systemNameColor` | colour | `0x00FFFFFF` | |
-| `systemNameBgColor` | colour | `0xE6000000` | |
-| `useUniqueSystemColors` | bool | `false` | Generated colour for systems without a `systemColors` entry. |
-| `systemNameFontName` | string | `"Geist"` | |
-| `systemNameFontSize` | int | `12` | font size |
-| `systemNameFontWeight` | enum | `Regular` | weight |
-| `systemNamePosition` | enum | `BottomLeft` | position |
-| `systemNameOffsetX`, `systemNameOffsetY` | int | `0` | offset |
-| `showSystemConnections` | bool | `false` | Replaces the name with a small gate map of the system and its neighbours. Needs `showSystemName`; systems off the gate map (wormholes) keep the name. |
-| `systemConnectionJumps` | int | `1` | 1–3. Gates out from the system; stops at the region's edge. |
-| `systemConnectionMapWidth` | int | `180` | 80–3840 |
-| `systemConnectionMapHeight` | int | `140` | 60–2160. Names that don't fit are left out. |
-| `showSystemConnectionIntel` | bool | `true` | Circle systems named in intel channels, as the map does. Needs a `chatAlerts` intel rule. |
-
-**Group badge**: names of the character's hotkey groups that have `showBadge` (unnamed groups show their 1-based number).
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showQuickGroupBadge` | bool | `true` | |
-| `quickGroupBadgeColor` | colour | `0xFF44FF44` | |
-| `quickGroupBadgeBgColor` | colour | `0xE6000000` | |
-| `quickGroupBadgePosition` | enum | `RightCenter` | position |
-| `quickGroupBadgeOffsetX`, `quickGroupBadgeOffsetY` | int | `0` | offset |
-| `quickGroupBadgeFontName` | string | `"Geist"` | |
-| `quickGroupBadgeFontSize` | int | `12` | font size |
-| `quickGroupBadgeFontWeight` | enum | `Regular` | weight |
-
-**Session timer**: time logged in, as `42m` or `3h 07m`; resets on logout. A character already logged in at startup counts from its gamelog's session start (with chatlog monitoring) or from when the app first saw it.
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showSessionTimer` | bool | `false` | |
-| `sessionTimerColor` | colour | `0x00FFFFFF` | |
-| `sessionTimerBgColor` | colour | `0xE6000000` | |
-| `sessionTimerPosition` | enum | `RightCenter` | position |
-| `sessionTimerOffsetX` | int | `0` | offset |
-| `sessionTimerOffsetY` | int | `-24` | offset |
-| `sessionTimerFontName` | string | `"Geist"` | |
-| `sessionTimerFontSize` | int | `12` | font size |
-| `sessionTimerFontWeight` | enum | `Regular` | weight |
-
 **Exclusion overlay**: drawn on characters excluded from cycling.
 
 | Key | Type | Default | Values |
 |---|---|---|---|
-| `exclusionOverlayStyle` | enum | `X` | `X` (diagonal cross), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
+| `exclusionOverlayStyle` | enum | `X` | `X` (centred cross, matching the check mark), `DiagonalSlash` (one band), `DiagonalHatch` (45° stripes), `Checkerboard`, `SolidTint` (whole thumbnail), `CircleSlash` (no-entry sign), `None` |
 | `exclusionOverlayColor` | colour | `0x33A62222` | |
+
+**Check mark overlay**: drawn on characters given a check mark.
+
+| Key | Type | Default | Values |
+|---|---|---|---|
+| `checkMarkOverlayStyle` | enum | `Check` | `Check` (centred), `CircleCheck` (in a ring), `CornerCheck` (small, top-right), `SolidTint` (whole thumbnail), `None` |
+| `checkMarkOverlayColor` | colour | `0x332EB84D` | |
 
 **Per-state overrides**: `active`, `inactive`, `alert`, `minimized`, `dragging`. Not shown in the dialog. Each is an object; an omitted or `null` field falls back to the base setting.
 
@@ -187,18 +138,60 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `showBorder` | bool | |
 | `showThumbnail` | bool | Default `true`; `active` defaults to `null` (follows `activeThumbnailHidden`). |
 
+### thumbnail.characterNameText
+
+The character's name, or its `characters[].displayName`.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `true` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `usesUniqueColors` | bool | `false` | | Generated per-character colour. `characters[].nameColor` wins. |
+| `style` | text style | `TopLeft` | | |
+
+### thumbnail.systemNameText
+
+The character's system (needs chatlog monitoring), or a small gate map of it.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `false` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `usesUniqueColors` | bool | `false` | | Generated colour for systems without a `systemColors` entry. |
+| `style` | text style | `BottomLeft` | | Also the gate map's place and font. |
+| `showConnections` | bool | `false` | | Replaces the name with a small gate map of the system and its neighbours; systems off the gate map (wormholes) keep the name. |
+| `connectionJumps` | int | `1` | 1–3 | Gates out from the system; stops at the region's edge. |
+| `connectionMapWidth` | int | `180` | 80–3840 | |
+| `connectionMapHeight` | int | `140` | 60–2160 | Names that don't fit are left out. |
+| `showConnectionIntel` | bool | `true` | | Circle systems named in intel channels, as the map does. Needs a `chatAlerts` intel rule. |
+
+### thumbnail.quickGroupBadgeText
+
+Names of the character's hotkey groups that have `showBadge` (unnamed groups show their 1-based number).
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `false` | | |
+| `color` | colour | `0xFF44FF44` | | |
+| `style` | text style | `RightCenter` | | |
+
+### thumbnail.sessionTimerText
+
+Time logged in, as `42m` or `3h 07m`; resets on logout. A character already logged in at startup counts from its gamelog's session start (with chatlog monitoring) or from when the app first saw it.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `false` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `style` | text style | `RightCenter`, `offsetY` `-24` | | |
+
 ### thumbnail.alertText
 
 Where and how thumbnails draw their alerts; what an alert says and its colour are in [notifications](#notifications).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `position` | enum | `Center` | position | |
-| `offset_x`, `offset_y` | int | `0` | offset | |
-| `font_name` | string | `"Geist"` | | |
-| `font_size` | int | `12` | font size | |
-| `font_weight` | enum | `Regular` | weight | |
-| `bg_color` | colour | `0xE6000000` | | |
+| `style` | text style | `Center` | | |
 
 ### thumbnail.combatText
 
@@ -206,19 +199,16 @@ The thumbnails' incoming and outgoing DPS texts; what's measured is in [combat](
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `shown` | bool | `false` | | |
-| `show_incoming`, `show_outgoing` | bool | `true` | | |
-| `incoming_color` | colour | `0xFFE05A4E` | | |
-| `outgoing_color` | colour | `0xFF68CA6B` | | |
-| `incoming_bg_color`, `outgoing_bg_color` | colour | `0xE6000000` | | |
-| `incoming_font_name`, `outgoing_font_name` | string | `"Geist"` | | |
-| `incoming_font_size`, `outgoing_font_size` | int | `12` | font size | |
-| `incoming_font_weight`, `outgoing_font_weight` | enum | `Regular` | weight | |
-| `incoming_position` | enum | `TopCenter` | position | |
-| `outgoing_position` | enum | `TopCenter` | position | |
-| `incoming_offset_x`, `incoming_offset_y`, `outgoing_offset_x` | int | `0` | offset | |
-| `outgoing_offset_y` | int | `24` | offset | Below Incoming DPS. |
-| `incoming_show_prefix`, `outgoing_show_prefix` | bool | `true` | | `IN:` and `OUT:` |
+| `shown` | bool | `false` | | Both texts. |
+
+**Each DPS text**: `incoming`, `outgoing`.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `true` | | |
+| `showPrefix` | bool | `true` | | `IN:` and `OUT:` |
+| `color` | colour | `0xFFE05A4E`, `0xFF68CA6B` | | |
+| `style` | text style | `TopCenter`; outgoing's `offsetY` `24` | | Outgoing sits below incoming. |
 
 ### thumbnail.miningText
 
@@ -227,15 +217,11 @@ The thumbnails' mining rate text; what's measured, and the rates' units, are in 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
-| `show_isk_rate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
+| `showIskRate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
+| `showLasers` | bool | `true` | | After the m³ rate, on its line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
+| `showPrefix` | bool | `true` | | `M:` |
 | `color` | colour | `0xFF7E98E7` | | |
-| `bg_color` | colour | `0xE6000000` | | |
-| `font_name` | string | `"Geist"` | | |
-| `font_size` | int | `12` | font size | |
-| `font_weight` | enum | `Regular` | weight | |
-| `position` | enum | `BottomRight` | position | |
-| `offset_x`, `offset_y` | int | `0` | offset | |
-| `show_prefix` | bool | `true` | | `M:` |
+| `style` | text style | `BottomRight` | | |
 
 ### thumbnail.bountyText
 
@@ -244,14 +230,9 @@ The thumbnails' bounty rate text; what's measured, and the rate's unit, are in [
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
+| `showPrefix` | bool | `true` | | `ISK:` |
 | `color` | colour | `0xFFE1C747` | | |
-| `bg_color` | colour | `0xE6000000` | | |
-| `font_name` | string | `"Geist"` | | |
-| `font_size` | int | `12` | font size | |
-| `font_weight` | enum | `Regular` | weight | |
-| `position` | enum | `TopRight` | position | |
-| `offset_x`, `offset_y` | int | `0` | offset | |
-| `show_prefix` | bool | `true` | | `ISK:` |
+| `style` | text style | `TopRight` | | |
 
 ### thumbnail.resourcesText
 
@@ -260,16 +241,11 @@ The thumbnails' CPU / RAM / VRAM text; how often it's sampled is in [resources](
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
-| `show_cpu` | bool | `true` | | `GetProcessTimes`, normalised to all logical cores, 0–100 %. First sample reads 0 %. |
-| `show_ram` | bool | `true` | | Working set, MB. |
-| `show_vram` | bool | `true` | | Dedicated GPU memory, MB, via the "GPU Process Memory" perf counter. Omitted when unavailable. |
+| `showCpu` | bool | `true` | | `GetProcessTimes`, normalised to all logical cores, 0–100 %. First sample reads 0 %. |
+| `showRam` | bool | `true` | | Working set, MB. |
+| `showVram` | bool | `true` | | Dedicated GPU memory, MB, via the "GPU Process Memory" perf counter. Omitted when unavailable. |
 | `color` | colour | `0xFFFFFFFF` | | |
-| `bg_color` | colour | `0xE6000000` | | |
-| `font_name` | string | `"Geist"` | | |
-| `font_size` | int | `12` | font size | |
-| `font_weight` | enum | `Regular` | weight | |
-| `position` | enum | `LeftCenter` | position | |
-| `offset_x`, `offset_y` | int | `0` | offset | |
+| `style` | text style | `LeftCenter` | | |
 
 ### thumbnail.pingText
 
@@ -279,12 +255,7 @@ The thumbnails' ping text; how often it's measured is in [ping](#ping).
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `color` | colour | `0xFFFFFFFF` | | |
-| `bg_color` | colour | `0xE6000000` | | |
-| `font_name` | string | `"Geist"` | | |
-| `font_size` | int | `12` | font size | |
-| `font_weight` | enum | `Regular` | weight | |
-| `position` | enum | `RightCenter` | position | |
-| `offset_x`, `offset_y` | int | `0`, `24` | offset | |
+| `style` | text style | `RightCenter`, `offsetY` `24` | | |
 
 ### notifications
 
@@ -293,40 +264,41 @@ Alerts, from game and chat logs (needs [chatlog](#chatlog)) and from your own ac
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `enabled` | bool | `true` | | Every alert. Client List also needs `listView.showNotifications`. |
-| `color` | colour | `0xFFFFFFFF` | | Text colour for types without `text_color`, on thumbnails and in the History and Intel panels. |
-| `suppress_click_duration_ms` | int | `2000` | 0–60000 | Window for `suppress_when_clicked`. |
-| `tts_volume` | int | `100` | 0–100 | |
-| `tts_rate` | int | `0` | −10–10 | SAPI rate. |
-| `tts_speak_character_name` | bool | `true` | | Prefix speech with `"<character>, "`. |
-| `tts_use_display_name` | bool | `false` | | Speak `displayName` instead, when set. |
-| `tts_max_waiting` | int | `3` | 1–10 | Spoken alerts waiting behind the one speaking; past it the oldest waiting one is dropped. |
-| `notified_cycle_retention_seconds` | int | `30` | 5–600 | How long a notified character stays in the `hotkeyCycleNotified` queue; renotifying resets it. |
-| `type_configs` | object | | | One object per type name below. |
+| `color` | colour | `0xFFFFFFFF` | | Text colour for types without `textColor`, on thumbnails and in the History and Intel panels. |
+| `suppressClickDurationMs` | int | `2000` | 0–60000 | Window for `suppressWhenClicked`. |
+| `ttsVolume` | int | `100` | 0–100 | |
+| `ttsRate` | int | `0` | −10–10 | SAPI rate. |
+| `ttsSpeakCharacterName` | bool | `true` | | Prefix speech with `"<character>, "`. |
+| `ttsUseDisplayName` | bool | `false` | | Speak `displayName` instead, when set. |
+| `ttsMaxWaiting` | int | `3` | 1–10 | Spoken alerts waiting behind the one speaking; past it the oldest waiting one is dropped. |
+| `notifiedCycleRetentionSeconds` | int | `30` | 5–600 | How long a notified character stays in the `hotkeyCycleNotified` queue; renotifying resets it. |
+| `typeConfigs` | object | | | One object per type name below. |
 
-**`type_configs.<Type>`**
+**`typeConfigs.<Type>`**
 
 A key left out takes that type's own default.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `enabled` | bool | `true` | | |
-| `show_text` | bool | `true` | | Show the text on thumbnails and the client list. Off keeps the border, sound, speech and history entry. |
-| `duration_ms` | int | `10000`; `3000` for user-action types | 0–60000 | |
-| `throttle_ms` | int | `10000`; `60000` for `TakingDamage`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
-| `suppress_when_focused` | bool | `false` | | Skip while that client has focus. Still listed in Alert History. |
-| `suppress_when_clicked` | bool | `false` | | Skip for `suppress_click_duration_ms` after clicking the thumbnail. Still listed in Alert History. |
-| `show_hidden_thumbnail` | bool | `false` | | Show a thumbnail hidden by focus auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
-| `show_border` | bool | `false` | | Draw the alert border. |
-| `flash_border` | bool | `false` | | Blink the border 4× (150 ms phases) first. Needs `show_border`. |
-| `border_color` | colour? | `null` | | `null` = `alert` state / `borderColor`. |
-| `text_color` | colour? | `null` | | `null` = `color` (thumbnails) / `listView.notificationColor` (Client List). |
-| `color_system_name` | bool | `false` | | Chat intel only: draw the system in its usual name colour when the text starts with it. |
-| `tts_enabled` | bool | `false` | | Speak it. No global switch. |
-| `sound_enabled` | bool | `false` | | Play `sound_path`. No global switch. |
-| `sound_path` | string? | `null` | | Absolute path to `.wav` or `.mp3`. Bundled sounds are in `sounds\` next to the exe. |
-| `sound_volume` | int | `100` | 0–100 | |
-| `custom_text` | string? | `null` | | Replaces built-in text (shown and spoken). Supports placeholders and `\n` (max 3 lines; one line in lists). Falls back to built-in if a used placeholder has no value. |
-| `custom_text_alt` | string? | `null` | | `custom_text` for the type's second state (see table). |
+| `enabled` | bool | `true`; `false` for `MiningCompression` and `Docking` | | |
+| `showText` | bool | `true` | | Show the text on thumbnails and the client list. Off keeps the border, sound, speech and history entry. |
+| `durationMs` | int | `10000`; `3000` for user-action types | 0–60000 | |
+| `throttleMs` | int | `10000`; `60000` for `TakingDamage`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
+| `suppressWhenFocused` | bool | `false` | | Skip while that client has focus. Still listed in Alert History. |
+| `suppressWhenClicked` | bool | `false` | | Skip for `suppressClickDurationMs` after clicking the thumbnail. Still listed in Alert History. |
+| `showHiddenThumbnail` | bool | `false` | | Show a thumbnail hidden by focus auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
+| `showBorder` | bool | `false` | | Draw the alert border, on the thumbnail and round its Client List row. |
+| `flashBorder` | bool | `false` | | Blink the border 6× (150 ms phases) first, even on the focused client. Needs `showBorder`. |
+| `borderColor` | colour? | `null` | | `null` = `alert` state / `borderColor`. |
+| `textColor` | colour? | `null` | | `null` = `color` (thumbnails) / `listView.notificationColor` (Client List). |
+| `chipColor` | colour? | `null` | | Behind the text on the Client List row. `null` = `listView.notificationChipColor`. |
+| `colorSystemName` | bool | `false` | | Chat intel only: draw the system in its usual name colour when the text starts with it. |
+| `ttsEnabled` | bool | `false` | | Speak it. No global switch. |
+| `soundEnabled` | bool | `false` | | Play `soundPath`. No global switch. |
+| `soundPath` | string? | `null` | | Absolute path to `.wav` or `.mp3`. Bundled sounds are in `sounds\` next to the exe. |
+| `soundVolume` | int | `100` | 0–100 | |
+| `customText` | string? | `null` | | Replaces built-in text (shown and spoken). Supports placeholders and `\n` (max 3 lines; one line in lists). Falls back to built-in if a used placeholder has no value. |
+| `customTextAlt` | string? | `null` | | `customText` for the type's second state (see table). |
 
 **Types**: user-action types are marked **U**; types shown on every client are marked **all**.
 
@@ -340,11 +312,12 @@ A key left out takes that type's own default.
 | `AsteroidDepleted` | Mining | Asteroid depleted | `{module}` | |
 | `MiningIdle` | Mining | See [mining](#mining) | | |
 | `MiningStopped` | Mining | See [mining](#mining) | | |
-| `CargoFull` | Mining | `Ship's cargo hold is full` | `{module}` | |
+| `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
+| `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |
@@ -372,13 +345,13 @@ A key left out takes that type's own default.
 | `SavedPositionMove` | General | **U** Moved by `hotkeyMoveToSavedPositions` | | |
 | `Generic` | General | Other game events | `{message}` | |
 
-Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also has `{character}`. Placeholder names are case-insensitive; unknown ones are left as typed. Category drives the Alert History filters. A chat alert looks and sounds as its rule's `alert` says; `type_configs.ChatIntel` and `ChatKeyword` are used only if that rule has since been removed, and the dialog doesn't show them.
+Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also has `{character}`. Placeholder names are case-insensitive; unknown ones are left as typed. Category drives the Alert History filters. A chat alert looks and sounds as its rule's `alert` says; `typeConfigs.ChatIntel` and `ChatKeyword` are used only if that rule has since been removed, and the dialog doesn't show them.
 
 ### timer
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `scanIntervalMs` | int | `50` | 50–1000 | Main tick. Drops to 1 s while no client is open and the dialog is closed. |
+| `scanIntervalMs` | int | `50` | 50–1000 | Main tick, for 2 s after input or a client event and while something is still changing; otherwise 1 s. |
 
 ### display
 
@@ -391,7 +364,6 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 | `monitorIndex` | int? | `null` | 0–9 | `null` = absolute coordinates. |
 | `useMonitorWorkArea` | bool | `true` | | Exclude the taskbar. |
 | `honorSavedPositions` | bool | `true` | | Use `characters[].position`. |
-| `hideThumbnailsDuringRegionSelect` | bool | `true` | | Hide thumbnails while drawing a space's region. |
 
 ### listView
 
@@ -419,11 +391,13 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `useUniqueSystemColors` | bool | `false` | | |
 | `useUniqueCharacterNameColors` | bool | `false` | | The list's own in every view mode. |
 | `activeColor` | colour? | `null` | | Active row's dot, tint and name; `null` = `accentColor`. |
-| `useUniqueActiveColors` | bool | `false` | | Character's generated colour as its active colour. |
+| `useUniqueActiveColors` | bool | `true` | | Character's generated colour as its active colour. |
 | `showNotifications` | bool | `true` | | |
-| `notificationColor` | colour | `0xFFFFFFFF` | | For types without `text_color`. |
+| `notificationColor` | colour | `0xFFFFFFFF` | | For types without `textColor`. |
+| `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
+| `showMiningLasers` | bool | `true` | | After the mining rate, `●` per cycling laser and `○` per idle one, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |
 | `outgoingDpsColor` | colour | `0xFF68CA6B` | | |
 | `miningRateColor` | colour | `0xFF7E98E7` | | |
@@ -466,10 +440,10 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, turns this off. |
+| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, hides it until shown again or the app restarts, leaving this on. |
 | `x`, `y` | int | `330`, `60` | screen | |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
-| `height` | int | `600` | 330–2160 | Inside the window's frame. Saved when the window is resized. |
+| `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
 | `alwaysOnTop` | bool | `true` | | Keep the window above others, game clients included. |
 | `lockPosition` | bool | `false` | | Its title bar no longer drags the window. |
 | `rememberPosition` | bool | `true` | | Save position on drag. |
@@ -500,10 +474,11 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeAnsiblex` | bool | `false` | | Plan routes sent through Eve Stars through the account's Ansiblex gates. Keep the game's Ansiblex setting the same. |
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
+| `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 
 ### intelPanel
 
-The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `custom_text` or `text_color`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it. Also toggled from the tray. Clearing the history clears both.
+The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -526,13 +501,13 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `showTimestamp` | bool | `false` | | Also the map's Intel card. |
 | `mergeEnabled` | bool | `false` | | Merge identical back-to-back reports into one row marked `×N`; also the map's Intel card. |
 | `mergeWindowSec` | int | `10` | 1–300 | Max gap to merge. |
-| `colorSystemNames` | bool | `true` | | Draw each row's system in its name colour: `systemColors`, then unique colours if on, then the default. Doesn't need a rule's `color_system_name`. |
+| `colorSystemNames` | bool | `true` | | Draw each row's system in its name colour: `systemColors`, then unique colours if on, then the default. Doesn't need a rule's `colorSystemName`. |
 | `range` | enum | `All` | `OneJump` `FiveJumps` `TenJumps` `All` | *Detached.* Lists only reports this close to the nearest client; set by the range filter. Reports no client can reach show only under `All`. |
 | `muteSounds` | bool | `false` | | Silences intel alerts' sound and speech; the detached panel's speaker button. |
 
 ### intel
 
-How chat intel marks systems, on the map (`mapPanel.showIntel`) and on the thumbnails' connection maps (`thumbnail.showSystemConnectionIntel`).
+How chat intel marks systems, on the map (`mapPanel.showIntel`) and on the thumbnails' connection maps (`thumbnail.systemNameText.showConnectionIntel`).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -549,7 +524,7 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `enabled` | bool | `true` | | |
 | `groups` | string[] | `[]` | | Hotkey group names held. |
 | `holdsLoginScreen` | bool | `false` | | Marks the Login Screen space. |
-| `holdsUnassigned` | bool | `false` | | Marks the Unassigned Characters space. |
+| `holdsUnassigned` | bool | `false` | | Marks the Unassigned space. |
 | `takesUnassigned` | bool | `false` | | Append unassigned characters after its own. |
 | `takesLoginScreen` | bool | `false` | | Append login-screen clients last. |
 | `x`, `y` | int? | `null` | screen | |
@@ -561,10 +536,10 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `limitToThumbnailSize` | bool | `false` | | Cap cells at `thumbnail.width`/`height` (DPI-scaled). |
 
 Rules:
-- Every profile has one Login Screen and one Unassigned Characters space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
+- Every profile has one Login Screen and one Unassigned space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
 - A space places thumbnails only when enabled with `x`, `y`, `width` and `height` all set.
 - A character goes to the first enabled space holding any of its groups.
-- Characters no space holds go to Unassigned Characters if usable, else the first space with `takesUnassigned`, else are placed by hand.
+- Characters no space holds go to the Unassigned space if usable, else the first space with `takesUnassigned`, else are placed by hand.
 - Login-screen clients go to Login Screen if usable, else the first space with `takesLoginScreen`, else are placed by hand.
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.
@@ -602,6 +577,7 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
 | `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` disables Windows' minimize/restore animation around the app's own minimize/restore calls, then restores the setting. |
 | `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. |
+| `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |
 | `clickTrigger` | enum | `MouseDown` | `MouseDown` `MouseUp` | When left-click activates. |
 | `clickThrough` | bool | `false` | | Thumbnails and Client List ignore the mouse. Disables clicking, exclusion, dragging and hover zoom. |
 | `hoverCursor` | enum | `Default` | `Default` `Hand` `Crosshair` `Move` `Help` | Over thumbnails and Client List rows. |
@@ -618,6 +594,15 @@ Excluded characters are skipped by group cycling and [travel](#travel), and by a
 | `enableShiftClickExclude` | bool | `true` | `false`: Shift+click activates like a plain click. |
 | `autoMinimizeExcluded` | bool | `false` | Minimize a client when it's excluded. |
 | `logoutClearsExclusion` | bool | `true` | Logging out to the login screen re-includes the character. |
+
+### checkMark
+
+A check mark is a visual marker only, toggled by Ctrl+left-click. Runtime-only, like exclusion.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `enableCtrlClickCheck` | bool | `false` | `false`: Ctrl+click activates like a plain click. Shift+Ctrl+click excludes. |
+| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen removes the check mark. |
 
 ### autoMinimize
 
@@ -658,25 +643,24 @@ Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `window_seconds` | int | `60` | 5–600 | **0 = default.** DPS = damage in window ÷ window. Early in a fight, damage after the first second ÷ elapsed; hidden for the first 3 s. |
-| `update_interval_ms` | int | `1000` | 1000–10000 | Display refresh. Alerts check every second. |
-| `damage_alert_excluded_weapons` | string | `""` | | Comma-separated, case-insensitive weapon-name substrings that count toward DPS but don't raise `TakingDamage`. |
+| `windowSeconds` | int | `60` | 5–600 | **0 = default.** DPS = damage in window ÷ window. Early in a fight, damage after the first second ÷ elapsed; hidden for the first 3 s. |
+| `updateIntervalMs` | int | `1000` | 1000–10000 | Display refresh. Alerts check every second. |
+| `damageAlertExcludedWeapons` | string | `""` | | Comma-separated, case-insensitive weapon-name substrings that count toward DPS but don't raise `TakingDamage`. |
 
-`TakingDamage` fires on incoming hits, at most once per its `throttle_ms`, and stops when the hits stop.
+`TakingDamage` fires on incoming hits, at most once per its `throttleMs`, and stops when the hits stop.
 
 ### mining
 
-m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker and its alerts run while either shows the rate.
+m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle and how many lasers are fitted from the yields' timing; a `CargoFull`, `CrystalBroke` or `AsteroidDepleted` line stops a laser. Undocking or changing system forgets them, and a laser idle for 5 minutes no longer counts as fitted.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `window_seconds` | int | `60` | 30–3600 | **0 = default.** Rate = m³ in window ÷ window. Early on, units after the first cycle ÷ time from first to latest yield. |
-| `update_interval_ms` | int | `1000` | 1000–10000 | |
-| `m3_rate_unit` | enum | `hour` | `hour` `minute` | The m3 rate's period, on thumbnails and the Client List. |
-| `isk_rate_unit` | enum | `hour` | `hour` `minute` | |
-| `idle_alert_window_seconds` | int | `30` | 30–600 | **0 = default.** `MiningIdle` fires once when events in this window ≤ `idle_alert_threshold`, after mining for a full window; rearms above it. |
-| `idle_alert_threshold` | int | `1` | 0–60 | |
-| `stopped_alert_window_seconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
+| `windowSeconds` | int | `60` | 30–3600 | **0 = default.** Rate = m³ in window ÷ window. Early on, units after the first cycle ÷ time from first to latest yield. |
+| `updateIntervalMs` | int | `1000` | 1000–10000 | |
+| `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period, on thumbnails and the Client List. |
+| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | |
+| `idleAlertWindowSeconds` | int | `30` | 30–240 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. Not for a laser stopped by Crystal Broke, Cargo Full or Asteroid Depleted. |
+| `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
 
 ### bounty
 
@@ -684,9 +668,9 @@ ISK rate from gamelog `(bounty)` lines (`… ISK added to next bounty payout`), 
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `window_seconds` | int | `1200` | 60–3600 | **0 = default.** |
-| `update_interval_ms` | int | `1000` | 1000–10000 | |
-| `isk_rate_unit` | enum | `hour` | `hour` `minute` | The ISK rate's period, on thumbnails and the Client List. |
+| `windowSeconds` | int | `1200` | 60–3600 | **0 = default.** |
+| `updateIntervalMs` | int | `1000` | 1000–10000 | |
+| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period, on thumbnails and the Client List. |
 
 ### resources
 
@@ -694,7 +678,7 @@ Per-client CPU / RAM / VRAM, sampled from the OS (no logs needed) while [thumbna
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `update_interval_ms` | int | `10000` | 1000–60000 | |
+| `updateIntervalMs` | int | `10000` | 1000–60000 | |
 
 ### ping
 
@@ -702,7 +686,7 @@ Per-client round trip to its game server, measured while [thumbnail.pingText](#t
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `update_interval_ms` | int | `10000` | 1000–60000 | |
+| `updateIntervalMs` | int | `10000` | 1000–60000 | |
 
 ### travel
 
@@ -711,10 +695,10 @@ Fires `TravelLeftBehind` when a character isn't in the group's system. Checked a
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `enabled` | bool | `false` | | |
-| `window_seconds` | int | `30` | 1–3600 | **0 = default.** Grace period after the last group member arrives. |
-| `threshold_mode` | enum | `percent` | `percent` `count` | |
-| `threshold_percent` | float | `50.0` | 1–100 | Share of eligible characters that must share a system for it to count as the group. |
-| `threshold_count` | int | `2` | 1–50 | As above, as a count. |
+| `windowSeconds` | int | `30` | 1–3600 | **0 = default.** Grace period after the last group member arrives. |
+| `thresholdMode` | enum | `Percent` | `Percent` `Count` | |
+| `thresholdPercent` | float | `50.0` | 1–100 | Share of eligible characters that must share a system for it to count as the group. |
+| `thresholdCount` | int | `2` | 1–50 | As above, as a count. |
 
 Only eligible characters count: those that have jumped (by gate or Conduit, not undocking) at least once this session and aren't [excluded](#exclusion) from cycling. Exclude a character you've set aside, like a scout ahead or a parked hauler, so it isn't flagged for being on its own. The group system is the one most eligible characters share. A straggler is flagged once; its next jump rearms.
 
@@ -786,7 +770,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `excludeFromCloseAll` | bool | `false` | |
 | `excludeFromAutoMove` | bool | `false` | |
 | `excludeFromChatAlerts` | bool | `false` | This client never receives chat alerts. |
-| `keepFullSpeed` | bool | `false` | Client Speed never slows this client in the background, and Windows' efficiency mode is kept off it. |
+| `excludeFromCpuPriority` | bool | `false` | CPU Priority never slows this client in the background, and Windows' efficiency mode is kept off it. |
 | `hideThumbnail` | bool | `false` | Hide its thumbnail; takes no space cell. |
 | `hideFromClientList` | bool | `false` | Hide its row in the client list. |
 | `notificationsMuted` | bool | `false` | No alerts on this character, from game events or chat. |
@@ -802,23 +786,23 @@ An exact name beats a pattern regardless of order; otherwise the first match win
 
 ### chatAlerts
 
-Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, then keyword, each in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
+Rules for chat messages that raise an alert. Needs [chatlog](#chatlog). Rules are checked intel first, smallest `maxJumps` first, then keyword, ties in list order; a message alerts once, for the first rule it matches. Your own characters' messages never alert, and a line logged by several clients alerts once.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `name` | string | `""` | | |
 | `enabled` | bool | `true` | | |
-| `kind` | enum | `intel` | `intel` `keyword` | `intel`: a system named in the message within `max_jumps` of a client alerts the nearest clients. `keyword`: one of `keywords` in the message alerts the client that logged it. |
+| `kind` | enum | `Intel` | `Intel` `Keyword` | `Intel`: a system named in the message within `maxJumps` of a client alerts the nearest clients. `Keyword`: one of `keywords` in the message alerts the client that logged it. |
 | `channels` | string | `""` | | Comma-separated channel names, with `*` `?` `#` patterns as in `systemColors`. Empty never matches. |
 | `keywords` | string | `""` | | Keyword rules: comma-separated words or phrases, case-insensitive, matched as whole words. Empty never matches. |
 | `exclude` | string | `""` | | Comma-separated words or phrases that stop the message matching this rule. |
-| `max_jumps` | int | `5` | 0–30 | Intel rules: how far the system may be from a client. |
-| `cooldown_ms` | int | `15000` | 0–300000 | How long the same system or keyword stays quiet for this rule after alerting. |
-| `alert` | object | | | How the alert looks and sounds, as [`type_configs.<Type>`](#notifications); `throttle_ms` and `show_text` default to `0` and `false`. |
+| `maxJumps` | int | `5` | 0–30 | Intel rules: how far the system may be from a client. |
+| `cooldownMs` | int | `15000` | 0–300000 | How long the same system or keyword stays quiet for this rule after alerting. |
+| `alert` | object | | | How the alert looks and sounds, as [`typeConfigs.<Type>`](#notifications); `throttleMs` and `showText` default to `0` and `false`. |
 
 System names that are ordinary words (`Pain`) only count written as spelled; names with a digit or hyphen match in any case. An intel message with no client in range doesn't alert. A client with `excludeFromChatAlerts` or `notificationsMuted` never receives an alert; a keyword alert its listener can't receive goes to another client.
 
-`custom_text` placeholders: intel `{system}` `{jumps}` `{pilot}` `{channel}` `{message}` `{character}`; keyword `{keyword}` `{pilot}` `{channel}` `{message}` `{character}`.
+`customText` placeholders: intel `{system}` `{jumps}` `{pilot}` `{channel}` `{message}` `{character}`; keyword `{keyword}` `{pilot}` `{channel}` `{message}` `{character}`.
 
 ### windowFilters
 
@@ -828,8 +812,8 @@ Which windows get thumbnails. A profile without the key gets the EVE filter belo
 |---|---|---|---|
 | `name` | string | `""` | Thumbnail label for non-EVE windows. |
 | `enabled` | bool | `true` | |
-| `class_names` | string[] | `[]` | Exact, case-sensitive. Empty = any. |
-| `executable_names` | string[] | `[]` | Case-insensitive suffix of the executable path. Empty = any. |
+| `classNames` | string[] | `[]` | Exact, case-sensitive. Empty = any. |
+| `executableNames` | string[] | `[]` | Case-insensitive suffix of the executable path. Empty = any. |
 
 A window must pass both lists; a filter with both empty matches nothing. Non-EVE windows get thumbnails and hotkeys but no log features, and are ignored by Minimize All, Close All, auto-minimize and auto-move.
 
@@ -853,6 +837,9 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
+| `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
+| `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
+| `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
 | `runOnStartup` | bool | `false` | `HKCU\…\Run` entry, re-applied each launch, and removed while off. |
 | `autoRegisterProtocol` | bool | `true` | Register `evemajpreview://` at startup if missing. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
@@ -860,11 +847,13 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
 | `protocolLinks.allowCloseGroup` | bool | `false` | As above, `group/close/<group>`. |
 | `protocolLinks.allowExitApp` | bool | `false` | As above, `hotkey/exit_app`. |
-| `clientSpeed` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. A client running as administrator needs the app to as well. |
-| `clientSpeed.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
-| `clientSpeed.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
-| `clientSpeed.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
-| `disableUpdateChecks` | bool | `false` | |
+| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. A client running as administrator needs the app to as well. |
+| `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
+| `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
+| `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
+| `disableUpdateChecks` | bool | `false` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
+| `autoUpdate` | bool | `false` | Installs a new version the startup check finds before the app starts, then restarts. |
+| `updateChannel` | enum | `Stable` | `Stable`, `Dev`. `Dev` also offers prereleases (`vX.Y.Z-dev.N`), and installs them with Update Now. |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
 | `hotkeyCycleAllClientsForward`, `hotkeyCycleAllClientsBackward` | keys | | All logged-in clients, in `characters` order, then the rest. |
@@ -876,7 +865,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `urlHotkeys` | `[{hotkey, url, uploadClipboard}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
 | `urlHotkeys[].uploadClipboard` | bool | `false` | POST clipboard text to `url` as form field `Paste anything`, put the result URL on the clipboard and open it; falls back to opening `url`. For `adashboard.info`. |
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
-| `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last Fetch Prices. |
+| `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
+| `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |
 | `evestarsEnabled` | bool | `true` | Off, the map drops its right-click destinations and Avoid System, whatever `evestarsToken` holds. |
 | `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
 | `evestarsTokenProtected` | string | `""` | `evestarsToken` encrypted with Windows DPAPI, in base64. Only the Windows account that saved it can decrypt it, so after moving this file to another account or PC, enter the token again. |
@@ -890,9 +880,9 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `chatlog.enabled` | bool | `false` | | |
 | `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). `%VAR%` expanded; unknown variables kept literally. `/` is read as `\`. |
 | `chatlog.gamelogDir` | string | `""` | | As above, `Gamelogs`. |
-| `chatlog.pollIntervalMs` | int | `500` | 100–5000 | |
+| `chatlog.pollIntervalMs` | int | `250` | 100–5000 | Polling pauses while no clients are running. |
 | `chatlog.idlePollThreshold` | int | `600` | 1–1000 | Idle polls before a file's poll interval doubles. |
-| `chatlog.maxPollMultiplier` | int | `2` | 1–8 | Backoff cap. Any change resets to 1×. |
+| `chatlog.maxPollMultiplier` | int | `1` | 1–8 | Backoff cap. Any change resets to 1×. |
 
 ## Command line and protocol
 

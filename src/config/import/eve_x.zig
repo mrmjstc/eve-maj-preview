@@ -196,12 +196,12 @@ fn appearance(draft: *Draft, source: Source) !void {
     if (values.get(visuals, "ShowAllColoredBorders")) |v| try draft.setBool("thumbnail.showBorderWhenInactive", values.truthy(v));
 
     if (values.get(visuals, "ShowThumbnailTextOverlay")) |v| try draft.setBool("thumbnail.showText", values.truthy(v));
-    try draft.setColor("thumbnail.characterNameColor", values.rgbColor(values.stringAt(visuals, "ThumbnailTextColor")));
+    try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(values.stringAt(visuals, "ThumbnailTextColor")));
     const font = values.stringAt(visuals, "ThumbnailTextFont");
     try draft.setOverlayFont(if (hasText(font)) font else null, values.number(values.get(visuals, "ThumbnailTextSize")));
     const margins = values.objectAt(visuals, "ThumbnailTextMargins");
-    try draft.setNumber("thumbnail.characterNameOffsetX", values.number(values.get(margins, "x")));
-    try draft.setNumber("thumbnail.characterNameOffsetY", values.number(values.get(margins, "y")));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetX", values.number(values.get(margins, "x")));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetY", values.number(values.get(margins, "y")));
 
     if (values.number(values.get(visuals, "ThumbnailOpacity"))) |percent| try draft.setNumber("thumbnail.thumbnailOpacity", values.opacityFromPercent(percent));
     if (source.first(&.{ .{ visuals, "HideThumbnailsOnLostFocus" }, .{ source.behavior, "HideThumbnailsOnLostFocus" } })) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
@@ -210,7 +210,7 @@ fn appearance(draft: *Draft, source: Source) !void {
     try draft.setNumber("thumbnail.width", values.number(values.get(start, "width")));
     try draft.setNumber("thumbnail.height", values.number(values.get(start, "height")));
 
-    try draft.setBool("thumbnail.showSystemName", values.flag(values.get(source.global, "ShowSystemName")));
+    try draft.setBool("thumbnail.systemNameText.shown", values.flag(values.get(source.global, "ShowSystemName")));
     try draft.setBool("thumbnail.activeThumbnailHidden", values.flag(source.first(&.{ .{ source.global, "HideActiveThumbnail" }, .{ source.behavior, "HideThumbForActiveWin" } })));
 }
 
@@ -398,8 +398,8 @@ test "countHotkeys and countPositions skip placeholder names" {
         \\{"Hotkeys":[{"Pilot A":"F1"},{"Example Name1":"F2","Pilot B":"^F3"}],
         \\ "Positions":{"Pilot A":{},"EVE":{},"Cycle Group 1":{}}}
     );
-    try testing.expectEqual(@as(usize, 2), countHotkeys(values.arrayAt(root, "Hotkeys")));
-    try testing.expectEqual(@as(usize, 1), countPositions(values.objectAt(root, "Positions")));
+    try testing.expectEqual(2, countHotkeys(values.arrayAt(root, "Hotkeys")));
+    try testing.expectEqual(1, countPositions(values.objectAt(root, "Positions")));
 }
 
 test "hasText is false for null and whitespace" {

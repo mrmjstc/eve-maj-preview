@@ -30,7 +30,7 @@ const BOUNTY_INTERVAL_MS = 3000;
 const COMBAT_INTERVAL_MS = 2000;
 const ROUTE_JUMPS = 3;
 const ROUTE_INTERVAL_MS = 10000;
-/// Past any system's name, which is all a state file holds.
+/// Longer than any system's name, which is all a state file holds.
 const MAX_STATE_BYTES = 256;
 
 pub const State = enum {
@@ -53,6 +53,8 @@ pub const Burst = enum {
     bounty,
     /// Three minutes of a real gamelog, on its own timing.
     mining,
+    /// The same replay, with its second laser stopping after a minute while the first keeps on.
+    mining_one_idle,
     combat_in,
     combat_out,
     miss,
@@ -63,6 +65,7 @@ pub const Burst = enum {
         return switch (self) {
             .bounty => "Bounties",
             .mining => "Mining",
+            .mining_one_idle => "Mining, one laser idle",
             .combat_in => "Incoming fire",
             .combat_out => "Outgoing fire",
             .miss => "Misses",
@@ -73,7 +76,7 @@ pub const Burst = enum {
     fn task(self: Burst) Task {
         return switch (self) {
             .bounty => .bounty,
-            .mining => .mining,
+            .mining, .mining_one_idle => .mining,
             .combat_in, .combat_out, .miss, .mixed_combat => .combat,
         };
     }
@@ -81,14 +84,14 @@ pub const Burst = enum {
     fn intervalMs(self: Burst) u64 {
         return switch (self) {
             .bounty => BOUNTY_INTERVAL_MS,
-            .combat_in, .combat_out, .miss, .mixed_combat, .mining => COMBAT_INTERVAL_MS,
+            .combat_in, .combat_out, .miss, .mixed_combat, .mining, .mining_one_idle => COMBAT_INTERVAL_MS,
         };
     }
 
     /// The step each tick runs; not for mining, which replays its own lines.
     fn action(self: Burst) schedule_mod.Action {
         return switch (self) {
-            .mining => unreachable,
+            .mining, .mining_one_idle => unreachable,
             .bounty => .{ .activity = .bounty },
             .combat_in => .{ .activity = .combat_in },
             .combat_out => .{ .activity = .combat_out },
@@ -381,7 +384,7 @@ pub const Fleet = struct {
         self.note(.info, "{s} joined {s}", .{ client.name, trimmed });
     }
 
-    /// Bounty and combat run a minute; mining replays three minutes of a real gamelog.
+    /// Bounty and combat run a minute; mining replays three minutes of a real gamelog, and with one laser idle runs on to eight.
     pub fn startBurst(self: *Fleet, index: usize, burst: Burst) void {
         const client = &self.clients.items[index];
         if (!self.isWritable(client)) return;
@@ -539,6 +542,7 @@ pub const Fleet = struct {
             .mining => for (lines.MINING_REPLAY, 0..) |replayed, replay_index| {
                 try self.schedule.add(now + @as(u64, replayed.offset_seconds) * std.time.ms_per_s, name, .mining, .{ .mining = replay_index });
             },
+            .mining_one_idle => try self.scheduleOneIdle(name, now),
             .bounty, .combat_in, .combat_out, .miss, .mixed_combat => {
                 var due = now;
                 while (due < now + BURST_SECONDS * std.time.ms_per_s) : (due += burst.intervalMs()) {
@@ -546,6 +550,24 @@ pub const Fleet = struct {
                 }
             },
         }
+    }
+
+    /// The replay with one laser stopping, then that laser's yields repeated to ONE_LASER_SECONDS, with what to expect along the way.
+    fn scheduleOneIdle(self: *Fleet, name: []const u8, now_ms: u64) !void {
+        const ms_per_s = std.time.ms_per_s;
+        for (lines.MINING_REPLAY, 0..) |replayed, replay_index| {
+            if (!lines.keepsWithOneLaser(replay_index)) continue;
+            try self.schedule.add(now_ms + @as(u64, replayed.offset_seconds) * ms_per_s, name, .mining, .{ .mining = replay_index });
+        }
+        var offset_seconds: u64 = lines.MINING_REPLAY[lines.MINING_REPLAY.len - 1].offset_seconds + lines.MINING_CYCLE_SECONDS;
+        while (offset_seconds <= lines.ONE_LASER_SECONDS) : (offset_seconds += lines.MINING_CYCLE_SECONDS) {
+            try self.schedule.add(now_ms + offset_seconds * ms_per_s, name, .mining, .{ .mining = lines.REPEATED_YIELD_INDEX });
+        }
+        // The idle laser shows a cycle after it stops, and is forgotten 5 minutes after that.
+        const idle_seconds = lines.SECOND_LASER_STOP_SECONDS + 2 * lines.MINING_CYCLE_SECONDS;
+        try self.schedule.add(now_ms + idle_seconds * ms_per_s, name, .mining, .{ .expect = "one filled circle and one ring; Laser Idle once the Idle Time passes" });
+        try self.schedule.add(now_ms + (idle_seconds + 5 * std.time.s_per_min) * ms_per_s, name, .mining, .{ .expect = "the ring gone, one filled circle left" });
+        try self.schedule.add(now_ms + (lines.ONE_LASER_SECONDS + 2 * lines.MINING_CYCLE_SECONDS) * ms_per_s, name, .mining, .{ .expect = "the last circle a ring; gone 5 minutes later" });
     }
 
     fn addClient(self: *Fleet, name: []const u8) !void {

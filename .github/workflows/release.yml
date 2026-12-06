@@ -36,6 +36,13 @@ jobs:
       - name: Run the source checks
         run: python tools/checks/run_all.py
 
+      # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
+      - name: Fetch dependencies
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 3; $i++) { zig build --fetch=all; if ($LASTEXITCODE -eq 0) { exit 0 } }
+          exit 1
+
       - name: Run the unit tests
         run: zig build test
 
@@ -52,4 +59,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_RELEASE: ${{ secrets.DISCORD_WEBHOOK_RELEASE }}
           DISCORD_WEBHOOK_DEV: ${{ secrets.DISCORD_WEBHOOK_DEV }}
-        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller -RequireSignature

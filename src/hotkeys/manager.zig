@@ -15,7 +15,6 @@ const commands_mod = @import("commands.zig");
 const messages = @import("../messages.zig");
 const log = @import("../log.zig");
 
-const GlobalConfig = config_mod.GlobalConfig;
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
 const Commands = commands_mod.Commands;
@@ -27,22 +26,22 @@ const KEY_NAME_SIZE = 32;
 /// What the manager borrows from App, which outlives it and keeps these across the Save that recreates it.
 pub const Borrowed = struct {
     store: *config_mod.ProfileStore,
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// The hidden window hotkeys post to.
     timer_hwnd: win32.HWND,
 };
 
 pub const HotkeyManager = struct {
     allocator: std.mem.Allocator,
-    /// The saved copy, for the bindings and the groups and characters their ids index into; other settings read live().
+    /// The saved copy: the bindings come from it, and their ids index its groups and characters; other settings read live().
     config: *const config_mod.Config,
     /// Borrowed; outlives the manager.
     store: *config_mod.ProfileStore,
     /// Borrowed; outlives the manager.
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// See Borrowed.timer_hwnd.
     timer_hwnd: win32.HWND,
-    hotkey_map: std.AutoHashMap(c_int, HotkeyAction),
+    hotkey_map: std.AutoHashMapUnmanaged(c_int, HotkeyAction),
     /// What the registered actions' index slices borrow from; null while none are registered.
     plan: ?plan_mod.Plan = null,
     /// The suspend hotkey itself stays live.
@@ -64,7 +63,7 @@ pub const HotkeyManager = struct {
             .store = borrowed.store,
             .global_settings = borrowed.global_settings,
             .timer_hwnd = borrowed.timer_hwnd,
-            .hotkey_map = .init(allocator),
+            .hotkey_map = .empty,
         };
     }
 
@@ -76,7 +75,7 @@ pub const HotkeyManager = struct {
     fn planSettings(self: *const HotkeyManager) plan_mod.Settings {
         return .{
             .characters = self.config.characters.items,
-            .groups = self.config.hotkeyGroups.items,
+            .groups = self.config.hotkey_groups.items,
             .hotkeys = &self.config.hotkeys,
             .global = self.global_settings,
         };
@@ -120,7 +119,7 @@ pub const HotkeyManager = struct {
         }
         if (registered.isEmpty()) return entry.keys.len;
 
-        self.hotkey_map.put(entry.id, entry.action) catch |err| {
+        self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
             slog.err("Failed to track hotkey ({s}): {}", .{ entry.description, err });
             for (registered.slice()) |virtual_key| hooks.unregister(virtual_key);
             return entry.keys.len;
@@ -133,7 +132,7 @@ pub const HotkeyManager = struct {
         hooks.hold();
         defer hooks.releaseHold();
         self.unregisterAll();
-        hooks.setExactModifiers(self.config.hotkeys.exactHotkeyModifiers);
+        hooks.setExactModifiers(self.config.hotkeys.exact_hotkey_modifiers);
 
         var built = try plan_mod.build(self.allocator, self.planSettings());
         if (built.isEmpty()) {
@@ -187,11 +186,11 @@ pub const HotkeyManager = struct {
 
         const verdict = plan_mod.pressVerdict(.{
             .is_repeat = hook_bindings.isRepeat(lParam),
-            .allows_repeat = self.live().hotkeys.allowHotkeyAutoRepeat,
+            .allows_repeat = self.live().hotkeys.allow_hotkey_auto_repeat,
             .is_suspend_key = action.* == .suspend_hotkeys,
             .are_hotkeys_suspended = self.are_hotkeys_suspended,
             .is_dialog_recording = self.is_dialog_suspended,
-            .requires_eve_focus = self.live().hotkeys.requireEveFocus,
+            .requires_eve_focus = self.live().hotkeys.require_eve_focus,
             // Checked again after the hook's check, since focus can move before this message arrives.
             .has_eve_focus = commands.foregroundEveWindow() != null,
         });
@@ -209,7 +208,7 @@ pub const HotkeyManager = struct {
     /// Per tick: hands the hook thread what the require-EVE-focus check needs when it changes, so keys reach other apps.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
         var filter: hook_bindings.FocusFilter = .{
-            .is_required = self.live().hotkeys.requireEveFocus,
+            .is_required = self.live().hotkeys.require_eve_focus,
             .exempt_id = bindings.globalId(.suspend_hotkeys),
         };
         const is_complete = for (windows) |eve_window| {
@@ -256,7 +255,7 @@ pub const HotkeyManager = struct {
         slog.debug("Config dialog is recording a hotkey - unregistering live hotkeys", .{});
         self.is_dialog_suspended = true;
         // Armed first, so the keyboard hook stays installed and keeps the presses still held.
-        keyboard_hook.armWinKeyCapture(self.timer_hwnd);
+        keyboard_hook.armKeyCapture(self.timer_hwnd);
         self.unregisterAll();
     }
 
@@ -269,7 +268,7 @@ pub const HotkeyManager = struct {
             slog.err("Failed to re-register hotkeys after dialog recording: {}", .{err});
         };
         // Disarmed after, so the keyboard hook stays installed throughout.
-        keyboard_hook.disarmWinKeyCapture();
+        keyboard_hook.disarmKeyCapture();
     }
 
     /// Unbinds rather than gates, since the hooks would otherwise swallow the letters typed; hotkeys already suspended stay as they are.
@@ -305,6 +304,6 @@ pub const HotkeyManager = struct {
 
     pub fn deinit(self: *HotkeyManager) void {
         self.unregisterAll();
-        self.hotkey_map.deinit();
+        self.hotkey_map.deinit(self.allocator);
     }
 };

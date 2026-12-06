@@ -10,7 +10,6 @@ const panel_header = @import("../../../panels/panel_header.zig");
 const panel_look = @import("../../../panels/panel_look.zig");
 const color = @import("../../../util/color.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
@@ -20,7 +19,7 @@ const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const HistoryRef = session.Ref(config.HistoryPanelConfig);
+const HistoryRef = session.Ref(config.HistoryPanel);
 const PART_PADDING = panel_preview.PART_PADDING;
 const Window = window_mod.Window;
 
@@ -34,18 +33,18 @@ const PART_COUNT = std.enums.values(Part).len;
 
 /// Newest first, one per category and a merged one; the first two not yet looked at.
 const SAMPLES = [_]Sample{
-    .{ .name = "Pilot Alpha", .notification_type = .FleetInvite, .text = "Fleet invite", .age_ms = 20_000, .is_new = true },
-    .{ .name = "Pilot Echo", .notification_type = .TakingDamage, .text = "Taking damage", .age_ms = 95_000, .is_new = true },
-    .{ .name = "Pilot Foxtrot", .notification_type = .CargoFull, .text = "Cargo hold full", .age_ms = 4 * 60_000, .merged_count = 3 },
-    .{ .name = "Pilot Bravo", .notification_type = .Docking, .text = "Docked", .age_ms = 12 * 60_000 },
-    .{ .name = "Pilot Golf", .notification_type = .ChatIntel, .text = "Perimeter (2 jumps): spike 10", .age_ms = 40 * 60_000 },
-    .{ .name = "Pilot Charlie", .notification_type = .SystemChange, .text = "Jumped to Perimeter", .age_ms = 2 * 3_600_000 },
-    .{ .name = "Pilot Delta", .notification_type = .CycleExclusion, .text = "Excluded from cycling", .age_ms = 3 * 3_600_000 },
+    .{ .name = "Pilot Alpha", .notification_type = .fleet_invite, .text = "Fleet invite", .age_ms = 20_000, .is_new = true },
+    .{ .name = "Pilot Echo", .notification_type = .taking_damage, .text = "Taking damage", .age_ms = 95_000, .is_new = true },
+    .{ .name = "Pilot Foxtrot", .notification_type = .cargo_full, .text = "Cargo hold full", .age_ms = 4 * 60_000, .merged_count = 3 },
+    .{ .name = "Pilot Bravo", .notification_type = .docking, .text = "Docked", .age_ms = 12 * 60_000 },
+    .{ .name = "Pilot Golf", .notification_type = .chat_intel, .text = "Perimeter (2 jumps): spike 10", .age_ms = 40 * 60_000 },
+    .{ .name = "Pilot Charlie", .notification_type = .system_change, .text = "Jumped to Perimeter", .age_ms = 2 * 3_600_000 },
+    .{ .name = "Pilot Delta", .notification_type = .cycle_exclusion, .text = "Excluded from cycling", .age_ms = 3 * 3_600_000 },
 };
 
 const Sample = struct {
     name: []const u8,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     text: []const u8,
     age_ms: u64,
     /// Shown as one row with a count while merging is on.
@@ -60,7 +59,7 @@ const Look = struct {
     name_colors: [SAMPLES.len]u32,
     name_size: f32,
     small_size: f32,
-    /// The chips' and divider's, the header's small font at the preview's scale.
+    /// The chips' and divider's font size: the header's small font at the preview's scale.
     chip_size: f32,
     sizes: history_look.Metrics,
     /// Shrinks the preview to fit its section; 1 at real size.
@@ -100,7 +99,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().ptr;
     const are_alerts_on = profile.notifications.enabled;
     if (!are_alerts_on) try window.widgets.noticeWithButton(context, .src(@src()), "Alert History requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
-    const ref = window.session.profile().child("historyPanel");
+    const ref = window.session.profile().child("history_panel");
 
     const section = try window.widgets.openSection(context, "Alert History", "A panel of recent alerts. Click a part to edit it.", &style.bench_section);
     const intro = Rect{ .key = .src(@src()), .style = &style.bench_intro };
@@ -116,8 +115,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.openStage(context, look.scale, &window.notification_history.picker.shows_off);
     try panel(window, context, profile, look);
     try bench.closeStage(context);
-    try window.notification_history.picker.partList(window, context, &partRows(&profile.historyPanel), partSwitch);
+    try window.notification_history.picker.partList(window, context, &partRows(&profile.history_panel), partSwitch);
     try bench.openInspector(context);
+    window.widgets.restartRows();
     // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
     var inspector_ref = ref;
     inspector_ref.index = 1;
@@ -130,14 +130,14 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Every part's row in the parts list.
-fn partRows(history_settings: *const config.HistoryPanelConfig) [PART_COUNT]panel_preview.Picker(Part).Row {
+fn partRows(history_settings: *const config.HistoryPanel) [PART_COUNT]panel_preview.Picker(Part).Row {
     var part_rows: [PART_COUNT]panel_preview.Picker(Part).Row = undefined;
     for (std.enums.values(Part), &part_rows) |part, *part_row| {
         const is_shown = switch (part) {
             .panel => true,
-            .filters => history_settings.showCategoryFilters,
-            .timestamp => history_settings.showTimestamp,
-            .merged => history_settings.mergeEnabled,
+            .filters => history_settings.show_category_filters,
+            .timestamp => history_settings.show_timestamp,
+            .merged => history_settings.merge_enabled,
         };
         part_row.* = .{
             .part = part,
@@ -152,45 +152,44 @@ fn partRows(history_settings: *const config.HistoryPanelConfig) [PART_COUNT]pane
 
 /// The part's on switch in the parts list, where it has one.
 fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
-    var ref = window.session.profile().child("historyPanel");
+    var ref = window.session.profile().child("history_panel");
     // At the inspector's index, as the search draws every tab too.
     ref.index = 1;
     switch (part) {
         .panel => {},
-        .filters => try window.bind.toggle(context, ref, "showCategoryFilters", ""),
-        .timestamp => try window.bind.toggle(context, ref, "showTimestamp", ""),
-        .merged => try window.bind.toggle(context, ref, "mergeEnabled", ""),
+        .filters => try window.bind.toggle(context, ref, "show_category_filters", ""),
+        .timestamp => try window.bind.toggle(context, ref, "show_timestamp", ""),
+        .merged => try window.bind.toggle(context, ref, "merge_enabled", ""),
     }
 }
 
-/// The selected part's name, then its settings.
+/// The selected part's settings.
 fn settings(window: *Window, context: *ui.Frame, ref: HistoryRef, part: Part) !void {
-    try panel_preview.inspectorTitle(context, .src(@src()), part.label());
     switch (part) {
         .panel => {
             const size = try window.widgets.openBinding(context, .src(@src()), "Size");
             try window.bind.sizeBoxes(context, ref, "width", "height");
             try size.close(context);
             try window.widgets.hintText(context, .src(@src()), "You can also drag the panel's edges to resize it.");
-            try window.bind.number(context, ref, "maxRows", "Max Rows", .{ .unit = "rows", .singular_unit = "row" });
+            try window.bind.number(context, ref, "max_rows", "Max Rows", .{ .unit = "rows", .singular_unit = "row" });
             try window.widgets.hintText(context, .src(@src()), "Older alerts drop off past this.");
             const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
-            try window.bind.fontBoxes(context, ref, "fontName", "fontSize", "fontWeight");
+            try window.bind.fontBoxes(context, ref, "font_name", "font_size", "font_weight");
             try font.close(context);
             try window.widgets.hintText(context, .src(@src()), "Used for every row's text.");
         },
         .filters => {
-            try window.bind.toggle(context, ref, "showFleet", "Fleet");
-            try window.bind.toggle(context, ref, "showMining", "Mining");
-            try window.bind.toggle(context, ref, "showCombat", "Combat");
-            try window.bind.toggle(context, ref, "showNavigation", "Navigation");
-            try window.bind.toggle(context, ref, "showChat", "Chat");
-            try window.bind.toggle(context, ref, "showGeneral", "General");
+            try window.bind.toggle(context, ref, "show_fleet", "Fleet");
+            try window.bind.toggle(context, ref, "show_mining", "Mining");
+            try window.bind.toggle(context, ref, "show_combat", "Combat");
+            try window.bind.toggle(context, ref, "show_navigation", "Navigation");
+            try window.bind.toggle(context, ref, "show_chat", "Chat");
+            try window.bind.toggle(context, ref, "show_general", "General");
             try window.widgets.paragraph(context, .src(@src()), "The categories the panel lists; clicking a chip on the panel switches its category too.");
         },
-        .timestamp => try window.widgets.paragraph(context, .src(@src()), "Shows times like \"5m ago\" instead of a fixed clock time."),
+        .timestamp => try window.widgets.paragraph(context, .src(@src()), "Shows how long ago each row came in, like \"5m ago\"."),
         .merged => {
-            try window.bind.number(context, ref, "mergeWindowSec", "Merge Window", .{ .unit = "s" });
+            try window.bind.number(context, ref, "merge_window_sec", "Merge Window", .{ .unit = "s" });
             try window.widgets.hintText(context, .src(@src()), "Repeats this close together share a row with a count; click it to expand.");
         },
     }
@@ -198,7 +197,7 @@ fn settings(window: *Window, context: *ui.Frame, ref: HistoryRef, part: Part) !v
 
 /// Unique name colours are picked for the sample names, as the panel would for these characters.
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) Look {
-    const history_settings = &profile.historyPanel;
+    const history_settings = &profile.history_panel;
     const scale = bench.scaleFor(@floatFromInt(history_settings.width));
     const uses_unique_names = profile.shownColors().uses_unique_name_colors;
     var character_colors: color.AutoColors = .{};
@@ -209,19 +208,19 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     }
     return .{
         .name_colors = name_colors,
-        .name_size = @as(f32, @floatFromInt(history_settings.fontSize)) * scale,
-        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(history_settings.fontSize))) * scale,
+        .name_size = @as(f32, @floatFromInt(history_settings.font_size)) * scale,
+        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(history_settings.font_size))) * scale,
         .chip_size = @as(f32, @floatFromInt(palette.SMALL_FONT_SIZE)) * scale,
         .sizes = history_look.metrics(history_settings),
         .scale = scale,
     };
 }
 
-/// The samples the panel would list: filtered by category, as many as maxRows allows.
-fn shownSamples(history_settings: *const config.HistoryPanelConfig, out: *[SAMPLES.len]usize) []const usize {
+/// The samples the panel would list: filtered by category, as many as max_rows allows.
+fn shownSamples(history_settings: *const config.HistoryPanel, out: *[SAMPLES.len]usize) []const usize {
     var shown_count: usize = 0;
     for (SAMPLES, 0..) |sample, index| {
-        if (shown_count >= history_settings.maxRows) break;
+        if (shown_count >= history_settings.max_rows) break;
         if (!history_look.showsCategory(history_settings, notification.notificationCategory(sample.notification_type))) continue;
         out[shown_count] = index;
         shown_count += 1;
@@ -252,7 +251,7 @@ fn chipWidths(context: *ui.Frame, look: Look) ![history_look.CATEGORY_COUNT]i32 
 }
 
 /// Just tall enough for the chips and samples or the empty text, leaving no blank space.
-fn previewHeight(history_settings: *const config.HistoryPanelConfig, sizes: history_look.Metrics, rows_top: i32, shown: []const usize) i32 {
+fn previewHeight(history_settings: *const config.HistoryPanel, sizes: history_look.Metrics, rows_top: i32, shown: []const usize) i32 {
     const row_count: i32 = @intCast(@max(1, shown.len));
     const new_count = newCount(shown);
     const has_earlier = new_count > 0 and new_count < shown.len;
@@ -262,7 +261,7 @@ fn previewHeight(history_settings: *const config.HistoryPanelConfig, sizes: hist
 
 fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, look: Look) !void {
     const arena = context.arena();
-    const history_settings = &profile.historyPanel;
+    const history_settings = &profile.history_panel;
     var shown_buffer: [SAMPLES.len]usize = undefined;
     const shown = shownSamples(history_settings, &shown_buffer);
     // Laid out while off too, for the ghost that's clicked to turn them on.
@@ -282,7 +281,7 @@ fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, loo
 }
 
 /// The category chips, in the lines the panel wraps them onto, as one part; lit while their category shows, and a ghost while they're off.
-fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.HistoryPanelConfig, chip_layout: *const history_look.ChipLayout, look: Look) !void {
+fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.HistoryPanel, chip_layout: *const history_look.ChipLayout, look: Look) !void {
     const arena = context.arena();
     const padding = look.scaled(PART_PADDING);
     const bar_style = try arena.create(ui.Style);
@@ -297,7 +296,7 @@ fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.Hi
     };
     const bar = Rect{ .key = .src(@src()), .style = bar_style };
     _ = try bar.open(context);
-    const is_shown = history_settings.showCategoryFilters;
+    const is_shown = history_settings.show_category_filters;
     const part = try window.notification_history.picker.openPart(context, .{
         .width = .grow(),
         .padding = .all(padding),
@@ -326,7 +325,7 @@ fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.Hi
 }
 
 /// `opacity` is the Category Filters part's, which its chips take since it doesn't reach them.
-fn chip(context: *ui.Frame, category: notification.NotificationCategory, index: usize, is_on: bool, opacity: f32, look: Look) !void {
+fn chip(context: *ui.Frame, category: notification.Category, index: usize, is_on: bool, opacity: f32, look: Look) !void {
     const arena = context.arena();
     const key = FILTER_KEY.indexed(index);
     const fill = if (is_on) palette.PANEL else list_look.PANEL;
@@ -362,7 +361,7 @@ fn chip(context: *ui.Frame, category: notification.NotificationCategory, index: 
     try chip_rect.close(context);
 }
 
-fn sampleCount(category: notification.NotificationCategory) usize {
+fn sampleCount(category: notification.Category) usize {
     var count: usize = 0;
     for (SAMPLES) |sample| {
         if (notification.notificationCategory(sample.notification_type) == category) count += sample.merged_count;
@@ -412,7 +411,7 @@ fn rows(window: *Window, context: *ui.Frame, profile: *const config.Config, show
 /// The first row's timestamp is the part that edits it, since a part has one key; so is a merged row's count.
 fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config, sample: Sample, index: usize, is_first: bool, row_style: *const ui.Style, look: Look) !void {
     const arena = context.arena();
-    const history_settings = &profile.historyPanel;
+    const history_settings = &profile.history_panel;
     const category = notification.notificationCategory(sample.notification_type);
     const key = ROW_KEY.indexed(index);
     const padding = look.scaled(PART_PADDING);
@@ -458,7 +457,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
     const message_style = try widgets.textStyle(arena, message_color, look.name_size, .{});
     try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = try widgets.fittedText(context, sample.text, message_style, try messageRoom(window, context, key, sample, look)), .style = message_style });
     if (sample.merged_count > 1) {
-        const merges = history_settings.mergeEnabled;
+        const merges = history_settings.merge_enabled;
         const part = try window.notification_history.picker.openPart(context, .{
             .@"align" = .center,
             .padding = .xy(padding, 0),
@@ -479,7 +478,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
         try part.close(context);
     }
     try middle.close(context);
-    const shows_timestamp = history_settings.showTimestamp;
+    const shows_timestamp = history_settings.show_timestamp;
     if (shows_timestamp or is_first) {
         const time_text = panel_look.relativeTime(try arena.create([panel_look.TIME_TEXT_MAX]u8), sample.age_ms);
         const opacity: f32 = if (is_first) window.notification_history.picker.contentOpacity(.timestamp, shows_timestamp) else 1;

@@ -5,7 +5,7 @@ import time
 from harness import ALPHA, BRAVO, CHARLIE, check, covers, monitors, scaled, wait_for
 
 
-@covers("ThumbnailConfig.width", "ThumbnailConfig.height")
+@covers("Thumbnail.width", "Thumbnail.height")
 def test_thumbnails_take_the_profile_size_scaled_for_dpi(session):
     session.use()
     session.start_client(ALPHA)
@@ -15,7 +15,7 @@ def test_thumbnails_take_the_profile_size_scaled_for_dpi(session):
           f"size {window.width}x{window.height}, expected {expected[0]}x{expected[1]}")
 
 
-@covers("DisplayConfig.startX", "DisplayConfig.startY", "DisplayConfig.newThumbnailSpacing")
+@covers("Display.startX", "Display.startY", "Display.newThumbnailSpacing")
 def test_unplaced_thumbnails_line_up_from_the_start_position(session):
     session.use()
     names = (ALPHA, BRAVO, CHARLIE)
@@ -30,7 +30,7 @@ def test_unplaced_thumbnails_line_up_from_the_start_position(session):
     check(actual == expected, f"positions {sorted(actual)}, expected {sorted(expected)}")
 
 
-@covers("CharacterConfig.position")
+@covers("Character.position")
 def test_a_saved_position_is_used_and_others_still_start_the_row(session):
     session.use({"characters": [{"name": ALPHA, "position": {"x": 700, "y": 400}}]})
     session.start_clients(ALPHA, BRAVO)
@@ -43,7 +43,7 @@ def test_a_saved_position_is_used_and_others_still_start_the_row(session):
     check((bravo.left, bravo.top) == start, f"Bravo at {(bravo.left, bravo.top)}, expected the row's first slot {start}")
 
 
-@covers("DisplayConfig.honorSavedPositions")
+@covers("Display.honorSavedPositions")
 def test_saved_positions_are_ignored_when_not_honored(session):
     session.use({"display": {"honorSavedPositions": False}, "characters": [{"name": ALPHA, "position": {"x": 700, "y": 400}}]})
     session.start_client(ALPHA)
@@ -54,7 +54,7 @@ def test_saved_positions_are_ignored_when_not_honored(session):
     check((alpha.left, alpha.top) == start, f"Alpha at {(alpha.left, alpha.top)}, expected the row's first slot {start}")
 
 
-@covers("DisplayConfig.placementMode", "ThumbnailSpace.groups", "ThumbnailSpace.x", "ThumbnailSpace.y",
+@covers("Display.placementMode", "ThumbnailSpace.groups", "ThumbnailSpace.x", "ThumbnailSpace.y",
         "ThumbnailSpace.width", "ThumbnailSpace.height", "ThumbnailSpace.enabled")
 def test_a_thumbnail_space_fits_its_group_inside_the_region_without_overlap(session):
     region = {"x": 100, "y": 100, "width": 600, "height": 200}
@@ -79,7 +79,7 @@ def test_a_thumbnail_space_fits_its_group_inside_the_region_without_overlap(sess
     check(abs(aspect - 240 / 135) < 0.05, f"aspect {aspect:.3f} isn't the profile's 16:9")
 
 
-@covers("CharacterThumbnailSizeConfig.width", "CharacterThumbnailSizeConfig.height")
+@covers("CharacterThumbnailSize.width", "CharacterThumbnailSize.height")
 def test_a_characters_own_thumbnail_size_overrides_the_profiles(session):
     session.use({"characters": [{"name": BRAVO, "thumbnailSize": {"width": 320, "height": 180}}]})
     session.start_clients(ALPHA, BRAVO)
@@ -90,7 +90,7 @@ def test_a_characters_own_thumbnail_size_overrides_the_profiles(session):
           f"Bravo is {bravo.width}x{bravo.height}, expected its own 320x180")
 
 
-@covers("DisplayConfig.monitorIndex")
+@covers("Display.monitorIndex")
 def test_the_start_position_is_relative_to_the_chosen_monitor(session):
     all_monitors = monitors()
     if len(all_monitors) < 2:
@@ -106,7 +106,7 @@ def test_the_start_position_is_relative_to_the_chosen_monitor(session):
     check((window.left, window.top) == expected, f"Alpha at {(window.left, window.top)}, expected {expected} on monitor 1")
 
 
-@covers("DisplayConfig.useMonitorWorkArea")
+@covers("Display.useMonitorWorkArea")
 def test_the_work_area_leaves_out_the_taskbar_when_rows_wrap(session):
     # Two slots fit before the monitor's right edge but only one before the taskbar's, if it's on the right.
     monitor = next((m for m in monitors() if m.work_area[2] < m.bounds[2] and m.dpi == 96), None)
@@ -124,7 +124,7 @@ def test_the_work_area_leaves_out_the_taskbar_when_rows_wrap(session):
         check(len(tops) == rows, f"useMonitorWorkArea={uses_work_area}: {len(tops)} row(s), expected {rows}")
 
 
-@covers("DisplayConfig.viewMode")
+@covers("Display.viewMode")
 def test_each_view_mode_shows_its_windows(session):
     for mode, shows_thumbnails, shows_list in (("Thumbnails", True, False), ("ClientList", False, True),
                                                ("ThumbnailsAndList", True, True), ("Nothing", False, False)):

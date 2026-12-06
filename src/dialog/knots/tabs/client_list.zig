@@ -1,15 +1,15 @@
-//! The Appearance tab's Client List sections: a preview of the panel whose parts are clicked to edit them under it, then where the panel shows; main thread only.
+//! The Appearance tab's Client List sections: the panel's preview, pinned above the tab, whose parts are clicked to edit them, then where the panel shows; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const types = @import("../../../config/types.zig");
 const color_mod = @import("../../../util/color.zig");
 const list_look = @import("../../../panels/list_look.zig");
+const laser_glyphs = @import("../../../activity/laser_glyphs.zig");
 const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
 const panel_menu_look = @import("../../../panels/panel_menu_look.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
@@ -19,14 +19,17 @@ const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const ListRef = session.Ref(config.ListViewConfig);
+const ListRef = session.Ref(config.ListView);
 const PART_PADDING = panel_preview.PART_PADDING;
 const Window = window_mod.Window;
 
 const ROW_KEY: ui.Key = .str("knots.client_list.row");
 const LINE_KEY: ui.Key = .str("knots.client_list.line");
 const BENCH_KEY: ui.Key = .str("knots.client_list.bench");
+const PINNED_KEY: ui.Key = .str("knots.client_list.pinned");
 const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
+const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
+const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -41,14 +44,12 @@ const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 const SAMPLE_VALUES = [list_look.STAT_COUNT]f32{ 412, 980, 21.4, 38_200_000 };
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
-/// Two rates to a stats row, so each fits a column.
+/// As few as show every part, two to a system so grouping by system adds only two headings; two rates to a stats row, so each fits a column.
 const SAMPLES = [_]Sample{
     .{ .name = "Pilot Alpha", .state = .active, .system = "Jita", .security_tenths = 9 },
-    .{ .name = "Pilot Bravo", .state = .inactive, .system = "Perimeter", .security_tenths = 10, .is_name_part = true, .is_system_part = true },
-    .{ .name = "Pilot Delta", .state = .inactive, .right = .notification },
-    .{ .name = "Pilot Echo", .state = .inactive, .system = "Amarr", .security_tenths = 10, .stats = &.{ .incoming_dps, .outgoing_dps } },
-    .{ .name = "Pilot Foxtrot", .state = .inactive, .system = "Tama", .security_tenths = 3, .stats = &.{ .mining_rate, .bounty_rate } },
-    .{ .name = "Pilot Charlie", .state = .excluded },
+    .{ .name = "Pilot Bravo", .state = .inactive, .system = "Jita", .security_tenths = 9, .is_name_part = true, .is_system_part = true, .stats = &.{ .incoming_dps, .outgoing_dps } },
+    .{ .name = "Pilot Delta", .state = .inactive, .right = .notification, .system = "Tama", .security_tenths = 3, .stats = &.{ .mining_rate, .bounty_rate } },
+    .{ .name = "Pilot Charlie", .state = .excluded, .system = "Tama", .security_tenths = 3 },
 };
 const NAME_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
     if (sample.is_name_part) break index;
@@ -111,7 +112,13 @@ const Sample = struct {
 };
 
 /// One rate as the panel draws it; faded while the list doesn't show it.
-const StatLabel = struct { text: []const u8, color: u32, is_shown: bool };
+const StatLabel = struct {
+    text: []const u8,
+    color: u32,
+    is_shown: bool,
+    /// Drawn after the rate on a row, not on the totals line.
+    has_lasers: bool,
+};
 
 /// The preview's colours and text sizes, read from the edited settings.
 const Look = struct {
@@ -121,15 +128,20 @@ const Look = struct {
     /// One per sample, in SAMPLES order.
     system_colors: [SAMPLES.len]u32,
     notification_color: u32,
+    /// The sample notification's pill, from Fleet Invite's settings as notification_color is.
+    chip_color: ?u32,
     name_size: f32,
     small_size: f32,
+    /// small_size in real pixels.
+    small_font_size: i32,
     shows_systems: bool,
     shows_security: bool,
     shows_notifications: bool,
     shows_totals: bool,
+    /// Rows sit under their system's heading, without the system on the row.
+    is_grouped: bool,
     indicator: types.ListIndicatorStyle,
-    /// Every rate, in list_look.Stat order.
-    stat_labels: [list_look.STAT_COUNT]StatLabel,
+    stat_labels: std.EnumArray(list_look.Stat, StatLabel),
     sizes: list_look.Metrics,
     column_count: usize,
     /// Shrinks the preview to fit its section; 1 at real size.
@@ -155,6 +167,8 @@ const StatRows = struct {
     unit: ?struct { field: []const u8, label: []const u8, hint: []const u8 } = null,
     /// Incoming DPS's only, as on the thumbnail preview.
     has_excluded_weapons: bool = false,
+    /// Mining's only.
+    lasers_field: ?[]const u8 = null,
 };
 
 const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel };
@@ -165,14 +179,12 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const list_view = window.session.profile().child("listView");
+    const list_view = window.session.profile().child("list_view");
     const profile = window.session.profile().ptr;
     const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
-    try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
-    try preview(window, context, &profile.listView, &look);
-    try bench.closeStage(context);
+    try bench.openDesk(context, &style.bench_desk_flush);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
     try bench.openInspector(context);
     // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
@@ -184,6 +196,20 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
     // Beside thumbnails, the list hides with them.
     try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails() });
+}
+
+/// The panel's preview, which form pins above the Appearance tab's scrolling sections.
+pub fn showPinned(window: *Window, context: *ui.Frame) !void {
+    const profile = window.session.profile().ptr;
+    const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
+    _ = try card.open(context);
+    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
+    const look = try lookOf(context.arena(), profile, &bench);
+    try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
+    try preview(window, context, profile, &look);
+    try bench.endStage(context);
+    try bench.close(context);
+    try card.close(context);
 }
 
 /// Every part's row in the parts list, its dot in the part's colour.
@@ -215,24 +241,24 @@ fn partRows(look: *const Look) [PART_COUNT]panel_preview.Picker(Part).Row {
 
 /// The part's on switch in the parts list, where it has one.
 fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
-    var list_view = window.session.profile().child("listView");
+    var list_view = window.session.profile().child("list_view");
     // At the inspector's index, as the search draws every tab too.
     list_view.index = 1;
     switch (part) {
         .panel, .active, .names => {},
-        .systems => try window.bind.toggle(context, list_view, "showSystemName", ""),
-        .notifications => try window.bind.toggle(context, list_view, "showNotifications", ""),
-        .incoming_dps => try window.bind.toggle(context, list_view, "showIncomingDps", ""),
-        .outgoing_dps => try window.bind.toggle(context, list_view, "showOutgoingDps", ""),
-        .mining_rate => try window.bind.toggle(context, list_view, "showMiningRate", ""),
-        .bounty_rate => try window.bind.toggle(context, list_view, "showBountyRate", ""),
-        .totals => try window.bind.toggle(context, list_view, "showTotals", ""),
+        .systems => try window.bind.toggle(context, list_view, "show_system_name", ""),
+        .notifications => try window.bind.toggle(context, list_view, "show_notifications", ""),
+        .incoming_dps => try window.bind.toggle(context, list_view, "show_incoming_dps", ""),
+        .outgoing_dps => try window.bind.toggle(context, list_view, "show_outgoing_dps", ""),
+        .mining_rate => try window.bind.toggle(context, list_view, "show_mining_rate", ""),
+        .bounty_rate => try window.bind.toggle(context, list_view, "show_bounty_rate", ""),
+        .totals => try window.bind.toggle(context, list_view, "show_totals", ""),
     }
 }
 
 /// Whether the rate shows, and its colour.
 fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
-    const label = look.stat_labels[@backingInt(stat)];
+    const label = look.stat_labels.get(stat);
     return .{ label.is_shown, label.color };
 }
 
@@ -240,53 +266,106 @@ fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
 fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
     try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
-    try window.bind.toggle(context, list_view, "groupBySystem", "Group by System");
+    try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
     try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
     try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
     try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
-    try window.bind.number(context, list_view, "columnWidth", "Column Width", .{ .unit = "px" });
+    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
-    try window.bind.segmented(context, list_view, "indicatorStyle", "Indicator", &.{ "Dot", "Square", "None" });
+    try window.bind.segmented(context, list_view, "indicator_style", "Indicator", &.{ "Dot", "Square", "None" });
     try window.widgets.hintText(context, .src(@src()), "The mark beside each client that shows its state.");
     const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
-    try window.bind.fontBoxes(context, list_view, "fontName", "fontSize", "fontWeight");
+    try window.bind.fontBoxes(context, list_view, "font_name", "font_size", "font_weight");
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
 }
 
-/// The panel in list_look's look, with sample clients, at `look.scale`.
-fn preview(window: *Window, context: *ui.Frame, list_settings: *const config.ListViewConfig, look: *const Look) !void {
+/// The panel in list_look's look, with sample clients in its order and grouping, at `look.scale`.
+fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, look: *const Look) !void {
     const arena = context.arena();
+    const list_settings = &profile.list_view;
     const column_count = look.column_count;
-    // No bottom padding, as the totals footer is always drawn and pads the bottom itself.
+    // The totals footer pads the bottom itself.
     const panel_style = try panel_preview.frameStyle(arena, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
         .width = .fixed(look.scaled(look.sizes.column_width * @as(i32, @intCast(column_count)))),
+        .padding = .init(0, 0, if (look.shows_totals) 0 else look.scaled(list_look.BOTTOM_PADDING), 0),
     });
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), SAMPLES.len);
     try window.client_list.picker.header(context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
 
-    // Row by row across the columns, as the panel lays its rows out; a short last line keeps its cells' width.
-    var first: usize = 0;
-    while (first < SAMPLES.len) : (first += column_count) {
-        // Room for the rates even while they're off, as their ghosts still show to be clicked.
-        const height = look.scaled(look.sizes.stats_row_height);
-        const empty_cell = try arena.create(ui.Style);
-        empty_cell.* = .{ .width = .grow(), .height = .fixed(height) };
-        const line = Rect{ .key = LINE_KEY.indexed(first), .style = &SAMPLE_LINE };
-        _ = try line.open(context);
-        for (first..first + column_count) |index| {
-            if (index < SAMPLES.len) {
-                try sampleRow(window, context, SAMPLES[index], index, height, look);
-            } else {
-                try context.e(Rect{ .key = ROW_KEY.indexed(index), .style = empty_cell });
-            }
-        }
-        try line.close(context);
+    var names: [SAMPLES.len]list_look.RowNames = undefined;
+    var rows: [SAMPLES.len]usize = undefined;
+    for (SAMPLES, &names, &rows, 0..) |sample, *row_names, *row, index| {
+        row_names.* = .{ .display_name = sample.name, .character_name = sample.name, .system_name = sample.system };
+        row.* = index;
     }
-    try totalsFooter(window, context, look);
+    try list_look.orderRows(arena, &rows, &names, .{ .order = list_settings.order, .configured = profile.characters.items, .groups_by_system = look.is_grouped });
+    // Room for the rates even while they're off, as their ghosts still show to be clicked.
+    const row_height = look.sizes.stats_row_height;
+    var lines: std.ArrayList(list_look.Line) = .empty;
+    _ = try list_look.layOutLines(arena, &lines, &rows, &names, .{ .columns = column_count, .groups_by_system = look.is_grouped, .top = 0, .row_height = row_height });
+
+    // A short last line keeps its cells' width.
+    const height = look.scaled(row_height);
+    const empty_cell = try arena.create(ui.Style);
+    empty_cell.* = .{ .width = .grow(), .height = .fixed(height) };
+    for (lines.items, 0..) |line, line_index| {
+        const line_rows = rows[line.first_row_index..][0..line.row_count];
+        if (line.is_heading) {
+            try groupHeading(window, context, HEADING_KEY.indexed(line_index), line_rows, look);
+            continue;
+        }
+        const line_rect = Rect{ .key = LINE_KEY.indexed(line_index), .style = &SAMPLE_LINE };
+        _ = try line_rect.open(context);
+        for (line_rows) |index| try sampleRow(window, context, SAMPLES[index], index, height, look);
+        for (line.row_count..column_count) |column| try context.e(Rect{ .key = EMPTY_CELL_KEY.indexed(line_index * column_count + column), .style = empty_cell });
+        try line_rect.close(context);
+    }
+    if (look.shows_totals) try totalsFooter(window, context, look);
     try panel.close(context);
+}
+
+/// The system's name and security, a rule, and how many samples are there, as the panel heads a group; `rows` index SAMPLES.
+fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const usize, look: *const Look) !void {
+    const arena = context.arena();
+    const first = SAMPLES[rows[0]];
+    const heading_style = try arena.create(ui.Style);
+    heading_style.* = .{
+        .width = .grow(),
+        .height = .fixed(look.scaled(list_look.GROUP_HEADING_HEIGHT)),
+        .direction = .row,
+        .@"align" = .center,
+        .gap = look.scaled(list_look.GROUP_HEADING_GAP),
+        .padding = .xy(look.scaled(list_look.PADDING_X), 0),
+    };
+    const heading = Rect{ .key = key, .style = heading_style };
+    _ = try heading.open(context);
+    const text_size = look.scaled(palette.SMALL_FONT_SIZE);
+    const title = if (first.system.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(try arena.alloc(u8, first.system.len), first.system);
+
+    // The security toggle edits the headings too, so the system part's group heading opens System Names.
+    const is_system_part = for (rows) |index| {
+        if (SAMPLES[index].is_system_part) break true;
+    } else false;
+    const title_style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP));
+    const title_group = Rect{ .key = key.indexed(1), .style = title_style };
+    var part: ?panel_preview.Part = null;
+    if (is_system_part) part = try openPart(window, context, look, title_style.*, list_look.PANEL, .systems, true) else _ = try title_group.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    if (look.shows_security and first.system.len > 0) {
+        const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), first.security_tenths);
+        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(first.security_tenths), text_size, .{}) });
+    }
+    if (part) |open| try open.close(context) else try title_group.close(context);
+
+    const rule_style = try arena.create(ui.Style);
+    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(list_look.DIVIDER) };
+    try context.e(Rect{ .key = key.indexed(4), .style = rule_style });
+    const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), rows.len);
+    try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count_text, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    try heading.close(context);
 }
 
 /// A rule over the sample rates added up, as the part that edits the totals line.
@@ -309,12 +388,12 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
         .direction = .row,
         .@"align" = .center,
         .gap = look.scaled(list_look.STAT_GAP),
-    }, list_look.PANEL, .totals, look.shows_totals);
-    const opacity = window.client_list.picker.contentOpacity(.totals, look.shows_totals);
-    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .opacity = opacity, .is_bold = true }) });
-    for (look.stat_labels, 2..) |label, index| {
+    }, list_look.PANEL, .totals, true);
+    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .is_bold = true }) });
+    for (std.enums.values(list_look.Stat), 2..) |stat, index| {
+        const label = look.stat_labels.get(stat);
         if (!label.is_shown) continue;
-        try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(index), .content = label.text, .style = try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity }) });
+        try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(index), .content = label.text, .style = try widgets.textStyle(arena, label.color, look.small_size, .{}) });
     }
     try part.close(context);
     try footer.close(context);
@@ -326,9 +405,9 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
     const key = ROW_KEY.indexed(index);
     // A part pads its text for its outline, so the space before a name or rate part and after a right-hand part gives that back.
     const name_inset: f32 = if (sample.is_name_part or sample.stats.len > 0) look.scaled(PART_PADDING) else 0;
-    const has_right_part = sample.state == .inactive and (sample.right == .notification or sample.is_system_part);
+    const has_right_part = sample.state == .inactive and (sample.right == .notification or (sample.is_system_part and !look.is_grouped));
     const right_inset: f32 = if (has_right_part) look.scaled(PART_PADDING) else 0;
-    const has_indicator = look.indicator != .None;
+    const has_indicator = look.indicator != .none;
     const row_style = try arena.create(ui.Style);
     row_style.* = .{
         .width = .grow(),
@@ -402,6 +481,8 @@ fn groupStyle(arena: std.mem.Allocator, gap: f32) !*const ui.Style {
 
 /// The system then its security; the system is the part that edits it on the row marked `is_system_part`.
 fn systemSlot(window: *Window, context: *ui.Frame, sample: Sample, system_color: u32, key: ui.Key, look: *const Look) !void {
+    // Grouped rows sit under their system's heading.
+    if (look.is_grouped) return;
     const arena = context.arena();
     const group = Rect{ .key = key, .style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP)) };
     _ = try group.open(context);
@@ -424,7 +505,7 @@ fn pillPart(window: *Window, context: *ui.Frame, key: ui.Key, look: *const Look)
     const opacity = window.client_list.picker.contentOpacity(.notifications, look.shows_notifications);
     const pill_style = try arena.create(ui.Style);
     pill_style.* = .{
-        .background = color_convert.solid(list_look.pillFill(list_look.BADGE_ALERT)),
+        .background = color_convert.solid(list_look.pillFill(list_look.BADGE_ALERT, look.chip_color)),
         .border_width = .all(1),
         .border_color = color_convert.solid(list_look.pillBorder(list_look.BADGE_ALERT)),
         .radius = .{ .fixed = look.scaled(@intCast(list_look.PILL_RADIUS)) },
@@ -444,9 +525,17 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
     const group = Rect{ .key = key, .style = try groupStyle(arena, look.scaled(list_look.STAT_GAP - 2 * PART_PADDING)) };
     _ = try group.open(context);
     for (stats, 1..) |stat, index| {
-        const label = look.stat_labels[@backingInt(stat)];
+        const label = look.stat_labels.get(stat);
         const opacity = window.client_list.picker.contentOpacity(.ofStat(stat), label.is_shown);
-        try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity }), label.is_shown, look);
+        const text_style = try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity });
+        if (!label.has_lasers) {
+            try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, text_style, label.is_shown, look);
+            continue;
+        }
+        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(laser_glyphs.TEXT_GAP) }, list_look.PANEL, .ofStat(stat), label.is_shown);
+        try context.e(Text{ .selectable = false, .key = key.indexed(index), .content = label.text, .style = text_style });
+        try panel_preview.laserGlyphs(context, key.indexed(index).indexed(1), panel_preview.SAMPLE_LASERS, look.small_font_size, look.scale, color_convert.solid(label.color), opacity);
+        try part.close(context);
     }
     try group.close(context);
 }
@@ -460,13 +549,13 @@ fn textPart(window: *Window, context: *ui.Frame, part: Part, key: ui.Key, conten
 
 /// A unique colour varies per character or system, so a sample stands in for it.
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) !Look {
-    const list_settings = &profile.listView;
+    const list_settings = &profile.list_view;
     const sizes = list_look.metrics(list_settings);
     const column_count: usize = @intCast(list_look.effectiveColumns(list_settings.columns, SAMPLES.len));
     const scale = bench.scaleFor(@floatFromInt(sizes.column_width * @as(i32, @intCast(column_count))));
     const shown = profile.shownColors();
     const active_color = if (shown.uses_unique_border_colors) style.UNIQUE_SAMPLE else shown.active_color;
-    const uses_unique_names = list_settings.useUniqueCharacterNameColors;
+    const uses_unique_names = list_settings.use_unique_character_name_colors;
     const stat_settings: list_look.StatSettings = .{ .list_settings = list_settings, .mining = &profile.mining, .bounty = &profile.bounty };
 
     // A fresh store per frame picks the samples' colours as the panel would for these names.
@@ -480,31 +569,35 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         system_color.* = if (shown.uses_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else shown.system_name_color;
     }
 
-    var stat_labels: [list_look.STAT_COUNT]StatLabel = undefined;
-    for (std.enums.values(list_look.Stat), SAMPLE_VALUES, &stat_labels) |stat, sample, *label| {
+    var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
+    for (std.enums.values(list_look.Stat), SAMPLE_VALUES) |stat, sample| {
         const unit = list_look.rateUnit(stat_settings, stat);
         const value = if (stat == .mining_rate) sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min else sample;
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));
         list_look.writeStat(&writer, .{ .stat = stat, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
-        label.* = .{
+        stat_labels.set(stat, .{
             .text = writer.buffered(),
+            .has_lasers = stat == .mining_rate and list_settings.show_mining_lasers,
             .color = list_look.statColor(list_settings, stat),
             .is_shown = list_look.showsStat(stat_settings, stat),
-        };
+        });
     }
 
     return .{
         .active_color = active_color,
         .name_colors = name_colors,
         .system_colors = system_colors,
-        .notification_color = profile.notifications.getTypeConfig(.FleetInvite).text_color orelse list_settings.notificationColor,
-        .name_size = @as(f32, @floatFromInt(list_settings.fontSize)) * scale,
-        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.fontSize))) * scale,
-        .shows_systems = list_settings.showSystemName,
-        .shows_security = list_settings.showSystemSecurity,
-        .shows_notifications = list_settings.showNotifications,
+        .notification_color = profile.notifications.alertFor(.fleet_invite).text_color orelse list_settings.notification_color,
+        .chip_color = profile.notifications.alertFor(.fleet_invite).chip_color orelse list_settings.notification_chip_color,
+        .name_size = @as(f32, @floatFromInt(list_settings.font_size)) * scale,
+        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.font_size))) * scale,
+        .small_font_size = list_look.smallFontSize(list_settings.font_size),
+        .shows_systems = list_settings.show_system_name,
+        .shows_security = list_settings.show_system_security,
+        .shows_notifications = list_settings.show_notifications,
         .shows_totals = list_look.showsTotals(stat_settings),
-        .indicator = list_settings.indicatorStyle,
+        .is_grouped = list_settings.group_by_system,
+        .indicator = list_settings.indicator_style,
         .stat_labels = stat_labels,
         .sizes = sizes,
         .column_count = column_count,
@@ -524,13 +617,13 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
     return window.client_list.picker.openPart(context, part_style, inset, part, is_shown);
 }
 
-/// The active client's is bigger; every one sits in a slot as wide as that, so names line up.
+/// A row's dot, bigger for the active client; every dot sits in a slot that wide, so names line up.
 fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *const Look) !void {
     const diameter = look.scaled(2 * (if (is_lit) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS));
     const shape: ui.Style = switch (look.indicator) {
-        .Dot => .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } },
-        .Square => .{ .width = .fixed(diameter), .height = .fixed(diameter) },
-        .None => return,
+        .dot => .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } },
+        .square => .{ .width = .fixed(diameter), .height = .fixed(diameter) },
+        .none => return,
     };
     const arena = context.arena();
     const slot_style = try arena.create(ui.Style);
@@ -543,9 +636,8 @@ fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *c
     try slot.close(context);
 }
 
-/// The selected part's name, then its settings.
+/// The selected part's settings.
 fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part) !void {
-    try panel_preview.inspectorTitle(context, .src(@src()), part.label());
     try requirementNotices(window, context, part);
 
     const follows_thumbnails = window.session.showsThumbnails();
@@ -553,65 +645,68 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
         .panel => try layout(window, context, list_view),
         .active => {
             if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Follows the thumbnails' active border color.");
-            try window.bind.toggle(context, list_view, "useUniqueActiveColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
-            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("useUniqueActiveColors"));
-            try window.bind.optionalColor(context, list_view, "activeColor", "Active Color", window.session.profile().ptr.accentColor);
+            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_active_colors"));
+            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().ptr.accent_color);
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
-        // The list's own in every view mode, unlike its other colors.
+        // The list's own setting in every view mode, unlike its other colors.
         .names => {
-            try window.bind.toggle(context, list_view, "useUniqueCharacterNameColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
         },
         .systems => {
-            try window.bind.toggle(context, list_view, "showSystemSecurity", "Show Security Status");
+            try window.bind.toggle(context, list_view, "show_system_security", "Show Security Status");
             try window.widgets.hintText(context, .src(@src()), "Beside the system's name, in the game's colors.");
             if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Colors follow the thumbnails' system name settings.");
-            try window.bind.toggle(context, list_view, "useUniqueSystemColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_system_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each system gets its own color; System Colors overrides it.");
-            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("useUniqueSystemColors"));
-            try window.bind.rgb(context, list_view, "systemNameColor", "Text Color");
+            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_system_colors"));
+            try window.bind.rgb(context, list_view, "system_name_color", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used while unique colors are off.");
             try group.close(context);
         },
         .notifications => {
-            try window.bind.rgb(context, list_view, "notificationColor", "Text Color");
+            try window.bind.rgb(context, list_view, "notification_color", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has no color of its own.");
+            try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, null));
+            try window.widgets.hintText(context, .src(@src()), "Used when the alert type has none of its own. Reset uses a shade of the border color.");
         },
         .incoming_dps => try statSettings(window, context, list_view, .{
-            .show_field = "showIncomingDps",
-            .prefix_field = "showIncomingPrefix",
+            .show_field = "show_incoming_dps",
+            .prefix_field = "show_incoming_prefix",
             .prefix_label = "Show IN: Prefix",
             .prefix_hint = "Puts IN: before the number so it's easy to tell apart.",
-            .color_field = "incomingDpsColor",
+            .color_field = "incoming_dps_color",
             .tracker = "combat",
             .has_excluded_weapons = true,
         }),
         .outgoing_dps => try statSettings(window, context, list_view, .{
-            .show_field = "showOutgoingDps",
-            .prefix_field = "showOutgoingPrefix",
+            .show_field = "show_outgoing_dps",
+            .prefix_field = "show_outgoing_prefix",
             .prefix_label = "Show OUT: Prefix",
             .prefix_hint = "Puts OUT: before the number so it's easy to tell apart.",
-            .color_field = "outgoingDpsColor",
+            .color_field = "outgoing_dps_color",
             .tracker = "combat",
         }),
         .mining_rate => try statSettings(window, context, list_view, .{
-            .show_field = "showMiningRate",
-            .prefix_field = "showMiningPrefix",
+            .show_field = "show_mining_rate",
+            .prefix_field = "show_mining_prefix",
             .prefix_label = "Show M: Prefix",
             .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
-            .color_field = "miningRateColor",
+            .color_field = "mining_rate_color",
             .tracker = "mining",
+            .lasers_field = "show_mining_lasers",
             .unit = .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
         }),
         .bounty_rate => try statSettings(window, context, list_view, .{
-            .show_field = "showBountyRate",
-            .prefix_field = "showBountyPrefix",
+            .show_field = "show_bounty_rate",
+            .prefix_field = "show_bounty_prefix",
             .prefix_label = "Show ISK: Prefix",
             .prefix_hint = "Puts ISK: before the rate so it's easy to tell apart.",
-            .color_field = "bountyRateColor",
+            .color_field = "bounty_rate_color",
             .tracker = "bounty",
             .unit = .{ .field = "isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
         }),
@@ -628,7 +723,7 @@ fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
         .systems, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .totals => true,
     };
     if (needs_chatlog and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Requires Log Monitoring to be enabled.");
-    const stat_settings: list_look.StatSettings = .{ .list_settings = &profile.listView, .mining = &profile.mining, .bounty = &profile.bounty };
+    const stat_settings: list_look.StatSettings = .{ .list_settings = &profile.list_view, .mining = &profile.mining, .bounty = &profile.bounty };
     if (part == .totals and !list_look.showsAnyStat(stat_settings)) try window.widgets.notice(context, .src(@src()), "Needs at least one rate shown on the rows.");
     if (part == .notifications and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.");
     if (part == .notifications and !profile.notifications.enabled) try window.widgets.notice(context, .src(@src()), "Requires alerts switched on in the Alert Options tab.");
@@ -637,6 +732,10 @@ fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
 fn statSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptime rows: StatRows) !void {
     try window.bind.toggle(context, list_view, rows.prefix_field, rows.prefix_label);
     try window.widgets.hintText(context, .str("knots.client_list.prefix.hint:" ++ rows.show_field), rows.prefix_hint);
+    if (rows.lasers_field) |field| {
+        try window.bind.toggle(context, list_view, field, "Show Lasers");
+        try window.widgets.hintText(context, .str("knots.client_list.lasers.hint:" ++ rows.show_field), "A circle per fitted laser, filled while it cycles.");
+    }
     try window.bind.rgb(context, list_view, rows.color_field, "Text Color");
     try sharedSettings(window, context, list_view.index, rows);
 }

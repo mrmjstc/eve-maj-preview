@@ -1,8 +1,8 @@
 //! Jita buy prices for ores from EVE's public ESI API, fetched in parallel.
 const std = @import("std");
-const http_client = @import("../../util/http_client.zig");
-const threads_mod = @import("../../util/threads.zig");
-const log = @import("../../log.zig");
+const http_client = @import("../platform/http_client.zig");
+const threads_mod = @import("../util/threads.zig");
+const log = @import("../log.zig");
 
 const slog = log.Scoped("esi_prices");
 
@@ -39,6 +39,19 @@ const PriceLookup = struct {
     type_id: i64,
 };
 
+/// The parts of ESI's /universe/ids/ reply read here.
+const IdsReply = struct {
+    inventory_types: ?[]const NamedId = null,
+
+    const NamedId = struct { id: i64, name: []const u8 };
+};
+
+/// The parts of an ESI market order read here.
+const Order = struct {
+    location_id: i64,
+    price: f64,
+};
+
 const PriceFetchContext = struct {
     /// Thread-safe; shared by every worker.
     allocator: std.mem.Allocator,
@@ -66,7 +79,7 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
     defer {
         var it = type_ids.keyIterator();
         while (it.next()) |key| allocator.free(key.*);
-        type_ids.deinit();
+        type_ids.deinit(allocator);
     }
 
     var results: std.ArrayList(Price) = .empty;
@@ -114,12 +127,12 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
 }
 
 /// ESI type IDs for each "Compressed <name>" from the public name resolver, leaving out unmatched names; the caller frees the keys and the map.
-fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMap(i64) {
-    var result: std.StringHashMap(i64) = .init(allocator);
+fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMapUnmanaged(i64) {
+    var result: std.StringHashMapUnmanaged(i64) = .empty;
     errdefer {
         var it = result.keyIterator();
         while (it.next()) |key| allocator.free(key.*);
-        result.deinit();
+        result.deinit(allocator);
     }
     if (names.len == 0) return result;
 
@@ -141,38 +154,24 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
     }) catch return result;
     defer allocator.free(response);
 
-    const parsed = std.json.parseFromSlice(std.json.Value, allocator, response, .{}) catch |err| {
+    const parsed = std.json.parseFromSlice(IdsReply, allocator, response, .{ .ignore_unknown_fields = true }) catch |err| {
         slog.warn("Failed to parse ESI universe/ids response: {}", .{err});
         return result;
     };
     defer parsed.deinit();
-
-    if (parsed.value != .object) {
-        slog.warn("Failed to read ESI type IDs: response isn't a JSON object: {s}", .{response});
-        return result;
-    }
-    const inventory_types = parsed.value.object.get("inventory_types") orelse {
+    const inventory_types = parsed.value.inventory_types orelse {
         slog.warn("Failed to read ESI type IDs: no inventory_types field: {s}", .{response});
         return result;
     };
-    if (inventory_types != .array) {
-        slog.warn("Failed to read ESI type IDs: inventory_types isn't an array: {s}", .{response});
-        return result;
-    }
 
-    for (inventory_types.array.items) |item| {
-        if (item != .object) continue;
-        const id_value = item.object.get("id") orelse continue;
-        const name_value = item.object.get("name") orelse continue;
-        if (id_value != .integer or name_value != .string) continue;
-
+    for (inventory_types) |item| {
         const prefix = "Compressed ";
-        if (!std.mem.startsWith(u8, name_value.string, prefix)) continue;
-        const base_name = name_value.string[prefix.len..];
+        if (!std.mem.startsWith(u8, item.name, prefix)) continue;
+        const base_name = item.name[prefix.len..];
 
         const key = try allocator.dupe(u8, base_name);
         errdefer allocator.free(key);
-        try result.put(key, id_value.integer);
+        try result.put(allocator, key, item.id);
     }
 
     return result;
@@ -189,29 +188,16 @@ fn fetchJitaBuyPrice(allocator: std.mem.Allocator, session: *const http_client.S
     const response = session.fetch(allocator, url, .{}) catch return null;
     defer allocator.free(response);
 
-    const parsed = std.json.parseFromSlice(std.json.Value, allocator, response, .{}) catch |err| {
+    const parsed = std.json.parseFromSlice([]const Order, allocator, response, .{ .ignore_unknown_fields = true }) catch |err| {
         slog.warn("Failed to parse ESI price response for type_id {}: {}", .{ type_id, err });
         return null;
     };
     defer parsed.deinit();
-    if (parsed.value != .array) {
-        slog.warn("Failed to read ESI prices for type_id {}: response isn't a JSON array", .{type_id});
-        return null;
-    }
 
     var best: ?f64 = null;
-    for (parsed.value.array.items) |order| {
-        if (order != .object) continue;
-        const location_value = order.object.get("location_id") orelse continue;
-        if (location_value != .integer or location_value.integer != ESI_JITA_STATION_ID) continue;
-
-        const price_value = order.object.get("price") orelse continue;
-        const price: f64 = switch (price_value) {
-            .float => |f| f,
-            .integer => |i| @floatFromInt(i),
-            else => continue,
-        };
-        best = if (best) |current| @max(current, price) else price;
+    for (parsed.value) |order| {
+        if (order.location_id != ESI_JITA_STATION_ID) continue;
+        best = if (best) |current| @max(current, order.price) else order.price;
     }
     return best;
 }

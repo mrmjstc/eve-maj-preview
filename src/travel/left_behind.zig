@@ -33,6 +33,6 @@ pub fn check(notifier: *const Notifier, exclusions: *const Exclusions, now: win3
     for (clients, travelers) |*client, traveler| {
         if (!stragglers.isLeftBehind(traveler, group_system) or client.travel.alert_fired) continue;
         client.travel.alert_fired = true;
-        notifier.notify(client.hwnd, .{ .notification_type = .TravelLeftBehind, .source = client.system_name, .target = group_system });
+        notifier.notify(client.hwnd, .{ .notification_type = .travel_left_behind, .source = client.system_name, .target = group_system });
     }
 }

@@ -8,58 +8,58 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("config");
 
-pub const ChatlogConfig = struct {
+pub const Chatlog = struct {
     enabled: bool = false,
-    chatlogDir: []const u8 = "",
-    gamelogDir: []const u8 = "",
-    pollIntervalMs: u32 = 500,
-    idlePollThreshold: u32 = 600,
-    maxPollMultiplier: u8 = 2,
+    chatlog_dir: []const u8 = "",
+    gamelog_dir: []const u8 = "",
+    poll_interval_ms: u32 = 250,
+    idle_poll_threshold: u32 = 600,
+    max_poll_multiplier: u8 = 1,
 
     pub const ranges = .{
-        .pollIntervalMs = .{ 100, 5000 },
-        .idlePollThreshold = .{ 1, 1000 },
-        .maxPollMultiplier = .{ 1, 8 },
+        .poll_interval_ms = .{ 100, 5000 },
+        .idle_poll_threshold = .{ 1, 1000 },
+        .max_poll_multiplier = .{ 1, 8 },
     };
 
-    pub fn validate(self: *ChatlogConfig) void {
-        ranges_mod.clamp(ChatlogConfig, self);
+    pub fn validate(self: *Chatlog) void {
+        ranges_mod.clamp(Chatlog, self);
     }
 
-    /// From GlobalConfig.finishLoading.
-    pub fn warnUnreachableDirs(self: *const ChatlogConfig, io: std.Io) void {
+    /// From Global.finishLoading.
+    pub fn warnUnreachableDirs(self: *const Chatlog, io: std.Io) void {
         if (!self.enabled) return;
-        if (self.chatlogDir.len == 0) {
+        if (self.chatlog_dir.len == 0) {
             slog.warn("Chatlog monitoring enabled but chatlogDir is empty", .{});
         } else {
-            std.Io.Dir.cwd().access(io, self.chatlogDir, .{}) catch |err| {
-                slog.warn("Failed to access chatlog directory '{s}': {}", .{ self.chatlogDir, err });
+            std.Io.Dir.cwd().access(io, self.chatlog_dir, .{}) catch |err| {
+                slog.warn("Failed to access chatlog directory '{s}': {}", .{ self.chatlog_dir, err });
             };
         }
 
-        if (self.gamelogDir.len == 0) {
+        if (self.gamelog_dir.len == 0) {
             slog.warn("Chatlog monitoring enabled but gamelogDir is empty", .{});
         } else {
-            std.Io.Dir.cwd().access(io, self.gamelogDir, .{}) catch |err| {
-                slog.warn("Failed to access gamelog directory '{s}': {}", .{ self.gamelogDir, err });
+            std.Io.Dir.cwd().access(io, self.gamelog_dir, .{}) catch |err| {
+                slog.warn("Failed to access gamelog directory '{s}': {}", .{ self.gamelog_dir, err });
             };
         }
     }
 
-    pub const Wire = wire.Wire(ChatlogConfig);
+    pub const Wire = wire.Wire(Chatlog);
 
     /// Expands %VAR% in the log directories and gives them Windows separators; an empty one gets EVE's machine-dependent default.
-    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !ChatlogConfig {
-        var config = try wire.fromWire(ChatlogConfig, saved, allocator);
-        errdefer wire.deinit(ChatlogConfig, &config, allocator);
-        replaceDir(allocator, &config.chatlogDir, try windowsDir(allocator, config.chatlogDir));
-        replaceDir(allocator, &config.gamelogDir, try windowsDir(allocator, config.gamelogDir));
+    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Chatlog {
+        var config = try wire.fromWire(Chatlog, saved, allocator);
+        errdefer wire.deinit(Chatlog, &config, allocator);
+        replaceDir(allocator, &config.chatlog_dir, try windowsDir(allocator, config.chatlog_dir));
+        replaceDir(allocator, &config.gamelog_dir, try windowsDir(allocator, config.gamelog_dir));
 
-        if (config.chatlogDir.len == 0 or config.gamelogDir.len == 0) {
+        if (config.chatlog_dir.len == 0 or config.gamelog_dir.len == 0) {
             const documents_dir = try documentsDir(allocator);
             defer allocator.free(documents_dir);
-            if (config.chatlogDir.len == 0) replaceDir(allocator, &config.chatlogDir, try allocator.print("{s}\\EVE\\logs\\Chatlogs", .{documents_dir}));
-            if (config.gamelogDir.len == 0) replaceDir(allocator, &config.gamelogDir, try allocator.print("{s}\\EVE\\logs\\Gamelogs", .{documents_dir}));
+            if (config.chatlog_dir.len == 0) replaceDir(allocator, &config.chatlog_dir, try allocator.print("{s}\\EVE\\logs\\Chatlogs", .{documents_dir}));
+            if (config.gamelog_dir.len == 0) replaceDir(allocator, &config.gamelog_dir, try allocator.print("{s}\\EVE\\logs\\Gamelogs", .{documents_dir}));
         }
         return config;
     }

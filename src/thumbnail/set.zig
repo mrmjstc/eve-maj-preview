@@ -45,7 +45,9 @@ pub const ThumbnailSet = struct {
     store: *config_mod.ProfileStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     exclusions: *const exclusions_mod.Exclusions,
-    destroy_event_hook: ?win32.HANDLE = null,
+    /// Borrowed from App, which keeps it across a thumbnail set rebuild.
+    check_marks: *const exclusions_mod.Exclusions,
+    destroy_event_hook: ?win32.HWINEVENTHOOK = null,
     renderer: renderer_mod.Renderer,
     drag_overlays: drag_overlays_mod.DragOverlays,
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
@@ -56,7 +58,7 @@ pub const ThumbnailSet = struct {
     auto_colors: *AutoColorStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild; holds the game state the thumbnails draw.
     roster: *const Roster,
-    /// A different mode needs a new ThumbnailSet (see App.onLiveProfileEdited).
+    /// Changed only by followViewMode.
     view_mode: types.ViewMode,
     /// Set-wide, so it holds with no thumbnails; each thumbnail follows it, bar those the region tool hides itself.
     visibility: state.VisibilityState = .visible,
@@ -71,13 +73,14 @@ pub const ThumbnailSet = struct {
     pub const Borrowed = struct {
         store: *config_mod.ProfileStore,
         exclusions: *const exclusions_mod.Exclusions,
+        check_marks: *const exclusions_mod.Exclusions,
         auto_colors: *AutoColorStore,
         roster: *const Roster,
     };
 
     /// Passed in, since input handling sits above thumbnail/.
     pub const Callbacks = struct {
-        window_procedures: window.WindowProcs,
+        window_procedures: window.Procs,
         /// The EVENT_OBJECT_DESTROY hook on our own process's windows.
         destroy_hook: win32.WINEVENTPROC,
     };
@@ -106,9 +109,10 @@ pub const ThumbnailSet = struct {
             .config = config,
             .store = borrowed.store,
             .exclusions = borrowed.exclusions,
-            .view_mode = config.display.viewMode,
+            .check_marks = borrowed.check_marks,
+            .view_mode = config.display.view_mode,
         };
-        thumbnail_set.visibility = thumbnail_set.visibility.afterAutoHide(thumbnail_set.focusHide(thumbnail_set.isEveWindowForeground()));
+        thumbnail_set.resetVisibility();
 
         try window.registerClasses(instance, callbacks.window_procedures);
 
@@ -132,6 +136,10 @@ pub const ThumbnailSet = struct {
     /// Hides the hover zoom once the cursor has left its thumbnail.
     pub fn checkHoverZoom(self: *ThumbnailSet) void {
         self.renderer.hover_zoom.check(self.config, self.thumbnails.items);
+    }
+
+    pub fn isHoverZoomShown(self: *const ThumbnailSet) bool {
+        return self.renderer.hover_zoom.source_hwnd != null;
     }
 
     pub fn showHoverZoom(self: *ThumbnailSet, thumbnail: *const ThumbnailWindow) void {
@@ -163,8 +171,11 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn renderThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) !void {
-        const is_excluded = self.exclusions.contains(thumbnail.character_name);
-        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), is_excluded, self.roster.active_hwnd);
+        const marks: look.Marks = .{
+            .is_excluded_from_cycle = self.exclusions.contains(thumbnail.character_name),
+            .is_checked = self.check_marks.contains(thumbnail.character_name),
+        };
+        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), marks, self.roster.active_hwnd);
     }
 
     /// Logs a failure, with `context` in the message, instead of propagating it.
@@ -217,7 +228,7 @@ pub const ThumbnailSet = struct {
         }
 
         const hwnd_at_cursor = win32.WindowFromPoint(cursor) orelse return null;
-        const source_hwnd = win32.GetPropA(hwnd_at_cursor, window.SOURCE_HWND_PROP) orelse return null;
+        const source_hwnd = window.sourceHwnd(hwnd_at_cursor) orelse return null;
         return self.getThumbnailBySourceHwnd(source_hwnd);
     }
 
@@ -251,6 +262,12 @@ pub const ThumbnailSet = struct {
         return self.visibility == .visible;
     }
 
+    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; drops a hide by hand.
+    pub fn resetVisibility(self: *ThumbnailSet) void {
+        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(self.isEveWindowForeground()));
+        for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
+    }
+
     /// Manual hiding persists through focus changes.
     pub fn toggleAllThumbnailsVisibility(self: *ThumbnailSet) void {
         self.visibility = if (self.thumbnailsShown()) .hidden_manual else .visible;
@@ -262,7 +279,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// The hide-debounce timer fired, so no EVE window has had focus for hideDebounceMs.
+    /// The hide-debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
     pub fn autoHideAfterFocusLoss(self: *ThumbnailSet) void {
         slog.debug("Hide debounce timer fired", .{});
 
@@ -332,11 +349,11 @@ pub const ThumbnailSet = struct {
 
     /// Call every tick, since pins fade with nothing to announce it.
     pub fn updateConnections(self: *ThumbnailSet, pins: *const intel_pins.IntelPins, now_ms: u64) void {
-        const thumbnail_config = &self.config.thumbnail;
-        const intel: ?connections.IntelView = if (thumbnail_config.showSystemConnectionIntel) .{ .pins = pins, .shrink_ms = self.config.intel.shrinkMs() } else null;
+        const system_text = &self.config.thumbnail.system_name_text;
+        const intel: ?connections.IntelView = if (system_text.show_connection_intel) .{ .pins = pins, .shrink_ms = self.config.intel.shrinkMs() } else null;
         for (self.thumbnails.items) |*thumbnail| {
-            const start = if (thumbnail_config.showSystemConnections) universe.findSystem(thumbnail.system_name) else null;
-            if (thumbnail.connections.refresh(start, thumbnail_config.systemConnectionJumps, intel, now_ms)) thumbnail.needs_render = true;
+            const start = if (system_text.show_connections) universe.findSystem(thumbnail.system_name) else null;
+            if (thumbnail.connections.refresh(start, system_text.connection_jumps, intel, now_ms)) thumbnail.needs_render = true;
         }
     }
 
@@ -402,6 +419,14 @@ pub const ThumbnailSet = struct {
             hasher.update(std.mem.asBytes(&rect));
         }
         return hasher.final();
+    }
+
+    /// Applies `view_mode` in place: a mode without thumbnails drops them all, and populate brings them back for a mode with them.
+    pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
+        self.view_mode = view_mode;
+        if (view_mode.showsThumbnails()) return;
+        for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
+        self.thumbnails.clearRetainingCapacity();
     }
 
     /// Reflows once at the end, since createThumbnail sizes each against the count so far.
@@ -524,7 +549,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// None outside Thumbnails mode, where the list draws from the roster; logs and skips failures, and returns whether any were created.
+    /// None for a view mode without thumbnails; returns whether any were created, logging and skipping failures.
     fn addMissingThumbnails(self: *ThumbnailSet, eve_windows: []const scout.EveWindow) bool {
         if (!self.view_mode.showsThumbnails()) return false;
         var created_new = false;
@@ -594,7 +619,7 @@ pub const ThumbnailSet = struct {
             .position = position,
             .size = size,
             .opacity = self.config.getCharacterOpacity(name),
-            .is_click_through = self.config.interaction.clickThrough,
+            .is_click_through = self.config.interaction.click_through,
         });
         errdefer window.destroyHandles(handles);
 

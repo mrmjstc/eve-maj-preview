@@ -60,7 +60,7 @@ The alert sounds in `sounds/` were made for this app by its author and are cover
 
 ## Installer
 
-`installer\eve-maj-preview.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script that packages `zig-out\bin` into a Windows installer with Start Menu shortcuts, an optional desktop icon, and toggles on the finish page to launch the app and/or open its configuration window. Upgrades delete the separate `config.exe` and the `WebView2Loader.dll` older versions shipped. It always installs per-user under `%LocalAppData%\Programs` (no admin, never Program Files) since the app reads/writes its profiles, settings, and log file next to the exe.
+`installer\eve-maj-preview.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script that packages `zig-out\bin` into a Windows installer with Start Menu shortcuts, an optional desktop icon, and toggles on the finish page to launch the app and/or open its configuration window. Upgrades delete the separate `config.exe` and the `WebView2Loader.dll` older versions shipped. It always installs per-user under `%LocalAppData%\Programs` (no admin, never Program Files) since the app reads/writes its profiles, settings, and log file next to the exe. The app's Update Now runs it silently with `/relaunch=1`, then exits; Setup waits up to 30 s for the app to close, and starts it again once installed.
 
 A release builds it automatically if `ISCC.exe` (the Inno Setup compiler) is on `PATH` or in its default install location, and attaches the resulting setup exe to the GitHub release alongside the zip. To build it manually:
 
@@ -81,4 +81,11 @@ The Discord webhook URLs aren't in the repo. The workflow reads them from the re
 .\tools\discord-webhook.ps1 -Channel dev
 .\tools\discord-webhook.ps1 -Channel release -UploadToGitHub
 .\tools\discord-webhook.ps1 -Channel dev -UploadToGitHub
+```
+
+The app's Update Now installs only what `SHA256SUMS.txt.sig` vouches for: an Ed25519 signature over `SHA256SUMS.txt`, made by `zig build sign-sums` with the key whose public half is `PUBLIC_KEY` in `src/update/signature.zig`. The workflow reads the private key from the repository secret `UPDATE_SIGNING_KEY` and fails without it. `tools\update-signing-key.ps1` keeps it like the webhooks; `-Generate` makes a new one and writes its public half into the source, which stops every installed copy from trusting releases signed with the old one:
+
+```powershell
+.\tools\update-signing-key.ps1 -CopyToClipboard   # back it up, e.g. in a password manager
+.\tools\update-signing-key.ps1 -UploadToGitHub
 ```

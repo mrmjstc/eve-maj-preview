@@ -1,10 +1,16 @@
 
+<img src="src/assets/icon.svg" alt="EVE-Maj Preview icon" width="96" align="right">
+
 # EVE-Maj Preview
 
-[![CI](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=CI)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/mrmjstc/eve-maj-preview/total)](https://github.com/mrmjstc/eve-maj-preview/releases)
+[![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
+[![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
-![EVE-Maj Preview screenshot](http://i.mjst.cc/vu8k3B8w9p.png)
-![EVE-Maj Preview thumbnails](http://i.mjst.cc/BGIojpNJon.gif)
+![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
+![EVE-Maj Preview thumbnails](http://i.mjst.cc/IAfbC0m7wR.gif)
 
 A *very* lightweight Windows tool for displaying DWM-based thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
@@ -12,31 +18,54 @@ A *very* lightweight Windows tool for displaying DWM-based thumbnail previews of
 
 It's **never** going to let you input broadcast, display cropped portions of your eve client, manipulate your eve client in any way or intentionally help you break the EVE Online EULA/TOS. 
 
-The one file of EVE's it will touch is its graphics settings file (`core_public__.yaml`), and only if you run the optional Ultra Potato Mode tool, which sets the graphics quality options to their lowest and keeps a `.bak` of the original.
-
-> **Not publicly supported.** This is built for my corporation, friends, and anyone brave enough to run it - not a supported public release. Use it as-is, no guarantees, no support whatsoever.
-
 ## Features
 
 - **Live Thumbnails**: Real-time DWM thumbnails of EVE client windows
 - **Configuration Editor**: A settings window for editing profiles without touching files directly
 - **Compact List View**: Single-panel alternative to thumbnails, one row per client with state, name, and system/notification text
+- **Map Panel**: A region map with its gates, security, kills, jumps and sovereignty, your characters on it, and intel reports pinned to their systems
+- **Intel Panel**: Every report from your intel channels in one list, beside the map or on its own
+- **Alert History**: A panel of recent alerts, so one you missed is still there
 - **Multi-Application Support**: Configurable window filters to track any Windows app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
+- **Chat Events**: Alerts on messages in the chat channels you choose
 - **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
+- **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
+- **Thumbnail Spaces**: Screen areas that arrange each hotkey group's thumbnails for you
 - **Quick Groups**: Temporary hotkey groups
 - **Notified-Character Cycling**: Hotkey to jump between recently notified characters
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
+- **CPU Priority**: Gives the client you're on more of the PC than the ones in the background
+- **Ultra Potato Mode**: Sets EVE's heaviest graphics options to their lowest quality
 - **Per-Character Customization**: Override colors, sizes, names, hotkeys, and more
 - **Log Monitoring**: Tracks system changes and combat/mining events from EVE logs
 - **Combat DPS Overlay**: Real-time incoming/outgoing DPS per character
 - **Mining Rate Overlay**: Real-time units/min with laser-idle and mining-stopped alerts
+- **More Overlays**: Bounty ISK rate, CPU, RAM and VRAM use, and ping per client
 - **Protocol Handler**: `evemajpreview://` URLs for external control - character switching, profile loading, hotkeys, etc
-- **Automatic Update Checks**: Checks GitHub for new releases on startup, only informs but will never automatically download 
+- **Updates**: One-click updates from GitHub, with optional Auto-Update
 - **No Telemetry**: I don't need to know you're using the app, that's insane
+
+## Performance
+
+How much CPU each preview tool uses with 20 EVE clients open and log reading (system names, alerts) turned on. Lower is better.
+
+| Tool | Idle | Chat and combat logs updating | Switching clients | Memory |
+|---|---|---|---|---|
+| **EVE-Maj Preview** | **0.53** | **1.07** | **1.91** | **11 MB** |
+| EVE-APM Preview 0.9.9 | 0.88 | 2.53 | 4.21 | 14 MB |
+| EVE-X-Preview 1.7.0.8 | 14.02 | 14.28 | 16.66 | 18 MB |
+| EVE-IW-Preview 0.20.22 | 13.45 | 29.95 | 25.05 | 121 MB |
+| EVE-O Preview 10.1.0.34 | 18.25 | 17.14 | 36.33 | 148 MB |
+| Nicotine 0.6.0 (doesn't read logs) | 23.63 | 23.68 | 24.96 | 65 MB |
+| EVE-MultiPreview 3.1.15 | 8.25 | 60.56 | 46.94 | 146 MB |
+
+CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 1.07 is about 0.1% of one core.
+
+Measured in a virtual machine running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. The raw data, including runs with log reading off, is in [docs/benchmarks](docs/benchmarks/README.md).
 
 ## Installation
 

@@ -12,18 +12,18 @@ pub const LPARAM = isize;
 pub const WPARAM = usize;
 pub const LRESULT = isize;
 pub const HANDLE = *anyopaque;
-pub const HWND = HANDLE;
-pub const HDC = HANDLE;
-pub const HINSTANCE = HANDLE;
-pub const HICON = HANDLE;
-pub const HCURSOR = HANDLE;
-pub const HBRUSH = HANDLE;
-pub const HMENU = HANDLE;
-pub const HFONT = HANDLE;
-pub const HBITMAP = HANDLE;
-pub const HTHUMBNAIL = HANDLE;
-pub const HMODULE = HANDLE;
-pub const HKEY = HANDLE;
+pub const HWND = *opaque {};
+pub const HDC = *opaque {};
+pub const HINSTANCE = *opaque {};
+pub const HICON = *opaque {};
+pub const HCURSOR = HICON;
+pub const HBRUSH = *opaque {};
+pub const HMENU = *opaque {};
+pub const HFONT = *opaque {};
+pub const HBITMAP = *opaque {};
+pub const HTHUMBNAIL = *opaque {};
+pub const HMODULE = HINSTANCE;
+pub const HKEY = *opaque {};
 pub const LPVOID = ?*anyopaque;
 pub const LPCSTR = [*:0]const u8;
 pub const LPSTR = [*:0]u8;
@@ -52,6 +52,8 @@ pub const WM_CLOSE = 0x0010;
 pub const WM_ENDSESSION = 0x0016;
 pub const WM_ERASEBKGND = 0x0014;
 pub const WM_NCHITTEST = 0x0084;
+/// lParam is an NCCALCSIZE_PARAMS when wParam is TRUE.
+pub const WM_NCCALCSIZE = 0x0083;
 pub const WM_NCLBUTTONDOWN = 0x00A1;
 /// wParam is the WM_NCHITTEST result under the cursor; sent without CS_DBLCLKS.
 pub const WM_NCLBUTTONDBLCLK = 0x00A3;
@@ -75,15 +77,30 @@ pub const WM_XBUTTONDOWN = 0x020B;
 pub const WM_XBUTTONUP = 0x020C;
 pub const WM_CAPTURECHANGED = 0x0215;
 pub const WM_MOUSELEAVE = 0x02A3;
+pub const WM_NCMOUSELEAVE = 0x02A2;
+pub const WM_NCMOUSEMOVE = 0x00A0;
+pub const WM_NCXBUTTONDBLCLK = 0x00AD;
+pub const WM_KEYLAST = 0x0109;
+pub const WM_MOUSELAST = 0x020E;
+pub const WM_MOUSEHOVER = 0x02A1;
 pub const WM_SETCURSOR = 0x0020;
 /// WM_NCHITTEST results; WM_SETCURSOR carries one in its lParam's low word.
 pub const HTCLIENT: LRESULT = 1;
 pub const HTCAPTION: LRESULT = 2;
+/// Windows 11 opens Snap Layouts over it.
+pub const HTMAXBUTTON: LRESULT = 9;
+pub const HTTOP: LRESULT = 12;
+pub const HTTOPLEFT: LRESULT = 13;
+pub const HTTOPRIGHT: LRESULT = 14;
 pub const WM_ENTERSIZEMOVE = 0x0231;
 pub const WM_EXITSIZEMOVE = 0x0232;
 pub const WM_SYSCOMMAND = 0x0112;
 /// WM_SYSCOMMAND's move, in wParam's top bits; the low four carry how it was asked for.
 pub const SC_MOVE = 0xF010;
+pub const SC_MINIMIZE = 0xF020;
+pub const SC_MAXIMIZE = 0xF030;
+pub const SC_CLOSE = 0xF060;
+pub const SC_RESTORE = 0xF120;
 pub const WM_SETICON = 0x0080;
 pub const ICON_SMALL = 0;
 pub const ICON_BIG = 1;
@@ -92,9 +109,12 @@ pub const WM_DPICHANGED = 0x02E0;
 pub const WM_COPYDATA = 0x004A;
 pub const WM_USER = 0x0400;
 pub const WM_APP = 0x8000;
+/// The end of WM_APP's private range; RegisterWindowMessage's IDs start after it.
+pub const WM_APP_LAST = 0xBFFF;
 pub const WM_QUIT = 0x0012;
 pub const WM_COMMAND = 0x0111;
 
+pub const SPI_GETWORKAREA = 0x0030;
 pub const SPI_GETANIMATION = 0x0048;
 pub const SPI_SETANIMATION = 0x0049;
 
@@ -112,9 +132,10 @@ pub const DWM_TNP_VISIBLE = 0x8;
 pub const DWM_TNP_RECTDESTINATION = 0x1;
 pub const DWM_TNP_SOURCECLIENTAREAONLY = 0x10;
 
-pub const INVALID_HANDLE_VALUE = @as(HANDLE, @ptrFromInt(@as(usize, @bitCast(@as(isize, -1)))));
+pub const INVALID_HANDLE_VALUE: HANDLE = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
 pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub const WAIT_OBJECT_0 = 0x00000000;
+pub const WAIT_ABANDONED = 0x00000080;
 pub const WAIT_TIMEOUT = 0x00000102;
 pub const WAIT_FAILED = 0xFFFFFFFF;
 
@@ -160,6 +181,8 @@ pub const POINT = extern struct {
 };
 
 pub const TME_LEAVE = 0x00000002;
+/// With TME_LEAVE, for WM_NCMOUSELEAVE instead.
+pub const TME_NONCLIENT = 0x00000010;
 pub const TRACKMOUSEEVENT = extern struct {
     cbSize: DWORD,
     dwFlags: DWORD,
@@ -285,6 +308,12 @@ pub const MINMAXINFO = extern struct {
     ptMaxTrackSize: POINT,
 };
 
+/// WM_NCCALCSIZE's lParam; rgrc[0] is the window's new rect in, and its client area out.
+pub const NCCALCSIZE_PARAMS = extern struct {
+    rgrc: [3]RECT,
+    lppos: ?*anyopaque,
+};
+
 pub const WNDPROC = *const fn (HWND, UINT, WPARAM, LPARAM) callconv(.c) LRESULT;
 
 pub const WNDCLASSEXA = extern struct {
@@ -320,6 +349,7 @@ pub extern "user32" fn PostQuitMessage(nExitCode: c_int) callconv(.c) void;
 pub extern "user32" fn PeekMessageA(lpMsg: *MSG, hWnd: ?HWND, wMsgFilterMin: UINT, wMsgFilterMax: UINT, wRemoveMsg: UINT) callconv(.c) BOOL;
 pub extern "user32" fn PostThreadMessageA(idThread: DWORD, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) BOOL;
 pub const PM_NOREMOVE: UINT = 0x0000;
+pub const PM_REMOVE: UINT = 0x0001;
 pub extern "user32" fn PostMessageA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) BOOL;
 pub extern "user32" fn DefWindowProcA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) LRESULT;
 pub extern "user32" fn RegisterClassExA(lpWndClass: *const WNDCLASSEXA) callconv(.c) WORD;
@@ -483,6 +513,9 @@ pub extern "user32" fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: ?*DWO
 pub extern "user32" fn IsWindowVisible(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn GetClassNameA(hWnd: HWND, lpClassName: LPSTR, nMaxCount: c_int) callconv(.c) c_int;
 pub extern "user32" fn EnumWindows(lpEnumFunc: WNDENUMPROC, lParam: LPARAM) callconv(.c) BOOL;
+pub extern "user32" fn GetTopWindow(hWnd: ?HWND) callconv(.c) ?HWND;
+pub extern "user32" fn GetWindow(hWnd: HWND, uCmd: UINT) callconv(.c) ?HWND;
+pub const GW_HWNDNEXT = 2;
 pub extern "user32" fn EnumThreadWindows(dwThreadId: DWORD, lpfn: WNDENUMPROC, lParam: LPARAM) callconv(.c) BOOL;
 pub extern "user32" fn GetClientRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
 pub extern "user32" fn GetWindowRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
@@ -517,7 +550,7 @@ pub extern "user32" fn SetWindowPos(
 ) callconv(.c) BOOL;
 
 // EndDeferWindowPos applies the batch atomically, so DWM never composites a half-reordered frame.
-pub const HDWP = *anyopaque;
+pub const HDWP = *opaque {};
 pub extern "user32" fn BeginDeferWindowPos(nNumWindows: c_int) callconv(.c) ?HDWP;
 pub extern "user32" fn DeferWindowPos(
     hWinPosInfo: HDWP,
@@ -538,17 +571,22 @@ pub extern "user32" fn SetWinEventHook(
     idProcess: DWORD,
     idThread: DWORD,
     dwFlags: DWORD,
-) callconv(.c) ?HANDLE;
-pub extern "user32" fn UnhookWinEvent(hWinEventHook: HANDLE) callconv(.c) BOOL;
+) callconv(.c) ?HWINEVENTHOOK;
+pub extern "user32" fn UnhookWinEvent(hWinEventHook: HWINEVENTHOOK) callconv(.c) BOOL;
 
 /// Out-of-context hook for a single event across all processes and threads.
-pub fn setWinEventHook(event: DWORD, proc: WINEVENTPROC) ?HANDLE {
+pub fn setWinEventHook(event: DWORD, proc: WINEVENTPROC) ?HWINEVENTHOOK {
     return setWinEventHookForProcess(event, proc, 0);
 }
 
 /// Out-of-context hook for a single event from one process only; 0 means every process.
-pub fn setWinEventHookForProcess(event: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HANDLE {
-    return SetWinEventHook(event, event, null, proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
+pub fn setWinEventHookForProcess(event: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HWINEVENTHOOK {
+    return setWinEventRangeHookForProcess(event, event, proc, process_id);
+}
+
+/// Out-of-context hook for the events `first` through `last` from one process only.
+pub fn setWinEventRangeHookForProcess(first: DWORD, last: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HWINEVENTHOOK {
+    return SetWinEventHook(first, last, null, proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
 }
 
 pub extern "user32" fn SetWindowLongPtrA(hWnd: HWND, nIndex: c_int, dwNewLong: isize) callconv(.c) isize;
@@ -567,6 +605,7 @@ pub extern "user32" fn ScreenToClient(hWnd: HWND, lpPoint: *POINT) callconv(.c) 
 pub extern "user32" fn TrackMouseEvent(lpEventTrack: *TRACKMOUSEEVENT) callconv(.c) BOOL;
 pub extern "user32" fn GetParent(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetSystemMetrics(nIndex: c_int) callconv(.c) c_int;
+pub extern "user32" fn GetSystemMetricsForDpi(nIndex: c_int, dpi: UINT) callconv(.c) c_int;
 pub extern "user32" fn GetAsyncKeyState(vKey: c_int) callconv(.c) c_short;
 pub extern "user32" fn MapVirtualKeyW(uCode: UINT, uMapType: UINT) callconv(.c) UINT;
 pub extern "user32" fn VkKeyScanW(ch: u16) callconv(.c) c_short;
@@ -574,11 +613,14 @@ pub const MAPVK_VK_TO_CHAR: UINT = 2;
 pub extern "user32" fn keybd_event(bVk: BYTE, bScan: BYTE, dwFlags: DWORD, dwExtraInfo: usize) callconv(.c) void;
 pub const KEYEVENTF_KEYUP: DWORD = 0x0002;
 
+pub const LSFW_LOCK: UINT = 1;
+pub const LSFW_UNLOCK: UINT = 2;
+pub extern "user32" fn LockSetForegroundWindow(uLockCode: UINT) callconv(.c) BOOL;
 /// Only for focus_grant.zig's foreground-lock workaround; real hotkeys go through the low-level hooks.
 pub extern "user32" fn RegisterHotKey(hWnd: ?HWND, id: c_int, fsModifiers: UINT, vk: UINT) callconv(.c) BOOL;
 pub extern "user32" fn UnregisterHotKey(hWnd: ?HWND, id: c_int) callconv(.c) BOOL;
 
-pub const HHOOK = HANDLE;
+pub const HHOOK = *opaque {};
 pub const WH_KEYBOARD_LL: c_int = 13;
 pub const WH_MOUSE_LL: c_int = 14;
 pub const HOOKPROC = *const fn (c_int, WPARAM, LPARAM) callconv(.c) LRESULT;
@@ -646,13 +688,19 @@ pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileDa
 pub extern "kernel32" fn FindNextFileW(hFindFile: HANDLE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
 pub extern "kernel32" fn FindClose(hFindFile: HANDLE) callconv(.c) BOOL;
 
+pub const FILE_ATTRIBUTE_READONLY = 0x00000001;
+pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFFFFFF;
+pub extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv(.c) DWORD;
+pub extern "kernel32" fn SetFileAttributesW(lpFileName: [*:0]const u16, dwFileAttributes: DWORD) callconv(.c) BOOL;
+
 pub extern "user32" fn CreatePopupMenu() callconv(.c) ?HMENU;
-pub extern "user32" fn AppendMenuA(
+pub extern "user32" fn AppendMenuW(
     hMenu: HMENU,
     uFlags: UINT,
     uIDNewItem: usize,
-    lpNewItem: ?LPCSTR,
+    lpNewItem: ?[*:0]const u16,
 ) callconv(.c) BOOL;
+pub extern "user32" fn SetMenuDefaultItem(hMenu: HMENU, uItem: UINT, fByPos: UINT) callconv(.c) BOOL;
 pub extern "user32" fn TrackPopupMenu(
     hMenu: HMENU,
     uFlags: UINT,
@@ -694,6 +742,8 @@ pub const SM_XVIRTUALSCREEN = 76;
 pub const SM_YVIRTUALSCREEN = 77;
 pub const SM_CXVIRTUALSCREEN = 78;
 pub const SM_CYVIRTUALSCREEN = 79;
+pub const SM_CYSIZEFRAME = 33;
+pub const SM_CXPADDEDBORDER = 92;
 
 pub const NIM_ADD = 0x00000000;
 pub const NIM_MODIFY = 0x00000001;
@@ -757,6 +807,8 @@ pub extern "kernel32" fn SetProcessInformation(hProcess: HANDLE, ProcessInformat
 
 pub extern "kernel32" fn GetModuleFileNameExA(hProcess: HANDLE, hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
 pub extern "kernel32" fn GetModuleFileNameA(hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
+/// Unlike std.Io.Dir.rename, renames a running exe.
+pub extern "kernel32" fn MoveFileExA(lpExistingFileName: LPCSTR, lpNewFileName: LPCSTR, dwFlags: DWORD) callconv(.c) BOOL;
 
 pub const ALL_PROCESSOR_GROUPS: WORD = 0xFFFF;
 pub extern "kernel32" fn GetActiveProcessorCount(GroupNumber: WORD) callconv(.c) DWORD;
@@ -777,8 +829,8 @@ pub const PROCESS_MEMORY_COUNTERS = extern struct {
 pub extern "psapi" fn GetProcessMemoryInfo(hProcess: HANDLE, ppsmemCounters: *PROCESS_MEMORY_COUNTERS, cb: DWORD) callconv(.c) BOOL;
 
 // PDH (Performance Data Helper) - per-process VRAM has no simpler API than its "GPU Process Memory" counter.
-pub const PDH_HQUERY = ?*anyopaque;
-pub const PDH_HCOUNTER = ?*anyopaque;
+pub const PDH_HQUERY = *opaque {};
+pub const PDH_HCOUNTER = *opaque {};
 pub const PDH_STATUS = LONG;
 pub const PDH_MORE_DATA: PDH_STATUS = @bitCast(@as(u32, 0x800007D2));
 pub const PDH_FMT_LARGE: DWORD = 0x00000400;
@@ -796,9 +848,9 @@ pub const PDH_FMT_COUNTERVALUE_ITEM_A = extern struct {
     FmtValue: PDH_FMT_COUNTERVALUE,
 };
 
-pub extern "pdh" fn PdhOpenQueryA(szDataSource: ?LPCSTR, dwUserData: usize, phQuery: *PDH_HQUERY) callconv(.c) PDH_STATUS;
+pub extern "pdh" fn PdhOpenQueryA(szDataSource: ?LPCSTR, dwUserData: usize, phQuery: *?PDH_HQUERY) callconv(.c) PDH_STATUS;
 // English variant deliberately: PdhAddCounterA expects OS-localized counter names, which would break VRAM_COUNTER_PATH on non-English Windows.
-pub extern "pdh" fn PdhAddEnglishCounterA(hQuery: PDH_HQUERY, szFullCounterPath: LPCSTR, dwUserData: usize, phCounter: *PDH_HCOUNTER) callconv(.c) PDH_STATUS;
+pub extern "pdh" fn PdhAddEnglishCounterA(hQuery: PDH_HQUERY, szFullCounterPath: LPCSTR, dwUserData: usize, phCounter: *?PDH_HCOUNTER) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCollectQueryData(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhGetFormattedCounterArrayA(hCounter: PDH_HCOUNTER, dwFormat: DWORD, lpdwBufferSize: *DWORD, lpdwItemCount: *DWORD, ItemBuffer: ?[*]u8) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCloseQuery(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
@@ -902,7 +954,7 @@ pub extern "iphlpapi" fn IcmpSendEcho2(
 pub extern "iphlpapi" fn IcmpParseReplies(ReplyBuffer: *anyopaque, ReplySize: DWORD) callconv(.c) DWORD;
 
 // WinHTTP - HTTPS requests.
-pub const HINTERNET = *anyopaque;
+pub const HINTERNET = *opaque {};
 pub const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: DWORD = 4;
 pub const WINHTTP_FLAG_SECURE: DWORD = 0x00800000;
 pub const WINHTTP_QUERY_STATUS_CODE: DWORD = 19;
@@ -1049,7 +1101,7 @@ pub extern "gdi32" fn CreateDIBSection(
     ppvBits: *?*anyopaque,
     hSection: ?HANDLE,
     offset: DWORD,
-) callconv(.c) ?HANDLE;
+) callconv(.c) ?HBITMAP;
 pub extern "gdi32" fn DeleteDC(hdc: HDC) callconv(.c) BOOL;
 pub extern "gdi32" fn CreateSolidBrush(color: DWORD) callconv(.c) ?HBRUSH;
 pub extern "gdi32" fn GetStockObject(i: c_int) callconv(.c) ?HANDLE;
@@ -1104,8 +1156,9 @@ pub const ULW_ALPHA = 0x00000002;
 pub const AC_SRC_OVER = 0x00;
 pub const AC_SRC_ALPHA = 0x01;
 
+pub const HWINEVENTHOOK = *opaque {};
 pub const WINEVENTPROC = *const fn (
-    hWinEventHook: HANDLE,
+    hWinEventHook: HWINEVENTHOOK,
     event: DWORD,
     hwnd: HWND,
     idObject: LONG,
@@ -1115,6 +1168,8 @@ pub const WINEVENTPROC = *const fn (
 ) callconv(.c) void;
 
 pub const EVENT_SYSTEM_FOREGROUND = 0x0003;
+pub const EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+pub const EVENT_SYSTEM_MINIMIZEEND = 0x0017;
 pub const EVENT_OBJECT_DESTROY = 0x8001;
 pub const EVENT_OBJECT_NAMECHANGE = 0x800C;
 pub const WINEVENT_OUTOFCONTEXT = 0x0000;
@@ -1342,7 +1397,7 @@ pub fn windowExecutableName(hwnd: HWND, executable_path_buffer: *[MAX_PATH:0]u8)
     return std.Io.Dir.path.basename(path);
 }
 
-/// Sets WS_EX_TRANSPARENT on a live window, so clickThrough applies without recreating it.
+/// Sets WS_EX_TRANSPARENT on a live window, so click_through applies without recreating it.
 pub fn setClickThroughStyle(hwnd: HWND, is_click_through: bool) void {
     const current = GetWindowLongPtrA(hwnd, GWL_EXSTYLE);
     const new_style = if (is_click_through) current | WS_EX_TRANSPARENT else current & ~@as(isize, WS_EX_TRANSPARENT);
@@ -1393,7 +1448,12 @@ pub fn selfExecutableDirPath(buffer: []u8) ![]const u8 {
 
 /// `target` is a file path or URL, opened with its default handler.
 pub fn shellOpen(target: [*:0]const u8, working_directory: ?[*:0]const u8) bool {
-    const result = ShellExecuteA(null, "open", target, null, working_directory, SW_SHOW);
+    return shellRun(target, null, working_directory);
+}
+
+/// Starts the program at `path` with `parameters`.
+pub fn shellRun(path: [*:0]const u8, parameters: ?[*:0]const u8, working_directory: ?[*:0]const u8) bool {
+    const result = ShellExecuteA(null, "open", path, parameters, working_directory, SW_SHOW);
     return @intFromPtr(result) > 32;
 }
 
@@ -1463,6 +1523,30 @@ pub fn setClipboardText(text: []const u8) bool {
         return false;
     }
     return true;
+}
+
+/// The longest menu item text appendMenuText takes, in UTF-16 units.
+pub const MENU_TEXT_MAX_UNITS = 256;
+
+/// Adds an item showing UTF-8 `text` exactly, `&` as a plain character; false if `text` is invalid or too long, or Windows refuses it.
+pub fn appendMenuText(menu: HMENU, flags: UINT, id: usize, text: []const u8) bool {
+    const unit_count = std.unicode.calcUtf16LeLen(text) catch return false;
+    if (unit_count > MENU_TEXT_MAX_UNITS) return false;
+    var units: [MENU_TEXT_MAX_UNITS]u16 = undefined;
+    _ = std.unicode.utf8ToUtf16Le(&units, text) catch return false;
+
+    var escaped: [MENU_TEXT_MAX_UNITS * 2:0]u16 = undefined;
+    var length: usize = 0;
+    for (units[0..unit_count]) |unit| {
+        if (unit == '&') {
+            escaped[length] = '&';
+            length += 1;
+        }
+        escaped[length] = unit;
+        length += 1;
+    }
+    escaped[length] = 0;
+    return toBool(AppendMenuW(menu, flags, id, escaped[0..length :0]));
 }
 
 pub const GUID = extern struct {
@@ -1802,11 +1886,11 @@ pub fn microsecondsNow() u64 {
     return @intCast(@divTrunc(@as(i128, count) * std.time.us_per_s, frequency));
 }
 
-pub inline fn toBool(value: BOOL) bool {
+pub fn toBool(value: BOOL) bool {
     return value != 0;
 }
 
-pub inline fn isWindowVisible(hwnd: HWND) bool {
+pub fn isWindowVisible(hwnd: HWND) bool {
     return toBool(IsWindowVisible(hwnd));
 }
 
@@ -1829,23 +1913,29 @@ pub fn trackMouseLeave(hwnd: HWND) bool {
     return toBool(TrackMouseEvent(&event));
 }
 
-pub inline fn isWindowIconic(hwnd: HWND) bool {
+/// Like trackMouseLeave, for one WM_NCMOUSELEAVE when the cursor leaves `hwnd`'s frame.
+pub fn trackFrameMouseLeave(hwnd: HWND) bool {
+    var event: TRACKMOUSEEVENT = .{ .cbSize = @sizeOf(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE | TME_NONCLIENT, .hwndTrack = hwnd, .dwHoverTime = 0 };
+    return toBool(TrackMouseEvent(&event));
+}
+
+pub fn isWindowIconic(hwnd: HWND) bool {
     return toBool(IsIconic(hwnd));
 }
 
-pub inline fn isWindowZoomed(hwnd: HWND) bool {
+pub fn isWindowZoomed(hwnd: HWND) bool {
     return toBool(IsZoomed(hwnd));
 }
 
-pub inline fn isWindow(hwnd: HWND) bool {
+pub fn isWindow(hwnd: HWND) bool {
     return toBool(IsWindow(hwnd));
 }
 
-pub inline fn hwndToUserData(hwnd: HWND) isize {
+pub fn hwndToUserData(hwnd: HWND) isize {
     return @as(isize, @bitCast(@intFromPtr(hwnd)));
 }
 
-pub inline fn userDataToHwnd(user_data: isize) ?HWND {
+pub fn userDataToHwnd(user_data: isize) ?HWND {
     if (user_data == 0) return null;
     return @ptrFromInt(@as(usize, @bitCast(user_data)));
 }
@@ -1857,49 +1947,49 @@ pub fn linkedWindow(hwnd: HWND) ?HWND {
 }
 
 /// GET_X_LPARAM: signed, since coordinates left of the primary monitor are negative.
-pub inline fn lparamX(lParam: LPARAM) i32 {
+pub fn lparamX(lParam: LPARAM) i32 {
     return @as(i16, @truncate(lParam));
 }
 
 /// GET_Y_LPARAM: signed, since coordinates above the primary monitor are negative.
-pub inline fn lparamY(lParam: LPARAM) i32 {
+pub fn lparamY(lParam: LPARAM) i32 {
     return @as(i16, @truncate(lParam >> 16));
 }
 
 /// `pointer` is any pointer.
-pub inline fn ptrToLparam(pointer: anytype) LPARAM {
+pub fn ptrToLparam(pointer: anytype) LPARAM {
     return @as(LPARAM, @bitCast(@intFromPtr(pointer)));
 }
 
-pub inline fn lparamToPtr(comptime T: type, lParam: LPARAM) *T {
+pub fn lparamToPtr(comptime T: type, lParam: LPARAM) *T {
     return @ptrFromInt(@as(usize, @bitCast(lParam)));
 }
 
 const KEY_DOWN_BIT: c_short = @bitCast(@as(c_ushort, 0x8000));
 
 /// Whether `virtual_key`, a key or mouse button, is held now.
-pub inline fn isKeyDown(virtual_key: c_int) bool {
+pub fn isKeyDown(virtual_key: c_int) bool {
     return (GetAsyncKeyState(virtual_key) & KEY_DOWN_BIT) != 0;
 }
 
-pub inline fn isCtrlPressed() bool {
+pub fn isCtrlPressed() bool {
     return isKeyDown(VK_CONTROL);
 }
 
-pub inline fn isAltPressed() bool {
+pub fn isAltPressed() bool {
     return isKeyDown(VK_MENU);
 }
 
-pub inline fn isShiftPressed() bool {
+pub fn isShiftPressed() bool {
     return isKeyDown(VK_SHIFT);
 }
 
 // No one VK code covers both Win keys.
-pub inline fn isWinPressed() bool {
+pub fn isWinPressed() bool {
     return isKeyDown(VK_LWIN) or isKeyDown(VK_RWIN);
 }
 
-pub inline fn getXButton(mouse_data: DWORD) WORD {
+pub fn getXButton(mouse_data: DWORD) WORD {
     return @truncate(mouse_data >> 16);
 }
 
@@ -1907,7 +1997,7 @@ pub inline fn getXButton(mouse_data: DWORD) WORD {
 pub const WHEEL_DELTA = 120;
 
 /// The signed wheel delta in a MSLLHOOKSTRUCT's mouseData high word, in multiples of WHEEL_DELTA, positive scrolling up.
-pub inline fn getWheelDelta(mouse_data: DWORD) i16 {
+pub fn getWheelDelta(mouse_data: DWORD) i16 {
     return @bitCast(@as(u16, @truncate(mouse_data >> 16)));
 }
 

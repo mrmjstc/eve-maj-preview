@@ -1,10 +1,7 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions and sit with the taskbar, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const positions = @import("../positions.zig");
-const status = @import("../status.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const window_filters = @import("window_filters.zig");
@@ -43,60 +40,68 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try autoMinimize(window, context);
     try windowPosition(window, context);
     try taskbar(window, context);
-    if (!window.session.global().get("advancedMode")) return;
+    try focusProtection(window, context);
+    if (!window.session.global().get("advanced_mode")) return;
     try scanning(window, context);
     try window_filters.show(window, context);
 }
 
 fn animation(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Animation", "How clients minimize and restore as you switch between them.", &style.section);
-    try window.bind.segmented(context, window.session.profile().child("interaction"), "animationStyle", "Animation Style", &.{ "None", "Original" });
+    try window.bind.segmented(context, window.session.profile().child("interaction"), "animation_style", "Animation Style", &.{ "None", "Original" });
     try window.widgets.hintText(context, .src(@src()), "Original plays Windows' own minimize and restore animation.");
     try section.close(context);
 }
 
 fn autoMinimize(window: *Window, context: *ui.Frame) !void {
-    const ref = window.session.profile().child("autoMinimize");
+    const ref = window.session.profile().child("auto_minimize");
     const section = try window.widgets.openSection(context, "Auto-Minimize", "Minimizes EVE clients that have been in the background for a while.", &style.section);
     try window.bind.toggle(context, ref, "enabled", "Enable Auto-Minimize");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
-    try window.bind.toggle(context, ref, "exemptLastActiveOnFocusLoss", "Keep Last-Active Client Visible");
+    try window.bind.toggle(context, ref, "exempt_last_active_on_focus_loss", "Keep Last-Active Client Visible");
     try window.widgets.hintText(context, .src(@src()), "Never minimizes the client you were just in, even after the delay.");
-    try window.bind.number(context, ref, "delayMs", "Delay", .{ .shows_seconds = true, .unit = "s" });
+    try window.bind.number(context, ref, "delay_ms", "Delay", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long a client waits in the background before it's minimized.");
     try options.close(context);
-    try window.bind.toggle(context, ref, "startMinimized", "Start Clients Minimized");
+    try window.bind.toggle(context, ref, "start_minimized", "Start Clients Minimized");
     try window.widgets.hintText(context, .src(@src()), "Minimizes each client as it opens, even with Auto-Minimize off.");
     try section.close(context);
 }
 
 fn taskbar(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Taskbar", "Whether the Windows taskbar stays over a client.", &style.section);
-    try window.bind.toggle(context, window.session.profile().child("interaction"), "hideTaskbarOverClients", "Hide Taskbar Over Clients");
+    try window.bind.toggle(context, window.session.profile().child("interaction"), "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
     try window.widgets.hintText(context, .src(@src()), "Puts the taskbar behind the active client, even one smaller than the screen.");
+    try section.close(context);
+}
+
+fn focusProtection(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Focus", "Whether other programs can take focus from a client you switch to.", &style.section);
+    try window.bind.toggle(context, window.session.profile().child("interaction"), "block_focus_stealing", "Block Focus Stealing");
+    try window.widgets.hintText(context, .src(@src()), "Keeps a client you switch to in front until you click elsewhere or press Alt.");
     try section.close(context);
 }
 
 fn scanning(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Scanning", "How often to check for new EVE windows.", &style.section);
-    try window.bind.number(context, window.session.profile().child("timer"), "scanIntervalMs", "Scan Interval", .{ .shows_seconds = true, .unit = "s" });
+    try window.bind.number(context, window.session.profile().child("timer"), "scan_interval_ms", "Scan Interval", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How often to look for opened or closed clients.");
     try section.close(context);
 }
 
 fn windowPosition(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Window Position", "Saves each character's EVE window position and puts the window back there.", &style.section);
-    const ref = window.session.profile().child("autoMovePosition");
+    const ref = window.session.profile().child("auto_move_position");
     try window.bind.toggle(context, ref, "enabled", "Restore Saved Position on Login");
     try window.widgets.hintText(context, .src(@src()), "Uses each character's window position from the Characters tab.");
-    try window.bind.toggle(context, ref, "moveOnStartup", "Restore Saved Position on App Startup");
+    try window.bind.toggle(context, ref, "move_on_startup", "Restore Saved Position on App Startup");
     try window.widgets.hintText(context, .src(@src()), "Also moves clients already logged in when the app starts.");
-    try window.bind.toggle(context, window.session.global(), "moveOnProfileSwitch", "Restore Saved Position on Profile Reload");
+    try window.bind.toggle(context, window.session.global(), "move_on_profile_switch", "Restore Saved Position on Profile Reload");
     try window.widgets.hintText(context, .src(@src()), "Moves clients to the new profile's saved positions when you switch profile; applies to every profile.");
-    try window.bind.number(context, ref, "verifyCount", "Recheck Count", .{ .unit = "times", .singular_unit = "time" });
+    try window.bind.number(context, ref, "verify_count", "Recheck Count", .{ .unit = "times", .singular_unit = "time" });
     try window.widgets.hintText(context, .src(@src()), "How many times to check again; 0 turns this off.");
-    const rechecks = try window.widgets.openGroup(context, .src(@src()), ref.get("verifyCount") > 0);
-    try window.bind.number(context, ref, "verifyIntervalMs", "Recheck Interval", .{ .shows_seconds = true, .unit = "s" });
+    const rechecks = try window.widgets.openGroup(context, .src(@src()), ref.get("verify_count") > 0);
+    try window.bind.number(context, ref, "verify_interval_ms", "Recheck Interval", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "EVE can shift its window while loading, so it's checked again this often.");
     try rechecks.close(context);
 
@@ -113,12 +118,33 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     try set_all.close(context);
     try window.widgets.hintText(context, .src(@src()), "Copies that window's position to every character.");
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
-    const clear_style = try widgets.withWidth(context, &style.paired_danger_button, paired_width);
-    const confirm_style = try widgets.withWidth(context, &style.paired_confirm_button, paired_width);
-    if (try window.widgets.confirmButton(context, .src(@src()), "Clear All", "Confirm", clear_style, confirm_style)) clearAll(window);
+    const saved_count = savedPositionCount(window);
+    try savedCount(window, context, saved_count);
+    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestTab(context, .characters);
+    if (saved_count == 0) {
+        _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Clear All"), .disabled = true, .style = try widgets.withWidth(context, &style.paired_disabled_button, paired_width) });
+    } else {
+        const clear_style = try widgets.withWidth(context, &style.paired_danger_button, paired_width);
+        const confirm_style = try widgets.withWidth(context, &style.paired_confirm_button, paired_width);
+        if (try window.widgets.confirmButton(context, .src(@src()), "Clear All", "Confirm", clear_style, confirm_style)) clearAll(window);
+    }
     try clear_all.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Clear All removes every character's saved window position.");
+    try window.widgets.hintText(context, .src(@src()), "Each character's position is saved on the Characters tab. Clear All removes them all.");
     try section.close(context);
+}
+
+/// `saved_count` out of the profile's characters, e.g. "4 of 30 characters".
+fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
+    const total = window.session.profile().ptr.characters.items.len;
+    const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
+    const shown = try lang.format(context.arena(), format, .{ .saved = saved_count, .total = total });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
+}
+
+fn savedPositionCount(window: *Window) usize {
+    var count: usize = 0;
+    for (window.session.profile().ptr.characters.items) |character| count += @intFromBool(character.window_position != null);
+    return count;
 }
 
 /// Copy to All, Clear All and Confirm share the widest label's width, at least style.PAIRED_BUTTON_WIDTH.

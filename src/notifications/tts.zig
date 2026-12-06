@@ -110,13 +110,13 @@ const IDispatch = extern struct {
 };
 
 /// Worker thread only, every method: COM objects belong to the STA thread that created them.
-const TtsEngine = struct {
+const Engine = struct {
     dispatch: *IDispatch,
     speak_dispid: i32,
     rate_dispid: i32,
     volume_dispid: i32,
 
-    pub fn init() !TtsEngine {
+    pub fn init() !Engine {
         const hr_init = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
         if (hr_init < 0 and hr_init != win32.S_FALSE) {
             return error.ComInitFailed;
@@ -148,20 +148,20 @@ const TtsEngine = struct {
         };
     }
 
-    fn setVolume(self: *const TtsEngine, volume_percent: u8) void {
+    fn setVolume(self: *const Engine, volume_percent: u8) void {
         self.dispatch.invokePropertyPut(self.volume_dispid, @intCast(volume_percent)) catch |err| {
             slog.warn("Failed to set TTS volume: {}", .{err});
         };
     }
 
-    fn setRate(self: *const TtsEngine, rate: i8) void {
+    fn setRate(self: *const Engine, rate: i8) void {
         self.dispatch.invokePropertyPut(self.rate_dispid, @intCast(rate)) catch |err| {
             slog.warn("Failed to set TTS rate: {}", .{err});
         };
     }
 
     /// Blocks until spoken, as SpVoice's Invoke rejects the Flags that would make it asynchronous.
-    fn speak(self: *const TtsEngine, allocator: std.mem.Allocator, text: []const u8) void {
+    fn speak(self: *const Engine, allocator: std.mem.Allocator, text: []const u8) void {
         const wide_text = std.unicode.utf8ToUtf16LeAllocZ(allocator, text) catch |err| {
             slog.warn("Failed to convert TTS text to UTF-16: {}", .{err});
             return;
@@ -180,7 +180,7 @@ const TtsEngine = struct {
         };
     }
 
-    pub fn run(self: *TtsEngine, command: Command, allocator: std.mem.Allocator) void {
+    pub fn run(self: *Engine, command: Command, allocator: std.mem.Allocator) void {
         switch (command) {
             .speak => |speech| self.speak(allocator, speech.text),
             .set_volume_percent => |volume_percent| self.setVolume(volume_percent),
@@ -188,7 +188,7 @@ const TtsEngine = struct {
         }
     }
 
-    pub fn deinit(self: *TtsEngine) void {
+    pub fn deinit(self: *Engine) void {
         self.dispatch.release();
         win32.CoUninitialize();
     }
@@ -222,7 +222,7 @@ const Command = union(enum) {
     }
 };
 
-var g_worker: worker.Worker(Command, TtsEngine, "tts", "text-to-speech") = .{};
+var g_worker: worker.Worker(Command, Engine, "tts", "text-to-speech") = .{};
 
 /// Must be called once before any TTS function is used; `allocator` must be thread-safe.
 pub fn setup(io: std.Io, allocator: std.mem.Allocator) void {

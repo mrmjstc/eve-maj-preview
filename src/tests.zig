@@ -1,5 +1,7 @@
 //! Root of `zig build test`: the modules with unit tests, which can run without the app or Windows UI.
 test {
+    _ = @import("activity/laser_glyphs.zig");
+    _ = @import("activity/lasers.zig");
     _ = @import("activity/lines.zig");
     _ = @import("activity/ores.zig");
     _ = @import("activity/ping.zig");
@@ -11,9 +13,12 @@ test {
     _ = @import("chatlog/alert_rules.zig");
     _ = @import("chatlog/interpret.zig");
     _ = @import("chatlog/lines.zig");
+    _ = @import("chatlog/log_choice.zig");
     _ = @import("chatlog/queue.zig");
     _ = @import("chatlog/routing.zig");
+    _ = @import("chatlog/tail_math.zig");
     _ = @import("chatlog/utf16.zig");
+    _ = @import("clients/auto_colors.zig");
     _ = @import("clients/exclusions.zig");
     _ = @import("clients/roster.zig");
     _ = @import("clients/scout.zig");
@@ -44,6 +49,7 @@ test {
     _ = @import("config/wire.zig");
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
+    _ = @import("control/tick_pace.zig");
     _ = @import("diagnostics/recorder.zig");
     _ = @import("diagnostics/state_file.zig");
     _ = @import("dialog/knots/color_convert.zig");
@@ -53,6 +59,7 @@ test {
     _ = @import("dialog/knots/screen_math.zig");
     _ = @import("dialog/knots/selection.zig");
     _ = @import("dialog/tools/region_math.zig");
+    _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
@@ -108,6 +115,7 @@ test {
     _ = @import("panels/map/menu.zig");
     _ = @import("panels/map/metric_segments.zig");
     _ = @import("panels/map/ownership.zig");
+    _ = @import("panels/map/pinned_list.zig");
     _ = @import("panels/map/search.zig");
     _ = @import("panels/map/state.zig");
     _ = @import("panels/map/text.zig");
@@ -130,6 +138,9 @@ test {
     _ = @import("thumbnail/look.zig");
     _ = @import("thumbnail/state.zig");
     _ = @import("travel/stragglers.zig");
+    _ = @import("update/changelog.zig");
+    _ = @import("update/release.zig");
+    _ = @import("update/signature.zig");
     _ = @import("util/atomic_file.zig");
     _ = @import("util/box.zig");
     _ = @import("util/color.zig");

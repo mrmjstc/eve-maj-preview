@@ -5,6 +5,7 @@ const notification_mod = @import("../notifications/notification.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
 const tracker_mod = @import("../activity/tracker.zig");
 const activity_lines = @import("../activity/lines.zig");
+const lasers = @import("../activity/lasers.zig");
 const ores = @import("../activity/ores.zig");
 const config = @import("../config.zig");
 const universe = @import("../map/universe.zig");
@@ -35,9 +36,9 @@ pub const Interpreter = struct {
     /// Borrows the monitor's queues.
     outbox: Outbox,
     /// Borrows the monitor's set of followed characters, so their own chat never alerts; worker only.
-    own_characters: *const std.StringHashMap(void),
+    own_characters: *const std.StringHashMapUnmanaged(void),
     /// Read by the worker for ore prices, which only change while it's stopped.
-    global_settings: ?*const config.GlobalConfig,
+    global_settings: ?*const config.Global,
     /// Read by the worker; set by setTrackers only while it's stopped.
     combat_tracker: ?*tracker_mod.CombatTracker = null,
     /// Read by the worker; set by setTrackers only while it's stopped.
@@ -74,7 +75,7 @@ pub const Interpreter = struct {
     }
 
     /// Copied, since the worker reads them while a dialog preview may replace the config's; false, keeping the previous ones, on failure.
-    pub fn setChatAlerts(self: *Interpreter, chat_alerts: []const config.ChatAlertConfig, characters: []const config.CharacterConfig) bool {
+    pub fn setChatAlerts(self: *Interpreter, chat_alerts: []const config.ChatAlert, characters: []const config.Character) bool {
         var muted: std.ArrayList([]const u8) = .empty;
         defer muted.deinit(self.allocator);
         for (characters) |character| {
@@ -137,10 +138,17 @@ pub const Interpreter = struct {
         }
 
         const parsed = lines.parseGameLine(line);
-        if (parsed.system) |change| self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
+        if (parsed.system) |change| {
+            // Undocking may be in another ship, with other lasers, even in the same system.
+            if (change.source == .undock) self.forgetLasers(file);
+            self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
+        }
         if (parsed.activity) |activity| switch (activity) {
             .event => self.handleGamelogEvent(file, line, now),
-            .mining => self.handleMiningEvent(file, line, now),
+            .mining => {
+                file.is_hold_full = false;
+                self.handleMiningEvent(file, line, now);
+            },
             .bounty => self.handleBountyEvent(file, line, now),
         };
     }
@@ -241,10 +249,13 @@ pub const Interpreter = struct {
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
     fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: win32.Ticks) void {
+        const message_key = alert_rules_mod.messageKey(message);
+        // Before reading the systems, as every client's log repeats the message.
+        if (self.recent_sightings.contains(message_key, now.ms)) return;
         var mention_buf: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
         const report = alert_rules.intelReport(channel, message, &mention_buf);
         if (report.systems.len == 0) return;
-        if (self.recent_sightings.isRepeat(alert_rules_mod.messageKey(message), now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
+        if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
         for (report.systems, 0..) |system, index| {
             const owned = self.allocator.dupe(u8, message.body) catch |err| {
                 slog.warn("Failed to copy intel for the map: {}", .{err});
@@ -265,10 +276,17 @@ pub const Interpreter = struct {
     /// `system` is borrowed and copied into the queued events.
     fn handleSystemChange(self: *Interpreter, file: *LogFile, system: []const u8, source: lines.SystemSource, event_timestamp: u64) void {
         const report = routing.systemReport(&file.last_system_hash, system, source) orelse return;
-        if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .SystemChange, .target = system });
+        // Mining somewhere else starts afresh.
+        self.forgetLasers(file);
+        if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .system_change, .target = system });
         // Timestamped, since a quiet chatlog can be read after a newer gamelog jump.
         self.queueSystemUpdate(file.character_name, system, event_timestamp, report.is_jump);
         slog.info("System change ({s}): {s} -> {s}", .{ @tagName(source), file.character_name, system });
+    }
+
+    fn forgetLasers(self: *const Interpreter, file: *const LogFile) void {
+        const tracker = self.mining_tracker orelse return;
+        tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
     }
 
     fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
@@ -293,6 +311,16 @@ pub const Interpreter = struct {
         }
 
         const notification = gamelog_events.classify(stripped_text) orelse return;
+        const notification_type = notification.notification_type;
+        const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
+        if (stops_laser) {
+            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{now}, {});
+        }
+        if (notification_type == .mining_compression) file.is_hold_full = false;
+        if (notification_type == .cargo_full) {
+            if (file.is_hold_full) return;
+            file.is_hold_full = true;
+        }
         self.queueNotification(file.character_name, notification);
         slog.debug("Gamelog event: {s} -> {s}", .{ file.character_name, event_text });
     }
@@ -306,11 +334,12 @@ pub const Interpreter = struct {
             slog.warn("Failed to record mining yield: unknown ore, ice or gas '{s}'", .{parsed.name()});
             return;
         };
-        const price_per_unit = ores.price(global_settings.oreTable.items, parsed.name()) orelse 0;
+        const price_per_unit = ores.price(global_settings.ore_table.items, parsed.name()) orelse 0;
         const amount: f32 = @floatFromInt(parsed.amount);
         const m3 = amount * @as(f32, @floatCast(volume_per_unit));
         const isk = amount * @as(f32, @floatCast(price_per_unit));
-        tracker.addEntry(file.character_name, .{ m3, isk, now }) catch |err| {
+        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .amount = parsed.amount, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
+        tracker.addEntry(file.character_name, .{ m3, isk, now, laser_yield }) catch |err| {
             slog.warn("Failed to record mining entry for '{s}': {}", .{ file.character_name, err });
         };
     }
@@ -333,7 +362,7 @@ const Fixture = struct {
     system_updates: queue.Queue(queue.SystemUpdate),
     notifications: queue.Queue(queue.NotificationEvent),
     intel_sightings: queue.Queue(queue.IntelSighting),
-    own_characters: std.StringHashMap(void),
+    own_characters: std.StringHashMapUnmanaged(void),
     interpreter: Interpreter,
 
     /// Mustn't move afterwards, since the interpreter points into it.
@@ -341,7 +370,7 @@ const Fixture = struct {
         self.system_updates = .init(testing.allocator, testing.io);
         self.notifications = .init(testing.allocator, testing.io);
         self.intel_sightings = .init(testing.allocator, testing.io);
-        self.own_characters = .init(testing.allocator);
+        self.own_characters = .empty;
         self.interpreter = .{
             .allocator = testing.allocator,
             .outbox = .{ .system_updates = &self.system_updates, .notifications = &self.notifications, .intel_sightings = &self.intel_sightings },
@@ -352,7 +381,7 @@ const Fixture = struct {
 
     fn deinit(self: *Fixture) void {
         self.interpreter.deinit();
-        self.own_characters.deinit();
+        self.own_characters.deinit(testing.allocator);
         self.intel_sightings.deinit();
         self.notifications.deinit();
         self.system_updates.deinit();
@@ -393,16 +422,16 @@ test "a gamelog jump queues a jump system update and a system change alert" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.systemUpdates().len);
+    try testing.expectEqual(1, fixture.systemUpdates().len);
     const update = fixture.systemUpdates()[0];
     try testing.expectEqualStrings("Alpha", update.character_name);
     try testing.expectEqualStrings("8-WYQZ", update.system_name);
     try testing.expect(update.is_jump);
-    try testing.expectEqual(@as(u64, 20260905011608), update.event_timestamp);
+    try testing.expectEqual(20260905011608, update.event_timestamp);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
-    try testing.expectEqual(notification_mod.NotificationType.SystemChange, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.system_change, alert.notification.notification_type);
     try testing.expectEqualStrings("8-WYQZ", alert.notification.target.?);
 }
 
@@ -416,10 +445,10 @@ test "a Local change queues one system update per system, without a jump or an a
     fixture.interpreter.interpret(&file, line, NOW);
     fixture.interpreter.interpret(&file, line, NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.systemUpdates().len);
+    try testing.expectEqual(1, fixture.systemUpdates().len);
     try testing.expectEqualStrings("Jita", fixture.systemUpdates()[0].system_name);
     try testing.expect(!fixture.systemUpdates()[0].is_jump);
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "a line too short to hold a timestamp and a message is ignored" {
@@ -430,8 +459,8 @@ test "a line too short to hold a timestamp and a message is ignored" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 ] Jumping", NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.systemUpdates().len);
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.systemUpdates().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "a line over the cap is dropped and counted" {
@@ -443,8 +472,8 @@ test "a line over the cap is dropped and counted" {
 
     fixture.interpreter.interpret(&file, long_line, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.systemUpdates().len);
-    try testing.expectEqual(@as(u32, 1), file.long_line_warning_count);
+    try testing.expectEqual(0, fixture.systemUpdates().len);
+    try testing.expectEqual(1, file.long_line_warning_count);
 }
 
 test "a gamelog event queues its notification for the log's character" {
@@ -455,10 +484,68 @@ test "a gamelog event queues its notification for the log's character" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?", NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const event = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", event.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.FleetInvite, event.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.fleet_invite, event.notification.notification_type);
+}
+
+test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var file = gamelog("Alpha");
+    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:01:00 ] (mining) You mined 61 units of Xenotime", NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(2, fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
+    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    try testing.expectEqual(4, fixture.queuedNotifications().len);
+    try testing.expectEqual(notification_mod.Kind.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
+}
+
+test "every Cargo Full line stops a laser, even one whose alert is held back, and undocking forgets the rest" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    defer mining.deinit();
+    fixture.interpreter.setTrackers(null, &mining, null);
+    var file = gamelog("Alpha");
+    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+
+    fixture.interpreter.interpret(&file, cargo_full, later);
+    fixture.interpreter.interpret(&file, cargo_full, later);
+    try testing.expectEqual(1, window.lasers.laser_count);
+
+    fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
+    try testing.expectEqual(0, window.lasers.laser_count);
+}
+
+test "a jump forgets the lasers mined with before it" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    defer mining.deinit();
+    fixture.interpreter.setTrackers(null, &mining, null);
+    var file = gamelog("Alpha");
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
+    try testing.expectEqual(0, window.lasers.laser_count);
 }
 
 test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't arm the damage alert" {
@@ -473,12 +560,12 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
 
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <b>484</b> from Gist Seraphim - Heavy Missile - Hits", NOW);
     const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    try testing.expectEqual(@as(usize, 1), window.ring.entry_count);
+    try testing.expectEqual(1, window.ring.entry_count);
     try testing.expect(window.last_incoming_hit.isZero());
 
     const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
-    try testing.expectEqual(@as(usize, 2), window.ring.entry_count);
+    try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);
 }
 
@@ -494,8 +581,8 @@ test "a bounty payout feeds the bounty tracker" {
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
 
     const window = bounty.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    try testing.expectEqual(@as(usize, 1), window.ring.entry_count);
-    try testing.expectEqual(@as(f32, 120_272), window.ring.entries[0].isk);
+    try testing.expectEqual(1, window.ring.entry_count);
+    try testing.expectEqual(120_272, window.ring.entries[0].isk);
 }
 
 test "forget drops a character's tracker history" {
@@ -522,15 +609,15 @@ test "intel near a client alerts it and goes on the map" {
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", alert.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.ChatIntel, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.chat_intel, alert.notification.notification_type);
     try testing.expectEqualStrings("Maurasi", alert.notification.target.?);
     try testing.expectEqualStrings("Some Pilot", alert.notification.source.?);
     try testing.expect(alert.notification.jumps != null);
 
-    try testing.expectEqual(@as(usize, 1), fixture.intelSightings().len);
+    try testing.expectEqual(1, fixture.intelSightings().len);
     const sighting = fixture.intelSightings()[0];
     try testing.expectEqual(universe.findSystem("Maurasi").?, sighting.system);
     try testing.expect(sighting.is_message_first);
@@ -550,7 +637,7 @@ test "the same intel heard through a second client's log alerts and maps once" {
 
     try testing.expect(alert_count > 0);
     try testing.expectEqual(alert_count, fixture.queuedNotifications().len);
-    try testing.expectEqual(@as(usize, 1), fixture.intelSightings().len);
+    try testing.expectEqual(1, fixture.intelSightings().len);
 }
 
 test "a followed character's own chat never alerts" {
@@ -558,12 +645,12 @@ test "a followed character's own chat never alerts" {
     fixture.init();
     defer fixture.deinit();
     try listenToFleetIntel(&fixture, &.{"Alpha"});
-    try fixture.own_characters.put("Some Pilot", {});
+    try fixture.own_characters.put(testing.allocator, "Some Pilot", {});
     var file = chatlog("Alpha", "Fleet");
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "chat in a channel no rule follows raises nothing" {
@@ -575,6 +662,6 @@ test "chat in a channel no rule follows raises nothing" {
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
-    try testing.expectEqual(@as(usize, 0), fixture.intelSightings().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.intelSightings().len);
 }

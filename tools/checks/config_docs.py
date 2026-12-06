@@ -4,7 +4,7 @@ Usage, from the repo root:
     python tools/checks/config_docs.py
 
 A profile section is a Config field holding a struct, or a list of them, and is documented under its own
-`### name` heading; Config's plain fields go under `### Top level`, and GlobalConfig's under
+`### name` heading; Config's plain fields go under `### Top level`, and Global's under
 `## Global settings`. A `### a.b` heading documents a.b's struct, and a `**`a.<Type>`**` line inside a
 section starts rows for the struct field a holds (a map's MapValue). Rows name keys in backticks in their
 first cell. Errors make the exit code 1. A deliberate exception goes in tools/checks/allow/config_docs.txt
@@ -41,34 +41,44 @@ class Struct:
 
 
 def parse_structs(path, text):
-    """Every `const Name = struct { ... }` in a file, nested ones included."""
+    """Every `const Name = struct { ... }` in a file, nested ones included, and every `fn Name(...) type { return struct { ... } }` as Name."""
     tokens = tokenize(text)
     structs = []
     for k in range(len(tokens) - 4):
         if tokens[k].text == "const" and tokens[k + 1].kind == "ident" and tokens[k + 2].kind == "=" and tokens[k + 3].text == "struct" and tokens[k + 4].kind == "{":
-            struct = Struct(tokens[k + 1].text, path)
-            open_brace, close = k + 4, matching(tokens, k + 4)
-            j, depth, previous = open_brace + 1, 0, "{"
-            while j < close:
-                token = tokens[j]
-                if depth == 0 and token.kind == "ident" and tokens[j + 1].kind == ":" and previous in ("{", ",", ";", "}"):
-                    end = j + 2
-                    while end < close and not (tokens[end].kind in (",", "=") and depth_between(tokens, j + 2, end) == 0):
-                        end = matching(tokens, end) + 1 if tokens[end].kind in "([{" else end + 1
-                    struct.fields[token.text] = tokens[j + 2:end]
-                if depth == 0 and token.text == "runtime_fields" and tokens[j + 1].kind == "=":
-                    struct.runtime_fields = {t.text for t in tokens[j + 2:matching(tokens, j + 3) + 1] if t.kind == "string"}
-                if token.text == "MapValue" and tokens[j + 1].kind == "=" and tokens[j + 2].kind == "ident":
-                    struct.map_value = tokens[j + 2].text
-                if token.kind in "([{":
-                    depth += 1
-                elif token.kind in ")]}":
-                    depth -= 1
-                if depth == 0:
-                    previous = token.kind
-                j += 1
-            structs.append(struct)
+            structs.append(parse_body(tokens[k + 1].text, path, tokens, k + 4))
+        elif tokens[k].text == "fn" and tokens[k + 1].kind == "ident" and tokens[k + 2].kind == "(":
+            after = matching(tokens, k + 2) + 1
+            texts = [token.text for token in tokens[after:after + 4]]
+            if texts == ["type", "{", "return", "struct"] and tokens[after + 4].kind == "{":
+                structs.append(parse_body(tokens[k + 1].text, path, tokens, after + 4))
     return structs
+
+
+def parse_body(name, path, tokens, open_brace):
+    """The struct whose fields follow `open_brace`."""
+    struct = Struct(name, path)
+    close = matching(tokens, open_brace)
+    j, depth, previous = open_brace + 1, 0, "{"
+    while j < close:
+        token = tokens[j]
+        if depth == 0 and token.kind == "ident" and tokens[j + 1].kind == ":" and previous in ("{", ",", ";", "}"):
+            end = j + 2
+            while end < close and not (tokens[end].kind in (",", "=") and depth_between(tokens, j + 2, end) == 0):
+                end = matching(tokens, end) + 1 if tokens[end].kind in "([{" else end + 1
+            struct.fields[token.text] = tokens[j + 2:end]
+        if depth == 0 and token.text == "runtime_fields" and tokens[j + 1].kind == "=":
+            struct.runtime_fields = {t.text for t in tokens[j + 2:matching(tokens, j + 3) + 1] if t.kind == "string"}
+        if token.text == "MapValue" and tokens[j + 1].kind == "=" and tokens[j + 2].kind == "ident":
+            struct.map_value = tokens[j + 2].text
+        if token.kind in "([{":
+            depth += 1
+        elif token.kind in ")]}":
+            depth -= 1
+        if depth == 0:
+            previous = token.kind
+        j += 1
+    return struct
 
 
 def depth_between(tokens, start, end):
@@ -151,6 +161,12 @@ def parse_doc(text, names_fields):
     return scopes, headings, contents
 
 
+def json_name(field):
+    """The field's JSON key, as wire.zig's jsonName saves it."""
+    first, *rest = field.split("_")
+    return first + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
 def join(base, path):
     return path if base in ("top", "global") else f"{base}.{path}"
 
@@ -177,7 +193,7 @@ def main():
             used.add(allowing)
 
     def saved_fields(struct):
-        return {name: t for name, t in struct.fields.items() if name not in struct.runtime_fields}
+        return {json_name(name): t for name, t in struct.fields.items() if name not in struct.runtime_fields}
 
     def compare(struct, scope, prefix, heading_line):
         rows = scopes.get(scope, {})
@@ -207,7 +223,7 @@ def main():
         return struct
 
     def names_fields(scope, name):
-        struct = {"global": structs.get("GlobalConfig"), "top": structs["Config"]}.get(scope) or resolve(scope)
+        struct = {"global": structs.get("Global"), "top": structs["Config"]}.get(scope) or resolve(scope)
         return struct is not None and name in saved_fields(struct)
 
     scopes, headings, contents = parse_doc(read_text(DOC), names_fields)
@@ -242,8 +258,8 @@ def main():
                 else:
                     compare(inner, scope, f"{scope}.", line)
 
-    if "GlobalConfig" in structs:
-        compare(structs["GlobalConfig"], "global", "", global_line)
+    if "Global" in structs:
+        compare(structs["Global"], "global", "", global_line)
 
     findings += stale_allowlist("config_docs", used)
     return report(findings)

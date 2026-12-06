@@ -1,4 +1,4 @@
-"""Client Speed: each client's CPU priority and efficiency mode, by whether it has focus."""
+"""CPU Priority: each client's CPU priority and efficiency mode, by whether it has focus."""
 
 import ctypes
 import time
@@ -7,7 +7,7 @@ from ctypes import wintypes
 from harness import ALPHA, BRAVO, covers, fresh, stays, wait_for
 
 ALL_ON = {"raiseFocusedClient": True, "lowerBackgroundClients": True, "backgroundEfficiencyMode": True}
-GLOBAL_SETTINGS = {"clientSpeed": ALL_ON}
+GLOBAL_SETTINGS = {"cpuPriority": ALL_ON}
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_POWER_THROTTLING = 4
@@ -58,8 +58,8 @@ def focus_alpha(session, profile: dict | None = None):
     session.switch_to(ALPHA)
 
 
-@covers("ClientSpeedConfig.raiseFocusedClient", "ClientSpeedConfig.lowerBackgroundClients", "ClientSpeedConfig.backgroundEfficiencyMode")
-def test_client_speed_raises_the_focused_client_and_slows_the_others(session):
+@covers("CpuPriority.raiseFocusedClient", "CpuPriority.lowerBackgroundClients", "CpuPriority.backgroundEfficiencyMode")
+def test_cpu_priority_raises_the_focused_client_and_slows_the_others(session):
     focus_alpha(session)
     wait_for("Alpha to be raised", lambda: is_at(session, ALPHA, "above_normal", "default"),
              details=lambda: speed(session, ALPHA))
@@ -78,17 +78,17 @@ def test_switching_gives_a_slowed_client_its_speed_back(session):
              details=lambda: speed(session, ALPHA))
 
 
-@covers("CharacterConfig.keepFullSpeed")
-def test_a_character_kept_at_full_speed_is_never_slowed(session):
-    focus_alpha(session, {"characters": [{"name": BRAVO, "keepFullSpeed": True}]})
+@covers("Character.excludeFromCpuPriority")
+def test_an_excluded_character_is_never_slowed(session):
+    focus_alpha(session, {"characters": [{"name": BRAVO, "excludeFromCpuPriority": True}]})
     wait_for("Bravo to be kept out of efficiency mode", lambda: is_at(session, BRAVO, "normal", "never"),
              details=lambda: speed(session, BRAVO))
     stays("Bravo to stay at full speed", lambda: is_at(session, BRAVO, "normal", "never"), 2.0,
           details=lambda: speed(session, BRAVO))
 
 
-@fresh({"clientSpeed": {}})
-def test_client_speed_leaves_clients_alone_by_default(session):
+@fresh({"cpuPriority": {}})
+def test_cpu_priority_leaves_clients_alone_by_default(session):
     focus_alpha(session)
     # Windows itself resets a below-normal client to Normal as it takes focus, and clients inherit the runner's priority.
     time.sleep(1.5)
@@ -97,7 +97,7 @@ def test_client_speed_leaves_clients_alone_by_default(session):
           details=lambda: (speed(session, ALPHA), speed(session, BRAVO)))
 
 
-@fresh({"clientSpeed": ALL_ON, "protocolLinks": {"allowExitApp": True}})
+@fresh({"cpuPriority": ALL_ON, "protocolLinks": {"allowExitApp": True}})
 def test_quitting_the_app_puts_every_client_back(session):
     focus_alpha(session)
     wait_for("Bravo to be slowed", lambda: is_at(session, BRAVO, "below_normal", "efficient"),
