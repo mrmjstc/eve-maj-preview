@@ -89,6 +89,7 @@
 - Client List and Alert History previews drop the part name above its settings
 - Narrower number boxes for small counts like Columns
 - Mining Idle is now Laser Idle: fires when a laser sits idle while another keeps mining; Minimum Cycles removed
+- Laser Idle stays quiet for a laser stopped by Crystal Broke, Cargo Full or Asteroid Depleted
 - Mining alerts work without a mining rate shown
 
 ### Fixed

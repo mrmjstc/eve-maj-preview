@@ -696,7 +696,7 @@ m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; res
 | `update_interval_ms` | int | `1000` | 1000–10000 | |
 | `m3_rate_unit` | enum | `hour` | `hour` `minute` | The m3 rate's period, on thumbnails and the Client List. |
 | `isk_rate_unit` | enum | `hour` | `hour` `minute` | |
-| `idle_alert_window_seconds` | int | `30` | 30–240 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. |
+| `idle_alert_window_seconds` | int | `30` | 30–240 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. Not for a laser stopped by Crystal Broke, Cargo Full or Asteroid Depleted. |
 | `stopped_alert_window_seconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
 
 ### bounty

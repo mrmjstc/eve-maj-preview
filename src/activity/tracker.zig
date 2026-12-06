@@ -131,6 +131,8 @@ pub const MiningWindow = struct {
     idle_since: Ticks = .{},
     /// Set when the idle alert fires; cleared once no laser sits idle beside a mining one.
     is_idle_alerted: bool = false,
+    /// Set when the game stops a laser for a reason it logs, which silences the idle alert; cleared like is_idle_alerted.
+    is_idle_explained: bool = false,
     /// When the stopped alert fired, or zero; cleared by the next yield.
     last_stopped_alert: Ticks = .{},
 
@@ -148,6 +150,7 @@ pub const MiningWindow = struct {
     /// A laser shut off by the game, e.g. for a full hold or a depleted asteroid.
     pub fn stopLaser(self: *MiningWindow, now: Ticks) void {
         self.lasers.stop(now.ms);
+        self.is_idle_explained = true;
     }
 
     /// Forgets the ship's lasers, as after undocking, maybe in another ship, or changing system.
@@ -155,6 +158,7 @@ pub const MiningWindow = struct {
         self.lasers = .{};
         self.idle_since = .{};
         self.is_idle_alerted = false;
+        self.is_idle_explained = false;
     }
 
     pub fn laserCounts(self: *MiningWindow, now: Ticks) lasers_mod.Counts {
@@ -181,10 +185,11 @@ pub const MiningWindow = struct {
         if (laser_counts.active_count == 0 or laser_counts.active_count >= laser_counts.fitted_count) {
             self.idle_since = .{};
             self.is_idle_alerted = false;
+            self.is_idle_explained = false;
             return false;
         }
         if (self.idle_since.isZero()) self.idle_since = now;
-        if (self.is_idle_alerted or now.elapsedSince(self.idle_since) < idle_ms) return false;
+        if (self.is_idle_alerted or self.is_idle_explained or now.elapsedSince(self.idle_since) < idle_ms) return false;
         self.is_idle_alerted = true;
         return true;
     }
@@ -537,14 +542,25 @@ test "MiningWindow idle alert stays quiet when every laser stops" {
     try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 0));
 }
 
-test "MiningWindow idle alert counts a laser the game stops as idle at once" {
+test "MiningWindow shows a laser the game stops as idle at once, without the idle alert" {
     var window: MiningWindow = .init(60);
     try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
     window.stopLaser(ticksAt(burst_ms + 1_000));
-    try testing.expect(!window.checkIdleAlert(ticksAt(burst_ms + 1_500), 5_000));
-    try testing.expect(window.checkIdleAlert(ticksAt(burst_ms + 6_500), 5_000));
+    try testing.expectEqual(lasers_mod.Counts{ .active_count = 1, .fitted_count = 2 }, window.laserCounts(ticksAt(burst_ms + 1_500)));
+    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
+}
+
+test "MiningWindow idle alert fires for an unexplained stop once every laser has mined again" {
+    var window: MiningWindow = .init(60);
+    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
+    const burst_ms = 1_000 + EIGHT_CYCLES_MS;
+    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
+    window.stopLaser(ticksAt(burst_ms + 1_000));
+    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
+    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + EIGHT_CYCLES_MS, 2));
+    try testing.expectEqual(@as(usize, 1), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + 2 * EIGHT_CYCLES_MS, 1));
 }
 
 test "MiningWindow forgets its fitted lasers on resetLasers" {
