@@ -369,12 +369,12 @@ fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, stat
     // Only the newest notification drives border effects; older entries only add text lines.
     const newest = if (state == .alert) subject.notifications.newest() else null;
 
-    // Not for the focused character, so it can't fight its active border.
-    const notification_hides = if (newest) |notification| !is_focused and (!notification.shows_border or notification.isFlashOff(subject.now)) else false;
-    const is_shown = !hides_all and !notification_hides and (state_config.showBorder orelse (if (uses_focused_look) thumbnail_config.showBorderWhenFocused else thumbnail_config.showBorderWhenInactive));
-
     // With suppress_when_focused, a focused character's alert borders as Active.
     const is_suppressed = if (newest) |notification| notification.suppresses_when_focused and is_focused else false;
+    // A focused character keeps its active border through an alert without one, but flashes with one.
+    const notification_hides = if (newest) |notification| (!is_focused and !notification.shows_border) or (!is_suppressed and notification.isFlashOff(subject.now)) else false;
+    const is_shown = !hides_all and !notification_hides and (state_config.showBorder orelse (if (uses_focused_look) thumbnail_config.showBorderWhenFocused else thumbnail_config.showBorderWhenInactive));
+
     var color = state_config.borderColor orelse (if (uses_focused_look) config.focusedBorderColor() else thumbnail_config.inactiveBorderColor);
     if (newest) |notification| {
         if (!is_suppressed) {
@@ -543,7 +543,7 @@ test "the character's inactive border colour applies to a minimized thumbnail" {
     try testing.expectEqual(@as(u32, 0xFF0000FF), settings.border_color);
 }
 
-test "a flashing alert hides the border in its off phase, except on the focused character" {
+test "a flashing alert hides the border in its off phase, on the focused character too" {
     var config = try testConfig();
     defer config.deinit();
     var entry = testEntry("Fleet invite");
@@ -555,6 +555,20 @@ test "a flashing alert hides the border in its off phase, except on the focused 
     try testing.expect(entry.isFlashOff(subject.now));
     try testing.expect(!renderSettings(&config, &subject).show_border);
     subject.is_focused = true;
+    try testing.expect(!renderSettings(&config, &subject).show_border);
+}
+
+test "a focused character's suppressed alert doesn't flash its border" {
+    var config = try testConfig();
+    defer config.deinit();
+    var entry = testEntry("Fleet invite");
+    entry.flashes_border = true;
+    entry.suppresses_when_focused = true;
+    const notifications = testStack(entry);
+    var subject = testSubject(.alert);
+    subject.is_focused = true;
+    subject.notifications = &notifications;
+    subject.now = .{ .ms = TEST_START.ms + 150 };
     try testing.expect(renderSettings(&config, &subject).show_border);
 }
 

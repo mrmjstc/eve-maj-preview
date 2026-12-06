@@ -65,6 +65,8 @@ pub const Snapshot = struct {
         border_color: ?u32,
         /// ARGB; null uses the alert text default.
         text_color: ?u32,
+        /// ARGB; null uses a shade of the border colour.
+        chip_color: ?u32,
     };
 
     pub const HistoryEntry = struct {
@@ -260,14 +262,14 @@ test "format lists each group's members under its name" {
 }
 
 test "format names alert types and leaves rates not yet measured as null" {
-    const alerts = [_]Snapshot.Alert{.{ .notification_type = .CargoFull, .text = "Cargo full", .shows_text = true, .shows_border = true, .flashes_border = false, .border_color = null, .text_color = null }};
+    const alerts = [_]Snapshot.Alert{.{ .notification_type = .CargoFull, .text = "Cargo full", .shows_text = true, .shows_border = true, .flashes_border = false, .border_color = null, .text_color = null, .chip_color = null }};
     const clients = [_]Snapshot.Client{.{ .character_name = "Alpha Pilot", .hwnd = 20, .system_name = "Jita", .alerts = &alerts, .incoming_dps = null, .outgoing_dps = 12.5, .mining_rate = null, .mining_isk_rate = null, .bounty_isk_rate = null }};
     var snapshot = emptySnapshot();
     snapshot.clients = &clients;
     const json = try format(testing.allocator, snapshot);
     defer testing.allocator.free(json);
     try testing.expect(std.mem.find(u8, json,
-        \\"alerts":[{"notification_type":"CargoFull","text":"Cargo full","shows_text":true,"shows_border":true,"flashes_border":false,"border_color":null,"text_color":null}],"incoming_dps":null,"outgoing_dps":12.5
+        \\"alerts":[{"notification_type":"CargoFull","text":"Cargo full","shows_text":true,"shows_border":true,"flashes_border":false,"border_color":null,"text_color":null,"chip_color":null}],"incoming_dps":null,"outgoing_dps":12.5
     ) != null);
 }
 

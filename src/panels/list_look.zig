@@ -36,6 +36,10 @@ pub const MIN_NAME_WIDTH: i32 = 60;
 pub const LINE_GAP: i32 = 1;
 pub const PILL_PADDING_X: i32 = 6;
 pub const PILL_RADIUS: usize = palette.RADIUS;
+/// Round a row whose alert shows a border.
+pub const ALERT_BORDER_WIDTH: usize = 2;
+/// Inside the row's edges, so neighbouring rows' borders don't merge into one twice as thick.
+pub const ALERT_BORDER_INSET: i32 = 1;
 /// A system's heading over its rows, while they're grouped.
 pub const GROUP_HEADING_HEIGHT: i32 = 24;
 /// Between a heading's parts and its rule.
@@ -61,7 +65,6 @@ pub const STAT_TEXT_MAX = 24;
 const SMALL_FONT_STEP: i32 = 2;
 const MIN_SMALL_FONT_SIZE: i32 = 8;
 const ACTIVE_TINT_PERCENT = 12;
-const ALERT_TINT_PERCENT = 8;
 const GLOW_PERCENT = 25;
 const PILL_FILL_PERCENT = 18;
 const PILL_BORDER_PERCENT = 45;
@@ -202,19 +205,14 @@ pub fn activeTint(active_color: u32) u32 {
     return color.mix(active_color, PANEL, ACTIVE_TINT_PERCENT);
 }
 
-/// An alerting row's background, from its notification's colour.
-pub fn alertTint(alert_color: u32) u32 {
-    return color.mix(alert_color, PANEL, ALERT_TINT_PERCENT);
-}
-
 /// The halo round a lit dot on `background`.
 pub fn glowColor(dot_color: u32, background: u32) u32 {
     return color.mix(dot_color, background, GLOW_PERCENT);
 }
 
-/// Behind a notification on its row, from the notification's colour.
-pub fn pillFill(alert_color: u32) u32 {
-    return color.mix(alert_color, PANEL, PILL_FILL_PERCENT);
+/// Behind a notification on its row: its type's chip colour, else a shade of the notification's colour.
+pub fn pillFill(alert_color: u32, chip_color: ?u32) u32 {
+    return chip_color orelse color.mix(alert_color, PANEL, PILL_FILL_PERCENT);
 }
 
 pub fn pillBorder(alert_color: u32) u32 {

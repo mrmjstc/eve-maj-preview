@@ -31,6 +31,7 @@
 - Per-character Exclude from CPU Priority setting
 - Config window controls named for screen readers
 - About: Report a bug and Request a feature links
+- Client List: alert Chip Color, per alert type and as a default
 - Ctrl+click check marks on thumbnails, with style, color and opacity settings
 - Ultra Potato Mode: dated backups of EVE settings profiles, with Restore and Delete
 - Lock EVE Settings: stops EVE saving settings changes to a profile; Apply and Restore then work with EVE open
@@ -40,6 +41,10 @@
 - Configuration window: own title bar, with the profile picker moved to the bottom left
 - Profile switches and view-mode changes are a lot faster
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
+- Client List: alerts draw their Show Border and Flash Border round the row instead of tinting it
+- Flash Border blinks 6 times, on the focused client's thumbnail too
+- Client List: Unique Colors for the active client on by default
+- Client List preview follows Order and Group by System
 - Panels, map and config window share one look, font, icon set and colours
 - Config window: settings regrouped into Clients, Display, Panels, Input, Alerts and App
 - Config window: Text Overlays, Client List and Alert History previews edit parts from a list under the preview instead of in popovers

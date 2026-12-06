@@ -8,7 +8,7 @@ const config = @import("../config.zig");
 pub const CAPACITY: usize = 3;
 
 const FLASH_PHASE_MS: u64 = 150;
-const FLASH_CYCLES: u64 = 4;
+const FLASH_CYCLES: u64 = 6;
 const FLASH_TOTAL_MS: u64 = FLASH_PHASE_MS * FLASH_CYCLES * 2;
 
 pub const ActiveNotification = struct {
@@ -23,6 +23,7 @@ pub const ActiveNotification = struct {
     shows_text: bool = true,
     border_color_override: ?u32 = null,
     text_color_override: ?u32 = null,
+    chip_color_override: ?u32 = null,
     lead: ?notification.Lead = null,
     shows_border: bool = true,
     flashes_border: bool = false,
@@ -40,6 +41,7 @@ pub const ActiveNotification = struct {
             .shows_text = type_config.show_text,
             .border_color_override = type_config.border_color,
             .text_color_override = type_config.text_color,
+            .chip_color_override = type_config.chip_color,
             .shows_border = type_config.show_border,
             .flashes_border = type_config.flash_border,
         };

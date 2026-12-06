@@ -85,6 +85,8 @@ const LookKey = struct {
 const Focus = struct {
     active_hwnd: ?win32.HWND,
     dragged_hwnd: ?win32.HWND,
+    /// Which phase a flashing alert's border is in.
+    now: win32.Ticks,
 
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
@@ -93,6 +95,19 @@ const Focus = struct {
             .is_focused = client.hwnd == self.active_hwnd,
             .is_minimized = win32.isWindowIconic(client.hwnd),
         });
+    }
+
+    /// Also while alerting, which no longer tints the row.
+    fn isActive(self: Focus, client: *const Client) bool {
+        return client.hwnd == self.active_hwnd and client.hwnd != self.dragged_hwnd;
+    }
+
+    /// The newest alert's border colour round the row, or null for none or a flash's off phase.
+    fn alertBorder(self: Focus, client: *const Client) ?u32 {
+        const newest = client.notifications.newest() orelse return null;
+        if (!newest.shows_border or newest.isFlashOff(self.now)) return null;
+        if (newest.suppresses_when_focused and client.hwnd == self.active_hwnd) return null;
+        return alertColor(&client.notifications);
     }
 };
 
@@ -377,6 +392,7 @@ pub const ListWindow = struct {
         hasher.update(std.mem.asBytes(&list_settings.indicatorStyle));
         hasher.update(std.mem.asBytes(&list_settings.showNotifications));
         hasher.update(std.mem.asBytes(&list_settings.notificationColor));
+        if (list_settings.notificationChipColor) |*chip_color| hasher.update(std.mem.asBytes(chip_color));
         hasher.update(std.mem.asBytes(&list_settings.showIncomingDps));
         hasher.update(std.mem.asBytes(&list_settings.showIncomingPrefix));
         hasher.update(std.mem.asBytes(&list_settings.incomingDpsColor));
@@ -417,11 +433,15 @@ pub const ListWindow = struct {
             hasher.update(std.mem.asBytes(&client.stats.has_bounty));
             if (client.system_name.len > 0) hasher.update(std.mem.asBytes(&look.system_color));
             if (look.name_color) |name_color| hasher.update(std.mem.asBytes(&name_color));
-            if (render_state == .active) hasher.update(std.mem.asBytes(&look.active_color));
+            if (focus.isActive(client)) hasher.update(std.mem.asBytes(&look.active_color));
+            // An optional's padding is undefined, so it isn't hashed itself.
+            const alert_border: u32 = focus.alertBorder(client) orelse 0;
+            hasher.update(std.mem.asBytes(&alert_border));
             for (client.notifications.items()) |notification| {
                 hashString(&hasher, notification.text);
                 hasher.update(std.mem.asBytes(&notification.border_color_override));
                 hasher.update(std.mem.asBytes(&notification.text_color_override));
+                hasher.update(std.mem.asBytes(&notification.chip_color_override));
                 hasher.update(std.mem.asBytes(&notification.shows_text));
                 if (notification.lead) |lead| hasher.update(std.mem.asBytes(&lead.color));
             }
@@ -472,7 +492,7 @@ pub const ListWindow = struct {
         try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.fontName, list_look.smallFontSize(list_settings.fontSize), list_settings.fontWeight.bolded());
 
         const clients = roster.clients.items;
-        const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd };
+        const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd, .now = win32.Ticks.now() };
         const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.allocator, clients.len);
         try self.look_keys.resize(self.panel.allocator, clients.len);
@@ -645,14 +665,12 @@ pub const ListWindow = struct {
         const row_height = line.bottom - line.top;
         const column_left: i32 = @as(i32, @intCast(column)) * column_width;
         const render_state = focus.stateOf(client);
-        const is_active = render_state == .active;
+        const is_active = focus.isActive(client);
         const is_alert = render_state == .alert;
         const is_excluded = self.isExcluded(client);
         const active_color = look.active_color;
 
-        const background: u32 = if (is_alert)
-            list_look.alertTint(alertColor(&client.notifications))
-        else if (is_active)
+        const background: u32 = if (is_active)
             list_look.activeTint(active_color)
         else if (self.hovered_source_hwnd == client.hwnd)
             list_look.ROW_HOVER
@@ -664,13 +682,17 @@ pub const ListWindow = struct {
             .right = column_left + column_width,
             .bottom = row_top + row_height,
         }, background);
+        if (focus.alertBorder(client)) |border_color| {
+            const inset = list_look.ALERT_BORDER_INSET;
+            pixel_buffer.drawRectOutline(canvas, column_left + inset, row_top + inset, @intCast(column_width - 2 * inset), @intCast(row_height - 2 * inset), list_look.ALERT_BORDER_WIDTH, border_color);
+        }
 
         const badge_color: u32 = if (is_excluded)
             list_look.BADGE_EXCLUDED
-        else if (is_active)
-            active_color
         else if (is_alert)
             list_look.BADGE_ALERT
+        else if (is_active)
+            active_color
         else if (render_state == .minimized)
             list_look.BADGE_MINIMIZED
         else
@@ -719,7 +741,7 @@ pub const ListWindow = struct {
             const line = template.oneLine(notification.text, &notification_buffer);
             const text_color = notification.text_color_override orelse list_settings.notificationColor;
             const lead: Lead = if (notification.lead) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
-            return drawPill(canvas, dc, slot, line, lead, text_color, alertColor(alerts));
+            return drawPill(canvas, dc, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notificationChipColor });
         }
         if (self.isExcluded(client)) return drawRightAligned(dc, slot, "Excluded", list_look.MUTED);
         // Grouped rows sit under their system's heading.
@@ -739,6 +761,13 @@ pub const ListWindow = struct {
 /// A notification's first bytes, drawn in their own colour.
 const Lead = struct { length: usize, color: u32 };
 
+const PillColors = struct {
+    /// The newest notification's border colour.
+    alert: u32,
+    /// The pill's own notification's or the list's chip colour; null for a shade of `alert`.
+    chip: ?u32,
+};
+
 /// The thumbnails' visibility and drag, from App's current set.
 pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
     const active_set = thumbnail_set orelse return .{};
@@ -755,7 +784,7 @@ fn isAlerting(alerts: *const NotificationStack) bool {
     return newest.shows_border or alerts.newestWithText() != null;
 }
 
-/// The newest notification's border colour, which tints an alerting row.
+/// The newest notification's border colour, for the row's border and pill.
 fn alertColor(alerts: *const NotificationStack) u32 {
     const notification = alerts.newest() orelse return list_look.BADGE_ALERT;
     return notification.border_color_override orelse list_look.BADGE_ALERT;
@@ -787,16 +816,16 @@ fn drawRightAligned(dc: win32.HDC, slot: Slot, text: []const u8, argb: u32) i32 
     return left;
 }
 
-/// Outlined and filled in shades of `alert_color`; returns where it starts, or `slot.right` when there's no room.
-fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []const u8, lead: Lead, text_color: u32, alert_color: u32) i32 {
+/// Outlined in a shade of `colors.alert`; returns where it starts, or `slot.right` when there's no room.
+fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []const u8, lead: Lead, text_color: u32, colors: PillColors) i32 {
     const padding = list_look.PILL_PADDING_X;
     const room = slot.right - slot.min_left - 2 * padding;
     if (room <= 0) return slot.right;
     const text_width = @min(panel_chrome.wideTextWidth(dc, text), room);
     const left = slot.right - text_width - 2 * padding;
     const pill: Box = .{ .left = left, .top = slot.y - 1, .right = left + text_width + 2 * padding, .bottom = slot.y + slot.text_height + 1 };
-    pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(alert_color));
-    pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(alert_color));
+    pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(colors.alert));
+    pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(colors.alert, colors.chip));
     const lead_width = panel_chrome.drawFitted(dc, text[0..lead.length], left + padding, slot.y, lead.color, text_width);
     _ = panel_chrome.drawFitted(dc, text[lead.length..], left + padding + lead_width, slot.y, text_color, text_width - lead_width);
     return left;

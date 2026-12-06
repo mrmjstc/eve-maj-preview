@@ -102,6 +102,11 @@ pub const Session = struct {
         return self.profile().ptr.display.viewMode.showsThumbnails();
     }
 
+    /// Whether the edited profile shows the Client List, which decides where its settings are offered.
+    pub fn showsClientList(self: *Session) bool {
+        return self.profile().ptr.display.viewMode.showsClientList();
+    }
+
     /// After the running profile was replaced, e.g. by a profile switch, so isDirty compares it again.
     pub fn profileReplaced(self: *Session) void {
         self.is_dirty_stale = true;

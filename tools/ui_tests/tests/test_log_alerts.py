@@ -6,7 +6,7 @@ from eve_logs import ALERT_LINES, pace
 from harness import ALPHA, BRAVO, CHARLIE, VK_F13, check, covers, fresh, stays, wait_for
 
 GLOBAL_SETTINGS = {"chatlog": {"enabled": True}}
-RED, GREEN = 0xFFFF0000, 0xFF00FF00
+RED, GREEN, BLUE = 0xFFFF0000, 0xFF00FF00, 0xFF0000FF
 CARGO = "CargoFull"
 
 
@@ -181,14 +181,14 @@ def test_throttle_drops_a_repeat_shown_too_soon(session):
             no_alert(session, ALPHA, CARGO, 1.0)
 
 
-@covers("NotificationTypeConfig.border_color", "NotificationTypeConfig.text_color",
+@covers("NotificationTypeConfig.border_color", "NotificationTypeConfig.text_color", "NotificationTypeConfig.chip_color",
         "NotificationTypeConfig.show_border", "NotificationTypeConfig.flash_border")
 def test_an_alerts_border_and_text_follow_its_settings(session):
-    session.use(cargo(border_color=f"0x{RED:08X}", text_color=f"0x{GREEN:08X}", show_border=True, flash_border=True))
+    session.use(cargo(border_color=f"0x{RED:08X}", text_color=f"0x{GREEN:08X}", chip_color=f"0x{BLUE:08X}", show_border=True, flash_border=True))
     logs = session.start_logged_client(ALPHA)
     logs.alert(CARGO)
     alert = session.wait_for_alert(ALPHA, CARGO)
-    expected = {"border_color": RED, "text_color": GREEN, "shows_border": True, "flashes_border": True}
+    expected = {"border_color": RED, "text_color": GREEN, "chip_color": BLUE, "shows_border": True, "flashes_border": True}
     actual = {key: alert[key] for key in expected}
     check(actual == expected, f"alert looks like {actual}, expected {expected}")
 

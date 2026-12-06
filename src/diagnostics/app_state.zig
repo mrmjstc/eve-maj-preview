@@ -91,6 +91,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
             .flashes_border = alert.flashes_border,
             .border_color = alert.border_color_override,
             .text_color = alert.text_color_override,
+            .chip_color = alert.chip_color_override,
         };
         entry.* = .{
             .character_name = client.character_name,

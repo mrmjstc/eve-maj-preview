@@ -37,10 +37,12 @@ pub const ListViewConfig = struct {
     useUniqueCharacterNameColors: bool = false,
     /// The active client's dot, row tint and name; null follows accentColor, see Config.listActiveColor.
     activeColor: ?u32 = null,
-    useUniqueActiveColors: bool = false,
+    useUniqueActiveColors: bool = true,
     showNotifications: bool = true,
     /// A notification type without a text colour of its own uses this.
     notificationColor: u32 = 0xFFFFFFFF,
+    /// Behind a notification for a type without a chip colour of its own; null for a shade of its border colour.
+    notificationChipColor: ?u32 = null,
     showIncomingDps: bool = false,
     showIncomingPrefix: bool = true,
     incomingDpsColor: u32 = activity.INCOMING_COLOR,

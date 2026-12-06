@@ -323,10 +323,11 @@ A key left out takes that type's own default.
 | `suppress_when_focused` | bool | `false` | | Skip while that client has focus. Still listed in Alert History. |
 | `suppress_when_clicked` | bool | `false` | | Skip for `suppress_click_duration_ms` after clicking the thumbnail. Still listed in Alert History. |
 | `show_hidden_thumbnail` | bool | `false` | | Show a thumbnail hidden by focus auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
-| `show_border` | bool | `false` | | Draw the alert border. |
-| `flash_border` | bool | `false` | | Blink the border 4× (150 ms phases) first. Needs `show_border`. |
+| `show_border` | bool | `false` | | Draw the alert border, on the thumbnail and round its Client List row. |
+| `flash_border` | bool | `false` | | Blink the border 6× (150 ms phases) first, even on the focused client. Needs `show_border`. |
 | `border_color` | colour? | `null` | | `null` = `alert` state / `borderColor`. |
 | `text_color` | colour? | `null` | | `null` = `color` (thumbnails) / `listView.notificationColor` (Client List). |
+| `chip_color` | colour? | `null` | | Behind the text on the Client List row. `null` = `listView.notificationChipColor`. |
 | `color_system_name` | bool | `false` | | Chat intel only: draw the system in its usual name colour when the text starts with it. |
 | `tts_enabled` | bool | `false` | | Speak it. No global switch. |
 | `sound_enabled` | bool | `false` | | Play `sound_path`. No global switch. |
@@ -426,9 +427,10 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `useUniqueSystemColors` | bool | `false` | | |
 | `useUniqueCharacterNameColors` | bool | `false` | | The list's own in every view mode. |
 | `activeColor` | colour? | `null` | | Active row's dot, tint and name; `null` = `accentColor`. |
-| `useUniqueActiveColors` | bool | `false` | | Character's generated colour as its active colour. |
+| `useUniqueActiveColors` | bool | `true` | | Character's generated colour as its active colour. |
 | `showNotifications` | bool | `true` | | |
 | `notificationColor` | colour | `0xFFFFFFFF` | | For types without `text_color`. |
+| `notificationChipColor` | colour? | `null` | | For types without `chip_color`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |

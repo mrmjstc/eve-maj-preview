@@ -5,6 +5,7 @@ const config = @import("../../../config.zig");
 const notification = @import("../../../notifications/notification.zig");
 const template = @import("../../../notifications/template.zig");
 const look = @import("../../../thumbnail/look.zig");
+const list_look = @import("../../../panels/list_look.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const host = @import("../host.zig");
@@ -455,6 +456,10 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     const shown_text = try window.widgets.openGroup(context, .src(@src()), ref.get("show_text"));
     try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().ptr.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
+    if (window.session.showsClientList()) {
+        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.listView.notificationChipColor));
+        try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
+    }
     if (notification_type == .ChatIntel) {
         try window.bind.toggle(context, ref, "color_system_name", "Color System Name");
         try window.widgets.hintText(context, .src(@src()), "Uses the same color as the system's name on thumbnails, when the text starts with the system.");

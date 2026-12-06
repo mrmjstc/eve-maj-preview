@@ -198,13 +198,13 @@ def badge_color(session, name: str):
 @covers("ListViewConfig.indicatorStyle")
 def test_each_indicator_style_draws_its_own_shape(session):
     for style, is_corner_filled in (("Dot", False), ("Square", True)):
-        list_two(session, indicatorStyle=style, activeColor=ACTIVE_SETTING)
+        list_two(session, indicatorStyle=style, activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
         drawn = wait_for(f"{style}: Alpha's indicator in the active colour",
                          lambda: (lambda found: found if found and found["color"] == rgb(ACTIVE) else None)(badge(session, ALPHA)),
                          details=lambda: badge(session, ALPHA))
         check(drawn["is_corner_filled"] == is_corner_filled, f"{style}: corner filled is {drawn['is_corner_filled']}")
     with_indicator = session.wait_for_panel_text(LIST, ALPHA)["left"]
-    list_two(session, indicatorStyle="None", activeColor=ACTIVE_SETTING)
+    list_two(session, indicatorStyle="None", activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
     # Without one the name takes its place: list_look.textLeft drops the indicator's width and gap.
     without = session.wait_for_panel_text(LIST, ALPHA)["left"]
     check(without == with_indicator - (2 * LIT_BADGE_RADIUS + INDICATOR_GAP), f"the name at {without} without an indicator, {with_indicator} with one")
@@ -212,7 +212,7 @@ def test_each_indicator_style_draws_its_own_shape(session):
 
 @covers("ListViewConfig.activeColor")
 def test_the_active_row_indicator_takes_the_active_colour(session):
-    list_two(session, activeColor=ACTIVE_SETTING)
+    list_two(session, activeColor=ACTIVE_SETTING, useUniqueActiveColors=False)
     wait_for("Alpha's indicator in the active colour", lambda: badge_color(session, ALPHA) == rgb(ACTIVE),
              details=lambda: badge_color(session, ALPHA))
     check(badge_color(session, BRAVO) != rgb(ACTIVE), "Bravo's inactive indicator took the active colour")

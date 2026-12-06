@@ -27,6 +27,8 @@ const ROW_KEY: ui.Key = .str("knots.client_list.row");
 const LINE_KEY: ui.Key = .str("knots.client_list.line");
 const BENCH_KEY: ui.Key = .str("knots.client_list.bench");
 const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
+const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
+const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -46,7 +48,8 @@ const SAMPLES = [_]Sample{
     .{ .name = "Pilot Alpha", .state = .active, .system = "Jita", .security_tenths = 9 },
     .{ .name = "Pilot Bravo", .state = .inactive, .system = "Perimeter", .security_tenths = 10, .is_name_part = true, .is_system_part = true },
     .{ .name = "Pilot Delta", .state = .inactive, .right = .notification },
-    .{ .name = "Pilot Echo", .state = .inactive, .system = "Amarr", .security_tenths = 10, .stats = &.{ .incoming_dps, .outgoing_dps } },
+    // Jita again, so grouping by system shows a group of two.
+    .{ .name = "Pilot Echo", .state = .inactive, .system = "Jita", .security_tenths = 9, .stats = &.{ .incoming_dps, .outgoing_dps } },
     .{ .name = "Pilot Foxtrot", .state = .inactive, .system = "Tama", .security_tenths = 3, .stats = &.{ .mining_rate, .bounty_rate } },
     .{ .name = "Pilot Charlie", .state = .excluded },
 };
@@ -121,12 +124,16 @@ const Look = struct {
     /// One per sample, in SAMPLES order.
     system_colors: [SAMPLES.len]u32,
     notification_color: u32,
+    /// The sample notification's pill, from Fleet Invite's settings as notification_color is.
+    chip_color: ?u32,
     name_size: f32,
     small_size: f32,
     shows_systems: bool,
     shows_security: bool,
     shows_notifications: bool,
     shows_totals: bool,
+    /// Rows sit under their system's heading, without the system on the row.
+    is_grouped: bool,
     indicator: types.ListIndicatorStyle,
     /// Every rate, in list_look.Stat order.
     stat_labels: [list_look.STAT_COUNT]StatLabel,
@@ -171,7 +178,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
     try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
-    try preview(window, context, &profile.listView, &look);
+    try preview(window, context, profile, &look);
     try bench.closeStage(context);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
     try bench.openInspector(context);
@@ -254,9 +261,10 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
 }
 
-/// The panel in list_look's look, with sample clients, at `look.scale`.
-fn preview(window: *Window, context: *ui.Frame, list_settings: *const config.ListViewConfig, look: *const Look) !void {
+/// The panel in list_look's look, with sample clients in its order and grouping, at `look.scale`.
+fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, look: *const Look) !void {
     const arena = context.arena();
+    const list_settings = &profile.listView;
     const column_count = look.column_count;
     // The totals footer pads the bottom itself.
     const panel_style = try panel_preview.frameStyle(arena, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
@@ -268,26 +276,77 @@ fn preview(window: *Window, context: *ui.Frame, list_settings: *const config.Lis
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), SAMPLES.len);
     try window.client_list.picker.header(context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
 
-    // Row by row across the columns, as the panel lays its rows out; a short last line keeps its cells' width.
-    var first: usize = 0;
-    while (first < SAMPLES.len) : (first += column_count) {
-        // Room for the rates even while they're off, as their ghosts still show to be clicked.
-        const height = look.scaled(look.sizes.stats_row_height);
-        const empty_cell = try arena.create(ui.Style);
-        empty_cell.* = .{ .width = .grow(), .height = .fixed(height) };
-        const line = Rect{ .key = LINE_KEY.indexed(first), .style = &SAMPLE_LINE };
-        _ = try line.open(context);
-        for (first..first + column_count) |index| {
-            if (index < SAMPLES.len) {
-                try sampleRow(window, context, SAMPLES[index], index, height, look);
-            } else {
-                try context.e(Rect{ .key = ROW_KEY.indexed(index), .style = empty_cell });
-            }
+    var names: [SAMPLES.len]list_look.RowNames = undefined;
+    var rows: [SAMPLES.len]usize = undefined;
+    for (SAMPLES, &names, &rows, 0..) |sample, *row_names, *row, index| {
+        row_names.* = .{ .display_name = sample.name, .character_name = sample.name, .system_name = sample.system };
+        row.* = index;
+    }
+    try list_look.orderRows(arena, &rows, &names, .{ .order = list_settings.order, .configured = profile.characters.items, .groups_by_system = look.is_grouped });
+    // Room for the rates even while they're off, as their ghosts still show to be clicked.
+    const row_height = look.sizes.stats_row_height;
+    var lines: std.ArrayList(list_look.Line) = .empty;
+    _ = try list_look.layOutLines(arena, &lines, &rows, &names, .{ .columns = column_count, .groups_by_system = look.is_grouped, .top = 0, .row_height = row_height });
+
+    // A short last line keeps its cells' width.
+    const height = look.scaled(row_height);
+    const empty_cell = try arena.create(ui.Style);
+    empty_cell.* = .{ .width = .grow(), .height = .fixed(height) };
+    for (lines.items, 0..) |line, line_index| {
+        const line_rows = rows[line.first_row_index..][0..line.row_count];
+        if (line.is_heading) {
+            try groupHeading(window, context, HEADING_KEY.indexed(line_index), line_rows, look);
+            continue;
         }
-        try line.close(context);
+        const line_rect = Rect{ .key = LINE_KEY.indexed(line_index), .style = &SAMPLE_LINE };
+        _ = try line_rect.open(context);
+        for (line_rows) |index| try sampleRow(window, context, SAMPLES[index], index, height, look);
+        for (line.row_count..column_count) |column| try context.e(Rect{ .key = EMPTY_CELL_KEY.indexed(line_index * column_count + column), .style = empty_cell });
+        try line_rect.close(context);
     }
     if (look.shows_totals) try totalsFooter(window, context, look);
     try panel.close(context);
+}
+
+/// The system's name and security, a rule, and how many samples are there, as the panel heads a group; `rows` index SAMPLES.
+fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const usize, look: *const Look) !void {
+    const arena = context.arena();
+    const first = SAMPLES[rows[0]];
+    const heading_style = try arena.create(ui.Style);
+    heading_style.* = .{
+        .width = .grow(),
+        .height = .fixed(look.scaled(list_look.GROUP_HEADING_HEIGHT)),
+        .direction = .row,
+        .@"align" = .center,
+        .gap = look.scaled(list_look.GROUP_HEADING_GAP),
+        .padding = .xy(look.scaled(list_look.PADDING_X), 0),
+    };
+    const heading = Rect{ .key = key, .style = heading_style };
+    _ = try heading.open(context);
+    const text_size = look.scaled(palette.SMALL_FONT_SIZE);
+    const title = if (first.system.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(try arena.alloc(u8, first.system.len), first.system);
+
+    // The security toggle edits the headings too, so the system part's group heading opens System Names.
+    const is_system_part = for (rows) |index| {
+        if (SAMPLES[index].is_system_part) break true;
+    } else false;
+    const title_style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP));
+    const title_group = Rect{ .key = key.indexed(1), .style = title_style };
+    var part: ?panel_preview.Part = null;
+    if (is_system_part) part = try openPart(window, context, look, title_style.*, list_look.PANEL, .systems, true) else _ = try title_group.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    if (look.shows_security and first.system.len > 0) {
+        const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), first.security_tenths);
+        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(first.security_tenths), text_size, .{}) });
+    }
+    if (part) |open| try open.close(context) else try title_group.close(context);
+
+    const rule_style = try arena.create(ui.Style);
+    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(list_look.DIVIDER) };
+    try context.e(Rect{ .key = key.indexed(4), .style = rule_style });
+    const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), rows.len);
+    try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count_text, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    try heading.close(context);
 }
 
 /// A rule over the sample rates added up, as the part that edits the totals line.
@@ -326,7 +385,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
     const key = ROW_KEY.indexed(index);
     // A part pads its text for its outline, so the space before a name or rate part and after a right-hand part gives that back.
     const name_inset: f32 = if (sample.is_name_part or sample.stats.len > 0) look.scaled(PART_PADDING) else 0;
-    const has_right_part = sample.state == .inactive and (sample.right == .notification or sample.is_system_part);
+    const has_right_part = sample.state == .inactive and (sample.right == .notification or (sample.is_system_part and !look.is_grouped));
     const right_inset: f32 = if (has_right_part) look.scaled(PART_PADDING) else 0;
     const has_indicator = look.indicator != .None;
     const row_style = try arena.create(ui.Style);
@@ -402,6 +461,8 @@ fn groupStyle(arena: std.mem.Allocator, gap: f32) !*const ui.Style {
 
 /// The system then its security; the system is the part that edits it on the row marked `is_system_part`.
 fn systemSlot(window: *Window, context: *ui.Frame, sample: Sample, system_color: u32, key: ui.Key, look: *const Look) !void {
+    // Grouped rows sit under their system's heading.
+    if (look.is_grouped) return;
     const arena = context.arena();
     const group = Rect{ .key = key, .style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP)) };
     _ = try group.open(context);
@@ -424,7 +485,7 @@ fn pillPart(window: *Window, context: *ui.Frame, key: ui.Key, look: *const Look)
     const opacity = window.client_list.picker.contentOpacity(.notifications, look.shows_notifications);
     const pill_style = try arena.create(ui.Style);
     pill_style.* = .{
-        .background = color_convert.solid(list_look.pillFill(list_look.BADGE_ALERT)),
+        .background = color_convert.solid(list_look.pillFill(list_look.BADGE_ALERT, look.chip_color)),
         .border_width = .all(1),
         .border_color = color_convert.solid(list_look.pillBorder(list_look.BADGE_ALERT)),
         .radius = .{ .fixed = look.scaled(@intCast(list_look.PILL_RADIUS)) },
@@ -498,12 +559,14 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .name_colors = name_colors,
         .system_colors = system_colors,
         .notification_color = profile.notifications.getTypeConfig(.FleetInvite).text_color orelse list_settings.notificationColor,
+        .chip_color = profile.notifications.getTypeConfig(.FleetInvite).chip_color orelse list_settings.notificationChipColor,
         .name_size = @as(f32, @floatFromInt(list_settings.fontSize)) * scale,
         .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.fontSize))) * scale,
         .shows_systems = list_settings.showSystemName,
         .shows_security = list_settings.showSystemSecurity,
         .shows_notifications = list_settings.showNotifications,
         .shows_totals = list_look.showsTotals(stat_settings),
+        .is_grouped = list_settings.groupBySystem,
         .indicator = list_settings.indicatorStyle,
         .stat_labels = stat_labels,
         .sizes = sizes,
@@ -578,6 +641,8 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
         .notifications => {
             try window.bind.rgb(context, list_view, "notificationColor", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has no color of its own.");
+            try window.bind.optionalColor(context, list_view, "notificationChipColor", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, null));
+            try window.widgets.hintText(context, .src(@src()), "Used when the alert type has none of its own. Reset uses a shade of the border color.");
         },
         .incoming_dps => try statSettings(window, context, list_view, .{
             .show_field = "showIncomingDps",
