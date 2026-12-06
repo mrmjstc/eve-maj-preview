@@ -243,6 +243,22 @@ def test_a_row_shows_its_newest_alert_in_the_alert_colour(session):
     stays("no alert text in the list", lambda: text not in strings(session, LIST), 1.0, details=lambda: strings(session, LIST))
 
 
+# src/panels/list_look.zig: the chip pads its text this much each side, inside a 1px border.
+PILL_PADDING_X = 6
+CHIP = 0xFF2E5D3A
+
+
+@covers("ListViewConfig.notificationChipColor")
+def test_a_row_alert_sits_on_a_chip_in_the_chip_colour(session):
+    alpha = list_two(session, notificationChipColor=f"0x{CHIP:08X}")
+    alpha.alert("CargoFull")
+    drawn = session.wait_for_panel_text(LIST, session.wait_for_alert(ALPHA, "CargoFull")["text"])
+    window = session.wait_for_panel_window(LIST_CLASS)
+    # In the chip's left padding, clear of its border, its rounded corner and the text.
+    fill = lambda: pixel(*client_to_screen(window.hwnd, drawn["left"] - PILL_PADDING_X // 2, drawn["top"] + 6))
+    wait_for("the chip behind the alert in the chip colour", lambda: fill() == rgb(CHIP), details=fill)
+
+
 # Each rate: its settings' stem, its prefix, and lines that give it.
 STATS = {
     "incoming": ("Incoming", "Dps", "IN: ", lambda i: combat_in(100)),

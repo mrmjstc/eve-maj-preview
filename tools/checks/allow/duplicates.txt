@@ -58,7 +58,6 @@ clients/scout.zig if (id_object != 0) return;  # nameChange/windowDestroy callba
 clients/auto_colors.zig if (config.findSystemColor(system_name)) |custom_color| return custom_color;  # systemNameColor/knownSystemNameColor
 
 # Each modal's actions row holds its own buttons.
-dialog/knots/form.zig style.modal_actions  # prompts
 dialog/knots/update_notice.zig style.modal_actions  # show
 
 # STYLE.md §6: switches on project enums list every variant, so two that return early for the same ones repeat the list.

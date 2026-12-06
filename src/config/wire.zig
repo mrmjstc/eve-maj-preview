@@ -31,10 +31,10 @@ pub const Argb = struct {
 pub const SavedField = struct {
     name: [:0]const u8,
     type: type,
-    attrs: std.lang.Type.Struct.FieldAttributes,
+    attributes: std.lang.Type.Struct.FieldAttributes,
 
-    pub inline fn defaultValue(comptime f: SavedField) ?f.type {
-        return f.attrs.defaultValue(f.type);
+    pub inline fn defaultValue(comptime field: SavedField) ?field.type {
+        return field.attributes.defaultValue(field.type);
     }
 };
 
@@ -74,8 +74,8 @@ pub fn savedFields(comptime R: type) []const SavedField {
     comptime {
         const info = @typeInfo(R).@"struct";
         var out: []const SavedField = &.{};
-        for (info.field_names, info.field_types, info.field_attrs) |name, F, attrs| {
-            if (isSaved(R, name)) out = out ++ &[_]SavedField{.{ .name = name, .type = F, .attrs = attrs }};
+        for (info.field_names, info.field_types, info.field_attrs) |name, F, attributes| {
+            if (isSaved(R, name)) out = out ++ &[_]SavedField{.{ .name = name, .type = F, .attributes = attributes }};
         }
         return out;
     }
@@ -174,7 +174,7 @@ pub fn Wire(comptime R: type) type {
         @setEvalBranchQuota(10_000_000);
         var names: [fields.len][]const u8 = undefined;
         var types: [fields.len]type = undefined;
-        var attrs: [fields.len]std.lang.Type.Struct.FieldAttributes = undefined;
+        var attributes: [fields.len]std.lang.Type.Struct.FieldAttributes = undefined;
         for (fields, 0..) |f, i| {
             const W = FieldWire(f.type, f.name);
             const wire_default: W = if (hasWireDefault(R, f.name)) @field(R.wire_defaults, f.name) else if (ListItem(f.type) != null) &.{} else field_default: {
@@ -187,9 +187,9 @@ pub fn Wire(comptime R: type) type {
             };
             names[i] = f.name;
             types[i] = W;
-            attrs[i] = .{ .default_value_ptr = @ptrCast(&wire_default) };
+            attributes[i] = .{ .default_value_ptr = @ptrCast(&wire_default) };
         }
-        break :blk @Struct(.auto, null, &names, &types, &attrs);
+        break :blk @Struct(.auto, null, &names, &types, &attributes);
     };
 }
 
@@ -300,7 +300,7 @@ pub fn toJsonAlloc(allocator: std.mem.Allocator, settings: anytype) ![]u8 {
     });
 }
 
-/// One log call per JSON line, since the logger silently drops any single write over 2048 bytes.
+/// One log call per JSON line, since the logger cuts a line past 2048 bytes short.
 pub fn logJson(allocator: std.mem.Allocator, settings: anytype) void {
     const json = toJsonAlloc(allocator, settings) catch |err| {
         slog.warn("Failed to serialize {s} for logging: {}", .{ @typeName(@TypeOf(settings.*)), err });
