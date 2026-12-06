@@ -46,13 +46,15 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
    - Load `GlobalConfig` and apply it through `app.applyGlobalSettings`: log level, debug console, Run key and protocol handler. The same call runs again after each Save.
    - Load `CharacterIds` and the profile into a `ProfileStore`, which `App.init` takes as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
-7. **Subsystems:**
-   - Create the hidden timer window and hand it to `App.start`, which does the rest of this step.
+7. **Startup update:** Create the hidden timer window. Unless update checks are disabled, start the update check thread (`update.zig`); with Auto-Update, keep the splash up for it (at most 3 s), and if it finds a newer release, install it through the dialog host's Update Now, greying the splash and colouring it back in from the bottom up as the download goes, then exit without starting the App. A copy started with `--after-update` shows no splash and doesn't wait or install, so a release can't reinstall itself in a loop.
+8. **Subsystems:**
+   - Hand the timer window to `App.start`, which does the rest of this step.
    - Start `NotificationCenter`, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `ChatlogMonitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `moveOnStartup` is on.
-8. **Background services:** Install the focus grant (`platform/focus_grant.zig`) and start the update check thread (`update.zig`) unless update checks are disabled.
-9. **Message loop:** With `--config`, open the configuration window, then run the `GetMessageA` loop until the app quits.
+9. **Background services:** Install the focus grant (`platform/focus_grant.zig`).
+   - Right after the single-instance check, `update/swap.zig` deletes what the last update left beside the exe. A copy started with `--after-update` first waits for the version it replaced to exit.
+10. **Message loop:** With `--config`, open the configuration window, then run the `GetMessageA` loop until the app quits.
 
 ### Teardown sequence
 
@@ -175,6 +177,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `UpdateStatus`. |
+| Update install | `update/install.zig` (one-shot, from Update Now or at startup; the dialog host's `Install`) | Atomics on `Install`, and a `WM_KNOTS_COMMAND` per stage and every 256 KB, then one to exit. |
 | Clipboard upload | `hotkeys/paste_upload.zig` (one per press, at most 4 at once) | None; slots claimed through atomics. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `orePriceRefresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then a `WM_ORE_PRICES_FETCHED` carrying no pointer. |
@@ -547,7 +550,8 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
 | `palette.zig` | The app's colours, sizes and fonts; the GDI panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
 | `tray.zig` | Tray icon and menu; its toggles run as hotkey actions through `App.commands().runGlobal`. |
-| `update.zig` | GitHub release check, and the result the tray menu and config dialog show. |
+| `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
+| `update/` | Update Now. `release.zig` *(pure)* picks the release and its files from GitHub's list (prereleases too on the Dev `updateChannel`), ordering a dev build after the release it's numbered from, not before it as semver would; `signature.zig` *(pure)* checks `SHA256SUMS.txt` against the Ed25519 key built into the app; `install.zig` downloads, verifies and hands over: an installed copy (found through Inno Setup's uninstall record) runs the new setup silently with `/relaunch=1`, while `swap.zig` moves a portable copy's files into place, renaming the running exe aside, and starts it with `--after-update`. |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font. |
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |

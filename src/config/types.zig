@@ -156,6 +156,9 @@ pub const RegionFitDirection = enum {
     ColumnFirst_BTT_RTL,
 };
 
+/// Which releases the update check offers; Dev adds the prereleases made between releases.
+pub const UpdateChannel = enum { Stable, Dev };
+
 /// The app's language, in the configuration window and on-screen hints; each has its own file in src/lang/.
 pub const Language = enum { en, de, es, fr, pl, pt, ru };
 

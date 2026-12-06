@@ -885,7 +885,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
-| `disableUpdateChecks` | bool | `false` | |
+| `disableUpdateChecks` | bool | `true` | Turns off Auto-Update, which installs a new version at startup and restarts; also stops the configuration window's check, so no update notice or Update Now. |
+| `updateChannel` | enum | `Stable` | `Stable`, `Dev`. `Dev` also offers prereleases (`vX.Y.Z-dev.N`), and installs them with Update Now. |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
 | `hotkeyCycleAllClientsForward`, `hotkeyCycleAllClientsBackward` | keys | | All logged-in clients, in `characters` order, then the rest. |

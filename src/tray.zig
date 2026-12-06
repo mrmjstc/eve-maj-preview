@@ -344,8 +344,8 @@ pub const TrayIcon = struct {
                 knots_host.open();
             },
             IDM_UPDATE => {
-                slog.info("Opening releases page from tray menu", .{});
-                update.openReleasesPage(app.io);
+                slog.info("Opening the update notice from the tray menu", .{});
+                knots_host.showUpdate();
             },
             else => {},
         }

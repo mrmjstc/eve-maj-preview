@@ -6,6 +6,8 @@
 #define AppMutexName "Global\EVE-Maj-Preview-SingleInstance"
 ; The separate config.exe older versions shipped, which may still be open during an upgrade.
 #define LegacyConfigMutexName "Global\EVE-Maj-Preview-ConfigDialog-SingleInstance"
+; How long Setup waits for the app to exit after the app's updater starts it (100 ms steps).
+#define ExitWaitSteps 300
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
@@ -64,6 +66,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 [Run]
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--config"; WorkingDir: "{app}"; Description: "Open the configuration window"; Flags: nowait postinstall skipifsilent unchecked
+; The app's updater runs Setup silently with /relaunch=1, then exits, and expects to be started again; --after-update stops it reinstalling at once.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldRelaunch
 
 [InstallDelete]
 ; Older versions shipped the configuration window as a separate exe.
@@ -84,3 +88,27 @@ Type: files; Name: "{app}\licenses\WebView2-LICENSE.txt"
 ; Profiles, settings and logs are created next to the exe at runtime (see
 ; docs/BUILDING.md) and deliberately left in place on uninstall so a
 ; reinstall/upgrade doesn't wipe user configuration.
+
+[Code]
+// The app's updater starts Setup and then exits; a silent Setup that found the app
+// still running would answer its own "close it" prompt with Cancel and quit, so wait.
+// Runs before Setup's AppMutex check.
+function InitializeSetup(): Boolean;
+var
+  Steps: Integer;
+begin
+  Steps := 0;
+  while WizardSilent and CheckForMutexes('{#AppMutexName}') and (Steps < {#ExitWaitSteps}) do
+  begin
+    Sleep(100);
+    Steps := Steps + 1;
+  end;
+  if Steps > 0 then
+    Log(Format('Waited %d ms for EVE-Maj Preview to exit', [Steps * 100]));
+  Result := True;
+end;
+
+function ShouldRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

@@ -189,6 +189,27 @@ function Publish-GitHubRelease([string]$Tag, [string]$Title, [string[]]$Assets, 
     return ($output | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^https://' } | Select-Object -Last 1)
 }
 
+# SHA256SUMS.txt.sig, which the app's updater checks before installing; its path, or $null without
+# a key unless -Required, which throws instead.
+function New-SumsSignature([string]$SumsPath, [string]$Key, [switch]$Required) {
+    if (-not $Key) {
+        if ($Required) { throw "no update signing key: set UPDATE_SIGNING_KEY" }
+        Write-Host "No update signing key - skipping SHA256SUMS.txt.sig, so the app won't install this release itself." -ForegroundColor Yellow
+        return $null
+    }
+    Write-Host "Signing SHA256SUMS.txt for the updater..." -ForegroundColor Cyan
+    $previous = $env:UPDATE_SIGNING_KEY
+    $env:UPDATE_SIGNING_KEY = $Key
+    Push-Location $script:Root
+    try {
+        Invoke-Checked "zig build sign-sums" { zig build sign-sums -- sign $SumsPath }
+    } finally {
+        Pop-Location
+        $env:UPDATE_SIGNING_KEY = $previous
+    }
+    return "$SumsPath.sig"
+}
+
 # The changelog section as a Discord embed's text: bold headings and bullet glyphs, cut to fit.
 function Format-DiscordNotes([string]$Notes, [string]$EmptyText) {
     $body = $null
@@ -225,5 +246,5 @@ function Send-DiscordNotice([string]$WebhookUrl, [hashtable]$Payload) {
 }
 
 Export-ModuleMember -Function Get-RepoRoot, Assert-Gh, Get-BaseVersion, Invoke-UnitTests, Invoke-ReleaseBuild,
-    New-PortableZip, New-Installer, New-Checksums, Get-ChangelogSection, Get-NextDevTag, Publish-Tag,
+    New-PortableZip, New-Installer, New-Checksums, New-SumsSignature, Get-ChangelogSection, Get-NextDevTag, Publish-Tag,
     Test-GitHubRelease, Publish-GitHubRelease, Format-DiscordNotes, New-DiscordPayload, Send-DiscordNotice

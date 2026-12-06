@@ -22,6 +22,8 @@ const ipc = @import("protocol/ipc.zig");
 const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const update = @import("update.zig");
+const swap = @import("update/swap.zig");
+const install = @import("update/install.zig");
 const splash = @import("splash.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
@@ -37,9 +39,16 @@ const INSTANCE_WAIT_ATTEMPTS = 100;
 const INSTANCE_WAIT_INTERVAL_MS = 100;
 /// Enough for a request finishing as the app exits, without holding exit up; past it, main ends the process rather than returning.
 const DETACHED_EXIT_WAIT_MS = 2000;
+/// Far past the replaced version's exit, which waits at most DETACHED_EXIT_WAIT_MS for its threads.
+const REPLACED_EXIT_WAIT_MS = 30_000;
+/// The splash's own 2 s and a little more, so a slow network barely holds up startup.
+const UPDATE_CHECK_WAIT_MS = 3000;
+const PUMP_INTERVAL_MS = 15;
 
 /// Routes panics into eve-maj.log; Zig only looks for `panic` in the root source file.
 pub const panic = std.debug.FullPanic(crash.handlePanic);
+
+const PumpEnd = enum { met, timed_out, quit };
 
 pub fn main(init: std.process.Init) void {
     // First, so it runs after every other defer.
@@ -81,8 +90,9 @@ fn mainImpl(init: std.process.Init) !void {
         return ipc.forwardToRunningInstance(protocol_url);
     }
 
-    const instance_mutex = try claimSingleInstance(init.io) orelse return;
+    const instance_mutex = try claimSingleInstance(init.io, parsed.is_after_update) orelse return;
     defer _ = win32.CloseHandle(instance_mutex);
+    swap.sweepLeftovers(init.io);
 
     if (parsed.invalid) |invalid| {
         switch (invalid) {
@@ -99,7 +109,8 @@ fn mainImpl(init: std.process.Init) !void {
     fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
-    splash.show(instance);
+    // The replaced version's splash already covered an update.
+    if (!parsed.is_after_update) splash.show(instance);
 
     // Before the App, whose deinit unregisters the hotkey manager's hooks through this thread.
     hooks.setAllocator(allocator);
@@ -126,11 +137,10 @@ fn mainImpl(init: std.process.Init) !void {
     defer sound.shutdown();
 
     const timer_hwnd = try createTimerWindow();
+    if (updateBeforeStart(allocator, init.io, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
-
-    if (app.global_settings.disableUpdateChecks) slog.info("Update checks are disabled", .{}) else startUpdateCheck(allocator, init.io);
 
     if (parsed.should_open_config) {
         knots_host.open();
@@ -165,7 +175,8 @@ fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const 
 }
 
 /// The instance mutex, which the caller closes at exit; null when another instance runs, now asked to open its configuration window.
-fn claimSingleInstance(io: std.Io) !?win32.HANDLE {
+/// `is_after_update`: the other instance is the one this copy replaced, so this waits for it to exit instead.
+fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
     const mutex_name = std.unicode.utf8ToUtf16LeStringLiteral("Global\\EVE-Maj-Preview-SingleInstance");
     const instance_mutex = win32.CreateMutexW(null, win32.TRUE, mutex_name) orelse {
         slog.err("Failed to create instance mutex", .{});
@@ -173,6 +184,7 @@ fn claimSingleInstance(io: std.Io) !?win32.HANDLE {
     };
     // Read straight after CreateMutexW, which sets it.
     if (win32.GetLastError() != win32.ERROR_ALREADY_EXISTS) return instance_mutex;
+    if (is_after_update) return waitForReplacedInstance(instance_mutex);
     _ = win32.CloseHandle(instance_mutex);
 
     const hwnd = waitForInstanceWindow(io) orelse {
@@ -181,6 +193,19 @@ fn claimSingleInstance(io: std.Io) !?win32.HANDLE {
     };
     try ipc.send(hwnd, url.OPEN_CONFIG_URL);
     return null;
+}
+
+/// `instance_mutex` once the copy an update replaced has exited; it's abandoned if that copy never released it.
+fn waitForReplacedInstance(instance_mutex: win32.HANDLE) !win32.HANDLE {
+    slog.info("Waiting for the replaced version to exit", .{});
+    switch (win32.WaitForSingleObject(instance_mutex, REPLACED_EXIT_WAIT_MS)) {
+        win32.WAIT_OBJECT_0, win32.WAIT_ABANDONED => return instance_mutex,
+        else => |result| {
+            _ = win32.CloseHandle(instance_mutex);
+            slog.err("Failed to start after an update: the replaced version is still running (wait result {d})", .{result});
+            return error.AlreadyRunning;
+        },
+    }
 }
 
 /// Polls because the other instance may hold the mutex but still be starting up, e.g. when the installer launches both at once.
@@ -214,10 +239,75 @@ fn waitForBackgroundThreads(app: *App, io: std.Io) void {
     std.process.exit(0);
 }
 
-fn startUpdateCheck(allocator: std.mem.Allocator, io: std.Io) void {
-    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io }) catch |err| {
+/// While the splash is up, before the App shows anything: true once a newer release has taken over, so this copy exits.
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *const config.GlobalConfig, is_after_update: bool) bool {
+    if (settings.disableUpdateChecks) {
+        slog.info("Update checks are disabled", .{});
+        return false;
+    }
+    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.updateChannel == .Dev }) catch |err| {
         slog.warn("Failed to start update check thread: {}", .{err});
+        return false;
     };
+    // A release that still reads as newer once installed would otherwise restart the app over and over.
+    if (is_after_update) return false;
+    splash.hold();
+    const is_handed_over = installFoundUpdate(allocator, io, timer_hwnd);
+    // Kept up while this copy exits, as the new version shows none.
+    if (!is_handed_over) splash.release();
+    return is_handed_over;
+}
+
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND) bool {
+    switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
+        .met => {},
+        .timed_out => {
+            slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
+            return false;
+        },
+        .quit => return true,
+    }
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
+    slog.info("Installing {s} before starting", .{found.version});
+    splash.showProgress(0);
+    // HTTP timeouts bound the download, so the wait needs no limit of its own.
+    const is_handed_over = knots_host.installAtStartup(timer_hwnd, found, install.detectKind()) and
+        pumpMessagesUntil(io, showInstallProgress, null) == .quit;
+    if (!is_handed_over) splash.showProgress(1);
+    return is_handed_over;
+}
+
+/// Keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
+fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) PumpEnd {
+    const started = win32.Ticks.now();
+    var msg: win32.MSG = undefined;
+    while (true) {
+        while (win32.toBool(win32.PeekMessageA(&msg, null, 0, 0, win32.PM_REMOVE))) {
+            if (msg.message == win32.WM_QUIT) return .quit;
+            _ = win32.TranslateMessage(&msg);
+            _ = win32.DispatchMessageA(&msg);
+        }
+        if (is_done()) return .met;
+        if (timeout_ms) |limit| {
+            if (win32.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
+        }
+        std.Io.sleep(io, .fromMilliseconds(PUMP_INTERVAL_MS), .awake) catch |err| {
+            slog.warn("Failed to wait for the update: {}", .{err});
+            return .timed_out;
+        };
+    }
+}
+
+fn isUpdateCheckFinished() bool {
+    return update.g_update_status.checks_finished.load(.acquire) > 0;
+}
+
+/// Colours the splash in as the install gets further; true once it has failed, never before a hand-over's WM_QUIT.
+fn showInstallProgress() bool {
+    splash.showProgress(knots_host.installDoneFraction());
+    return !knots_host.isInstalling();
 }
 
 /// Run-key startup entries launch with an arbitrary working directory, not the exe's folder; false if it couldn't be changed.

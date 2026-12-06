@@ -123,6 +123,7 @@ pub const DWM_TNP_SOURCECLIENTAREAONLY = 0x10;
 pub const INVALID_HANDLE_VALUE: HANDLE = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
 pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub const WAIT_OBJECT_0 = 0x00000000;
+pub const WAIT_ABANDONED = 0x00000080;
 pub const WAIT_TIMEOUT = 0x00000102;
 pub const WAIT_FAILED = 0xFFFFFFFF;
 
@@ -328,6 +329,7 @@ pub extern "user32" fn PostQuitMessage(nExitCode: c_int) callconv(.c) void;
 pub extern "user32" fn PeekMessageA(lpMsg: *MSG, hWnd: ?HWND, wMsgFilterMin: UINT, wMsgFilterMax: UINT, wRemoveMsg: UINT) callconv(.c) BOOL;
 pub extern "user32" fn PostThreadMessageA(idThread: DWORD, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) BOOL;
 pub const PM_NOREMOVE: UINT = 0x0000;
+pub const PM_REMOVE: UINT = 0x0001;
 pub extern "user32" fn PostMessageA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) BOOL;
 pub extern "user32" fn DefWindowProcA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) LRESULT;
 pub extern "user32" fn RegisterClassExA(lpWndClass: *const WNDCLASSEXA) callconv(.c) WORD;
@@ -781,6 +783,8 @@ pub extern "kernel32" fn SetProcessInformation(hProcess: HANDLE, ProcessInformat
 
 pub extern "kernel32" fn GetModuleFileNameExA(hProcess: HANDLE, hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
 pub extern "kernel32" fn GetModuleFileNameA(hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
+/// Unlike std.Io.Dir.rename, renames a running exe.
+pub extern "kernel32" fn MoveFileExA(lpExistingFileName: LPCSTR, lpNewFileName: LPCSTR, dwFlags: DWORD) callconv(.c) BOOL;
 
 pub const ALL_PROCESSOR_GROUPS: WORD = 0xFFFF;
 pub extern "kernel32" fn GetActiveProcessorCount(GroupNumber: WORD) callconv(.c) DWORD;
@@ -1419,7 +1423,12 @@ pub fn selfExecutableDirPath(buffer: []u8) ![]const u8 {
 
 /// `target` is a file path or URL, opened with its default handler.
 pub fn shellOpen(target: [*:0]const u8, working_directory: ?[*:0]const u8) bool {
-    const result = ShellExecuteA(null, "open", target, null, working_directory, SW_SHOW);
+    return shellRun(target, null, working_directory);
+}
+
+/// Starts the program at `path` with `parameters`.
+pub fn shellRun(path: [*:0]const u8, parameters: ?[*:0]const u8, working_directory: ?[*:0]const u8) bool {
+    const result = ShellExecuteA(null, "open", path, parameters, working_directory, SW_SHOW);
     return @intFromPtr(result) > 32;
 }
 

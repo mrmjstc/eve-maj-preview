@@ -112,6 +112,21 @@ pub fn build(b: *std.Build) void {
     const sim_step = b.step("sim", "Build and run the client simulator");
     sim_step.dependOn(&sim_run.step);
 
+    // Signs a release's SHA256SUMS.txt for the updater; tools/release/publish.ps1 runs it.
+    const sign_sums = b.addExecutable(.{
+        .name = "sign-sums",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/release/sign_sums.zig"),
+            .target = b.graph.host,
+            .optimize = .safe,
+        }),
+    });
+    sign_sums.root_module.addImport("signature", b.createModule(.{ .root_source_file = b.path("src/update/signature.zig") }));
+    const sign_sums_run = b.addRunArtifact(sign_sums);
+    sign_sums_run.addPassthruArgs();
+    const sign_sums_step = b.step("sign-sums", "Sign a release's SHA256SUMS.txt, or make a signing key");
+    sign_sums_step.dependOn(&sign_sums_run.step);
+
     // ZLS runs this on save; a separate, uninstalled artifact lets Zig skip code generation.
     const exe_check = b.addExecutable(.{
         .name = "eve-maj-preview",

@@ -24,6 +24,25 @@ pub fn roundCorners(pixels: []u8, width: u32, height: u32, radius: u32) void {
     }
 }
 
+/// Greys top-down straight RGBA above its bottom `coloured_rows`, like a bar filling upwards.
+pub fn greyAboveBottom(pixels: []u8, width: u32, coloured_rows: u32) void {
+    const row_bytes = @as(usize, width) * 4;
+    std.debug.assert(pixels.len % row_bytes == 0);
+    const grey_rows = pixels.len / row_bytes -| coloured_rows;
+    toGrey(pixels[0 .. grey_rows * row_bytes]);
+}
+
+/// Each straight RGBA pixel to its luma, keeping its alpha.
+pub fn toGrey(pixels: []u8) void {
+    std.debug.assert(pixels.len % 4 == 0);
+    for (0..pixels.len / 4) |i| {
+        const pixel = pixels[i * 4 ..][0..4];
+        // Rec. 709's luma weights, out of 256.
+        const grey: u8 = @intCast((@as(u32, pixel[0]) * 54 + @as(u32, pixel[1]) * 183 + @as(u32, pixel[2]) * 19) >> 8);
+        @memset(pixel[0..3], grey);
+    }
+}
+
 /// Into the BGRA order GDI reads, each colour multiplied by its alpha as UpdateLayeredWindow expects.
 pub fn toPremultipliedBgra(pixels: []u8) void {
     std.debug.assert(pixels.len % 4 == 0);
@@ -73,6 +92,25 @@ test "roundCorners with a radius of 0 changes nothing" {
     var pixels = solidPixels(4);
     roundCorners(&pixels, 4, 4, 0);
     try testing.expectEqualSlices(u8, &solidPixels(4), &pixels);
+}
+
+test "toGrey turns a pixel into its luma and keeps its alpha" {
+    var pixels = [_]u8{ 255, 0, 0, 200 };
+    toGrey(&pixels);
+    try testing.expectEqualSlices(u8, &.{ 53, 53, 53, 200 }, &pixels);
+}
+
+test "greyAboveBottom greys only the rows above the coloured ones" {
+    // One pixel wide, three rows, top to bottom.
+    var pixels = [_]u8{ 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255 };
+    greyAboveBottom(&pixels, 1, 1);
+    try testing.expectEqualSlices(u8, &.{ 53, 53, 53, 255, 53, 53, 53, 255, 255, 0, 0, 255 }, &pixels);
+}
+
+test "greyAboveBottom with every row coloured changes nothing" {
+    var pixels = [_]u8{ 10, 200, 30, 255, 10, 200, 30, 255 };
+    greyAboveBottom(&pixels, 1, 5);
+    try testing.expectEqualSlices(u8, &.{ 10, 200, 30, 255, 10, 200, 30, 255 }, &pixels);
 }
 
 test "toPremultipliedBgra swaps red and blue of an opaque pixel" {

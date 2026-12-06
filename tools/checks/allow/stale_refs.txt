@@ -40,7 +40,6 @@ ZoomAnchor  # EVE-O Preview's setting
 ClientsOrder  # EVE-O Preview's setting
 connectionId  # EVE's core_public__.yaml key shape
 device  # EVE's core_public__.yaml section
-per_page  # GitHub API query parameter
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
 was_maximized  # named to explain why no such state is kept

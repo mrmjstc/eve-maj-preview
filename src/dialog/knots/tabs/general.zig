@@ -1,4 +1,4 @@
-//! The configuration window's General tab: log monitoring, app-wide preferences, startup and protocol links, then, in Advanced Mode, logging; main thread only.
+//! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
 const ui = @import("ui");
 const win32 = @import("../../../platform/win32.zig");
 const session = @import("../session.zig");
@@ -20,6 +20,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try chatlog.show(window, context);
     try preferences(window, context);
     try startup(window, context);
+    try updates(window, context);
     try protocolLinks(window, context);
     if (window.session.global().get("advancedMode")) try logging(window, context);
 }
@@ -39,12 +40,22 @@ fn preferences(window: *Window, context: *ui.Frame) !void {
 }
 
 fn startup(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSharedSection(context, "Startup", "Starting with Windows and update checks.", &style.section);
+    const section = try window.widgets.openSharedSection(context, "Startup", "Starting with Windows.", &style.section);
     const global = window.session.global();
     try window.bind.toggle(context, global, "runOnStartup", "Run on Startup");
     try window.widgets.hintText(context, .src(@src()), "Starts EVE-Maj Preview when you sign in to Windows.");
-    try window.bind.invertedToggle(context, global, "disableUpdateChecks", "Check for Updates");
-    try window.widgets.hintText(context, .src(@src()), "Looks online for a new version at startup.");
+    try section.close(context);
+}
+
+fn updates(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSharedSection(context, "Updates", "Finding and installing new versions.", &style.section);
+    const global = window.session.global();
+    try window.bind.invertedToggle(context, global, "disableUpdateChecks", "Auto-Update");
+    try window.widgets.hintText(context, .src(@src()), "Installs a new version at startup, then restarts.");
+    const channel = try window.widgets.openGroup(context, .src(@src()), !global.get("disableUpdateChecks"));
+    try window.bind.segmented(context, global, "updateChannel", "Update Channel", &.{ "Stable", "Dev" });
+    try window.widgets.hintText(context, .src(@src()), "Dev adds test builds made between releases, which may have bugs.");
+    try channel.close(context);
     try section.close(context);
 }
 

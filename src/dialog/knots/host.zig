@@ -9,6 +9,8 @@ const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const monitors = @import("../../layout/monitors.zig");
 const update = @import("../../update.zig");
+const install_mod = @import("../../update/install.zig");
+const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
 const keyboard_hook = @import("../../hotkeys/keyboard_hook.zig");
@@ -70,6 +72,10 @@ pub const Command = enum(usize) {
     fit_language,
     /// The update check started as the window opened has finished; the frame it draws shows what it found.
     update_checked,
+    /// Update Now's download moved on, or it stopped; the update notice shows how far it got.
+    update_progress,
+    /// Update Now handed over to the new version, so the app exits.
+    update_ready,
 };
 
 /// What the configuration window keeps for the app's whole run, open or not.
@@ -104,11 +110,40 @@ pub const Host = struct {
     window_language: Language = .en,
     /// A fit_language command is on its way, so another isn't posted each frame until it runs.
     is_fit_posted: bool = false,
+    /// Update Now's, kept for the app's run since its thread can outlive the window.
+    install: install_mod.Install = .{},
+    /// The tray asked for the update notice, which the next frame opens.
+    is_update_requested: bool = false,
 
     /// The page openAt asked for since the last call, for form to show.
     pub fn takeRequestedPage(self: *Host) ?SettingsPage {
         defer self.requested_page = null;
         return self.requested_page;
+    }
+
+    /// Whether the tray asked for the update notice since the last call.
+    pub fn takeUpdateRequest(self: *Host) bool {
+        defer self.is_update_requested = false;
+        return self.is_update_requested;
+    }
+
+    /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
+    pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
+        const timer_hwnd = self.session.timerWindow() orelse {
+            slog.err("Failed to install the update: the timer window is missing", .{});
+            return false;
+        };
+        return self.startInstall(timer_hwnd, found, kind);
+    }
+
+    /// Progress goes to `timer_hwnd` as WM_KNOTS_COMMAND messages.
+    fn startInstall(self: *Host, timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+        return self.install.start(self.allocator, self.io, found, kind, .{
+            .hwnd = timer_hwnd,
+            .message = messages.WM_KNOTS_COMMAND,
+            .progress_command = @backingInt(Command.update_progress),
+            .ready_command = @backingInt(Command.update_ready),
+        });
     }
 
     /// The footer's Close: asks about unsaved changes like the title bar's close button.
@@ -250,7 +285,8 @@ pub const Host = struct {
             .picked => self.applyPicked(),
             .portrait_loaded => self.applyPortraits(),
             .fit_language => self.fitLanguage(),
-            .update_checked => {},
+            .update_checked, .update_progress => {},
+            .update_ready => if (!self.closeForExit()) win32.PostQuitMessage(0),
         }
         self.redraw();
     }
@@ -412,12 +448,13 @@ pub const Host = struct {
     }
 
     /// On a thread of its own, so About can show a release found since the app started.
-    fn startUpdateCheck(self: *const Host) void {
+    fn startUpdateCheck(self: *Host) void {
         const timer_hwnd = self.session.timerWindow() orelse {
             slog.err("Failed to check for updates: the timer window is missing", .{});
             return;
         };
-        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd }) catch |err| {
+        const includes_dev_builds = self.session.global().get("updateChannel") == .Dev;
+        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
     }
@@ -588,6 +625,32 @@ pub fn open() void {
     host.open();
 }
 
+/// Opens the window, or brings it forward, with the update notice showing.
+pub fn showUpdate() void {
+    const host = hostPtr() orelse return;
+    host.is_update_requested = true;
+    host.open();
+    host.redraw();
+}
+
+/// Before App.start, which gives the session its timer window; false, having logged why, if the install didn't start.
+pub fn installAtStartup(timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+    const host = hostPtr() orelse return false;
+    return host.startInstall(timer_hwnd, found, kind);
+}
+
+/// False once an install has failed, or before one starts.
+pub fn isInstalling() bool {
+    const host = hostPtr() orelse return false;
+    return host.install.isRunning();
+}
+
+/// See Install.doneFraction.
+pub fn installDoneFraction() f32 {
+    const host = hostPtr() orelse return 0;
+    return host.install.doneFraction();
+}
+
 /// Main thread, from the timer window's procedure.
 pub fn onCommand(wParam: win32.WPARAM) void {
     const command = std.enums.fromInt(Command, wParam) orelse {
@@ -713,8 +776,8 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
 }
 
 /// Update check thread only.
-fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND) void {
-    update.checkForUpdatesBackground(allocator, io);
+fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, includes_dev_builds: bool) void {
+    update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
     if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(Command.update_checked), 0))) {
         slog.warn("Failed to show the update check's result: error {d}", .{win32.GetLastError()});
     }

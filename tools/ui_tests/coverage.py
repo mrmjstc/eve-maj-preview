@@ -31,6 +31,7 @@ NOT_TESTED = {
     "GlobalConfig.runOnStartup": "writes the real Run registry key",
     "GlobalConfig.autoRegisterProtocol": "writes the real protocol registration",
     "GlobalConfig.disableUpdateChecks": "network",
+    "GlobalConfig.updateChannel": "network",
     "GlobalConfig.orePriceRefresh": "network",
     "GlobalConfig.evestarsEnabled": "network",
     "GlobalConfig.evestarsToken": "network",

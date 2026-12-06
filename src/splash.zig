@@ -1,4 +1,4 @@
-//! The startup splash: the app mark, centred on the primary screen for a few seconds; main thread only.
+//! The startup splash: the app mark, centred on the primary screen for a few seconds, or while a startup update installs; main thread only.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
 const gdi_overlay = @import("platform/gdi_overlay.zig");
@@ -19,13 +19,47 @@ const SplashClass = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, windowProc);
 /// Null once the splash has closed, or if it never showed.
 var g_hwnd: ?win32.HWND = null;
 var g_on_close: ?*const fn () void = null;
+/// When show was called, so release still keeps the splash up DURATION_MS in all.
+var g_shown_at: win32.Ticks = .{};
+/// How many rows, from the bottom, the mark was last drawn in colour; showProgress redraws only when it changes.
+var g_coloured_rows: u32 = MARK_SIZE;
 
 /// Click-through and never activated, so it doesn't steal focus from a client.
 pub fn show(instance: win32.HINSTANCE) void {
+    g_shown_at = .now();
     g_hwnd = createWindow(instance) catch |err| {
         slog.warn("Failed to show the splash screen: {}", .{err});
         return;
     };
+}
+
+/// Keeps the splash up past DURATION_MS, until release.
+pub fn hold() void {
+    const hwnd = g_hwnd orelse return;
+    _ = win32.KillTimer(hwnd, CLOSE_TIMER_ID);
+}
+
+/// Undoes hold: closes once the splash has been up DURATION_MS, or now if it has.
+pub fn release() void {
+    const hwnd = g_hwnd orelse return;
+    const remaining_ms = DURATION_MS -| win32.Ticks.now().elapsedSince(g_shown_at);
+    if (remaining_ms == 0) return close(hwnd);
+    if (win32.SetTimer(hwnd, CLOSE_TIMER_ID, @intCast(remaining_ms), null) == 0) {
+        slog.warn("Failed to time the splash screen, closing it now: error {d}", .{win32.GetLastError()});
+        close(hwnd);
+    }
+}
+
+/// Greys the mark at 0, then colours it in from the bottom up as `fraction` reaches 1.
+pub fn showProgress(fraction: f32) void {
+    const hwnd = g_hwnd orelse return;
+    const coloured_rows: u32 = @intFromFloat(@round(std.math.clamp(fraction, 0, 1) * MARK_SIZE));
+    if (coloured_rows == g_coloured_rows) return;
+    present(hwnd, null, coloured_rows) catch |err| {
+        slog.warn("Failed to show the update's progress on the splash screen: {}", .{err});
+        return;
+    };
+    g_coloured_rows = coloured_rows;
 }
 
 /// Runs `callback` once the splash has closed, or now if it isn't showing.
@@ -57,13 +91,14 @@ fn createWindow(instance: win32.HINSTANCE) !win32.HWND {
     ) orelse return error.CreateWindowFailed;
     errdefer _ = win32.DestroyWindow(hwnd);
 
-    try present(hwnd, .{ .x = x, .y = y });
+    try present(hwnd, .{ .x = x, .y = y }, MARK_SIZE);
     if (win32.SetTimer(hwnd, CLOSE_TIMER_ID, DURATION_MS, null) == 0) return error.SetTimerFailed;
     _ = win32.ShowWindow(hwnd, win32.SW_SHOWNOACTIVATE);
     return hwnd;
 }
 
-fn present(hwnd: win32.HWND, position: win32.POINT) !void {
+/// A null `position` keeps the window where it is; rows above the bottom `coloured_rows` are grey.
+fn present(hwnd: win32.HWND, position: ?win32.POINT, coloured_rows: u32) !void {
     const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
     defer _ = win32.ReleaseDC(null, screen_dc);
     // UpdateLayeredWindow keeps its own copy, so the bitmap goes once it's shown.
@@ -76,9 +111,10 @@ fn present(hwnd: win32.HWND, position: win32.POINT) !void {
     var output: std.Io.Writer = .fixed(pixels);
     const unpacked_length = try decompress.reader.streamRemaining(&output);
     if (unpacked_length != pixels.len) return error.InvalidMark;
+    rgba.greyAboveBottom(pixels, MARK_SIZE, coloured_rows);
     rgba.toPremultipliedBgra(pixels);
 
-    var destination = position;
+    var destination: win32.POINT = position orelse .{ .x = 0, .y = 0 };
     var size: win32.SIZE = .{ .cx = MARK_SIZE, .cy = MARK_SIZE };
     var source: win32.POINT = .{ .x = 0, .y = 0 };
     const blend: win32.BLENDFUNCTION = .{
@@ -87,18 +123,22 @@ fn present(hwnd: win32.HWND, position: win32.POINT) !void {
         .SourceConstantAlpha = 255,
         .AlphaFormat = win32.AC_SRC_ALPHA,
     };
-    if (!win32.toBool(win32.UpdateLayeredWindow(hwnd, screen_dc, &destination, &size, bitmap.mem_dc, &source, 0, &blend, win32.ULW_ALPHA))) {
+    if (!win32.toBool(win32.UpdateLayeredWindow(hwnd, screen_dc, if (position == null) null else &destination, &size, bitmap.mem_dc, &source, 0, &blend, win32.ULW_ALPHA))) {
         return error.UpdateLayeredWindowFailed;
     }
 }
 
-fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    if (msg != win32.WM_TIMER or wParam != CLOSE_TIMER_ID) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+fn close(hwnd: win32.HWND) void {
     _ = win32.KillTimer(hwnd, CLOSE_TIMER_ID);
     _ = win32.DestroyWindow(hwnd);
     g_hwnd = null;
-    const on_close = g_on_close orelse return 0;
+    const on_close = g_on_close orelse return;
     g_on_close = null;
     on_close();
+}
+
+fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    if (msg != win32.WM_TIMER or wParam != CLOSE_TIMER_ID) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    close(hwnd);
     return 0;
 }
