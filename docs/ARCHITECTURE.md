@@ -397,9 +397,9 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 
 - **Main side:** the two threads talk only through the queues in `chatlog/queue.zig`. `update()` queues add, remove and resolve-ID commands; `drain()` returns `Findings`, which `App.deliverChatlogFindings` routes to `Roster`, `Intel`, `Notifier` and `Scout`. The monitor never touches them.
 - **Finding and reading logs:**
-  - `chatlog/discovery.zig` (`LogFinder`): finds a character's newest chatlog and gamelog, and its other chat channels' logs, among possibly tens of thousands of files. By cached ID it matches file names (`*_<id>.txt`); without one it reads the `Listener:` headers of the newest 64 files.
+  - `chatlog/discovery.zig` (`LogFinder`): finds a character's newest chatlog and gamelog, and its other chat channels' logs, among possibly tens of thousands of files. By cached ID it matches file names (`*_<id>.txt`); without one it reads the `Listener:` headers of the newest 64 files. Which files win is `log_choice.zig`'s (pure, tested).
   - `chatlog/character_ids.zig` (`CharacterIds`): each character's EVE ID, learned from log file names and cached in `data/character_ids.json` so later lookups skip reading headers.
-  - `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle.
+  - `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle. `tail_math.zig` (pure, tested) paces the polls, tells an append from a rewrite, and lays out the backward scan for the current system.
   - `chatlog/utf16.zig`, `lines.zig` (pure): decoding and parsing of system changes, jumps, undocks, file names and headers.
 - **Interpreting (worker thread):**
   - `chatlog/interpret.zig` (`Interpreter`, worker only): each line to system changes, chat alerts, intel sightings, game events and tracker entries. It holds the alert rules, weapon filter, trackers and where each client is; the monitor sets them while the worker is stopped.

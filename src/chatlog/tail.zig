@@ -2,9 +2,12 @@
 const std = @import("std");
 const lines_mod = @import("lines.zig");
 const utf16 = @import("utf16.zig");
+const tail_math = @import("tail_math.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("chatlog");
+
+pub const Backoff = tail_math.Backoff;
 
 const READ_CHUNK_SIZE = 4096;
 /// So a big backlog can't hold up the other files.
@@ -12,13 +15,9 @@ const MAX_CHUNKS_PER_POLL = 256;
 const SCAN_CHUNK_SIZE = 8192;
 /// How far back the starting system is looked for.
 const MAX_BACKWARD_SCAN_BYTES: u64 = 8 * 1024 * 1024;
+/// Longer than any line the scans look for, so a line split across two chunks is whole in the earlier one.
+const SCAN_OVERLAP = 512;
 const UTF8_BOM = "\xEF\xBB\xBF";
-
-pub const Backoff = struct {
-    /// Unchanged polls before the interval doubles.
-    idle_threshold: u32,
-    max_multiplier: u8,
-};
 
 pub const LogFile = struct {
     /// Owned; freed in deinit.
@@ -27,7 +26,7 @@ pub const LogFile = struct {
     character_name: []const u8,
     /// UTF-16 LE if true, UTF-8 if not.
     is_chatlog: bool,
-    /// Owned; freed in deinit; empty for a gamelog.
+    /// Owned and freed in deinit; empty for a gamelog.
     channel_name: []const u8,
     /// Kept open between polls; Zig opens with full sharing, so EVE can still write and delete it.
     file: ?std.Io.File = null,
@@ -36,9 +35,7 @@ pub const LogFile = struct {
     has_started: bool = false,
     last_size: u64 = 0,
     is_disabled: bool = false,
-    idle_check_count: u32 = 0,
-    skipped_cycle_count: u32 = 0,
-    poll_interval_multiplier: u8 = 1,
+    pace: tail_math.Pace = .{},
     /// Failed polls in a row; only the first is logged.
     failure_count: u32 = 0,
     lines: lines_mod.LineAssembler = .{},
@@ -90,7 +87,7 @@ pub const LogFile = struct {
         self.file = file;
         const size = try file.length(io);
         self.last_size = size;
-        self.position = self.characterBoundary(size);
+        self.position = tail_math.characterBoundary(self.is_chatlog, size);
         self.has_started = true;
         if (self.isChannelLog()) return null;
 
@@ -103,15 +100,12 @@ pub const LogFile = struct {
 
     /// Passes each complete line appended since the last poll to `handler`, logging its own failures; see LineAssembler.feed.
     pub fn poll(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, backoff: Backoff, handler: anytype) void {
-        if (self.is_disabled) return;
-        self.skipped_cycle_count += 1;
-        if (self.skipped_cycle_count < @min(self.poll_interval_multiplier, backoff.max_multiplier)) return;
-        self.skipped_cycle_count = 0;
+        if (self.is_disabled or !self.pace.isDue(backoff)) return;
 
         self.pollOnce(allocator, io, backoff, handler) catch |err| {
             // Reopened on the next poll, in case the handle itself went bad.
             self.closeFile(io);
-            self.poll_interval_multiplier = @min(self.poll_interval_multiplier *| 2, backoff.max_multiplier);
+            self.pace.failed(backoff);
             self.failure_count +|= 1;
             if (self.failure_count == 1) slog.err("Failed to read '{s}' for '{s}', retrying less often: {}", .{ self.path, self.character_name, err });
             return;
@@ -132,7 +126,7 @@ pub const LogFile = struct {
     fn skipToEnd(self: *LogFile, io: std.Io, file: std.Io.File) !void {
         const size = try file.length(io);
         self.last_size = size;
-        self.position = self.characterBoundary(size);
+        self.position = tail_math.characterBoundary(self.is_chatlog, size);
         self.has_started = true;
         slog.info("Following '{s}' from its end, after its start failed", .{self.path});
     }
@@ -163,26 +157,22 @@ pub const LogFile = struct {
         // Size alone, which EVE's appends always change, as it's a far cheaper query than a full stat.
         const size = try file.length(io);
 
-        if (size == self.last_size) {
-            self.idle_check_count += 1;
-            if (self.idle_check_count >= backoff.idle_threshold and self.poll_interval_multiplier < backoff.max_multiplier) {
-                const old_multiplier = self.poll_interval_multiplier;
-                self.poll_interval_multiplier = @min(self.poll_interval_multiplier * 2, backoff.max_multiplier);
-                self.idle_check_count = 0;
-                slog.debug("Poll backoff {s} ({s}): {}x -> {}x", .{ self.character_name, if (self.is_chatlog) "chatlog" else "gamelog", old_multiplier, self.poll_interval_multiplier });
-            }
-            return;
-        }
-        self.idle_check_count = 0;
-        self.poll_interval_multiplier = 1;
-
-        // EVE only appends, so a size below what's been read means something else (e.g. a sync client) rewrote it; replaying would refire old events.
-        if (size < self.position) {
-            self.position = self.characterBoundary(size);
-            self.last_size = size;
-            self.lines.reset();
-            slog.info("'{s}' shrank, following it from its new end", .{self.path});
-            return;
+        switch (tail_math.growth(size, self.last_size, self.position)) {
+            .unchanged => {
+                if (self.pace.idle(backoff)) |old_multiplier| {
+                    slog.debug("Poll backoff {s} ({s}): {}x -> {}x", .{ self.character_name, if (self.is_chatlog) "chatlog" else "gamelog", old_multiplier, self.pace.multiplier });
+                }
+                return;
+            },
+            .shrank => {
+                self.pace.active();
+                self.position = tail_math.characterBoundary(self.is_chatlog, size);
+                self.last_size = size;
+                self.lines.reset();
+                slog.info("'{s}' shrank, following it from its new end", .{self.path});
+                return;
+            },
+            .grew => self.pace.active(),
         }
 
         var chunk_count: usize = 0;
@@ -209,11 +199,6 @@ pub const LogFile = struct {
         if (self.position >= size) self.last_size = size;
     }
 
-    /// An odd size means EVE is mid-write, and starting there would misread everything after it as UTF-16.
-    fn characterBoundary(self: *const LogFile, offset: u64) u64 {
-        return if (self.is_chatlog) offset & ~@as(u64, 1) else offset;
-    }
-
     fn decode(self: *LogFile, allocator: std.mem.Allocator, data: []const u8) !?[]u8 {
         return utf16.decode(allocator, &self.u16_buffer, &self.utf8_buffer, data);
     }
@@ -221,16 +206,9 @@ pub const LogFile = struct {
     /// Copies the system into system_name_buffer, since the chunk doesn't outlive the scan.
     fn findSystemBackward(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, file_size: u64) !?lines_mod.SystemMatch {
         var buffer: [SCAN_CHUNK_SIZE]u8 = undefined;
-        // Even for chatlogs, so each chunk starts on a UTF-16 character; an odd size means EVE is mid-write.
-        var scan_offset: u64 = if (self.is_chatlog) file_size & ~@as(u64, 1) else file_size;
-        // Longer than any line the scans look for, so a line split across a chunk boundary is whole in the earlier chunk.
-        const overlap: u64 = 512;
-        const scan_floor: u64 = file_size -| MAX_BACKWARD_SCAN_BYTES;
-
-        while (scan_offset > scan_floor) {
-            const chunk_size = @min(SCAN_CHUNK_SIZE, scan_offset);
-            const start_offset = scan_offset - chunk_size;
-            const bytes_read = try file.readPositionalAll(io, buffer[0..chunk_size], start_offset);
+        var windows: tail_math.ScanWindows = .init(file_size, self.is_chatlog, SCAN_CHUNK_SIZE, SCAN_OVERLAP, MAX_BACKWARD_SCAN_BYTES);
+        while (windows.next()) |window| {
+            const bytes_read = try file.readPositionalAll(io, buffer[0..@intCast(window.length)], window.start);
             if (bytes_read == 0) break;
             const chunk = buffer[0..bytes_read];
 
@@ -246,8 +224,6 @@ pub const LogFile = struct {
                 try self.system_name_buffer.appendSlice(allocator, match.system);
                 return .{ .system = self.system_name_buffer.items, .event_timestamp = match.event_timestamp };
             }
-
-            scan_offset = if (start_offset > 0) start_offset + overlap else 0;
         }
         return null;
     }

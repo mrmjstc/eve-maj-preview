@@ -3,9 +3,11 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const lines = @import("lines.zig");
 const utf16 = @import("utf16.zig");
+const log_choice = @import("log_choice.zig");
 const character_ids_mod = @import("character_ids.zig");
 const log = @import("../log.zig");
 
+const ChannelLog = log_choice.ChannelLog;
 const CharacterIds = character_ids_mod.CharacterIds;
 const slog = log.Scoped("chatlog");
 
@@ -21,19 +23,6 @@ pub const Changes = struct {
 
     pub fn hasAny(self: Changes) bool {
         return self.chatlog_changed or self.gamelog_changed;
-    }
-};
-
-pub const ChannelLog = struct {
-    /// Owned; freed in deinit.
-    channel: []const u8,
-    /// Owned; freed in deinit.
-    path: []const u8,
-    timestamp: u64,
-
-    pub fn deinit(self: *const ChannelLog, allocator: std.mem.Allocator) void {
-        allocator.free(self.channel);
-        allocator.free(self.path);
     }
 };
 
@@ -138,34 +127,11 @@ pub const LogFinder = struct {
             if (!std.mem.eql(u8, file_id, id)) continue;
             const started_at = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
             if (started_at < session_start) continue;
-            self.keepNewest(&logs, file, name);
+            log_choice.keepNewest(self.allocator, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
+                slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
+            };
         }
         return logs;
-    }
-
-    /// Searched linearly: a character is in a few dozen channels at most.
-    fn keepNewest(self: *const LogFinder, logs: *std.ArrayList(ChannelLog), file: lines.ChannelFile, name: []const u8) void {
-        for (logs.items) |*log_entry| {
-            if (!std.mem.eql(u8, log_entry.channel, file.channel)) continue;
-            if (file.timestamp <= log_entry.timestamp) return;
-            const path = self.joinPath(self.chatlog_dir, name) orelse return;
-            self.allocator.free(log_entry.path);
-            log_entry.path = path;
-            log_entry.timestamp = file.timestamp;
-            return;
-        }
-
-        const path = self.joinPath(self.chatlog_dir, name) orelse return;
-        const channel = self.allocator.dupe(u8, file.channel) catch |err| {
-            slog.warn("Failed to copy channel name '{s}': {}", .{ file.channel, err });
-            self.allocator.free(path);
-            return;
-        };
-        logs.append(self.allocator, .{ .channel = channel, .path = path, .timestamp = file.timestamp }) catch |err| {
-            slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
-            self.allocator.free(channel);
-            self.allocator.free(path);
-        };
     }
 
     /// Caller frees.
@@ -206,13 +172,9 @@ pub const LogFinder = struct {
         return self.joinPath(dir, best);
     }
 
-    const Candidate = struct { timestamp: u64, name: []u8 };
-
-    /// Only the newest MAX_HEADER_CHECKS files are kept while listing, so a huge folder is never sorted or opened wholesale.
     fn findByHeader(self: *const LogFinder, dir: []const u8, is_chatlog: bool, character_name: []const u8) ?[]u8 {
-        var newest: [MAX_HEADER_CHECKS]Candidate = undefined;
-        var candidate_count: usize = 0;
-        defer for (newest[0..candidate_count]) |candidate| self.allocator.free(candidate.name);
+        var newest: log_choice.NewestNames(MAX_HEADER_CHECKS) = .{};
+        defer newest.deinit(self.allocator);
 
         var files = FileNames.open(self.allocator, dir, if (is_chatlog) "Local_*.txt" else "*.txt") orelse return null;
         defer files.close();
@@ -222,24 +184,12 @@ pub const LogFinder = struct {
             if (!is_chatlog and lines.characterIdFromFileName(name) == null) continue;
             const timestamp = lines.logFileTimestamp(name, is_chatlog);
             if (timestamp == 0) continue;
-            if (candidate_count == newest.len and timestamp <= newest[candidate_count - 1].timestamp) continue;
-
-            const owned = self.allocator.dupe(u8, name) catch |err| {
+            newest.offer(self.allocator, timestamp, name) catch |err| {
                 slog.warn("Failed to copy log candidate name '{s}': {}", .{ name, err });
-                continue;
             };
-            if (candidate_count == newest.len) {
-                candidate_count -= 1;
-                self.allocator.free(newest[candidate_count].name);
-            }
-            // Newest first.
-            var i = candidate_count;
-            while (i > 0 and newest[i - 1].timestamp < timestamp) : (i -= 1) newest[i] = newest[i - 1];
-            newest[i] = .{ .timestamp = timestamp, .name = owned };
-            candidate_count += 1;
         }
 
-        for (newest[0..candidate_count]) |candidate| {
+        for (newest.items()) |candidate| {
             const path = self.joinPath(dir, candidate.name) orelse continue;
             if (self.isListener(path, is_chatlog, character_name)) {
                 if (lines.characterIdFromFileName(candidate.name)) |id| self.cacheId(character_name, id);
