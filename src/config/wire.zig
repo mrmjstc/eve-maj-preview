@@ -348,6 +348,17 @@ pub fn toJsonAlloc(allocator: std.mem.Allocator, settings: anytype) ![]u8 {
     });
 }
 
+/// Like toJsonAlloc, without the fields named in `left_out`, by their Zig names.
+pub fn toJsonAllocWithout(allocator: std.mem.Allocator, settings: anytype, comptime left_out: []const []const u8) ![]u8 {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const saved = try settings.toWire(arena.allocator());
+    return std.json.Stringify.valueAlloc(allocator, Omitting(@TypeOf(saved), left_out){ .saved = saved }, .{
+        .whitespace = .indent_2,
+        .emit_null_optional_fields = false,
+    });
+}
+
 /// One log call per JSON line, since the logger cuts a line past 2048 bytes short.
 pub fn logJson(allocator: std.mem.Allocator, settings: anytype) void {
     const json = toJsonAlloc(allocator, settings) catch |err| {
@@ -358,6 +369,39 @@ pub fn logJson(allocator: std.mem.Allocator, settings: anytype) void {
 
     var lines = std.mem.splitScalar(u8, json, '\n');
     while (lines.next()) |line| slog.debug("{s}", .{line});
+}
+
+/// Writes `W` as std.json would, leaving out `left_out`.
+fn Omitting(comptime W: type, comptime left_out: []const []const u8) type {
+    const info = @typeInfo(W).@"struct";
+    const is_kept = comptime blk: {
+        @setEvalBranchQuota(100_000);
+        var kept: [info.field_names.len]bool = @splat(true);
+        for (left_out) |omitted| {
+            const json_name = jsonName(omitted);
+            if (!@hasField(W, json_name)) @compileError(@typeName(W) ++ " saves no field '" ++ omitted ++ "'");
+            for (info.field_names, 0..) |name, index| {
+                if (std.mem.eql(u8, name, json_name)) kept[index] = false;
+            }
+        }
+        break :blk kept;
+    };
+    return struct {
+        saved: W,
+
+        pub fn jsonStringify(self: @This(), json_writer: anytype) !void {
+            try json_writer.beginObject();
+            inline for (info.field_names, info.field_types, is_kept) |name, F, keeps| {
+                const value = @field(self.saved, name);
+                const is_null = @typeInfo(F) == .optional and value == null;
+                if (keeps and !(is_null and !json_writer.options.emit_null_optional_fields)) {
+                    try json_writer.objectField(name);
+                    try json_writer.write(value);
+                }
+            }
+            try json_writer.endObject();
+        }
+    };
 }
 
 fn joinWords(comptime name: []const u8, comptime capitalizes_first: bool) [:0]const u8 {

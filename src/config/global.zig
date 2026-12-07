@@ -424,11 +424,8 @@ pub const GlobalConfig = struct {
         var stored = self.*;
         stored.evestars_token = "";
         stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
-        const json = try stored.toJsonString(arena);
-        if (!self.load_report.needs_profile_chatlog) return json;
-        var value = try std.json.parseFromSliceLeaky(std.json.Value, arena, json, .{});
-        if (value == .object) _ = value.object.orderedRemove("chatlog");
-        return std.json.Stringify.valueAlloc(arena, value, .{ .whitespace = .indent_2 });
+        if (self.load_report.needs_profile_chatlog) return wire.toJsonAllocWithout(arena, &stored, &.{"chatlog"});
+        return stored.toJsonString(arena);
     }
 
     fn isRunningField(comptime name: []const u8) bool {
@@ -524,4 +521,17 @@ test "saved global settings keep their lowercase log level and language" {
     defer settings.deinit();
     try testing.expectEqual(log.LogLevel.info, settings.log_level);
     try testing.expectEqual(types.Language.de, settings.language);
+}
+
+test "saved JSON without some fields is the saved JSON less those fields" {
+    var settings = try GlobalConfig.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"dialogX\": 40}");
+    defer settings.deinit();
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var full = try std.json.parseFromSliceLeaky(std.json.Value, arena, try settings.toJsonString(arena), .{});
+    const trimmed = try std.json.parseFromSliceLeaky(std.json.Value, arena, try wire.toJsonAllocWithout(arena, &settings, &.{ "chatlog", "dialog_x" }), .{});
+    try testing.expect(full.object.orderedRemove("chatlog"));
+    try testing.expect(full.object.orderedRemove("dialogX"));
+    try testing.expectEqualStrings(try std.json.Stringify.valueAlloc(arena, full, .{}), try std.json.Stringify.valueAlloc(arena, trimmed, .{}));
 }

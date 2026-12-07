@@ -468,10 +468,7 @@ pub fn Ref(comptime T: type) type {
 
 /// Leaves out GlobalConfig.running_fields, which the app changes and the form never does.
 fn editableJson(arena: std.mem.Allocator, settings: *const GlobalConfig) ![]const u8 {
-    var value = try std.json.parseFromSliceLeaky(std.json.Value, arena, try settings.toJsonString(arena), .{});
-    if (value != .object) return error.InvalidGlobalSettings;
-    inline for (GlobalConfig.running_fields) |name| _ = value.object.orderedRemove(wire.jsonName(name));
-    return std.json.Stringify.valueAlloc(arena, value, .{});
+    return wire.toJsonAllocWithout(arena, settings, &GlobalConfig.running_fields);
 }
 
 /// What an edit to `field` re-lays out: display and spaces everything; thumbnail size and member lists the spaces.
