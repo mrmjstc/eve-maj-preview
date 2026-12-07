@@ -206,7 +206,7 @@ pub fn metricLabel(metric: MapMetric) []const u8 {
         .npc_delta => "NPC delta",
         .jumps => "Jumps",
         .sovereignty => "Sov",
-        .FactionWarfare => "FW",
+        .faction_warfare => "FW",
     };
 }
 
@@ -221,7 +221,7 @@ pub fn spanLabel(span: TrafficSpan) []const u8 {
     return switch (span) {
         .hour => "1h",
         .day => "24h",
-        .Week => "7d",
+        .week => "7d",
     };
 }
 
@@ -314,7 +314,7 @@ pub fn securityLegend() Legend {
 /// `span` is what Eve Stars summed the figures over; null for ESI's last hour.
 pub fn heatLegend(metric: MapMetric, peak: u32, has_stats: bool, span: ?TrafficSpan) Legend {
     const name = switch (metric) {
-        .security, .sovereignty, .FactionWarfare => "",
+        .security, .sovereignty, .faction_warfare => "",
         .ship_kills => "Ship kills",
         .pod_kills => "Pod kills",
         .npc_kills => "NPC kills",
@@ -808,7 +808,7 @@ test "the delta legend waits for a second hour, then spans the largest change" {
 test "a heat legend says why it has no scale" {
     try testing.expectEqualStrings("Waiting for figures", heatLegend(.ship_kills, 0, false, null).rows[0].text.slice());
     try testing.expectEqualStrings("None on the map", heatLegend(.ship_kills, 0, true, null).rows[0].text.slice());
-    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ship_kills, 5, true, .Week).title.slice());
+    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ship_kills, 5, true, .week).title.slice());
     const legend = heatLegend(.jumps, 40, true, null);
     try testing.expectEqualStrings("Jumps", legend.title.slice());
     try testing.expectEqualStrings("40", legend.ramp_high.slice());
@@ -867,7 +867,7 @@ test "a span's tooltip gives Eve Stars' sums and the hours they cover" {
     const jita = universe.findSystem("Jita").?;
     var systems: [universe.SYSTEM_COUNT]stats_mod.SystemStats = @splat(.{});
     systems[jita] = .{ .ship_kills = 103, .pod_kills = 40, .npc_kills = 188, .jumps = 2703 };
-    const activity: Activity = .{ .allocator = testing.allocator, .systems = &systems, .span = .Week, .kill_hours = 3, .jump_hours = 0 };
+    const activity: Activity = .{ .allocator = testing.allocator, .systems = &systems, .span = .week, .kill_hours = 3, .jump_hours = 0 };
     const tooltip = systemTooltip(.{ .system = jita, .activity = &activity });
     try testing.expectEqualStrings("103 ships, 40 pods in 3h", tooltip.line(2));
     try testing.expectEqualStrings("188 in 3h", tooltip.line(3));

@@ -512,7 +512,7 @@ pub const Painter = struct {
                     region_holders = ownership.regionHolders(stats);
                     ranks = .fromHolders(stats, &region_holders, scene.logo_colors);
                 },
-                .FactionWarfare => region_occupiers = ownership.regionOccupiers(stats),
+                .faction_warfare => region_occupiers = ownership.regionOccupiers(stats),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => {},
             }
         }
@@ -520,7 +520,7 @@ pub const Painter = struct {
             const region: RegionIndex = @intCast(index);
             const metric_color = switch (metric) {
                 .sovereignty => ranks.colorOf(region_holders[region]),
-                .FactionWarfare => if (region_occupiers[region] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region]),
+                .faction_warfare => if (region_occupiers[region] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region]),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
             const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region]) else metric_color;
@@ -1423,7 +1423,7 @@ fn legendFor(scene: Scene, paint: *const MapPaint, nodes: []const layout_mod.Nod
         .ship_kills, .pod_kills, .npc_kills, .jumps => text_mod.heatLegend(paint.metric, paint.peak, paint.traffic != null, paint.span),
         .npc_delta => text_mod.deltaLegend(paint.peak, if (scene.stats) |stats| stats.has_npc_delta else false),
         .sovereignty => text_mod.sovereigntyLegend(&paint.holders, scene.stats),
-        .FactionWarfare => text_mod.warfareLegend(scene.stats, nodes),
+        .faction_warfare => text_mod.warfareLegend(scene.stats, nodes),
     };
 }
 

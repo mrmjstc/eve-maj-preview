@@ -299,8 +299,8 @@ pub fn individualRow(targets: *const Targets) ?usize {
 pub fn nextPreference(preference: RoutePreference) RoutePreference {
     return switch (preference) {
         .shorter => .safer,
-        .safer => .LessSecure,
-        .LessSecure => .shorter,
+        .safer => .less_secure,
+        .less_secure => .shorter,
     };
 }
 
@@ -463,7 +463,7 @@ fn preferenceName(preference: RoutePreference) []const u8 {
     return switch (preference) {
         .shorter => "Shorter",
         .safer => "Safer",
-        .LessSecure => "Less Secure",
+        .less_secure => "Less Secure",
     };
 }
 

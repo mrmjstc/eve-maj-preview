@@ -37,14 +37,14 @@ pub const MapPaint = struct {
             .ship_kills, .pod_kills, .npc_kills, .jumps => look.heatColor(value, self.peak),
             .npc_delta => if (self.stats) |stats| look.deltaColor(stats.systems[system].npc_delta, self.peak) else look.HEAT_NONE,
             .sovereignty => self.holders.colorOf(if (self.stats) |stats| stats.systems[system].holder else stats_mod.NO_HOLDER),
-            .FactionWarfare => if (self.stats) |stats| look.warfareColor(stats.warfare[system]) else look.HEAT_NONE,
+            .faction_warfare => if (self.stats) |stats| look.warfareColor(stats.warfare[system]) else look.HEAT_NONE,
         };
     }
 
     /// Null outside Sovereignty and Faction Warfare, or unless one holder or occupier has both ends, so a grey gate marks where two meet.
     pub fn holderEdgeColor(self: *const MapPaint, first: SystemIndex, second: SystemIndex) ?u32 {
         const stats = self.stats orelse return null;
-        if (self.metric == .FactionWarfare) {
+        if (self.metric == .faction_warfare) {
             const occupier = stats.warfare[first].occupier;
             if (occupier == faction_warfare.NO_FACTION or occupier != stats.warfare[second].occupier) return null;
             return look.factionColorOf(occupier);
@@ -87,7 +87,7 @@ test "the peak is the busiest system on the map, and zero before any figures" {
 
 test "markers that need ESI's figures stay quiet until they come" {
     try testing.expectEqual(look.HEAT_NONE, testPaint(.npc_delta, null, .{}).markerColor(0, 5));
-    try testing.expectEqual(look.HEAT_NONE, testPaint(.FactionWarfare, null, .{}).markerColor(0, 5));
+    try testing.expectEqual(look.HEAT_NONE, testPaint(.faction_warfare, null, .{}).markerColor(0, 5));
 }
 
 test "a sovereignty marker takes its holder's colour" {
@@ -122,7 +122,7 @@ test "a warzone gate takes its occupier's colour only when one faction holds bot
     snapshot.warfare[0].occupier = 1;
     snapshot.warfare[1].occupier = 1;
     snapshot.warfare[2].occupier = 2;
-    const paint = testPaint(.FactionWarfare, &snapshot, .{});
+    const paint = testPaint(.faction_warfare, &snapshot, .{});
     try testing.expectEqual(look.factionColorOf(1), paint.holderEdgeColor(0, 1).?);
     try testing.expect(paint.holderEdgeColor(1, 2) == null);
     try testing.expect(paint.holderEdgeColor(3, 4) == null);

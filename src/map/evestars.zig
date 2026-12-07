@@ -523,7 +523,7 @@ fn securityParameter(preference: types.RoutePreference) []const u8 {
     return switch (preference) {
         .shorter => "shortest",
         .safer => "safest",
-        .LessSecure => "unsafest",
+        .less_secure => "unsafest",
     };
 }
 
@@ -581,7 +581,7 @@ test "sendUrl lists every target in the one call" {
 }
 
 test "sendUrl carries the route's options" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .LessSecure, .uses_ansiblex = true });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .less_secure, .uses_ansiblex = true });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=unsafest&bridges=true&avoid=saved", url);
 }

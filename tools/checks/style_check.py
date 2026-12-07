@@ -32,8 +32,8 @@ BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
-# §2: files whose fields or parameters mirror an external schema: the profile JSON, Win32 and COM structs.
-SCHEMA_FILES = ("config/", "config.zig", "platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "platform/http_client.zig")
+# §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
+SCHEMA_FILES = ("platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "platform/http_client.zig")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
@@ -450,6 +450,26 @@ def check_names(s):
             for name in re.findall(r"\b(?:const|var)\s+([a-z])\s*[:=]", code) + re.findall(r"[(,]\s*([a-z])\s*:", code if "fn " in code else ""):
                 if name not in SINGLE_LETTERS_ALLOWED:
                     s.add(i, "single-letter", f"'{name}': single letters are for loop captures, colour channels, formula terms and short if-captures", True)
+
+    if not is_schema_file:
+        for i, code in enumerate(codes):
+            m = re.search(r"=\s*enum\b[^{]*\{(.*)$", code)
+            if not m:
+                continue
+            if "}" in m.group(1):
+                members = [(i, m.group(1).split("}")[0])]
+            else:
+                members, depth, j = [], 1, i + 1
+                while j < len(codes) and depth > 0:
+                    if depth == 1:
+                        members.append((j, codes[j]))
+                    depth += codes[j].count("{") - codes[j].count("}")
+                    j += 1
+            if any("saves_tags_verbatim" in text for _, text in members):
+                continue
+            for j, text in members:
+                for tag in re.findall(r"(?:^\s*|[{,]\s*)([A-Z]\w*)\s*(?:=\s*[^,}]+)?(?=\s*,|\s*$)", text):
+                    s.add(j, "tag-case", f"enum tag '{tag}' is snake_case, unless the enum declares saves_tags_verbatim")
 
     for i, line in enumerate(lines):
         m = re.match(r"^const (\w+) = @import\(\"[^\"]*virtual_keys\.zig\"\);", line)

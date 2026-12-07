@@ -263,7 +263,7 @@ pub const IntelPanelConfig = struct {
     /// Draws each row's system in its name colour, whatever the chat rule's color_system_name says.
     color_system_names: bool = true,
     /// Set by the range filter over the rows.
-    range: types.IntelRange = .All,
+    range: types.IntelRange = .all,
     /// Silences intel alerts' sounds and speech, from the header's speaker.
     mute_sounds: bool = false,
 

@@ -109,7 +109,7 @@ pub fn spanHours(span: TrafficSpan) u32 {
     return switch (span) {
         .hour => 1,
         .day => 24,
-        .Week => 7 * 24,
+        .week => 7 * 24,
     };
 }
 
@@ -152,7 +152,7 @@ test "Activity sums each system it knows, and says how many hours each figure co
 }
 
 test "past a week Activity keeps the kills though Eve Stars has no jumps" {
-    const activity = try Activity.create(testing.allocator, .Week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
+    const activity = try Activity.create(testing.allocator, .week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
     defer activity.destroy();
     try testing.expectEqual(@as(u32, 0), activity.jump_hours);
     try testing.expectEqual(@as(u32, 9), activity.systems[universe.findSystem("Jita").?].ship_kills);
@@ -180,7 +180,7 @@ test "NpcHours is null until Eve Stars keeps two hours, or while its answers end
 }
 
 test "the addresses ask for the hours wanted" {
-    const totals = try totalsUrl(testing.allocator, spanHours(.Week));
+    const totals = try totalsUrl(testing.allocator, spanHours(.week));
     defer testing.allocator.free(totals);
     try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=168", totals);
     const urls = try npcHoursUrls(testing.allocator);

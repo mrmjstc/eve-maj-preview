@@ -72,13 +72,13 @@ pub const TextPosition = enum {
 };
 
 /// What the Map Panel's markers show; saved into profiles by name.
-pub const MapMetric = enum { security, ship_kills, pod_kills, npc_kills, npc_delta, jumps, sovereignty, FactionWarfare };
+pub const MapMetric = enum { security, ship_kills, pod_kills, npc_kills, npc_delta, jumps, sovereignty, faction_warfare };
 /// How far from the nearest client the Intel Panel lists reports; saved into profiles by name.
-pub const IntelRange = enum { one_jump, five_jumps, ten_jumps, All };
+pub const IntelRange = enum { one_jump, five_jumps, ten_jumps, all };
 /// How routes sent from the Map Panel are planned, as the game's autopilot words it; saved into profiles by name.
-pub const RoutePreference = enum { shorter, safer, LessSecure };
+pub const RoutePreference = enum { shorter, safer, less_secure };
 /// How far back the map's kills and jumps reach, past Hour with an Eve Stars token; saved into profiles by name.
-pub const TrafficSpan = enum { hour, day, Week };
+pub const TrafficSpan = enum { hour, day, week };
 
 /// A character's own choice of live or blank thumbnail; saved into profiles by name.
 pub const PreviewOverride = enum {
@@ -160,7 +160,7 @@ pub const RegionFitDirection = enum {
 };
 
 /// Which releases the update check offers; Dev adds the prereleases made between releases.
-pub const UpdateChannel = enum { stable, Dev };
+pub const UpdateChannel = enum { stable, dev };
 
 /// The app's language, in the configuration window and on-screen hints; each has its own file in src/lang/.
 pub const Language = enum {

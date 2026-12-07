@@ -241,7 +241,7 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
         slog.info("Update checks are disabled", .{});
         return false;
     }
-    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .Dev }) catch |err| {
+    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
         slog.warn("Failed to start update check thread: {}", .{err});
         return false;
     };

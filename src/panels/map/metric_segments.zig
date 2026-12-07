@@ -24,7 +24,7 @@ pub fn segmentOf(metric: MapMetric) MetricSegment {
         .npc_kills, .npc_delta => .npc,
         .jumps => .jumps,
         .sovereignty => .sovereignty,
-        .FactionWarfare => .faction_warfare,
+        .faction_warfare => .faction_warfare,
     };
 }
 
@@ -39,14 +39,14 @@ pub fn metricAfterClick(current: MapMetric, segment: MetricSegment) MapMetric {
 pub fn isSpannedMetric(metric: MapMetric) bool {
     return switch (metric) {
         .ship_kills, .pod_kills, .npc_kills, .jumps => true,
-        .security, .npc_delta, .sovereignty, .FactionWarfare => false,
+        .security, .npc_delta, .sovereignty, .faction_warfare => false,
     };
 }
 
 /// Zero for what colours by the system rather than its traffic.
 pub fn metricValue(metric: MapMetric, stats: SystemStats) u32 {
     return switch (metric) {
-        .security, .sovereignty, .FactionWarfare => 0,
+        .security, .sovereignty, .faction_warfare => 0,
         .ship_kills => stats.ship_kills,
         .pod_kills => stats.pod_kills,
         .npc_kills => stats.npc_kills,
@@ -63,7 +63,7 @@ fn segmentMetrics(segment: MetricSegment) []const MapMetric {
         .npc => &.{ .npc_kills, .npc_delta },
         .jumps => &.{.jumps},
         .sovereignty => &.{.sovereignty},
-        .faction_warfare => &.{.FactionWarfare},
+        .faction_warfare => &.{.faction_warfare},
     };
 }
 

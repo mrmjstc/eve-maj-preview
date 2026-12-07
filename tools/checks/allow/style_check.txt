@@ -94,6 +94,7 @@ comparator-pair util/color.zig const b = chroma  # OKLab b
 extern sim/win32_sim.zig pub extern  # process creation, file copy and FillRect, used by the simulator alone
 decl-order sim/win32_sim.zig pub extern  # declarations grouped by API area, as win32.zig's are (§8)
 field-case sim/win32_sim.zig :  # STARTUPINFOA, PROCESS_INFORMATION and CreateProcessA mirror Win32's names
+tag-case config/wire.zig const Titled = enum { Already };  # tests that an enum whose tags already read as saved is its own WireEnum
 bare-catch map/activity_feed.zig const last_hour = fetch(allocator, urls[0], header) catch return;  # fetch is Session.fetch, which logs every failure itself
 bare-catch map/activity_feed.zig const two_hours = fetch(allocator, urls[1], header) catch return;  # fetch is Session.fetch, which logs every failure itself
 receiver clients/roster.zig fn rename(  # replaces the name a client in self owns

@@ -55,7 +55,7 @@ const MID_BASE: u32 = palette.CAUTION;
 const CLEAR_COLOR: u32 = 0xFF5EC98F;
 
 /// The filter's segments, left to right.
-pub const RANGE_ORDER = [_]IntelRange{ .one_jump, .five_jumps, .ten_jumps, .All };
+pub const RANGE_ORDER = [_]IntelRange{ .one_jump, .five_jumps, .ten_jumps, .all };
 pub const RANGE_COUNT = RANGE_ORDER.len;
 
 /// A coloured label and what's behind it.
@@ -105,7 +105,7 @@ pub fn rangeLabel(range: IntelRange) []const u8 {
         .one_jump => "1j",
         .five_jumps => "5j",
         .ten_jumps => "10j",
-        .All => "All",
+        .all => "All",
     };
 }
 
@@ -115,7 +115,7 @@ pub fn isWithin(range: IntelRange, jumps: ?u8) bool {
         .one_jump => 1,
         .five_jumps => 5,
         .ten_jumps => 10,
-        .All => return true,
+        .all => return true,
     };
     const distance = jumps orelse return false;
     return distance <= limit;
@@ -160,7 +160,7 @@ test "isWithin keeps reports at the limit and drops unreachable ones unless show
     try testing.expect(isWithin(.five_jumps, 5));
     try testing.expect(!isWithin(.five_jumps, 6));
     try testing.expect(!isWithin(.ten_jumps, null));
-    try testing.expect(isWithin(.All, null));
+    try testing.expect(isWithin(.all, null));
 }
 
 test "pillSwatch is loudest close by" {

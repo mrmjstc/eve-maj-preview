@@ -453,7 +453,7 @@ pub const Host = struct {
             slog.err("Failed to check for updates: the timer window is missing", .{});
             return;
         };
-        const includes_dev_builds = self.session.global().get("update_channel") == .Dev;
+        const includes_dev_builds = self.session.global().get("update_channel") == .dev;
         detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };

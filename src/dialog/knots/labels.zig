@@ -125,14 +125,14 @@ test "spellOut keeps a run of capitals together" {
 }
 
 test "enumLabels takes an override by the enum's own name" {
-    const HoverCursor = enum { Default, Hand };
+    const HoverCursor = enum { default, hand };
     const labels = comptime enumLabels(HoverCursor);
     try std.testing.expectEqualStrings("Default (Arrow)", labels[0]);
     try std.testing.expectEqualStrings("Hand", labels[1]);
 }
 
 test "enumLabels follows the enum's declaration order" {
-    const Position = enum { TopLeft, BottomRight };
+    const Position = enum { top_left, bottom_right };
     const labels = comptime enumLabels(Position);
     try std.testing.expectEqualStrings("Top Left", labels[0]);
     try std.testing.expectEqualStrings("Bottom Right", labels[1]);
