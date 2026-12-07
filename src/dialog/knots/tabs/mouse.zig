@@ -32,7 +32,7 @@ fn interaction(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-fn hoverZoom(window: *Window, context: *ui.Frame, ref: session.Ref(config.InteractionConfig), is_click_through: bool) !void {
+fn hoverZoom(window: *Window, context: *ui.Frame, ref: session.Ref(config.Interaction), is_click_through: bool) !void {
     const zoom_options = try window.widgets.openGroup(context, .src(@src()), !is_click_through);
     try window.bind.toggle(context, ref, "hover_zoom_enabled", "Zoom on Hover");
     try window.widgets.hintText(context, .src(@src()), "Shows a bigger copy of a thumbnail while you hover over it.");

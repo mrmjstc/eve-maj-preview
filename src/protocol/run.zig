@@ -30,7 +30,7 @@ pub fn handleCopyData(app: *App, copy_data: *const win32.COPYDATASTRUCT) void {
     run(app, command);
 }
 
-fn isAllowed(links: *const config.ProtocolLinksConfig, action: url.CloseAction) bool {
+fn isAllowed(links: *const config.ProtocolLinks, action: url.CloseAction) bool {
     return switch (action) {
         .close_all => links.allow_close_all,
         .close_active => links.allow_close_active,

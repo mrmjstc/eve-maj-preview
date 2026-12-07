@@ -139,13 +139,13 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
 }
 
 /// Minimizes or closes the group's running members; ignores the Close All exclusions, since the group's members were picked for it.
-pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_mod.Config, groups: []const config_mod.HotkeyGroupConfig, group_index: usize, action: GroupAction) void {
+pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_mod.Config, groups: []const config_mod.HotkeyGroup, group_index: usize, action: GroupAction) void {
     if (group_index >= groups.len) {
         slog.err("Failed to {s} group: index {} is out of range", .{ @tagName(action), group_index });
         return;
     }
     const group = &groups[group_index];
-    var name_buf: [config_mod.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+    var name_buf: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_name = group.displayName(&name_buf, group_index);
 
     var applied_count: usize = 0;

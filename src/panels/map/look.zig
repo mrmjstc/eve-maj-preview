@@ -645,7 +645,7 @@ pub fn drawClosableCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hove
     drawGlyphAt(canvas, .off, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, @divTrunc(card.header.top + card.header.bottom, 2), if (is_header_hovered) SEGMENT_TEXT else CARD_MUTED);
 }
 
-pub fn isLayerShown(map_settings: *const panels.MapPanelConfig, layer: Layer) bool {
+pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
     return switch (layer) {
         .storms => map_settings.show_storms,
         .incursions => map_settings.show_incursions,
@@ -1120,8 +1120,8 @@ test "the search box spans the side column top right, and narrows with the map" 
 test "at the smallest window the cards keep clear of each other and the controls" {
     // Geist's sizes at the panel's fonts: the widest region's title, the metric labels in semibold, and the toggles'.
     const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 22, 18 }, .toggle_widths = .{ 44, 37 } };
-    const width = panels.MapPanelConfig.MIN_WIDTH;
-    const height = panels.MapPanelConfig.MIN_HEIGHT;
+    const width = panels.MapPanel.MIN_WIDTH;
+    const height = panels.MapPanel.MIN_HEIGHT;
     const areas: Areas = .init(width, height, palette.CONTROL_HEIGHT, true);
     const chrome: Chrome = .init(areas, text);
     const zoom = areas.zoomStack();

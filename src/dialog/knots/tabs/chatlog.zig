@@ -12,7 +12,7 @@ const window_mod = @import("../window.zig");
 
 const Button = ui.component.Button;
 const Tooltip = ui.component.Tooltip;
-const ChatlogRef = session.Ref(config.ChatlogConfig);
+const ChatlogRef = session.Ref(config.Chatlog);
 const Window = window_mod.Window;
 
 const DirectoryRow = struct {

@@ -3,7 +3,7 @@
 from harness import ALPHA, BRAVO, check, close_to, covers, layered_alpha, pixel, wait_for
 
 
-@covers("ThumbnailConfig.activeThumbnailHidden")
+@covers("Thumbnail.activeThumbnailHidden")
 def test_hide_active_hides_only_the_focused_clients_thumbnail(session):
     session.use({"thumbnail": {"activeThumbnailHidden": True}})
     session.start_clients(ALPHA, BRAVO)
@@ -15,7 +15,7 @@ def test_hide_active_hides_only_the_focused_clients_thumbnail(session):
     session.wait_for_thumbnails({ALPHA})
 
 
-@covers("CharacterConfig.hideThumbnail")
+@covers("Character.hideThumbnail")
 def test_a_characters_hide_thumbnail_setting_hides_only_that_thumbnail(session):
     session.use({"characters": [{"name": BRAVO, "hideThumbnail": True}]})
     session.start_clients(ALPHA, BRAVO)
@@ -39,7 +39,7 @@ def focus_bystander(session):
     session.wait_for_foreground("Bystander")
 
 
-@covers("ThumbnailConfig.hideWhenNoEveFocus")
+@covers("Thumbnail.hideWhenNoEveFocus")
 def test_thumbnails_hide_while_no_client_has_focus(session):
     session.use({"thumbnail": {"hideWhenNoEveFocus": True, "hideDebounceMs": 200}})
     session.start_clients(ALPHA, BRAVO)
@@ -58,7 +58,7 @@ def test_thumbnails_stay_when_focus_leaves_by_default(session):
     session.assert_thumbnails_stay({ALPHA, BRAVO}, 1.5)
 
 
-@covers("ThumbnailConfig.hideDebounceMs")
+@covers("Thumbnail.hideDebounceMs")
 def test_hiding_waits_for_the_debounce(session):
     session.use({"thumbnail": {"hideWhenNoEveFocus": True, "hideDebounceMs": 2500}})
     session.start_clients(ALPHA)
@@ -72,7 +72,7 @@ def alphas(session) -> dict[str, int | None]:
     return {name: layered_alpha(t.window.hwnd) for name, t in session.thumbnails().items()}
 
 
-@covers("ThumbnailConfig.thumbnailOpacity", "CharacterConfig.opacity")
+@covers("Thumbnail.thumbnailOpacity", "Character.opacity")
 def test_opacity_comes_from_the_profile_unless_the_character_sets_its_own(session):
     session.use({"thumbnail": {"thumbnailOpacity": 150}, "characters": [{"name": BRAVO, "opacity": 90}]})
     session.start_clients(ALPHA, BRAVO)
@@ -92,7 +92,7 @@ def shows_blank(session, name: str) -> bool:
     return close_to(interior_color(session, name), GREEN)
 
 
-@covers("ThumbnailConfig.showLivePreview", "ThumbnailConfig.blankThumbnailColor")
+@covers("Thumbnail.showLivePreview", "Thumbnail.blankThumbnailColor")
 def test_turning_live_preview_off_fills_the_thumbnail_with_the_blank_colour(session):
     for live, blank in ((False, True), (True, False)):
         session.use({"thumbnail": {"showLivePreview": live, "blankThumbnailColor": "0xFF00FF00"}})
@@ -102,7 +102,7 @@ def test_turning_live_preview_off_fills_the_thumbnail_with_the_blank_colour(sess
                  lambda: shows_blank(session, ALPHA) == blank, details=lambda: interior_color(session, ALPHA))
 
 
-@covers("CharacterConfig.preview", "CharacterConfig.blankThumbnailColor")
+@covers("Character.preview", "Character.blankThumbnailColor")
 def test_a_character_can_override_live_preview_and_its_blank_colour(session):
     session.use({"thumbnail": {"showLivePreview": True},
                  "characters": [{"name": BRAVO, "preview": "Blank", "blankThumbnailColor": "0xFF00FF00"}]})

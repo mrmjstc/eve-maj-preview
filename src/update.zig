@@ -9,7 +9,7 @@ const Found = release.Found;
 const slog = log.Scoped("update");
 
 /// Written by the check thread, read on the main thread and by an install.
-pub const UpdateStatus = struct {
+pub const Status = struct {
     mutex: std.Io.Mutex = .init,
     /// Holds found's strings; guarded by mutex.
     arena: ?std.heap.ArenaAllocator = null,
@@ -19,7 +19,7 @@ pub const UpdateStatus = struct {
     checks_finished: std.atomic.Value(u32) = .init(0),
 
     /// Copies `found`, or forgets the last release when it's null.
-    pub fn set(self: *UpdateStatus, io: std.Io, allocator: std.mem.Allocator, found: ?Found) !void {
+    pub fn set(self: *Status, io: std.Io, allocator: std.mem.Allocator, found: ?Found) !void {
         var arena: std.heap.ArenaAllocator = .init(allocator);
         errdefer arena.deinit();
         const copy = if (found) |release_found| try release_found.clone(arena.allocator()) else null;
@@ -31,19 +31,19 @@ pub const UpdateStatus = struct {
         self.found = copy;
     }
 
-    fn freeLocked(self: *UpdateStatus) void {
+    fn freeLocked(self: *Status) void {
         if (self.arena) |*arena| arena.deinit();
         self.arena = null;
         self.found = null;
     }
 
-    pub fn deinit(self: *UpdateStatus, io: std.Io) void {
+    pub fn deinit(self: *Status, io: std.Io) void {
         self.mutex.lock(io) catch return;
         defer self.mutex.unlock(io);
         self.freeLocked();
     }
 
-    pub fn isAvailable(self: *UpdateStatus, io: std.Io) bool {
+    pub fn isAvailable(self: *Status, io: std.Io) bool {
         self.mutex.lock(io) catch |err| {
             slog.warn("Failed to lock update status mutex: {}", .{err});
             return false;
@@ -53,7 +53,7 @@ pub const UpdateStatus = struct {
     }
 
     /// Null if no update is available or the version doesn't fit in `buf`.
-    pub fn terminatedVersion(self: *UpdateStatus, io: std.Io, buf: []u8) ?[:0]const u8 {
+    pub fn terminatedVersion(self: *Status, io: std.Io, buf: []u8) ?[:0]const u8 {
         self.mutex.lock(io) catch |err| {
             slog.warn("Failed to lock update status mutex: {}", .{err});
             return null;
@@ -65,7 +65,7 @@ pub const UpdateStatus = struct {
     }
 
     /// A copy whose strings live in `arena`; null if no update is available.
-    pub fn cloneFound(self: *UpdateStatus, io: std.Io, arena: std.mem.Allocator) ?Found {
+    pub fn cloneFound(self: *Status, io: std.Io, arena: std.mem.Allocator) ?Found {
         self.mutex.lock(io) catch |err| {
             slog.warn("Failed to lock update status mutex: {}", .{err});
             return null;
@@ -79,7 +79,7 @@ pub const UpdateStatus = struct {
     }
 };
 
-pub var g_update_status: UpdateStatus = .{};
+pub var g_update_status: Status = .{};
 
 /// The update check thread's entry point; stores what it finds in g_update_status. `includes_dev_builds` offers prereleases too.
 pub fn checkForUpdatesBackground(allocator: std.mem.Allocator, io: std.Io, includes_dev_builds: bool) void {

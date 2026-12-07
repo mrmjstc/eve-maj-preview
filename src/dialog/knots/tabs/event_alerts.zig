@@ -23,8 +23,7 @@ const Text = ui.component.Text;
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Tooltip = ui.component.Tooltip;
-const NotificationType = notification.NotificationType;
-const TypeRef = session.Ref(config.NotificationTypeConfig);
+const TypeRef = session.Ref(config.Alert);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -36,11 +35,11 @@ const CHIP_BORDERS = 2;
 
 /// Every type, by category, then as declared; chat rules have settings of their own instead, on the Chat Events tab.
 const TYPES_IN_ORDER = blk: {
-    var ordered: [std.enums.values(NotificationType).len]NotificationType = undefined;
+    var ordered: [std.enums.values(notification.Kind).len]notification.Kind = undefined;
     var listed_count: usize = 0;
-    for (std.enums.values(notification.NotificationCategory)) |category| {
+    for (std.enums.values(notification.Category)) |category| {
         if (category == .chat) continue;
-        for (std.enums.values(NotificationType)) |notification_type| {
+        for (std.enums.values(notification.Kind)) |notification_type| {
             if (notification.notificationCategory(notification_type) != category) continue;
             ordered[listed_count] = notification_type;
             listed_count += 1;
@@ -54,12 +53,12 @@ const TextField = enum { custom_text, custom_text_alt };
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
-    selected: NotificationType = TYPES_IN_ORDER[0],
+    selected: notification.Kind = TYPES_IN_ORDER[0],
     /// Where a placeholder chip inserts, per type; the first box until another is focused.
-    last_text_field: std.EnumArray(NotificationType, TextField) = .initFill(.custom_text),
+    last_text_field: std.EnumArray(notification.Kind, TextField) = .initFill(.custom_text),
 };
 
-/// A notification type's own settings, by its index in NotificationType.
+/// A notification type's own settings, by its index in notification.Kind.
 pub fn typeRef(window: *Window, index: usize) TypeRef {
     const configs = &window.session.profile().ptr.notifications.type_configs;
     return .{ .session = window.session, .doc = .profile, .ptr = &configs.map.values[index], .layout = .none, .index = index };
@@ -84,7 +83,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Call it for one type per frame: its keys are the same for every type, so a second call would clash.
-pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType, sound_target: pickers.Target, sound_index: usize) !void {
+pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target, sound_index: usize) !void {
     try customText(window, context, ref, notification_type);
     try window.widgets.separator(context, .str("knots.events.separator.text"));
 
@@ -107,7 +106,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     const border_options = try window.widgets.openGroup(context, .src(@src()), ref.get("show_border"));
     try window.bind.toggle(context, ref, "flash_border", "Flash Border");
     try window.widgets.hintText(context, .src(@src()), "Makes the border blink.");
-    const defaults = config.ThumbnailConfig{};
+    const defaults = config.Thumbnail{};
     try window.bind.optionalColor(context, ref, "border_color", "Border Color", defaults.inactive_border_color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
@@ -118,7 +117,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
 }
 
 /// Fires an alert on every client with the settings the window has for it, saved or not.
-pub fn testAlert(window: *Window, notification_type: NotificationType, alert: config.NotificationTypeConfig) void {
+pub fn testAlert(window: *Window, notification_type: notification.Kind, alert: config.Alert) void {
     const notifier = window.session.notifier() orelse {
         slog.warn("Failed to test alert: the app isn't running", .{});
         return;
@@ -130,12 +129,12 @@ pub fn testAlert(window: *Window, notification_type: NotificationType, alert: co
 }
 
 /// The short name keeps the roster narrow; the detail header uses the full one.
-fn typeShortLabel(notification_type: NotificationType) []const u8 {
+fn typeShortLabel(notification_type: notification.Kind) []const u8 {
     return lang.text(englishShortLabel(notification_type));
 }
 
 /// Returns whether it was clicked.
-fn typeRow(window: *Window, context: *ui.Frame, notification_type: NotificationType, is_selected: bool) !bool {
+fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.Kind, is_selected: bool) !bool {
     const index = @backingInt(notification_type);
     const row = Button{ .key = ui.Key.str("knots.events.row").indexed(index), .style = if (is_selected) &style.roster_row_selected else &style.roster_row };
     const response = try widgets.openRosterRow(context, row);
@@ -155,7 +154,7 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: NotificationT
     return response.clicked;
 }
 
-fn typeDetail(window: *Window, context: *ui.Frame, notification_type: NotificationType) !void {
+fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notification.Kind) !void {
     const ref = typeRef(window, @backingInt(notification_type));
     const stack = try window.widgets.openScrollPane(context, .str("knots.events.detail"), style.detail_scroll);
     const previous_rows = window.widgets.useDetailRows();
@@ -188,7 +187,7 @@ fn typeDetail(window: *Window, context: *ui.Frame, notification_type: Notificati
 }
 
 /// What makes the few events with settings of their own fire, under their Timing.
-fn trigger(window: *Window, context: *ui.Frame, notification_type: NotificationType) !void {
+fn trigger(window: *Window, context: *ui.Frame, notification_type: notification.Kind) !void {
     if (notification_type == .travel_left_behind) {
         try travelTrigger(window, context);
     } else if (notification_type == .mining_idle) {
@@ -241,12 +240,12 @@ fn miningStoppedTrigger(window: *Window, context: *ui.Frame) !void {
     try window.widgets.separator(context, .str("knots.events.separator.mining_stopped"));
 }
 
-fn typeLabel(notification_type: NotificationType) []const u8 {
+fn typeLabel(notification_type: notification.Kind) []const u8 {
     return lang.text(englishLabel(notification_type));
 }
 
 /// In English, capitalised like the sidebar's headings; boxedText translates it.
-fn categoryHeading(category: notification.NotificationCategory) []const u8 {
+fn categoryHeading(category: notification.Category) []const u8 {
     return switch (category) {
         .fleet => "FLEET",
         .mining => "MINING",
@@ -257,7 +256,7 @@ fn categoryHeading(category: notification.NotificationCategory) []const u8 {
     };
 }
 
-fn englishLabel(notification_type: NotificationType) []const u8 {
+fn englishLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Can't Jump",
         .asteroid_depleted => "Asteroid Depleted",
@@ -302,7 +301,7 @@ fn englishLabel(notification_type: NotificationType) []const u8 {
     };
 }
 
-fn englishShortLabel(notification_type: NotificationType) []const u8 {
+fn englishShortLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Timer",
         .asteroid_depleted => "Asteroid Empty",
@@ -367,7 +366,7 @@ fn typeRoster(window: *Window, context: *ui.Frame) !void {
     const roster = Rect{ .key = .src(@src()), .style = try rosterStyle(context) };
     _ = try roster.open(context);
     const rows = try window.widgets.openScrollPane(context, .str("knots.events.rows"), style.roster_scroll);
-    var last_category: ?notification.NotificationCategory = null;
+    var last_category: ?notification.Category = null;
     for (TYPES_IN_ORDER) |notification_type| {
         const category = notification.notificationCategory(notification_type);
         if (last_category != category) {
@@ -411,7 +410,7 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
     try tooltip.close(context);
 }
 
-fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType) !void {
+fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const primary_sample = notification.sample(notification_type);
     const alt_state = notification.altState(notification_type);
     const group = try window.widgets.openFieldGroup(context, .str("knots.events.text"), "Custom Text");
@@ -448,7 +447,7 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
 }
 
 /// A row per run of chips that fits, since knots only wraps text.
-fn placeholderChips(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType) !void {
+fn placeholderChips(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const arena = context.arena();
     const placeholders = notification.placeholders(notification_type);
     const tokens = try arena.alloc([]const u8, placeholders.len);
@@ -493,7 +492,7 @@ fn tagChip(context: *ui.Frame, key: ui.Key, token: []const u8) !bool {
     return is_clicked;
 }
 
-fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType, comptime field: TextField, sample: notification.Notification, has_states: bool) !void {
+fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, comptime field: TextField, sample: notification.Notification, has_states: bool) !void {
     const name = @tagName(field);
     const state = sample.state orelse .on;
     const label = if (has_states) englishStateLabel(state) else "Text";
@@ -510,7 +509,7 @@ fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type:
 }
 
 /// Inserts at the caret of the box last focused, as long as it still fits.
-fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType, token: []const u8) void {
+fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, token: []const u8) void {
     switch (window.kept.event_alerts.last_text_field.get(notification_type)) {
         inline .custom_text, .custom_text_alt => |field| {
             const name = @tagName(field);
@@ -529,7 +528,7 @@ fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_t
 }
 
 /// Mirrors notifications/template.zig's render with each placeholder's sample value.
-fn preview(context: *ui.Frame, notification_type: NotificationType, comptime field: TextField, custom: ?[]const u8, sample: notification.Notification) !void {
+fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime field: TextField, custom: ?[]const u8, sample: notification.Notification) !void {
     var default_buffer: [DEFAULT_TEXT_SIZE]u8 = undefined;
     var render_buffer: [notification.TEXT_MAX]u8 = undefined;
     const typed = std.mem.trim(u8, custom orelse "", " ");

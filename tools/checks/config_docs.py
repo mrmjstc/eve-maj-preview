@@ -4,7 +4,7 @@ Usage, from the repo root:
     python tools/checks/config_docs.py
 
 A profile section is a Config field holding a struct, or a list of them, and is documented under its own
-`### name` heading; Config's plain fields go under `### Top level`, and GlobalConfig's under
+`### name` heading; Config's plain fields go under `### Top level`, and Global's under
 `## Global settings`. A `### a.b` heading documents a.b's struct, and a `**`a.<Type>`**` line inside a
 section starts rows for the struct field a holds (a map's MapValue). Rows name keys in backticks in their
 first cell. Errors make the exit code 1. A deliberate exception goes in tools/checks/allow/config_docs.txt
@@ -223,7 +223,7 @@ def main():
         return struct
 
     def names_fields(scope, name):
-        struct = {"global": structs.get("GlobalConfig"), "top": structs["Config"]}.get(scope) or resolve(scope)
+        struct = {"global": structs.get("Global"), "top": structs["Config"]}.get(scope) or resolve(scope)
         return struct is not None and name in saved_fields(struct)
 
     scopes, headings, contents = parse_doc(read_text(DOC), names_fields)
@@ -258,8 +258,8 @@ def main():
                 else:
                     compare(inner, scope, f"{scope}.", line)
 
-    if "GlobalConfig" in structs:
-        compare(structs["GlobalConfig"], "global", "", global_line)
+    if "Global" in structs:
+        compare(structs["Global"], "global", "", global_line)
 
     findings += stale_allowlist("config_docs", used)
     return report(findings)

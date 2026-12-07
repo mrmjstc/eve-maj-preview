@@ -8,7 +8,6 @@ const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const VisibilityState = state.VisibilityState;
-const NotificationType = notification.NotificationType;
 const slog = log.Scoped("state_file");
 
 /// Unset in normal use; tools/ui_tests sets it to an absolute path.
@@ -58,7 +57,7 @@ pub const Snapshot = struct {
     };
 
     pub const Alert = struct {
-        notification_type: wire.WireEnum(NotificationType),
+        notification_type: wire.WireEnum(notification.Kind),
         /// Borrows from the client's alert stack.
         text: []const u8,
         shows_text: bool,
@@ -73,7 +72,7 @@ pub const Snapshot = struct {
     };
 
     pub const HistoryEntry = struct {
-        notification_type: wire.WireEnum(NotificationType),
+        notification_type: wire.WireEnum(notification.Kind),
         /// Borrows from the history entry.
         character_name: []const u8,
         /// Borrows from the history entry.

@@ -174,7 +174,7 @@ def test_the_character_name_sits_at_each_anchor(session):
 
 # What shows and what it says.
 
-@covers("ThumbnailConfig.showText")
+@covers("Thumbnail.showText")
 def test_show_text_off_draws_no_text(session):
     session.use({"thumbnail": {"showText": False, "sessionTimerText": {"shown": True}}})
     session.start_logged_client(ALPHA)
@@ -207,7 +207,7 @@ def test_the_texts_say_the_character_system_badge_and_session_time(session):
     check(said == expected, f"texts say {said}, expected {expected}")
 
 
-@covers("CharacterConfig.displayName", "CharacterConfig.nameColor")
+@covers("Character.displayName", "Character.nameColor")
 def test_a_characters_display_name_and_colour_replace_its_own(session):
     session.use({"characters": [{"name": ALPHA, "displayName": "Main", "nameColor": hex_color(RED)}]})
     session.start_logged_client(ALPHA)
@@ -234,7 +234,7 @@ def test_the_combat_texts_show_and_prefix_as_set(session):
 
 
 @covers("MiningText.shown", "MiningText.showPrefix", "MiningText.showIskRate",
-        "MiningConfig.m3RateUnit", "MiningConfig.iskRateUnit")
+        "Mining.m3RateUnit", "Mining.iskRateUnit")
 def test_the_mining_text_shows_its_isk_line_prefix_and_units_as_set(session):
     for settings, units, lines in (({"showPrefix": True, "showIskRate": True, "showLasers": False}, ("Minute", "Minute"), 2),
                                    ({"showPrefix": False, "showIskRate": False, "showLasers": False}, ("Hour", "Hour"), 1)):
@@ -262,7 +262,7 @@ def test_the_mining_text_ends_with_a_circle_per_laser(session):
     check(len(texts) == 2, f"mining reads {texts}, expected the rate then the lasers")
 
 
-@covers("BountyText.shown", "BountyText.showPrefix", "BountyConfig.iskRateUnit")
+@covers("BountyText.shown", "BountyText.showPrefix", "Bounty.iskRateUnit")
 def test_the_bounty_text_shows_its_prefix_and_unit_as_set(session):
     for prefixed, unit in ((True, "Hour"), (False, "Minute")):
         session.use({"thumbnail": {"bountyText": {"shown": True, "showPrefix": prefixed}}, "bounty": {"iskRateUnit": unit}})
@@ -274,7 +274,7 @@ def test_the_bounty_text_shows_its_prefix_and_unit_as_set(session):
 
 
 @covers("ResourcesText.shown", "ResourcesText.showCpu", "ResourcesText.showRam", "ResourcesText.showVram",
-        "ResourcesConfig.updateIntervalMs")
+        "Resources.updateIntervalMs")
 def test_the_resources_text_shows_the_lines_turned_on(session):
     for settings, starts in (({"showCpu": True, "showRam": True, "showVram": False}, ["CPU:", "RAM:"]),
                              ({"showCpu": False, "showRam": True, "showVram": False}, ["RAM:"])):
@@ -299,7 +299,7 @@ def raise_cargo_alert(session, profile: dict) -> dict:
     return wait_for("the alert text on Alpha's thumbnail", lambda: session.overlay(ALPHA)["notifications"] and session.overlay(ALPHA))
 
 
-@covers("AlertText.style.position", "AlertText.style.offsetX", "AlertText.style.offsetY", "AlertText.style.bgColor", "NotificationConfig.color")
+@covers("AlertText.style.position", "AlertText.style.offsetX", "AlertText.style.offsetY", "AlertText.style.bgColor", "Notifications.color")
 def test_alert_text_sits_where_set_in_its_colours(session):
     style = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR)}
     overlay = raise_cargo_alert(session, merged(OWN_BG_ALPHA, {"thumbnail": {"alertText": {"style": style}}, "notifications": {"color": hex_color(GREEN)}}))
@@ -343,7 +343,7 @@ def wait_for_border(session, name: str, expected: dict, label: str):
              timeout_s=3.0, details=lambda: border(session, name))
 
 
-@covers("ThumbnailConfig.showBorderWhenFocused", "ThumbnailConfig.borderWidth", "ThumbnailConfig.borderColor", "ThumbnailConfig.borderStyle")
+@covers("Thumbnail.showBorderWhenFocused", "Thumbnail.borderWidth", "Thumbnail.borderColor", "Thumbnail.borderStyle")
 def test_the_focused_thumbnail_has_the_focused_border(session):
     two_clients(session, {"thumbnail": {"borderWidth": 4, "borderColor": hex_color(RED), "borderStyle": "Dashed"}})
     wait_for_border(session, ALPHA, {"shows_border": True, "border_width": 4, "border_color": RED, "border_style": "Dashed"}, "focused")
@@ -357,8 +357,8 @@ def test_the_focused_border_follows_the_accent_colour_by_default(session):
     wait_for_border(session, ALPHA, {"border_color": BLUE}, "accent")
 
 
-@covers("ThumbnailConfig.showBorderWhenInactive", "ThumbnailConfig.inactiveBorderWidth", "ThumbnailConfig.inactiveBorderColor",
-        "ThumbnailConfig.inactiveBorderStyle")
+@covers("Thumbnail.showBorderWhenInactive", "Thumbnail.inactiveBorderWidth", "Thumbnail.inactiveBorderColor",
+        "Thumbnail.inactiveBorderStyle")
 def test_an_unfocused_thumbnail_has_the_inactive_border_when_turned_on(session):
     two_clients(session)
     wait_for_border(session, BRAVO, {"shows_border": False}, "inactive border off by default")
@@ -367,8 +367,8 @@ def test_an_unfocused_thumbnail_has_the_inactive_border_when_turned_on(session):
     wait_for_border(session, BRAVO, {"shows_border": True, "border_width": 3, "border_color": GREEN, "border_style": "Dotted"}, "inactive")
 
 
-@covers("StateVisualConfig.borderWidth", "StateVisualConfig.borderColor", "StateVisualConfig.borderStyle", "StateVisualConfig.showBorder",
-        "StateVisualConfig.textColor", "StateVisualConfig.textBgColor")
+@covers("StateVisual.borderWidth", "StateVisual.borderColor", "StateVisual.borderStyle", "StateVisual.showBorder",
+        "StateVisual.textColor", "StateVisual.textBgColor")
 def test_a_states_own_look_overrides_the_base_border_and_text(session):
     look = {"showBorder": True, "borderWidth": 5, "borderColor": hex_color(BLUE), "borderStyle": "Double",
             "textColor": hex_color(TEXT_COLOR), "textBgColor": hex_color(BG_COLOR)}
@@ -378,7 +378,7 @@ def test_a_states_own_look_overrides_the_base_border_and_text(session):
     check((name["color"], name["bg_color"]) == (TEXT_COLOR, BG_COLOR), f"Bravo's name in {name['color']:08X}/{name['bg_color']:08X}")
 
 
-@covers("StateVisualConfig.showThumbnail")
+@covers("StateVisual.showThumbnail")
 def test_a_state_can_hide_the_thumbnail(session):
     session.use({"thumbnail": {"inactive": {"showThumbnail": False}}})
     session.start_clients(ALPHA, BRAVO)
@@ -414,7 +414,7 @@ def test_the_dragging_state_look_applies_mid_drag(session):
     check(seen and seen[0]["shows_border"] and seen[0]["border_color"] == BLUE, f"mid-drag border {seen}")
 
 
-@covers("CharacterBorderColorsConfig.activeBorderColor", "CharacterBorderColorsConfig.inactiveBorderColor")
+@covers("CharacterBorderColors.activeBorderColor", "CharacterBorderColors.inactiveBorderColor")
 def test_a_characters_own_border_colours_win(session):
     profile = {"thumbnail": {"showBorderWhenInactive": True},
                "characters": [{"name": ALPHA, "borderColors": {"activeBorderColor": hex_color(RED), "inactiveBorderColor": hex_color(GREEN)}}]}
@@ -424,7 +424,7 @@ def test_a_characters_own_border_colours_win(session):
     wait_for_border(session, ALPHA, {"border_color": GREEN}, "Alpha unfocused")
 
 
-@covers("ThumbnailConfig.useUniqueCharacterBorderColors", "CharacterNameText.usesUniqueColors")
+@covers("Thumbnail.useUniqueCharacterBorderColors", "CharacterNameText.usesUniqueColors")
 def test_unique_colours_give_each_character_its_own(session):
     two_clients(session, {"thumbnail": {"useUniqueCharacterBorderColors": True, "showBorderWhenInactive": True, "borderColor": hex_color(RED),
                                         "characterNameText": {"usesUniqueColors": True, "color": hex_color(RED)}}})
@@ -435,7 +435,7 @@ def test_unique_colours_give_each_character_its_own(session):
     check(borders[ALPHA] != borders[BRAVO] and RED not in borders.values(), f"border colours {borders}")
 
 
-@covers("SystemColorConfig.systemName", "SystemColorConfig.color")
+@covers("SystemColor.systemName", "SystemColor.color")
 def test_a_systems_own_colour_colours_its_name(session):
     session.use({"thumbnail": {"systemNameText": {"shown": True}}, "systemColors": [{"systemName": "Jita", "color": hex_color(RED)}]})
     session.start_logged_client(ALPHA, system="Jita")
@@ -451,7 +451,7 @@ def test_unique_system_colours_tell_systems_apart(session):
     check(colors[ALPHA] != colors[BRAVO] and RED not in colors.values(), f"system colours {colors}")
 
 
-@covers("ThumbnailConfig.exclusionOverlayStyle", "ThumbnailConfig.exclusionOverlayColor")
+@covers("Thumbnail.exclusionOverlayStyle", "Thumbnail.exclusionOverlayColor")
 def test_an_excluded_client_shows_the_exclusion_overlay(session):
     two_clients(session, {"thumbnail": {"exclusionOverlayStyle": "Checkerboard", "exclusionOverlayColor": hex_color(BG_COLOR)}})
     session.protocol("evemajpreview://hotkey/toggle_exclusion")
@@ -462,7 +462,7 @@ def test_an_excluded_client_shows_the_exclusion_overlay(session):
     check(not session.overlay(BRAVO)["shows_exclusion"], "Bravo, not excluded, shows the overlay")
 
 
-@covers("ThumbnailConfig.applyOpacityToOverlayTexts")
+@covers("Thumbnail.applyOpacityToOverlayTexts")
 def test_window_opacity_can_apply_to_the_texts(session):
     for applies in (True, False):
         two_clients(session, {"thumbnail": {"thumbnailOpacity": 150, "applyOpacityToOverlayTexts": applies,
@@ -516,7 +516,7 @@ def test_each_border_style_draws_its_own_pattern(session):
     check(shares["CornerBrackets"] < 0.6, f"corner brackets cover {shares['CornerBrackets']:.0%} of the edge")
 
 
-@covers("ThumbnailConfig.blankDimsBorder")
+@covers("Thumbnail.blankDimsBorder")
 def test_a_blank_thumbnail_can_fill_with_its_border_colour_dimmed(session):
     session.use({"thumbnail": {"showLivePreview": False, "blankDimsBorder": True, "borderColor": hex_color(RED), "characterNameText": {"shown": False}}})
     session.start_client(ALPHA)

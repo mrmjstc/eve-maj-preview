@@ -16,7 +16,6 @@ const membership = @import("membership.zig");
 const launch = @import("launch.zig");
 const log = @import("../log.zig");
 
-const GlobalConfig = config_mod.GlobalConfig;
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("hotkeys");
@@ -57,9 +56,9 @@ pub const Commands = struct {
     /// Borrowed from App.
     store: *config_mod.ProfileStore,
     /// Borrowed from App: the saved copy.
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// Borrowed from App: the config window's draft while it's open, else the saved copy.
-    live_global: *const GlobalConfig,
+    live_global: *const config_mod.Global,
     /// Borrowed from App.
     scout: *scout_mod.Scout,
     /// Borrowed from App.
@@ -80,7 +79,7 @@ pub const Commands = struct {
         return &self.store.live;
     }
 
-    pub fn liveGlobal(self: *const Commands) *const GlobalConfig {
+    pub fn liveGlobal(self: *const Commands) *const config_mod.Global {
         return self.live_global;
     }
 

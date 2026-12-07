@@ -65,7 +65,7 @@ A few tests are timing-sensitive. Rerun failures with `--failed` before investig
 Tests live in `tools/ui_tests/tests/test_*.py`, one module per area. A test is a function named as a claim that takes the `session`:
 
 ```python
-@covers("ListViewConfig.fontSize")
+@covers("ListView.fontSize")
 def test_a_bigger_font_makes_taller_rows(session):
     heights = []
     for size in (12, 20):
@@ -85,7 +85,7 @@ The rest of the helpers are in `tools/ui_tests/harness.py`.
 
 ### Coverage
 
-`@covers` names the settings a test proves, as `Struct.field` from `src/config/`, or `NotificationType.X` for an alert type.
+`@covers` names the settings a test proves, as `Struct.field` from `src/config/`, or `Kind.X` for an alert type.
 
 ```powershell
 python tools/ui_tests/coverage.py          # structs with untested settings

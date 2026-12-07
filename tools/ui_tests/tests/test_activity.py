@@ -43,7 +43,7 @@ def test_incoming_and_outgoing_damage_give_dps(session):
     wait_for_rate(session, "outgoing_dps")
 
 
-@covers("NotificationType.TakingDamage")
+@covers("Kind.TakingDamage")
 def test_taking_damage_raises_an_alert(session):
     session.use(profile())
     logs = session.start_logged_client(ALPHA)
@@ -51,7 +51,7 @@ def test_taking_damage_raises_an_alert(session):
     session.wait_for_alert(ALPHA, "TakingDamage")
 
 
-@covers("CombatConfig.damageAlertExcludedWeapons")
+@covers("Combat.damageAlertExcludedWeapons")
 def test_hits_from_an_excluded_weapon_raise_no_damage_alert(session):
     session.use(profile(combat={"damageAlertExcludedWeapons": "Heavy Missile"}))
     logs = session.start_logged_client(ALPHA)
@@ -61,7 +61,7 @@ def test_hits_from_an_excluded_weapon_raise_no_damage_alert(session):
     session.wait_for_alert(ALPHA, "TakingDamage")
 
 
-@covers("CombatConfig.windowSeconds")
+@covers("Combat.windowSeconds")
 def test_dps_falls_to_zero_once_the_window_passes_quietly(session):
     for window, drops in ((5, True), (60, False)):
         session.use(profile(combat={"windowSeconds": window}))
@@ -73,7 +73,7 @@ def test_dps_falls_to_zero_once_the_window_passes_quietly(session):
         check((current == 0) == drops, f"window {window}s: incoming dps {current} after the quiet spell")
 
 
-@covers("CombatConfig.updateIntervalMs")
+@covers("Combat.updateIntervalMs")
 def test_dps_updates_no_more_often_than_the_interval(session):
     session.use(profile(combat={"updateIntervalMs": 8000}))
     logs = session.start_logged_client(ALPHA)
@@ -93,7 +93,7 @@ def test_mining_yields_give_a_mining_rate(session):
 
 
 @fresh({"oreTable": [{"name": "Nocxite", "price": 1000}]})
-@covers("OrePriceConfig.name", "OrePriceConfig.price")
+@covers("OrePrice.name", "OrePrice.price")
 def test_the_ore_table_prices_the_mining_isk_rate(session):
     session.use(profile())
     logs = session.start_logged_client(ALPHA)
@@ -111,7 +111,7 @@ def test_bounty_payouts_give_a_bounty_rate(session):
     wait_for_rate(session, "bounty_isk_rate")
 
 
-@covers("MiningConfig.windowSeconds", "BountyConfig.windowSeconds")
+@covers("Mining.windowSeconds", "Bounty.windowSeconds")
 def test_mining_and_bounty_rates_fall_to_zero_once_their_window_passes_quietly(session):
     # Their shortest windows are 30 s and 60 s, so each phase lets one run out while the other's long window holds.
     for mining_window, bounty_window, quiet_s in ((30, 600, 33), (600, 60, 63)):
@@ -131,7 +131,7 @@ def test_mining_and_bounty_rates_fall_to_zero_once_their_window_passes_quietly(s
 
 
 def make_interval_test(section: str, field: str, line_for):
-    @covers(f"{section.title()}Config.updateIntervalMs")
+    @covers(f"{section.title()}.updateIntervalMs")
     def test(session):
         session.use(profile(**{section: {"updateIntervalMs": 10000}}))
         logs = session.start_logged_client(ALPHA)
@@ -154,7 +154,7 @@ test_the_bounty_rate_updates_no_more_often_than_the_interval = make_interval_tes
 
 # The mining alerts' windows are 30s at the least, so these are slow.
 
-@covers("NotificationType.MiningStopped", "MiningConfig.stoppedAlertWindowSeconds")
+@covers("Kind.MiningStopped", "Mining.stoppedAlertWindowSeconds")
 def test_mining_that_stops_raises_an_alert_after_the_window(session):
     session.use(profile(mining={"stoppedAlertWindowSeconds": 30, "idleAlertWindowSeconds": 600}))
     logs = session.start_logged_client(ALPHA)
@@ -179,7 +179,7 @@ def mine_in_step(logs, laser_count: int, cycle_count: int, until=None) -> bool:
     return False
 
 
-@covers("NotificationType.MiningIdle", "MiningConfig.idleAlertWindowSeconds")
+@covers("Kind.MiningIdle", "Mining.idleAlertWindowSeconds")
 def test_a_laser_left_idle_beside_another_raises_a_laser_idle_alert(session):
     session.use(profile(mining={"idleAlertWindowSeconds": 30, "stoppedAlertWindowSeconds": 600}))
     logs = session.start_logged_client(ALPHA)

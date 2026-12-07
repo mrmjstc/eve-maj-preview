@@ -87,7 +87,7 @@ pub fn apply(comptime T: type, document: *T, op: Op, context: Context) !?u32 {
     return applyIn(T, document, op.path, kind, op, context);
 }
 
-/// A keyed map (NotificationTypeConfigs) is reached by child name rather than field, and saves in its own shape.
+/// A keyed map (Alerts) is reached by child name rather than field, and saves in its own shape.
 fn isKeyedMap(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasDecl(T, "childAt");
 }
@@ -101,7 +101,7 @@ fn hasId(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasField(T, "id");
 }
 
-/// A struct edited field by field: a section with a generated `Wire`, or a plain one saved as its own fields (SnappingConfig, Position).
+/// A struct edited field by field: a section with a generated `Wire`, or a plain one saved as its own fields (Snapping, Position).
 fn isStruct(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and wire.ListItem(T) == null and !isKeyedMap(T) and T != key_list.KeyList;
 }

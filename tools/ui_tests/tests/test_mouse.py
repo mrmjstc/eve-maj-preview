@@ -36,7 +36,7 @@ def lands_at(session, name: str, expected: tuple[int, int]):
 
 # Clicks
 
-@covers("InteractionConfig.clickTrigger")
+@covers("Interaction.clickTrigger")
 def test_a_click_activates_on_press_or_on_release_as_set(session):
     for trigger, on_press in (("MouseDown", True), ("MouseUp", False)):
         use(session, {"interaction": {"clickTrigger": trigger}})
@@ -53,7 +53,7 @@ def test_a_click_activates_on_press_or_on_release_as_set(session):
         session.wait_for_foreground(ALPHA)
 
 
-@covers("ExclusionConfig.enableShiftClickExclude")
+@covers("Exclusion.enableShiftClickExclude")
 def test_shift_click_toggles_the_clients_exclusion(session):
     use(session)
     start(session, ALPHA, BRAVO)
@@ -74,7 +74,7 @@ def test_shift_click_activates_when_exclusion_by_click_is_off(session):
     check(session.excluded() == [], f"shift-click excluded {session.excluded()}")
 
 
-@covers("CheckMarkConfig.enableCtrlClickCheck", "ThumbnailConfig.checkMarkOverlayStyle", "ThumbnailConfig.checkMarkOverlayColor")
+@covers("CheckMark.enableCtrlClickCheck", "Thumbnail.checkMarkOverlayStyle", "Thumbnail.checkMarkOverlayColor")
 def test_ctrl_click_toggles_the_clients_check_mark(session):
     use(session, {"checkMark": {"enableCtrlClickCheck": True},
                   "thumbnail": {"checkMarkOverlayStyle": "CornerCheck", "checkMarkOverlayColor": "0xFF00FF00"}})
@@ -100,7 +100,7 @@ def test_ctrl_click_activates_when_check_marks_by_click_are_off(session):
     check(session.checked() == [], f"ctrl-click checked {session.checked()}")
 
 
-@covers("CheckMarkConfig.logoutClearsCheckMark")
+@covers("CheckMark.logoutClearsCheckMark")
 def test_logging_out_clears_the_check_mark_by_default(session):
     use(session, {"checkMark": {"enableCtrlClickCheck": True}})
     start(session, ALPHA, BRAVO)
@@ -110,7 +110,7 @@ def test_logging_out_clears_the_check_mark_by_default(session):
     wait_for("Bravo's check mark to clear", lambda: session.checked() == [], details=session.checked)
 
 
-@covers("InteractionConfig.clickThrough")
+@covers("Interaction.clickThrough")
 def test_click_through_passes_the_click_to_the_window_beneath(session):
     use(session, {"interaction": {"clickThrough": True}})
     alpha, bravo = session.start_clients(ALPHA, BRAVO)
@@ -127,7 +127,7 @@ def test_click_through_passes_the_click_to_the_window_beneath(session):
 
 # Hovering
 
-@covers("InteractionConfig.hoverCursor")
+@covers("Interaction.hoverCursor")
 def test_each_hover_cursor_shows_over_a_thumbnail(session):
     for name in ("Hand", "Crosshair", "Move", "Help", "Default"):
         use(session, {"interaction": {"hoverCursor": name}})
@@ -141,7 +141,7 @@ def zoom_window(session):
     return windows[0] if windows else None
 
 
-@covers("InteractionConfig.hoverZoomEnabled", "InteractionConfig.hoverZoomPercent")
+@covers("Interaction.hoverZoomEnabled", "Interaction.hoverZoomPercent")
 def test_hover_zoom_shows_an_enlarged_copy_at_the_set_size(session):
     use(session, {"interaction": {"hoverZoomEnabled": True, "hoverZoomPercent": 150}})
     start(session, ALPHA)
@@ -162,7 +162,7 @@ def test_hover_zoom_is_off_by_default(session):
     stays("no hover zoom", lambda: zoom_window(session) is None, 1.0)
 
 
-@covers("InteractionConfig.hoverZoomAnchor")
+@covers("Interaction.hoverZoomAnchor")
 def test_the_zoom_anchor_sets_which_point_stays_put(session):
     for anchor in ("TopLeft", "Center", "BottomRight"):
         use(session, {"interaction": {"hoverZoomEnabled": True, "hoverZoomPercent": 200, "hoverZoomAnchor": anchor}})
@@ -182,7 +182,7 @@ def test_the_zoom_anchor_sets_which_point_stays_put(session):
 
 # Dragging
 
-@covers("InteractionConfig.enableDragging")
+@covers("Interaction.enableDragging")
 def test_dragging_moves_the_thumbnail_and_saves_its_position(session):
     use(session)
     start(session, ALPHA)
@@ -200,7 +200,7 @@ def test_dragging_can_be_turned_off(session):
     stays("Alpha to stay put", lambda: top_left(session, ALPHA) == before, 0.5, details=lambda: top_left(session, ALPHA))
 
 
-@covers("HotkeysConfig.hotkeyToggleDragging")
+@covers("Hotkeys.hotkeyToggleDragging")
 def test_the_toggle_dragging_key_turns_dragging_off(session):
     use(session, {"hotkeys": {"hotkeyToggleDragging": f"0x{VK_F13:02X}"}})
     start(session, ALPHA)
@@ -233,7 +233,7 @@ def test_dragging_with_ctrl_moves_every_thumbnail_together(session):
 
 # Snapping: each test drags to a few pixels off what it should snap to.
 
-@covers("SnappingConfig.enabled", "SnappingConfig.screenEdges")
+@covers("Snapping.enabled", "Snapping.screenEdges")
 def test_a_drag_near_the_screen_edge_snaps_onto_it(session):
     for snapping, expected_y in (({}, 0), ({"enabled": False}, 4), ({"screenEdges": False}, 4)):
         use(session, {"snapping": snapping})
@@ -246,7 +246,7 @@ def saved_bravo(**snapping) -> dict:
     return {"snapping": {"ghostPositions": False, **snapping}, "characters": [{"name": BRAVO, "position": {"x": 1200, "y": 600}}]}
 
 
-@covers("SnappingConfig.thumbnailEdges", "SnappingConfig.threshold")
+@covers("Snapping.thumbnailEdges", "Snapping.threshold")
 def test_a_drag_near_another_thumbnail_snaps_to_its_edge(session):
     for snapping, snaps in (({}, True), ({"thumbnailEdges": False}, False), ({"threshold": 3}, False)):
         use(session, saved_bravo(**snapping))
@@ -256,7 +256,7 @@ def test_a_drag_near_another_thumbnail_snaps_to_its_edge(session):
         lands_at(session, ALPHA, (bravo.right if snaps else bravo.right + 5, bravo.top + 20))
 
 
-@covers("SnappingConfig.panelEdges")
+@covers("Snapping.panelEdges")
 def test_a_drag_near_a_panel_snaps_to_its_edge(session):
     for snapping, snaps in (({}, True), ({"panelEdges": False}, False)):
         use(session, {"display": {"viewMode": "ThumbnailsAndList"}, "listView": {"x": 1200, "y": 600},
@@ -277,7 +277,7 @@ def ghost_profile(**snapping) -> dict:
     return {"snapping": {"thumbnailEdges": False, **snapping}, "characters": [{"name": GHOST, "position": {"x": 1200, "y": 700}}]}
 
 
-@covers("SnappingConfig.ghostPositions")
+@covers("Snapping.ghostPositions")
 def test_a_drag_near_a_saved_position_docks_onto_it(session):
     for snapping, expected in (({}, (1200, 700)), ({"ghostPositions": False}, (1206, 704))):
         use(session, ghost_profile(**snapping))
@@ -286,7 +286,7 @@ def test_a_drag_near_a_saved_position_docks_onto_it(session):
         lands_at(session, ALPHA, expected)
 
 
-@covers("SnappingConfig.showGhostPositionBorders")
+@covers("Snapping.showGhostPositionBorders")
 def test_saved_positions_show_outlines_while_dragging(session):
     for shows in (True, False):
         use(session, ghost_profile(showGhostPositionBorders=shows))

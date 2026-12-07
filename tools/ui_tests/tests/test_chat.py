@@ -26,7 +26,7 @@ def no_alert(session, notification_type: str, for_s: float = 1.5):
           details=lambda: session.alerts(ALPHA))
 
 
-@covers("ChatAlertConfig.kind", "ChatAlertConfig.keywords", "ChatAlertConfig.channels", "NotificationType.ChatKeyword")
+@covers("ChatAlert.kind", "ChatAlert.keywords", "ChatAlert.channels", "Kind.ChatKeyword")
 def test_a_keyword_in_a_watched_channel_raises_an_alert(session):
     logs = start(session, [keyword_rule()])
     logs.say(CHANNEL, "Scout", "cyno up on the gate")
@@ -51,21 +51,21 @@ def test_a_channel_pattern_matches_by_wildcard(session):
     session.wait_for_alert(ALPHA, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.exclude")
+@covers("ChatAlert.exclude")
 def test_an_excluded_word_stops_the_alert(session):
     logs = start(session, [keyword_rule(exclude="fake")])
     logs.say(CHANNEL, "Scout", "fake cyno, ignore")
     no_alert(session, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.enabled")
+@covers("ChatAlert.enabled")
 def test_a_disabled_rule_raises_nothing(session):
     logs = start(session, [keyword_rule(enabled=False)])
     logs.say(CHANNEL, "Scout", "cyno up on the gate")
     no_alert(session, "ChatKeyword")
 
 
-@covers("ChatAlertConfig.cooldownMs")
+@covers("ChatAlert.cooldownMs")
 def test_the_cooldown_keeps_a_repeat_quiet(session):
     for cooldown, entries in ((60000, 1), (0, 2)):
         # A word of its own each round: a cooldown is kept by rule position and word, across profiles, so earlier hits
@@ -89,7 +89,7 @@ def test_a_rule_has_its_own_alert_settings(session):
     check((alert["shows_text"], alert["shows_border"]) == (False, True), f"alert shows_text={alert['shows_text']}, shows_border={alert['shows_border']}")
 
 
-@covers("CharacterConfig.excludeFromChatAlerts")
+@covers("Character.excludeFromChatAlerts")
 def test_a_character_excluded_from_chat_alerts_gets_none(session):
     logs = start(session, [keyword_rule()], characters=[{"name": ALPHA, "excludeFromChatAlerts": True}])
     session.start_logged_client(BRAVO, system="Jita", channels=(CHANNEL,))
@@ -99,7 +99,7 @@ def test_a_character_excluded_from_chat_alerts_gets_none(session):
 
 # Intel: Alpha sits in Jita; Perimeter is one jump away and Amarr many.
 
-@covers("NotificationType.ChatIntel", "ChatAlertConfig.maxJumps")
+@covers("Kind.ChatIntel", "ChatAlert.maxJumps")
 def test_intel_near_a_client_raises_an_alert_and_far_intel_doesnt(session):
     logs = start(session, [intel_rule()])
     logs.say(INTEL, "Scout", "Amarr +1 neut")

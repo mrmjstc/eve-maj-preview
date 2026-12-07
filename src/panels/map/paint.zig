@@ -1167,7 +1167,7 @@ pub fn titleText(state: *const MapState) FixedText {
 }
 
 /// `scale` is the zoom's marker scale.
-pub fn intelHaloRadius(intel_settings: *const config_mod.IntelConfig, pin: *const intel_pins.Pin, scale: f32, now_ms: u64) f32 {
+pub fn intelHaloRadius(intel_settings: *const config_mod.Intel, pin: *const intel_pins.Pin, scale: f32, now_ms: u64) f32 {
     return markers.intelHaloRadius(now_ms -| pin.seen_ms, intel_settings.shrinkMs()) * scale;
 }
 

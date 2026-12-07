@@ -36,7 +36,6 @@ const mining = @import("tabs/mining.zig");
 const messages = @import("../../messages.zig");
 const log = @import("../../log.zig");
 
-const GlobalConfig = config.GlobalConfig;
 const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
@@ -691,7 +690,7 @@ fn closeForExit() bool {
 }
 
 /// Only reached through the hooks init returns, so g_host is set.
-fn liveGlobal() *const GlobalConfig {
+fn liveGlobal() *const config.Global {
     const host = hostPtr() orelse unreachable;
     return host.session.liveGlobal();
 }
@@ -815,7 +814,7 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
 }
 
 /// Picking a file means the sound is wanted.
-fn useSound(alert: session_mod.Ref(config.NotificationTypeConfig), path: []const u8) void {
+fn useSound(alert: session_mod.Ref(config.Alert), path: []const u8) void {
     alert.set("sound_path", path);
     alert.set("sound_enabled", true);
 }
@@ -877,7 +876,7 @@ fn toDwmColor(color: ui.Color) win32.DWORD {
 }
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
-fn savedPosition(settings: *const GlobalConfig) win32.POINT {
+fn savedPosition(settings: *const config.Global) win32.POINT {
     const x = settings.dialog_x orelse return DEFAULT_POSITION;
     const y = settings.dialog_y orelse return DEFAULT_POSITION;
     const position: win32.POINT = .{ .x = x, .y = y };

@@ -36,7 +36,7 @@ const SETTINGS_SECTION = "intel_panel";
 const HEADER_ACTIONS = [_]panel_header.Action{ .mute, .pin, .menu };
 const ROW_ACTIONS = [_]RowAction{ .show_on_map, .copy_name };
 
-const Class = header_panel.HeaderPanel(IntelPanelWindow, INTEL_PANEL_WINDOW_CLASS);
+const Class = header_panel.HeaderPanel(Window, INTEL_PANEL_WINDOW_CLASS);
 
 /// What the Intel Panel's window borrows from App.
 pub const Links = struct {
@@ -47,7 +47,7 @@ pub const Links = struct {
 
 /// Owns whether the Intel Panel shows: inside the map it shows with the map, and alone it has this window and its own settings.
 pub const IntelPanel = struct {
-    window: ?IntelPanelWindow = null,
+    window: ?Window = null,
     visibility: panel_look.Visibility = .{},
     /// Last sync's intel_panel.attached, to catch the panel leaving the map.
     was_attached: bool = false,
@@ -118,7 +118,7 @@ pub const IntelPanel = struct {
             slog.err("Failed to create Intel Panel window: the panel wasn't started", .{});
             return;
         };
-        panel_lifecycle.install(IntelPanelWindow, &self.window, IntelPanelWindow.init(context, links), null, "Intel Panel");
+        panel_lifecycle.install(Window, &self.window, Window.init(context, links), null, "Intel Panel");
     }
 
     /// For panel_lifecycle.
@@ -128,7 +128,7 @@ pub const IntelPanel = struct {
     }
 };
 
-pub const IntelPanelWindow = struct {
+pub const Window = struct {
     panel: PanelWindow,
     /// Borrowed; outlives the window.
     store: *config_mod.ProfileStore,
@@ -160,7 +160,7 @@ pub const IntelPanelWindow = struct {
     header_input: header_panel.HeaderInput = .{},
     menu: panel_menu.PanelMenu = .{},
 
-    pub fn init(context: panel_host.Context, links: Links) !IntelPanelWindow {
+    pub fn init(context: panel_host.Context, links: Links) !Window {
         const intel_settings = &context.store.live.intel_panel;
         try Class.register(context.instance);
         const panel: PanelWindow = try .init(context.allocator, context.instance, INTEL_PANEL_WINDOW_CLASS, "EVE Intel", panel_lifecycle.windowRect(intel_settings), intel_settings.always_on_top);
@@ -174,33 +174,33 @@ pub const IntelPanelWindow = struct {
         };
     }
 
-    pub fn deinit(self: *IntelPanelWindow) void {
+    pub fn deinit(self: *Window) void {
         self.menu.deinit(self.panel.allocator);
         self.header_fonts.deinit(self.panel.allocator);
         self.bold_font.deinit(self.panel.allocator);
         self.panel.deinit();
     }
 
-    pub fn hide(self: *IntelPanelWindow) void {
+    pub fn hide(self: *Window) void {
         self.menu.close();
         self.panel.hide();
     }
 
-    pub fn headerLayout(self: *const IntelPanelWindow) panel_header.Layout {
+    pub fn headerLayout(self: *const Window) panel_header.Layout {
         return .init(@max(1, self.config.intel_panel.width), &HEADER_ACTIONS);
     }
 
-    pub fn toggleCollapsed(self: *IntelPanelWindow) void {
+    pub fn toggleCollapsed(self: *Window) void {
         panel_section.toggleCollapsed(self.store, SETTINGS_SECTION);
         self.redraw();
     }
 
-    pub fn runHeaderAction(self: *IntelPanelWindow, action: panel_header.Action) void {
+    pub fn runHeaderAction(self: *Window, action: panel_header.Action) void {
         const intel_settings = &self.config.intel_panel;
         switch (action) {
             .pin => panel_section.toggleOnTop(self.store, SETTINGS_SECTION),
             .mute => self.store.update(.{ .intel_panel = .{ .mute_sounds = !intel_settings.mute_sounds } }),
-            .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(IntelPanelWindow, self), self.menuButton() orelse return),
+            .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(Window, self), self.menuButton() orelse return),
             .clear => {},
         }
         self.redraw();
@@ -208,16 +208,16 @@ pub const IntelPanelWindow = struct {
     }
 
     /// The ⋯ button in screen pixels.
-    fn menuButton(self: *const IntelPanelWindow) ?Box {
+    fn menuButton(self: *const Window) ?Box {
         const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
         return panel_menu.screenBox(&self.panel, button);
     }
 
-    pub fn menuContents(self: *const IntelPanelWindow) panel_menu_look.Contents {
+    pub fn menuContents(self: *const Window) panel_menu_look.Contents {
         return panel_section.menuContents(self.config, SETTINGS_SECTION, "Intel Panel Settings\u{2026}", true);
     }
 
-    pub fn runMenuAction(self: *IntelPanelWindow, action: panel_menu_look.Action) void {
+    pub fn runMenuAction(self: *Window, action: panel_menu_look.Action) void {
         if (!panel_section.runMenuAction(self.store, SETTINGS_SECTION, action)) switch (action) {
             .command => |command| switch (command) {
                 .settings => self.host.run(.{ .open_settings = .intel_panel }),
@@ -232,18 +232,18 @@ pub const IntelPanelWindow = struct {
         self.redraw();
     }
 
-    pub fn isPositionLocked(self: *const IntelPanelWindow) bool {
+    pub fn isPositionLocked(self: *const Window) bool {
         return self.config.intel_panel.lock_position;
     }
 
     /// Now, for input that changed what the panel shows, rather than on the next tick.
-    pub fn redraw(self: *IntelPanelWindow) void {
+    pub fn redraw(self: *Window) void {
         self.render(self.intel_history) catch |err| {
             slog.err("Failed to redraw Intel Panel window: {}", .{err});
         };
     }
 
-    fn header(self: *const IntelPanelWindow) panel_chrome.Header {
+    fn header(self: *const Window) panel_chrome.Header {
         const intel_settings = &self.config.intel_panel;
         return .{
             .layout = self.headerLayout(),
@@ -255,12 +255,12 @@ pub const IntelPanelWindow = struct {
         };
     }
 
-    pub fn saveWindowPosition(self: *const IntelPanelWindow) void {
+    pub fn saveWindowPosition(self: *const Window) void {
         panel_section.savePosition(self.store, SETTINGS_SECTION, &self.panel);
     }
 
     /// A range segment filters the rows; a hovered row's button runs its action, and the rest of a row shows its system on the map.
-    pub fn onLeftClick(self: *IntelPanelWindow, x: i32, y: i32) void {
+    pub fn onLeftClick(self: *Window, x: i32, y: i32) void {
         if (self.config.intel_panel.collapsed) return;
         if (self.range_layout) |layout| {
             if (layout.rangeAt(x, y)) |range| {
@@ -279,7 +279,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// Null for a message left to Windows.
-    pub fn handleMessage(self: *IntelPanelWindow, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
+    pub fn handleMessage(self: *Window, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
         _ = hwnd;
         _ = wParam;
         switch (msg) {
@@ -307,7 +307,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// From the last render.
-    fn rowAt(self: *const IntelPanelWindow, y: i32) ?usize {
+    fn rowAt(self: *const Window, y: i32) ?usize {
         for (self.row_spans[0..self.drawn_count], 0..) |span, index| {
             if (y >= span[0] and y < span[1]) return index;
         }
@@ -315,7 +315,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// Only the row whose buttons were drawn has any.
-    fn actionAt(self: *const IntelPanelWindow, row_index: usize, x: i32, y: i32) ?RowAction {
+    fn actionAt(self: *const Window, row_index: usize, x: i32, y: i32) ?RowAction {
         if (self.action_row != row_index) return null;
         for (self.action_boxes, ROW_ACTIONS) |action_box, action| {
             if (action_box.containsPoint(x, y)) return action;
@@ -323,7 +323,7 @@ pub const IntelPanelWindow = struct {
         return null;
     }
 
-    fn computeRenderSignature(self: *const IntelPanelWindow, intel_history: *const history.NotificationHistory, entries: []const history.Entry, total_count: usize, panel_header_state: *const panel_chrome.Header) u64 {
+    fn computeRenderSignature(self: *const Window, intel_history: *const history.NotificationHistory, entries: []const history.Entry, total_count: usize, panel_header_state: *const panel_chrome.Header) u64 {
         const intel_settings = &self.config.intel_panel;
         var hasher: std.hash.Wyhash = .init(0);
         panel_chrome.hashHeader(&hasher, panel_header_state);
@@ -344,7 +344,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// Called every tick; redraws only when the render signature changed.
-    pub fn render(self: *IntelPanelWindow, intel_history: *const history.NotificationHistory) !void {
+    pub fn render(self: *Window, intel_history: *const history.NotificationHistory) !void {
         const intel_settings = &self.config.intel_panel;
         self.panel.followTopmost(intel_settings.always_on_top);
         try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
@@ -393,7 +393,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// The newest report in range, after the title of a collapsed panel: its distance, its system in its colour, then the rest.
-    fn drawSummary(self: *const IntelPanelWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, left: i32, right: i32) void {
+    fn drawSummary(self: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, left: i32, right: i32) void {
         if (self.row_count == 0) return;
         const entry = &entries[self.rows[0].first_index];
         const parts = self.partsOf(entry);
@@ -411,7 +411,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// "Within", the range as the panels' segmented control, and how many reports it leaves; returns where they sit, or null without the fonts.
-    fn drawRangeBar(self: *const IntelPanelWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
+    fn drawRangeBar(self: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
         const small_font = self.header_fonts.small.handle orelse return null;
         const label_font = self.panel.font.handle orelse return null;
         // The header's title font is segmented.PICKED_FACE at its size.
@@ -452,13 +452,13 @@ pub const IntelPanelWindow = struct {
         return layout;
     }
 
-    fn rangeState(self: *const IntelPanelWindow, range: types.IntelRange) segmented.State {
+    fn rangeState(self: *const Window, range: types.IntelRange) segmented.State {
         if (range == self.config.intel_panel.range) return .picked;
         return if (self.hovered_range == range) .hovered else .idle;
     }
 
     /// From `top` down, as many as fit; records where each landed.
-    fn drawRows(self: *IntelPanelWindow, bitmap: *const gdi_overlay.OverlayBitmap, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
+    fn drawRows(self: *Window, bitmap: *const gdi_overlay.OverlayBitmap, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
         const dc = bitmap.mem_dc;
         const message_font = self.panel.font.handle orelse return;
         const small_font = self.panel.small_font.handle orelse return;
@@ -491,7 +491,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// Its distance pill, system, clear tag and message, any merged count, the hovered row's buttons, then its age.
-    fn drawRow(self: *IntelPanelWindow, bitmap: *const gdi_overlay.OverlayBitmap, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: win32.Ticks) void {
+    fn drawRow(self: *Window, bitmap: *const gdi_overlay.OverlayBitmap, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: win32.Ticks) void {
         const canvas = bitmap.canvas();
         const dc = bitmap.mem_dc;
         const entry = &entries[row.first_index];
@@ -560,7 +560,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// Ending at `right`; returns where they start, less a gap.
-    fn drawActions(self: *IntelPanelWindow, canvas: pixel_buffer.Canvas, index: usize, right: i32, center_y: i32) i32 {
+    fn drawActions(self: *Window, canvas: pixel_buffer.Canvas, index: usize, right: i32, center_y: i32) i32 {
         var left = right;
         var action_index = ROW_ACTIONS.len;
         while (action_index > 0) {
@@ -585,7 +585,7 @@ pub const IntelPanelWindow = struct {
     }
 
     /// The system, in its colour while the panel colours them, and the rest of the message after its distance.
-    fn partsOf(self: *const IntelPanelWindow, entry: *const history.Entry) RowParts {
+    fn partsOf(self: *const Window, entry: *const history.Entry) RowParts {
         const message = entry.text();
         const is_clear = if (entry.intel) |facts| facts.is_clear else false;
         if (entry.lead) |lead| {

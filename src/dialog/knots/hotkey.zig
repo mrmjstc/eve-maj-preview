@@ -40,7 +40,7 @@ const GROUP_KEY_LABELS = [_]struct { field: []const u8, label: []const u8 }{
 
 comptime {
     var key_count = 0;
-    for (@typeInfo(config.HotkeyGroupConfig).@"struct".field_types) |F| {
+    for (@typeInfo(config.HotkeyGroup).@"struct".field_types) |F| {
         if (F == KeyList) key_count += 1;
     }
     std.debug.assert(key_count == GROUP_KEY_LABELS.len);

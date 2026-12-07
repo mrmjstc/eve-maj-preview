@@ -83,7 +83,7 @@ pub const DIALOG_HOST: dialog_host.Host = .{
 
 /// What main.zig loads from disk before building App.
 pub const Loaded = struct {
-    global_settings: config.GlobalConfig,
+    global_settings: config.Global,
     character_ids: CharacterIds,
     store: config.ProfileStore,
 };
@@ -97,7 +97,7 @@ pub const Persistent = struct {
     exclusions: exclusions_mod.Exclusions,
     check_marks: exclusions_mod.Exclusions,
     /// So a client still loading through a profile switch is still corrected.
-    auto_move: auto_move_mod.AutoMoveVerifier,
+    auto_move: auto_move_mod.Verifier,
     notifications: center.NotificationCenter = .{},
     /// Lists `notifications`' history.
     history_panel: history_panel_mod.HistoryPanel = .{},
@@ -120,7 +120,7 @@ pub const Rebuilt = struct {
     list_window: ?list_view.ListWindow = null,
     hotkey_manager: ?*HotkeyManager = null,
     /// Rebuilt only when a reload changes the log folders.
-    chatlog_monitor: ?*chatlog.ChatlogMonitor = null,
+    chatlog_monitor: ?*chatlog.Monitor = null,
 };
 
 /// start brings its subsystems up and deinit tears them down; main thread only.
@@ -128,7 +128,7 @@ pub const App = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     store: config.ProfileStore,
-    global_settings: config.GlobalConfig,
+    global_settings: config.Global,
     character_ids: CharacterIds,
     /// Its WinEvent hooks find it once start calls listenForEvents, after which App mustn't move.
     scout: scout_mod.Scout,
@@ -137,11 +137,11 @@ pub const App = struct {
     instance: win32.HINSTANCE,
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
-    focus: focus_mod.FocusTracker = .{},
+    focus: focus_mod.Tracker = .{},
     trackers: runtime.Trackers,
     /// The hidden window whose WM_TIMER drives the tick; others post to it.
     timer_hwnd: ?win32.HWND = null,
-    tray_icon: ?tray.TrayIcon = null,
+    tray_icon: ?tray.Icon = null,
     /// Null until the dialog has started.
     dialog: ?dialog_host.DialogHooks = null,
     pending_profile_buf: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
@@ -199,7 +199,7 @@ pub const App = struct {
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
         self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
-        self.tray_icon = try tray.TrayIcon.init(self.allocator, timer_hwnd);
+        self.tray_icon = try tray.Icon.init(self.allocator, timer_hwnd);
         try restart.run(self, timer_hwnd, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| {
             for (self.store.live.characters.items) |character_config| {
@@ -361,7 +361,7 @@ pub const App = struct {
         if (!save.is_profile_dirty and save.global_draft == null) return;
         const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
         // Adopting swaps in the replaced values, which a restart failing after it would otherwise leave in the window's draft.
-        var draft_copy: ?config.GlobalConfig = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
+        var draft_copy: ?config.Global = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
         defer if (draft_copy) |*copy| copy.deinit();
         try restart.run(self, timer_hwnd, null, if (draft_copy) |*copy| copy else null);
         if (save.global_draft == null) return;
@@ -411,7 +411,7 @@ pub const App = struct {
     }
 
     /// The monitor whose worker was running, for the caller to start again.
-    fn pauseChatlogWorker(self: *const App) ?*chatlog.ChatlogMonitor {
+    fn pauseChatlogWorker(self: *const App) ?*chatlog.Monitor {
         const monitor = self.rebuilt.chatlog_monitor orelse return null;
         if (monitor.worker_thread == null) return null;
         monitor.stopWorkerThread();
@@ -993,7 +993,7 @@ pub fn requestExit() void {
 }
 
 /// The settings that reach outside the app: the log, the Run key and the protocol handler.
-pub fn applyGlobalSettings(settings: *const config.GlobalConfig) void {
+pub fn applyGlobalSettings(settings: *const config.Global) void {
     log.setLevel(settings.log_level);
     if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
     // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.

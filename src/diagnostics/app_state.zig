@@ -48,7 +48,7 @@ pub const Sources = struct {
     /// Borrowed for one capture.
     checked_characters: []const []const u8,
     /// Borrowed for one capture.
-    hotkey_groups: []const config.HotkeyGroupConfig,
+    hotkey_groups: []const config.HotkeyGroup,
     /// Borrowed for one capture.
     thumbnails: []const window.ThumbnailWindow,
     /// Borrowed for one capture.

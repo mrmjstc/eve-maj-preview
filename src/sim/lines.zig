@@ -63,7 +63,7 @@ pub const Stamp = struct {
     }
 };
 
-/// The one-shot gamelog lines, each raising one NotificationType.
+/// The one-shot gamelog lines, each raising one notification.Kind.
 pub const Alert = enum {
     fleet_invite,
     fleet_follow,
@@ -92,7 +92,7 @@ pub const Alert = enum {
     jump_cloning,
     conversation_invite,
 
-    /// The NotificationType it raises, by the name profiles save it under.
+    /// The notification.Kind it raises, by the name profiles save it under.
     pub fn notificationName(self: Alert) []const u8 {
         return switch (self) {
             .fleet_invite => "FleetInvite",

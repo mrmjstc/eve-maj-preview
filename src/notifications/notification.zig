@@ -49,7 +49,7 @@ pub const Lead = struct {
     color: u32,
 };
 
-pub const NotificationType = enum {
+pub const Kind = enum {
     fleet_invite,
     fleet_follow,
     fleet_regroup,
@@ -93,7 +93,7 @@ pub const NotificationType = enum {
 };
 
 /// For the History Panel's category filter buttons, and the order the config dialog lists types in.
-pub const NotificationCategory = enum {
+pub const Category = enum {
     fleet,
     mining,
     combat,
@@ -106,7 +106,7 @@ pub const State = enum { on, off, added, removed, suspended, resumed, excluded, 
 
 /// A notification before it's rendered to text; slices are borrowed from the caller.
 pub const Notification = struct {
-    notification_type: NotificationType,
+    notification_type: Kind,
     state: ?State = null,
     source: ?[]const u8 = null,
     target: ?[]const u8 = null,
@@ -129,7 +129,7 @@ pub const CustomText = struct {
     alt: ?[]const u8 = null,
 };
 
-pub fn notificationCategory(notification_type: NotificationType) NotificationCategory {
+pub fn notificationCategory(notification_type: Kind) Category {
     return switch (notification_type) {
         .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband => .fleet,
         .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .crystal_broke => .mining,
@@ -148,7 +148,7 @@ pub fn systemLeadLength(notification: Notification, shown_text: []const u8) ?usi
 }
 
 /// Feedback for something the user just did, as opposed to a game event.
-pub fn isUserAction(notification_type: NotificationType) bool {
+pub fn isUserAction(notification_type: Kind) bool {
     return switch (notification_type) {
         .group_membership, .cycle_exclusion, .hotkey_suspend, .profile_switch, .auto_minimize_toggle, .saved_position_move => true,
         .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .bomb_launcher_empty, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .generic => false,
@@ -156,7 +156,7 @@ pub fn isUserAction(notification_type: NotificationType) bool {
 }
 
 /// notifyAll types, one popup for every client, have no `{character}`.
-pub fn placeholders(notification_type: NotificationType) []const Placeholder {
+pub fn placeholders(notification_type: Kind) []const Placeholder {
     return switch (notification_type) {
         .fleet_invite, .conversation_invite => &PILOT,
         .fleet_follow, .fleet_regroup => &LEADER,
@@ -179,7 +179,7 @@ pub fn placeholders(notification_type: NotificationType) []const Placeholder {
 }
 
 /// A two-state type's second state, which has its own custom text.
-pub fn altState(notification_type: NotificationType) ?State {
+pub fn altState(notification_type: Kind) ?State {
     return switch (notification_type) {
         .self_destruct => .aborted,
         .hotkey_suspend => .resumed,
@@ -191,7 +191,7 @@ pub fn altState(notification_type: NotificationType) ?State {
 }
 
 /// Representative field values for the config dialog's Test button and preview.
-pub fn sample(notification_type: NotificationType) Notification {
+pub fn sample(notification_type: Kind) Notification {
     return switch (notification_type) {
         .self_destruct => .{ .notification_type = notification_type, .state = .started },
         .cycle_exclusion => .{ .notification_type = notification_type, .state = .excluded },
@@ -485,7 +485,7 @@ test "text falls back to the default wording when unset or missing a value" {
 }
 
 test "every placeholder a type offers is filled by its sample" {
-    for (std.enums.values(NotificationType)) |notification_type| {
+    for (std.enums.values(Kind)) |notification_type| {
         const example = sample(notification_type);
         for (placeholders(notification_type)) |placeholder| {
             const value = switch (placeholder.field) {
@@ -503,7 +503,7 @@ test "every placeholder a type offers is filled by its sample" {
 
 test "every notification type's sample has wording" {
     var buf: [64]u8 = undefined;
-    for (std.enums.values(NotificationType)) |notification_type| {
+    for (std.enums.values(Kind)) |notification_type| {
         try testing.expect(defaultText(sample(notification_type), &buf).len > 0);
     }
 }

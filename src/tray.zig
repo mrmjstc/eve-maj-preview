@@ -84,7 +84,7 @@ const GroupCommand = struct {
     action: url.GroupAction,
 };
 
-pub const TrayIcon = struct {
+pub const Icon = struct {
     hwnd: win32.HWND,
     icon_data: win32.NOTIFYICONDATAA,
     allocator: std.mem.Allocator,
@@ -98,8 +98,8 @@ pub const TrayIcon = struct {
     taskbar_created_message: win32.UINT = 0,
 
     /// Fails only without an icon to show; a notification area that isn't ready yet is retried.
-    pub fn init(allocator: std.mem.Allocator, hwnd: win32.HWND) !TrayIcon {
-        var tray: TrayIcon = .{
+    pub fn init(allocator: std.mem.Allocator, hwnd: win32.HWND) !Icon {
+        var tray: Icon = .{
             .hwnd = hwnd,
             .icon_data = std.mem.zeroes(win32.NOTIFYICONDATAA),
             .allocator = allocator,
@@ -141,7 +141,7 @@ pub const TrayIcon = struct {
         return tray;
     }
 
-    pub fn deinit(self: *TrayIcon) void {
+    pub fn deinit(self: *Icon) void {
         if (self.is_shown) _ = win32.Shell_NotifyIconA(win32.NIM_DELETE, &self.icon_data);
         if (self.owns_icon) _ = win32.DestroyIcon(self.icon_data.hIcon);
         self.freeProfiles();
@@ -149,7 +149,7 @@ pub const TrayIcon = struct {
     }
 
     /// Explorer sends TaskbarCreated when it starts or restarts with an empty notification area; false for any other message.
-    pub fn handleTaskbarCreated(self: *TrayIcon, msg: win32.UINT) bool {
+    pub fn handleTaskbarCreated(self: *Icon, msg: win32.UINT) bool {
         if (self.taskbar_created_message == 0 or msg != self.taskbar_created_message) return false;
         self.show();
         if (self.is_shown) {
@@ -161,20 +161,20 @@ pub const TrayIcon = struct {
     }
 
     /// From the tick: adds a missing icon at most every RETRY_INTERVAL_MS.
-    pub fn retryIfMissing(self: *TrayIcon, now: win32.Ticks) void {
+    pub fn retryIfMissing(self: *Icon, now: win32.Ticks) void {
         if (self.is_shown or now.elapsedSince(self.last_show_attempt) < RETRY_INTERVAL_MS) return;
         self.show();
         if (self.is_shown) slog.info("Added the system tray icon", .{});
     }
 
     /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
-    fn show(self: *TrayIcon) void {
+    fn show(self: *Icon) void {
         self.last_show_attempt = win32.Ticks.now();
         self.is_shown = win32.toBool(win32.Shell_NotifyIconA(win32.NIM_ADD, &self.icon_data)) or
             win32.toBool(win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.icon_data));
     }
 
-    fn listenForTaskbarCreated(self: *TrayIcon) void {
+    fn listenForTaskbarCreated(self: *Icon) void {
         self.taskbar_created_message = win32.RegisterWindowMessageA("TaskbarCreated");
         if (self.taskbar_created_message == 0) {
             slog.warn("Failed to register for Explorer restarts, so a lost tray icon comes back by retry only: error {d}", .{win32.GetLastError()});
@@ -186,13 +186,13 @@ pub const TrayIcon = struct {
         }
     }
 
-    fn freeProfiles(self: *TrayIcon) void {
+    fn freeProfiles(self: *Icon) void {
         for (self.profiles.items) |profile| self.allocator.free(profile);
         self.profiles.deinit(self.allocator);
         self.profiles = .empty;
     }
 
-    pub fn handleTrayMessage(self: *TrayIcon, lParam: win32.LPARAM, app: *App) void {
+    pub fn handleTrayMessage(self: *Icon, lParam: win32.LPARAM, app: *App) void {
         if (lParam == win32.WM_RBUTTONUP) {
             self.showContextMenu(app);
         } else if (lParam == win32.WM_LBUTTONDBLCLK) {
@@ -201,7 +201,7 @@ pub const TrayIcon = struct {
         }
     }
 
-    fn showContextMenu(self: *TrayIcon, app: *App) void {
+    fn showContextMenu(self: *Icon, app: *App) void {
         const config = &app.store.live;
         var cursor_position: win32.POINT = undefined;
         if (!win32.toBool(win32.GetCursorPos(&cursor_position))) {
@@ -269,7 +269,7 @@ pub const TrayIcon = struct {
     }
 
     /// Re-reads the profiles, so the list matches the folder each time the menu opens.
-    fn appendProfiles(self: *TrayIcon, io: std.Io, profile_menu: win32.HMENU, current_profile: []const u8) void {
+    fn appendProfiles(self: *Icon, io: std.Io, profile_menu: win32.HMENU, current_profile: []const u8) void {
         self.freeProfiles();
         self.profiles = config_mod.listProfiles(self.allocator, io) catch |err| blk: {
             slog.err("Failed to enumerate profiles: {}", .{err});
@@ -292,7 +292,7 @@ pub const TrayIcon = struct {
     }
 
     /// Each item's ID is `id_base` plus its group index.
-    fn appendGroupMenu(self: *const TrayIcon, menu: win32.HMENU, groups: []const config_mod.HotkeyGroupConfig, id_base: usize, label: [*:0]const u8) void {
+    fn appendGroupMenu(self: *const Icon, menu: win32.HMENU, groups: []const config_mod.HotkeyGroup, id_base: usize, label: [*:0]const u8) void {
         if (groups.len == 0) {
             _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, 0, label);
             return;
@@ -303,7 +303,7 @@ pub const TrayIcon = struct {
             return;
         };
         for (groups[0..@min(groups.len, MAX_GROUP_ITEMS)], 0..) |*group, i| {
-            var name_buf: [config_mod.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+            var name_buf: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
             const terminated_name = self.allocator.dupeSentinel(u8, group.displayName(&name_buf, i), 0) catch |err| {
                 slog.warn("Failed to copy group name '{s}' for tray menu: {}", .{ group.name, err });
                 continue;
@@ -314,7 +314,7 @@ pub const TrayIcon = struct {
         _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(group_menu), label);
     }
 
-    pub fn handleMenuCommand(self: *const TrayIcon, command_id: u16, app: *App) void {
+    pub fn handleMenuCommand(self: *const Icon, command_id: u16, app: *App) void {
         if (command_id >= IDM_PROFILE_BASE and command_id < IDM_PROFILE_BASE + MAX_PROFILE_ITEMS) {
             const index = command_id - IDM_PROFILE_BASE;
             if (index >= self.profiles.items.len) return;

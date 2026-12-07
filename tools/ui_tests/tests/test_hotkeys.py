@@ -24,7 +24,7 @@ def minimized(session, *names: str) -> bool:
     return all(session.clients[name].window().is_minimized for name in names)
 
 
-@covers("HotkeysConfig.hotkeyMinimizeAll")
+@covers("Hotkeys.hotkeyMinimizeAll")
 def test_the_minimize_all_key_minimizes_every_client(session):
     session.use(bound("hotkeyMinimizeAll"))
     start(session, ALPHA, BRAVO)
@@ -33,7 +33,7 @@ def test_the_minimize_all_key_minimizes_every_client(session):
     wait_for("every client to be minimized", lambda: minimized(session, ALPHA, BRAVO))
 
 
-@covers("HotkeysConfig.hotkeyCloseAll")
+@covers("Hotkeys.hotkeyCloseAll")
 def test_the_close_all_key_closes_every_client(session):
     session.use(bound("hotkeyCloseAll"))
     start(session, ALPHA, BRAVO)
@@ -42,7 +42,7 @@ def test_the_close_all_key_closes_every_client(session):
     wait_for("every client to close", lambda: not session.running_names(), details=session.running_names)
 
 
-@covers("HotkeysConfig.hotkeyCloseActive")
+@covers("Hotkeys.hotkeyCloseActive")
 def test_the_close_active_key_closes_only_the_focused_client(session):
     session.use(bound("hotkeyCloseActive"))
     start(session, ALPHA, BRAVO)
@@ -51,7 +51,7 @@ def test_the_close_active_key_closes_only_the_focused_client(session):
     wait_for("only Alpha to close", lambda: session.running_names() == {BRAVO}, details=session.running_names)
 
 
-@covers("HotkeysConfig.hotkeyToggleVisibility")
+@covers("Hotkeys.hotkeyToggleVisibility")
 def test_the_toggle_visibility_key_hides_and_restores_thumbnails(session):
     session.use(bound("hotkeyToggleVisibility"))
     start(session, ALPHA, BRAVO)
@@ -62,7 +62,7 @@ def test_the_toggle_visibility_key_hides_and_restores_thumbnails(session):
     session.wait_for_thumbnails({ALPHA, BRAVO})
 
 
-@covers("HotkeysConfig.hotkeyToggleExclusion")
+@covers("Hotkeys.hotkeyToggleExclusion")
 def test_the_toggle_exclusion_key_excludes_and_includes_the_focused_client(session):
     session.use(bound("hotkeyToggleExclusion"))
     start(session, ALPHA, BRAVO)
@@ -73,7 +73,7 @@ def test_the_toggle_exclusion_key_excludes_and_includes_the_focused_client(sessi
     wait_for("Alpha to be included again", lambda: session.excluded() == [], details=session.excluded)
 
 
-@covers("HotkeysConfig.hotkeyNextExcluded", "HotkeysConfig.hotkeyPreviousExcluded")
+@covers("Hotkeys.hotkeyNextExcluded", "Hotkeys.hotkeyPreviousExcluded")
 def test_the_excluded_keys_cycle_only_excluded_clients(session):
     session.use({"hotkeys": {"hotkeyNextExcluded": key(KEY), "hotkeyPreviousExcluded": key(KEY + 1)}})
     start(session, ALPHA, BRAVO, CHARLIE)
@@ -92,7 +92,7 @@ def test_the_excluded_keys_cycle_only_excluded_clients(session):
     session.wait_for_foreground(first)
 
 
-@covers("HotkeysConfig.hotkeySuspend")
+@covers("Hotkeys.hotkeySuspend")
 def test_the_suspend_key_stops_other_hotkeys_until_pressed_again(session):
     session.use({"hotkeys": {"hotkeySuspend": key(KEY), "hotkeyMinimizeAll": key(KEY + 1)}})
     start(session, ALPHA, BRAVO)
@@ -120,7 +120,7 @@ def test_holding_the_suspend_key_toggles_it_once(session):
     stays("hotkeys to stay suspended", lambda: (session.state() or {}).get("are_hotkeys_suspended"), 1.0)
 
 
-@covers("HotkeysConfig.hotkeyExitApp")
+@covers("Hotkeys.hotkeyExitApp")
 def test_the_exit_key_quits_the_app(session):
     session.use(bound("hotkeyExitApp"))
     start(session, ALPHA)
@@ -129,7 +129,7 @@ def test_the_exit_key_quits_the_app(session):
     wait_for("the app to exit", lambda: session.app.poll() is not None)
 
 
-@covers("HotkeysConfig.hotkeyMoveToSavedPositions", "CharacterConfig.windowPosition")
+@covers("Hotkeys.hotkeyMoveToSavedPositions", "Character.windowPosition")
 def test_the_move_to_saved_positions_key_moves_clients_there(session):
     session.use({**bound("hotkeyMoveToSavedPositions"), "characters": [{"name": ALPHA, "windowPosition": {"x": 300, "y": 200}}]})
     start(session, ALPHA)
@@ -140,7 +140,7 @@ def test_the_move_to_saved_positions_key_moves_clients_there(session):
              details=lambda: (window().left, window().top))
 
 
-@covers("CharacterConfig.hotkey")
+@covers("Character.hotkey")
 def test_a_characters_own_key_focuses_that_client(session):
     session.use({"characters": [{"name": BRAVO, "hotkey": key()}]})
     start(session, ALPHA, BRAVO)
@@ -149,7 +149,7 @@ def test_a_characters_own_key_focuses_that_client(session):
     session.wait_for_foreground(BRAVO)
 
 
-@covers("HotkeysConfig.requireEveFocus")
+@covers("Hotkeys.requireEveFocus")
 def test_require_eve_focus_ignores_keys_pressed_in_other_apps(session):
     session.use(bound("hotkeyMinimizeAll", requireEveFocus=True))
     start(session, ALPHA)
@@ -171,7 +171,7 @@ def test_keys_work_in_other_apps_by_default(session):
     wait_for("Alpha to be minimized", lambda: minimized(session, ALPHA))
 
 
-@covers("HotkeysConfig.exactHotkeyModifiers")
+@covers("Hotkeys.exactHotkeyModifiers")
 def test_exact_modifiers_ignore_a_key_pressed_with_an_extra_modifier(session):
     session.use(bound("hotkeyMinimizeAll", exactHotkeyModifiers=True))
     start(session, ALPHA)
@@ -202,7 +202,7 @@ def held_cycle(session, allows_repeat: bool) -> str:
     return session.foreground_client()
 
 
-@covers("HotkeysConfig.allowHotkeyAutoRepeat")
+@covers("Hotkeys.allowHotkeyAutoRepeat")
 def test_auto_repeat_cycles_again_while_the_key_is_held(session):
     check(held_cycle(session, True) == CHARLIE, "holding the key didn't cycle a second time")
 

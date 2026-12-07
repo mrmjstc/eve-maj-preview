@@ -10,7 +10,7 @@ const SCREEN_Y = ranges_mod.SCREEN_Y;
 const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
 const MERGE_WINDOW_SEC = .{ 1, 300 };
 
-pub const ListViewConfig = struct {
+pub const ListView = struct {
     x: i32 = 10,
     y: i32 = 10,
     order: types.ListViewOrder = .configured_characters,
@@ -72,15 +72,15 @@ pub const ListViewConfig = struct {
         .hide_debounce_ms = HIDE_DEBOUNCE_MS,
     };
 
-    pub fn validate(self: *ListViewConfig) void {
-        ranges_mod.clamp(ListViewConfig, self);
+    pub fn validate(self: *ListView) void {
+        ranges_mod.clamp(ListView, self);
     }
 
-    pub const Wire = wire.Wire(ListViewConfig);
+    pub const Wire = wire.Wire(ListView);
 };
 
 /// The panel listing recent notifications.
-pub const HistoryPanelConfig = struct {
+pub const HistoryPanel = struct {
     show: bool = false,
     x: i32 = 10,
     y: i32 = 250,
@@ -125,14 +125,14 @@ pub const HistoryPanelConfig = struct {
         .hide_debounce_ms = HIDE_DEBOUNCE_MS,
     };
 
-    pub fn validate(self: *HistoryPanelConfig) void {
-        ranges_mod.clamp(HistoryPanelConfig, self);
+    pub fn validate(self: *HistoryPanel) void {
+        ranges_mod.clamp(HistoryPanel, self);
     }
 
-    pub const Wire = wire.Wire(HistoryPanelConfig);
+    pub const Wire = wire.Wire(HistoryPanel);
 };
 
-pub const MapPanelConfig = struct {
+pub const MapPanel = struct {
     show: bool = false,
     x: i32 = 330,
     y: i32 = 60,
@@ -222,18 +222,18 @@ pub const MapPanelConfig = struct {
         .hide_debounce_ms = HIDE_DEBOUNCE_MS,
     };
 
-    pub fn validate(self: *MapPanelConfig) void {
-        ranges_mod.clamp(MapPanelConfig, self);
+    pub fn validate(self: *MapPanel) void {
+        ranges_mod.clamp(MapPanel, self);
     }
 
-    pub fn killLifetimeSeconds(self: *const MapPanelConfig) i64 {
+    pub fn killLifetimeSeconds(self: *const MapPanel) i64 {
         return @as(i64, @max(1, self.kill_lifetime_min)) * std.time.s_per_min;
     }
 
-    pub const Wire = wire.Wire(MapPanelConfig);
+    pub const Wire = wire.Wire(MapPanel);
 };
 
-pub const IntelPanelConfig = struct {
+pub const IntelPanel = struct {
     show: bool = false,
     /// Draws it as a card inside the Map Panel, which then decides its size, position and when it shows.
     attached: bool = true,
@@ -278,9 +278,9 @@ pub const IntelPanelConfig = struct {
         .opacity = ranges_mod.OPACITY,
     };
 
-    pub fn validate(self: *IntelPanelConfig) void {
-        ranges_mod.clamp(IntelPanelConfig, self);
+    pub fn validate(self: *IntelPanel) void {
+        ranges_mod.clamp(IntelPanel, self);
     }
 
-    pub const Wire = wire.Wire(IntelPanelConfig);
+    pub const Wire = wire.Wire(IntelPanel);
 };

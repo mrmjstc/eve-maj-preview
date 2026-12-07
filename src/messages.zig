@@ -12,7 +12,7 @@ pub const WM_HOOK_REQUEST = win32.WM_APP + 20;
 pub const WM_KEY_CAPTURED = win32.WM_APP + 21;
 /// Posted to the timer window when an ore price fetch finishes; the result waits in ore_prices.Fetcher.takeAll.
 pub const WM_ORE_PRICES_FETCHED = win32.WM_APP + 22;
-/// Posted to the timer window when the chatlog worker queues findings; they wait in ChatlogMonitor.drain.
+/// Posted to the timer window when the chatlog worker queues findings; they wait in chatlog.Monitor.drain.
 pub const WM_CHATLOG_FINDINGS = win32.WM_APP + 23;
 
 pub const TICK_TIMER_ID: usize = 1;

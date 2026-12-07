@@ -43,7 +43,7 @@ pub const Trackers = struct {
     /// Owned; main thread only.
     resources: ?*resources_mod.ResourceTracker = null,
     /// Owned; main thread only.
-    ping: ?*ping_mod.PingTracker = null,
+    ping: ?*ping_mod.Tracker = null,
     last_dps_update: win32.Ticks = .{},
     last_mining_update: win32.Ticks = .{},
     last_bounty_update: win32.Ticks = .{},
@@ -56,7 +56,7 @@ pub const Trackers = struct {
     }
 
     /// Keeps enabled trackers' history; without `monitor`, the log-fed trackers are dropped.
-    pub fn setup(self: *Trackers, config: *const Config, monitor: ?*chatlog.ChatlogMonitor) void {
+    pub fn setup(self: *Trackers, config: *const Config, monitor: ?*chatlog.Monitor) void {
         // Checked before reconcile, which can free a tracker the worker still reads.
         if (monitor) |active_monitor| {
             if (!active_monitor.isWorkerStopped("trackers")) return;
@@ -66,7 +66,7 @@ pub const Trackers = struct {
         self.reconcile(tracker_mod.MiningTracker, &self.mining, has_monitor and config.tracksMining(), config.mining.window_seconds, "Mining rate");
         self.reconcile(tracker_mod.BountyTracker, &self.bounty, has_monitor and config.tracksBounty(), config.bounty.window_seconds, "Bounty rate");
         self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
-        self.setupSampler(ping_mod.PingTracker, &self.ping, config.tracksPing(), "Ping");
+        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
 
         if (monitor) |active_monitor| active_monitor.setTrackers(self.combat, self.mining, self.bounty);
     }
@@ -77,7 +77,7 @@ pub const Trackers = struct {
         self.destroy(tracker_mod.MiningTracker, &self.mining, null);
         self.destroy(tracker_mod.BountyTracker, &self.bounty, null);
         self.destroy(resources_mod.ResourceTracker, &self.resources, null);
-        self.destroy(ping_mod.PingTracker, &self.ping, null);
+        self.destroy(ping_mod.Tracker, &self.ping, null);
     }
 
     fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: u32, label: []const u8) void {
@@ -147,7 +147,7 @@ pub const Trackers = struct {
             }
         }
 
-        self.setupSampler(ping_mod.PingTracker, &self.ping, config.tracksPing(), "Ping");
+        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
         if (self.ping) |tracker| {
             var has_changed = tracker.poll();
             if (schedule.isDue(now.elapsedSince(self.last_ping_update), config.ping.update_interval_ms, tick_interval_ms)) {
@@ -212,7 +212,7 @@ fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windo
     }
 }
 
-fn pushPing(tracker: *const ping_mod.PingTracker, roster: *Roster, windows: []const scout.EveWindow) void {
+fn pushPing(tracker: *const ping_mod.Tracker, roster: *Roster, windows: []const scout.EveWindow) void {
     for (windows) |eve_window| {
         const ping = tracker.pingOf(eve_window.process_id);
         roster.updateStats(eve_window.hwnd, ActivityStats.setPing, .{ ping.is_connected, ping.rtt_ms });

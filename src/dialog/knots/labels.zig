@@ -16,8 +16,8 @@ const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
     .{ "BorderStyle.DashDot", "Dash-Dot" },
     .{ "ExclusionOverlayStyle.X", "Cross" },
     .{ "HoverCursor.Default", "Default (Arrow)" },
-    .{ "LogLevel.warn", "Warning" },
-    .{ "LogLevel.err", "Error" },
+    .{ "Level.warn", "Warning" },
+    .{ "Level.err", "Error" },
     // Each language in its own words, so it can be found whatever the window is showing.
     .{ "Language.en", "English" },
     .{ "Language.de", "Deutsch" },

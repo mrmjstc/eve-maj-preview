@@ -170,7 +170,7 @@ pub const PingText = struct {
 };
 
 /// Decided live by ThumbnailWindow.effectiveRenderState, never saved.
-pub const ThumbnailState = enum {
+pub const State = enum {
     inactive,
     active,
     alert,
@@ -178,7 +178,7 @@ pub const ThumbnailState = enum {
     dragging,
 };
 
-pub const StateVisualConfig = struct {
+pub const StateVisual = struct {
     border_width: ?u8 = null,
     border_color: ?u32 = null,
     border_style: ?types.BorderStyle = null,
@@ -191,14 +191,14 @@ pub const StateVisualConfig = struct {
         .border_width = BORDER_WIDTH,
     };
 
-    pub fn validate(self: *StateVisualConfig) void {
-        ranges_mod.clamp(StateVisualConfig, self);
+    pub fn validate(self: *StateVisual) void {
+        ranges_mod.clamp(StateVisual, self);
     }
 
-    pub const Wire = wire.Wire(StateVisualConfig);
+    pub const Wire = wire.Wire(StateVisual);
 };
 
-pub const ThumbnailConfig = struct {
+pub const Thumbnail = struct {
     width: i32 = 282,
     height: i32 = 158,
 
@@ -241,19 +241,19 @@ pub const ThumbnailConfig = struct {
     hide_debounce_ms: u32 = 500,
 
     /// Only `active` leaves show_thumbnail null, meaning "use active_thumbnail_hidden".
-    active: StateVisualConfig = .{ .show_thumbnail = null },
-    inactive: StateVisualConfig = .{ .show_thumbnail = true },
-    alert: StateVisualConfig = .{ .show_thumbnail = true },
-    minimized: StateVisualConfig = .{ .show_thumbnail = true },
-    dragging: StateVisualConfig = .{ .show_thumbnail = true },
+    active: StateVisual = .{ .show_thumbnail = null },
+    inactive: StateVisual = .{ .show_thumbnail = true },
+    alert: StateVisual = .{ .show_thumbnail = true },
+    minimized: StateVisual = .{ .show_thumbnail = true },
+    dragging: StateVisual = .{ .show_thumbnail = true },
 
     /// A blank thumbnail's fill when its character has no colour of its own.
-    pub fn blankFill(self: *const ThumbnailConfig, active_border_color: u32) u32 {
+    pub fn blankFill(self: *const Thumbnail, active_border_color: u32) u32 {
         if (!self.blank_dims_border) return self.blank_thumbnail_color;
         return color_mod.mix(active_border_color, 0xFF000000, BLANK_BORDER_PERCENT);
     }
 
-    pub fn getStateConfig(self: *const ThumbnailConfig, state: ThumbnailState) StateVisualConfig {
+    pub fn stateVisual(self: *const Thumbnail, state: State) StateVisual {
         return switch (state) {
             .active => self.active,
             .inactive => self.inactive,
@@ -275,11 +275,11 @@ pub const ThumbnailConfig = struct {
         .hide_debounce_ms = .{ 0, 5000 },
     };
 
-    pub fn validate(self: *ThumbnailConfig) void {
-        ranges_mod.clamp(ThumbnailConfig, self);
+    pub fn validate(self: *Thumbnail) void {
+        ranges_mod.clamp(Thumbnail, self);
     }
 
-    pub const Wire = wire.Wire(ThumbnailConfig);
+    pub const Wire = wire.Wire(Thumbnail);
 };
 
 /// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.

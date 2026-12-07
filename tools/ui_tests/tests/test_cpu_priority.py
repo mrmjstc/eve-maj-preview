@@ -58,7 +58,7 @@ def focus_alpha(session, profile: dict | None = None):
     session.switch_to(ALPHA)
 
 
-@covers("CpuPriorityConfig.raiseFocusedClient", "CpuPriorityConfig.lowerBackgroundClients", "CpuPriorityConfig.backgroundEfficiencyMode")
+@covers("CpuPriority.raiseFocusedClient", "CpuPriority.lowerBackgroundClients", "CpuPriority.backgroundEfficiencyMode")
 def test_cpu_priority_raises_the_focused_client_and_slows_the_others(session):
     focus_alpha(session)
     wait_for("Alpha to be raised", lambda: is_at(session, ALPHA, "above_normal", "default"),
@@ -78,7 +78,7 @@ def test_switching_gives_a_slowed_client_its_speed_back(session):
              details=lambda: speed(session, ALPHA))
 
 
-@covers("CharacterConfig.excludeFromCpuPriority")
+@covers("Character.excludeFromCpuPriority")
 def test_an_excluded_character_is_never_slowed(session):
     focus_alpha(session, {"characters": [{"name": BRAVO, "excludeFromCpuPriority": True}]})
     wait_for("Bravo to be kept out of efficiency mode", lambda: is_at(session, BRAVO, "normal", "never"),

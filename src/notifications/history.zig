@@ -10,7 +10,7 @@ const config = @import("../config.zig");
 pub const CAPACITY = 30;
 
 comptime {
-    if (config.HistoryPanelConfig.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
+    if (config.HistoryPanel.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
 }
 
 /// What an intel report's entry knows besides its text.
@@ -24,7 +24,7 @@ pub const IntelFacts = struct {
 /// One past notification a panel lists; fixed-size buffers avoid a heap allocation per notification.
 pub const Entry = struct {
     source_hwnd: win32.HWND,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     character_name_buf: [64]u8 = undefined,
     character_name_length: u8 = 0,
     text_buf: [96]u8 = undefined,
@@ -57,7 +57,7 @@ pub const NewEntry = struct {
     character_name: []const u8,
     /// Borrowed for the call; push copies it.
     text: []const u8,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     timestamp: win32.Ticks,
     character_color: ?u32 = null,
     text_color: ?u32 = null,

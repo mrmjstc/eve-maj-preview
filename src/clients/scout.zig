@@ -4,7 +4,7 @@ const win32 = @import("../platform/win32.zig");
 const config_mod = @import("../config.zig");
 const log = @import("../log.zig");
 
-const WindowFilterConfig = config_mod.WindowFilterConfig;
+const WindowFilter = config_mod.WindowFilter;
 const slog = log.Scoped("scout");
 
 /// character_name before login or after logout while the client window stays open.
@@ -213,7 +213,7 @@ pub const Scout = struct {
     }
 
     /// Tracks the windows `filters` match; borrows `filters` for the call alone.
-    pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilterConfig) !void {
+    pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilter) !void {
         var scan: Scan = .{ .scout = self, .filters = filters };
         if (walkTopLevelWindows(&scan)) return;
         slog.debug("Window walk cut short, scanning with EnumWindows instead", .{});
@@ -314,7 +314,7 @@ pub const Scout = struct {
     }
 
     /// Once per tick; caller deinits the result, and `filters` are only read while scanning.
-    pub fn update(self: *Scout, should_scan: bool, filters: []const WindowFilterConfig) UpdateResult {
+    pub fn update(self: *Scout, should_scan: bool, filters: []const WindowFilter) UpdateResult {
         self.dropDestroyedWindows();
         if (should_scan) self.dropClosedWindows();
         const closed = self.pending_closed;
@@ -380,7 +380,7 @@ pub const Scout = struct {
     }
 
     /// After a reload, before thumbnails rebuild: drops windows no filter matches now, as scans skip tracked ones, and renames those whose filter was.
-    pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilterConfig) void {
+    pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
         var i: usize = self.windows.items.len;
         while (i > 0) {
             i -= 1;
@@ -399,7 +399,7 @@ pub const Scout = struct {
 const Scan = struct {
     scout: *Scout,
     /// Borrowed for the scan.
-    filters: []const WindowFilterConfig,
+    filters: []const WindowFilter,
 };
 
 /// Set by listenForEvents, for the WinEvent callbacks alone.
@@ -426,7 +426,7 @@ pub fn anyCharacterLoggedIn(windows: []const EveWindow) bool {
 }
 
 /// Whether a scan would track `hwnd`, for a window focused before a scan has found it.
-pub fn matchesFilters(filters: []const WindowFilterConfig, hwnd: win32.HWND) bool {
+pub fn matchesFilters(filters: []const WindowFilter, hwnd: win32.HWND) bool {
     // Class first, as in a scan: most windows focused fail it, sparing their process a query.
     var class_name_buffer: [MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
     const class_name = win32.getClassName(hwnd, &class_name_buffer) orelse return false;
@@ -463,7 +463,7 @@ fn freeNameChanges(allocator: std.mem.Allocator, list: *std.ArrayList(NameChange
 }
 
 /// First filter matching both class and executable; a null executable_path checks the class alone.
-fn matchingFilter(filters: []const WindowFilterConfig, class_name: []const u8, executable_path: ?[]const u8) ?*const WindowFilterConfig {
+fn matchingFilter(filters: []const WindowFilter, class_name: []const u8, executable_path: ?[]const u8) ?*const WindowFilter {
     for (filters) |*filter| {
         if (!filter.matchesClass(class_name)) continue;
         if (executable_path) |path| {
@@ -474,7 +474,7 @@ fn matchingFilter(filters: []const WindowFilterConfig, class_name: []const u8, e
     return null;
 }
 
-fn currentFilter(filters: []const WindowFilterConfig, hwnd: win32.HWND, process_id: win32.DWORD) ?*const WindowFilterConfig {
+fn currentFilter(filters: []const WindowFilter, hwnd: win32.HWND, process_id: win32.DWORD) ?*const WindowFilter {
     var class_name_buffer: [MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
     const class_name = win32.getClassName(hwnd, &class_name_buffer) orelse return null;
 

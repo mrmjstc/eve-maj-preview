@@ -19,8 +19,6 @@ const Box = box_mod.Box;
 const Row = history_look.Row;
 const Names = history_look.Names;
 const Canvas = pixel_buffer.Canvas;
-const IntelPanelConfig = panels.IntelPanelConfig;
-const NotificationConfig = notifications_mod.NotificationConfig;
 
 pub const INTEL_EMPTY_TEXT = "No intel yet";
 /// Granularity of the timestamp text baked into the render signature, so it doesn't redraw every scan tick.
@@ -70,7 +68,7 @@ pub const HistoryPlace = struct {
 };
 
 /// What the Intel Panel's rows depend on, for a render signature.
-pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory, entries: []const history.Entry, intel_settings: *const IntelPanelConfig, notifications: *const NotificationConfig) void {
+pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory, entries: []const history.Entry, intel_settings: *const panels.IntelPanel, notifications: *const notifications_mod.Notifications) void {
     hasher.update(std.mem.asBytes(&intel_history.revision));
     hasher.update(std.mem.asBytes(&intel_settings.color_system_names));
     hasher.update(std.mem.asBytes(&intel_settings.show_timestamp));
@@ -80,7 +78,7 @@ pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.Notific
 }
 
 /// What the rows' pixels depend on, for a panel's render signature.
-pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, notifications: *const NotificationConfig, shows_timestamp: bool) void {
+pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, notifications: *const notifications_mod.Notifications, shows_timestamp: bool) void {
     const now = win32.Ticks.now();
     for (entries) |*entry| {
         hasher.update(entry.characterName());
@@ -98,7 +96,7 @@ pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, not
 }
 
 /// The row's lead, else its system, over the rest of its message, with its distance, any merged count and its age on the first line.
-pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const NotificationConfig, area: StackedArea, now: win32.Ticks) void {
+pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, area: StackedArea, now: win32.Ticks) void {
     const entry = &entries[row.first_index];
     var message = entry.text();
     var heading: []const u8 = message;
@@ -173,7 +171,7 @@ pub fn historyRowHeight(line_height: i32, small_height: i32, name_line_count: us
 }
 
 /// Its category's glyph, who it's from, its message, a merged row's count and its age, then an expanded row's names.
-pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const NotificationConfig, place: HistoryPlace, now: win32.Ticks) void {
+pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: win32.Ticks) void {
     const entry = &entries[row.first_index];
     const row_box = place.box;
     if (place.is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
@@ -263,6 +261,6 @@ fn drawMutedBefore(dc: win32.HDC, text: []const u8, left: i32, right: *i32, top:
     right.* -= history_look.TEXT_GAP;
 }
 
-fn messageColor(notifications: *const NotificationConfig, entry: *const history.Entry) u32 {
+fn messageColor(notifications: *const notifications_mod.Notifications, entry: *const history.Entry) u32 {
     return entry.text_color orelse history_look.messageColor(notifications, entry.notification_type);
 }

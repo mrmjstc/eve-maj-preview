@@ -19,7 +19,7 @@ const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const ListRef = session.Ref(config.ListViewConfig);
+const ListRef = session.Ref(config.ListView);
 const PART_PADDING = panel_preview.PART_PADDING;
 const Window = window_mod.Window;
 
@@ -577,8 +577,8 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .active_color = active_color,
         .name_colors = name_colors,
         .system_colors = system_colors,
-        .notification_color = profile.notifications.getTypeConfig(.fleet_invite).text_color orelse list_settings.notification_color,
-        .chip_color = profile.notifications.getTypeConfig(.fleet_invite).chip_color orelse list_settings.notification_chip_color,
+        .notification_color = profile.notifications.alertFor(.fleet_invite).text_color orelse list_settings.notification_color,
+        .chip_color = profile.notifications.alertFor(.fleet_invite).chip_color orelse list_settings.notification_chip_color,
         .name_size = @as(f32, @floatFromInt(list_settings.font_size)) * scale,
         .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.font_size))) * scale,
         .small_font_size = list_look.smallFontSize(list_settings.font_size),

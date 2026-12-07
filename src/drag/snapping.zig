@@ -54,7 +54,7 @@ pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
     return snap_math.screenEdges(drag.x, drag.y, drag.width, drag.height, threshold, monitors.nearestMonitorBounds(drag.hwnd).bounds);
 }
 
-/// Screen edges, then thumbnail edges, then panel edges, as `settings` (a SnappingConfig or PanelSnappingConfig) turns each on.
+/// Screen edges, then thumbnail edges, then panel edges, as `settings` (a Snapping or PanelSnapping) turns each on.
 fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag) SnapPosition {
     const threshold = settings.threshold;
     var result = drag.position();

@@ -26,7 +26,7 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Button = ui.component.Button;
 const ProfileRef = session.Ref(config.Config);
-const CharacterRef = session.Ref(config.CharacterConfig);
+const CharacterRef = session.Ref(config.Character);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -89,7 +89,7 @@ fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own; `logged_in_names` borrows from positions.openClients.
-fn characterRow(window: *Window, context: *ui.Frame, character: *const config.CharacterConfig, index: usize, logged_in_names: []const []const u8, lifted_style: ?*const ui.Style) !void {
+fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Character, index: usize, logged_in_names: []const []const u8, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
     const row = try roster_mod.Row.open(&window.widgets, context, ROW_KEY.indexed(index), index == window.kept.characters.selected.index, lifted_style);
     if (row.is_picked) window.kept.characters.selected.index = index;
@@ -146,7 +146,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 /// Borrows each name from `characters`.
-fn characterNames(arena: std.mem.Allocator, characters: []const config.CharacterConfig) ![]const []const u8 {
+fn characterNames(arena: std.mem.Allocator, characters: []const config.Character) ![]const []const u8 {
     const names = try arena.alloc([]const u8, characters.len);
     for (characters, names) |character, *name| name.* = character.name;
     return names;
@@ -212,7 +212,7 @@ fn thumbnailSize(window: *Window, context: *ui.Frame, character: CharacterRef) !
     const arena = context.arena();
     const row = try window.widgets.openBinding(context, .str("knots.character.size"), "Thumbnail Size");
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    const size = character.get("thumbnail_size") orelse config.CharacterThumbnailSizeConfig{};
+    const size = character.get("thumbnail_size") orelse config.CharacterThumbnailSize{};
     var next = size;
     switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), toFloat(size.width), try arena.print("{d}", .{inherited.width}), "px")) {
         .unchanged => {},
@@ -280,7 +280,7 @@ fn blankFallback(window: *Window, character: CharacterRef) u32 {
 fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const group = try window.widgets.openFieldGroup(context, .str("knots.character.colors"), "Colors");
     const inherited = &window.session.profile().ptr.thumbnail;
-    const borders = character.get("border_colors") orelse config.CharacterBorderColorsConfig{};
+    const borders = character.get("border_colors") orelse config.CharacterBorderColors{};
     var next = borders;
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.active").indexed(character.index), "Active Border Color", borders.active_border_color, window.session.profile().ptr.focusedBorderColor())) |change| {
         next.active_border_color = switch (change) {

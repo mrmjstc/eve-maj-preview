@@ -7,7 +7,7 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
-const NotificationRef = session.Ref(config.NotificationConfig);
+const NotificationRef = session.Ref(config.Notifications);
 const Window = window_mod.Window;
 
 /// TTS Speed's steps as SAPI rates, -10 to 10, where every 10 steps speaks three times as fast.

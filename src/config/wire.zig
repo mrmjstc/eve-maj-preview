@@ -6,7 +6,6 @@ const field_strings = @import("field_strings.zig");
 const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;
-const KeyListWire = key_list.KeyListWire;
 const slog = log.Scoped("config");
 
 /// ARGB color, serialized as an 8-digit hex string, e.g. "0xFF606060".
@@ -115,7 +114,7 @@ pub fn FieldWire(comptime T: type, comptime name: []const u8) type {
         if (T == ?u32) return ?Argb;
         @compileError("colour field '" ++ name ++ "' must be u32 or ?u32, found " ++ @typeName(T));
     }
-    if (T == KeyList) return ?KeyListWire;
+    if (T == KeyList) return ?key_list.Wire;
     if (isKeyField(jsonName(name)) and (T == u32 or T == ?u32)) @compileError("key field '" ++ name ++ "' must be a KeyList");
     if (@typeInfo(T) == .@"enum") return WireEnum(T);
     if (@typeInfo(T) == .optional and @typeInfo(@typeInfo(T).optional.child) == .@"enum") return ?WireEnum(@typeInfo(T).optional.child);
@@ -175,7 +174,7 @@ pub fn fieldToWire(comptime T: type, comptime name: []const u8, value: T) FieldW
     return switch (W) {
         Argb => .{ .value = value },
         ?Argb => if (value) |v| .{ .value = v } else null,
-        ?KeyListWire => if (value.isEmpty()) null else .{ .value = value },
+        ?key_list.Wire => if (value.isEmpty()) null else .{ .value = value },
         else => value,
     };
 }
@@ -321,7 +320,7 @@ pub fn hasPointers(comptime T: type) bool {
     }
 }
 
-/// Parses via std.json.Value, which Argb and KeyListWire need, dropping a value that doesn't fit with a warning so that setting keeps its default.
+/// Parses via std.json.Value, which Argb and key_list.Wire need, dropping a value that doesn't fit with a warning so that setting keeps its default.
 pub fn parse(comptime T: type, allocator: std.mem.Allocator, json_text: []const u8) !std.json.Parsed(T) {
     return parseMigrated(T, allocator, json_text, null);
 }
@@ -501,7 +500,7 @@ fn plainFromWire(comptime T: type, value: anytype) T {
     return switch (@TypeOf(value)) {
         Argb => value.value,
         ?Argb => if (value) |v| v.value else null,
-        ?KeyListWire => if (value) |v| v.value else .empty,
+        ?key_list.Wire => if (value) |v| v.value else .empty,
         else => value,
     };
 }

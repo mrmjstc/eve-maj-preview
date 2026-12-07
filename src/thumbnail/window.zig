@@ -54,9 +54,9 @@ pub const ThumbnailWindow = struct {
     cached_character_color: ?u32 = null,
     /// Borrows from config or character_name.
     cached_display_name: []const u8 = "",
-    cached_border_colors: ?config_mod.CharacterBorderColorsConfig = null,
+    cached_border_colors: ?config_mod.CharacterBorderColors = null,
     cached_is_thumbnail_hidden: bool = false,
-    cached_thumbnail_size: ?config_mod.CharacterThumbnailSizeConfig = null,
+    cached_thumbnail_size: ?config_mod.CharacterThumbnailSize = null,
     cached_opacity: u8 = 255,
     cached_shows_live_preview: bool = true,
     cached_blank_color: u32 = 0,
@@ -104,7 +104,7 @@ pub const ThumbnailWindow = struct {
         return self.source_hwnd == active_source_hwnd;
     }
 
-    /// Only a style-lookup key (getStateConfig), never stored; `alerts` are its client's.
+    /// Only a style-lookup key (stateVisual), never stored; `alerts` are its client's.
     pub fn effectiveRenderState(self: *const ThumbnailWindow, active_source_hwnd: ?win32.HWND, alerts: *const stack.NotificationStack) ThumbnailState {
         return state.renderState(.{
             .is_dragged = self.is_dragged,
@@ -227,7 +227,7 @@ pub const Handles = struct {
 };
 
 /// Passed in, since input handling sits above thumbnail/.
-pub const WindowProcs = struct {
+pub const Procs = struct {
     thumbnail: win32.WNDPROC,
     text: win32.WNDPROC,
 };
@@ -238,7 +238,7 @@ var g_has_registered_thumbnail_class: bool = false;
 var g_has_registered_text_class: bool = false;
 
 /// Once per process, since window classes outlive any one ThumbnailSet.
-pub fn registerClasses(instance: win32.HINSTANCE, window_procedures: WindowProcs) !void {
+pub fn registerClasses(instance: win32.HINSTANCE, window_procedures: Procs) !void {
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;

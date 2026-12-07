@@ -20,7 +20,7 @@ pub const Speed = struct {
     throttle: Throttle = .default,
 };
 
-/// Mirrors CpuPriorityConfig.
+/// Mirrors config.CpuPriority.
 pub const Options = struct {
     raises_focused: bool = false,
     lowers_background: bool = false,

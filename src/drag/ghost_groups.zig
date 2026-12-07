@@ -72,16 +72,16 @@ pub fn freeGroups(allocator: std.mem.Allocator, groups: []GhostGroup) void {
 
 const testing = std.testing;
 
-fn testConfig(characters: []config_mod.CharacterConfig) Config {
+fn testConfig(characters: []config_mod.Character) Config {
     return .{ .allocator = testing.allocator, .profile_name = "", .characters = .fromOwnedSlice(characters) };
 }
 
-fn savedAt(name: []const u8, x: i32, y: i32) config_mod.CharacterConfig {
+fn savedAt(name: []const u8, x: i32, y: i32) config_mod.Character {
     return .{ .name = name, .position = .{ .x = x, .y = y } };
 }
 
 test "characters saved at the same rect share one ghost, named in profile order" {
-    var characters = [_]config_mod.CharacterConfig{ savedAt("Alpha", 10, 20), savedAt("Bravo", 500, 20), savedAt("Charlie", 10, 20) };
+    var characters = [_]config_mod.Character{ savedAt("Alpha", 10, 20), savedAt("Bravo", 500, 20), savedAt("Charlie", 10, 20) };
     const config = testConfig(&characters);
     const groups = try collect(testing.allocator, &config, "");
     defer freeGroups(testing.allocator, groups);
@@ -94,7 +94,7 @@ test "characters saved at the same rect share one ghost, named in profile order"
 }
 
 test "the dragged character and characters with no saved position get no ghost" {
-    var characters = [_]config_mod.CharacterConfig{ savedAt("Alpha", 10, 20), savedAt("Bravo", 500, 20), .{ .name = "Charlie" } };
+    var characters = [_]config_mod.Character{ savedAt("Alpha", 10, 20), savedAt("Bravo", 500, 20), .{ .name = "Charlie" } };
     const config = testConfig(&characters);
     const groups = try collect(testing.allocator, &config, "Alpha");
     defer freeGroups(testing.allocator, groups);
@@ -104,7 +104,7 @@ test "the dragged character and characters with no saved position get no ghost" 
 }
 
 test "a character's own thumbnail size sets its ghost's size" {
-    var characters = [_]config_mod.CharacterConfig{.{ .name = "Alpha", .position = .{ .x = 0, .y = 0 }, .thumbnail_size = .{ .width = 300, .height = 150 } }};
+    var characters = [_]config_mod.Character{.{ .name = "Alpha", .position = .{ .x = 0, .y = 0 }, .thumbnail_size = .{ .width = 300, .height = 150 } }};
     const config = testConfig(&characters);
     const groups = try collect(testing.allocator, &config, "");
     defer freeGroups(testing.allocator, groups);

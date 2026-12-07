@@ -28,13 +28,13 @@ class Panel:
 
 
 PANELS = [
-    Panel("client_list", "listView", "ListViewConfig", "EVE_LIST_CLASS", has_show=False, is_sized=False, folds=True,
+    Panel("client_list", "listView", "ListView", "EVE_LIST_CLASS", has_show=False, is_sized=False, folds=True,
           hides_without_characters=False, is_native=False, toggle_hotkey=None),
-    Panel("history", "historyPanel", "HistoryPanelConfig", "EVE_HISTORY_PANEL_CLASS", has_show=True, is_sized=True, folds=True,
+    Panel("history", "historyPanel", "HistoryPanel", "EVE_HISTORY_PANEL_CLASS", has_show=True, is_sized=True, folds=True,
           hides_without_characters=True, is_native=False, toggle_hotkey="hotkeyToggleNotificationHistory"),
-    Panel("intel", "intelPanel", "IntelPanelConfig", "EVE_INTEL_PANEL_CLASS", has_show=True, is_sized=True, folds=True,
+    Panel("intel", "intelPanel", "IntelPanel", "EVE_INTEL_PANEL_CLASS", has_show=True, is_sized=True, folds=True,
           hides_without_characters=True, is_native=False, toggle_hotkey="hotkeyToggleIntelPanel"),
-    Panel("map", "mapPanel", "MapPanelConfig", "EVE_MAP_PANEL_CLASS", has_show=True, is_sized=True, folds=False,
+    Panel("map", "mapPanel", "MapPanel", "EVE_MAP_PANEL_CLASS", has_show=True, is_sized=True, folds=False,
           hides_without_characters=True, is_native=True, toggle_hotkey="hotkeyToggleMapPanel"),
 ]
 HISTORY = PANELS[1]
@@ -252,7 +252,7 @@ def test_the_map_stays_hidden_when_eve_loses_focus_with_a_menu_open(session):
 
 
 def make_toggle_test(panel: Panel):
-    @covers(f"HotkeysConfig.{panel.toggle_hotkey}")
+    @covers(f"Hotkeys.{panel.toggle_hotkey}")
     def test(session):
         profile = profile_for(panel, shows=False)
         profile["hotkeys"] = {panel.toggle_hotkey: key()}
@@ -304,7 +304,7 @@ def lands_at_x(session, expected: int, why: str):
              timeout_s=2.0, details=lambda: history_left(session))
 
 
-@covers("PanelSnappingConfig.enabled", "PanelSnappingConfig.screenEdges", "PanelSnappingConfig.threshold")
+@covers("PanelSnapping.enabled", "PanelSnapping.screenEdges", "PanelSnapping.threshold")
 def test_a_panel_dragged_near_the_screen_edge_snaps_to_it(session):
     for snapping, snaps in (({}, True), ({"enabled": False}, False), ({"screenEdges": False}, False), ({"threshold": 3}, False)):
         window = open_panel(session, HISTORY, extra={"panelSnapping": snapping})
@@ -313,7 +313,7 @@ def test_a_panel_dragged_near_the_screen_edge_snaps_to_it(session):
         lands_at_x(session, screen_left if snaps else screen_left + 6, f"panelSnapping {snapping}")
 
 
-@covers("PanelSnappingConfig.thumbnailEdges")
+@covers("PanelSnapping.thumbnailEdges")
 def test_a_panel_dragged_near_a_thumbnail_snaps_to_its_edge(session):
     for snapping, snaps in (({}, True), ({"thumbnailEdges": False}, False)):
         window = open_panel(session, HISTORY, with_client=True, extra={"panelSnapping": snapping, "display": {"startX": 400, "startY": 350}}, x=1000)
@@ -322,7 +322,7 @@ def test_a_panel_dragged_near_a_thumbnail_snaps_to_its_edge(session):
         lands_at_x(session, thumbnail.right if snaps else thumbnail.right + 5, f"panelSnapping {snapping}")
 
 
-@covers("PanelSnappingConfig.panelEdges")
+@covers("PanelSnapping.panelEdges")
 def test_a_panel_dragged_near_another_panel_snaps_to_its_edge(session):
     for snapping, snaps in (({}, True), ({"panelEdges": False}, False)):
         intel_profile = profile_for(INTEL, x=1200, y=AT[1])["intelPanel"]

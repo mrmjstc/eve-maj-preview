@@ -34,7 +34,7 @@ const Echo = struct {
 };
 
 /// Main thread only, so unlocked.
-pub const PingTracker = struct {
+pub const Tracker = struct {
     allocator: std.mem.Allocator,
     /// Null when ICMP couldn't be opened, so no client ever shows a ping.
     icmp: ?win32.HANDLE,
@@ -45,7 +45,7 @@ pub const PingTracker = struct {
     /// Reused between reads; DWORDs, since the table's fields are.
     table: std.ArrayList(win32.DWORD) = .empty,
 
-    pub fn init(allocator: std.mem.Allocator) PingTracker {
+    pub fn init(allocator: std.mem.Allocator) Tracker {
         const handle = win32.IcmpCreateFile();
         const is_open = handle != win32.INVALID_HANDLE_VALUE;
         if (!is_open) slog.warn("Failed to open an ICMP handle, so ping won't show: {}", .{win32.GetLastError()});
@@ -53,7 +53,7 @@ pub const PingTracker = struct {
     }
 
     /// Can wait up to ECHO_TIMEOUT_MS for an echo still on its way.
-    pub fn deinit(self: *PingTracker) void {
+    pub fn deinit(self: *Tracker) void {
         for (self.echoes.items) |echo| self.destroyEcho(echo);
         self.echoes.deinit(self.allocator);
         self.table.deinit(self.allocator);
@@ -61,14 +61,14 @@ pub const PingTracker = struct {
         if (self.icmp) |handle| _ = win32.IcmpCloseHandle(handle);
     }
 
-    pub fn pingOf(self: *const PingTracker, process_id: win32.DWORD) ClientPing {
+    pub fn pingOf(self: *const Tracker, process_id: win32.DWORD) ClientPing {
         const address = self.server_addresses.get(process_id) orelse return .{ .is_connected = false, .rtt_ms = null };
         const echo = self.findEcho(address) orelse return .{ .is_connected = true, .rtt_ms = null };
         return .{ .is_connected = true, .rtt_ms = echo.rtt_ms };
     }
 
     /// Cheap enough for every tick; true if an echo finished, so some client's ping may have changed.
-    pub fn poll(self: *PingTracker) bool {
+    pub fn poll(self: *Tracker) bool {
         var has_finished = false;
         for (self.echoes.items) |echo| {
             if (!echo.is_pending or win32.WaitForSingleObject(echo.event, 0) != win32.WAIT_OBJECT_0) continue;
@@ -80,7 +80,7 @@ pub const PingTracker = struct {
     }
 
     /// Finds each client's server, then echoes every server not still waiting on its last reply.
-    pub fn sample(self: *PingTracker, windows: []const scout.EveWindow) void {
+    pub fn sample(self: *Tracker, windows: []const scout.EveWindow) void {
         const icmp = self.icmp orelse return;
         self.refreshServerAddresses(windows) catch |err| {
             slog.warn("Failed to find the clients' game servers, so ping won't update: {}", .{err});
@@ -98,7 +98,7 @@ pub const PingTracker = struct {
         }
     }
 
-    fn refreshServerAddresses(self: *PingTracker, windows: []const scout.EveWindow) !void {
+    fn refreshServerAddresses(self: *Tracker, windows: []const scout.EveWindow) !void {
         self.server_addresses.clearRetainingCapacity();
         const rows = try self.readTcpTable();
         for (windows) |eve_window| {
@@ -109,7 +109,7 @@ pub const PingTracker = struct {
     }
 
     /// Borrows from self.table until the next read.
-    fn readTcpTable(self: *PingTracker) ![]const win32.MIB_TCPROW_OWNER_PID {
+    fn readTcpTable(self: *Tracker) ![]const win32.MIB_TCPROW_OWNER_PID {
         for (0..TABLE_READ_ATTEMPTS) |_| {
             var size: win32.DWORD = @intCast(self.table.items.len * @sizeOf(win32.DWORD));
             const buffer: ?*anyopaque = if (self.table.items.len > 0) self.table.items.ptr else null;
@@ -121,14 +121,14 @@ pub const PingTracker = struct {
         return error.GetTcpTableFailed;
     }
 
-    fn findEcho(self: *const PingTracker, address: win32.IPAddr) ?*Echo {
+    fn findEcho(self: *const Tracker, address: win32.IPAddr) ?*Echo {
         for (self.echoes.items) |echo| {
             if (echo.address == address) return echo;
         }
         return null;
     }
 
-    fn echoFor(self: *PingTracker, address: win32.IPAddr) !*Echo {
+    fn echoFor(self: *Tracker, address: win32.IPAddr) !*Echo {
         if (self.findEcho(address)) |echo| return echo;
         const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
         errdefer _ = win32.CloseHandle(event);
@@ -140,7 +140,7 @@ pub const PingTracker = struct {
     }
 
     /// Keeps a pending echo, since its reply is still to be written into it.
-    fn pruneEchoes(self: *PingTracker) void {
+    fn pruneEchoes(self: *Tracker) void {
         var i: usize = 0;
         while (i < self.echoes.items.len) {
             const echo = self.echoes.items[i];
@@ -153,7 +153,7 @@ pub const PingTracker = struct {
         }
     }
 
-    fn isServerInUse(self: *const PingTracker, address: win32.IPAddr) bool {
+    fn isServerInUse(self: *const Tracker, address: win32.IPAddr) bool {
         var it = self.server_addresses.valueIterator();
         while (it.next()) |server| {
             if (server.* == address) return true;
@@ -161,7 +161,7 @@ pub const PingTracker = struct {
         return false;
     }
 
-    fn destroyEcho(self: *PingTracker, echo: *Echo) void {
+    fn destroyEcho(self: *Tracker, echo: *Echo) void {
         // Leaked rather than freed while Windows may still write into it.
         if (echo.is_pending and win32.WaitForSingleObject(echo.event, ECHO_TIMEOUT_MS) != win32.WAIT_OBJECT_0) return;
         _ = win32.CloseHandle(echo.event);

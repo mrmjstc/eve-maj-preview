@@ -26,7 +26,7 @@ pub const FontCache = struct {
     }
 
     /// For overlays not tied to one thumbnail window: ghost outlines, hint box, region-select label.
-    pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.ThumbnailConfig, dpi: u32) !win32.HFONT {
+    pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.Thumbnail, dpi: u32) !win32.HFONT {
         const style = &thumbnail_config.character_name_text.style;
         return self.get(.main, dpi, style.font_name, win32.scalePixels(style.font_size, win32.dpiToScale(dpi)), style.font_weight);
     }

@@ -17,7 +17,7 @@ LINE_BOM = "﻿"
 CHARACTER_ID_BASE = 1000000000
 CHARACTER_ID_SPAN = 1147483647
 
-# The one-shot gamelog lines from src/sim/lines.zig, each raising the NotificationType it's keyed by.
+# The one-shot gamelog lines from src/sim/lines.zig, each raising the Kind it's keyed by.
 ALERT_LINES = {
     "FleetInvite": "(question) Someone wants you to join their fleet, do you accept?",
     "FleetFollow": "(notify) Following Fleet Commander in warp",

@@ -136,7 +136,7 @@ pub const ActionTag = std.meta.Tag(HotkeyAction);
 pub const GlobalBinding = struct {
     action: ActionTag,
     protocol: url.GlobalAction,
-    /// Name of the KeyList field, on GlobalConfig when `is_global_setting`, else on the profile's Config.hotkeys.
+    /// Name of the KeyList field, on Global when `is_global_setting`, else on the profile's Config.hotkeys.
     field: []const u8,
     is_global_setting: bool = false,
     description: []const u8,

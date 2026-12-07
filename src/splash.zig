@@ -12,7 +12,7 @@ const WINDOW_CLASS_NAME = "EVE_SPLASH_CLASS";
 /// Straight RGBA, from the 256px frame of assets/icon.ico.
 const PACKED_MARK = @embedFile("assets/icon_256x256.rgba.zlib");
 
-const SplashClass = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, &win32.DefWindowProcA);
+const Class = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, &win32.DefWindowProcA);
 
 /// Null while the splash isn't showing.
 var g_hwnd: ?win32.HWND = null;
@@ -47,7 +47,7 @@ pub fn close() void {
 }
 
 fn createWindow(instance: win32.HINSTANCE) !win32.HWND {
-    try SplashClass.register(instance);
+    try Class.register(instance);
     var work_area: win32.RECT = undefined;
     if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETWORKAREA, 0, &work_area, 0))) return error.GetWorkAreaFailed;
     const x = work_area.left + @divTrunc(work_area.right - work_area.left - MARK_SIZE, 2);

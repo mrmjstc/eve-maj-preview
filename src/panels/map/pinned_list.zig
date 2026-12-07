@@ -5,7 +5,7 @@ const universe = @import("../../map/universe.zig");
 
 const SystemIndex = universe.SystemIndex;
 
-pub const MAX_ENTRIES = panels.MapPanelConfig.MAX_PINNED_SYSTEMS;
+pub const MAX_ENTRIES = panels.MapPanel.MAX_PINNED_SYSTEMS;
 
 /// The systems `ids` name, leaving out any the map no longer has and any past MAX_ENTRIES; `buffer` holds what's returned.
 pub fn build(ids: []const u32, buffer: *[MAX_ENTRIES]SystemIndex) []const SystemIndex {

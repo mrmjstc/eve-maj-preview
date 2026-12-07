@@ -3,21 +3,21 @@ const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
-pub const TimerConfig = struct {
+pub const Timer = struct {
     scan_interval_ms: u32 = 50,
 
     pub const ranges = .{
         .scan_interval_ms = .{ 50, 1000 },
     };
 
-    pub fn validate(self: *TimerConfig) void {
-        ranges_mod.clamp(TimerConfig, self);
+    pub fn validate(self: *Timer) void {
+        ranges_mod.clamp(Timer, self);
     }
 
-    pub const Wire = wire.Wire(TimerConfig);
+    pub const Wire = wire.Wire(Timer);
 };
 
-pub const SnappingConfig = struct {
+pub const Snapping = struct {
     enabled: bool = true,
     threshold: i32 = 10,
     screen_edges: bool = true,
@@ -30,15 +30,15 @@ pub const SnappingConfig = struct {
         .threshold = .{ 0, 20 },
     };
 
-    pub fn validate(self: *SnappingConfig) void {
-        ranges_mod.clamp(SnappingConfig, self);
+    pub fn validate(self: *Snapping) void {
+        ranges_mod.clamp(Snapping, self);
     }
 
-    pub const Wire = wire.Wire(SnappingConfig);
+    pub const Wire = wire.Wire(Snapping);
 };
 
 /// How the client list and the History, Map and Intel panels snap while dragged.
-pub const PanelSnappingConfig = struct {
+pub const PanelSnapping = struct {
     enabled: bool = true,
     threshold: i32 = 10,
     screen_edges: bool = true,
@@ -49,14 +49,14 @@ pub const PanelSnappingConfig = struct {
         .threshold = .{ 0, 20 },
     };
 
-    pub fn validate(self: *PanelSnappingConfig) void {
-        ranges_mod.clamp(PanelSnappingConfig, self);
+    pub fn validate(self: *PanelSnapping) void {
+        ranges_mod.clamp(PanelSnapping, self);
     }
 
-    pub const Wire = wire.Wire(PanelSnappingConfig);
+    pub const Wire = wire.Wire(PanelSnapping);
 };
 
-pub const InteractionConfig = struct {
+pub const Interaction = struct {
     enable_dragging: bool = true,
     animation_style: types.AnimationStyle = .no_animation,
     /// Behind the active client only, even one smaller than its monitor.
@@ -74,14 +74,14 @@ pub const InteractionConfig = struct {
         .hover_zoom_percent = .{ 110, 1000 },
     };
 
-    pub fn validate(self: *InteractionConfig) void {
-        ranges_mod.clamp(InteractionConfig, self);
+    pub fn validate(self: *Interaction) void {
+        ranges_mod.clamp(Interaction, self);
     }
 
-    pub const Wire = wire.Wire(InteractionConfig);
+    pub const Wire = wire.Wire(Interaction);
 };
 
-pub const AutoMinimizeConfig = struct {
+pub const AutoMinimize = struct {
     enabled: bool = false,
     delay_ms: u32 = 5000,
     /// Keep the last-focused EVE client exempt from auto-minimize while EVE itself has no window focused.
@@ -93,14 +93,14 @@ pub const AutoMinimizeConfig = struct {
         .delay_ms = .{ 0, 10000 },
     };
 
-    pub fn validate(self: *AutoMinimizeConfig) void {
-        ranges_mod.clamp(AutoMinimizeConfig, self);
+    pub fn validate(self: *AutoMinimize) void {
+        ranges_mod.clamp(AutoMinimize, self);
     }
 
-    pub const Wire = wire.Wire(AutoMinimizeConfig);
+    pub const Wire = wire.Wire(AutoMinimize);
 };
 
-pub const AutoMovePositionConfig = struct {
+pub const AutoMovePosition = struct {
     enabled: bool = false,
     move_on_startup: bool = false,
     verify_interval_ms: u32 = 2000,
@@ -111,32 +111,32 @@ pub const AutoMovePositionConfig = struct {
         .verify_count = .{ 0, 30 },
     };
 
-    pub fn validate(self: *AutoMovePositionConfig) void {
-        ranges_mod.clamp(AutoMovePositionConfig, self);
+    pub fn validate(self: *AutoMovePosition) void {
+        ranges_mod.clamp(AutoMovePosition, self);
     }
 
-    pub const Wire = wire.Wire(AutoMovePositionConfig);
+    pub const Wire = wire.Wire(AutoMovePosition);
 };
 
-pub const ExclusionConfig = struct {
+pub const Exclusion = struct {
     enable_shift_click_exclude: bool = true,
     auto_minimize_excluded: bool = false,
     logout_clears_exclusion: bool = true,
 
-    pub const Wire = wire.Wire(ExclusionConfig);
+    pub const Wire = wire.Wire(Exclusion);
 };
 
-pub const CheckMarkConfig = struct {
+pub const CheckMark = struct {
     /// Off by default, since players often hold Ctrl in game while clicking a thumbnail.
     enable_ctrl_click_check: bool = false,
     logout_clears_check_mark: bool = true,
 
-    pub const Wire = wire.Wire(CheckMarkConfig);
+    pub const Wire = wire.Wire(CheckMark);
 };
 
-pub const CloseAllConfig = struct {
+pub const CloseAll = struct {
     exclude_cycle_excluded_clients: bool = false,
     exclude_login_screen_clients: bool = false,
 
-    pub const Wire = wire.Wire(CloseAllConfig);
+    pub const Wire = wire.Wire(CloseAll);
 };

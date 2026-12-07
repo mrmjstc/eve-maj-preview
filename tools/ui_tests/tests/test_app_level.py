@@ -43,14 +43,14 @@ def press_to(session, virtual_key: int, name: str):
     session.wait_for_foreground(name)
 
 
-@covers("AppHotkeyConfig.hotkey", "AppHotkeyConfig.executableName")
+@covers("AppHotkey.hotkey", "AppHotkey.executableName")
 def test_an_app_hotkey_brings_its_app_forward(session):
     start_apps(session)
     press_to(session, TO_BYSTANDER, BYSTANDER)
     press_to(session, TO_ONLOOKER, ONLOOKER)
 
 
-@covers("GlobalConfig.hotkeyCycleAppsForward", "GlobalConfig.hotkeyCycleAppsBackward")
+@covers("Global.hotkeyCycleAppsForward", "Global.hotkeyCycleAppsBackward")
 def test_the_cycle_app_keys_step_through_the_app_hotkeys_apps(session):
     start_apps(session)
     press_to(session, NEXT_APP, BYSTANDER)
@@ -58,7 +58,7 @@ def test_the_cycle_app_keys_step_through_the_app_hotkeys_apps(session):
     press_to(session, PREVIOUS_APP, BYSTANDER)
 
 
-@covers("GlobalConfig.hotkeyReturnToLastApp")
+@covers("Global.hotkeyReturnToLastApp")
 def test_the_return_key_goes_back_to_the_last_app_before_eve(session):
     start_apps(session)
     session.press(LAST_APP)
@@ -67,7 +67,7 @@ def test_the_return_key_goes_back_to_the_last_app_before_eve(session):
              details=lambda: f"{session.foreground_client()}; onlooker hwnd {target}; log: {session.log_lines('last app', 'last non-EVE')[-4:]}")
 
 
-@covers("UrlHotkeyConfig.hotkey", "UrlHotkeyConfig.url")
+@covers("UrlHotkey.hotkey", "UrlHotkey.url")
 def test_a_url_hotkey_opens_only_web_links(session):
     session.use()
     marker = session.dir / OPENED_MARKER
@@ -84,7 +84,7 @@ def test_a_url_hotkey_opens_only_web_links(session):
 # Logging
 
 @fresh({"logLevel": "debug"})
-@covers("GlobalConfig.logLevel")
+@covers("Global.logLevel")
 def test_the_debug_log_level_writes_debug_lines(session):
     session.use()
     session.start_client(ALPHA)

@@ -842,7 +842,7 @@ fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []cons
 }
 
 /// Each reading in its own colour, left to right, mining's lasers after its rate; stops at the first that won't fit before `right`.
-fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const config_mod.ListViewConfig, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
+fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const config_mod.ListView, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
     const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.font_size)));
     var x = left;
     for (readings) |reading| {

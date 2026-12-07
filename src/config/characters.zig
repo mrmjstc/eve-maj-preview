@@ -7,7 +7,6 @@ const ranges_mod = @import("ranges.zig");
 const thumbnail = @import("thumbnail.zig");
 
 const KeyList = key_list.KeyList;
-const ThumbnailConfig = thumbnail.ThumbnailConfig;
 
 pub const Position = struct {
     x: i32,
@@ -19,36 +18,36 @@ pub const WindowSize = struct {
     height: i32,
 };
 
-pub const CharacterBorderColorsConfig = struct {
+pub const CharacterBorderColors = struct {
     active_border_color: ?u32 = null,
     inactive_border_color: ?u32 = null,
 
-    pub const Wire = wire.Wire(CharacterBorderColorsConfig);
+    pub const Wire = wire.Wire(CharacterBorderColors);
 };
 
-pub const CharacterThumbnailSizeConfig = struct {
+pub const CharacterThumbnailSize = struct {
     width: ?i32 = null,
     height: ?i32 = null,
 
     pub const ranges = .{
-        .width = ThumbnailConfig.WIDTH,
-        .height = ThumbnailConfig.HEIGHT,
+        .width = thumbnail.Thumbnail.WIDTH,
+        .height = thumbnail.Thumbnail.HEIGHT,
     };
 
-    pub fn validate(self: *CharacterThumbnailSizeConfig) void {
-        ranges_mod.clamp(CharacterThumbnailSizeConfig, self);
+    pub fn validate(self: *CharacterThumbnailSize) void {
+        ranges_mod.clamp(CharacterThumbnailSize, self);
     }
 };
 
-pub const CharacterConfig = struct {
+pub const Character = struct {
     name: []const u8 = "",
     position: ?Position = null,
     window_position: ?Position = null,
     /// Saved with window_position, for the config dialog's preview; null on positions saved before sizes were.
     window_size: ?WindowSize = null,
-    border_colors: ?CharacterBorderColorsConfig = null,
+    border_colors: ?CharacterBorderColors = null,
     name_color: ?u32 = null,
-    thumbnail_size: ?CharacterThumbnailSizeConfig = null,
+    thumbnail_size: ?CharacterThumbnailSize = null,
     display_name: ?[]const u8 = null,
     hotkey: KeyList = .empty,
     exclude_from_minimize: bool = false,
@@ -72,20 +71,20 @@ pub const CharacterConfig = struct {
     };
 
     /// Never receives a chat alert, so another client must.
-    pub fn mutesChatAlerts(self: *const CharacterConfig) bool {
+    pub fn mutesChatAlerts(self: *const Character) bool {
         return self.notifications_muted or self.exclude_from_chat_alerts;
     }
 
-    /// ThumbnailConfig.validate() skips these overrides, and a negative size would panic as a usize.
-    pub fn validate(self: *CharacterConfig) void {
-        ranges_mod.clamp(CharacterConfig, self);
+    /// thumbnail.Thumbnail.validate() skips these overrides, and a negative size would panic as a usize.
+    pub fn validate(self: *Character) void {
+        ranges_mod.clamp(Character, self);
     }
 
-    pub const Wire = wire.Wire(CharacterConfig);
+    pub const Wire = wire.Wire(Character);
 };
 
 /// Name -> first index in the configured Characters list, for ranking thumbnails; caller owns the map.
-pub fn buildCharacterOrderMap(characters: []const CharacterConfig, allocator: std.mem.Allocator) !std.StringHashMapUnmanaged(usize) {
+pub fn buildCharacterOrderMap(characters: []const Character, allocator: std.mem.Allocator) !std.StringHashMapUnmanaged(usize) {
     var map: std.StringHashMapUnmanaged(usize) = .empty;
     errdefer map.deinit(allocator);
     for (characters, 0..) |character, i| {
@@ -110,7 +109,7 @@ pub fn orderMapLessThan(order_map: *const std.StringHashMapUnmanaged(usize), fir
 const testing = std.testing;
 
 test "buildCharacterOrderMap keeps each name's first index" {
-    const characters = [_]CharacterConfig{ .{ .name = "B" }, .{ .name = "A" }, .{ .name = "B" } };
+    const characters = [_]Character{ .{ .name = "B" }, .{ .name = "A" }, .{ .name = "B" } };
     var order_map = try buildCharacterOrderMap(&characters, testing.allocator);
     defer order_map.deinit(testing.allocator);
     try testing.expectEqual(0, order_map.get("B"));
@@ -118,7 +117,7 @@ test "buildCharacterOrderMap keeps each name's first index" {
 }
 
 test "orderMapLessThan ranks listed names by the list, then unlisted ones last by array position" {
-    const characters = [_]CharacterConfig{ .{ .name = "B" }, .{ .name = "A" } };
+    const characters = [_]Character{ .{ .name = "B" }, .{ .name = "A" } };
     var order_map = try buildCharacterOrderMap(&characters, testing.allocator);
     defer order_map.deinit(testing.allocator);
     try testing.expect(orderMapLessThan(&order_map, "B", "A", 5, 0));

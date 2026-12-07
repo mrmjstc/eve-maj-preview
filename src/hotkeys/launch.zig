@@ -32,7 +32,7 @@ pub fn returnToLastApp(last_non_eve_foreground: *?win32.HWND) void {
     focusWindow(target);
 }
 
-pub fn activateApp(global_settings: *const config.GlobalConfig, app_index: usize) void {
+pub fn activateApp(global_settings: *const config.Global, app_index: usize) void {
     if (app_index >= global_settings.app_hotkeys.items.len) {
         slog.err("Failed to activate app: hotkey index {} is out of range", .{app_index});
         return;
@@ -49,7 +49,7 @@ pub fn activateApp(global_settings: *const config.GlobalConfig, app_index: usize
 }
 
 /// Steps through the App Hotkeys list, in its order, to the next app with a running window: on from the app in front, else from the list's start or end.
-pub fn cycleApps(global_settings: *const config.GlobalConfig, is_forward: bool) void {
+pub fn cycleApps(global_settings: *const config.Global, is_forward: bool) void {
     const apps = global_settings.app_hotkeys.items;
     const current = foregroundAppIndex(apps);
     var it: cycle_order.CycleOrder = .init(current, apps.len, .{ .is_forward = is_forward });
@@ -68,7 +68,7 @@ pub fn cycleApps(global_settings: *const config.GlobalConfig, is_forward: bool) 
     slog.debug("Cycle apps hotkey pressed - no other app in the App Hotkeys list is running", .{});
 }
 
-pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.GlobalConfig, url_index: usize) void {
+pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Global, url_index: usize) void {
     if (url_index >= global_settings.url_hotkeys.items.len) {
         slog.err("Failed to open URL: hotkey index {} is out of range", .{url_index});
         return;
@@ -122,7 +122,7 @@ fn focusWindow(target: win32.HWND) void {
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.
-fn foregroundAppIndex(apps: []const global_config.AppHotkeyConfig) ?usize {
+fn foregroundAppIndex(apps: []const global_config.AppHotkey) ?usize {
     const foreground = win32.GetForegroundWindow() orelse return null;
     var executable_path_buf: [win32.MAX_PATH:0]u8 = undefined;
     const executable_name = win32.windowExecutableName(foreground, &executable_path_buf) orelse return null;

@@ -157,7 +157,7 @@ fn mainImpl(init: std.process.Init) !void {
 
 /// `profile_arg`: the --profile argument; without one, the last used profile loads.
 fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
-    var global_settings: config.GlobalConfig = try .load(allocator, io);
+    var global_settings: config.Global = try .load(allocator, io);
     errdefer global_settings.deinit();
     // First, so everything after it logs at the chosen level.
     app_mod.applyGlobalSettings(&global_settings);
@@ -239,7 +239,7 @@ fn waitForBackgroundThreads(app: *App, io: std.Io) void {
 }
 
 /// Before the App shows anything: true once a newer release has taken over, so this copy exits.
-fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig, is_after_update: bool) bool {
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
     if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
@@ -254,7 +254,7 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
 }
 
 /// True once a found release has taken over.
-fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig) bool {
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global) bool {
     switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {

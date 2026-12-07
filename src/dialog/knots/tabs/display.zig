@@ -13,8 +13,8 @@ const system_colors = @import("system_colors.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
-const ThumbnailRef = session.Ref(config.ThumbnailConfig);
-const DisplayRef = session.Ref(config.DisplayConfig);
+const ThumbnailRef = session.Ref(config.Thumbnail);
+const DisplayRef = session.Ref(config.Display);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -40,7 +40,7 @@ const CUSTOM_INDEX = RATIOS.len - 1;
 
 const Ratio = struct { label: []const u8, ratio: ?f32 };
 
-/// One border state's row: its label and hint, and the ThumbnailConfig fields it binds.
+/// One border state's row: its label and hint, and the Thumbnail fields it binds.
 const BorderFields = struct {
     label: []const u8,
     hint: []const u8,
@@ -82,8 +82,8 @@ fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !voi
     var width: f32 = @floatFromInt(thumbnail.get("width"));
     const ratio = sliderRatio(window, thumbnail);
     // Stops where either side hits its bound, or saving clamps that side alone and breaks the ratio.
-    const min_width = @max(@as(f32, config.ThumbnailConfig.WIDTH[0]), @as(f32, config.ThumbnailConfig.HEIGHT[0]) * ratio);
-    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.ThumbnailConfig.HEIGHT[1]) * ratio));
+    const min_width = @max(@as(f32, config.Thumbnail.WIDTH[0]), @as(f32, config.Thumbnail.HEIGHT[0]) * ratio);
+    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.Thumbnail.HEIGHT[1]) * ratio));
     if (try window.widgets.slider(context, .str("knots.thumbnails.size.slider"), &width, .{ .min = min_width, .max = max_width })) {
         const new_width: i32 = @intFromFloat(@round(width));
         const new_height: i32 = @intFromFloat(@round(width / ratio));
@@ -200,7 +200,7 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     try window.bind.choiceBox(context, thumbnail, fields.style_field);
     // Unique colours replace it per character.
     const color = try widgets.openInlineGroup(context, .str("knots.border.color:" ++ fields.label), !is_color_overridden);
-    if (comptime @FieldType(config.ThumbnailConfig, fields.color_field) == ?u32) {
+    if (comptime @FieldType(config.Thumbnail, fields.color_field) == ?u32) {
         try window.bind.optionalColorBox(context, thumbnail, fields.color_field, window.session.profile().ptr.accent_color);
     } else {
         try window.bind.colorBox(context, thumbnail, fields.color_field);

@@ -40,7 +40,6 @@ const Box = layout.Box;
 const Campaigns = campaigns_mod.Campaigns;
 const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
-const GlobalConfig = config_mod.GlobalConfig;
 const LabelSprites = label_sprites_mod.LabelSprites;
 const MapFonts = paint.MapFonts;
 const MapState = state_mod.MapState;
@@ -102,7 +101,7 @@ pub const MapPanelWindow = struct {
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
     intel_history: ?*const history.NotificationHistory,
     /// See MapPanel.global.
-    global: ?*const GlobalConfig,
+    global: ?*const config_mod.Global,
     /// What had the keyboard before the search, to hand it back.
     search_return_hwnd: ?win32.HWND = null,
     /// The panel's pump timer is running.
@@ -117,7 +116,7 @@ pub const MapPanelWindow = struct {
     last_frame_us: u64 = 0,
 
     /// `class_name` must already be registered.
-    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const GlobalConfig) !MapPanelWindow {
+    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
         const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
         return .{
@@ -256,7 +255,7 @@ pub const MapPanelWindow = struct {
 
     /// Stops the window being dragged smaller than the settings allow.
     pub fn limitSize(self: *const MapPanelWindow, limits: *win32.MINMAXINFO) void {
-        const outer = PanelWindow.outerSize(config_mod.MapPanelConfig.MIN_WIDTH, config_mod.MapPanelConfig.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.hwnd));
+        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.hwnd));
         limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
     }
 
@@ -961,7 +960,7 @@ fn regionFromSettings(region_id: u32) RegionIndex {
 }
 
 /// A saved region the map no longer has is left out, and a lost first one becomes The Forge.
-fn regionsFromSettings(map_settings: *const config_mod.MapPanelConfig) Regions {
+fn regionsFromSettings(map_settings: *const config_mod.MapPanel) Regions {
     const ids = savedRegionIds(map_settings);
     var regions: Regions = .one(regionFromSettings(ids[0]));
     for (ids[1..]) |id| {
@@ -972,7 +971,7 @@ fn regionsFromSettings(map_settings: *const config_mod.MapPanelConfig) Regions {
     return regions;
 }
 
-fn savedRegionIds(map_settings: *const config_mod.MapPanelConfig) [layout.MAX_REGIONS]u32 {
+fn savedRegionIds(map_settings: *const config_mod.MapPanel) [layout.MAX_REGIONS]u32 {
     comptime std.debug.assert(layout.MAX_REGIONS == 4);
     return .{ map_settings.region_id, map_settings.extra_region_id1, map_settings.extra_region_id2, map_settings.extra_region_id3 };
 }

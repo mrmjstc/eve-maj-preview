@@ -10,8 +10,8 @@ const strings = @import("../util/strings.zig");
 const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
 
-const ListViewConfig = panels.ListViewConfig;
-const CharacterConfig = characters.CharacterConfig;
+const ListView = panels.ListView;
+const Character = characters.Character;
 const IndicatorStyle = types.ListIndicatorStyle;
 const RateUnit = activity.RateUnit;
 
@@ -49,7 +49,7 @@ pub const GROUP_HEADING_GAP: i32 = 6;
 /// The heading over clients whose system isn't known.
 pub const NO_SYSTEM_TEXT = "NO SYSTEM";
 pub const CORNER_RADIUS: usize = palette.WINDOW_RADIUS;
-const MAX_COLUMNS: i32 = ListViewConfig.ranges.columns[1];
+const MAX_COLUMNS: i32 = ListView.ranges.columns[1];
 const MIN_ROW_HEIGHT: i32 = 26;
 /// Space around a line of text, so a 13 px font just fills the 26 px minimum row.
 const ROW_TEXT_PADDING: i32 = 8;
@@ -114,9 +114,9 @@ pub const Metrics = struct {
 
 /// The list's own settings, and the overlays' whose rate units it follows.
 pub const StatSettings = struct {
-    list_settings: *const ListViewConfig,
-    mining: *const activity.MiningConfig,
-    bounty: *const activity.BountyConfig,
+    list_settings: *const ListView,
+    mining: *const activity.Mining,
+    bounty: *const activity.Bounty,
 };
 
 /// One stat summed over the rows showing it.
@@ -145,7 +145,7 @@ pub const RowNames = struct {
 pub const OrderSettings = struct {
     order: types.ListViewOrder,
     /// The profile's characters, whose order `configured_characters` follows.
-    configured: []const CharacterConfig,
+    configured: []const Character,
     groups_by_system: bool,
 };
 
@@ -177,7 +177,7 @@ pub fn textLeft(style: IndicatorStyle) i32 {
 }
 
 /// Rows grow with the font so its text always fits; the header is the same in every panel.
-pub fn metrics(list_settings: *const ListViewConfig) Metrics {
+pub fn metrics(list_settings: *const ListView) Metrics {
     return .{
         .column_width = list_settings.column_width,
         .header_height = panel_header.HEIGHT,
@@ -398,7 +398,7 @@ pub fn rateUnit(settings: StatSettings, stat: Stat) ?RateUnit {
     };
 }
 
-pub fn hasPrefix(list_settings: *const ListViewConfig, stat: Stat) bool {
+pub fn hasPrefix(list_settings: *const ListView, stat: Stat) bool {
     return switch (stat) {
         .incoming_dps => list_settings.show_incoming_prefix,
         .outgoing_dps => list_settings.show_outgoing_prefix,
@@ -407,7 +407,7 @@ pub fn hasPrefix(list_settings: *const ListViewConfig, stat: Stat) bool {
     };
 }
 
-pub fn statColor(list_settings: *const ListViewConfig, stat: Stat) u32 {
+pub fn statColor(list_settings: *const ListView, stat: Stat) u32 {
     return switch (stat) {
         .incoming_dps => list_settings.incoming_dps_color,
         .outgoing_dps => list_settings.outgoing_dps_color,
@@ -450,9 +450,9 @@ fn groupRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowName
 }
 
 const testing = std.testing;
-const TEST_LIST_SETTINGS: ListViewConfig = .{};
-const TEST_MINING: activity.MiningConfig = .{};
-const TEST_BOUNTY: activity.BountyConfig = .{};
+const TEST_LIST_SETTINGS: ListView = .{};
+const TEST_MINING: activity.Mining = .{};
+const TEST_BOUNTY: activity.Bounty = .{};
 const TEST_STAT_SETTINGS: StatSettings = .{ .list_settings = &TEST_LIST_SETTINGS, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
 
 fn testNames(display_name: []const u8, character_name: []const u8, system_name: []const u8) RowNames {
@@ -471,7 +471,7 @@ test "effectiveColumns caps at the row count and the maximum" {
 }
 
 test "metrics keeps the minimum row for the default font and grows rows for a large one" {
-    var list_settings: ListViewConfig = .{};
+    var list_settings: ListView = .{};
     const default_sizes = metrics(&list_settings);
     try testing.expectEqual(MIN_ROW_HEIGHT, default_sizes.row_height);
     try testing.expectEqual(panel_header.HEIGHT, default_sizes.header_height);
@@ -536,7 +536,7 @@ test "alphabetical order goes by display name in natural order, then character n
 
 test "configured order follows the profile's list and puts the rest last, as tracked" {
     const names = [_]RowNames{ testNames("x", "Unlisted", ""), testNames("x", "Bravo", ""), testNames("x", "Alpha", "") };
-    const configured = [_]CharacterConfig{ .{ .name = "Alpha" }, .{ .name = "Bravo" } };
+    const configured = [_]Character{ .{ .name = "Alpha" }, .{ .name = "Bravo" } };
     var rows = [_]usize{ 0, 1, 2 };
     try orderRows(testing.allocator, &rows, &names, .{ .order = .configured_characters, .configured = &configured, .groups_by_system = false });
     try testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, &rows);

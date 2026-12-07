@@ -106,7 +106,7 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
         slog.err("Failed to render thumbnail after group assignment: {}", .{err});
     };
 
-    var group_label_buf: [config.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+    var group_label_buf: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_label = group.displayName(&group_label_buf, group_index);
     commands.notifier.notify(thumbnail.source_hwnd, .{
         .notification_type = .group_membership,

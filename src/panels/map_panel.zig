@@ -26,7 +26,6 @@ const drag = @import("drag.zig");
 const log = @import("../log.zig");
 
 const Destinations = destinations_mod.Destinations;
-const GlobalConfig = config_mod.GlobalConfig;
 const LogoColors = holder_colors.LogoColors;
 const MapPanelWindow = window_mod.MapPanelWindow;
 const Scene = scene_mod.Scene;
@@ -68,7 +67,7 @@ pub const MapPanel = struct {
     /// App's pins, and the reports the Intel Panel lists, drawn here while it's inside the map; borrowed, outlives the panel.
     intel: ?*const intel_mod.Intel = null,
     /// Holds the Eve Stars token; borrowed, outlives the panel.
-    global: ?*const GlobalConfig = null,
+    global: ?*const config_mod.Global = null,
     destinations: Destinations = .{},
     traffic: traffic_mod.Traffic = .{},
     kill_feed: zkill_feed.ZkillFeed = .{},
@@ -78,7 +77,7 @@ pub const MapPanel = struct {
     kill_names: zkill.Names = .{},
 
     /// Creates the window if the context's profile shows it.
-    pub fn start(self: *MapPanel, context: panel_host.Context, intel: *const intel_mod.Intel, global: *const GlobalConfig) void {
+    pub fn start(self: *MapPanel, context: panel_host.Context, intel: *const intel_mod.Intel, global: *const config_mod.Global) void {
         self.intel = intel;
         self.global = global;
         panel_lifecycle.sync(self, context);
@@ -298,7 +297,7 @@ pub const MapPanel = struct {
     }
 };
 
-fn initWindow(context: panel_host.Context, intel_history: ?*const history.NotificationHistory, global: ?*const GlobalConfig) !MapPanelWindow {
+fn initWindow(context: panel_host.Context, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
     try Class.register(context.instance);
     return MapPanelWindow.init(context, MAP_PANEL_WINDOW_CLASS, intel_history, global);
 }

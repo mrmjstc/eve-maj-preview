@@ -18,7 +18,7 @@ const Restart = struct {
     timer_hwnd: win32.HWND,
     /// The replacement store until install_profile takes it.
     pending: *?config.ProfileStore,
-    global_draft: ?*config.GlobalConfig,
+    global_draft: ?*config.Global,
     /// Borrows Scout's windows, from rescan_windows on.
     eve_windows: []const scout.EveWindow = &.{},
     /// Whether the replaced hotkey manager was paused for the dialog recording a hotkey.
@@ -26,7 +26,7 @@ const Restart = struct {
 };
 
 /// Takes ownership of `replacement`, which becomes the running store.
-pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore, global_draft: ?*config.GlobalConfig) !void {
+pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
     var pending = replacement;
     errdefer if (pending) |*store| store.deinit();
     // Shared by every profile, so a Save's global draft holds what comes next.
@@ -123,7 +123,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.info("Kept chatlog monitoring without rescanning logs", .{});
         },
         // Created with its worker thread stopped, so the trackers can be wired in before it runs.
-        .create_monitor => app.rebuilt.chatlog_monitor = chatlog.ChatlogMonitor.create(app.allocator, app.io, &app.global_settings.chatlog, &app.global_settings, &app.character_ids, restart.timer_hwnd) catch |err| blk: {
+        .create_monitor => app.rebuilt.chatlog_monitor = chatlog.Monitor.create(app.allocator, app.io, &app.global_settings.chatlog, &app.global_settings, &app.character_ids, restart.timer_hwnd) catch |err| blk: {
             slog.err("Failed to create chatlog monitor: {}", .{err});
             break :blk null;
         },
@@ -188,7 +188,7 @@ fn createHotkeyManager(app: *App, timer_hwnd: win32.HWND, is_recording_hotkey: b
     manager.syncFocusFilter(app.scout.getWindows());
 }
 
-fn addChatlogCharacters(monitor: *chatlog.ChatlogMonitor, windows: []const scout.EveWindow) void {
+fn addChatlogCharacters(monitor: *chatlog.Monitor, windows: []const scout.EveWindow) void {
     for (windows) |eve_window| {
         if (!eve_window.is_eve_client) continue;
         monitor.addCharacter(eve_window.character_name) catch |err| {
@@ -197,7 +197,7 @@ fn addChatlogCharacters(monitor: *chatlog.ChatlogMonitor, windows: []const scout
     }
 }
 
-fn startChatlogWorker(monitor: *chatlog.ChatlogMonitor) void {
+fn startChatlogWorker(monitor: *chatlog.Monitor) void {
     monitor.startWorkerThread() catch |err| {
         slog.warn("Failed to start chatlog worker thread: {}", .{err});
     };

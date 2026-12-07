@@ -2,8 +2,6 @@
 const std = @import("std");
 const panels = @import("../config/panels.zig");
 
-const HistoryPanelConfig = panels.HistoryPanelConfig;
-
 /// Fits relativeTime's longest result.
 pub const TIME_TEXT_MAX = 24;
 
@@ -154,7 +152,7 @@ test "forcing a panel keeps it up until EVE next has focus, then auto-hide resum
 
 test "allowsFor reads the auto-hide settings of a panel's section" {
     var visibility: Visibility = .{};
-    const settings: HistoryPanelConfig = .{ .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
+    const settings: panels.HistoryPanel = .{ .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
     try testing.expect(!visibility.allowsFor(&settings, false, 0));
     visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
     try testing.expect(visibility.allowsFor(&settings, true, 1400));

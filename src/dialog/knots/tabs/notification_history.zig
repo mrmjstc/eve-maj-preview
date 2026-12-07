@@ -20,7 +20,7 @@ const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const HistoryRef = session.Ref(config.HistoryPanelConfig);
+const HistoryRef = session.Ref(config.HistoryPanel);
 const PART_PADDING = panel_preview.PART_PADDING;
 const Window = window_mod.Window;
 
@@ -45,7 +45,7 @@ const SAMPLES = [_]Sample{
 
 const Sample = struct {
     name: []const u8,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     text: []const u8,
     age_ms: u64,
     /// Shown as one row with a count while merging is on.
@@ -131,7 +131,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Every part's row in the parts list.
-fn partRows(history_settings: *const config.HistoryPanelConfig) [PART_COUNT]panel_preview.Picker(Part).Row {
+fn partRows(history_settings: *const config.HistoryPanel) [PART_COUNT]panel_preview.Picker(Part).Row {
     var part_rows: [PART_COUNT]panel_preview.Picker(Part).Row = undefined;
     for (std.enums.values(Part), &part_rows) |part, *part_row| {
         const is_shown = switch (part) {
@@ -218,7 +218,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
 }
 
 /// The samples the panel would list: filtered by category, as many as max_rows allows.
-fn shownSamples(history_settings: *const config.HistoryPanelConfig, out: *[SAMPLES.len]usize) []const usize {
+fn shownSamples(history_settings: *const config.HistoryPanel, out: *[SAMPLES.len]usize) []const usize {
     var shown_count: usize = 0;
     for (SAMPLES, 0..) |sample, index| {
         if (shown_count >= history_settings.max_rows) break;
@@ -252,7 +252,7 @@ fn chipWidths(context: *ui.Frame, look: Look) ![history_look.CATEGORY_COUNT]i32 
 }
 
 /// Just tall enough for the chips and samples or the empty text, leaving no blank space.
-fn previewHeight(history_settings: *const config.HistoryPanelConfig, sizes: history_look.Metrics, rows_top: i32, shown: []const usize) i32 {
+fn previewHeight(history_settings: *const config.HistoryPanel, sizes: history_look.Metrics, rows_top: i32, shown: []const usize) i32 {
     const row_count: i32 = @intCast(@max(1, shown.len));
     const new_count = newCount(shown);
     const has_earlier = new_count > 0 and new_count < shown.len;
@@ -282,7 +282,7 @@ fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, loo
 }
 
 /// The category chips, in the lines the panel wraps them onto, as one part; lit while their category shows, and a ghost while they're off.
-fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.HistoryPanelConfig, chip_layout: *const history_look.ChipLayout, look: Look) !void {
+fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.HistoryPanel, chip_layout: *const history_look.ChipLayout, look: Look) !void {
     const arena = context.arena();
     const padding = look.scaled(PART_PADDING);
     const bar_style = try arena.create(ui.Style);
@@ -326,7 +326,7 @@ fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.Hi
 }
 
 /// `opacity` is the Category Filters part's, which its chips take since it doesn't reach them.
-fn chip(context: *ui.Frame, category: notification.NotificationCategory, index: usize, is_on: bool, opacity: f32, look: Look) !void {
+fn chip(context: *ui.Frame, category: notification.Category, index: usize, is_on: bool, opacity: f32, look: Look) !void {
     const arena = context.arena();
     const key = FILTER_KEY.indexed(index);
     const fill = if (is_on) palette.PANEL else list_look.PANEL;
@@ -362,7 +362,7 @@ fn chip(context: *ui.Frame, category: notification.NotificationCategory, index: 
     try chip_rect.close(context);
 }
 
-fn sampleCount(category: notification.NotificationCategory) usize {
+fn sampleCount(category: notification.Category) usize {
     var count: usize = 0;
     for (SAMPLES) |sample| {
         if (notification.notificationCategory(sample.notification_type) == category) count += sample.merged_count;

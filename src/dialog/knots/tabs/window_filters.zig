@@ -15,7 +15,7 @@ const window_mod = @import("../window.zig");
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const ProfileRef = session.Ref(config.Config);
-const FilterRef = session.Ref(config.WindowFilterConfig);
+const FilterRef = session.Ref(config.WindowFilter);
 const Window = window_mod.Window;
 
 const NEW_FILTER_NAME = "New Filter";
@@ -45,8 +45,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// The built-in EVE filter is the profile default and isn't editable here, so it's left out of the roster.
-fn isBuiltIn(filter: *const config.WindowFilterConfig) bool {
-    return std.mem.eql(u8, filter.name, config.WindowFilterConfig.DEFAULT.name);
+fn isBuiltIn(filter: *const config.WindowFilter) bool {
+    return std.mem.eql(u8, filter.name, config.WindowFilter.DEFAULT.name);
 }
 
 fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {

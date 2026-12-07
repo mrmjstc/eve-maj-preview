@@ -8,7 +8,7 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("config");
 
-pub const ChatlogConfig = struct {
+pub const Chatlog = struct {
     enabled: bool = false,
     chatlog_dir: []const u8 = "",
     gamelog_dir: []const u8 = "",
@@ -22,12 +22,12 @@ pub const ChatlogConfig = struct {
         .max_poll_multiplier = .{ 1, 8 },
     };
 
-    pub fn validate(self: *ChatlogConfig) void {
-        ranges_mod.clamp(ChatlogConfig, self);
+    pub fn validate(self: *Chatlog) void {
+        ranges_mod.clamp(Chatlog, self);
     }
 
-    /// From GlobalConfig.finishLoading.
-    pub fn warnUnreachableDirs(self: *const ChatlogConfig, io: std.Io) void {
+    /// From Global.finishLoading.
+    pub fn warnUnreachableDirs(self: *const Chatlog, io: std.Io) void {
         if (!self.enabled) return;
         if (self.chatlog_dir.len == 0) {
             slog.warn("Chatlog monitoring enabled but chatlogDir is empty", .{});
@@ -46,12 +46,12 @@ pub const ChatlogConfig = struct {
         }
     }
 
-    pub const Wire = wire.Wire(ChatlogConfig);
+    pub const Wire = wire.Wire(Chatlog);
 
     /// Expands %VAR% in the log directories and gives them Windows separators; an empty one gets EVE's machine-dependent default.
-    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !ChatlogConfig {
-        var config = try wire.fromWire(ChatlogConfig, saved, allocator);
-        errdefer wire.deinit(ChatlogConfig, &config, allocator);
+    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Chatlog {
+        var config = try wire.fromWire(Chatlog, saved, allocator);
+        errdefer wire.deinit(Chatlog, &config, allocator);
         replaceDir(allocator, &config.chatlog_dir, try windowsDir(allocator, config.chatlog_dir));
         replaceDir(allocator, &config.gamelog_dir, try windowsDir(allocator, config.gamelog_dir));
 

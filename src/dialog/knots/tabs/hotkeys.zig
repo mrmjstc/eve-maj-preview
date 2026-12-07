@@ -276,7 +276,7 @@ fn addAppHotkey(window: *Window, comptime field: []const u8, value: anytype) voi
     added.set(field, value);
 }
 
-fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.AppHotkeyConfig)) !void {
+fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.AppHotkey)) !void {
     const chosen = try window_picker.select(context, &window.hotkeys.picker, .str("knots.hotkeys.app.picker"), entry.index) orelse return;
     entry.set("executable_name", chosen.executable);
     window_picker.close(&window.hotkeys.picker);

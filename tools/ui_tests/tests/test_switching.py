@@ -60,7 +60,7 @@ def switch_then_open_bystander(session, blocks: bool):
     session.start_bystander()
 
 
-@covers("InteractionConfig.blockFocusStealing")
+@covers("Interaction.blockFocusStealing")
 def test_block_focus_stealing_keeps_a_switched_to_client_in_front(session):
     switch_then_open_bystander(session, blocks=True)
     stays("Alpha to keep focus", lambda: session.foreground_client() == ALPHA, 2.0,

@@ -12,7 +12,6 @@ const reorder_math = @import("reorder_math.zig");
 const log = @import("../../log.zig");
 
 const Config = config.Config;
-const GlobalConfig = config.GlobalConfig;
 const ThumbnailSet = set.ThumbnailSet;
 const LiveLayout = dialog_host.LiveLayout;
 const ListItem = field_strings.ListItem;
@@ -28,7 +27,7 @@ pub const Session = struct {
     context: dialog_host.Context,
     app_host: dialog_host.Host,
     /// Set while the window is open, from begin to end.
-    global_draft: ?GlobalConfig = null,
+    global_draft: ?config.Global = null,
     /// Replaced strings, freed at the start of the next frame since this one may still be drawing them; owned.
     retired: std.ArrayList(Retired) = .empty,
     is_dirty_stale: bool = true,
@@ -114,13 +113,13 @@ pub const Session = struct {
     }
 
     /// The global settings as the window has them, saved or not; the running ones while it's closed.
-    pub fn liveGlobal(self: *const Session) *const GlobalConfig {
+    pub fn liveGlobal(self: *const Session) *const config.Global {
         if (self.global_draft) |*draft| return draft;
         return self.appContext().global_settings;
     }
 
     /// Only while the window is open, between begin and end.
-    pub fn global(self: *Session) Ref(GlobalConfig) {
+    pub fn global(self: *Session) Ref(config.Global) {
         if (self.global_draft) |*draft| return .{ .session = self, .doc = .global, .ptr = draft, .layout = .none };
         unreachable;
     }
@@ -143,7 +142,7 @@ pub const Session = struct {
     pub fn save(self: *Session) !void {
         self.refreshDirty();
         slog.info("Saving configuration (profile dirty: {}, global dirty: {})", .{ self.is_profile_dirty, self.is_global_dirty });
-        const global_draft: ?*const GlobalConfig = if (!self.is_global_dirty) null else if (self.global_draft) |*draft| draft else null;
+        const global_draft: ?*const config.Global = if (!self.is_global_dirty) null else if (self.global_draft) |*draft| draft else null;
         errdefer {
             if (global_draft != null) self.is_global_save_pending = true;
             self.is_dirty_stale = true;
@@ -185,7 +184,7 @@ pub const Session = struct {
         const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = &self.appContext().store.ids };
         // Even after a failed op, since those before it were applied.
         defer self.edited(.global, .none, .none);
-        for (ops) |op| _ = try patch.apply(GlobalConfig, target, op, patch_context);
+        for (ops) |op| _ = try patch.apply(config.Global, target, op, patch_context);
     }
 
     /// Whether anything was edited since the last call, so the frame should be drawn again.
@@ -466,9 +465,9 @@ pub fn Ref(comptime T: type) type {
     };
 }
 
-/// Leaves out GlobalConfig.running_fields, which the app changes and the form never does.
-fn editableJson(arena: std.mem.Allocator, settings: *const GlobalConfig) ![]const u8 {
-    return wire.toJsonAllocWithout(arena, settings, &GlobalConfig.running_fields);
+/// Leaves out config.Global.running_fields, which the app changes and the form never does.
+fn editableJson(arena: std.mem.Allocator, settings: *const config.Global) ![]const u8 {
+    return wire.toJsonAllocWithout(arena, settings, &config.Global.running_fields);
 }
 
 /// What an edit to `field` re-lays out: everything for display and spaces, only the spaces for thumbnail size and member lists.
@@ -477,7 +476,7 @@ fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: L
         if (std.mem.eql(u8, field, "display") or std.mem.eql(u8, field, "thumbnail_spaces")) return .all;
         if (std.mem.eql(u8, field, "characters") or std.mem.eql(u8, field, "hotkey_groups")) return .spaces;
     }
-    if (T == config.ThumbnailConfig and (std.mem.eql(u8, field, "width") or std.mem.eql(u8, field, "height"))) return .spaces;
+    if (T == config.Thumbnail and (std.mem.eql(u8, field, "width") or std.mem.eql(u8, field, "height"))) return .spaces;
     return inherited;
 }
 

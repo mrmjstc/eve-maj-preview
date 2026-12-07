@@ -5,7 +5,7 @@
 bare-catch log.zig catch  # the logger's own lock, file and rotate paths
 # §4 exception, teardown and crash paths that can't act on a failure.
 bare-catch crash.zig catch {}  # mid-crash stack trace writes; nothing to do but log what fit
-bare-catch update.zig self.mutex.lock(io) catch return;  # UpdateStatus.deinit, a teardown path
+bare-catch update.zig self.mutex.lock(io) catch return;  # update.Status.deinit, a teardown path
 # §4 exception, high-frequency bounded formatting whose truncation is visible on screen.
 bare-catch activity/stat_text.zig catch {}  # write, per row and thumbnail per tick
 bare-catch config/readable.zig writer.print("{s}" ++ text_format, .{separator} ++ args) catch {};  # a setting's path label for messages; a truncated label still reads
@@ -115,3 +115,4 @@ enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(ro
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result

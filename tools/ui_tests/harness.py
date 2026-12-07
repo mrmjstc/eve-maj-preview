@@ -212,7 +212,7 @@ class Monitor:
 
 
 def monitors() -> list[Monitor]:
-    """In EnumDisplayMonitors order, which is what DisplayConfig.monitorIndex counts."""
+    """In EnumDisplayMonitors order, which is what Display.monitorIndex counts."""
     found: list[Monitor] = []
 
     def visit(hmonitor, _hdc, _rect, _lparam):
@@ -853,7 +853,7 @@ def scaled(value: int, scale: float) -> int:
 
 
 def covers(*keys: str):
-    """Marks the settings a test proves, as `Struct.field` from src/config/ (or `NotificationType.X`), for coverage.py."""
+    """Marks the settings a test proves, as `Struct.field` from src/config/ (or `Kind.X`), for coverage.py."""
     def mark(test):
         test.covers = keys
         return test

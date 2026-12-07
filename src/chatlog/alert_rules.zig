@@ -7,7 +7,7 @@ const nearest = @import("../map/nearest.zig");
 const lines = @import("lines.zig");
 const glob = @import("../util/glob.zig");
 
-const ChatAlertConfig = chat_alerts.ChatAlertConfig;
+const ChatAlert = chat_alerts.ChatAlert;
 const ChatAlertKind = chat_alerts.ChatAlertKind;
 const SystemIndex = universe.SystemIndex;
 const ClientSet = std.bit_set.Static(MAX_CLIENTS);
@@ -62,7 +62,7 @@ pub const IntelReport = struct {
 };
 
 pub const Hit = struct {
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     /// The system or keyword it matched; borrows from the rule set or the embedded map.
     term: []const u8,
     /// Intel only.
@@ -87,7 +87,7 @@ pub const RuleSet = struct {
     muted_characters: []const []const u8,
 
     /// Copies what it keeps; disabled rules, and ones that can't match, are left out.
-    pub fn init(allocator: std.mem.Allocator, configs: []const ChatAlertConfig, muted_characters: []const []const u8) !RuleSet {
+    pub fn init(allocator: std.mem.Allocator, configs: []const ChatAlert, muted_characters: []const []const u8) !RuleSet {
         const arena = try allocator.create(std.heap.ArenaAllocator);
         errdefer allocator.destroy(arena);
         arena.* = .init(allocator);
@@ -201,7 +201,7 @@ pub fn messageKey(message: lines.ChatMessage) u64 {
     return hasher.final();
 }
 
-fn compile(arena: std.mem.Allocator, rule_config: ChatAlertConfig, config_index: usize) !Rule {
+fn compile(arena: std.mem.Allocator, rule_config: ChatAlert, config_index: usize) !Rule {
     var keywords: std.ArrayList(Keyword) = .empty;
     if (rule_config.kind == .keyword) {
         var parts = termIterator(rule_config.keywords);
@@ -417,7 +417,7 @@ test "an intel rule picks the client nearest the mentioned system" {
     const clients = [_]Client{ clientAt("Far", "Jita"), clientAt("Near", "Perimeter"), clientAt("Same", "Maurasi") };
 
     const hit = rules.firstHit("east.imperium", said("Maurasi hostile gang"), &clients).?;
-    try testing.expectEqual(notification.NotificationType.chat_intel, hit.notification_type);
+    try testing.expectEqual(notification.Kind.chat_intel, hit.notification_type);
     try testing.expectEqualStrings("Maurasi", hit.term);
     try testing.expectEqual(0, hit.jumps);
     try testing.expectEqual(1, hit.nearest_clients.count());
@@ -535,7 +535,7 @@ test "a keyword matches a whole word in any case, in Russian too" {
     var rules: RuleSet = try .init(testing.allocator, &.{.{ .kind = .keyword, .channels = "*", .keywords = "bubble, warp in, Пузырь" }}, NO_MUTES);
     defer rules.deinit();
     const hit = rules.firstHit("Fleet", said("BUBBLE on gate"), &.{}).?;
-    try testing.expectEqual(notification.NotificationType.chat_keyword, hit.notification_type);
+    try testing.expectEqual(notification.Kind.chat_keyword, hit.notification_type);
     try testing.expectEqualStrings("bubble", hit.term);
     try testing.expectEqual(0, hit.nearest_clients.count());
     try testing.expect(rules.firstHit("Fleet", said("Warp In now"), &.{}) != null);
@@ -545,19 +545,19 @@ test "a keyword matches a whole word in any case, in Russian too" {
 }
 
 test "intel beats a keyword, however the rules are listed" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .kind = .keyword, .channels = "*", .keywords = "bubble" },
         .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
     };
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(notification.NotificationType.chat_intel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
-    try testing.expectEqual(notification.NotificationType.chat_keyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
+    try testing.expectEqual(notification.Kind.chat_intel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
+    try testing.expectEqual(notification.Kind.chat_keyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
 }
 
 test "a hit names its rule's place in the profile, not its place after sorting by kind" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .kind = .keyword, .channels = "*", .keywords = "bubble" },
         .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
     };
@@ -569,7 +569,7 @@ test "a hit names its rule's place in the profile, not its place after sorting b
 }
 
 test "the nearest-range intel rule wins, however the rules are listed" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .kind = .intel, .channels = "*", .max_jumps = 10 },
         .{ .kind = .intel, .channels = "*", .max_jumps = 3 },
         .{ .kind = .intel, .channels = "*", .max_jumps = 1 },
@@ -582,7 +582,7 @@ test "the nearest-range intel rule wins, however the rules are listed" {
 }
 
 test "disabled rules and ones that can't match are left out" {
-    const configs = [_]ChatAlertConfig{
+    const configs = [_]ChatAlert{
         .{ .enabled = false, .channels = "*" },
         .{ .channels = " , " },
         .{ .kind = .keyword, .channels = "*", .keywords = " , " },

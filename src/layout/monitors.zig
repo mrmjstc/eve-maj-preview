@@ -56,7 +56,7 @@ pub fn monitorRects(buffer: []win32.RECT) []win32.RECT {
     return rects;
 }
 
-pub fn resolveMonitorPlacement(display: *const config.DisplayConfig) ?MonitorPlacement {
+pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement {
     return if (display.monitor_index) |monitor_index| getMonitorPlacement(monitor_index, display.use_monitor_work_area) else null;
 }
 

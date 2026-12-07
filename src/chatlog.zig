@@ -40,7 +40,7 @@ pub const Findings = struct {
     }
 };
 
-pub const ChatlogMonitor = struct {
+pub const Monitor = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     /// Worker only, but for its folder paths, which never change after init.
@@ -98,7 +98,7 @@ pub const ChatlogMonitor = struct {
     rescan_index: usize = 0,
 
     const LineHandler = struct {
-        monitor: *ChatlogMonitor,
+        monitor: *Monitor,
         file: *LogFile,
 
         pub fn onLine(self: LineHandler, line: []const u8) void {
@@ -112,8 +112,8 @@ pub const ChatlogMonitor = struct {
     };
 
     /// `notify_hwnd`: see the field; null leaves findings for the tick alone.
-    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.ChatlogConfig, global_settings: ?*config.GlobalConfig, character_ids: ?*CharacterIds, notify_hwnd: ?win32.HWND) !*ChatlogMonitor {
-        const monitor = try allocator.create(ChatlogMonitor);
+    pub fn create(allocator: std.mem.Allocator, io: std.Io, chatlog_config: *const config.Chatlog, global_settings: ?*config.Global, character_ids: ?*CharacterIds, notify_hwnd: ?win32.HWND) !*Monitor {
+        const monitor = try allocator.create(Monitor);
         errdefer allocator.destroy(monitor);
         const wake_event = win32.CreateEventA(null, win32.FALSE, win32.FALSE, null) orelse return error.CreateEventFailed;
         errdefer _ = win32.CloseHandle(wake_event);
@@ -151,7 +151,7 @@ pub const ChatlogMonitor = struct {
         return monitor;
     }
 
-    pub fn destroy(self: *ChatlogMonitor) void {
+    pub fn destroy(self: *Monitor) void {
         self.stopWorkerThread();
         _ = win32.CloseHandle(self.wake_event);
         self.commands.deinit();
@@ -178,14 +178,14 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Whether this monitor already watches what `chatlog_config` asks for, so a reload can keep it and its scan state.
-    pub fn runsWith(self: *const ChatlogMonitor, chatlog_config: *const config.ChatlogConfig) bool {
+    pub fn runsWith(self: *const Monitor, chatlog_config: *const config.Chatlog) bool {
         return chatlog_config.enabled and
             std.mem.eql(u8, chatlog_config.chatlog_dir, self.finder.chatlog_dir) and
             std.mem.eql(u8, chatlog_config.gamelog_dir, self.finder.gamelog_dir);
     }
 
     /// The polling settings a profile reload can change without rebuilding the monitor; only while the worker is stopped.
-    pub fn applySettings(self: *ChatlogMonitor, chatlog_config: *const config.ChatlogConfig) void {
+    pub fn applySettings(self: *Monitor, chatlog_config: *const config.Chatlog) void {
         if (!self.isWorkerStopped("polling settings")) return;
         self.idle_poll_threshold = chatlog_config.idle_poll_threshold;
         self.max_poll_multiplier = chatlog_config.max_poll_multiplier;
@@ -193,27 +193,27 @@ pub const ChatlogMonitor = struct {
     }
 
     /// The profile's chat-alert rules and Taking Damage weapon filter; only while the worker is stopped.
-    pub fn applyProfile(self: *ChatlogMonitor, settings: *const config.Config) void {
+    pub fn applyProfile(self: *Monitor, settings: *const config.Config) void {
         if (!self.isWorkerStopped("chat alerts and weapon filter")) return;
         self.interpreter.setDamageAlertExcludedWeapons(settings.combat.damage_alert_excluded_weapons);
         if (self.interpreter.setChatAlerts(settings.chat_alerts.items, settings.characters.items)) self.has_stale_channels = true;
     }
 
     /// Borrows the trackers; only while the worker is stopped.
-    pub fn setTrackers(self: *ChatlogMonitor, combat: ?*tracker.CombatTracker, mining: ?*tracker.MiningTracker, bounty: ?*tracker.BountyTracker) void {
+    pub fn setTrackers(self: *Monitor, combat: ?*tracker.CombatTracker, mining: ?*tracker.MiningTracker, bounty: ?*tracker.BountyTracker) void {
         if (!self.isWorkerStopped("trackers")) return;
         self.interpreter.setTrackers(combat, mining, bounty);
     }
 
     /// Logs rather than asserts when it's running, so a misordered call costs a setting instead of the app.
-    pub fn isWorkerStopped(self: *const ChatlogMonitor, setting: []const u8) bool {
+    pub fn isWorkerStopped(self: *const Monitor, setting: []const u8) bool {
         if (self.worker_thread == null) return true;
         slog.err("Failed to change chatlog {s}: the worker thread is running", .{setting});
         return false;
     }
 
     /// Pauses the worker; what it follows, and any rescan in progress, carry on when it's started again.
-    pub fn stopWorkerThread(self: *ChatlogMonitor) void {
+    pub fn stopWorkerThread(self: *Monitor) void {
         const thread = self.worker_thread orelse return;
         self.should_exit.store(true, .release);
         _ = win32.SetEvent(self.wake_event);
@@ -221,7 +221,7 @@ pub const ChatlogMonitor = struct {
         self.worker_thread = null;
     }
 
-    pub fn startWorkerThread(self: *ChatlogMonitor) !void {
+    pub fn startWorkerThread(self: *Monitor) !void {
         if (self.worker_thread != null) return error.AlreadyRunning;
         self.should_exit.store(false, .release);
         _ = win32.ResetEvent(self.wake_event);
@@ -229,7 +229,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Main thread only.
-    pub fn addCharacter(self: *ChatlogMonitor, character_name: []const u8) !void {
+    pub fn addCharacter(self: *Monitor, character_name: []const u8) !void {
         if (scout.isGenericCharacterName(character_name) or self.requested.contains(character_name)) return;
         const key = try self.allocator.dupe(u8, character_name);
         errdefer self.allocator.free(key);
@@ -238,7 +238,7 @@ pub const ChatlogMonitor = struct {
         slog.debug("Queued character for worker: {s}", .{character_name});
     }
 
-    fn removeCharacter(self: *ChatlogMonitor, character_name: []const u8) !void {
+    fn removeCharacter(self: *Monitor, character_name: []const u8) !void {
         if (!self.requested.contains(character_name)) return;
         // Queued first, so a failed push leaves the character still requested, matching what the worker follows.
         try self.queueCommand(.{ .remove_character = try self.allocator.dupe(u8, character_name) });
@@ -247,19 +247,19 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Backfills a character's ID from its existing logs without following them, unlike addCharacter.
-    pub fn resolveCharacterId(self: *ChatlogMonitor, character_name: []const u8) !void {
+    pub fn resolveCharacterId(self: *Monitor, character_name: []const u8) !void {
         try self.queueCommand(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
     }
 
     /// Wakes the worker, which sleeps while it has nothing to follow.
-    fn queueCommand(self: *ChatlogMonitor, command: queue.Command) !void {
+    fn queueCommand(self: *Monitor, command: queue.Command) !void {
         try self.commands.push(command);
         if (!win32.toBool(win32.SetEvent(self.wake_event))) {
             slog.err("Failed to wake the chatlog worker for a new command: error {d}", .{win32.GetLastError()});
         }
     }
 
-    pub fn update(self: *ChatlogMonitor, scout_result: *const scout.UpdateResult) !void {
+    pub fn update(self: *Monitor, scout_result: *const scout.UpdateResult) !void {
         for (scout_result.closed_windows.items) |closed| try self.removeCharacter(closed.character_name);
         for (scout_result.name_changes.items) |change| {
             if (scout.isGenericCharacterName(change.new_name) and !scout.isGenericCharacterName(change.old_name)) {
@@ -272,7 +272,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Takes what the worker has found since the last call; a queue that fails to drain keeps its events for the next one.
-    pub fn drain(self: *ChatlogMonitor) Findings {
+    pub fn drain(self: *Monitor) Findings {
         // Before draining, so findings queued meanwhile are posted again.
         self.is_post_pending.store(false, .release);
         var findings: Findings = .{};
@@ -283,7 +283,7 @@ pub const ChatlogMonitor = struct {
         return findings;
     }
 
-    fn workerMain(self: *ChatlogMonitor) void {
+    fn workerMain(self: *Monitor) void {
         slog.info("Chatlog worker thread started (TID: {})", .{std.Thread.getCurrentId()});
         var loop_count: u64 = 0;
         while (!self.should_exit.load(.acquire)) : (loop_count += 1) {
@@ -297,7 +297,7 @@ pub const ChatlogMonitor = struct {
         slog.info("Chatlog worker thread exiting (processed {} loops)", .{loop_count});
     }
 
-    fn postFindings(self: *ChatlogMonitor) void {
+    fn postFindings(self: *Monitor) void {
         if (!self.has_unposted_findings) return;
         self.has_unposted_findings = false;
         const hwnd = self.notify_hwnd orelse return;
@@ -308,11 +308,11 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Worker only; with no characters, folder changes have no one to find logs for.
-    fn isIdle(self: *const ChatlogMonitor) bool {
+    fn isIdle(self: *const Monitor) bool {
         return self.wanted.count() == 0 and self.log_files.items.len == 0;
     }
 
-    fn processCommands(self: *ChatlogMonitor) !void {
+    fn processCommands(self: *Monitor) !void {
         var commands: std.ArrayList(queue.Command) = .empty;
         defer commands.deinit(self.allocator);
         try self.commands.drain(&commands);
@@ -327,7 +327,7 @@ pub const ChatlogMonitor = struct {
         }
     }
 
-    fn follow(self: *ChatlogMonitor, character_name: []const u8) void {
+    fn follow(self: *Monitor, character_name: []const u8) void {
         slog.debug("Worker: Add character {s}", .{character_name});
         self.want(character_name);
         self.followNewestLog(character_name, true);
@@ -335,7 +335,7 @@ pub const ChatlogMonitor = struct {
         self.followChannels(character_name);
     }
 
-    fn want(self: *ChatlogMonitor, character_name: []const u8) void {
+    fn want(self: *Monitor, character_name: []const u8) void {
         if (self.wanted.contains(character_name)) return;
         const owned = self.allocator.dupe(u8, character_name) catch |err| {
             slog.err("Failed to remember '{s}' to watch for its logs: {}", .{ character_name, err });
@@ -347,7 +347,7 @@ pub const ChatlogMonitor = struct {
         };
     }
 
-    fn followNewestLog(self: *ChatlogMonitor, character_name: []const u8, is_chatlog: bool) void {
+    fn followNewestLog(self: *Monitor, character_name: []const u8, is_chatlog: bool) void {
         const path = self.finder.find(character_name, is_chatlog) orelse return;
         defer self.allocator.free(path);
         self.addLogFile(path, character_name, if (is_chatlog) lines.LOCAL_CHANNEL else "", is_chatlog) catch |err| {
@@ -356,7 +356,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// Needs the character's Local log, which dates its session.
-    fn followChannels(self: *ChatlogMonitor, character_name: []const u8) void {
+    fn followChannels(self: *Monitor, character_name: []const u8) void {
         const rules = self.interpreter.alertRules() orelse return;
         if (rules.rules.len == 0) return;
         const session_start = self.sessionStart(character_name) orelse return;
@@ -375,7 +375,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// UTC Unix seconds; EVE opens a character's channel logs as it opens Local.
-    fn sessionStart(self: *const ChatlogMonitor, character_name: []const u8) ?i64 {
+    fn sessionStart(self: *const Monitor, character_name: []const u8) ?i64 {
         for (self.log_files.items) |*file| {
             if (!file.is_chatlog or file.isChannelLog() or !std.mem.eql(u8, file.character_name, character_name)) continue;
             return lines.logTimestampToUnixSeconds(lines.logFileTimestamp(std.Io.Dir.path.basename(file.path), true));
@@ -384,7 +384,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// After the rules change, as nothing else lets go of a channel that's still written to.
-    fn dropUnfollowedChannels(self: *ChatlogMonitor) void {
+    fn dropUnfollowedChannels(self: *Monitor) void {
         var i: usize = 0;
         while (i < self.log_files.items.len) {
             const file = &self.log_files.items[i];
@@ -398,7 +398,7 @@ pub const ChatlogMonitor = struct {
         }
     }
 
-    fn unfollow(self: *ChatlogMonitor, character_name: []const u8) void {
+    fn unfollow(self: *Monitor, character_name: []const u8) void {
         slog.debug("Worker: Remove character {s}", .{character_name});
         if (self.wanted.fetchRemove(character_name)) |entry| self.allocator.free(entry.key);
 
@@ -416,7 +416,7 @@ pub const ChatlogMonitor = struct {
         self.interpreter.forget(character_name);
     }
 
-    fn resolveId(self: *const ChatlogMonitor, character_name: []const u8) void {
+    fn resolveId(self: *const Monitor, character_name: []const u8) void {
         const ids = self.character_ids orelse return;
         const cached = ids.contains(character_name) catch |err| blk: {
             slog.err("Failed to check character ID cache for '{s}': {}", .{ character_name, err });
@@ -430,13 +430,13 @@ pub const ChatlogMonitor = struct {
         self.allocator.free(path);
     }
 
-    fn dropLogFile(self: *ChatlogMonitor, index: usize) void {
+    fn dropLogFile(self: *Monitor, index: usize) void {
         var removed = self.log_files.orderedRemove(index);
         if (self.monitored_paths.fetchRemove(removed.path)) |entry| self.allocator.free(entry.key);
         removed.deinit(self.allocator, self.io);
     }
 
-    fn addLogFile(self: *ChatlogMonitor, path: []const u8, character_name: []const u8, channel_name: []const u8, is_chatlog: bool) !void {
+    fn addLogFile(self: *Monitor, path: []const u8, character_name: []const u8, channel_name: []const u8, is_chatlog: bool) !void {
         if (self.monitored_paths.contains(path)) return;
 
         // A newer file for the same character and channel replaces the old one: EVE started a new session.
@@ -478,18 +478,18 @@ pub const ChatlogMonitor = struct {
         slog.info("Monitoring {s} for {s}: {s}", .{ if (is_chatlog) "chatlog" else "gamelog", character_name, path });
     }
 
-    fn pollLogFiles(self: *ChatlogMonitor) void {
+    fn pollLogFiles(self: *Monitor) void {
         const backoff: tail.Backoff = .{ .idle_threshold = self.idle_poll_threshold, .max_multiplier = self.max_poll_multiplier };
         for (self.log_files.items) |*file| file.poll(self.allocator, self.io, backoff, LineHandler{ .monitor = self, .file = file });
     }
 
-    fn clearRescanNames(self: *ChatlogMonitor) void {
+    fn clearRescanNames(self: *Monitor) void {
         for (self.rescan_names.items) |name| self.allocator.free(name);
         self.rescan_names.clearRetainingCapacity();
     }
 
     /// Once EVE creates files in a log folder, checks every wanted character for a newer log there; spread over several loops past RESCAN_BUDGET_NS.
-    fn rescanForNewLogs(self: *ChatlogMonitor) !void {
+    fn rescanForNewLogs(self: *Monitor) !void {
         const start_time_ns = std.Io.Timestamp.now(self.io, .awake).toNanoseconds();
 
         if (!self.rescan_changes.hasAny()) {
@@ -539,7 +539,7 @@ pub const ChatlogMonitor = struct {
     }
 
     /// EVE starts a new gamelog at each login, named for when it did.
-    fn queueSessionStart(self: *ChatlogMonitor, character_name: []const u8, file_name: []const u8) void {
+    fn queueSessionStart(self: *Monitor, character_name: []const u8, file_name: []const u8) void {
         const started_at = lines.logTimestampToUnixSeconds(lines.logFileTimestamp(file_name, false)) orelse return;
         const owned_name = self.allocator.dupe(u8, character_name) catch |err| {
             slog.err("Failed to copy session start for '{s}': {}", .{ character_name, err });

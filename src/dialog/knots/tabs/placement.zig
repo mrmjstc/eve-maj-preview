@@ -22,7 +22,7 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Button = ui.component.Button;
 const ProfileRef = session.Ref(config.Config);
-const DisplayRef = session.Ref(config.DisplayConfig);
+const DisplayRef = session.Ref(config.Display);
 const SpaceRef = session.Ref(config.ThumbnailSpace);
 const ScreenMap = screen_map.ScreenMap;
 // knots doesn't export its grid types by name.

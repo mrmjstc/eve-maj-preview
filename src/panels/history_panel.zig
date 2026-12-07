@@ -30,7 +30,7 @@ const HISTORY_PANEL_WINDOW_CLASS = "EVE_HISTORY_PANEL_CLASS";
 const SETTINGS_SECTION = "history_panel";
 const HEADER_ACTIONS = [_]panel_header.Action{ .clear, .pin, .menu };
 
-const Class = header_panel.HeaderPanel(HistoryPanelWindow, HISTORY_PANEL_WINDOW_CLASS);
+const Class = header_panel.HeaderPanel(Window, HISTORY_PANEL_WINDOW_CLASS);
 
 /// What the History Panel's window borrows from App.
 pub const Links = struct {
@@ -41,7 +41,7 @@ pub const Links = struct {
 
 /// Owns the History Panel window and when it shows: history_panel.show, its auto-hide settings and the tray toggle.
 pub const HistoryPanel = struct {
-    window: ?HistoryPanelWindow = null,
+    window: ?Window = null,
     visibility: panel_look.Visibility = .{},
     /// Null until start.
     links: ?Links = null,
@@ -104,7 +104,7 @@ pub const HistoryPanel = struct {
             slog.err("Failed to create History Panel window: the panel wasn't started", .{});
             return;
         };
-        panel_lifecycle.install(HistoryPanelWindow, &self.window, HistoryPanelWindow.init(context, links), null, "History Panel");
+        panel_lifecycle.install(Window, &self.window, Window.init(context, links), null, "History Panel");
     }
 
     /// For panel_lifecycle.
@@ -114,7 +114,7 @@ pub const HistoryPanel = struct {
     }
 };
 
-pub const HistoryPanelWindow = struct {
+pub const Window = struct {
     panel: PanelWindow,
     /// Borrowed; outlives the window.
     store: *config_mod.ProfileStore,
@@ -145,7 +145,7 @@ pub const HistoryPanelWindow = struct {
     header_input: header_panel.HeaderInput = .{},
     menu: panel_menu.PanelMenu = .{},
 
-    pub fn init(context: panel_host.Context, links: Links) !HistoryPanelWindow {
+    pub fn init(context: panel_host.Context, links: Links) !Window {
         const history_settings = &context.store.live.history_panel;
         try Class.register(context.instance);
         const panel: PanelWindow = try .init(context.allocator, context.instance, HISTORY_PANEL_WINDOW_CLASS, "EVE Alert History", panel_lifecycle.windowRect(history_settings), history_settings.always_on_top);
@@ -160,31 +160,31 @@ pub const HistoryPanelWindow = struct {
         };
     }
 
-    pub fn deinit(self: *HistoryPanelWindow) void {
+    pub fn deinit(self: *Window) void {
         self.menu.deinit(self.panel.allocator);
         self.header_fonts.deinit(self.panel.allocator);
         self.bold_font.deinit(self.panel.allocator);
         self.panel.deinit();
     }
 
-    pub fn hide(self: *HistoryPanelWindow) void {
+    pub fn hide(self: *Window) void {
         self.menu.close();
         self.panel.hide();
     }
 
-    pub fn headerLayout(self: *const HistoryPanelWindow) panel_header.Layout {
+    pub fn headerLayout(self: *const Window) panel_header.Layout {
         return .init(@max(1, self.config.history_panel.width), &HEADER_ACTIONS);
     }
 
-    pub fn toggleCollapsed(self: *HistoryPanelWindow) void {
+    pub fn toggleCollapsed(self: *Window) void {
         panel_section.toggleCollapsed(self.store, SETTINGS_SECTION);
         self.redraw();
     }
 
-    pub fn runHeaderAction(self: *HistoryPanelWindow, action: panel_header.Action) void {
+    pub fn runHeaderAction(self: *Window, action: panel_header.Action) void {
         switch (action) {
             .pin => panel_section.toggleOnTop(self.store, SETTINGS_SECTION),
-            .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(HistoryPanelWindow, self), self.menuButton() orelse return),
+            .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(Window, self), self.menuButton() orelse return),
             .mute => {},
             .clear => {
                 self.history.clear();
@@ -196,16 +196,16 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// The ⋯ button in screen pixels.
-    fn menuButton(self: *const HistoryPanelWindow) ?box.Box {
+    fn menuButton(self: *const Window) ?box.Box {
         const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
         return panel_menu.screenBox(&self.panel, button);
     }
 
-    pub fn menuContents(self: *const HistoryPanelWindow) panel_menu_look.Contents {
+    pub fn menuContents(self: *const Window) panel_menu_look.Contents {
         return panel_section.menuContents(self.config, SETTINGS_SECTION, "Alert History Settings\u{2026}", true);
     }
 
-    pub fn runMenuAction(self: *HistoryPanelWindow, action: panel_menu_look.Action) void {
+    pub fn runMenuAction(self: *Window, action: panel_menu_look.Action) void {
         if (!panel_section.runMenuAction(self.store, SETTINGS_SECTION, action)) switch (action) {
             .command => |command| switch (command) {
                 .settings => self.host.run(.{ .open_settings = .history_panel }),
@@ -220,23 +220,23 @@ pub const HistoryPanelWindow = struct {
         self.redraw();
     }
 
-    pub fn isPositionLocked(self: *const HistoryPanelWindow) bool {
+    pub fn isPositionLocked(self: *const Window) bool {
         return self.config.history_panel.lock_position;
     }
 
     /// Now, for input that changed what the panel shows, rather than on the next tick.
-    pub fn redraw(self: *HistoryPanelWindow) void {
+    pub fn redraw(self: *Window) void {
         self.render(self.history) catch |err| {
             slog.err("Failed to redraw History Panel window: {}", .{err});
         };
     }
 
-    pub fn saveWindowPosition(self: *const HistoryPanelWindow) void {
+    pub fn saveWindowPosition(self: *const Window) void {
         panel_section.savePosition(self.store, SETTINGS_SECTION, &self.panel);
     }
 
     /// A chip filters its category; a merged row expands or folds, and any other row goes to its client.
-    pub fn onLeftClick(self: *HistoryPanelWindow, x: i32, y: i32) void {
+    pub fn onLeftClick(self: *Window, x: i32, y: i32) void {
         if (self.config.history_panel.collapsed) return;
         if (self.chip_layout) |layout| {
             if (layout.categoryAt(x, y)) |category| {
@@ -256,7 +256,7 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// Null for a message left to Windows.
-    pub fn handleMessage(self: *HistoryPanelWindow, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
+    pub fn handleMessage(self: *Window, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
         _ = hwnd;
         _ = wParam;
         switch (msg) {
@@ -277,23 +277,23 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// Every row so far stops being new.
-    fn markSeen(self: *HistoryPanelWindow) void {
+    fn markSeen(self: *Window) void {
         self.seen_ms = win32.Ticks.now().ms;
     }
 
-    fn isNew(self: *const HistoryPanelWindow, entries: []const history_mod.Entry, row: history_look.Row) bool {
+    fn isNew(self: *const Window, entries: []const history_mod.Entry, row: history_look.Row) bool {
         return entries[row.first_index].timestamp.ms > self.seen_ms;
     }
 
     /// From the last render.
-    fn rowAt(self: *const HistoryPanelWindow, y: i32) ?usize {
+    fn rowAt(self: *const Window, y: i32) ?usize {
         for (self.row_spans[0..self.drawn_count], 0..) |span, index| {
             if (y >= span[0] and y < span[1]) return index;
         }
         return null;
     }
 
-    fn header(self: *const HistoryPanelWindow) panel_chrome.Header {
+    fn header(self: *const Window) panel_chrome.Header {
         const history_settings = &self.config.history_panel;
         return .{
             .layout = self.headerLayout(),
@@ -305,7 +305,7 @@ pub const HistoryPanelWindow = struct {
         };
     }
 
-    fn computeRenderSignature(self: *const HistoryPanelWindow, entries: []const history_mod.Entry, revision: u32, panel_header_state: *const panel_chrome.Header) u64 {
+    fn computeRenderSignature(self: *const Window, entries: []const history_mod.Entry, revision: u32, panel_header_state: *const panel_chrome.Header) u64 {
         const history_settings = &self.config.history_panel;
         var hasher: std.hash.Wyhash = .init(0);
         panel_chrome.hashHeader(&hasher, panel_header_state);
@@ -333,7 +333,7 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// Called every tick; redraws only when the render signature changed.
-    pub fn render(self: *HistoryPanelWindow, notification_history: *const history_mod.NotificationHistory) !void {
+    pub fn render(self: *Window, notification_history: *const history_mod.NotificationHistory) !void {
         const history_settings = &self.config.history_panel;
         self.panel.followTopmost(history_settings.always_on_top);
         try panel_chrome.ensureFonts(&self.panel, history_settings.font_name, history_settings.font_size, history_settings.font_weight);
@@ -373,7 +373,7 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// The newest row, after the title of a collapsed panel.
-    fn drawSummary(self: *const HistoryPanelWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, left: i32, right: i32) void {
+    fn drawSummary(self: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, left: i32, right: i32) void {
         if (self.row_count == 0) return;
         const row = self.rows[0];
         const entry = &entries[row.first_index];
@@ -388,13 +388,13 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// The category chips under the header, each counting its entries; returns where they sit, or null without the header's font.
-    fn drawChips(self: *const HistoryPanelWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, panel_width: i32) ?history_look.ChipLayout {
+    fn drawChips(self: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, panel_width: i32) ?history_look.ChipLayout {
         const font = self.header_fonts.small.handle orelse return null;
         _ = win32.SelectObject(dc, font);
         const text_height = panel_chrome.lineHeight(dc);
         var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
         for (entries) |*entry| {
-            const index = std.mem.findScalar(notification.NotificationCategory, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
+            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
             counts[index] += 1;
         }
         var count_buffers: [history_look.CATEGORY_COUNT][history_look.COUNT_TEXT_MAX]u8 = undefined;
@@ -425,7 +425,7 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// From `top` down, as many as fit, with "Earlier" between the new rows and the rest; records where each landed.
-    fn drawRows(self: *HistoryPanelWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, top: i32, panel_width: i32, panel_height: i32) void {
+    fn drawRows(self: *Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history_mod.Entry, top: i32, panel_width: i32, panel_height: i32) void {
         const history_settings = &self.config.history_panel;
         const text = self.historyText(dc) orelse return;
         const line_height = history_look.metrics(history_settings).row_height;
@@ -477,7 +477,7 @@ pub const HistoryPanelWindow = struct {
     }
 
     /// Null if a font couldn't be created; a missing bold font falls back to the regular one.
-    fn historyText(self: *const HistoryPanelWindow, dc: win32.HDC) ?history_rows.HistoryText {
+    fn historyText(self: *const Window, dc: win32.HDC) ?history_rows.HistoryText {
         const message_font = self.panel.font.handle orelse return null;
         const small_font = self.panel.small_font.handle orelse return null;
         const name_font = self.bold_font.handle orelse message_font;
@@ -494,7 +494,7 @@ pub const HistoryPanelWindow = struct {
     }
 };
 
-fn setCategoryEnabled(store: *config_mod.ProfileStore, category: notification.NotificationCategory, is_enabled: bool) void {
+fn setCategoryEnabled(store: *config_mod.ProfileStore, category: notification.Category, is_enabled: bool) void {
     switch (category) {
         .fleet => store.update(.{ .history_panel = .{ .show_fleet = is_enabled } }),
         .mining => store.update(.{ .history_panel = .{ .show_mining = is_enabled } }),

@@ -19,7 +19,7 @@ const Rect = ui.component.Rect;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const ProfileRef = session.Ref(config.Config);
-const GroupRef = session.Ref(config.HotkeyGroupConfig);
+const GroupRef = session.Ref(config.HotkeyGroup);
 const Window = window_mod.Window;
 
 const GROUP_ROW_KEY: ui.Key = .str("knots.groups.row");
@@ -162,7 +162,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
-fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGroupConfig, index: usize, lifted_style: ?*const ui.Style) !void {
+fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGroup, index: usize, lifted_style: ?*const ui.Style) !void {
     const row = try roster_mod.Row.open(&window.widgets, context, GROUP_ROW_KEY.indexed(index), index == window.kept.hotkey_groups.selected.index, lifted_style);
     if (row.is_picked) window.kept.hotkey_groups.selected.index = index;
     const badge = if (group.temporary_membership) lang.text("Temporary") else try context.arena().print("{d}", .{group.characters.items.len});

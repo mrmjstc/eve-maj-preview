@@ -162,6 +162,14 @@ def reads_as_statement(name):
     )
 
 
+def repeats_namespace(name, file_path):
+    """Whether a type's name starts with its file's (history_panel.zig's HistoryPanelWindow), or one in config/ ends in Config."""
+    stem = "".join(word.capitalize() for word in file_path.rsplit("/", 1)[-1].removesuffix(".zig").split("_"))
+    if name != stem and name.startswith(stem) and name[len(stem)].isupper():
+        return True
+    return file_path.startswith("config/") and re.search(r"Configs?$", name) is not None and name != "Config"
+
+
 def import_category(file_path, import_path):
     if not import_path.endswith(".zig"):
         return 0
@@ -299,6 +307,9 @@ def check_names(s):
         m = re.match(r"^(?:pub\s+)?var\s+(\w+)", line)
         if m and not m.group(1).startswith("g_"):
             s.add(i, "global-prefix", f"mutable global '{m.group(1)}' needs the g_ prefix")
+        m = re.match(r"^(?:pub )?const ([A-Z]\w*) = (?:extern |packed )?(?:struct|enum|union)\b", line)
+        if m and repeats_namespace(m.group(1), path):
+            s.add(i, "namespace-repeat", f"'{m.group(1)}' repeats its namespace, which callers already write: drop it from the name (§2)")
 
     declared = set()
     for i, code in enumerate(codes):

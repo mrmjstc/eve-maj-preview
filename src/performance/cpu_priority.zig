@@ -55,7 +55,7 @@ pub const CpuPriority = struct {
     }
 
     /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
-    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriorityConfig, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
+    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
         const window = for (windows) |candidate| {
             if (candidate.hwnd == hwnd) break candidate;
         } else return;
@@ -73,7 +73,7 @@ pub const CpuPriority = struct {
     }
 
     /// Each tick, after the scan: every client to the speed its role wants, and processes no longer clients put back and let go.
-    pub fn update(self: *CpuPriority, settings: *const config.CpuPriorityConfig, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    pub fn update(self: *CpuPriority, settings: *const config.CpuPriority, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
         const options = optionsOf(settings);
         if (!options.isAnyOn() and self.processes.count() == 0 and self.refused.count() == 0) return;
         self.forgetGone(windows);
@@ -175,7 +175,7 @@ pub const CpuPriority = struct {
     }
 };
 
-fn optionsOf(settings: *const config.CpuPriorityConfig) plan.Options {
+fn optionsOf(settings: *const config.CpuPriority) plan.Options {
     return .{
         .raises_focused = settings.raise_focused_client,
         .lowers_background = settings.lower_background_clients,

@@ -4,7 +4,6 @@ const notification = @import("notification.zig");
 const lines = @import("../chatlog/lines.zig");
 
 const Notification = notification.Notification;
-const NotificationType = notification.NotificationType;
 
 /// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
 pub fn classify(event_text: []const u8) ?Notification {
@@ -245,13 +244,13 @@ fn parseNoneEvent(message: []const u8) ?Notification {
 
 const testing = std.testing;
 
-fn classifiedType(line: []const u8) ?NotificationType {
+fn classifiedType(line: []const u8) ?notification.Kind {
     const classified = classify(line) orelse return null;
     return classified.notification_type;
 }
 
 test "classify maps each notify wording to its type" {
-    const cases = [_]struct { []const u8, NotificationType }{
+    const cases = [_]struct { []const u8, notification.Kind }{
         .{ "[ 2026.09.06 16:13:00 ] (notify) Following Some Pilot in warp", .fleet_follow },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Regrouping to Some Pilot", .fleet_regroup },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Your fleet is disbanding", .fleet_disband },
@@ -278,19 +277,19 @@ test "classify maps each notify wording to its type" {
 }
 
 test "classify tells an observatory decloak from a proximity decloak" {
-    try testing.expectEqual(NotificationType.observatory_decloak, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to a pulse from a Mobile Observatory.").?);
+    try testing.expectEqual(notification.Kind.observatory_decloak, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to a pulse from a Mobile Observatory.").?);
 }
 
 test "classify only raises a scramble or disruption aimed at you" {
-    try testing.expectEqual(NotificationType.warp_scrambled, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from Some Rat to you!").?);
-    try testing.expectEqual(NotificationType.warp_disrupted, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?);
+    try testing.expectEqual(notification.Kind.warp_scrambled, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from Some Rat to you!").?);
+    try testing.expectEqual(notification.Kind.warp_disrupted, classifiedType("[ 2026.09.06 16:13:00 ] (combat) Warp disruption attempt from Some Rat to you!").?);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) Warp scramble attempt from you to Some Rat!") == null);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (combat) 484 from Some Rat - Heavy Missile - Hits") == null);
 }
 
 test "classify reads who jammed you and with what, but not your own jams" {
     const jammed = classify("[ 2026.11.27 06:01:52 ] (combat) You're jammed by Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru  - Magnetometric ECM II").?;
-    try testing.expectEqual(NotificationType.ecm_jammed, jammed.notification_type);
+    try testing.expectEqual(notification.Kind.ecm_jammed, jammed.notification_type);
     try testing.expectEqualStrings("Kitsune <CONDI>[U4D] Ti'Lin Moi Hiru", jammed.source.?);
     try testing.expectEqualStrings("Magnetometric ECM II", jammed.target.?);
     try testing.expect(classify("[ 2026.11.27 06:01:52 ] (combat) You jammed Some Rat - Magnetometric ECM II") == null);
@@ -298,7 +297,7 @@ test "classify reads who jammed you and with what, but not your own jams" {
 
 test "classify reads self-destruct start and abort, but not another player's" {
     const started = classify("[ 2026.09.06 16:13:00 ] (notify) Your ship will self-destruct in 120 seconds.").?;
-    try testing.expectEqual(NotificationType.self_destruct, started.notification_type);
+    try testing.expectEqual(notification.Kind.self_destruct, started.notification_type);
     try testing.expectEqual(notification.State.started, started.state.?);
 
     const aborted = classify("[ 2026.09.06 16:13:00 ] (notify) You have aborted the self-destruct sequence.").?;
@@ -308,9 +307,9 @@ test "classify reads self-destruct start and abort, but not another player's" {
 }
 
 test "classify reads fleet and conversation invites" {
-    try testing.expectEqual(NotificationType.fleet_invite, classifiedType("[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?").?);
+    try testing.expectEqual(notification.Kind.fleet_invite, classifiedType("[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?").?);
     try testing.expect(classify("[ 2026.09.06 16:13:00 ] (question) Are you sure you want to quit?") == null);
-    try testing.expectEqual(NotificationType.conversation_invite, classifiedType("[ 2026.09.06 16:13:00 ] (None) Some Pilot is inviting you to a conversation").?);
+    try testing.expectEqual(notification.Kind.conversation_invite, classifiedType("[ 2026.09.06 16:13:00 ] (None) Some Pilot is inviting you to a conversation").?);
 }
 
 test "classify skips hints and jumps, and keeps untagged lines as generic" {
@@ -318,7 +317,7 @@ test "classify skips hints and jumps, and keeps untagged lines as generic" {
     try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ") == null);
 
     const generic = classify("[ 2026.09.05 01:16:08 ] Session changed...").?;
-    try testing.expectEqual(NotificationType.generic, generic.notification_type);
+    try testing.expectEqual(notification.Kind.generic, generic.notification_type);
     try testing.expectEqualStrings("Session changed", generic.source.?);
     try testing.expect(classify("[ 2026.09.05 01:16:08 ]  ...") == null);
 }
@@ -375,6 +374,6 @@ test "classify leaves a field unset when the line has no name in it" {
 
 test "classify reads the conduit destination" {
     const conduit = classify("[ 2026.09.06 16:13:01 ] (notify) The Conduit Field activated by Some Pilot jumps you to Ahbazon.").?;
-    try testing.expectEqual(NotificationType.conduit_jump, conduit.notification_type);
+    try testing.expectEqual(notification.Kind.conduit_jump, conduit.notification_type);
     try testing.expectEqualStrings("Ahbazon", conduit.target.?);
 }

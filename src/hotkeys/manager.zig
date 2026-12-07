@@ -15,7 +15,6 @@ const commands_mod = @import("commands.zig");
 const messages = @import("../messages.zig");
 const log = @import("../log.zig");
 
-const GlobalConfig = config_mod.GlobalConfig;
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
 const Commands = commands_mod.Commands;
@@ -27,7 +26,7 @@ const KEY_NAME_SIZE = 32;
 /// What the manager borrows from App, which outlives it and keeps these across the Save that recreates it.
 pub const Borrowed = struct {
     store: *config_mod.ProfileStore,
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// The hidden window hotkeys post to.
     timer_hwnd: win32.HWND,
 };
@@ -39,7 +38,7 @@ pub const HotkeyManager = struct {
     /// Borrowed; outlives the manager.
     store: *config_mod.ProfileStore,
     /// Borrowed; outlives the manager.
-    global_settings: *const GlobalConfig,
+    global_settings: *const config_mod.Global,
     /// See Borrowed.timer_hwnd.
     timer_hwnd: win32.HWND,
     hotkey_map: std.AutoHashMapUnmanaged(c_int, HotkeyAction),

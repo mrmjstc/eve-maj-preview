@@ -8,8 +8,8 @@ const widgets = @import("../widgets.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
 
-const IntelRef = session.Ref(config.IntelPanelConfig);
-const MapRef = session.Ref(config.MapPanelConfig);
+const IntelRef = session.Ref(config.IntelPanel);
+const MapRef = session.Ref(config.MapPanel);
 const Window = window_mod.Window;
 
 pub fn show(window: *Window, context: *ui.Frame) !void {

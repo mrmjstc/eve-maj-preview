@@ -8,7 +8,6 @@ const config_mod = @import("../../config.zig");
 
 const Value = std.json.Value;
 const Config = config_mod.Config;
-const ChatlogConfig = config_mod.ChatlogConfig;
 const Draft = draft_mod.Draft;
 const Section = draft_mod.Section;
 
@@ -111,10 +110,10 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
 /// Read as loading reads it, expanding its folders, since the global settings take it as it comes.
 fn importChatlog(draft: *Draft, root: Value) !void {
     var section = config_mod.migrateProfileChatlog(root) orelse return;
-    if (!readable.dropUnreadable(ChatlogConfig.Wire, draft.arena, &section, null)) return;
-    const saved = try std.json.parseFromValueLeaky(ChatlogConfig.Wire, draft.arena, section, readable.PARSE_OPTIONS);
-    const chatlog = try ChatlogConfig.fromWire(saved, draft.arena);
-    try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, ChatlogConfig, &chatlog, &.{}));
+    if (!readable.dropUnreadable(config_mod.Chatlog.Wire, draft.arena, &section, null)) return;
+    const saved = try std.json.parseFromValueLeaky(config_mod.Chatlog.Wire, draft.arena, section, readable.PARSE_OPTIONS);
+    const chatlog = try config_mod.Chatlog.fromWire(saved, draft.arena);
+    try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, config_mod.Chatlog, &chatlog, &.{}));
 }
 
 fn sectionWords(comptime name: []const u8) SectionWords {

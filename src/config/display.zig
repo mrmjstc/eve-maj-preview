@@ -3,7 +3,7 @@ const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
-pub const DisplayConfig = struct {
+pub const Display = struct {
     start_x: i32 = 10,
     start_y: i32 = 10,
 
@@ -29,9 +29,9 @@ pub const DisplayConfig = struct {
         .monitor_index = .{ 0, 9 },
     };
 
-    pub fn validate(self: *DisplayConfig) void {
-        ranges_mod.clamp(DisplayConfig, self);
+    pub fn validate(self: *Display) void {
+        ranges_mod.clamp(Display, self);
     }
 
-    pub const Wire = wire.Wire(DisplayConfig);
+    pub const Wire = wire.Wire(Display);
 };

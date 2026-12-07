@@ -44,7 +44,7 @@ def activate_alpha(session, profile: dict):
     return alpha
 
 
-@covers("InteractionConfig.hideTaskbarOverClients")
+@covers("Interaction.hideTaskbarOverClients")
 def test_the_taskbar_goes_behind_the_active_client_when_on(session):
     alpha = activate_alpha(session, HIDDEN)
     wait_for("the taskbar to go behind Alpha", lambda: not is_taskbar_over(alpha.hwnd),

@@ -18,7 +18,7 @@ def start(session, *names: str):
     session.wait_for_thumbnails(set(names))
 
 
-@covers("AutoMinimizeConfig.enabled")
+@covers("AutoMinimize.enabled")
 def test_auto_minimize_minimizes_clients_left_inactive(session):
     session.use(auto_minimize())
     start(session, ALPHA, BRAVO)
@@ -34,7 +34,7 @@ def test_auto_minimize_is_off_by_default(session):
     stays("Bravo to stay open", lambda: not minimized(session, BRAVO), 2.0)
 
 
-@covers("AutoMinimizeConfig.delayMs")
+@covers("AutoMinimize.delayMs")
 def test_auto_minimize_waits_for_the_delay(session):
     session.use(auto_minimize(delayMs=3000))
     start(session, ALPHA, BRAVO)
@@ -43,7 +43,7 @@ def test_auto_minimize_waits_for_the_delay(session):
     wait_for("Bravo to be minimized after the delay", lambda: minimized(session, BRAVO), timeout_s=4.0)
 
 
-@covers("CharacterConfig.excludeFromMinimize")
+@covers("Character.excludeFromMinimize")
 def test_auto_minimize_spares_a_character_excluded_from_it(session):
     session.use({**auto_minimize(), "characters": [{"name": BRAVO, "excludeFromMinimize": True}]})
     start(session, ALPHA, BRAVO)
@@ -60,7 +60,7 @@ def focus_leaves_eve(session, exempts: bool):
     session.wait_for_foreground("Bystander")
 
 
-@covers("AutoMinimizeConfig.exemptLastActiveOnFocusLoss")
+@covers("AutoMinimize.exemptLastActiveOnFocusLoss")
 def test_leaving_eve_can_spare_the_last_active_client(session):
     focus_leaves_eve(session, exempts=True)
     stays("Alpha, the last active client, to stay open", lambda: not minimized(session, ALPHA), 2.0)
@@ -71,14 +71,14 @@ def test_leaving_eve_minimizes_the_last_active_client_by_default(session):
     wait_for("Alpha to be minimized", lambda: minimized(session, ALPHA))
 
 
-@covers("AutoMinimizeConfig.startMinimized")
+@covers("AutoMinimize.startMinimized")
 def test_start_minimized_minimizes_a_new_client(session):
     session.use({"autoMinimize": {"startMinimized": True}})
     session.start_client(ALPHA)
     wait_for("Alpha to start minimized", lambda: minimized(session, ALPHA))
 
 
-@covers("HotkeysConfig.hotkeyToggleAutoMinimize")
+@covers("Hotkeys.hotkeyToggleAutoMinimize")
 def test_the_toggle_auto_minimize_key_turns_it_on_for_now(session):
     session.use({"autoMinimize": {"enabled": False, "delayMs": 500}, "hotkeys": {"hotkeyToggleAutoMinimize": f"0x{VK_F13:02X}"}})
     start(session, ALPHA, BRAVO)
@@ -104,7 +104,7 @@ def position(session):
     return window.left, window.top
 
 
-@covers("AutoMovePositionConfig.enabled")
+@covers("AutoMovePosition.enabled")
 def test_auto_move_moves_a_new_client_to_its_saved_position(session):
     session.use(auto_move())
     session.start_client(ALPHA)
@@ -118,7 +118,7 @@ def test_auto_move_is_off_by_default(session):
     stays("Alpha to stay where it opened", lambda: not at_target(session), 1.5, details=lambda: position(session))
 
 
-@covers("CharacterConfig.excludeFromAutoMove")
+@covers("Character.excludeFromAutoMove")
 def test_auto_move_spares_a_character_excluded_from_it(session):
     profile = auto_move()
     profile["characters"][0]["excludeFromAutoMove"] = True
@@ -128,7 +128,7 @@ def test_auto_move_spares_a_character_excluded_from_it(session):
     stays("Alpha to stay where it opened", lambda: not at_target(session), 1.5, details=lambda: position(session))
 
 
-@covers("AutoMovePositionConfig.verifyIntervalMs", "AutoMovePositionConfig.verifyCount")
+@covers("AutoMovePosition.verifyIntervalMs", "AutoMovePosition.verifyCount")
 def test_a_client_that_drifts_after_the_move_is_moved_back_after_the_interval(session):
     session.use(auto_move(verifyIntervalMs=1500, verifyCount=6))
     session.start_client(ALPHA)
@@ -146,7 +146,7 @@ def test_without_verification_a_drifted_client_stays_put(session):
     stays("Alpha to stay where it drifted", lambda: not at_target(session), 2.0, details=lambda: position(session))
 
 
-@covers("AutoMovePositionConfig.moveOnStartup")
+@covers("AutoMovePosition.moveOnStartup")
 def test_move_on_startup_moves_clients_already_running(session):
     session.use(auto_move(enabled=False, moveOnStartup=True))
     session.start_client(ALPHA)

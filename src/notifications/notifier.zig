@@ -49,7 +49,7 @@ pub const Notifier = struct {
         dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, system, message, is_clear);
     }
 
-    pub fn showTest(self: *const Notifier, notification_type: notification_mod.NotificationType, type_config: config_mod.NotificationTypeConfig) !void {
+    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
         try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, type_config);
     }
 

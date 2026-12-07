@@ -38,7 +38,7 @@ pub const Interpreter = struct {
     /// Borrows the monitor's set of followed characters, so their own chat never alerts; worker only.
     own_characters: *const std.StringHashMapUnmanaged(void),
     /// Read by the worker for ore prices, which only change while it's stopped.
-    global_settings: ?*const config.GlobalConfig,
+    global_settings: ?*const config.Global,
     /// Read by the worker; set by setTrackers only while it's stopped.
     combat_tracker: ?*tracker_mod.CombatTracker = null,
     /// Read by the worker; set by setTrackers only while it's stopped.
@@ -75,7 +75,7 @@ pub const Interpreter = struct {
     }
 
     /// Copied, since the worker reads them while a dialog preview may replace the config's; false, keeping the previous ones, on failure.
-    pub fn setChatAlerts(self: *Interpreter, chat_alerts: []const config.ChatAlertConfig, characters: []const config.CharacterConfig) bool {
+    pub fn setChatAlerts(self: *Interpreter, chat_alerts: []const config.ChatAlert, characters: []const config.Character) bool {
         var muted: std.ArrayList([]const u8) = .empty;
         defer muted.deinit(self.allocator);
         for (characters) |character| {
@@ -431,7 +431,7 @@ test "a gamelog jump queues a jump system update and a system change alert" {
 
     try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
-    try testing.expectEqual(notification_mod.NotificationType.system_change, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.system_change, alert.notification.notification_type);
     try testing.expectEqualStrings("8-WYQZ", alert.notification.target.?);
 }
 
@@ -487,7 +487,7 @@ test "a gamelog event queues its notification for the log's character" {
     try testing.expectEqual(1, fixture.queuedNotifications().len);
     const event = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", event.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.fleet_invite, event.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.fleet_invite, event.notification.notification_type);
 }
 
 test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
@@ -509,7 +509,7 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
     try testing.expectEqual(4, fixture.queuedNotifications().len);
-    try testing.expectEqual(notification_mod.NotificationType.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
 }
 
 test "every Cargo Full line stops a laser, even one whose alert is held back, and undocking forgets the rest" {
@@ -612,7 +612,7 @@ test "intel near a client alerts it and goes on the map" {
     try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", alert.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.chat_intel, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.Kind.chat_intel, alert.notification.notification_type);
     try testing.expectEqualStrings("Maurasi", alert.notification.target.?);
     try testing.expectEqualStrings("Some Pilot", alert.notification.source.?);
     try testing.expect(alert.notification.jumps != null);

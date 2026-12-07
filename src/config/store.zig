@@ -194,7 +194,7 @@ fn toggleGroupMemberInBoth(live: *Config, saved: *Config, group_index: usize, ch
 }
 
 /// Idempotent, so both copies end up agreeing even if they didn't before.
-fn setMembership(config: *Config, group: *config_mod.HotkeyGroupConfig, character_name: []const u8, is_member: bool) !void {
+fn setMembership(config: *Config, group: *config_mod.HotkeyGroup, character_name: []const u8, is_member: bool) !void {
     const members = &group.characters;
     const index = strings.indexOfString(members.items, character_name);
     if (is_member and index == null) {
@@ -246,7 +246,7 @@ fn testStore(json_text: []const u8) !ProfileStore {
     return ProfileStore.init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
 }
 
-fn expectMembers(group: *const config_mod.HotkeyGroupConfig, expected: []const []const u8) !void {
+fn expectMembers(group: *const config_mod.HotkeyGroup, expected: []const []const u8) !void {
     try testing.expectEqual(expected.len, group.characters.items.len);
     for (expected, group.characters.items) |expected_name, actual_name| try testing.expectEqualStrings(expected_name, actual_name);
 }
@@ -273,7 +273,7 @@ test "a group toggle reaches the live group by id after the dialog reordered the
         \\{"hotkeyGroups": [{"name": "Miners"}, {"name": "Scouts"}]}
     );
     defer store.deinit();
-    std.mem.swap(config_mod.HotkeyGroupConfig, &store.live.hotkey_groups.items[0], &store.live.hotkey_groups.items[1]);
+    std.mem.swap(config_mod.HotkeyGroup, &store.live.hotkey_groups.items[0], &store.live.hotkey_groups.items[1]);
 
     _ = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try expectMembers(&store.live.hotkey_groups.items[1], &.{"Alpha"});
@@ -286,7 +286,7 @@ test "a group toggle for a group the dialog removed changes only the saved copy"
     );
     defer store.deinit();
     var removed = store.live.hotkey_groups.orderedRemove(0);
-    wire.free(config_mod.HotkeyGroupConfig, &removed, store.live.allocator);
+    wire.free(config_mod.HotkeyGroup, &removed, store.live.allocator);
 
     _ = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try expectMembers(&store.saved.hotkey_groups.items[0], &.{"Alpha"});

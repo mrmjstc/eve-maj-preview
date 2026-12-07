@@ -56,36 +56,36 @@ pub const ProfileStore = store.ProfileStore;
 pub const KeyList = key_list.KeyList;
 pub const parseHexColor = wire.parseHexColor;
 
-pub const GlobalConfig = global.GlobalConfig;
-pub const ProtocolLinksConfig = global.ProtocolLinksConfig;
-pub const CpuPriorityConfig = global.CpuPriorityConfig;
+pub const Global = global.Global;
+pub const ProtocolLinks = global.ProtocolLinks;
+pub const CpuPriority = global.CpuPriority;
 pub const Position = characters_mod.Position;
 pub const WindowSize = characters_mod.WindowSize;
-pub const CharacterBorderColorsConfig = characters_mod.CharacterBorderColorsConfig;
-pub const CharacterThumbnailSizeConfig = characters_mod.CharacterThumbnailSizeConfig;
-pub const CharacterConfig = characters_mod.CharacterConfig;
+pub const CharacterBorderColors = characters_mod.CharacterBorderColors;
+pub const CharacterThumbnailSize = characters_mod.CharacterThumbnailSize;
+pub const Character = characters_mod.Character;
 pub const buildCharacterOrderMap = characters_mod.buildCharacterOrderMap;
 pub const orderMapLessThan = characters_mod.orderMapLessThan;
-pub const SystemColorConfig = system_colors_mod.SystemColorConfig;
-pub const HotkeyGroupConfig = hotkeys_mod.HotkeyGroupConfig;
+pub const SystemColor = system_colors_mod.SystemColor;
+pub const HotkeyGroup = hotkeys_mod.HotkeyGroup;
 pub const ThumbnailSpace = spaces.ThumbnailSpace;
 pub const migrateProfileJson = migrate.profile;
 pub const migrateProfileChatlog = migrate.profileChatlog;
-pub const ChatlogConfig = chatlog.ChatlogConfig;
-pub const CombatConfig = activity.CombatConfig;
-pub const MiningConfig = activity.MiningConfig;
-pub const BountyConfig = activity.BountyConfig;
-pub const ResourcesConfig = activity.ResourcesConfig;
-pub const PingConfig = activity.PingConfig;
-pub const TravelConfig = activity.TravelConfig;
+pub const Chatlog = chatlog.Chatlog;
+pub const Combat = activity.Combat;
+pub const Mining = activity.Mining;
+pub const Bounty = activity.Bounty;
+pub const Resources = activity.Resources;
+pub const Ping = activity.Ping;
+pub const Travel = activity.Travel;
 pub const RateUnit = activity.RateUnit;
-pub const NotificationTypeConfig = notifications_mod.NotificationTypeConfig;
-pub const NotificationConfig = notifications_mod.NotificationConfig;
-pub const WindowFilterConfig = window_filters_mod.WindowFilterConfig;
-pub const ChatAlertConfig = chat_alerts_mod.ChatAlertConfig;
-pub const StateVisualConfig = thumbnail_mod.StateVisualConfig;
-pub const ThumbnailState = thumbnail_mod.ThumbnailState;
-pub const ThumbnailConfig = thumbnail_mod.ThumbnailConfig;
+pub const Alert = notifications_mod.Alert;
+pub const Notifications = notifications_mod.Notifications;
+pub const WindowFilter = window_filters_mod.WindowFilter;
+pub const ChatAlert = chat_alerts_mod.ChatAlert;
+pub const StateVisual = thumbnail_mod.StateVisual;
+pub const ThumbnailState = thumbnail_mod.State;
+pub const Thumbnail = thumbnail_mod.Thumbnail;
 pub const CharacterNameText = thumbnail_mod.CharacterNameText;
 pub const SystemNameText = thumbnail_mod.SystemNameText;
 pub const QuickGroupBadgeText = thumbnail_mod.QuickGroupBadgeText;
@@ -96,22 +96,22 @@ pub const MiningText = thumbnail_mod.MiningText;
 pub const BountyText = thumbnail_mod.BountyText;
 pub const ResourcesText = thumbnail_mod.ResourcesText;
 pub const PingText = thumbnail_mod.PingText;
-pub const DisplayConfig = display_mod.DisplayConfig;
-pub const ListViewConfig = panels.ListViewConfig;
-pub const HistoryPanelConfig = panels.HistoryPanelConfig;
-pub const MapPanelConfig = panels.MapPanelConfig;
-pub const IntelPanelConfig = panels.IntelPanelConfig;
-pub const IntelConfig = intel_mod.IntelConfig;
-pub const TimerConfig = behavior.TimerConfig;
-pub const SnappingConfig = behavior.SnappingConfig;
-pub const PanelSnappingConfig = behavior.PanelSnappingConfig;
-pub const InteractionConfig = behavior.InteractionConfig;
-pub const AutoMinimizeConfig = behavior.AutoMinimizeConfig;
-pub const AutoMovePositionConfig = behavior.AutoMovePositionConfig;
-pub const ExclusionConfig = behavior.ExclusionConfig;
-pub const CheckMarkConfig = behavior.CheckMarkConfig;
-pub const CloseAllConfig = behavior.CloseAllConfig;
-pub const HotkeysConfig = hotkeys_mod.HotkeysConfig;
+pub const Display = display_mod.Display;
+pub const ListView = panels.ListView;
+pub const HistoryPanel = panels.HistoryPanel;
+pub const MapPanel = panels.MapPanel;
+pub const IntelPanel = panels.IntelPanel;
+pub const Intel = intel_mod.Intel;
+pub const Timer = behavior.Timer;
+pub const Snapping = behavior.Snapping;
+pub const PanelSnapping = behavior.PanelSnapping;
+pub const Interaction = behavior.Interaction;
+pub const AutoMinimize = behavior.AutoMinimize;
+pub const AutoMovePosition = behavior.AutoMovePosition;
+pub const Exclusion = behavior.Exclusion;
+pub const CheckMark = behavior.CheckMark;
+pub const CloseAll = behavior.CloseAll;
+pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
@@ -137,43 +137,43 @@ pub const Config = struct {
     /// Reset to the current values after loading; format_version is only read to migrate older profiles.
     app: []const u8 = PROFILE_FORMAT_IDENTIFIER,
     format_version: u32 = PROFILE_FORMAT_VERSION,
-    thumbnail: ThumbnailConfig = .{},
-    notifications: NotificationConfig = .{},
-    timer: TimerConfig = .{},
-    display: DisplayConfig = .{},
-    list_view: ListViewConfig = .{},
-    history_panel: HistoryPanelConfig = .{},
-    map_panel: MapPanelConfig = .{},
-    intel_panel: IntelPanelConfig = .{},
-    intel: IntelConfig = .{},
-    snapping: SnappingConfig = .{},
-    panel_snapping: PanelSnappingConfig = .{},
-    interaction: InteractionConfig = .{},
-    auto_minimize: AutoMinimizeConfig = .{},
-    auto_move_position: AutoMovePositionConfig = .{},
-    exclusion: ExclusionConfig = .{},
-    check_mark: CheckMarkConfig = .{},
-    close_all: CloseAllConfig = .{},
-    combat: CombatConfig = .{},
-    mining: MiningConfig = .{},
-    bounty: BountyConfig = .{},
-    resources: ResourcesConfig = .{},
-    ping: PingConfig = .{},
-    travel: TravelConfig = .{},
+    thumbnail: Thumbnail = .{},
+    notifications: Notifications = .{},
+    timer: Timer = .{},
+    display: Display = .{},
+    list_view: ListView = .{},
+    history_panel: HistoryPanel = .{},
+    map_panel: MapPanel = .{},
+    intel_panel: IntelPanel = .{},
+    intel: Intel = .{},
+    snapping: Snapping = .{},
+    panel_snapping: PanelSnapping = .{},
+    interaction: Interaction = .{},
+    auto_minimize: AutoMinimize = .{},
+    auto_move_position: AutoMovePosition = .{},
+    exclusion: Exclusion = .{},
+    check_mark: CheckMark = .{},
+    close_all: CloseAll = .{},
+    combat: Combat = .{},
+    mining: Mining = .{},
+    bounty: Bounty = .{},
+    resources: Resources = .{},
+    ping: Ping = .{},
+    travel: Travel = .{},
     accent_color: u32 = 0xFFD9A441,
-    window_filters: std.ArrayList(WindowFilterConfig) = .empty,
-    characters: std.ArrayList(CharacterConfig) = .empty,
-    system_colors: std.ArrayList(SystemColorConfig) = .empty,
-    hotkey_groups: std.ArrayList(HotkeyGroupConfig) = .empty,
+    window_filters: std.ArrayList(WindowFilter) = .empty,
+    characters: std.ArrayList(Character) = .empty,
+    system_colors: std.ArrayList(SystemColor) = .empty,
+    hotkey_groups: std.ArrayList(HotkeyGroup) = .empty,
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
-    chat_alerts: std.ArrayList(ChatAlertConfig) = .empty,
-    hotkeys: HotkeysConfig = .{},
+    chat_alerts: std.ArrayList(ChatAlert) = .empty,
+    hotkeys: Hotkeys = .{},
 
     pub const runtime_fields = .{ "allocator", "profile_name" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
-        .window_filters = &[_]WindowFilterConfig.Wire{WindowFilterConfig.DEFAULT},
+        .window_filters = &[_]WindowFilter.Wire{WindowFilter.DEFAULT},
     };
 
     pub const Wire = wire.Wire(Config);
@@ -230,20 +230,20 @@ pub const Config = struct {
         return null;
     }
 
-    pub fn findCharacter(self: *Config, name: []const u8) ?*CharacterConfig {
+    pub fn findCharacter(self: *Config, name: []const u8) ?*Character {
         return &self.characters.items[self.characterIndex(name) orelse return null];
     }
 
-    pub fn findCharacterConst(self: *const Config, name: []const u8) ?*const CharacterConfig {
+    pub fn findCharacterConst(self: *const Config, name: []const u8) ?*const Character {
         return &self.characters.items[self.characterIndex(name) orelse return null];
     }
 
-    fn characterSetting(self: *const Config, character_name: []const u8, comptime field: []const u8, default: @FieldType(CharacterConfig, field)) @FieldType(CharacterConfig, field) {
+    fn characterSetting(self: *const Config, character_name: []const u8, comptime field: []const u8, default: @FieldType(Character, field)) @FieldType(Character, field) {
         const character = self.findCharacterConst(character_name) orelse return default;
         return @field(character, field);
     }
 
-    pub fn getOrCreateCharacter(self: *Config, name: []const u8) !*CharacterConfig {
+    pub fn getOrCreateCharacter(self: *Config, name: []const u8) !*Character {
         if (self.findCharacter(name)) |character| {
             return character;
         }
@@ -288,7 +288,7 @@ pub const Config = struct {
         return self.characterSetting(character_name, "window_position", null);
     }
 
-    pub fn getCharacterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSizeConfig {
+    pub fn getCharacterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
         return self.characterSetting(character_name, "thumbnail_size", null);
     }
 
@@ -394,7 +394,7 @@ pub const Config = struct {
     /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
-        const has_alerts = notifications.enabled and (notifications.getTypeConfig(.mining_idle).enabled or notifications.getTypeConfig(.mining_stopped).enabled);
+        const has_alerts = notifications.enabled and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
         return has_alerts or self.showsMiningRate();
     }
 
@@ -575,7 +575,7 @@ test "an alert type given in part keeps its own defaults for the fields left out
     );
     defer config.deinit();
 
-    const type_config = config.notifications.getTypeConfig(.cycle_exclusion);
+    const type_config = config.notifications.alertFor(.cycle_exclusion);
     try testing.expectEqualStrings("Out", type_config.custom_text orelse "");
     try testing.expectEqual(0, type_config.throttle_ms);
     try testing.expectEqual(3000, type_config.duration_ms);

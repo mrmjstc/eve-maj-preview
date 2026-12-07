@@ -192,7 +192,7 @@ const testing = std.testing;
 
 const LOGIN_SCREEN = "EVE";
 
-fn testConfig(groups: []config_mod.HotkeyGroupConfig, spaces: []ThumbnailSpace) Config {
+fn testConfig(groups: []config_mod.HotkeyGroup, spaces: []ThumbnailSpace) Config {
     return .{
         .allocator = testing.allocator,
         .profile_name = "",
@@ -206,12 +206,12 @@ fn testSpace(name: []const u8, groups: []const []const u8) ThumbnailSpace {
     return .{ .name = name, .groups = .fromOwnedSlice(@constCast(groups)), .x = 0, .y = 0, .width = 800, .height = 600 };
 }
 
-fn testGroup(name: []const u8, characters: []const []const u8) config_mod.HotkeyGroupConfig {
+fn testGroup(name: []const u8, characters: []const []const u8) config_mod.HotkeyGroup {
     return .{ .name = name, .characters = .fromOwnedSlice(@constCast(characters)) };
 }
 
 test "a character goes to the space holding its group, the rest to the space taking unassigned characters" {
-    var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{ "Miner A", "Miner B" })};
+    var groups = [_]config_mod.HotkeyGroup{testGroup("Miners", &.{ "Miner A", "Miner B" })};
     var spaces = [_]ThumbnailSpace{ testSpace("Mining", &.{"Miners"}), testSpace("Everyone", &.{}) };
     spaces[1].takes_unassigned = true;
     const config = testConfig(&groups, &spaces);
@@ -245,7 +245,7 @@ test "an active Unassigned Characters space wins over spaces taking unassigned c
 }
 
 test "in Manual placement mode every character is placed by hand" {
-    var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner A"})};
+    var groups = [_]config_mod.HotkeyGroup{testGroup("Miners", &.{"Miner A"})};
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
     spaces[0].takes_unassigned = true;
     var config = testConfig(&groups, &spaces);
@@ -257,7 +257,7 @@ test "in Manual placement mode every character is placed by hand" {
 }
 
 test "with no space taking unassigned characters they're placed by hand" {
-    var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner A"})};
+    var groups = [_]config_mod.HotkeyGroup{testGroup("Miners", &.{"Miner A"})};
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
     const config = testConfig(&groups, &spaces);
 
@@ -266,7 +266,7 @@ test "with no space taking unassigned characters they're placed by hand" {
 }
 
 test "a character in two spaces' groups goes to the first space in the list" {
-    var groups = [_]config_mod.HotkeyGroupConfig{ testGroup("Miners", &.{ "Pilot", "Miner" }), testGroup("Scouts", &.{"Pilot"}) };
+    var groups = [_]config_mod.HotkeyGroup{ testGroup("Miners", &.{ "Pilot", "Miner" }), testGroup("Scouts", &.{"Pilot"}) };
     var spaces = [_]ThumbnailSpace{ testSpace("Scouting", &.{"Scouts"}), testSpace("Mining", &.{"Miners"}) };
     const config = testConfig(&groups, &spaces);
 
@@ -283,7 +283,7 @@ test "a group goes to the first active space holding it" {
 }
 
 test "a disabled space or one with no region is skipped" {
-    var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner"})};
+    var groups = [_]config_mod.HotkeyGroup{testGroup("Miners", &.{"Miner"})};
     var spaces = [_]ThumbnailSpace{ testSpace("Off", &.{"Miners"}), testSpace("No region", &.{"Miners"}) };
     spaces[0].enabled = false;
     spaces[1].width = null;
@@ -305,7 +305,7 @@ test "login-screen clients go to the Login Screen space ahead of a space taking 
 }
 
 test "a space fills with its own characters, then unassigned ones, then login-screen clients" {
-    var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner"})};
+    var groups = [_]config_mod.HotkeyGroup{testGroup("Miners", &.{"Miner"})};
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
     spaces[0].takes_unassigned = true;
     spaces[0].takes_login_screen = true;
@@ -318,7 +318,7 @@ test "a space fills with its own characters, then unassigned ones, then login-sc
 }
 
 test "a character whose thumbnail is hidden takes no cell in its space" {
-    var characters = [_]config_mod.CharacterConfig{ .{ .name = "First" }, .{ .name = "Hidden", .hide_thumbnail = true }, .{ .name = "Last" } };
+    var characters = [_]config_mod.Character{ .{ .name = "First" }, .{ .name = "Hidden", .hide_thumbnail = true }, .{ .name = "Last" } };
     var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
     spaces[0].takes_unassigned = true;
     var config = testConfig(&.{}, &spaces);
@@ -333,7 +333,7 @@ test "a character whose thumbnail is hidden takes no cell in its space" {
 }
 
 test "hotkey group order fills by the space's own groups in hotkey group list order" {
-    var groups = [_]config_mod.HotkeyGroupConfig{ testGroup("Other", &.{"Third"}), testGroup("A", &.{"First"}), testGroup("B", &.{ "Second", "Third" }) };
+    var groups = [_]config_mod.HotkeyGroup{ testGroup("Other", &.{"Third"}), testGroup("A", &.{"First"}), testGroup("B", &.{ "Second", "Third" }) };
     var spaces = [_]ThumbnailSpace{testSpace("Fleet", &.{ "B", "A" })};
     spaces[0].order = .hotkey_groups;
     const config = testConfig(&groups, &spaces);
@@ -344,7 +344,7 @@ test "hotkey group order fills by the space's own groups in hotkey group list or
 }
 
 test "character order fills by the Characters list" {
-    var characters = [_]config_mod.CharacterConfig{ .{ .name = "Beta" }, .{ .name = "Alpha" } };
+    var characters = [_]config_mod.Character{ .{ .name = "Beta" }, .{ .name = "Alpha" } };
     var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
     spaces[0].takes_unassigned = true;
     var config = testConfig(&.{}, &spaces);

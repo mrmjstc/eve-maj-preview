@@ -2,8 +2,6 @@
 const std = @import("std");
 const activity = @import("../config/activity.zig");
 
-const TravelConfig = activity.TravelConfig;
-
 /// One client's jumps, which the roster records and travel/left_behind.zig reads.
 pub const LeftBehindState = struct {
     /// When it last jumped, in ms on the caller's clock; 0 when it hasn't this session.
@@ -27,7 +25,7 @@ pub const Traveler = struct {
 };
 
 /// Where most tracked travelers are, once enough have been there for window_seconds; borrows from `travelers`.
-pub fn groupSystem(travel: *const TravelConfig, travelers: []const Traveler, now_ms: u64) ?[]const u8 {
+pub fn groupSystem(travel: *const activity.Travel, travelers: []const Traveler, now_ms: u64) ?[]const u8 {
     var eligible_count: usize = 0;
     for (travelers) |traveler| {
         if (isTracked(traveler)) eligible_count += 1;
@@ -68,7 +66,7 @@ fn isTracked(traveler: Traveler) bool {
 }
 
 /// How many of the `eligible_count` tracked travelers must share a system for it to count as the group's.
-fn requiredCount(travel: *const TravelConfig, eligible_count: usize) usize {
+fn requiredCount(travel: *const activity.Travel, eligible_count: usize) usize {
     return switch (travel.threshold_mode) {
         .percent => @intFromFloat(@ceil(travel.threshold_percent / 100.0 * @as(f32, @floatFromInt(eligible_count)))),
         .count => travel.threshold_count,
@@ -85,13 +83,13 @@ fn arrived(system_name: []const u8, last_jump_ms: u64) Traveler {
 }
 
 test "with fewer than two tracked travelers there's no group" {
-    const travel: TravelConfig = .{};
+    const travel: activity.Travel = .{};
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Perimeter", 0) };
     try testing.expectEqual(null, groupSystem(&travel, &travelers, NOW_MS));
 }
 
 test "the system most travelers are in is the group's once they've been there for the window" {
-    const travel: TravelConfig = .{ .window_seconds = 30 };
+    const travel: activity.Travel = .{ .window_seconds = 30 };
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Jita", SETTLED_MS), arrived("Perimeter", SETTLED_MS) };
     try testing.expectEqualStrings("Jita", groupSystem(&travel, &travelers, NOW_MS).?);
     try testing.expect(isLeftBehind(travelers[2], "Jita"));
@@ -99,7 +97,7 @@ test "the system most travelers are in is the group's once they've been there fo
 }
 
 test "the window counts from the group's latest arrival" {
-    const travel: TravelConfig = .{ .window_seconds = 30 };
+    const travel: activity.Travel = .{ .window_seconds = 30 };
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Jita", NOW_MS - 29_999), arrived("Perimeter", SETTLED_MS) };
     try testing.expectEqual(null, groupSystem(&travel, &travelers, NOW_MS));
     try testing.expect(groupSystem(&travel, &travelers, NOW_MS + 1) != null);
@@ -107,16 +105,16 @@ test "the window counts from the group's latest arrival" {
 
 test "the percent threshold is a share of every tracked traveler, rounded up" {
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Jita", SETTLED_MS), arrived("Perimeter", SETTLED_MS), arrived("Amarr", SETTLED_MS) };
-    const half: TravelConfig = .{ .threshold_mode = .percent, .threshold_percent = 50.0 };
-    const most: TravelConfig = .{ .threshold_mode = .percent, .threshold_percent = 51.0 };
+    const half: activity.Travel = .{ .threshold_mode = .percent, .threshold_percent = 50.0 };
+    const most: activity.Travel = .{ .threshold_mode = .percent, .threshold_percent = 51.0 };
     try testing.expectEqualStrings("Jita", groupSystem(&half, &travelers, NOW_MS).?);
     try testing.expectEqual(null, groupSystem(&most, &travelers, NOW_MS));
 }
 
 test "the count threshold needs that many travelers in one system" {
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Jita", SETTLED_MS), arrived("Perimeter", SETTLED_MS) };
-    const two: TravelConfig = .{ .threshold_mode = .count, .threshold_count = 2 };
-    const three: TravelConfig = .{ .threshold_mode = .count, .threshold_count = 3 };
+    const two: activity.Travel = .{ .threshold_mode = .count, .threshold_count = 2 };
+    const three: activity.Travel = .{ .threshold_mode = .count, .threshold_count = 3 };
     try testing.expectEqualStrings("Jita", groupSystem(&two, &travelers, NOW_MS).?);
     try testing.expectEqual(null, groupSystem(&three, &travelers, NOW_MS));
 }
@@ -125,7 +123,7 @@ test "excluded travelers and ones that haven't jumped neither count nor get left
     var excluded = arrived("Perimeter", SETTLED_MS);
     excluded.is_excluded = true;
     const travelers = [_]Traveler{ arrived("Jita", SETTLED_MS), arrived("Jita", SETTLED_MS), excluded, excluded, excluded, arrived("Amarr", 0) };
-    const travel: TravelConfig = .{ .threshold_mode = .percent, .threshold_percent = 100.0 };
+    const travel: activity.Travel = .{ .threshold_mode = .percent, .threshold_percent = 100.0 };
     try testing.expectEqualStrings("Jita", groupSystem(&travel, &travelers, NOW_MS).?);
     try testing.expect(!isLeftBehind(excluded, "Jita"));
     try testing.expect(!isLeftBehind(travelers[5], "Jita"));

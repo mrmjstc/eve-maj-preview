@@ -159,7 +159,7 @@ pub const Subject = struct {
     /// Null when unique character colours are off or no character is logged in.
     character_color: ?u32,
     system_color: u32,
-    border_colors: ?config_mod.CharacterBorderColorsConfig,
+    border_colors: ?config_mod.CharacterBorderColors,
     opacity: u8,
     /// Null while no character is logged in.
     session_minutes: ?u64,
@@ -180,7 +180,7 @@ const Border = struct { is_shown: bool, width: u8, color: u32, style: BorderStyl
 /// The single point where a thumbnail's state and the profile decide everything its overlay shows.
 pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject) RenderSettings {
     const thumbnail_config = &config.thumbnail;
-    const state_config = thumbnail_config.getStateConfig(subject.state);
+    const state_config = thumbnail_config.stateVisual(subject.state);
     const is_shown = subject.is_shown;
     const is_active_hidden = subject.state == .active and thumbnail_config.active_thumbnail_hidden;
     // A hidden thumbnail shows no border or text either.
@@ -324,7 +324,7 @@ fn valuesEqual(comptime T: type, first: T, second: T) bool {
 }
 
 /// `style` points at a config TextStyle.
-fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisualConfig, is_forced_opaque: bool, dpi_scale: f32) TextStyle {
+fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisual, is_forced_opaque: bool, dpi_scale: f32) TextStyle {
     return .{
         .font_name = style.font_name,
         .font_size = scalePixels(style.font_size, dpi_scale),
@@ -338,13 +338,13 @@ fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisual
 }
 
 /// Forced opaque when the window's Opacity applies, so the two alphas don't compound.
-fn resolveTextBgColor(state_config: config_mod.StateVisualConfig, base_color: u32, is_forced_opaque: bool) u32 {
+fn resolveTextBgColor(state_config: config_mod.StateVisual, base_color: u32, is_forced_opaque: bool) u32 {
     const resolved = state_config.text_bg_color orelse base_color;
     return if (is_forced_opaque) color_mod.withAlpha(resolved, 255) else resolved;
 }
 
 /// Lowest first: Active/Inactive base, state override, newest alert's type, then the character's colours.
-fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, state_config: config_mod.StateVisualConfig, hides_all: bool) Border {
+fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, state_config: config_mod.StateVisual, hides_all: bool) Border {
     const thumbnail_config = &config.thumbnail;
     const state = subject.state;
     const is_focused = subject.is_focused;

@@ -15,20 +15,20 @@ const PendingAutoMove = struct {
     last_seen_position: ?win32.POINT = null,
 };
 
-pub const AutoMoveVerifier = struct {
+pub const Verifier = struct {
     allocator: std.mem.Allocator,
     pending: std.ArrayList(PendingAutoMove) = .empty,
 
-    pub fn init(allocator: std.mem.Allocator) AutoMoveVerifier {
+    pub fn init(allocator: std.mem.Allocator) Verifier {
         return .{ .allocator = allocator };
     }
 
-    pub fn deinit(self: *AutoMoveVerifier) void {
+    pub fn deinit(self: *Verifier) void {
         self.pending.deinit(self.allocator);
     }
 
     /// Callers gate on their own setting; only the per-character exclusion is checked here.
-    pub fn moveToSavedPosition(self: *AutoMoveVerifier, config: *const config_mod.Config, hwnd: win32.HWND, character_name: []const u8) void {
+    pub fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, hwnd: win32.HWND, character_name: []const u8) void {
         if (config.isExcludedFromAutoMove(character_name)) return;
         const position = config.getCharacterWindowPosition(character_name) orelse return;
         actions.moveClientToPosition(config, hwnd, position);
@@ -36,7 +36,7 @@ pub const AutoMoveVerifier = struct {
         slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, position.x, position.y });
     }
 
-    pub fn queue(self: *AutoMoveVerifier, config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
+    pub fn queue(self: *Verifier, config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
         if (config.auto_move_position.verify_count == 0) return;
         const entry: PendingAutoMove = .{
             .hwnd = hwnd,
@@ -56,7 +56,7 @@ pub const AutoMoveVerifier = struct {
     }
 
     /// Corrects a window once it stops moving between two polls; correcting mid-move would re-grab focus each time and make clients jump.
-    pub fn verify(self: *AutoMoveVerifier, config: *const config_mod.Config) void {
+    pub fn verify(self: *Verifier, config: *const config_mod.Config) void {
         const now = win32.Ticks.now();
         var i: usize = 0;
         while (i < self.pending.items.len) {

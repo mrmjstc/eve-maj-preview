@@ -90,7 +90,7 @@ pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]cons
     const chatlog = draft.root.fetchOrderedRemove("chatlog");
     return .{
         .ops = try draft_mod.toOps(arena, &draft, doc),
-        .global_ops = if (chatlog) |entry| try draft_mod.sectionOps(arena, config.GlobalConfig, entry.key, entry.value) else &.{},
+        .global_ops = if (chatlog) |entry| try draft_mod.sectionOps(arena, config.Global, entry.key, entry.value) else &.{},
         .notes = draft.notes.items,
         .skipped = draft.skipped.items,
     };

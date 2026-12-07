@@ -12,7 +12,7 @@ const App = app_mod.App;
 const slog = log.Scoped("focus");
 
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
-pub const FocusTracker = struct {
+pub const Tracker = struct {
     foreground_hook: ?win32.HWINEVENTHOOK = null,
     is_hide_timer_pending: bool = false,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
@@ -20,19 +20,19 @@ pub const FocusTracker = struct {
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
     last_non_eve_foreground: ?win32.HWND = null,
 
-    pub fn start(self: *FocusTracker) void {
+    pub fn start(self: *Tracker) void {
         self.foreground_hook = win32.setWinEventHook(win32.EVENT_SYSTEM_FOREGROUND, foregroundProc);
         if (self.foreground_hook == null) slog.err("Failed to set up focus event hook", .{});
     }
 
     /// Before the timer window is destroyed.
-    pub fn deinit(self: *FocusTracker, timer_hwnd: ?win32.HWND) void {
+    pub fn deinit(self: *Tracker, timer_hwnd: ?win32.HWND) void {
         if (self.foreground_hook) |hook| _ = win32.UnhookWinEvent(hook);
         self.foreground_hook = null;
         self.cancelHideTimer(timer_hwnd);
     }
 
-    fn startHideTimer(self: *FocusTracker, timer_hwnd: ?win32.HWND, delay_ms: u32) void {
+    fn startHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND, delay_ms: u32) void {
         const hwnd = timer_hwnd orelse return;
         if (win32.SetTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID, delay_ms, null) == 0) {
             slog.err("Failed to start hide debounce timer", .{});
@@ -41,7 +41,7 @@ pub const FocusTracker = struct {
         self.is_hide_timer_pending = true;
     }
 
-    fn cancelHideTimer(self: *FocusTracker, timer_hwnd: ?win32.HWND) void {
+    fn cancelHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND) void {
         if (!self.is_hide_timer_pending) return;
         if (timer_hwnd) |hwnd| _ = win32.KillTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID);
         self.is_hide_timer_pending = false;

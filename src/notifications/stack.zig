@@ -14,7 +14,7 @@ const FLASH_TOTAL_MS: u64 = FLASH_PHASE_MS * FLASH_CYCLES * 2;
 pub const ActiveNotification = struct {
     /// Owned by the NotificationStack holding it.
     text: []const u8,
-    notification_type: notification.NotificationType,
+    notification_type: notification.Kind,
     start_time: win32.Ticks,
     duration_ms: u32,
     suppresses_when_focused: bool,
@@ -29,7 +29,7 @@ pub const ActiveNotification = struct {
     flashes_border: bool = false,
 
     /// `owned_text` must come from the allocator later passed to the stack, which frees it on removal.
-    pub fn fromConfig(owned_text: []const u8, notification_type: notification.NotificationType, type_config: config.NotificationTypeConfig, now: win32.Ticks, duration_ms: u32) ActiveNotification {
+    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, type_config: config.Alert, now: win32.Ticks, duration_ms: u32) ActiveNotification {
         return .{
             .text = owned_text,
             .notification_type = notification_type,
@@ -65,7 +65,7 @@ pub const NotificationStack = struct {
     /// Bumped on every change, so a render can tell the entries changed without reading text that may since have been freed.
     revision: u32 = 0,
     /// Suppressed attempts don't update this, so throttle_ms anchors to the last one actually displayed.
-    last_shown_by_type: std.enums.EnumArray(notification.NotificationType, win32.Ticks) = .initFill(.{}),
+    last_shown_by_type: std.enums.EnumArray(notification.Kind, win32.Ticks) = .initFill(.{}),
 
     pub fn items(self: *const NotificationStack) []const ActiveNotification {
         return self.entries[0..self.entry_count];
@@ -95,13 +95,13 @@ pub const NotificationStack = struct {
         return false;
     }
 
-    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.NotificationType, throttle_ms: u32, now: win32.Ticks) bool {
+    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.Kind, throttle_ms: u32, now: win32.Ticks) bool {
         if (throttle_ms == 0) return false;
         const last = self.last_shown_by_type.get(notification_type);
         return !last.isZero() and now.elapsedSince(last) < throttle_ms;
     }
 
-    pub fn markShown(self: *NotificationStack, notification_type: notification.NotificationType, now: win32.Ticks) void {
+    pub fn markShown(self: *NotificationStack, notification_type: notification.Kind, now: win32.Ticks) void {
         self.last_shown_by_type.set(notification_type, now);
     }
 
@@ -202,7 +202,7 @@ pub const NotificationStack = struct {
 
 const testing = std.testing;
 
-fn testEntry(notification_type: notification.NotificationType, reveals_thumbnail: bool, duration_ms: u32) !ActiveNotification {
+fn testEntry(notification_type: notification.Kind, reveals_thumbnail: bool, duration_ms: u32) !ActiveNotification {
     return .{
         .text = try testing.allocator.dupe(u8, "alert"),
         .notification_type = notification_type,
@@ -256,7 +256,7 @@ test "dismissing log-driven entries keeps the user's own actions" {
     notifications.push(testing.allocator, try testEntry(.taking_damage, false, 0));
     try testing.expect(notifications.dismissLogDriven(testing.allocator));
     try testing.expectEqual(1, notifications.entry_count);
-    try testing.expectEqual(notification.NotificationType.profile_switch, notifications.entries[0].notification_type);
+    try testing.expectEqual(notification.Kind.profile_switch, notifications.entries[0].notification_type);
     try testing.expect(!notifications.dismissLogDriven(testing.allocator));
 }
 
@@ -268,8 +268,8 @@ test "newestWithText skips entries without text, which newest still returns" {
     var silent = try testEntry(.fleet_follow, false, 0);
     silent.shows_text = false;
     notifications.push(testing.allocator, silent);
-    try testing.expectEqual(notification.NotificationType.fleet_follow, notifications.newest().?.notification_type);
-    try testing.expectEqual(notification.NotificationType.fleet_invite, notifications.newestWithText().?.notification_type);
+    try testing.expectEqual(notification.Kind.fleet_follow, notifications.newest().?.notification_type);
+    try testing.expectEqual(notification.Kind.fleet_invite, notifications.newestWithText().?.notification_type);
 }
 
 test "pushing a type already shown replaces its entry" {

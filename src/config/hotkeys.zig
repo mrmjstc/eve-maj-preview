@@ -5,7 +5,7 @@ const key_list = @import("key_list.zig");
 
 const KeyList = key_list.KeyList;
 
-pub const HotkeysConfig = struct {
+pub const Hotkeys = struct {
     require_eve_focus: bool = false,
     reset_group_index_on_non_group_focus: bool = false,
     allow_hotkey_auto_repeat: bool = false,
@@ -31,11 +31,11 @@ pub const HotkeysConfig = struct {
     hotkey_toggle_map_panel: KeyList = .empty,
     hotkey_toggle_intel_panel: KeyList = .empty,
 
-    pub const Wire = wire.Wire(HotkeysConfig);
+    pub const Wire = wire.Wire(Hotkeys);
 };
 
 /// Only what the profile saves; cycle state lives in hotkeys/membership.zig and hotkeys/cycling.zig.
-pub const HotkeyGroupConfig = struct {
+pub const HotkeyGroup = struct {
     name: []const u8 = "",
     characters: std.ArrayList([]const u8) = .empty,
     forward_key: KeyList = .empty,
@@ -61,17 +61,17 @@ pub const HotkeyGroupConfig = struct {
     /// Fits "Hotkey Group " and any usize.
     pub const DISPLAY_NAME_SIZE = 40;
 
-    pub const Wire = wire.Wire(HotkeyGroupConfig);
+    pub const Wire = wire.Wire(HotkeyGroup);
 
     /// Its name, or English "Hotkey Group N" counting from 1 when unnamed; borrows from self or `buffer`.
-    pub fn displayName(self: HotkeyGroupConfig, buffer: *[DISPLAY_NAME_SIZE]u8, index: usize) []const u8 {
+    pub fn displayName(self: HotkeyGroup, buffer: *[DISPLAY_NAME_SIZE]u8, index: usize) []const u8 {
         if (self.name.len > 0) return self.name;
         return std.mem.print(buffer, "Hotkey Group {}", .{index + 1}) catch unreachable;
     }
 
     /// A temporary group's members exist only while the app runs, so it's saved without them.
-    pub fn toWire(self: HotkeyGroupConfig) Wire {
-        var saved = wire.toWire(HotkeyGroupConfig, self);
+    pub fn toWire(self: HotkeyGroup) Wire {
+        var saved = wire.toWire(HotkeyGroup, self);
         if (self.temporary_membership) saved.characters = &.{};
         return saved;
     }
@@ -80,7 +80,7 @@ pub const HotkeyGroupConfig = struct {
 const testing = std.testing;
 
 test "displayName numbers an unnamed group from 1 and keeps a given name" {
-    var buffer: [HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
-    try testing.expectEqualStrings("Hotkey Group 3", (HotkeyGroupConfig{}).displayName(&buffer, 2));
-    try testing.expectEqualStrings("Miners", (HotkeyGroupConfig{ .name = "Miners" }).displayName(&buffer, 2));
+    var buffer: [HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
+    try testing.expectEqualStrings("Hotkey Group 3", (HotkeyGroup{}).displayName(&buffer, 2));
+    try testing.expectEqualStrings("Miners", (HotkeyGroup{ .name = "Miners" }).displayName(&buffer, 2));
 }
