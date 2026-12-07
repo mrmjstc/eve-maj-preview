@@ -20,6 +20,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 const Box = layout.Box;
 const MetricSegment = metric_segments.MetricSegment;
+const NodeIndex = layout.NodeIndex;
 const TrafficSpan = types.TrafficSpan;
 
 /// The search box, and the cards under it.
@@ -942,14 +943,14 @@ pub fn drawPortal(canvas: pixel_buffer.Canvas, node: layout.Node, portal: layout
 }
 
 /// An Ansiblex gate between two systems shown, arched off the gates' straight lines and dashed; one gate each way draws the same arc.
-pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, first_index: u16, second_index: u16, bridge_color: u32) void {
-    const low = @min(first_index, second_index);
-    const high = @max(first_index, second_index);
+pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, first_index: NodeIndex, second_index: NodeIndex, bridge_color: u32) void {
+    const low = @min(first_index.toInt(), second_index.toInt());
+    const high = @max(first_index.toInt(), second_index.toInt());
     const delta_x: f32 = @floatFromInt(map_layout.nodes[high].x - map_layout.nodes[low].x);
     const delta_y: f32 = @floatFromInt(map_layout.nodes[high].y - map_layout.nodes[low].y);
     const edge: layout.Edge = .{
-        .first_index = low,
-        .second_index = high,
+        .first_index = .fromInt(low),
+        .second_index = .fromInt(high),
         .kind = .between_regions,
         .bend = @sqrt(delta_x * delta_x + delta_y * delta_y) * BRIDGE_BEND_SHARE,
     };

@@ -114,3 +114,4 @@ enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, fille
 enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer

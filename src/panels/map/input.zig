@@ -16,6 +16,7 @@ const panel_host = @import("../panel_host.zig");
 const popup_look = @import("../popup_look.zig");
 const universe = @import("../../map/universe.zig");
 const evestars = @import("../../map/evestars.zig");
+const layout = @import("../../map/layout.zig");
 const system_links = @import("../../map/system_links.zig");
 const zkill = @import("../../map/zkill.zig");
 const log = @import("../../log.zig");
@@ -24,6 +25,7 @@ const Destinations = destinations_mod.Destinations;
 const Hover = state.Hover;
 const MapPan = state.MapPan;
 const MapPanelWindow = window_mod.MapPanelWindow;
+const NodeIndex = layout.NodeIndex;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("map_panel");
 
@@ -284,7 +286,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             window.state.is_intel_collapsed = false;
         },
         .node => |node| {
-            const system = window.state.layout.nodes[node].system;
+            const system = window.state.layout.nodes[node.toInt()].system;
             window.state.focus_system = if (window.state.focus_system == system) null else system;
             for (window.state.marks.slice()) |mark| {
                 if (mark.system != system) continue;
@@ -293,7 +295,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             }
         },
         .exit => |exit_index| {
-            const exit = window.state.layout.exits[exit_index];
+            const exit = window.state.layout.exits[exit_index.toInt()];
             if (win32.isCtrlPressed()) {
                 if (window.toggleRegion(context.destinations, exit.region)) window.state.focus_system = exit.destination;
                 return;
@@ -301,18 +303,21 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             window.chooseRegion(exit.region);
             window.state.focus_system = exit.destination;
         },
-        .portal => |portal| switch (window.state.layout.portals[portal].target) {
-            .hub => window.state.focus_system = window.state.layout.nodes[window.state.layout.portals[portal].from_index].system,
-            // Like an exit: the gate's far end, in its region.
-            .system => |destination| {
-                const region = universe.systemInfo(destination).region;
-                if (win32.isCtrlPressed()) {
-                    if (window.toggleRegion(context.destinations, region)) window.state.focus_system = destination;
-                    return;
-                }
-                window.chooseRegion(region);
-                window.state.focus_system = destination;
-            },
+        .portal => |portal_index| {
+            const portal = window.state.layout.portals[portal_index.toInt()];
+            switch (portal.target) {
+                .hub => window.state.focus_system = window.state.layout.nodes[portal.from_index.toInt()].system,
+                // Like an exit: the gate's far end, in its region.
+                .system => |destination| {
+                    const region = universe.systemInfo(destination).region;
+                    if (win32.isCtrlPressed()) {
+                        if (window.toggleRegion(context.destinations, region)) window.state.focus_system = destination;
+                        return;
+                    }
+                    window.chooseRegion(region);
+                    window.state.focus_system = destination;
+                },
+            }
         },
     }
 }
@@ -402,7 +407,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
         if (regionWithMenuAt(window, hit, x, y)) |region| openRegionMenu(window, region, x, y);
         return;
     };
-    const node = window.state.layout.nodes[node_index];
+    const node = window.state.layout.nodes[node_index.toInt()];
     openSystemMenu(window, context, node.system, .{ .x = node.x, .y = node.y });
 }
 
@@ -426,7 +431,7 @@ fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex
 }
 
 /// A system's name counts as well as its marker, though only the marker takes a hover.
-fn nodeWithMenuAt(window: *const MapPanelWindow, hit: Hover, x: i32, y: i32) ?u16 {
+fn nodeWithMenuAt(window: *const MapPanelWindow, hit: Hover, x: i32, y: i32) ?NodeIndex {
     if (hit == .node) return hit.node;
     if (hit != .none or window.state.is_picking_region) return null;
     return window.state.layout.labelAt(x, y);

@@ -890,7 +890,7 @@ pub const MapPanelWindow = struct {
         if (ping.is_revealed) return false;
         ping.is_revealed = true;
         const node_index = self.state.layout.nodeOf(ping.system) orelse return false;
-        const node = self.state.layout.nodes[node_index];
+        const node = self.state.layout.nodes[node_index.toInt()];
         self.state.layout.view = look.revealedView(self.state.layout.view, areas, covered, node.x, node.y) orelse return false;
         ping.started_ms = now_ms;
         return true;

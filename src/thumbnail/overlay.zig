@@ -707,7 +707,7 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
     labels.measure(layout, font, map, settings);
 
     var connection_order: [connections_mod.CAPACITY]u16 = undefined;
-    var node_order: [connections_mod.CAPACITY]u16 = undefined;
+    var node_order: [connections_mod.CAPACITY]layout_mod.NodeIndex = undefined;
     var node_order_count: usize = 0;
     for (settings.connections.labelOrder(&connection_order)) |connection_index| {
         node_order[node_order_count] = map.nodeOf(connections[connection_index].system) orelse continue;
@@ -752,11 +752,11 @@ fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout,
     for (nodes) |node| drawIntelHalo(canvas, node.x, node.y, settings.connections.find(node.system));
     for (exits) |exit| drawIntelHalo(canvas, exit.x, exit.y, settings.connections.find(exit.destination));
     for (map.edges[0..map.edge_count]) |edge| {
-        const first = nodes[edge.first_index];
-        const second = nodes[edge.second_index];
+        const first = nodes[edge.first_index.toInt()];
+        const second = nodes[edge.second_index.toInt()];
         pixel_buffer.drawLine(canvas, first.x, first.y, second.x, second.y, markers.edgeColor(edge.kind));
     }
-    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index], exit, markers.EXIT);
+    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index.toInt()], exit, markers.EXIT);
     const marker_radius = markers.NODE_RADIUS;
     for (nodes) |node| {
         pixel_buffer.fillCircle(canvas, node.x, node.y, marker_radius, security.securityColor(universe.systemInfo(node.system).security_tenths));

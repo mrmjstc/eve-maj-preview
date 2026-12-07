@@ -161,9 +161,9 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Saturating and wrapping operators** (`-|`, `+%`) show intent. Use them rather than manual clamps.
 - **`inline`** only where the code doesn't compile without it: Zig reserves it for semantics, not speed. An `inline for` over a tuple of plain values is a `for` over an array: `for ([_]u5{ 16, 8, 0 }) |shift|`.
 - **Enum-keyed arrays** are `std.EnumArray(E, T)`, not `[n]T` indexed by `@backingInt(e)`. An array laid out by position, which an enum only sometimes picks from, stays an array.
-- **A value whose meaning depends on a kind** is a tagged union (`union(enum) { node: u16, toggle: Toggle, ... }`), not a `kind` enum beside an integer holding whichever value it needs, so an enum never round-trips through an integer field.
+- **A value whose meaning depends on a kind** is a tagged union (`union(enum) { node: NodeIndex, toggle: Toggle, ... }`), not a `kind` enum beside an integer holding whichever value it needs, so an enum never round-trips through an integer field.
 - **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
-- **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either.
+- **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either. A lookup returns that type, not a bare `?u16` (`Layout.nodeAt` returns a `NodeIndex`).
 - **JSON is parsed into structs** whose fields are the JSON's names, with `.ignore_unknown_fields = true` for other programs' replies, or `std.json.ArrayHashMap` for an object of arbitrary keys. A `std.json.Value` is for JSON whose shape isn't known, or that's changed rather than read: `config/`'s field-by-field reading and migrations.
 - **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.

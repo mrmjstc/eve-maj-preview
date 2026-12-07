@@ -53,6 +53,7 @@ const MapMetric = types.MapMetric;
 const MapPaint = coloring.MapPaint;
 const MapState = state_mod.MapState;
 const MetricSegment = metric_segments.MetricSegment;
+const NodeIndex = layout_mod.NodeIndex;
 const PopupRow = popup_look.PopupRow;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
@@ -677,7 +678,7 @@ pub const Painter = struct {
         for (self.state.marks.slice(), 0..) |mark, index| {
             if (!self.state.marks.leadsSystem(index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
-            const node = layout.nodes[node_index];
+            const node = layout.nodes[node_index.toInt()];
             const label = text_mod.clientTagText(mark.character_name, self.state.marks.countAt(mark.system) - 1);
             const box_width = panel_chrome.wideTextWidth(dc, label.slice());
             const reach = self.markReach(paint, mark.system);
@@ -728,7 +729,7 @@ pub const Painter = struct {
     fn drawMap(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, paint: *const MapPaint, now_ms: u64) void {
         const layout = &self.state.layout;
         const scale = look.markerScale(layout.view.zoom);
-        const hovered_node: ?u16 = if (self.state.hover == .node) self.state.hover.node else null;
+        const hovered_node: ?NodeIndex = if (self.state.hover == .node) self.state.hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
         // Under everything else, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
@@ -738,7 +739,7 @@ pub const Painter = struct {
         }
         if (self.state.ping) |ping| {
             if (layout.nodeOf(ping.system)) |node_index| {
-                const node = layout.nodes[node_index];
+                const node = layout.nodes[node_index.toInt()];
                 if (look.rippleAt(now_ms -| ping.started_ms)) |ripple| look.drawRipple(canvas, node.x, node.y, ripple, scale, look.PING);
             }
         }
@@ -746,10 +747,10 @@ pub const Painter = struct {
         const incursions = scene.shownIncursions(self.config);
         self.drawAreas(allocator, canvas, scene, scale);
         self.drawRoutes(allocator, canvas, scene, scale);
-        const focus_node_index: ?u16 = if (self.state.focus_system) |system| layout.nodeOf(system) else null;
+        const focus_node_index: ?NodeIndex = if (self.state.focus_system) |system| layout.nodeOf(system) else null;
         for (layout.edges[0..layout.edge_count]) |edge| {
-            const first = layout.nodes[edge.first_index];
-            const second = layout.nodes[edge.second_index];
+            const first = layout.nodes[edge.first_index.toInt()];
+            const second = layout.nodes[edge.second_index.toInt()];
             const is_lit = hovered_node == edge.first_index or hovered_node == edge.second_index or focus_node_index == edge.first_index or focus_node_index == edge.second_index;
             const plain_color = markers.edgeColor(edge.kind);
             const edge_color = if (is_lit) look.EDGE_HOVER else stormEdgeColor(storms, first.system, second.system) orelse incursionEdgeColor(incursions, first.system, second.system) orelse paint.holderEdgeColor(first.system, second.system) orelse plain_color;
@@ -758,8 +759,8 @@ pub const Painter = struct {
             for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
-            const is_hovered = self.state.hover == .exit and self.state.hover.exit == index;
-            markers.drawExit(canvas, layout.nodes[exit.from_index], exit, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
+            const is_hovered = self.isHovered(.exit, .fromInt(index));
+            markers.drawExit(canvas, layout.nodes[exit.from_index.toInt()], exit, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         if (scene.shownBridges(self.config, self.has_eve_stars)) |bridges| {
             for (bridges.slice()) |bridge| {
@@ -769,7 +770,7 @@ pub const Painter = struct {
             }
         }
         for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
-            look.drawPortal(canvas, layout.nodes[portal.from_index], portal, if (self.state.hover == .portal and self.state.hover.portal == index) look.EDGE_HOVER else portalColor(portal.target));
+            look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
         }
         if (self.state.focusNode()) |node| look.drawFocusMark(canvas, node.x, node.y, self.focusRadius(paint, node.system));
 
@@ -780,7 +781,7 @@ pub const Painter = struct {
             const ring_radius = radius + markers.RING_GAP;
             const is_focus = self.state.focus_system == node.system;
             look.drawMarker(canvas, node.x, node.y, radius, if (self.state.isOutOfRange(node.system)) look.OUT_OF_RANGE else paint.markerColor(node.system, value));
-            const is_hovered = if (hovered_node) |hovered| hovered == index else false;
+            const is_hovered = if (hovered_node) |hovered| hovered.toInt() == index else false;
             if (is_focus) {
                 pixel_buffer.drawRing(canvas, node.x, node.y, ring_radius, look.FOCUS_RING_THICKNESS, focus_ring_color);
             } else if (is_hovered) {
@@ -793,7 +794,7 @@ pub const Painter = struct {
             // The selected system's ring takes the client's colour instead, as a second ring there lands on its border.
             if (self.state.focus_system == mark.system) continue;
             const index = layout.nodeOf(mark.system) orelse continue;
-            const node = layout.nodes[index];
+            const node = layout.nodes[index.toInt()];
             pixel_buffer.drawRing(canvas, node.x, node.y, self.markRingRadius(), markers.RING_THICKNESS, self.markColor(mark));
         }
         if (self.state.reach) |*reach| {
@@ -801,18 +802,19 @@ pub const Painter = struct {
                 if (reach.includes(node.system)) look.drawRangeMark(canvas, node.x, node.y, scale);
             }
             // Outside a client's ring, as the origin is often where one sits.
-            if (layout.nodeOf(reach.origin)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index].x, layout.nodes[index].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
+            if (layout.nodeOf(reach.origin)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
         }
         // Outside a client's ring and the jump range's origin, as Turnur is the hub itself.
         if (scene.shownWormholes(self.config) != null) {
             if (universe.findSystemById(wormholes.TURNUR_ID)) |turnur| {
-                if (layout.nodeOf(turnur)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index].x, layout.nodes[index].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
+                if (layout.nodeOf(turnur)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
             }
         }
         if (scene.shownCampaigns(self.config)) |campaigns| {
             for (campaigns.slice()) |*campaign| {
                 const index = layout.nodeOf(campaign.system) orelse continue;
-                look.drawTimerMark(canvas, layout.nodes[index].x, layout.nodes[index].y, scale, campaign.hasStarted(scene.now_seconds));
+                const node = layout.nodes[index.toInt()];
+                look.drawTimerMark(canvas, node.x, node.y, scale, campaign.hasStarted(scene.now_seconds));
             }
         }
         if (scene.kills) |kills| self.drawKills(canvas, kills, scene.now_seconds, now_ms, scale);
@@ -826,7 +828,7 @@ pub const Painter = struct {
         var is_marked: [layout_mod.MAX_NODES]bool = @splat(false);
         for (0..kills.count) |index| {
             const kill = kills.fromNewest(index);
-            const node_index = layout.nodeOf(kill.system) orelse continue;
+            const node_index = (layout.nodeOf(kill.system) orelse continue).toInt();
             const node = layout.nodes[node_index];
             if (look.rippleAt(now_ms -| kill.seen_ms)) |ripple| look.drawRipple(canvas, node.x, node.y, ripple, scale, look.KILL);
             if (is_marked[node_index]) continue;
@@ -860,7 +862,8 @@ pub const Painter = struct {
                 look.drawArea(canvas, mask, look.INCURSION);
                 mask.clear();
                 const index = self.state.layout.nodeOf(incursion.staging) orelse continue;
-                mask.addDisc(self.state.layout.nodes[index].x, self.state.layout.nodes[index].y, radius);
+                const staging = self.state.layout.nodes[index.toInt()];
+                mask.addDisc(staging.x, staging.y, radius);
                 look.drawAreaCore(canvas, mask, look.INCURSION);
             }
         }
@@ -899,7 +902,9 @@ pub const Painter = struct {
                 const points = layout.edgePoints(edge, &point_buffer);
                 for (points[0 .. points.len - 1], points[1..]) |start, end| mask.addBand(start.x, start.y, end.x, end.y, radius);
             } else {
-                mask.addBand(layout.nodes[first].x, layout.nodes[first].y, layout.nodes[second].x, layout.nodes[second].y, radius);
+                const start = layout.nodes[first.toInt()];
+                const end = layout.nodes[second.toInt()];
+                mask.addBand(start.x, start.y, end.x, end.y, radius);
             }
         }
     }
@@ -939,11 +944,11 @@ pub const Painter = struct {
         var has_band: [layout_mod.MAX_NODES]bool = undefined;
         @memset(has_band[0..layout.node_count], false);
         for (layout.edges[0..layout.edge_count]) |edge| {
-            const first = layout.nodes[edge.first_index];
-            const second = layout.nodes[edge.second_index];
+            const first = layout.nodes[edge.first_index.toInt()];
+            const second = layout.nodes[edge.second_index.toInt()];
             if (!systems.isSet(first.system.toInt()) or !systems.isSet(second.system.toInt())) continue;
-            has_band[edge.first_index] = true;
-            has_band[edge.second_index] = true;
+            has_band[edge.first_index.toInt()] = true;
+            has_band[edge.second_index.toInt()] = true;
             var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
             const points = layout.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
@@ -985,12 +990,12 @@ pub const Painter = struct {
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
             const label = exit.label orelse continue;
-            const is_hovered = self.state.hover == .exit and self.state.hover.exit == index;
+            const is_hovered = self.isHovered(.exit, .fromInt(index));
             self.drawName(bitmap, text_mod.exitLabel(exit).slice(), label.left, label.top, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
             const label = portal.label orelse continue;
-            self.drawName(bitmap, text_mod.portalLabel(portal.target), label.left, label.top, if (self.state.hover == .portal and self.state.hover.portal == index) look.EDGE_HOVER else portalColor(portal.target));
+            self.drawName(bitmap, text_mod.portalLabel(portal.target), label.left, label.top, if (self.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
         }
     }
 
@@ -1026,18 +1031,18 @@ pub const Painter = struct {
                 });
             },
             .exit => |exit_index| {
-                const exit = self.state.layout.exits[exit_index];
-                return text_mod.exitTooltip(self.state.layout.nodes[exit.from_index].system, exit.destination);
+                const exit = self.state.layout.exits[exit_index.toInt()];
+                return text_mod.exitTooltip(self.state.layout.nodes[exit.from_index.toInt()].system, exit.destination);
             },
             .portal => |portal_index| {
-                const portal = self.state.layout.portals[portal_index];
-                const from = self.state.layout.nodes[portal.from_index].system;
+                const portal = self.state.layout.portals[portal_index.toInt()];
+                const from = self.state.layout.nodes[portal.from_index.toInt()].system;
                 switch (portal.target) {
                     .hub => |hub| return text_mod.portalTooltip(scene.shownWormholes(self.config) orelse return null, from, hub),
                     .system => |to| return text_mod.bridgeTooltip(scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
                 }
             },
-            .node => |node| self.state.layout.nodes[node].system,
+            .node => |node| self.state.layout.nodes[node.toInt()].system,
         };
         var facts: text_mod.SystemFacts = .{
             .system = system,
@@ -1134,9 +1139,9 @@ pub const Painter = struct {
 
     fn hoverAnchor(self: *const Painter) win32.POINT {
         return switch (self.state.hover) {
-            .node => |node| .{ .x = self.state.layout.nodes[node].x, .y = self.state.layout.nodes[node].y },
-            .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index].x, .y = self.state.layout.exits[exit_index].y },
-            .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index].x, .y = self.state.layout.portals[portal_index].y },
+            .node => |node| .{ .x = self.state.layout.nodes[node.toInt()].x, .y = self.state.layout.nodes[node.toInt()].y },
+            .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index.toInt()].x, .y = self.state.layout.exits[exit_index.toInt()].y },
+            .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index.toInt()].x, .y = self.state.layout.portals[portal_index.toInt()].y },
             .region => |region| .{ .x = self.state.overview.bubbles[region.toInt()].x, .y = self.state.overview.bubbles[region.toInt()].y },
             .map_control => |control| blk: {
                 const box = self.areas.mapControlBox(control);

@@ -816,7 +816,7 @@ test "a heat legend says why it has no scale" {
 
 test "an exit's label names the system it leads to and its region" {
     const jita = universe.findSystem("Jita").?;
-    const exit: layout.Exit = .{ .from_index = 0, .destination = jita, .region = universe.systemInfo(jita).region, .x = 0, .y = 0 };
+    const exit: layout.Exit = .{ .from_index = .fromInt(0), .destination = jita, .region = universe.systemInfo(jita).region, .x = 0, .y = 0 };
     try testing.expectEqualStrings("Jita - The Forge", exitLabel(exit).slice());
 }
 

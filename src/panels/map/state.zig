@@ -19,18 +19,21 @@ const wormholes = @import("../../map/wormholes.zig");
 const overview_mod = @import("../../map/overview.zig");
 const types = @import("../../config/types.zig");
 
+const ExitIndex = layout_mod.ExitIndex;
 const Layout = layout_mod.Layout;
+const NodeIndex = layout_mod.NodeIndex;
+const PortalIndex = layout_mod.PortalIndex;
 const Regions = layout_mod.Regions;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
 const TrafficSpan = types.TrafficSpan;
 
-/// What the pointer is over; layout places and card and popup rows are indices.
+/// What the pointer is over; card and popup rows are indices.
 pub const Hover = union(enum) {
     none,
-    node: u16,
-    exit: u16,
-    portal: u16,
+    node: NodeIndex,
+    exit: ExitIndex,
+    portal: PortalIndex,
     region: RegionIndex,
     title,
     metric: metric_segments.MetricSegment,
@@ -293,14 +296,14 @@ pub const MapState = struct {
     pub fn focusNode(self: *const MapState) ?layout_mod.Node {
         const system = self.focus_system orelse return null;
         const index = self.layout.nodeOf(system) orelse return null;
-        return self.layout.nodes[index];
+        return self.layout.nodes[index.toInt()];
     }
 
     /// Has something at it, so its name stands out from the quiet ones.
     pub fn isNoteworthy(self: *const MapState, system: SystemIndex) bool {
         if (self.focus_system == system or self.marks.countAt(system) > 0) return true;
         if (self.reach != null and !self.isOutOfRange(system)) return true;
-        return self.hover == .node and self.layout.nodes[self.hover.node].system == system;
+        return self.hover == .node and self.layout.nodes[self.hover.node.toInt()].system == system;
     }
 
     /// What a render shows that only input changes.
@@ -344,14 +347,14 @@ fn forgeState() MapState {
 }
 
 fn jitaNode(state: *const MapState) layout_mod.Node {
-    return state.layout.nodes[state.layout.nodeOf(universe.findSystem("Jita").?).?];
+    return state.layout.nodes[state.layout.nodeOf(universe.findSystem("Jita").?).?.toInt()];
 }
 
 test "a system's marker takes the hover" {
     const state = forgeState();
     const jita = jitaNode(&state);
     const hover = state.hitTest(TEST_AREAS, jita.x, jita.y);
-    try testing.expectEqual(universe.findSystem("Jita").?, state.layout.nodes[hover.node].system);
+    try testing.expectEqual(universe.findSystem("Jita").?, state.layout.nodes[hover.node.toInt()].system);
 }
 
 test "a map control lies over the map" {

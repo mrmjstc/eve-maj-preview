@@ -634,6 +634,10 @@ def check_idioms(s):
         alias = re.match(r"^\s*(?:pub\s+)?const ([A-Z]\w*(?:Index|Id|ID))\s*=\s*([ui]\d+);", code)
         if alias:
             s.add(i, "index-alias", f"'{alias.group(1)}' is its own type, enum({alias.group(2)}) {{ _ }} with fromInt and toInt, so another integer can't pass for it (§6)")
+        # A usize is a plain slice position; one narrowed to fit a stored list is an index worth a type.
+        lookup = re.match(r"^\s*pub fn (\w+(?:At|Of))\(.*\) \?([ui](?:8|16|32)) \{", code)
+        if lookup:
+            s.add(i, "index-return", f"'{lookup.group(1)}' returns a place as a bare ?{lookup.group(2)}: give the index its own type, enum({lookup.group(2)}) {{ _ }} with fromInt and toInt (§6)")
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
         reported = False
