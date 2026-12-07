@@ -2,6 +2,34 @@
 
 How `src/` fits together. For related docs, see [CONFIGURATION.md](CONFIGURATION.md) (settings), [BUILDING.md](BUILDING.md) (build steps), and [STYLE.md](STYLE.md) (code style).
 
+## Structure
+
+One Win32 process. `main.zig` starts it, `App` owns everything long-lived and runs it from the main thread's message loop and tick, and each feature sits in its own folder under `src/`. Imports point down:
+
+```
+main.zig                  process setup, single instance, message loop
+   │
+   ▼
+app.zig (App)             owns every subsystem; runs the tick
+tray.zig, control/,       callbacks and actions that take *App
+protocol/run.zig
+   │
+   ▼
+features                  thumbnail/  panels/  map/  dialog/  hotkeys/
+                          chatlog/  activity/  notifications/  clients/
+                          travel/  layout/  drag/  update/  ...
+                          config/: the profile and global settings model
+   │
+   ▼
+platform/                 Win32 declarations and wrappers
+util/, log.zig            shared helpers, the log
+```
+
+- Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
+- A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
+- `platform/` imports only `log.zig` and `util/`.
+- `sim.zig` is a second entry point, for the client simulator. It uses features and below, never `App`.
+
 ## Overview
 
 - One executable, `eve-maj-preview.exe` (`src/main.zig`), built for the Windows subsystem. A console opens only when the log level is `debug`.
