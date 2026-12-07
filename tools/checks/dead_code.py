@@ -19,6 +19,7 @@ Rules:
     dead-field      a struct or union field nothing names as .field or "field"
     dead-variant    an enum tag nothing names as .tag or "tag"
     write-only-field (advisory) a field only ever set with `.field = value`
+    empty-folder    a folder under src/ with no files in it, at any depth; git doesn't track it, so it's a local leftover
 
 Checks repeat with references from dead code dropped, so "except dead code" marks code only dead code uses.
 Matching is by name, without types, except that `alias.name` with alias importing another file never counts.
@@ -31,7 +32,7 @@ import re
 import sys
 from dataclasses import dataclass
 
-from shared import Finding, allowlist, code_only, report, selected, stale_allowlist, zig_files
+from shared import SRC, Finding, allowlist, code_only, report, selected, src_path, stale_allowlist, zig_files
 
 # Names the compiler or std reaches without a reference in our code.
 STD_HOOKS = {"main", "panic", "std_options", "format", "jsonStringify", "jsonParse", "jsonParseFromValue", "hash", "eql", "_"}
@@ -309,6 +310,18 @@ def check(sources, refs, string_refs, reflected):
     return findings
 
 
+def empty_folders(paths):
+    """An empty-folder error for each folder under src/, or under `paths` when given, that holds no file at any depth."""
+    roots = [os.path.abspath(p) for p in paths] or [SRC]
+    findings = []
+    for directory, _, _ in os.walk(SRC):
+        if directory == SRC or not any(directory == r or directory.startswith(r + os.sep) for r in roots):
+            continue
+        if not any(names for _, _, names in os.walk(directory)):
+            findings.append(Finding(f"src/{src_path(directory)}", "empty-folder", "holds no files; delete it"))
+    return findings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--advisory", action="store_true", help="also report heuristics a reviewer has to judge")
@@ -342,6 +355,7 @@ def main():
         if not candidate.is_advisory and candidate.span not in first_dead:
             candidate.message += " except dead code"
         findings.append(candidate.finding())
+    findings += empty_folders(args.paths)
     if not args.paths:
         findings += stale_allowlist("dead_code", used)
     return report(findings, args.advisory)
