@@ -1837,11 +1837,11 @@ pub fn microsecondsNow() u64 {
     return @intCast(@divTrunc(@as(i128, count) * std.time.us_per_s, frequency));
 }
 
-pub inline fn toBool(value: BOOL) bool {
+pub fn toBool(value: BOOL) bool {
     return value != 0;
 }
 
-pub inline fn isWindowVisible(hwnd: HWND) bool {
+pub fn isWindowVisible(hwnd: HWND) bool {
     return toBool(IsWindowVisible(hwnd));
 }
 
@@ -1864,23 +1864,23 @@ pub fn trackMouseLeave(hwnd: HWND) bool {
     return toBool(TrackMouseEvent(&event));
 }
 
-pub inline fn isWindowIconic(hwnd: HWND) bool {
+pub fn isWindowIconic(hwnd: HWND) bool {
     return toBool(IsIconic(hwnd));
 }
 
-pub inline fn isWindowZoomed(hwnd: HWND) bool {
+pub fn isWindowZoomed(hwnd: HWND) bool {
     return toBool(IsZoomed(hwnd));
 }
 
-pub inline fn isWindow(hwnd: HWND) bool {
+pub fn isWindow(hwnd: HWND) bool {
     return toBool(IsWindow(hwnd));
 }
 
-pub inline fn hwndToUserData(hwnd: HWND) isize {
+pub fn hwndToUserData(hwnd: HWND) isize {
     return @as(isize, @bitCast(@intFromPtr(hwnd)));
 }
 
-pub inline fn userDataToHwnd(user_data: isize) ?HWND {
+pub fn userDataToHwnd(user_data: isize) ?HWND {
     if (user_data == 0) return null;
     return @ptrFromInt(@as(usize, @bitCast(user_data)));
 }
@@ -1892,49 +1892,49 @@ pub fn linkedWindow(hwnd: HWND) ?HWND {
 }
 
 /// GET_X_LPARAM: signed, since coordinates left of the primary monitor are negative.
-pub inline fn lparamX(lParam: LPARAM) i32 {
+pub fn lparamX(lParam: LPARAM) i32 {
     return @as(i16, @truncate(lParam));
 }
 
 /// GET_Y_LPARAM: signed, since coordinates above the primary monitor are negative.
-pub inline fn lparamY(lParam: LPARAM) i32 {
+pub fn lparamY(lParam: LPARAM) i32 {
     return @as(i16, @truncate(lParam >> 16));
 }
 
 /// `pointer` is any pointer.
-pub inline fn ptrToLparam(pointer: anytype) LPARAM {
+pub fn ptrToLparam(pointer: anytype) LPARAM {
     return @as(LPARAM, @bitCast(@intFromPtr(pointer)));
 }
 
-pub inline fn lparamToPtr(comptime T: type, lParam: LPARAM) *T {
+pub fn lparamToPtr(comptime T: type, lParam: LPARAM) *T {
     return @ptrFromInt(@as(usize, @bitCast(lParam)));
 }
 
 const KEY_DOWN_BIT: c_short = @bitCast(@as(c_ushort, 0x8000));
 
 /// Whether `virtual_key`, a key or mouse button, is held now.
-pub inline fn isKeyDown(virtual_key: c_int) bool {
+pub fn isKeyDown(virtual_key: c_int) bool {
     return (GetAsyncKeyState(virtual_key) & KEY_DOWN_BIT) != 0;
 }
 
-pub inline fn isCtrlPressed() bool {
+pub fn isCtrlPressed() bool {
     return isKeyDown(VK_CONTROL);
 }
 
-pub inline fn isAltPressed() bool {
+pub fn isAltPressed() bool {
     return isKeyDown(VK_MENU);
 }
 
-pub inline fn isShiftPressed() bool {
+pub fn isShiftPressed() bool {
     return isKeyDown(VK_SHIFT);
 }
 
 // No one VK code covers both Win keys.
-pub inline fn isWinPressed() bool {
+pub fn isWinPressed() bool {
     return isKeyDown(VK_LWIN) or isKeyDown(VK_RWIN);
 }
 
-pub inline fn getXButton(mouse_data: DWORD) WORD {
+pub fn getXButton(mouse_data: DWORD) WORD {
     return @truncate(mouse_data >> 16);
 }
 
@@ -1942,7 +1942,7 @@ pub inline fn getXButton(mouse_data: DWORD) WORD {
 pub const WHEEL_DELTA = 120;
 
 /// The signed wheel delta in a MSLLHOOKSTRUCT's mouseData high word, in multiples of WHEEL_DELTA, positive scrolling up.
-pub inline fn getWheelDelta(mouse_data: DWORD) i16 {
+pub fn getWheelDelta(mouse_data: DWORD) i16 {
     return @bitCast(@as(u16, @truncate(mouse_data >> 16)));
 }
 

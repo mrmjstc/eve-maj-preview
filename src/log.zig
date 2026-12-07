@@ -142,26 +142,26 @@ pub fn writeCrashLine(comptime text_format: []const u8, args: anytype) void {
 
 pub fn Scoped(comptime scope: []const u8) type {
     return struct {
-        inline fn logImpl(comptime level: LogLevel, comptime text_format: []const u8, args: anytype) void {
+        fn logImpl(comptime level: LogLevel, comptime text_format: []const u8, args: anytype) void {
             if (shouldLog(level)) {
                 var timestamp_buf: [23]u8 = undefined;
                 writeLine(level, formatTimestamp(&timestamp_buf), scope, text_format, args);
             }
         }
 
-        pub inline fn debug(comptime text_format: []const u8, args: anytype) void {
+        pub fn debug(comptime text_format: []const u8, args: anytype) void {
             logImpl(.debug, text_format, args);
         }
 
-        pub inline fn info(comptime text_format: []const u8, args: anytype) void {
+        pub fn info(comptime text_format: []const u8, args: anytype) void {
             logImpl(.info, text_format, args);
         }
 
-        pub inline fn warn(comptime text_format: []const u8, args: anytype) void {
+        pub fn warn(comptime text_format: []const u8, args: anytype) void {
             logImpl(.warn, text_format, args);
         }
 
-        pub inline fn err(comptime text_format: []const u8, args: anytype) void {
+        pub fn err(comptime text_format: []const u8, args: anytype) void {
             logImpl(.err, text_format, args);
         }
     };
@@ -328,7 +328,7 @@ fn flushConsoleLocked() void {
 }
 
 /// Buffers the line for the file, and the console while it's shown; warnings and errors flush at once, so they survive a crash right after.
-inline fn writeLine(comptime level: LogLevel, timestamp: []const u8, comptime scope: []const u8, comptime text_format: []const u8, args: anytype) void {
+fn writeLine(comptime level: LogLevel, timestamp: []const u8, comptime scope: []const u8, comptime text_format: []const u8, args: anytype) void {
     g_log_mutex.lock(g_io) catch return;
     defer g_log_mutex.unlock(g_io);
 

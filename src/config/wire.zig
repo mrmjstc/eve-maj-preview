@@ -33,7 +33,7 @@ pub const SavedField = struct {
     type: type,
     attributes: std.lang.Type.Struct.FieldAttributes,
 
-    pub inline fn defaultValue(comptime field: SavedField) ?field.type {
+    pub fn defaultValue(comptime field: SavedField) ?field.type {
         return field.attributes.defaultValue(field.type);
     }
 };
