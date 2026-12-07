@@ -195,7 +195,7 @@ pub const App = struct {
         self.store.live.logSettings();
         if (self.state_report != null) self.startRecorders();
         self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
-        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .intel_history = &self.persistent.intel.history });
+        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
         self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
@@ -561,8 +561,8 @@ pub const App = struct {
 
     /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
     fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
-        self.persistent.history_panel.update(&self.persistent.notifications.history, &self.store.live, presence);
-        self.persistent.intel_panel.update(&self.persistent.intel.history, &self.store.live, presence);
+        self.persistent.history_panel.update(&self.store.live, presence);
+        self.persistent.intel_panel.update(&self.store.live, presence);
     }
 
     /// Matches every panel to the running profile, after a dialog edit or a new profile.

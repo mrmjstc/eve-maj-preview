@@ -1,4 +1,4 @@
-//! What the History, Map and Intel panels share so they match: ages and when they show; no I/O.
+//! What the panels share so they match: ages, when they show and what their redraws hash; no I/O.
 const std = @import("std");
 const panels = @import("../config/panels.zig");
 
@@ -80,6 +80,26 @@ pub fn relativeTime(buffer: *[TIME_TEXT_MAX]u8, elapsed_ms: u64) []const u8 {
     return std.mem.print(buffer, "{d}h ago", .{elapsed_seconds / std.time.s_per_hour}) catch unreachable;
 }
 
+/// Walked at compile time, so a new setting is hashed without being listed; slices are length-prefixed.
+pub fn hashSettings(hasher: *std.hash.Wyhash, value: anytype) void {
+    const T = @TypeOf(value);
+    switch (@typeInfo(T)) {
+        .bool, .int, .float, .@"enum" => hasher.update(std.mem.asBytes(&value)),
+        .optional => if (value) |payload| {
+            hasher.update(&.{1});
+            hashSettings(hasher, payload);
+        } else hasher.update(&.{0}),
+        .@"struct" => |info| inline for (info.field_names) |name| hashSettings(hasher, @field(value, name)),
+        .array => for (value) |item| hashSettings(hasher, item),
+        .pointer => |info| {
+            if (info.size != .slice) @compileError("hashSettings can't follow a single-item pointer: " ++ @typeName(T));
+            hasher.update(std.mem.asBytes(&value.len));
+            for (value) |item| hashSettings(hasher, item);
+        },
+        else => @compileError("hashSettings can't hash " ++ @typeName(T)),
+    }
+}
+
 const testing = std.testing;
 
 const FOCUS_HIDE: Visibility.Conditions = .{
@@ -94,6 +114,21 @@ fn focusHideAt(now_ms: u64) Visibility.Conditions {
     conditions.now_ms = now_ms;
     return conditions;
 }
+
+fn settingsHash(value: anytype) u64 {
+    var hasher: std.hash.Wyhash = .init(0);
+    hashSettings(&hasher, value);
+    return hasher.final();
+}
+
+const HashSample = struct {
+    name: []const u8 = "Jita",
+    other_name: []const u8 = "",
+    size: i32 = 12,
+    color: ?u32 = null,
+    is_shown: bool = true,
+    ids: []const u32 = &.{},
+};
 
 test "a hidden panel shows while a character is logged in or the tray forces it" {
     var visibility: Visibility = .{};
@@ -164,4 +199,22 @@ test "relativeTime rounds down to minutes, then hours" {
     try testing.expectEqualStrings("just now", relativeTime(&buffer, 59_999));
     try testing.expectEqualStrings("5m ago", relativeTime(&buffer, 5 * 60_000 + 30_000));
     try testing.expectEqualStrings("2h ago", relativeTime(&buffer, 2 * 3_600_000 + 59 * 60_000));
+}
+
+test "every field of a settings section reaches its hash" {
+    const base = settingsHash(HashSample{});
+    try testing.expect(settingsHash(HashSample{ .name = "Amarr" }) != base);
+    try testing.expect(settingsHash(HashSample{ .size = 13 }) != base);
+    try testing.expect(settingsHash(HashSample{ .color = 0 }) != base);
+    try testing.expect(settingsHash(HashSample{ .is_shown = false }) != base);
+    try testing.expect(settingsHash(HashSample{ .ids = &.{1} }) != base);
+    try testing.expectEqual(base, settingsHash(HashSample{}));
+}
+
+test "moving text from one string to the next changes the settings hash" {
+    try testing.expect(settingsHash(HashSample{ .name = "Bob", .other_name = "Bob" }) != settingsHash(HashSample{ .name = "BobBob", .other_name = "" }));
+}
+
+test "an unset optional hashes apart from one set to zero" {
+    try testing.expect(settingsHash(@as(?u32, null)) != settingsHash(@as(?u32, 0)));
 }

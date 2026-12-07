@@ -62,6 +62,8 @@ orelse-unreachable dialog/knots/host.zig const host = hostPtr() orelse unreachab
 message-quote hotkeys/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to create the {s} window: {}"  # name is a fixed panel name like "Map Panel", never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window to its panel: {}"  # name is a fixed panel name like "Map Panel", never user text
+message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.NAME is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.NAME is a fixed panel name, never user text
 
 # Built from the Button enum above it, so it can't sit with the constants.
 

@@ -525,24 +525,15 @@ pub const MapPanelWindow = struct {
     }
 
     fn computeRenderSignature(self: *const MapPanelWindow, scene: Scene, now_ms: u64, intel_entries: []const history.Entry) u64 {
-        const map_settings = &self.config.map_panel;
         var hasher: std.hash.Wyhash = .init(0);
         hasher.update(std.mem.asBytes(&self.layoutSignature()));
-        hasher.update(std.mem.asBytes(&map_settings.opacity));
-        hasher.update(std.mem.asBytes(&map_settings.metric));
-        hasher.update(std.mem.asBytes(&map_settings.traffic_span));
-        hasher.update(std.mem.asBytes(&map_settings.follow_active));
-        for (look.LAYER_ORDER) |layer| hasher.update(std.mem.asBytes(&look.isLayerShown(map_settings, layer)));
+        panel_look.hashSettings(&hasher, self.config.map_panel);
         // An empty Intel card changes nothing else, so it would wait for the age bucket.
         hasher.update(std.mem.asBytes(&self.isIntelInside()));
         hasher.update(std.mem.asBytes(&self.hasSideCard()));
         if (scene.kills) |kills| hasher.update(std.mem.asBytes(&kills.revision));
         hasher.update(std.mem.asBytes(&self.config.accent_color));
         hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
-        hasher.update(std.mem.asBytes(&map_settings.always_on_top));
-        hasher.update(std.mem.asBytes(&map_settings.route_preference));
-        hasher.update(std.mem.asBytes(&map_settings.route_ansiblex));
-        hasher.update(std.mem.asBytes(&map_settings.route_every_waypoint));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
         hasher.update(std.mem.asBytes(&scene.destinations.revision));

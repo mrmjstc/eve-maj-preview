@@ -130,12 +130,6 @@ pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, f
     try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
 }
 
-pub fn hashFonts(hasher: *std.hash.Wyhash, font_name: []const u8, font_size: i32, font_weight: FontWeight) void {
-    hasher.update(font_name);
-    hasher.update(std.mem.asBytes(&font_size));
-    hasher.update(std.mem.asBytes(&font_weight));
-}
-
 /// What to pass restoreFont once drawing is done, as a font still selected into the DC can't be deleted when the settings change.
 pub fn selectFont(panel: *const PanelWindow, dc: win32.HDC) ?win32.HANDLE {
     return if (panel.font.handle) |font| win32.SelectObject(dc, font) else null;

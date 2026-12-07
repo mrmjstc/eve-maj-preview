@@ -299,13 +299,14 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
 - Shared by the panels in `panels/`:
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart.
-  - `panel_look.zig` (pure): what the History, Intel and Map panels share: how ages read and when the panels show.
+  - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag, snapping, saving where they landed.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
   - `panel_section.zig`: their shared settings (keep on top, lock, opacity, folding, position), changed through `ProfileStore.updateSection`.
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
   - `history_rows.zig`: draws those rows, for `HistoryPanel`, `IntelPanel` (`panels/intel_panel.zig`) and the Map Panel's Intel card.
+  - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks.
   - `popup_menu.zig` + `popup_look.zig`: a menu with two levels of submenu, plus tooltip placement; used by the Map Panel. It's drawn inside the panel because `TrackPopupMenu` needs the foreground, which panels never take.
   - `segmented.zig` (pure, tested): the segmented control shared by the Map Panel's metric bar, the Intel Panel's range filter and the `⋯` menu.
   - `glyphs.zig` (pure, tested): the one icon set, built at compile time from strokes on a 16-unit grid with a 1.5 px line, so no image files ship. `dialog/knots/glyphs.zig` lays them out for the dialog.
