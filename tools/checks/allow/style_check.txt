@@ -112,3 +112,5 @@ enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled b
 enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs
 # §6 exception, enum-from-int: grid arithmetic is the boundary, and row and column are in range by construction.
 enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction
+# §6 exception, json-value: JSON that's changed rather than read.
+json-value dialog/knots/session.zig std.json.Value  # removes running fields from serialized settings, so the JSON is edited, not read

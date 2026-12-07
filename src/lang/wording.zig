@@ -6,6 +6,9 @@ const Language = types.Language;
 
 const ENGLISH = @embedFile("en.json");
 
+/// A language file: each English string to its translation.
+pub const Strings = std.json.ArrayHashMap([]const u8);
+
 /// The names between braces in a string, in order.
 const Placeholders = struct {
     rest: []const u8,
@@ -97,11 +100,11 @@ fn filled(template: []const u8, args: anytype) ![]u8 {
 }
 
 /// The first key of `translated` that en.json lacks, or whose translation loses or invents a placeholder.
-fn firstBadKey(english: std.json.Value, translated: std.json.Value) ?[]const u8 {
-    var it = translated.object.iterator();
+fn firstBadKey(english: *const Strings, translated: *const Strings) ?[]const u8 {
+    var it = translated.map.iterator();
     while (it.next()) |entry| {
-        const original = english.object.get(entry.key_ptr.*) orelse return entry.key_ptr.*;
-        if (entry.value_ptr.* != .string or !hasSamePlaceholders(original.string, entry.value_ptr.string)) return entry.key_ptr.*;
+        const original = english.map.get(entry.key_ptr.*) orelse return entry.key_ptr.*;
+        if (!hasSamePlaceholders(original, entry.value_ptr.*)) return entry.key_ptr.*;
     }
     return null;
 }
@@ -131,12 +134,12 @@ test "hasSamePlaceholders catches a lost or invented placeholder" {
 }
 
 test "every translated string is an English one and keeps its placeholders" {
-    const english = try std.json.parseFromSlice(std.json.Value, testing.allocator, ENGLISH, .{});
+    const english = try std.json.parseFromSlice(Strings, testing.allocator, ENGLISH, .{});
     defer english.deinit();
     for (std.enums.values(Language)) |language| {
-        const translated = try std.json.parseFromSlice(std.json.Value, testing.allocator, file(language), .{});
+        const translated = try std.json.parseFromSlice(Strings, testing.allocator, file(language), .{});
         defer translated.deinit();
         // Compared as strings so a failure names the key.
-        try testing.expectEqualStrings("", firstBadKey(english.value, translated.value) orelse "");
+        try testing.expectEqualStrings("", firstBadKey(&english.value, &translated.value) orelse "");
     }
 }

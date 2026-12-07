@@ -72,6 +72,22 @@ pub const Files = struct {
     }
 };
 
+/// The parts of a release in GitHub's reply that pickNewest reads; its field names.
+const Release = struct {
+    tag_name: []const u8,
+    draft: bool = false,
+    prerelease: bool = false,
+    body: ?[]const u8 = null,
+    html_url: ?[]const u8 = null,
+    assets: []const ReleaseAsset = &.{},
+};
+
+const ReleaseAsset = struct {
+    name: []const u8,
+    browser_download_url: []const u8,
+    size: u64,
+};
+
 const Candidate = struct {
     /// Borrows from the parsed reply.
     tag: []const u8,
@@ -96,22 +112,24 @@ pub fn isSameFolder(first: []const u8, second: []const u8) bool {
 
 /// The newest release in GitHub's reply past `current`, or null; borrows from `arena`, which also holds the parsed reply.
 pub fn pickNewest(arena: std.mem.Allocator, body: []const u8, current: std.SemanticVersion, includes_prereleases: bool) !?Found {
-    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, body, .{});
-    if (parsed != .array) return error.InvalidReleaseList;
+    const releases = std.json.parseFromSliceLeaky([]const Release, arena, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidReleaseList,
+    };
 
-    var newest: ?struct { release: std.json.ObjectMap, version: std.SemanticVersion, tag: []const u8 } = null;
-    for (parsed.array.items) |value| {
-        const candidate = readCandidate(value, includes_prereleases) orelse continue;
+    var newest: ?struct { release: *const Release, version: std.SemanticVersion } = null;
+    for (releases) |*release| {
+        const candidate = readCandidate(release, includes_prereleases) orelse continue;
         if (orderVersions(candidate.version, current) != .gt) continue;
         if (newest) |known| if (orderVersions(candidate.version, known.version) != .gt) continue;
-        newest = .{ .release = value.object, .version = candidate.version, .tag = candidate.tag };
+        newest = .{ .release = release, .version = candidate.version };
     }
     const chosen = newest orelse return null;
 
     return .{
-        .version = chosen.tag,
+        .version = chosen.release.tag_name,
         .page_url = pageUrl(chosen.release),
-        .notes = try collectNotes(arena, parsed.array.items, current, chosen.version, includes_prereleases),
+        .notes = try collectNotes(arena, releases, current, chosen.version, includes_prereleases),
         .assets = readAssets(chosen.release),
     };
 }
@@ -133,64 +151,53 @@ pub fn orderVersions(first: std.SemanticVersion, second: std.SemanticVersion) st
 }
 
 /// Null for a draft, a skipped prerelease, or a release whose tag isn't a version.
-fn readCandidate(value: std.json.Value, includes_prereleases: bool) ?Candidate {
-    if (value != .object) return null;
-    const release = value.object;
-    if (boolField(release, "draft")) return null;
-    const is_prerelease = boolField(release, "prerelease");
-    if (is_prerelease and !includes_prereleases) return null;
-    const tag = stringField(release, "tag_name") orelse return null;
-    const version = parseTagVersion(tag) catch return null;
-    return .{ .tag = tag, .version = version, .is_prerelease = is_prerelease };
+fn readCandidate(release: *const Release, includes_prereleases: bool) ?Candidate {
+    if (release.draft) return null;
+    if (release.prerelease and !includes_prereleases) return null;
+    const version = parseTagVersion(release.tag_name) catch return null;
+    return .{ .tag = release.tag_name, .version = version, .is_prerelease = release.prerelease };
 }
 
 /// Stable releases' notes each list their own changes, but a dev build's repeat every unreleased change, so only the chosen one's are kept.
-fn collectNotes(arena: std.mem.Allocator, releases: []const std.json.Value, current: std.SemanticVersion, chosen: std.SemanticVersion, includes_prereleases: bool) !?[]const u8 {
+fn collectNotes(arena: std.mem.Allocator, releases: []const Release, current: std.SemanticVersion, chosen: std.SemanticVersion, includes_prereleases: bool) !?[]const u8 {
     const TaggedNotes = struct { tag: []const u8, body: []const u8 };
     var kept: std.ArrayList(TaggedNotes) = .empty;
-    for (releases) |value| {
-        const candidate = readCandidate(value, includes_prereleases) orelse continue;
+    for (releases) |*release| {
+        const candidate = readCandidate(release, includes_prereleases) orelse continue;
         if (orderVersions(candidate.version, current) != .gt) continue;
         if (candidate.is_prerelease and orderVersions(candidate.version, chosen) != .eq) continue;
-        const body = stringField(value.object, "body") orelse continue;
+        const body = release.body orelse continue;
         try kept.append(arena, .{ .tag = candidate.tag, .body = body });
     }
     if (kept.items.len == 0) return null;
     // The prompt already names the one release, above its notes.
     if (kept.items.len == 1) return kept.items[0].body;
     var notes: std.ArrayList(u8) = .empty;
-    for (kept.items, 0..) |release, index| {
+    for (kept.items, 0..) |tagged, index| {
         if (index > 0) try notes.appendSlice(arena, "\n\n");
-        try notes.print(arena, "{s}\n\n{s}", .{ release.tag, release.body });
+        try notes.print(arena, "{s}\n\n{s}", .{ tagged.tag, tagged.body });
     }
     return notes.items;
 }
 
 /// The release's page, opened through the shell, so only this repo's is trusted.
-fn pageUrl(release: std.json.ObjectMap) []const u8 {
-    const url = stringField(release, "html_url") orelse return RELEASES_URL;
+fn pageUrl(release: *const Release) []const u8 {
+    const url = release.html_url orelse return RELEASES_URL;
     return if (std.mem.startsWith(u8, url, RELEASES_URL ++ "/")) url else RELEASES_URL;
 }
 
-fn readAssets(release: std.json.ObjectMap) Assets {
+fn readAssets(release: *const Release) Assets {
     var assets: Assets = .{};
-    const list = release.get("assets") orelse return assets;
-    if (list != .array) return assets;
-    for (list.array.items) |value| {
-        if (value != .object) continue;
-        const name = stringField(value.object, "name") orelse continue;
-        const url = stringField(value.object, "browser_download_url") orelse continue;
-        if (!std.mem.startsWith(u8, url, DOWNLOAD_PREFIX)) continue;
-        const size = value.object.get("size") orelse continue;
-        if (size != .integer or size.integer < 0) continue;
-        const asset: Asset = .{ .name = name, .url = url, .size_bytes = @intCast(size.integer) };
-        if (std.mem.endsWith(u8, name, INSTALLER_SUFFIX)) {
+    for (release.assets) |shipped| {
+        if (!std.mem.startsWith(u8, shipped.browser_download_url, DOWNLOAD_PREFIX)) continue;
+        const asset: Asset = .{ .name = shipped.name, .url = shipped.browser_download_url, .size_bytes = shipped.size };
+        if (std.mem.endsWith(u8, shipped.name, INSTALLER_SUFFIX)) {
             assets.installer = asset;
-        } else if (std.mem.endsWith(u8, name, PORTABLE_SUFFIX)) {
+        } else if (std.mem.endsWith(u8, shipped.name, PORTABLE_SUFFIX)) {
             assets.portable = asset;
-        } else if (std.mem.eql(u8, name, SUMS_NAME)) {
+        } else if (std.mem.eql(u8, shipped.name, SUMS_NAME)) {
             assets.sums = asset;
-        } else if (std.mem.eql(u8, name, SIGNATURE_NAME)) {
+        } else if (std.mem.eql(u8, shipped.name, SIGNATURE_NAME)) {
             assets.signature = asset;
         }
     }
@@ -200,16 +207,6 @@ fn readAssets(release: std.json.ObjectMap) Assets {
 fn cloneAsset(asset: ?Asset, arena: std.mem.Allocator) !?Asset {
     const original = asset orelse return null;
     return try original.clone(arena);
-}
-
-fn boolField(object: std.json.ObjectMap, name: []const u8) bool {
-    const value = object.get(name) orelse return false;
-    return value == .bool and value.bool;
-}
-
-fn stringField(object: std.json.ObjectMap, name: []const u8) ?[]const u8 {
-    const value = object.get(name) orelse return null;
-    return if (value == .string) value.string else null;
 }
 
 const testing = std.testing;

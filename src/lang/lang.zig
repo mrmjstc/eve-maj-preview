@@ -7,7 +7,7 @@ const log = @import("../log.zig");
 const Language = types.Language;
 const slog = log.Scoped("lang");
 
-const Catalog = std.json.Parsed(std.json.Value);
+const Catalog = std.json.Parsed(wording.Strings);
 
 var g_allocator: std.mem.Allocator = undefined;
 var g_language: Language = .en;
@@ -55,14 +55,12 @@ pub fn write(writer: *std.Io.Writer, english: []const u8, args: anytype) std.Io.
 /// A string the translator left empty counts as missing, so it falls back.
 fn lookup(english: []const u8) ?[]const u8 {
     const strings = g_translated orelse return null;
-    if (strings.value != .object) return null;
-    const value = strings.value.object.get(english) orelse return null;
-    if (value != .string or value.string.len == 0) return null;
-    return value.string;
+    const translation = strings.value.map.get(english) orelse return null;
+    return if (translation.len == 0) null else translation;
 }
 
 fn parse(language: Language) ?Catalog {
-    return std.json.parseFromSlice(std.json.Value, g_allocator, wording.file(language), .{}) catch |err| {
+    return std.json.parseFromSlice(wording.Strings, g_allocator, wording.file(language), .{}) catch |err| {
         slog.warn("Failed to read the '{s}' language file, showing English: {}", .{ @tagName(language), err });
         return null;
     };

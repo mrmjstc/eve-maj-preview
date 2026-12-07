@@ -48,8 +48,7 @@ const Section = struct {
 
 /// What the app found in the file.
 const Analysis = struct {
-    /// Borrows from State.arena.
-    format: []const u8,
+    format: importer.Format,
     /// Borrows from State.arena.
     profile_names: []const []const u8,
     source_index: u32,
@@ -229,7 +228,7 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
 
     try sectionsHeading(context, analysis.sections);
     const arena_allocator = context.arena();
-    if (std.mem.eql(u8, analysis.format, "maj")) {
+    if (analysis.format == .maj) {
         for (MAJ_GROUPS, 0..) |group, index| {
             try sectionGroup(window, context, index, group.label, analysis.sections, try sectionIndices(arena_allocator, analysis.sections, .{ .ids = group.ids }));
         }
@@ -397,59 +396,37 @@ fn analyze(window: *Window, source_profile: ?[]const u8) void {
 fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
     const text = window.import_dialog.file_text orelse return;
     const allocator = arena(window);
-    var out: std.Io.Writer.Allocating = .init(allocator);
-    var json_writer: std.json.Stringify = .{ .writer = &out.writer };
-    try importer.analyze(&json_writer, allocator, text, window.import_dialog.file_name, source_profile);
-    const root = try std.json.parseFromSliceLeaky(std.json.Value, allocator, out.written(), .{});
-    const format = stringAt(root, "format") orelse {
+    const found = try importer.analyze(allocator, text, window.import_dialog.file_name, source_profile) orelse {
         window.import_dialog.file_status = "Unrecognized settings file.";
         return;
     };
-    var profile_names: std.ArrayList([]const u8) = .empty;
     var source_index: u32 = 0;
-    if (root.object.get("profiles")) |list| {
-        if (list == .array) for (list.array.items) |item| {
-            if (item != .string) continue;
-            if (stringAt(root, "sourceProfile")) |chosen| {
-                if (std.mem.eql(u8, chosen, item.string)) source_index = @intCast(profile_names.items.len);
-            }
-            try profile_names.append(allocator, item.string);
-        };
+    if (found.source_profile) |chosen| {
+        for (found.profile_names, 0..) |name, index| {
+            if (std.mem.eql(u8, chosen, name)) source_index = @intCast(index);
+        }
     }
-    var sections: std.ArrayList(Section) = .empty;
-    if (root.object.get("sections")) |list| {
-        if (list == .array) for (list.array.items) |item| {
-            if (item != .object) continue;
-            const is_available = if (item.object.get("available")) |flag| flag == .bool and flag.bool else false;
-            const title = stringAt(item, "title") orelse "";
-            try sections.append(allocator, .{
-                .id = stringAt(item, "id") orelse continue,
-                .title = lang.text(title),
-                .hint = if (item.object.get("hint")) |hint| try translateValue(allocator, hint) else "",
-                .is_available = is_available,
-                .is_chosen = is_available,
-            });
+    const sections = try allocator.alloc(Section, found.sections.len);
+    for (found.sections, sections) |section, *shown| {
+        shown.* = .{
+            .id = section.id,
+            .title = lang.text(section.title),
+            .hint = try translate(allocator, section.hint),
+            .is_available = section.available,
+            .is_chosen = section.available,
         };
     }
     if (window.import_dialog.new_name.items.len == 0 or source_profile != null) {
         window.import_dialog.new_name.clearRetainingCapacity();
-        try window.import_dialog.new_name.appendSlice(window.allocator, stringAt(root, "defaultName") orelse lang.text("Imported"));
+        try window.import_dialog.new_name.appendSlice(window.allocator, found.default_name);
     }
-    window.import_dialog.analysis = .{ .format = format, .profile_names = profile_names.items, .source_index = source_index, .sections = sections.items };
-    window.import_dialog.file_status = if (std.mem.eql(u8, format, "maj"))
-        "Detected EVE-Maj Preview profile file."
-    else if (std.mem.eql(u8, format, "evex"))
-        try lang.format(allocator, "Detected an EVE-X Preview settings file with {n} profile(s).", .{ .n = profile_names.items.len })
-    else if (std.mem.eql(u8, format, "eveo"))
-        "Detected EVE-O Preview settings file."
-    else
-        "Detected EVE-APM Preview settings file.";
-}
-
-fn stringAt(value: std.json.Value, name: []const u8) ?[]const u8 {
-    if (value != .object) return null;
-    const field = value.object.get(name) orelse return null;
-    return if (field == .string) field.string else null;
+    window.import_dialog.analysis = .{ .format = found.format, .profile_names = found.profile_names, .source_index = source_index, .sections = sections };
+    window.import_dialog.file_status = switch (found.format) {
+        .maj => "Detected EVE-Maj Preview profile file.",
+        .evex => try lang.format(allocator, "Detected an EVE-X Preview settings file with {n} profile(s).", .{ .n = found.profile_names.len }),
+        .eveo => "Detected EVE-O Preview settings file.",
+        .apm => "Detected EVE-APM Preview settings file.",
+    };
 }
 
 /// Translates the English text, filling each {parameter} and translating the marked ones.
@@ -458,26 +435,6 @@ fn translate(allocator: std.mem.Allocator, note: importer.Text) ![]const u8 {
     for (note.parameters) |parameter| {
         const value = if (parameter.should_translate) lang.text(parameter.value) else parameter.value;
         out = try replace(allocator, out, parameter.name, value);
-    }
-    return out;
-}
-
-/// The same for a section hint, which arrives as the analysis JSON's `{key, params}`.
-fn translateValue(allocator: std.mem.Allocator, hint: std.json.Value) ![]const u8 {
-    const key = stringAt(hint, "key") orelse return "";
-    var out: []const u8 = try allocator.dupe(u8, lang.text(key));
-    if (hint.object.get("params")) |parameters| {
-        if (parameters == .object) {
-            var it = parameters.object.iterator();
-            while (it.next()) |entry| {
-                const value = switch (entry.value_ptr.*) {
-                    .string => |text| text,
-                    .object => if (stringAt(entry.value_ptr.*, "t")) |nested| lang.text(nested) else "",
-                    else => "",
-                };
-                out = try replace(allocator, out, entry.key_ptr.*, value);
-            }
-        }
     }
     return out;
 }

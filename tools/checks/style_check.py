@@ -614,6 +614,9 @@ def check_idioms(s):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
+        # config/ reads profiles field by field, so one bad setting doesn't drop the rest, and migrates them as trees.
+        if re.search(r"\bparseFrom\w+\((?:std\.json\.)?Value\b", code) and not s.path.startswith("config/"):
+            s.add(i, "json-value", "parse into a struct with .ignore_unknown_fields = true, not a std.json.Value walked by hand (§6)")
         managed_map = re.search(r"\bstd\.(AutoHashMap|StringHashMap|HashMap)\(", code)
         if managed_map:
             s.add(i, "managed-map", f"hash maps are unmanaged: use std.{managed_map.group(1)}Unmanaged, start from .empty and pass the allocator (§5)")

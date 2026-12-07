@@ -26,20 +26,6 @@ const MergedList = struct { name: []const u8, key_field: []const u8, keeps_ids: 
 pub const Text = struct {
     key: []const u8,
     parameters: []const Parameter = &.{},
-
-    pub fn jsonStringify(self: Text, json_writer: anytype) !void {
-        try json_writer.beginObject();
-        try json_writer.objectField("key");
-        try json_writer.write(self.key);
-        try json_writer.objectField("params");
-        try json_writer.beginObject();
-        for (self.parameters) |parameter| {
-            try json_writer.objectField(parameter.name);
-            if (parameter.should_translate) try json_writer.write(.{ .t = parameter.value }) else try json_writer.write(parameter.value);
-        }
-        try json_writer.endObject();
-        try json_writer.endObject();
-    }
 };
 
 /// A part of a settings file the user can choose to import; `available` is false when the file has nothing for it.

@@ -26,19 +26,14 @@ pub const CharacterIds = struct {
         };
         defer allocator.free(content);
 
-        const parsed = std.json.parseFromSlice(std.json.Value, allocator, content, .{}) catch |err| {
+        const parsed = std.json.parseFromSlice(std.json.ArrayHashMap([]const u8), allocator, content, .{}) catch |err| {
             slog.warn("Failed to parse '{s}': {}", .{ FILE_NAME, err });
             return ids;
         };
         defer parsed.deinit();
-        if (parsed.value != .object) {
-            slog.warn("Failed to read '{s}': not a JSON object", .{FILE_NAME});
-            return ids;
-        }
-        var it = parsed.value.object.iterator();
+        var it = parsed.value.map.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.* != .string) continue;
-            ids.putOwned(entry.key_ptr.*, entry.value_ptr.string) catch |err| {
+            ids.putOwned(entry.key_ptr.*, entry.value_ptr.*) catch |err| {
                 slog.warn("Failed to load character ID for '{s}': {}", .{ entry.key_ptr.*, err });
                 return ids;
             };
