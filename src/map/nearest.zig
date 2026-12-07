@@ -22,7 +22,7 @@ pub fn nearest(distances: *const universe.Distances, positions: []const ?SystemI
     var found: ?Nearest = null;
     for (positions[0..@min(positions.len, MAX_POSITIONS)], 0..) |position, index| {
         const system = position orelse continue;
-        const jumps = distances[system];
+        const jumps = distances[system.toInt()];
         if (jumps == universe.UNREACHED) continue;
         const best_jumps = if (found) |best| best.jumps else universe.UNREACHED;
         if (jumps > best_jumps) continue;

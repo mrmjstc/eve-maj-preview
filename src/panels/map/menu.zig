@@ -650,7 +650,7 @@ test "the avoid row tells a system named on the list from one inside an avoided 
 }
 
 test "the region menu's rows past its heading open each site" {
-    const menu: RegionMenu = .{ .region = 0, .anchor = .{ .x = 0, .y = 0 } };
+    const menu: RegionMenu = .{ .region = .fromInt(0), .anchor = .{ .x = 0, .y = 0 } };
     try testing.expectEqual(null, menu.siteAt(0));
     try testing.expectEqual(system_links.SITES[0], menu.siteAt(1));
     try testing.expectEqual(null, menu.siteAt(RegionMenu.ROW_COUNT));

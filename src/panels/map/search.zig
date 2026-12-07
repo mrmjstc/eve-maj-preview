@@ -367,7 +367,7 @@ test "a search result's accent covers its security alone" {
 }
 
 test "a region's search result says it's a region" {
-    const hit = hitLabel(.{ .region = 0 });
+    const hit = hitLabel(.{ .region = .fromInt(0) });
     try testing.expect(std.mem.endsWith(u8, hit.text.slice(), "  Region"));
     try testing.expect(hit.security == null);
 }

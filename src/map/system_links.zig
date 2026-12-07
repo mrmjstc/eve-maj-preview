@@ -57,10 +57,10 @@ const testing = std.testing;
 
 test "every system's and region's name fits the buffer" {
     for (0..universe.SYSTEM_COUNT) |index| {
-        try testing.expect(universe.systemName(@intCast(index)).len <= MAX_NAME_LENGTH);
+        try testing.expect(universe.systemName(.fromInt(index)).len <= MAX_NAME_LENGTH);
     }
     for (0..universe.REGION_COUNT) |index| {
-        try testing.expect(universe.regionName(@intCast(index)).len <= MAX_NAME_LENGTH);
+        try testing.expect(universe.regionName(.fromInt(index)).len <= MAX_NAME_LENGTH);
     }
 }
 

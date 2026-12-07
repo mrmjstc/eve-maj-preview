@@ -41,7 +41,7 @@ pub const Activity = struct {
         };
         for (answer.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            systems[system] = .{ .ship_kills = row.shipKills, .pod_kills = row.podKills, .npc_kills = row.npcKills, .jumps = row.jumps orelse 0 };
+            systems[system.toInt()] = .{ .ship_kills = row.shipKills, .pod_kills = row.podKills, .npc_kills = row.npcKills, .jumps = row.jumps orelse 0 };
         }
         return activity;
     }
@@ -84,11 +84,11 @@ pub const NpcHours = struct {
         hours.* = .{ .allocator = allocator, .last_hour = last, .hour_before = before };
         for (last_hour.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            last[system] = row.npcKills;
+            last[system.toInt()] = row.npcKills;
         }
         for (two_hours.systems) |row| {
             const system = universe.findSystemById(row.id) orelse continue;
-            before[system] = row.npcKills -| last[system];
+            before[system.toInt()] = row.npcKills -| last[system.toInt()];
         }
         return hours;
     }
@@ -144,19 +144,19 @@ test "Activity sums each system it knows, and says how many hours each figure co
     defer activity.destroy();
     try testing.expectEqual(1, activity.kill_hours);
     try testing.expectEqual(1, activity.jump_hours);
-    const jita = activity.systems[universe.findSystem("Jita").?];
+    const jita = activity.systems[universe.findSystem("Jita").?.toInt()];
     try testing.expectEqual(103, jita.ship_kills);
     try testing.expectEqual(40, jita.pod_kills);
     try testing.expectEqual(2703, jita.jumps);
-    try testing.expectEqual(0, activity.systems[universe.findSystem("Amarr").?].ship_kills);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Amarr").?.toInt()].ship_kills);
 }
 
 test "past a week Activity keeps the kills though Eve Stars has no jumps" {
     const activity = try Activity.create(testing.allocator, .week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
     defer activity.destroy();
     try testing.expectEqual(0, activity.jump_hours);
-    try testing.expectEqual(9, activity.systems[universe.findSystem("Jita").?].ship_kills);
-    try testing.expectEqual(0, activity.systems[universe.findSystem("Jita").?].jumps);
+    try testing.expectEqual(9, activity.systems[universe.findSystem("Jita").?.toInt()].ship_kills);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Jita").?.toInt()].jumps);
 }
 
 test "NpcHours takes the hour before from the two hours' sum" {
@@ -167,9 +167,9 @@ test "NpcHours takes the hour before from the two hours' sum" {
     )).?;
     defer hours.destroy();
     const jita = universe.findSystem("Jita").?;
-    try testing.expectEqual(40, hours.last_hour[jita]);
-    try testing.expectEqual(25, hours.hour_before[jita]);
-    try testing.expectEqual(3, hours.hour_before[universe.findSystem("Amarr").?]);
+    try testing.expectEqual(40, hours.last_hour[jita.toInt()]);
+    try testing.expectEqual(25, hours.hour_before[jita.toInt()]);
+    try testing.expectEqual(3, hours.hour_before[universe.findSystem("Amarr").?.toInt()]);
 }
 
 test "NpcHours is null until Eve Stars keeps two hours, or while its answers end apart" {

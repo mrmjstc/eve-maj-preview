@@ -643,7 +643,7 @@ pub const MapPanelWindow = struct {
         const loaded = fonts orelse return;
         _ = win32.SelectObject(dc, loaded.label_font);
         var widths: [universe.REGION_COUNT]i32 = undefined;
-        for (&widths, 0..) |*width, index| width.* = panel_chrome.textWidth(dc, universe.regionName(@intCast(index)));
+        for (&widths, 0..) |*width, index| width.* = panel_chrome.textWidth(dc, universe.regionName(.fromInt(index)));
         self.state.overview.placeLabels(&widths, loaded.label_height);
     }
 
@@ -957,7 +957,7 @@ fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, dc: win
 }
 
 fn regionFromSettings(region_id: u32) RegionIndex {
-    return universe.findRegionById(region_id) orelse universe.findRegionById(DEFAULT_REGION_ID) orelse 0;
+    return universe.findRegionById(region_id) orelse universe.findRegionById(DEFAULT_REGION_ID) orelse .fromInt(0);
 }
 
 /// A saved region the map no longer has is left out, and a lost first one becomes The Forge.

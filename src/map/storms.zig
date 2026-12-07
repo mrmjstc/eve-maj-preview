@@ -49,8 +49,8 @@ pub const Storm = struct {
     /// Null outside the storm.
     pub fn zoneOf(self: *const Storm, system: SystemIndex) ?Zone {
         if (system == self.center) return .center;
-        if (self.core.isSet(system)) return .core;
-        return if (self.covered.isSet(system)) .periphery else null;
+        if (self.core.isSet(system.toInt())) return .core;
+        return if (self.covered.isSet(system.toInt())) .periphery else null;
     }
 };
 
@@ -86,8 +86,8 @@ pub const Storms = struct {
     pub fn edgeMark(self: *const Storms, first: SystemIndex, second: SystemIndex) ?EdgeMark {
         var mark: ?EdgeMark = null;
         for (self.slice()) |*storm| {
-            if (storm.core.isSet(first) and storm.core.isSet(second)) return .{ .kind = storm.kind, .is_core = true };
-            if (mark == null and storm.covered.isSet(first) and storm.covered.isSet(second)) mark = .{ .kind = storm.kind, .is_core = false };
+            if (storm.core.isSet(first.toInt()) and storm.core.isSet(second.toInt())) return .{ .kind = storm.kind, .is_core = true };
+            if (mark == null and storm.covered.isSet(first.toInt()) and storm.covered.isSet(second.toInt())) mark = .{ .kind = storm.kind, .is_core = false };
         }
         return mark;
     }
@@ -148,7 +148,7 @@ test "a storm's zones run out from its centre by gate jumps" {
             2, 3 => .periphery,
             else => null,
         };
-        try testing.expectEqual(expected, storm.zoneOf(@intCast(index)));
+        try testing.expectEqual(expected, storm.zoneOf(.fromInt(index)));
     }
 }
 
@@ -162,10 +162,10 @@ test "a gate's mark is the core's where the core covers both ends, and none past
     var distances: universe.Distances = undefined;
     universe.measureDistances(storm.center, 4, &distances);
     const third = std.mem.findScalar(u8, &distances, 3).?;
-    var outward = universe.neighbours(@intCast(third));
+    var outward = universe.neighbours(.fromInt(third));
     while (outward.next()) |neighbour| {
-        if (distances[neighbour] == 4) try testing.expect(parsed.edgeMark(@intCast(third), neighbour) == null);
-        if (distances[neighbour] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(@intCast(third), neighbour).?);
+        if (distances[neighbour.toInt()] == 4) try testing.expect(parsed.edgeMark(.fromInt(third), neighbour) == null);
+        if (distances[neighbour.toInt()] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(.fromInt(third), neighbour).?);
     }
 }
 

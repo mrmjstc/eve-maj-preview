@@ -41,9 +41,9 @@ pub const Incursions = struct {
             };
             const staging = universe.findSystemById(row.staging_solar_system_id) orelse continue;
             var incursion: Incursion = .{ .staging = staging, .state = state, .influence_percent = percentOf(row.influence) };
-            incursion.infested.set(staging);
+            incursion.infested.set(staging.toInt());
             for (row.infested_solar_systems) |id| {
-                if (universe.findSystemById(id)) |system| incursion.infested.set(system);
+                if (universe.findSystemById(id)) |system| incursion.infested.set(system.toInt());
             }
             parsed.incursions[parsed.count] = incursion;
             parsed.count += 1;
@@ -58,7 +58,7 @@ pub const Incursions = struct {
     /// Whether one incursion infests both ends of a gate.
     pub fn coversGate(self: *const Incursions, first: SystemIndex, second: SystemIndex) bool {
         for (self.slice()) |*incursion| {
-            if (incursion.infested.isSet(first) and incursion.infested.isSet(second)) return true;
+            if (incursion.infested.isSet(first.toInt()) and incursion.infested.isSet(second.toInt())) return true;
         }
         return false;
     }
@@ -101,8 +101,8 @@ test "an incursion infests only the systems listed, and its staging system" {
     );
     const infested = &parsed.incursions[0].infested;
     try testing.expectEqual(2, infested.count());
-    try testing.expect(infested.isSet(universe.findSystemById(STAGING_ID).?));
-    try testing.expect(infested.isSet(universe.findSystemById(INFESTED_ID).?));
+    try testing.expect(infested.isSet(universe.findSystemById(STAGING_ID).?.toInt()));
+    try testing.expect(infested.isSet(universe.findSystemById(INFESTED_ID).?.toInt()));
 }
 
 test "parse skips an incursion it can't place or read" {

@@ -255,7 +255,7 @@ pub fn systemTooltip(facts: SystemFacts) Tooltip {
     }
     if (facts.stats) |snapshot| {
         if (snapshot.holderName(facts.system)) |holder| tooltip.addRow("Sovereignty", "{s}", .{holder});
-        if (snapshot.has_warfare) addWarfare(&tooltip, snapshot.warfare[facts.system]);
+        if (snapshot.has_warfare) addWarfare(&tooltip, snapshot.warfare[facts.system.toInt()]);
     }
     tooltip.addRow("Planets", "{d} planets, {d} stations", .{ info.planet_count, info.station_count });
     if (facts.avoided_area) |area| {
@@ -282,7 +282,7 @@ pub fn regionTooltip(facts: RegionFacts) Tooltip {
     tooltip.add("{s}", .{universe.regionName(region)});
     tooltip.addRow("Systems", "{d}", .{facts.system_count});
     if (facts.client_count > 0) tooltip.addRow("Characters", "{d}", .{facts.client_count});
-    if (facts.reach) |shown| tooltip.addRow("Jump range", SYSTEMS_FORMAT, .{shown.region_counts[region]});
+    if (facts.reach) |shown| tooltip.addRow("Jump range", SYSTEMS_FORMAT, .{shown.region_counts[region.toInt()]});
     if (facts.storms) |reported| {
         for (reported.slice()) |*storm| {
             if (universe.systemInfo(storm.center).region == region) tooltip.addColoredRow("Storm", look.stormColor(storm.kind), "{s} at {s}", .{ stormName(storm.kind), universe.systemName(storm.center) });
@@ -384,7 +384,7 @@ pub fn warfareLegend(snapshot: ?*const Snapshot, nodes: []const layout.Node) Leg
         return legend;
     };
     var counts: [faction_warfare.FACTIONS.len + 1]usize = @splat(0);
-    for (nodes) |node| counts[stats.warfare[node.system].occupier] += 1;
+    for (nodes) |node| counts[stats.warfare[node.system.toInt()].occupier] += 1;
     if (std.mem.allEqual(usize, counts[1..], 0)) {
         legend.add(.{ .swatch = look.HEAT_NONE, .text = .print("No warzone on the map", .{}) });
         return legend;
@@ -417,11 +417,11 @@ pub fn rangeLegend(reach: *const jump_range.Reach) Legend {
     legend.add(.{ .swatch = look.RANGE, .text = .print("Within {d:.1} ly", .{range}), .value = .print(SYSTEMS_FORMAT, .{reach.count}) });
 
     var order: [universe.REGION_COUNT]RegionIndex = undefined;
-    for (&order, 0..) |*region, index| region.* = @intCast(index);
+    for (&order, 0..) |*region, index| region.* = .fromInt(index);
     std.mem.sort(RegionIndex, &order, reach, reachesMore);
     var named_count: usize = 0;
     for (order[0..RANGE_LEGEND_REGIONS]) |region| {
-        const count = reach.region_counts[region];
+        const count = reach.region_counts[region.toInt()];
         if (count == 0) break;
         legend.add(.{ .swatch = look.RANGE, .text = .print("{s}", .{universe.regionName(region)}), .value = .print("{d}", .{count}) });
         named_count += count;
@@ -457,7 +457,7 @@ pub fn incursionLegend(incursions: *const Incursions, nodes: []const layout.Node
     var legend: Legend = .{ .title = .print("Incursions", .{}) };
     for (incursions.slice()) |*incursion| {
         for (nodes) |node| {
-            if (!incursion.infested.isSet(node.system)) continue;
+            if (!incursion.infested.isSet(node.system.toInt())) continue;
             legend.add(.{
                 .swatch = look.INCURSION,
                 .text = .print("{s}", .{universe.systemName(incursion.staging)}),
@@ -580,14 +580,14 @@ pub fn killAge(buffer: *[panel_look.TIME_TEXT_MAX]u8, kill: *const Kill, now_sec
 
 /// What a span sums, with how many hours each figure covers, which is fewer than the span's while Eve Stars' record is young.
 fn addSpanTraffic(tooltip: *Tooltip, activity: *const Activity, system: SystemIndex) void {
-    const stats = activity.systems[system];
+    const stats = activity.systems[system.toInt()];
     tooltip.addRow("Ship kills", "{d} ships, {d} pods in {d}h", .{ stats.ship_kills, stats.pod_kills, activity.kill_hours });
     tooltip.addRow("NPC kills", "{d} in {d}h", .{ stats.npc_kills, activity.kill_hours });
     if (activity.jump_hours > 0) tooltip.addRow("Jumps", "{d} in {d}h", .{ stats.jumps, activity.jump_hours });
 }
 
 fn addHourTraffic(tooltip: *Tooltip, snapshot: *const Snapshot, system: SystemIndex) void {
-    const stats = snapshot.systems[system];
+    const stats = snapshot.systems[system.toInt()];
     if (snapshot.has_kills) {
         tooltip.addRow("Ship kills", "{d} ships, {d} pods", .{ stats.ship_kills, stats.pod_kills });
         if (snapshot.has_npc_delta) {
@@ -686,10 +686,10 @@ fn stormName(kind: storms_mod.Kind) []const u8 {
 }
 
 fn reachesMore(reach: *const jump_range.Reach, first: RegionIndex, second: RegionIndex) bool {
-    const first_count = reach.region_counts[first];
-    const second_count = reach.region_counts[second];
+    const first_count = reach.region_counts[first.toInt()];
+    const second_count = reach.region_counts[second.toInt()];
     if (first_count != second_count) return first_count > second_count;
-    return first < second;
+    return first.toInt() < second.toInt();
 }
 
 /// Distances to two places, as one just past the range would round to it at one.
@@ -721,7 +721,7 @@ fn addStorms(tooltip: *Tooltip, storms: *const Storms, system: SystemIndex) void
 /// A constellation holds one incursion at most, so the first found is the only one.
 fn addIncursion(tooltip: *Tooltip, incursions: *const Incursions, system: SystemIndex) void {
     for (incursions.slice()) |*incursion| {
-        if (!incursion.infested.isSet(system)) continue;
+        if (!incursion.infested.isSet(system.toInt())) continue;
         const state = incursionStateName(incursion.state);
         if (incursion.staging == system) {
             tooltip.addColoredRow("Incursion", look.INCURSION, "Staging here: {s}, {d}% influence", .{ state, incursion.influence_percent });
@@ -866,7 +866,7 @@ test "a tooltip without stats leaves those lines out" {
 test "a span's tooltip gives Eve Stars' sums and the hours they cover" {
     const jita = universe.findSystem("Jita").?;
     var systems: [universe.SYSTEM_COUNT]stats_mod.SystemStats = @splat(.{});
-    systems[jita] = .{ .ship_kills = 103, .pod_kills = 40, .npc_kills = 188, .jumps = 2703 };
+    systems[jita.toInt()] = .{ .ship_kills = 103, .pod_kills = 40, .npc_kills = 188, .jumps = 2703 };
     const activity: Activity = .{ .allocator = testing.allocator, .systems = &systems, .span = .week, .kill_hours = 3, .jump_hours = 0 };
     const tooltip = systemTooltip(.{ .system = jita, .activity = &activity });
     try testing.expectEqualStrings("103 ships, 40 pods in 3h", tooltip.line(2));
@@ -1040,7 +1040,7 @@ test "a warzone system's tooltip names its occupier, contest and owner" {
 test "the warfare legend lists the occupiers on the map, most systems first" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
-    const nodes = [_]layout.Node{ .{ .system = 0, .x = 0, .y = 0 }, .{ .system = 1, .x = 0, .y = 0 }, .{ .system = 2, .x = 0, .y = 0 } };
+    const nodes = [_]layout.Node{ .{ .system = .fromInt(0), .x = 0, .y = 0 }, .{ .system = .fromInt(1), .x = 0, .y = 0 }, .{ .system = .fromInt(2), .x = 0, .y = 0 } };
     try testing.expectEqualStrings("No warzone on the map", warfareLegend(&snapshot, &nodes).rows[0].text.slice());
     snapshot.warfare[0] = .{ .occupier = 4 };
     snapshot.warfare[1] = .{ .occupier = 1 };

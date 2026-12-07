@@ -285,7 +285,7 @@ pub const PortalTarget = union(enum) {
     pub fn key(self: PortalTarget) u32 {
         return switch (self) {
             .hub => |hub| @backingInt(hub),
-            .system => |system| @as(u32, system) + @as(u32, std.enums.values(wormholes.Hub).len),
+            .system => |system| @as(u32, @backingInt(system)) + @as(u32, std.enums.values(wormholes.Hub).len),
         };
     }
 };
@@ -621,7 +621,7 @@ pub const Layout = struct {
     }
 
     pub fn nodeOf(self: *const Layout, system: SystemIndex) ?u16 {
-        const index = self.node_index[system];
+        const index = self.node_index[system.toInt()];
         return if (index == NO_NODE) null else index;
     }
 
@@ -647,7 +647,7 @@ pub const Layout = struct {
         self.bounds = .{};
         self.region_bounds = @splat(.{});
         for (0..universe.SYSTEM_COUNT) |index| {
-            const system: SystemIndex = @intCast(index);
+            const system: SystemIndex = .fromInt(index);
             const info = universe.systemInfo(system);
             const slot = regions.indexOf(info.region) orelse continue;
             const point = self.mapPoint(info);
@@ -663,7 +663,7 @@ pub const Layout = struct {
     }
 
     fn clearNodes(self: *Layout) void {
-        for (self.nodes[0..self.node_count]) |node| self.node_index[node.system] = NO_NODE;
+        for (self.nodes[0..self.node_count]) |node| self.node_index[node.system.toInt()] = NO_NODE;
         self.node_count = 0;
         self.edge_count = 0;
         self.exit_count = 0;
@@ -672,7 +672,7 @@ pub const Layout = struct {
 
     /// A system listed twice keeps its first place for nodeOf.
     fn addNode(self: *Layout, system: SystemIndex, point: MapPoint) void {
-        if (self.node_index[system] == NO_NODE) self.node_index[system] = @intCast(self.node_count);
+        if (self.node_index[system.toInt()] == NO_NODE) self.node_index[system.toInt()] = @intCast(self.node_count);
         self.nodes[self.node_count] = .{ .system = system, .x = 0, .y = 0 };
         self.points[self.node_count] = point;
         self.node_count += 1;
@@ -738,7 +738,7 @@ pub const Layout = struct {
             return;
         }
         // Each gate is seen from both ends, so only the lower system's end adds it.
-        if (neighbour < system or self.edge_count == MAX_EDGES) return;
+        if (neighbour.toInt() < system.toInt() or self.edge_count == MAX_EDGES) return;
         const second = self.nodeOf(neighbour) orelse return;
         const kind: GateKind = if (other.region != info.region) .between_regions else if (other.constellation == info.constellation) .within_constellation else .within_region;
         self.edges[self.edge_count] = .{ .first_index = index, .second_index = second, .kind = kind };
@@ -916,7 +916,7 @@ pub fn chipBox(label: Box) Box {
 fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
     var bounds: [MAX_REGIONS]Bounds = @splat(.{});
     for (0..universe.SYSTEM_COUNT) |index| {
-        const info = universe.systemInfo(@intCast(index));
+        const info = universe.systemInfo(.fromInt(index));
         const slot = std.mem.findScalar(RegionIndex, regions, info.region) orelse continue;
         bounds[slot].include(.{ .x = info.x, .y = info.y });
     }
@@ -1089,7 +1089,7 @@ const TEST_LINE_HEIGHT = 12;
 
 fn regionNamed(name: []const u8) !RegionIndex {
     for (0..universe.REGION_COUNT) |index| {
-        const region: RegionIndex = @intCast(index);
+        const region: RegionIndex = .fromInt(index);
         if (std.mem.eql(u8, universe.regionName(region), name)) return region;
     }
     return error.TestExpectedRegion;
@@ -1098,7 +1098,7 @@ fn regionNamed(name: []const u8) !RegionIndex {
 test "every region's systems and gates fit their arrays, and stay inside the area" {
     var layout: Layout = .{};
     for (0..universe.REGION_COUNT) |index| {
-        const region: RegionIndex = @intCast(index);
+        const region: RegionIndex = .fromInt(index);
         layout.build(.one(region), TEST_AREA);
         try testing.expect(layout.node_count > 0);
 
@@ -1188,7 +1188,7 @@ test "regions shown together clear each other by the gap, on the sides they lie 
     const offsets = packRegions(&regions);
     var bounds: [regions.len]Bounds = @splat(.{});
     for (0..universe.SYSTEM_COUNT) |index| {
-        const info = universe.systemInfo(@intCast(index));
+        const info = universe.systemInfo(.fromInt(index));
         const slot = std.mem.findScalar(RegionIndex, &regions, info.region) orelse continue;
         bounds[slot].include(.{ .x = info.x, .y = info.y });
     }
@@ -1229,19 +1229,19 @@ test "a gate between two regions shown is an edge rather than an exit" {
 
 test "a gate with nothing in its way stays straight" {
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = 1, .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = 2, .x = 50, .y = 40 };
+    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
+    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
+    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 40 };
     layout.node_count = 3;
     try testing.expectEqual(0, layout.bendAround(0, 1));
 }
 
 test "a gate bends around a system in its way, to the nearer side and by no more than it must" {
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = 1, .x = 100, .y = 0 };
+    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
+    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
     // Just below the line, so passing above it bends least.
-    layout.nodes[2] = .{ .system = 2, .x = 50, .y = 2 };
+    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 2 };
     layout.node_count = 3;
     const bend = layout.bendAround(0, 1);
     try testing.expectEqual(12, bend);
@@ -1255,10 +1255,10 @@ test "a gate bends around a system in its way, to the nearer side and by no more
 
 test "a gate goes round the side that bends least when systems crowd the other" {
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = 1, .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = 2, .x = 50, .y = 0 };
-    layout.nodes[3] = .{ .system = 3, .x = 50, .y = -6 };
+    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
+    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
+    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 0 };
+    layout.nodes[3] = .{ .system = .fromInt(3), .x = 50, .y = -6 };
     layout.node_count = 4;
     // Up has to clear the one above as well, a bend of 28, so down's 16 wins.
     try testing.expectEqual(-16, layout.bendAround(0, 1));
@@ -1301,15 +1301,15 @@ test "region names stay inside the area and clear of each other, and a lone regi
 
 test "the four largest regions together fit the arrays and the area" {
     var sizes: [universe.REGION_COUNT]usize = @splat(0);
-    for (0..universe.SYSTEM_COUNT) |index| sizes[universe.systemInfo(@intCast(index)).region] += 1;
+    for (0..universe.SYSTEM_COUNT) |index| sizes[universe.systemInfo(.fromInt(index)).region.toInt()] += 1;
     var regions: Regions = .{};
     for (0..MAX_REGIONS) |_| {
-        var largest: RegionIndex = 0;
+        var largest: RegionIndex = .fromInt(0);
         for (sizes, 0..) |count, index| {
-            if (count > sizes[largest] and !regions.contains(@intCast(index))) largest = @intCast(index);
+            if (count > sizes[largest.toInt()] and !regions.contains(.fromInt(index))) largest = .fromInt(index);
         }
         try testing.expect(regions.add(largest));
-        sizes[largest] = 0;
+        sizes[largest.toInt()] = 0;
     }
     var layout: Layout = .{};
     layout.build(regions, TEST_AREA);
@@ -1320,19 +1320,19 @@ test "the four largest regions together fit the arrays and the area" {
 }
 
 test "toggling a region adds it and takes it out, but never the last one" {
-    var regions: Regions = .one(0);
-    try testing.expectEqual(Toggle.last, regions.toggle(0));
-    try testing.expectEqual(Toggle.added, regions.toggle(1));
-    try testing.expectEqual(Toggle.added, regions.toggle(2));
-    try testing.expectEqual(Toggle.removed, regions.toggle(1));
-    try testing.expectEqualSlices(RegionIndex, &.{ 0, 2 }, regions.slice());
+    var regions: Regions = .one(.fromInt(0));
+    try testing.expectEqual(Toggle.last, regions.toggle(.fromInt(0)));
+    try testing.expectEqual(Toggle.added, regions.toggle(.fromInt(1)));
+    try testing.expectEqual(Toggle.added, regions.toggle(.fromInt(2)));
+    try testing.expectEqual(Toggle.removed, regions.toggle(.fromInt(1)));
+    try testing.expectEqualSlices(RegionIndex, &.{ .fromInt(0), .fromInt(2) }, regions.slice());
 }
 
 test "toggling a region into a full set drops the earliest pick" {
-    var regions: Regions = .one(0);
-    for (1..MAX_REGIONS) |region| _ = regions.toggle(@intCast(region));
-    try testing.expectEqual(Toggle{ .replaced = 0 }, regions.toggle(9));
-    try testing.expectEqualSlices(RegionIndex, &.{ 1, 2, 3, 9 }, regions.slice());
+    var regions: Regions = .one(.fromInt(0));
+    for (1..MAX_REGIONS) |region| _ = regions.toggle(.fromInt(region));
+    try testing.expectEqual(Toggle{ .replaced = .fromInt(0) }, regions.toggle(.fromInt(9)));
+    try testing.expectEqualSlices(RegionIndex, &.{ .fromInt(1), .fromInt(2), .fromInt(3), .fromInt(9) }, regions.slice());
 }
 
 test "placed labels never overlap each other or a marker, and stay inside the area" {
@@ -1497,11 +1497,11 @@ test "a system zoomed off the area loses its label" {
 
 test "exitLabelAt finds an exit by its padded name, and not past it" {
     var layout: Layout = .{};
-    layout.exits[0] = .{ .from_index = 0, .destination = 1, .region = 0, .x = 0, .y = 0 };
+    layout.exits[0] = .{ .from_index = 0, .destination = .fromInt(1), .region = .fromInt(0), .x = 0, .y = 0 };
     layout.exits[1] = .{
         .from_index = 0,
-        .destination = 2,
-        .region = 0,
+        .destination = .fromInt(2),
+        .region = .fromInt(0),
         .x = 0,
         .y = 0,
         .label = .{ .left = 10, .top = 10, .right = 50, .bottom = 20 },
@@ -1515,8 +1515,8 @@ test "exitLabelAt finds an exit by its padded name, and not past it" {
 
 test "labelAt finds a system by its name, and not past the label" {
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = 1, .x = 0, .y = 0, .label = .{ .left = 10, .top = 10, .right = 50, .bottom = 20 } };
+    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
+    layout.nodes[1] = .{ .system = .fromInt(1), .x = 0, .y = 0, .label = .{ .left = 10, .top = 10, .right = 50, .bottom = 20 } };
     layout.node_count = 2;
     try testing.expectEqual(1, layout.labelAt(10, 19));
     try testing.expect(layout.labelAt(50, 15) == null);

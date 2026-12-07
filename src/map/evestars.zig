@@ -108,7 +108,7 @@ pub const AvoidedPlace = struct {
     id: u32,
     kind: Kind,
     /// Which one, for a constellation the map knows.
-    constellation: ?u16 = null,
+    constellation: ?universe.ConstellationIndex = null,
     /// Which one, for a region the map knows.
     region: ?RegionIndex = null,
 
@@ -139,8 +139,8 @@ pub const AvoidList = struct {
     }
 
     pub fn avoidanceOf(self: *const AvoidList, system: SystemIndex) Avoidance {
-        if (self.listed.isSet(system)) return .listed;
-        return if (self.in_area.isSet(system)) .in_area else .none;
+        if (self.listed.isSet(system.toInt())) return .listed;
+        return if (self.in_area.isSet(system.toInt())) .in_area else .none;
     }
 
     pub fn isAvoided(self: *const AvoidList, system: SystemIndex) bool {
@@ -165,20 +165,20 @@ pub const AvoidList = struct {
     pub fn toggled(self: *const AvoidList, system: SystemIndex) !AvoidList {
         var changed = self.*;
         const system_id = universe.systemInfo(system).id;
-        if (self.listed.isSet(system)) {
+        if (self.listed.isSet(system.toInt())) {
             changed.count = 0;
             for (self.slice()) |place| {
                 if (place.kind == .system and place.id == system_id) continue;
                 changed.places[changed.count] = place;
                 changed.count += 1;
             }
-            changed.listed.unset(system);
+            changed.listed.unset(system.toInt());
             return changed;
         }
         if (self.count == MAX_AVOIDED_PLACES) return error.AvoidListFull;
         changed.places[changed.count] = .{ .id = system_id, .kind = .system };
         changed.count += 1;
-        changed.listed.set(system);
+        changed.listed.set(system.toInt());
         return changed;
     }
 
@@ -369,7 +369,7 @@ pub fn parseAvoid(arena: std.mem.Allocator, body: []const u8) !AvoidList {
     for (answer.avoid) |row| {
         var place: AvoidedPlace = .{ .id = row.id, .kind = std.meta.stringToEnum(AvoidedPlace.Kind, row.kind) orelse .other };
         switch (place.kind) {
-            .system => if (universe.findSystemById(row.id)) |system| list.listed.set(system),
+            .system => if (universe.findSystemById(row.id)) |system| list.listed.set(system.toInt()),
             .constellation => place.constellation = findConstellation(row.name),
             .region => place.region = universe.findRegionById(row.id),
             .other => {},
@@ -476,9 +476,9 @@ fn errorAnswerOf(arena: std.mem.Allocator, body: []const u8) ErrorAnswer {
 }
 
 /// Eve Stars names constellations, which the map knows only by name; searched linearly, as this runs once per answer.
-fn findConstellation(name: []const u8) ?u16 {
+fn findConstellation(name: []const u8) ?universe.ConstellationIndex {
     for (0..universe.SYSTEM_COUNT) |index| {
-        const constellation = universe.systemInfo(@intCast(index)).constellation;
+        const constellation = universe.systemInfo(.fromInt(index)).constellation;
         if (std.mem.eql(u8, universe.constellationName(constellation), name)) return constellation;
     }
     return null;
@@ -488,7 +488,7 @@ fn markAreas(list: *AvoidList) void {
     for (list.slice()) |place| {
         if (place.constellation == null and place.region == null) continue;
         for (0..universe.SYSTEM_COUNT) |index| {
-            const info = universe.systemInfo(@intCast(index));
+            const info = universe.systemInfo(.fromInt(index));
             const is_inside = if (place.region) |region| region == info.region else if (place.constellation) |constellation| constellation == info.constellation else false;
             if (is_inside) list.in_area.set(index);
         }

@@ -146,7 +146,8 @@ class Source:
                 pattern = r"^\s*(\w+)\s*(?:=[^=>]|,|$)" if kind == "enum" else r"^\s*(\w+)\s*(?::|,|$)"
                 m = re.match(pattern, text)
                 bare_name = not re.match(r"^\s*\w+\s*:", text)
-                if m and m.group(1) not in KEYWORDS and not (bare_name and kind in ("struct", "file")):
+                # `_` marks a non-exhaustive enum rather than naming a tag.
+                if m and m.group(1) not in KEYWORDS and m.group(1) != "_" and not (bare_name and kind in ("struct", "file")):
                     self.members.append((m.group(1), start[0], start[1] + m.start(1), kind, names[-1] if names else None))
             text, start = "", None
 

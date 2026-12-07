@@ -35,7 +35,7 @@ pub const HolderRanks = struct {
     /// `logos` is null until the first logo colours arrive.
     pub fn fromNodes(snapshot: *const Snapshot, nodes: []const layout.Node, logos: ?*const LogoColors) HolderRanks {
         var held: [layout.MAX_NODES]u16 = undefined;
-        for (nodes, held[0..nodes.len]) |node, *holder| holder.* = snapshot.systems[node.system].holder;
+        for (nodes, held[0..nodes.len]) |node, *holder| holder.* = snapshot.systems[node.system.toInt()].holder;
         return .fromHolders(snapshot, held[0..nodes.len], logos);
     }
 
@@ -88,7 +88,7 @@ pub fn regionHolders(snapshot: *const Snapshot) [universe.REGION_COUNT]u16 {
     // Sorted by region then holder, each run is one holder's systems in one region.
     var sort_keys: [universe.SYSTEM_COUNT]u32 = undefined;
     for (snapshot.systems, &sort_keys, 0..) |system_stats, *sort_key, system| {
-        sort_key.* = @as(u32, universe.systemInfo(@intCast(system)).region) << 16 | system_stats.holder;
+        sort_key.* = @as(u32, @backingInt(universe.systemInfo(.fromInt(system)).region)) << 16 | system_stats.holder;
     }
     std.mem.sort(u32, &sort_keys, {}, std.sort.asc(u32));
 
@@ -113,7 +113,7 @@ pub fn regionOccupiers(snapshot: *const Snapshot) [universe.REGION_COUNT]u8 {
     var counts: [universe.REGION_COUNT][faction_warfare.FACTIONS.len + 1]u16 = @splat(@splat(0));
     for (snapshot.warfare, 0..) |system, index| {
         if (system.occupier == faction_warfare.NO_FACTION) continue;
-        counts[universe.systemInfo(@intCast(index)).region][system.occupier] += 1;
+        counts[universe.systemInfo(.fromInt(index)).region.toInt()][system.occupier] += 1;
     }
     var occupiers: [universe.REGION_COUNT]u8 = @splat(faction_warfare.NO_FACTION);
     for (&occupiers, counts) |*occupier, region_counts| {
@@ -149,9 +149,9 @@ test "holders rank by systems held, past the colours sum up, and the unclaimed c
     defer snapshot.deinit();
     var nodes: [HOLDER_COLORS.len + 5]layout.Node = undefined;
     for (&nodes, 0..) |*node, index| {
-        const system: SystemIndex = @intCast(index);
+        const system: SystemIndex = .fromInt(index);
         node.* = .{ .system = system, .x = 0, .y = 0 };
-        snapshot.systems[system].holder = @intCast(index);
+        snapshot.systems[system.toInt()].holder = @intCast(index);
     }
     snapshot.systems[0].holder = 7;
     snapshot.systems[1].holder = 7;
@@ -173,9 +173,9 @@ test "a holder is coloured as its faction, else its logo, else by the palette's 
     const ids = [_]u32{ 500010, 99000001, 99000002, 99000003 };
     var nodes: [ids.len]layout.Node = undefined;
     for (&nodes, ids, 0..) |*node, id, index| {
-        const system: SystemIndex = @intCast(index);
+        const system: SystemIndex = .fromInt(index);
         node.* = .{ .system = system, .x = 0, .y = 0 };
-        snapshot.systems[system].holder = @intCast(index);
+        snapshot.systems[system.toInt()].holder = @intCast(index);
         try snapshot.holder_ids.append(testing.allocator, id);
     }
     var logos: LogoColors = .{};
@@ -194,9 +194,9 @@ test "a holder past the ranked keeps its faction's colour" {
     // Each ranked alliance holds two systems; Caldari State, last, holds one.
     var nodes: [2 * HOLDER_COLORS.len + 1]layout.Node = undefined;
     for (&nodes, 0..) |*node, index| {
-        const system: SystemIndex = @intCast(index);
+        const system: SystemIndex = .fromInt(index);
         node.* = .{ .system = system, .x = 0, .y = 0 };
-        snapshot.systems[system].holder = @intCast(index / 2);
+        snapshot.systems[system.toInt()].holder = @intCast(index / 2);
     }
     for (0..HOLDER_COLORS.len) |index| try snapshot.holder_ids.append(testing.allocator, 99000000 + @as(u32, @intCast(index)));
     try snapshot.holder_ids.append(testing.allocator, 500001);
@@ -208,12 +208,12 @@ test "a holder past the ranked keeps its faction's colour" {
 test "a region goes to the holder of most of its systems, and one nobody holds stays unclaimed" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
-    const region = universe.systemInfo(0).region;
+    const region = universe.systemInfo(.fromInt(0)).region;
     for (snapshot.systems, 0..) |*system_stats, system| {
-        if (universe.systemInfo(@intCast(system)).region == region) system_stats.holder = 4;
+        if (universe.systemInfo(.fromInt(system)).region == region) system_stats.holder = 4;
     }
     snapshot.systems[0].holder = 2;
     const holders = regionHolders(&snapshot);
-    try testing.expectEqual(4, holders[region]);
-    try testing.expectEqual(stats.NO_HOLDER, holders[(region + 1) % universe.REGION_COUNT]);
+    try testing.expectEqual(4, holders[region.toInt()]);
+    try testing.expectEqual(stats.NO_HOLDER, holders[(region.toInt() + 1) % universe.REGION_COUNT]);
 }

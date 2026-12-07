@@ -471,7 +471,7 @@ test "picking a region hits its bubble rather than the map behind" {
     state.is_picking_region = true;
     state.overview.build(TEST_AREAS.map);
     const region = universe.systemInfo(universe.findSystem("Amarr").?).region;
-    const bubble = state.overview.bubbles[region];
+    const bubble = state.overview.bubbles[region.toInt()];
     try testing.expect(state.hitTest(TEST_AREAS, bubble.x, bubble.y).eql(.{ .region = region }));
 }
 

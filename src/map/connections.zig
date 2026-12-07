@@ -20,7 +20,7 @@ pub const IntelView = struct {
 };
 
 pub const Connection = struct {
-    system: SystemIndex = 0,
+    system: SystemIndex = .fromInt(0),
     /// From the start, which is the first connection and the only one at 0.
     jumps: u8 = 0,
     /// Of a live pin, in STEP_PERCENT steps; 0 for no pin.
@@ -174,7 +174,7 @@ test "the search takes a gate over the border, but doesn't carry on beyond it" {
 test "CAPACITY holds what MAX_JUMPS reaches from every system" {
     var distances: universe.Distances = undefined;
     for (0..universe.SYSTEM_COUNT) |index| {
-        const start: SystemIndex = @intCast(index);
+        const start: SystemIndex = .fromInt(index);
         universe.measureDistances(start, MAX_JUMPS, &distances);
         var reached_count: usize = 0;
         for (distances) |jumps| {

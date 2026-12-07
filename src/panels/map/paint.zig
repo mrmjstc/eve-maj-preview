@@ -491,8 +491,8 @@ pub const Painter = struct {
         const overview = &self.state.overview;
         const metric = self.config.map_panel.metric;
         for (overview.links[0..overview.link_count]) |link| {
-            const first = overview.bubbles[link.first];
-            const second = overview.bubbles[link.second];
+            const first = overview.bubbles[link.first.toInt()];
+            const second = overview.bubbles[link.second.toInt()];
             pixel_buffer.drawLine(canvas, first.x, first.y, second.x, second.y, markers.EDGE_LOCAL);
         }
 
@@ -500,7 +500,7 @@ pub const Painter = struct {
         var peak: u32 = 0;
         if (self.shownTraffic(scene, metric)) |traffic| {
             for (traffic, 0..) |system_stats, index| {
-                totals[universe.systemInfo(@intCast(index)).region] += metric_segments.metricValue(metric, system_stats);
+                totals[universe.systemInfo(.fromInt(index)).region.toInt()] += metric_segments.metricValue(metric, system_stats);
             }
             peak = std.mem.max(u32, &totals);
         }
@@ -518,13 +518,13 @@ pub const Painter = struct {
             }
         }
         for (overview.bubbles, totals, 0..) |bubble, total, index| {
-            const region: RegionIndex = @intCast(index);
+            const region: RegionIndex = .fromInt(index);
             const metric_color = switch (metric) {
-                .sovereignty => ranks.colorOf(region_holders[region]),
-                .faction_warfare => if (region_occupiers[region] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region]),
+                .sovereignty => ranks.colorOf(region_holders[index]),
+                .faction_warfare => if (region_occupiers[index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[index]),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
-            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region]) else metric_color;
+            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[index]) else metric_color;
             look.drawMarker(canvas, bubble.x, bubble.y, bubble.radius, bubble_color);
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             // A picked region's ring is heavier than a hover's, so the picks stay visible while pointing elsewhere.
@@ -545,16 +545,16 @@ pub const Painter = struct {
     /// Around the bubble of the region holding `system`, steps out from those drawn before it.
     fn drawRegionRing(self: *const Painter, canvas: pixel_buffer.Canvas, system: SystemIndex, ring_color: u32, ring_gaps: *[universe.REGION_COUNT]f32) void {
         const region = universe.systemInfo(system).region;
-        const bubble = self.state.overview.bubbles[region];
-        pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + ring_gaps[region] * markers.RING_GAP, markers.RING_THICKNESS, ring_color);
-        ring_gaps[region] += 1;
+        const bubble = self.state.overview.bubbles[region.toInt()];
+        pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + ring_gaps[region.toInt()] * markers.RING_GAP, markers.RING_THICKNESS, ring_color);
+        ring_gaps[region.toInt()] += 1;
     }
 
     /// A region with a client in it stands out, as the likely pick.
     fn drawOverviewLabels(self: *const Painter, dc: win32.HDC, label_font: win32.HFONT) void {
         _ = win32.SelectObject(dc, label_font);
         for (self.state.overview.bubbles, 0..) |bubble, index| {
-            const region: RegionIndex = @intCast(index);
+            const region: RegionIndex = .fromInt(index);
             const label = bubble.label orelse continue;
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             const label_color = if (self.state.marks.countIn(region) > 0) self.config.listActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) list_look.NAME else look.LABEL;
@@ -693,7 +693,7 @@ pub const Painter = struct {
 
     /// The selected system's disc, out past its ring.
     fn focusRadius(self: *const Painter, paint: *const MapPaint, system: SystemIndex) f32 {
-        const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[system]) else 0;
+        const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[system.toInt()]) else 0;
         return look.markerRadius(value, paint.peak) * look.markerScale(self.state.layout.view.zoom) + markers.RING_GAP + look.FOCUS_OUTLINE_THICKNESS;
     }
 
@@ -775,7 +775,7 @@ pub const Painter = struct {
 
         const focus_ring_color = self.focusRingColor();
         for (layout.nodes[0..layout.node_count], 0..) |node, index| {
-            const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[node.system]) else 0;
+            const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[node.system.toInt()]) else 0;
             const radius = look.markerRadius(value, paint.peak) * scale;
             const ring_radius = radius + markers.RING_GAP;
             const is_focus = self.state.focus_system == node.system;
@@ -941,7 +941,7 @@ pub const Painter = struct {
         for (layout.edges[0..layout.edge_count]) |edge| {
             const first = layout.nodes[edge.first_index];
             const second = layout.nodes[edge.second_index];
-            if (!systems.isSet(first.system) or !systems.isSet(second.system)) continue;
+            if (!systems.isSet(first.system.toInt()) or !systems.isSet(second.system.toInt())) continue;
             has_band[edge.first_index] = true;
             has_band[edge.second_index] = true;
             var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
@@ -949,7 +949,7 @@ pub const Painter = struct {
             for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
         }
         for (layout.nodes[0..layout.node_count], has_band[0..layout.node_count]) |node, is_covered| {
-            if (!is_covered and systems.isSet(node.system)) mask.addDisc(node.x, node.y, radius);
+            if (!is_covered and systems.isSet(node.system.toInt())) mask.addDisc(node.x, node.y, radius);
         }
     }
 
@@ -1017,7 +1017,7 @@ pub const Painter = struct {
             .region => |region| {
                 return text_mod.regionTooltip(.{
                     .region = region,
-                    .system_count = self.state.overview.bubbles[region].system_count,
+                    .system_count = self.state.overview.bubbles[region.toInt()].system_count,
                     .client_count = self.state.marks.countIn(region),
                     .reach = if (self.state.reach) |*reach| reach else null,
                     .storms = scene.shownStorms(self.config),
@@ -1137,7 +1137,7 @@ pub const Painter = struct {
             .node => |node| .{ .x = self.state.layout.nodes[node].x, .y = self.state.layout.nodes[node].y },
             .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index].x, .y = self.state.layout.exits[exit_index].y },
             .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index].x, .y = self.state.layout.portals[portal_index].y },
-            .region => |region| .{ .x = self.state.overview.bubbles[region].x, .y = self.state.overview.bubbles[region].y },
+            .region => |region| .{ .x = self.state.overview.bubbles[region.toInt()].x, .y = self.state.overview.bubbles[region.toInt()].y },
             .map_control => |control| blk: {
                 const box = self.areas.mapControlBox(control);
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.

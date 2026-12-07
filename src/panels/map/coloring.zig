@@ -35,9 +35,9 @@ pub const MapPaint = struct {
         return switch (self.metric) {
             .security => security.securityColor(universe.systemInfo(system).security_tenths),
             .ship_kills, .pod_kills, .npc_kills, .jumps => look.heatColor(value, self.peak),
-            .npc_delta => if (self.stats) |stats| look.deltaColor(stats.systems[system].npc_delta, self.peak) else look.HEAT_NONE,
-            .sovereignty => self.holders.colorOf(if (self.stats) |stats| stats.systems[system].holder else stats_mod.NO_HOLDER),
-            .faction_warfare => if (self.stats) |stats| look.warfareColor(stats.warfare[system]) else look.HEAT_NONE,
+            .npc_delta => if (self.stats) |stats| look.deltaColor(stats.systems[system.toInt()].npc_delta, self.peak) else look.HEAT_NONE,
+            .sovereignty => self.holders.colorOf(if (self.stats) |stats| stats.systems[system.toInt()].holder else stats_mod.NO_HOLDER),
+            .faction_warfare => if (self.stats) |stats| look.warfareColor(stats.warfare[system.toInt()]) else look.HEAT_NONE,
         };
     }
 
@@ -45,13 +45,13 @@ pub const MapPaint = struct {
     pub fn holderEdgeColor(self: *const MapPaint, first: SystemIndex, second: SystemIndex) ?u32 {
         const stats = self.stats orelse return null;
         if (self.metric == .faction_warfare) {
-            const occupier = stats.warfare[first].occupier;
-            if (occupier == faction_warfare.NO_FACTION or occupier != stats.warfare[second].occupier) return null;
+            const occupier = stats.warfare[first.toInt()].occupier;
+            if (occupier == faction_warfare.NO_FACTION or occupier != stats.warfare[second.toInt()].occupier) return null;
             return look.factionColorOf(occupier);
         }
         if (self.metric != .sovereignty) return null;
-        const holder = stats.systems[first].holder;
-        if (holder == stats_mod.NO_HOLDER or holder != stats.systems[second].holder) return null;
+        const holder = stats.systems[first.toInt()].holder;
+        if (holder == stats_mod.NO_HOLDER or holder != stats.systems[second.toInt()].holder) return null;
         return self.holders.colorOf(holder);
     }
 };
@@ -60,7 +60,7 @@ pub const MapPaint = struct {
 pub fn peakValue(layout: *const Layout, traffic: ?[]const SystemStats, metric: MapMetric) u32 {
     const systems = traffic orelse return 0;
     var peak: u32 = 0;
-    for (layout.nodes[0..layout.node_count]) |node| peak = @max(peak, metric_segments.metricValue(metric, systems[node.system]));
+    for (layout.nodes[0..layout.node_count]) |node| peak = @max(peak, metric_segments.metricValue(metric, systems[node.system.toInt()]));
     return peak;
 }
 
@@ -74,8 +74,8 @@ test "the peak is the busiest system on the map, and zero before any figures" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = 1, .x = 0, .y = 0 };
+    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
+    layout.nodes[1] = .{ .system = .fromInt(1), .x = 0, .y = 0 };
     layout.node_count = 2;
     snapshot.systems[0].jumps = 4;
     snapshot.systems[1].jumps = 9;
@@ -86,8 +86,8 @@ test "the peak is the busiest system on the map, and zero before any figures" {
 }
 
 test "markers that need ESI's figures stay quiet until they come" {
-    try testing.expectEqual(look.HEAT_NONE, testPaint(.npc_delta, null, .{}).markerColor(0, 5));
-    try testing.expectEqual(look.HEAT_NONE, testPaint(.faction_warfare, null, .{}).markerColor(0, 5));
+    try testing.expectEqual(look.HEAT_NONE, testPaint(.npc_delta, null, .{}).markerColor(.fromInt(0), 5));
+    try testing.expectEqual(look.HEAT_NONE, testPaint(.faction_warfare, null, .{}).markerColor(.fromInt(0), 5));
 }
 
 test "a sovereignty marker takes its holder's colour" {
@@ -97,8 +97,8 @@ test "a sovereignty marker takes its holder's colour" {
     snapshot.systems[1].holder = stats_mod.NO_HOLDER;
     const held = [_]u16{ 3, stats_mod.NO_HOLDER };
     const paint = testPaint(.sovereignty, &snapshot, .fromHolders(&snapshot, &held, null));
-    try testing.expectEqual(paint.holders.colorOf(3), paint.markerColor(0, 0));
-    try testing.expectEqual(look.HEAT_NONE, paint.markerColor(1, 0));
+    try testing.expectEqual(paint.holders.colorOf(3), paint.markerColor(.fromInt(0), 0));
+    try testing.expectEqual(look.HEAT_NONE, paint.markerColor(.fromInt(1), 0));
 }
 
 test "a gate takes its holder's colour only when one holder has both ends" {
@@ -109,11 +109,11 @@ test "a gate takes its holder's colour only when one holder has both ends" {
     snapshot.systems[2].holder = 4;
     const held = [_]u16{ 3, 3, 4 };
     const paint = testPaint(.sovereignty, &snapshot, .fromHolders(&snapshot, &held, null));
-    try testing.expectEqual(paint.holders.colorOf(3), paint.holderEdgeColor(0, 1).?);
-    try testing.expect(paint.holderEdgeColor(1, 2) == null);
+    try testing.expectEqual(paint.holders.colorOf(3), paint.holderEdgeColor(.fromInt(0), .fromInt(1)).?);
+    try testing.expect(paint.holderEdgeColor(.fromInt(1), .fromInt(2)) == null);
     // Unclaimed at both ends.
-    try testing.expect(paint.holderEdgeColor(3, 4) == null);
-    try testing.expect(testPaint(.jumps, &snapshot, paint.holders).holderEdgeColor(0, 1) == null);
+    try testing.expect(paint.holderEdgeColor(.fromInt(3), .fromInt(4)) == null);
+    try testing.expect(testPaint(.jumps, &snapshot, paint.holders).holderEdgeColor(.fromInt(0), .fromInt(1)) == null);
 }
 
 test "a warzone gate takes its occupier's colour only when one faction holds both ends" {
@@ -123,7 +123,7 @@ test "a warzone gate takes its occupier's colour only when one faction holds bot
     snapshot.warfare[1].occupier = 1;
     snapshot.warfare[2].occupier = 2;
     const paint = testPaint(.faction_warfare, &snapshot, .{});
-    try testing.expectEqual(look.factionColorOf(1), paint.holderEdgeColor(0, 1).?);
-    try testing.expect(paint.holderEdgeColor(1, 2) == null);
-    try testing.expect(paint.holderEdgeColor(3, 4) == null);
+    try testing.expectEqual(look.factionColorOf(1), paint.holderEdgeColor(.fromInt(0), .fromInt(1)).?);
+    try testing.expect(paint.holderEdgeColor(.fromInt(1), .fromInt(2)) == null);
+    try testing.expect(paint.holderEdgeColor(.fromInt(3), .fromInt(4)) == null);
 }

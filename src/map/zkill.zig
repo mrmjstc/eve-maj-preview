@@ -164,7 +164,7 @@ const KILL_FILE =
 /// Names ids 1, 2 and 3, and adds one kill using 1 and 2.
 fn nameThreeUseTwo(names: *Names, kills: *Kills) !void {
     for ([_]u32{ 1, 2, 3 }) |id| try names.put(testing.allocator, id, try testing.allocator.dupe(u8, "Name"));
-    kills.add(.{ .id = 1, .system = 0, .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
+    kills.add(.{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
 }
 
 test "parseKill reads the system, ship, victim and value" {
@@ -196,7 +196,7 @@ test "the ring keeps the newest kills, and prune drops those past their lifetime
     var kills: Kills = .{};
     for (0..MAX_KILLS + 2) |index| kills.add(.{
         .id = index,
-        .system = 0,
+        .system = .fromInt(0),
         .time_seconds = @intCast(index),
         .ship_type_id = 0,
         .victim_id = 0,

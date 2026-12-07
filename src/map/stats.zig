@@ -235,7 +235,7 @@ pub const Snapshot = struct {
 
     /// Borrows from the snapshot; null while unknown.
     pub fn holderName(self: *const Snapshot, system: SystemIndex) ?[]const u8 {
-        const holder = self.systems[system].holder;
+        const holder = self.systems[system.toInt()].holder;
         if (holder == NO_HOLDER) return null;
         const name = self.holder_names.items[holder];
         return if (name.len > 0) name else null;
@@ -243,7 +243,7 @@ pub const Snapshot = struct {
 
     fn statsOf(self: *Snapshot, system_id: u32) ?*SystemStats {
         const system = universe.findSystemById(system_id) orelse return null;
-        return &self.systems[system];
+        return &self.systems[system.toInt()];
     }
 };
 
@@ -279,12 +279,12 @@ test "applyKills and applyJumps fill the systems they name and skip wormholes" {
     try snapshot.applyKills("[{\"npc_kills\":41,\"pod_kills\":2,\"ship_kills\":7,\"system_id\":30000142},{\"npc_kills\":9,\"pod_kills\":0,\"ship_kills\":0,\"system_id\":31000005}]");
     try snapshot.applyJumps("[{\"ship_jumps\":5000,\"system_id\":30000142}]");
 
-    const jita = snapshot.systems[universe.findSystemById(JITA_ID).?];
+    const jita = snapshot.systems[universe.findSystemById(JITA_ID).?.toInt()];
     try testing.expectEqual(7, jita.ship_kills);
     try testing.expectEqual(2, jita.pod_kills);
     try testing.expectEqual(41, jita.npc_kills);
     try testing.expectEqual(5000, jita.jumps);
-    try testing.expectEqual(0, snapshot.systems[universe.findSystemById(AMARR_ID).?].ship_kills);
+    try testing.expectEqual(0, snapshot.systems[universe.findSystemById(AMARR_ID).?.toInt()].ship_kills);
     try testing.expect(snapshot.has_kills and snapshot.has_jumps and !snapshot.has_sovereignty);
 }
 
@@ -304,13 +304,13 @@ test "carryNpcDelta measures a new hour against the last, and keeps it within an
     third.carryNpcDelta(&second);
     const jita = universe.findSystemById(JITA_ID).?;
     try testing.expect(third.has_npc_delta);
-    try testing.expectEqual(-15, third.systems[jita].npc_delta);
+    try testing.expectEqual(-15, third.systems[jita.toInt()].npc_delta);
 
     var fourth: Snapshot = try .init(testing.allocator);
     defer fourth.deinit();
     try fourth.applyKills("[{\"npc_kills\":25,\"system_id\":30000142}]");
     fourth.carryNpcDelta(&third);
-    try testing.expectEqual(-15, fourth.systems[jita].npc_delta);
+    try testing.expectEqual(-15, fourth.systems[jita.toInt()].npc_delta);
 }
 
 test "applyHourBefore gives the delta at once, but only for the hour this snapshot holds" {
@@ -320,15 +320,15 @@ test "applyHourBefore gives the delta at once, but only for the hour this snapsh
     const jita = universe.findSystemById(JITA_ID).?;
     var last_hour: [universe.SYSTEM_COUNT]u32 = @splat(0);
     var hour_before: [universe.SYSTEM_COUNT]u32 = @splat(0);
-    last_hour[jita] = 39;
-    hour_before[jita] = 25;
+    last_hour[jita.toInt()] = 39;
+    hour_before[jita.toInt()] = 25;
     try testing.expect(!snapshot.applyHourBefore(&last_hour, &hour_before));
     try testing.expect(!snapshot.has_npc_delta);
 
-    last_hour[jita] = 40;
+    last_hour[jita.toInt()] = 40;
     try testing.expect(snapshot.applyHourBefore(&last_hour, &hour_before));
     try testing.expect(snapshot.has_npc_delta);
-    try testing.expectEqual(15, snapshot.systems[jita].npc_delta);
+    try testing.expectEqual(15, snapshot.systems[jita.toInt()].npc_delta);
     try testing.expect(!snapshot.applyHourBefore(&last_hour, &hour_before));
 }
 
@@ -336,7 +336,7 @@ test "a count past u16 is kept whole" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     try snapshot.applyJumps("[{\"ship_jumps\":70000,\"system_id\":30000142}]");
-    try testing.expectEqual(70000, snapshot.systems[universe.findSystemById(JITA_ID).?].jumps);
+    try testing.expectEqual(70000, snapshot.systems[universe.findSystemById(JITA_ID).?.toInt()].jumps);
 }
 
 test "applySovereignty shares a holder between its systems and prefers the alliance" {
