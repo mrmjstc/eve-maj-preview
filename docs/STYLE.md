@@ -134,6 +134,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
+- Each root (`main.zig`, `sim.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
 
 ## 5. Memory and ownership
 
@@ -157,6 +158,9 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **`unreachable`** is fine where a `///` documents the precondition that rules the case out, e.g. "`position` must be below the total". Never for values from the OS, files or users.
 - **Switches on project enums:** list every variant, no `else =>`, so adding a variant is a compile error at every site that needs updating.
 - **Saturating and wrapping operators** (`-|`, `+%`) show intent. Use them rather than manual clamps.
+- **`inline`** only where the code doesn't compile without it: Zig reserves it for semantics, not speed. An `inline for` over a tuple of plain values is a `for` over an array: `for ([_]u5{ 16, 8, 0 }) |shift|`.
+- **Enum-keyed arrays** are `std.EnumArray(E, T)`, not `[n]T` indexed by `@backingInt(e)`. An array laid out by position, which an enum only sometimes picks from, stays an array.
+- **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.
 - **Two or more `bool` parameters** become an options struct or an enum, so a call doesn't read `init(index, count, true, true)`.
@@ -192,6 +196,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Pure modules carry `test` blocks at the bottom of the file and are listed in `src/tests.zig`.
 - Name tests as a claim: `test "undock line with a station containing ' to ' uses the last one"`.
 - Use `std.testing.allocator` so leaks fail the test.
+- `expectEqual` gives both arguments one type, so write `expectEqual(2, count)`, not `expectEqual(@as(u8, 2), count)`. Keep `@as` only where the value has no type without it (`@intCast(...)`, `.{ ... }`).
 - Test code doesn't touch Win32, the filesystem, or globals.
 
 ## Checklist for a file

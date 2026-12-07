@@ -100,3 +100,13 @@ receiver clients/roster.zig fn clearSystem(  # frees a system name a client in s
 receiver clients/roster.zig fn refreshClientConfig(  # replaces the display name a client in self owns
 receiver hotkeys/manager.zig pub fn syncCharacterCursors(  # moves cursors stored in the hotkey map it owns
 receiver performance/cpu_priority.zig pub fn restoreAll(  # writes each process's applied speed through the map's value iterator
+
+# §6 exceptions, inline: each needs a comptime value or doesn't compile without it.
+inline-tuple activity/ores.zig inline for (.{ true, false }) |is_exact|  # find takes is_exact at comptime
+inline-fn chatlog/utf16.zig inline fn encode(  # doesn't compile without it: callers use the result as comptime-known
+# §6 exceptions, enum-index: the map chrome's segmented bars are laid out by position through shared slice helpers.
+enum-index panels/map/input.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/look.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled by segmented.placeButtons
+enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs

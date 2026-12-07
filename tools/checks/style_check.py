@@ -66,6 +66,11 @@ DEPRECATED_STD = {
     r"std\.heap\.DebugAllocator\b": "std.heap.SafeAllocator",
     r"std\.fs\.max_path_bytes\b": "std.Io.Dir.max_path_bytes",
 }
+# §6: what an `@as` wraps that has no type without it.
+NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
+                     "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
+# §4: the roots, which route std.log into the log file.
+ROOT_FILES = {"main.zig", "sim.zig"}
 MAX_TAG_LIST_LENGTH = 120
 # A tag list's parts are a few words each; a longer one is a clause.
 MAX_TAG_WORDS = 4
@@ -564,6 +569,9 @@ def check_errors(s):
                     s.add(j, "append-last", "append can fail and leave the list empty: use the item it returns")
                     break
 
+    if s.path in ROOT_FILES and not re.search(r"^pub const std_options\b.*\.logFn = log\.stdLogFn", s.text, re.M):
+        s.add(0, "std-options", "a root sets std_options.logFn = log.stdLogFn, so std.log lines reach the log file (§4)")
+
     for i, line in enumerate(lines):
         m = re.search(r"slog\.err\(\"([^\"]*)", line)
         if m and not m.group(1).startswith("Failed to"):
@@ -623,6 +631,15 @@ def check_idioms(s):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
+        if re.match(r"^\s*(?:pub\s+)?inline\s+fn\s", code):
+            s.add(i, "inline-fn", "inline is for semantics: drop it unless the function doesn't compile without it (§6)")
+        tuple = re.search(r"\binline for \(\.\{([^{}]*)\}\)", code)
+        if tuple and all(re.fullmatch(r"\s*(true|false|-?[\d_.]+|0x[\dA-Fa-f_]+)\s*", part) for part in tuple.group(1).split(",")):
+            s.add(i, "inline-tuple", "nothing here needs a comptime value: iterate an array, for ([_]T{ ... }) (§6)")
+        if re.search(r"\bstd\.mem\.zeroes\(\[", code):
+            s.add(i, "zeroes-array", "a zeroed array is @splat(0); std.mem.zeroes is for extern structs (§6)")
+        if re.search(r"\[@backingInt\(", code):
+            s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)
             if found:
@@ -755,6 +772,28 @@ def check_tests(s, tests_imports):
             s.add(start, "test-allocator", "tests use std.testing.allocator, so leaks fail them")
         if re.search(r"\bwin32\.[A-Z]\w*\(|\bstd\.fs\.|\bIo\.Dir\.|\bcwd\(\)", body):
             s.add(start, "test-io", "test code doesn't touch Win32, the filesystem or globals")
+    for i, code in enumerate(s.codes):
+        for m in re.finditer(r"\bexpectEqual\(\s*@as\(", code):
+            value = as_value(code, m.end())
+            if value is not None and not value.startswith(NEEDS_RESULT_TYPE):
+                s.add(i, "redundant-as", f"expectEqual gives both arguments one type: write {value[:30]} without the @as (§10)")
+
+
+def as_value(code, start):
+    """What `@as(T, value)` wraps, its `(` just before `start`; None when it runs onto another line."""
+    depth = 0
+    comma = -1
+    for i in range(start, len(code)):
+        char = code[i]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            if depth == 0:
+                return code[comma + 1:i].strip() if comma >= 0 else None
+            depth -= 1
+        elif char == "," and depth == 0 and comma < 0:
+            comma = i
+    return None
 
 
 def check_file(path, text, tests_imports, allowed, used):
