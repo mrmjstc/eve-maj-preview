@@ -23,7 +23,9 @@ const REGROUP_VERSION = 8;
 /// Profiles from before this saved some keys in snake_case and some enum tags in lowercase; see camelFromSnake.
 const CASE_VERSION = 9;
 /// Profiles from before this kept each rate and alert text's font, background and place beside its other settings; see stylesIntoSections.
-pub const STYLE_VERSION = 10;
+const STYLE_VERSION = 10;
+/// Profiles from before this kept the name, badge and timer texts' settings flat in thumbnail; see textsIntoSections.
+pub const TEXT_SECTIONS_VERSION = 11;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -89,16 +91,40 @@ const STYLE_KEYS = [_][]const u8{ "position", "offsetX", "offsetY", "fontName", 
 /// The thumbnail texts whose style keys moved into their `style`.
 const STYLED_TEXTS = [_][]const u8{ "alertText", "miningText", "bountyText", "resourcesText", "pingText" };
 
-/// combatText's two texts, which took the keys named after them, and their old show switches.
-const DPS_TEXTS = [_]struct { name: []const u8, show: []const u8 }{
-    .{ .name = "incoming", .show = "showIncoming" },
-    .{ .name = "outgoing", .show = "showOutgoing" },
+/// combatText's two texts, which took the keys named after them.
+const DPS_TEXTS = [_]PrefixedText{
+    .{ .prefix = "incoming", .section = "incoming", .renames = &.{.{ .old = "showIncoming", .new = "shown" }} },
+    .{ .prefix = "outgoing", .section = "outgoing", .renames = &.{.{ .old = "showOutgoing", .new = "shown" }} },
+};
+
+/// The thumbnail's own texts, which took the keys named after them.
+const THUMBNAIL_TEXTS = [_]PrefixedText{
+    .{ .prefix = "characterName", .section = "characterNameText", .renames = &.{
+        .{ .old = "showCharacterName", .new = "shown" },
+        .{ .old = "useUniqueCharacterNameColors", .new = "usesUniqueColors" },
+    } },
+    .{ .prefix = "systemName", .section = "systemNameText", .renames = &.{
+        .{ .old = "showSystemName", .new = "shown" },
+        .{ .old = "useUniqueSystemColors", .new = "usesUniqueColors" },
+        .{ .old = "showSystemConnections", .new = "showConnections" },
+        .{ .old = "systemConnectionJumps", .new = "connectionJumps" },
+        .{ .old = "systemConnectionMapWidth", .new = "connectionMapWidth" },
+        .{ .old = "systemConnectionMapHeight", .new = "connectionMapHeight" },
+        .{ .old = "showSystemConnectionIntel", .new = "showConnectionIntel" },
+    } },
+    .{ .prefix = "quickGroupBadge", .section = "quickGroupBadgeText", .renames = &.{.{ .old = "showQuickGroupBadge", .new = "shown" }} },
+    .{ .prefix = "sessionTimer", .section = "sessionTimerText", .renames = &.{.{ .old = "showSessionTimer", .new = "shown" }} },
 };
 
 /// A display setting that moved into its own section under a new name.
 const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
 
 const TextSplit = struct { section: []const u8, text: []const u8, tracking: []const []const u8 };
+
+/// A text whose keys were each `prefix`ed, e.g. incomingFontSize, beside those named in `renames`.
+const PrefixedText = struct { prefix: []const u8, section: []const u8, renames: []const Rename };
+
+const Rename = struct { old: []const u8, new: []const u8 };
 
 /// A setting that moved from one section to another under a new name.
 const SectionMove = struct { from: []const u8, old: []const u8, to: []const u8, new: []const u8 };
@@ -227,6 +253,7 @@ pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
     try regroupFromViews(arena, root);
     try camelFromSnake(arena, root);
     try stylesIntoSections(arena, root);
+    try textsIntoSections(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -443,7 +470,17 @@ fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
     }
     const combat = thumbnail.object.getPtr("combatText") orelse return;
     if (combat.* != .object) return;
-    for (DPS_TEXTS) |dps| try dpsIntoSection(arena, &combat.object, dps.name, dps.show);
+    for (DPS_TEXTS) |text| try prefixedIntoSection(arena, &combat.object, text);
+}
+
+/// Moves each of the thumbnail's own texts' keys into a section of its own; a key already moved wins.
+fn textsIntoSections(arena: std.mem.Allocator, root: *Value) !void {
+    if (root.* != .object) return;
+    const version = values.integerAt(root.*, "formatVersion") orelse 1;
+    if (version >= TEXT_SECTIONS_VERSION) return;
+    const thumbnail = root.object.getPtr("thumbnail") orelse return;
+    if (thumbnail.* != .object) return;
+    for (THUMBNAIL_TEXTS) |text| try prefixedIntoSection(arena, &thumbnail.object, text);
 }
 
 fn styleIntoSection(arena: std.mem.Allocator, text: *std.json.ObjectMap) !void {
@@ -456,27 +493,35 @@ fn styleIntoSection(arena: std.mem.Allocator, text: *std.json.ObjectMap) !void {
     try text.put(arena, "style", .{ .object = style });
 }
 
-/// Moves `name`-prefixed keys, e.g. incomingFontSize, into `name` without the prefix, and `show` as its `shown`.
-fn dpsIntoSection(arena: std.mem.Allocator, combat: *std.json.ObjectMap, name: []const u8, show: []const u8) !void {
+/// Moves `text`'s keys into its section without the prefix, its style keys into the section's `style`.
+fn prefixedIntoSection(arena: std.mem.Allocator, parent: *std.json.ObjectMap, text: PrefixedText) !void {
     var moved: std.ArrayList([]const u8) = .empty;
-    var it = combat.iterator();
+    var it = parent.iterator();
     while (it.next()) |entry| {
         const key = entry.key_ptr.*;
-        const is_prefixed = key.len > name.len and std.mem.startsWith(u8, key, name) and std.ascii.isUpper(key[name.len]);
-        if (is_prefixed or std.mem.eql(u8, key, show)) try moved.append(arena, key);
+        if (std.mem.eql(u8, key, text.section)) continue;
+        const is_prefixed = key.len > text.prefix.len and std.mem.startsWith(u8, key, text.prefix) and std.ascii.isUpper(key[text.prefix.len]);
+        if (is_prefixed or newKey(text.renames, key) != null) try moved.append(arena, key);
     }
     if (moved.items.len == 0) return;
-    var section = objectOrEmpty(combat.get(name));
+    var section = objectOrEmpty(parent.get(text.section));
     var style = objectOrEmpty(section.get("style"));
     for (moved.items) |key| {
-        const value = combat.get(key).?;
-        _ = combat.orderedRemove(key);
-        const new_key = if (std.mem.eql(u8, key, show)) "shown" else try lowerFirst(arena, key[name.len..]);
+        const value = parent.get(key).?;
+        _ = parent.orderedRemove(key);
+        const new_key = newKey(text.renames, key) orelse try lowerFirst(arena, key[text.prefix.len..]);
         const target = if (isListed(&STYLE_KEYS, new_key)) &style else &section;
         if (target.get(new_key) == null) try target.put(arena, new_key, value);
     }
     try section.put(arena, "style", .{ .object = style });
-    try combat.put(arena, name, .{ .object = section });
+    try parent.put(arena, text.section, .{ .object = section });
+}
+
+fn newKey(renames: []const Rename, key: []const u8) ?[]const u8 {
+    for (renames) |rename| {
+        if (std.mem.eql(u8, rename.old, key)) return rename.new;
+    }
+    return null;
 }
 
 /// `value`'s object, or a new one when it's missing or holds something else.
@@ -992,4 +1037,43 @@ test "a text style already in style wins, and a current profile's styles are lef
         \\{"formatVersion":10,"thumbnail":{"miningText":{"fontSize":14}}}
     );
     try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
+}
+
+test "an old profile's name, badge and timer texts move into sections of their own, with the connection map" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const root = try migrated(arena.allocator(),
+        \\{"formatVersion":10,"thumbnail":{"showText":true,"showCharacterName":false,"characterNameColor":"0xFF00FF00","characterNameFontSize":14,
+        \\"useUniqueCharacterNameColors":true,"useUniqueCharacterBorderColors":true,"systemNameOffsetY":-8,"showSystemConnections":true,
+        \\"systemConnectionJumps":2,"showQuickGroupBadge":false,"sessionTimerPosition":"TopRight"}}
+    );
+    const thumbnail = root.object.get("thumbnail").?;
+    try testing.expectEqual(true, values.boolAt(thumbnail, "showText").?);
+    try testing.expectEqual(true, values.boolAt(thumbnail, "useUniqueCharacterBorderColors").?);
+    try testing.expect(values.get(thumbnail, "characterNameColor") == null);
+    const character_name = values.get(thumbnail, "characterNameText");
+    try testing.expectEqual(false, values.boolAt(character_name, "shown").?);
+    try testing.expectEqualStrings("0xFF00FF00", values.stringAt(character_name, "color").?);
+    try testing.expectEqual(true, values.boolAt(character_name, "usesUniqueColors").?);
+    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(character_name, "style"), "fontSize").?);
+    const system_name = values.get(thumbnail, "systemNameText");
+    try testing.expectEqual(@as(i64, -8), values.integerAt(values.get(system_name, "style"), "offsetY").?);
+    try testing.expectEqual(true, values.boolAt(system_name, "showConnections").?);
+    try testing.expectEqual(@as(i64, 2), values.integerAt(system_name, "connectionJumps").?);
+    try testing.expectEqual(false, values.boolAt(values.get(thumbnail, "quickGroupBadgeText"), "shown").?);
+    try testing.expectEqualStrings("TopRight", values.stringAt(values.get(values.get(thumbnail, "sessionTimerText"), "style"), "position").?);
+}
+
+test "a text setting already in its section wins, and a current profile's texts are left alone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":10,"thumbnail":{"showSessionTimer":false,"sessionTimerText":{"shown":true}}}
+    );
+    try testing.expectEqual(true, values.boolAt(values.get(old.object.get("thumbnail"), "sessionTimerText"), "shown").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":11,"thumbnail":{"showSessionTimer":true}}
+    );
+    try testing.expectEqual(true, values.boolAt(current.object.get("thumbnail"), "showSessionTimer").?);
+    try testing.expect(values.get(current.object.get("thumbnail"), "sessionTimerText") == null);
 }

@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -47,6 +47,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 8 migrates on load: `thumbnail.notifications` splits, its `position`/`offset_x`/`offset_y`/`font_name`/`font_size`/`font_weight`/`bg_color` going to `thumbnail.alertText` and the rest to `notifications`; `combat`'s, `mining`'s, `bounty`'s, `resources`' and `ping`'s text settings move to `thumbnail.combatText`, `miningText`, `bountyText`, `resourcesText` and `pingText`, `enabled` becoming `shown`; `mapPanel.intelShrinkSec`/`intelShowClear` move to `intel.shrinkSec`/`showClear`, and `historyPanel`'s `fontName`/`fontSize`/`fontWeight`/`showTimestamp`/`mergeEnabled`/`mergeWindowSec` are copied into `intelPanel`; a key already in its new section wins.
 - `formatVersion` below 9 migrates on load: the snake_case keys of `thumbnail`'s rate and alert texts, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `notifications`, `chatAlerts` and `windowFilters` become camelCase (`type_configs` becomes `typeConfigs`), and `m3RateUnit`, `iskRateUnit`, `thresholdMode` and a chat alert's `kind` are capitalized (`minute` becomes `Minute`).
 - `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
+- `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`, and `showSystemConnections`/`systemConnectionJumps`/`systemConnectionMapWidth`/`systemConnectionMapHeight`/`showSystemConnectionIntel` become `systemNameText`'s `showConnections`/`connectionJumps`/`connectionMapWidth`/`connectionMapHeight`/`showConnectionIntel`.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -74,7 +75,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `10` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
 Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
@@ -111,66 +112,6 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `inactiveBorderStyle` | enum | `Solid` | as `borderStyle` |
 | `useUniqueCharacterBorderColors` | bool | `false` | Generated per-character focused border colour. `characters[].borderColors.activeBorderColor` wins. |
 
-**Character name**
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showCharacterName` | bool | `true` | |
-| `characterNameColor` | colour | `0x00FFFFFF` | |
-| `characterNameBgColor` | colour | `0xE6000000` | |
-| `useUniqueCharacterNameColors` | bool | `false` | Generated per-character colour. `characters[].nameColor` wins. |
-| `characterNameFontName` | string | `"Geist"` | |
-| `characterNameFontSize` | int | `12` | font size |
-| `characterNameFontWeight` | enum | `Regular` | weight |
-| `characterNamePosition` | enum | `TopLeft` | position |
-| `characterNameOffsetX`, `characterNameOffsetY` | int | `0` | offset |
-
-**System name** (needs chatlog monitoring)
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showSystemName` | bool | `false` | |
-| `systemNameColor` | colour | `0x00FFFFFF` | |
-| `systemNameBgColor` | colour | `0xE6000000` | |
-| `useUniqueSystemColors` | bool | `false` | Generated colour for systems without a `systemColors` entry. |
-| `systemNameFontName` | string | `"Geist"` | |
-| `systemNameFontSize` | int | `12` | font size |
-| `systemNameFontWeight` | enum | `Regular` | weight |
-| `systemNamePosition` | enum | `BottomLeft` | position |
-| `systemNameOffsetX`, `systemNameOffsetY` | int | `0` | offset |
-| `showSystemConnections` | bool | `false` | Replaces the name with a small gate map of the system and its neighbours. Needs `showSystemName`; systems off the gate map (wormholes) keep the name. |
-| `systemConnectionJumps` | int | `1` | 1–3. Gates out from the system; stops at the region's edge. |
-| `systemConnectionMapWidth` | int | `180` | 80–3840 |
-| `systemConnectionMapHeight` | int | `140` | 60–2160. Names that don't fit are left out. |
-| `showSystemConnectionIntel` | bool | `true` | Circle systems named in intel channels, as the map does. Needs a `chatAlerts` intel rule. |
-
-**Group badge**: names of the character's hotkey groups that have `showBadge` (unnamed groups show their 1-based number).
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showQuickGroupBadge` | bool | `true` | |
-| `quickGroupBadgeColor` | colour | `0xFF44FF44` | |
-| `quickGroupBadgeBgColor` | colour | `0xE6000000` | |
-| `quickGroupBadgePosition` | enum | `RightCenter` | position |
-| `quickGroupBadgeOffsetX`, `quickGroupBadgeOffsetY` | int | `0` | offset |
-| `quickGroupBadgeFontName` | string | `"Geist"` | |
-| `quickGroupBadgeFontSize` | int | `12` | font size |
-| `quickGroupBadgeFontWeight` | enum | `Regular` | weight |
-
-**Session timer**: time logged in, as `42m` or `3h 07m`; resets on logout. A character already logged in at startup counts from its gamelog's session start (with chatlog monitoring) or from when the app first saw it.
-
-| Key | Type | Default | Range / values |
-|---|---|---|---|
-| `showSessionTimer` | bool | `false` | |
-| `sessionTimerColor` | colour | `0x00FFFFFF` | |
-| `sessionTimerBgColor` | colour | `0xE6000000` | |
-| `sessionTimerPosition` | enum | `RightCenter` | position |
-| `sessionTimerOffsetX` | int | `0` | offset |
-| `sessionTimerOffsetY` | int | `-24` | offset |
-| `sessionTimerFontName` | string | `"Geist"` | |
-| `sessionTimerFontSize` | int | `12` | font size |
-| `sessionTimerFontWeight` | enum | `Regular` | weight |
-
 **Exclusion overlay**: drawn on characters excluded from cycling.
 
 | Key | Type | Default | Values |
@@ -196,6 +137,53 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `textBgColor` | colour | Background of every text overlay. |
 | `showBorder` | bool | |
 | `showThumbnail` | bool | Default `true`; `active` defaults to `null` (follows `activeThumbnailHidden`). |
+
+### thumbnail.characterNameText
+
+The character's name, or its `characters[].displayName`.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `true` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `usesUniqueColors` | bool | `false` | | Generated per-character colour. `characters[].nameColor` wins. |
+| `style` | text style | `TopLeft` | | |
+
+### thumbnail.systemNameText
+
+The character's system (needs chatlog monitoring), or a small gate map of it.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `false` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `usesUniqueColors` | bool | `false` | | Generated colour for systems without a `systemColors` entry. |
+| `style` | text style | `BottomLeft` | | Also the gate map's place and font. |
+| `showConnections` | bool | `false` | | Replaces the name with a small gate map of the system and its neighbours; systems off the gate map (wormholes) keep the name. |
+| `connectionJumps` | int | `1` | 1–3 | Gates out from the system; stops at the region's edge. |
+| `connectionMapWidth` | int | `180` | 80–3840 | |
+| `connectionMapHeight` | int | `140` | 60–2160 | Names that don't fit are left out. |
+| `showConnectionIntel` | bool | `true` | | Circle systems named in intel channels, as the map does. Needs a `chatAlerts` intel rule. |
+
+### thumbnail.quickGroupBadgeText
+
+Names of the character's hotkey groups that have `showBadge` (unnamed groups show their 1-based number).
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `true` | | |
+| `color` | colour | `0xFF44FF44` | | |
+| `style` | text style | `RightCenter` | | |
+
+### thumbnail.sessionTimerText
+
+Time logged in, as `42m` or `3h 07m`; resets on logout. A character already logged in at startup counts from its gamelog's session start (with chatlog monitoring) or from when the app first saw it.
+
+| Key | Type | Default | Range | Notes |
+|---|---|---|---|---|
+| `shown` | bool | `false` | | |
+| `color` | colour | `0x00FFFFFF` | | |
+| `style` | text style | `RightCenter`, `offsetY` `-24` | | |
 
 ### thumbnail.alertText
 
@@ -519,7 +507,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 
 ### intel
 
-How chat intel marks systems, on the map (`mapPanel.showIntel`) and on the thumbnails' connection maps (`thumbnail.showSystemConnectionIntel`).
+How chat intel marks systems, on the map (`mapPanel.showIntel`) and on the thumbnails' connection maps (`thumbnail.systemNameText.showConnectionIntel`).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|

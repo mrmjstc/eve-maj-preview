@@ -18,6 +18,72 @@ pub const TextPlacement = struct {
     offset_y: i32 = 0,
 };
 
+/// The character's name; a character's own nameColor wins over every colour here.
+pub const CharacterNameText = struct {
+    shown: bool = true,
+    color: u32 = 0xFFFFFF,
+    uses_unique_colors: bool = false,
+    style: TextStyle(.{ .position = .TopLeft }) = .{},
+
+    pub fn validate(self: *CharacterNameText) void {
+        ranges_mod.clamp(CharacterNameText, self);
+    }
+
+    pub const Wire = wire.Wire(CharacterNameText);
+};
+
+/// The system the character is in, or a map of the systems around it.
+pub const SystemNameText = struct {
+    shown: bool = false,
+    color: u32 = 0xFFFFFF,
+    uses_unique_colors: bool = false,
+    style: TextStyle(.{ .position = .BottomLeft }) = .{},
+    /// Replaces the name with a map of the systems a few gates out.
+    show_connections: bool = false,
+    connection_jumps: u8 = 1,
+    connection_map_width: i32 = 180,
+    connection_map_height: i32 = 140,
+    show_connection_intel: bool = true,
+
+    pub const ranges = .{
+        .connection_jumps = .{ 1, connections.MAX_JUMPS },
+        .connection_map_width = .{ 80, ranges_mod.MAX_WINDOW_WIDTH },
+        .connection_map_height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
+    };
+
+    pub fn validate(self: *SystemNameText) void {
+        ranges_mod.clamp(SystemNameText, self);
+    }
+
+    pub const Wire = wire.Wire(SystemNameText);
+};
+
+/// The names of the badge-enabled hotkey groups the character is in.
+pub const QuickGroupBadgeText = struct {
+    shown: bool = true,
+    color: u32 = 0xFF44FF44,
+    style: TextStyle(.{ .position = .RightCenter }) = .{},
+
+    pub fn validate(self: *QuickGroupBadgeText) void {
+        ranges_mod.clamp(QuickGroupBadgeText, self);
+    }
+
+    pub const Wire = wire.Wire(QuickGroupBadgeText);
+};
+
+/// How long the character has been logged in.
+pub const SessionTimerText = struct {
+    shown: bool = false,
+    color: u32 = 0xFFFFFF,
+    style: TextStyle(.{ .position = .RightCenter, .offset_y = -24 }) = .{},
+
+    pub fn validate(self: *SessionTimerText) void {
+        ranges_mod.clamp(SessionTimerText, self);
+    }
+
+    pub const Wire = wire.Wire(SessionTimerText);
+};
+
 /// Where and how a thumbnail draws its alerts; what they say and their colour are notifications'.
 pub const AlertText = struct {
     style: TextStyle(.{ .position = .Center }) = .{},
@@ -151,56 +217,17 @@ pub const ThumbnailConfig = struct {
     inactiveBorderWidth: u8 = 2,
     inactiveBorderColor: u32 = 0xFF606060,
     inactiveBorderStyle: types.BorderStyle = .Solid,
+    /// Every overlay text's master switch.
     showText: bool = true,
-    showCharacterName: bool = true,
-    showSystemName: bool = false,
-    /// Replaces the system name with a map of the systems a few gates out.
-    showSystemConnections: bool = false,
-    systemConnectionJumps: u8 = 1,
-    systemConnectionMapWidth: i32 = 180,
-    systemConnectionMapHeight: i32 = 140,
-    showSystemConnectionIntel: bool = true,
-    characterNameColor: u32 = 0xFFFFFF,
-    characterNameBgColor: u32 = 0xE6000000,
-    useUniqueCharacterNameColors: bool = false,
     useUniqueCharacterBorderColors: bool = false,
-    characterNameFontName: []const u8 = types.DEFAULT_FONT,
-    characterNameFontSize: i32 = types.DEFAULT_FONT_SIZE,
-    characterNameFontWeight: types.FontWeight = .Regular,
-    useUniqueSystemColors: bool = false,
-    systemNameColor: u32 = 0xFFFFFF,
-    systemNameBgColor: u32 = 0xE6000000,
-    characterNamePosition: types.TextPosition = .TopLeft,
-    characterNameOffsetX: i32 = 0,
-    characterNameOffsetY: i32 = 0,
-    systemNamePosition: types.TextPosition = .BottomLeft,
-    systemNameOffsetX: i32 = 0,
-    systemNameOffsetY: i32 = 0,
-    systemNameFontName: []const u8 = types.DEFAULT_FONT,
-    systemNameFontSize: i32 = types.DEFAULT_FONT_SIZE,
-    systemNameFontWeight: types.FontWeight = .Regular,
-    showQuickGroupBadge: bool = true,
-    quickGroupBadgeColor: u32 = 0xFF44FF44,
-    quickGroupBadgeBgColor: u32 = 0xE6000000,
-    quickGroupBadgePosition: types.TextPosition = .RightCenter,
-    quickGroupBadgeOffsetX: i32 = 0,
-    quickGroupBadgeOffsetY: i32 = 0,
-    quickGroupBadgeFontName: []const u8 = types.DEFAULT_FONT,
-    quickGroupBadgeFontSize: i32 = types.DEFAULT_FONT_SIZE,
-    quickGroupBadgeFontWeight: types.FontWeight = .Regular,
-    showSessionTimer: bool = false,
-    sessionTimerColor: u32 = 0xFFFFFF,
-    sessionTimerBgColor: u32 = 0xE6000000,
-    sessionTimerPosition: types.TextPosition = .RightCenter,
-    sessionTimerOffsetX: i32 = 0,
-    sessionTimerOffsetY: i32 = -24,
-    sessionTimerFontName: []const u8 = types.DEFAULT_FONT,
-    sessionTimerFontSize: i32 = types.DEFAULT_FONT_SIZE,
-    sessionTimerFontWeight: types.FontWeight = .Regular,
     exclusionOverlayStyle: types.ExclusionOverlayStyle = .X,
     exclusionOverlayColor: u32 = 0x33A62222,
     checkMarkOverlayStyle: types.CheckMarkOverlayStyle = .Check,
     checkMarkOverlayColor: u32 = 0x332EB84D,
+    characterNameText: CharacterNameText = .{},
+    systemNameText: SystemNameText = .{},
+    quickGroupBadgeText: QuickGroupBadgeText = .{},
+    sessionTimerText: SessionTimerText = .{},
     alertText: AlertText = .{},
     combatText: CombatText = .{},
     miningText: MiningText = .{},
@@ -244,22 +271,7 @@ pub const ThumbnailConfig = struct {
         .height = HEIGHT,
         .borderWidth = BORDER_WIDTH,
         .inactiveBorderWidth = BORDER_WIDTH,
-        .characterNameFontSize = ranges_mod.FONT_SIZE,
-        .systemNameFontSize = ranges_mod.FONT_SIZE,
-        .quickGroupBadgeFontSize = ranges_mod.FONT_SIZE,
-        .sessionTimerFontSize = ranges_mod.FONT_SIZE,
         .thumbnailOpacity = ranges_mod.OPACITY,
-        .characterNameOffsetX = ranges_mod.TEXT_OFFSET,
-        .characterNameOffsetY = ranges_mod.TEXT_OFFSET,
-        .systemNameOffsetX = ranges_mod.TEXT_OFFSET,
-        .systemNameOffsetY = ranges_mod.TEXT_OFFSET,
-        .systemConnectionJumps = .{ 1, connections.MAX_JUMPS },
-        .systemConnectionMapWidth = .{ 80, ranges_mod.MAX_WINDOW_WIDTH },
-        .systemConnectionMapHeight = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
-        .quickGroupBadgeOffsetX = ranges_mod.TEXT_OFFSET,
-        .quickGroupBadgeOffsetY = ranges_mod.TEXT_OFFSET,
-        .sessionTimerOffsetX = ranges_mod.TEXT_OFFSET,
-        .sessionTimerOffsetY = ranges_mod.TEXT_OFFSET,
         .hideDebounceMs = .{ 0, 5000 },
     };
 

@@ -190,40 +190,22 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
     const stats = subject.stats;
-    const session_minutes = if (show_text and thumbnail_config.showSessionTimer) subject.session_minutes else null;
+    const session_minutes = if (show_text and thumbnail_config.sessionTimerText.shown) subject.session_minutes else null;
     const shows_lasers = thumbnail_config.miningText.shown and thumbnail_config.miningText.show_lasers;
 
     var settings: RenderSettings = .{
         .show_text = show_text,
-        .show_character_name = show_text and thumbnail_config.showCharacterName,
+        .show_character_name = show_text and thumbnail_config.characterNameText.shown,
         .display_name = subject.display_name,
-        .show_system_name = show_text and thumbnail_config.showSystemName and subject.system_name.len > 0,
+        .show_system_name = show_text and thumbnail_config.systemNameText.shown and subject.system_name.len > 0,
         .system_name = subject.system_name,
         .connections = subject.connections.*,
-        .connection_color = thumbnail_config.systemNameColor,
-        .connection_map_width = scalePixels(thumbnail_config.systemConnectionMapWidth, dpi_scale),
-        .connection_map_height = scalePixels(thumbnail_config.systemConnectionMapHeight, dpi_scale),
-        .character_name_style = .{
-            .font_name = thumbnail_config.characterNameFontName,
-            .font_size = scalePixels(thumbnail_config.characterNameFontSize, dpi_scale),
-            .font_weight = thumbnail_config.characterNameFontWeight,
-            .position = thumbnail_config.characterNamePosition,
-            .offset_x = thumbnail_config.characterNameOffsetX,
-            .offset_y = thumbnail_config.characterNameOffsetY,
-            // Unique character colours win over the state's text colour.
-            .color = subject.character_color orelse state_config.textColor orelse thumbnail_config.characterNameColor,
-            .bg_color = resolveTextBgColor(state_config, thumbnail_config.characterNameBgColor, forces_opaque_backgrounds),
-        },
-        .system_name_style = .{
-            .font_name = thumbnail_config.systemNameFontName,
-            .font_size = scalePixels(thumbnail_config.systemNameFontSize, dpi_scale),
-            .font_weight = thumbnail_config.systemNameFontWeight,
-            .position = thumbnail_config.systemNamePosition,
-            .offset_x = thumbnail_config.systemNameOffsetX,
-            .offset_y = thumbnail_config.systemNameOffsetY,
-            .color = subject.system_color,
-            .bg_color = resolveTextBgColor(state_config, thumbnail_config.systemNameBgColor, forces_opaque_backgrounds),
-        },
+        .connection_color = thumbnail_config.systemNameText.color,
+        .connection_map_width = scalePixels(thumbnail_config.systemNameText.connection_map_width, dpi_scale),
+        .connection_map_height = scalePixels(thumbnail_config.systemNameText.connection_map_height, dpi_scale),
+        // Unique character colours win over the state's text colour.
+        .character_name_style = resolveStyle(&thumbnail_config.characterNameText.style, subject.character_color orelse state_config.textColor orelse thumbnail_config.characterNameText.color, state_config, forces_opaque_backgrounds, dpi_scale),
+        .system_name_style = resolveStyle(&thumbnail_config.systemNameText.style, subject.system_color, state_config, forces_opaque_backgrounds, dpi_scale),
         .notifications_bg_color = resolveTextBgColor(state_config, thumbnail_config.alertText.style.bg_color, forces_opaque_backgrounds),
         .combat_incoming_bg_color = resolveTextBgColor(state_config, config.thumbnail.combatText.incoming.style.bg_color, forces_opaque_backgrounds),
         .combat_outgoing_bg_color = resolveTextBgColor(state_config, config.thumbnail.combatText.outgoing.style.bg_color, forces_opaque_backgrounds),
@@ -248,30 +230,12 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .show_check_mark_overlay = subject.marks.is_checked and is_shown,
         .check_mark_overlay_style = thumbnail_config.checkMarkOverlayStyle,
         .check_mark_overlay_color = thumbnail_config.checkMarkOverlayColor,
-        .show_group_badge = show_text and thumbnail_config.showQuickGroupBadge and subject.group_badge_label.len > 0,
+        .show_group_badge = show_text and thumbnail_config.quickGroupBadgeText.shown and subject.group_badge_label.len > 0,
         .group_badge_text = subject.group_badge_label,
-        .group_badge_style = .{
-            .font_name = thumbnail_config.quickGroupBadgeFontName,
-            .font_size = scalePixels(thumbnail_config.quickGroupBadgeFontSize, dpi_scale),
-            .font_weight = thumbnail_config.quickGroupBadgeFontWeight,
-            .position = thumbnail_config.quickGroupBadgePosition,
-            .offset_x = thumbnail_config.quickGroupBadgeOffsetX,
-            .offset_y = thumbnail_config.quickGroupBadgeOffsetY,
-            .color = thumbnail_config.quickGroupBadgeColor,
-            .bg_color = resolveTextBgColor(state_config, thumbnail_config.quickGroupBadgeBgColor, forces_opaque_backgrounds),
-        },
+        .group_badge_style = resolveStyle(&thumbnail_config.quickGroupBadgeText.style, thumbnail_config.quickGroupBadgeText.color, state_config, forces_opaque_backgrounds, dpi_scale),
         .show_session_timer = session_minutes != null,
         .session_minutes = session_minutes orelse 0,
-        .session_timer_style = .{
-            .font_name = thumbnail_config.sessionTimerFontName,
-            .font_size = scalePixels(thumbnail_config.sessionTimerFontSize, dpi_scale),
-            .font_weight = thumbnail_config.sessionTimerFontWeight,
-            .position = thumbnail_config.sessionTimerPosition,
-            .offset_x = thumbnail_config.sessionTimerOffsetX,
-            .offset_y = thumbnail_config.sessionTimerOffsetY,
-            .color = thumbnail_config.sessionTimerColor,
-            .bg_color = resolveTextBgColor(state_config, thumbnail_config.sessionTimerBgColor, forces_opaque_backgrounds),
-        },
+        .session_timer_style = resolveStyle(&thumbnail_config.sessionTimerText.style, thumbnail_config.sessionTimerText.color, state_config, forces_opaque_backgrounds, dpi_scale),
         // Visibility and the character's own hideThumbnail win over the state's showThumbnail.
         .show_thumbnail = if (!is_shown or subject.is_hidden_for_character) false else state_config.showThumbnail orelse !is_active_hidden,
         .overlay_alpha = if (forces_opaque_backgrounds) subject.opacity else OVERLAY_ALPHA,
@@ -357,6 +321,20 @@ fn valuesEqual(comptime T: type, first: T, second: T) bool {
         },
         else => return first == second,
     }
+}
+
+/// `style` points at a config TextStyle.
+fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisualConfig, is_forced_opaque: bool, dpi_scale: f32) TextStyle {
+    return .{
+        .font_name = style.font_name,
+        .font_size = scalePixels(style.font_size, dpi_scale),
+        .font_weight = style.font_weight,
+        .position = style.position,
+        .offset_x = style.offset_x,
+        .offset_y = style.offset_y,
+        .color = color,
+        .bg_color = resolveTextBgColor(state_config, style.bg_color, is_forced_opaque),
+    };
 }
 
 /// Forced opaque when the window's Opacity applies, so the two alphas don't compound.
@@ -616,7 +594,7 @@ test "activeThumbnailHidden hides the focused picture unless the Active state ov
 test "opacity on texts makes their backgrounds opaque and moves the alpha to the window" {
     var config = try testConfig();
     defer config.deinit();
-    config.thumbnail.characterNameBgColor = 0xE6000000;
+    config.thumbnail.characterNameText.style.bg_color = 0xE6000000;
     var subject = testSubject(.inactive);
     subject.opacity = 128;
     config.thumbnail.applyOpacityToOverlayTexts = true;
@@ -632,7 +610,7 @@ test "opacity on texts makes their backgrounds opaque and moves the alpha to the
 test "the system name shows only once one is known" {
     var config = try testConfig();
     defer config.deinit();
-    config.thumbnail.showSystemName = true;
+    config.thumbnail.systemNameText.shown = true;
     var subject = testSubject(.inactive);
     try testing.expect(!renderSettings(&config, &subject).show_system_name);
     subject.system_name = "Jita";
@@ -644,9 +622,9 @@ test "the session timer shows only for a logged-in character with the timer on" 
     defer config.deinit();
     var subject = testSubject(.inactive);
     subject.session_minutes = 42;
-    config.thumbnail.showSessionTimer = false;
+    config.thumbnail.sessionTimerText.shown = false;
     try testing.expect(!renderSettings(&config, &subject).show_session_timer);
-    config.thumbnail.showSessionTimer = true;
+    config.thumbnail.sessionTimerText.shown = true;
     const shown = renderSettings(&config, &subject);
     try testing.expect(shown.show_session_timer);
     try testing.expectEqual(@as(u64, 42), shown.session_minutes);
@@ -669,8 +647,8 @@ test "a rate still being calculated is sent as -1, and one from a disabled track
 test "font sizes and the connection map scale with the window's DPI" {
     var config = try testConfig();
     defer config.deinit();
-    config.thumbnail.characterNameFontSize = 12;
-    config.thumbnail.systemConnectionMapWidth = 180;
+    config.thumbnail.characterNameText.style.font_size = 12;
+    config.thumbnail.systemNameText.connection_map_width = 180;
     var subject = testSubject(.inactive);
     subject.dpi_scale = 1.5;
     const settings = renderSettings(&config, &subject);

@@ -54,9 +54,8 @@ def block(texts: list[dict]) -> dict:
 @dataclass
 class Element:
     struct: str
-    # Its section's path under thumbnail; empty for the thumbnail's own texts, whose keys start with `prefix`.
-    path: tuple[str, ...] = ()
-    prefix: str = ""
+    # Its section's path under thumbnail.
+    path: tuple[str, ...]
     show: dict = field(default_factory=dict)
     feed: object = None
 
@@ -68,9 +67,6 @@ def camel(name: str) -> str:
 
 def setting(spec: Element, name: str) -> tuple[tuple[str, ...], str]:
     """Where style setting `name` (e.g. offset_x) is saved: its path under thumbnail, and its key."""
-    if spec.prefix:
-        key = camel(name)
-        return (), spec.prefix + key[0].upper() + key[1:]
     if name == "color":
         return spec.path, "color"
     return spec.path + ("style",), camel(name)
@@ -96,11 +92,11 @@ def feed_lines(make_line, count: int = 8, spacing_s: float = 0.3):
 
 COMBAT_SHOWN = {"thumbnail": {"combatText": {"shown": True}}}
 ELEMENTS = {
-    "character_name": Element("ThumbnailConfig", prefix="characterName"),
-    "system_name": Element("ThumbnailConfig", prefix="systemName", show={"thumbnail": {"showSystemName": True}}),
-    "group_badge": Element("ThumbnailConfig", prefix="quickGroupBadge",
-                           show={"thumbnail": {"showQuickGroupBadge": True}, "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]}),
-    "session_timer": Element("ThumbnailConfig", prefix="sessionTimer", show={"thumbnail": {"showSessionTimer": True}}),
+    "character_name": Element("CharacterNameText", ("characterNameText",)),
+    "system_name": Element("SystemNameText", ("systemNameText",), show={"thumbnail": {"systemNameText": {"shown": True}}}),
+    "group_badge": Element("QuickGroupBadgeText", ("quickGroupBadgeText",),
+                           show={"thumbnail": {"quickGroupBadgeText": {"shown": True}}, "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]}),
+    "session_timer": Element("SessionTimerText", ("sessionTimerText",), show={"thumbnail": {"sessionTimerText": {"shown": True}}}),
     "incoming_dps": Element("CombatText.incoming", ("combatText", "incoming"), show=COMBAT_SHOWN, feed=feed_lines(lambda _: combat_in(100))),
     "outgoing_dps": Element("CombatText.outgoing", ("combatText", "outgoing"), show=COMBAT_SHOWN, feed=feed_lines(lambda _: combat_out(100))),
     "mining": Element("MiningText", ("miningText",), show={"thumbnail": {"miningText": {"shown": True}}}, feed=feed_lines(lambda _: mined(110), 6, RATED_SPACING_S)),
@@ -163,10 +159,10 @@ for _name, _spec in ELEMENTS.items():
     globals()[_test.__name__] = _test
 
 
-@covers("ThumbnailConfig.characterNamePosition")
+@covers("CharacterNameText.style.position")
 def test_the_character_name_sits_at_each_anchor(session):
     for anchor in ANCHORS:
-        session.use({"thumbnail": {"characterNamePosition": anchor}})
+        session.use({"thumbnail": {"characterNameText": {"style": {"position": anchor}}}})
         session.start_logged_client(ALPHA)
         session.wait_for_text(ALPHA, "character_name")
         time.sleep(0.2)
@@ -180,19 +176,19 @@ def test_the_character_name_sits_at_each_anchor(session):
 
 @covers("ThumbnailConfig.showText")
 def test_show_text_off_draws_no_text(session):
-    session.use({"thumbnail": {"showText": False, "showSessionTimer": True}})
+    session.use({"thumbnail": {"showText": False, "sessionTimerText": {"shown": True}}})
     session.start_logged_client(ALPHA)
     session.overlay(ALPHA)
     time.sleep(0.3)
     check(session.overlay(ALPHA)["texts"] == [], f"drew {[t['element'] for t in session.overlay(ALPHA)['texts']]}")
 
 
-@covers("ThumbnailConfig.showCharacterName", "ThumbnailConfig.showSystemName", "ThumbnailConfig.showQuickGroupBadge",
-        "ThumbnailConfig.showSessionTimer")
+@covers("CharacterNameText.shown", "SystemNameText.shown", "QuickGroupBadgeText.shown", "SessionTimerText.shown")
 def test_each_name_text_shows_only_when_turned_on(session):
     group = [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]
-    on = {"showCharacterName": True, "showSystemName": True, "showQuickGroupBadge": True, "showSessionTimer": True}
-    for settings in (on, {key: False for key in on}):
+    texts = ("characterNameText", "systemNameText", "quickGroupBadgeText", "sessionTimerText")
+    on = {text: {"shown": True} for text in texts}
+    for settings in (on, {text: {"shown": False} for text in texts}):
         session.use({"thumbnail": settings, "hotkeyGroups": group})
         session.start_logged_client(ALPHA)
         session.overlay(ALPHA)
@@ -203,7 +199,7 @@ def test_each_name_text_shows_only_when_turned_on(session):
 
 
 def test_the_texts_say_the_character_system_badge_and_session_time(session):
-    session.use({"thumbnail": {"showSystemName": True, "showQuickGroupBadge": True, "showSessionTimer": True},
+    session.use({"thumbnail": {"systemNameText": {"shown": True}, "quickGroupBadgeText": {"shown": True}, "sessionTimerText": {"shown": True}},
                  "hotkeyGroups": [{"name": "Fleet", "characters": [ALPHA], "showBadge": True}]})
     session.start_logged_client(ALPHA, system="Jita")
     said = {element: session.wait_for_text(ALPHA, element)["text"] for element in ("character_name", "system_name", "group_badge", "session_timer")}
@@ -428,10 +424,10 @@ def test_a_characters_own_border_colours_win(session):
     wait_for_border(session, ALPHA, {"border_color": GREEN}, "Alpha unfocused")
 
 
-@covers("ThumbnailConfig.useUniqueCharacterBorderColors", "ThumbnailConfig.useUniqueCharacterNameColors")
+@covers("ThumbnailConfig.useUniqueCharacterBorderColors", "CharacterNameText.usesUniqueColors")
 def test_unique_colours_give_each_character_its_own(session):
-    two_clients(session, {"thumbnail": {"useUniqueCharacterBorderColors": True, "useUniqueCharacterNameColors": True,
-                                        "showBorderWhenInactive": True, "borderColor": hex_color(RED), "characterNameColor": hex_color(RED)}})
+    two_clients(session, {"thumbnail": {"useUniqueCharacterBorderColors": True, "showBorderWhenInactive": True, "borderColor": hex_color(RED),
+                                        "characterNameText": {"usesUniqueColors": True, "color": hex_color(RED)}}})
     time.sleep(0.5)
     names = {n: session.drawn_texts(n, "character_name")[0]["color"] for n in (ALPHA, BRAVO)}
     check(names[ALPHA] != names[BRAVO] and RED not in names.values(), f"name colours {names}")
@@ -441,14 +437,14 @@ def test_unique_colours_give_each_character_its_own(session):
 
 @covers("SystemColorConfig.systemName", "SystemColorConfig.color")
 def test_a_systems_own_colour_colours_its_name(session):
-    session.use({"thumbnail": {"showSystemName": True}, "systemColors": [{"systemName": "Jita", "color": hex_color(RED)}]})
+    session.use({"thumbnail": {"systemNameText": {"shown": True}}, "systemColors": [{"systemName": "Jita", "color": hex_color(RED)}]})
     session.start_logged_client(ALPHA, system="Jita")
     check(session.wait_for_text(ALPHA, "system_name")["color"] == RED, "Jita isn't in its own colour")
 
 
-@covers("ThumbnailConfig.useUniqueSystemColors")
+@covers("SystemNameText.usesUniqueColors")
 def test_unique_system_colours_tell_systems_apart(session):
-    session.use({"thumbnail": {"showSystemName": True, "useUniqueSystemColors": True, "systemNameColor": hex_color(RED)}})
+    session.use({"thumbnail": {"systemNameText": {"shown": True, "usesUniqueColors": True, "color": hex_color(RED)}}})
     session.start_logged_client(ALPHA, system="Jita")
     session.start_logged_client(BRAVO, system="Amarr")
     colors = {n: session.wait_for_text(n, "system_name")["color"] for n in (ALPHA, BRAVO)}
@@ -469,7 +465,8 @@ def test_an_excluded_client_shows_the_exclusion_overlay(session):
 @covers("ThumbnailConfig.applyOpacityToOverlayTexts")
 def test_window_opacity_can_apply_to_the_texts(session):
     for applies in (True, False):
-        two_clients(session, {"thumbnail": {"thumbnailOpacity": 150, "applyOpacityToOverlayTexts": applies, "characterNameBgColor": hex_color(BG_COLOR)}})
+        two_clients(session, {"thumbnail": {"thumbnailOpacity": 150, "applyOpacityToOverlayTexts": applies,
+                                            "characterNameText": {"style": {"bgColor": hex_color(BG_COLOR)}}}})
         time.sleep(0.3)
         overlay = session.overlay(ALPHA)
         bg_alpha = session.drawn_texts(ALPHA, "character_name")[0]["bg_color"] >> 24
@@ -479,12 +476,12 @@ def test_window_opacity_can_apply_to_the_texts(session):
             check(overlay["text_alpha"] != 150 and bg_alpha == BG_COLOR >> 24, f"not applied: text alpha {overlay['text_alpha']}, background alpha {bg_alpha:02X}")
 
 
-@covers("ThumbnailConfig.showSystemConnections", "ThumbnailConfig.systemConnectionMapWidth", "ThumbnailConfig.systemConnectionMapHeight")
+@covers("SystemNameText.showConnections", "SystemNameText.connectionMapWidth", "SystemNameText.connectionMapHeight")
 def test_system_connections_draw_a_map_in_place_of_the_system_name(session):
     sizes = []
     for width, height in ((120, 90), (200, 150)):
-        session.use({"thumbnail": {"width": 480, "height": 270, "showSystemName": True, "showSystemConnections": True,
-                                   "systemConnectionMapWidth": width, "systemConnectionMapHeight": height}})
+        session.use({"thumbnail": {"width": 480, "height": 270, "systemNameText": {"shown": True, "showConnections": True,
+                                   "connectionMapWidth": width, "connectionMapHeight": height}}})
         session.start_logged_client(ALPHA, system="Jita")
         overlay = wait_for("Alpha's connection map", lambda: session.overlay(ALPHA)["connection_map"] and session.overlay(ALPHA))
         check(not session.drawn_texts(ALPHA, "system_name"), "the plain system name shows beside the map")
@@ -507,7 +504,7 @@ def test_each_border_style_draws_its_own_pattern(session):
     shares = {}
     for style in ("Solid", "Dashed", "Dotted", "DashDot", "CornerBrackets"):
         session.use({"thumbnail": {"borderWidth": 4, "borderColor": hex_color(RED), "borderStyle": style, "showLivePreview": False,
-                                   "blankThumbnailColor": "0xFF000000", "showCharacterName": False}})
+                                   "blankThumbnailColor": "0xFF000000", "characterNameText": {"shown": False}}})
         session.start_client(ALPHA)
         session.switch_to(ALPHA)
         window = session.wait_for_thumbnails({ALPHA})[ALPHA].window
@@ -521,7 +518,7 @@ def test_each_border_style_draws_its_own_pattern(session):
 
 @covers("ThumbnailConfig.blankDimsBorder")
 def test_a_blank_thumbnail_can_fill_with_its_border_colour_dimmed(session):
-    session.use({"thumbnail": {"showLivePreview": False, "blankDimsBorder": True, "borderColor": hex_color(RED), "showCharacterName": False}})
+    session.use({"thumbnail": {"showLivePreview": False, "blankDimsBorder": True, "borderColor": hex_color(RED), "characterNameText": {"shown": False}}})
     session.start_client(ALPHA)
     window = session.wait_for_thumbnails({ALPHA})[ALPHA].window
     time.sleep(0.5)

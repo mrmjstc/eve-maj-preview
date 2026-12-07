@@ -297,7 +297,7 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     }
     try window.widgets.hintText(context, .str("knots.character.inactive.hint"), "Reset uses the Appearance tab's color.");
     if (!std.meta.eql(next, borders)) character.set("borderColors", if (next.activeBorderColor == null and next.inactiveBorderColor == null) null else next);
-    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("nameColor"), inherited.characterNameColor | OPAQUE)) |change| {
+    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("nameColor"), inherited.characterNameText.color | OPAQUE)) |change| {
         character.set("nameColor", switch (change) {
             .cleared => null,
             .set => |argb| argb,

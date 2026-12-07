@@ -191,5 +191,5 @@ fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cach
         slog.err("Failed to get font for drag hint: {}", .{err});
         return;
     };
-    hint_box.show(instance, font, color.withAlpha(config.thumbnail.characterNameColor, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
+    hint_box.show(instance, font, color.withAlpha(config.thumbnail.characterNameText.color, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
 }

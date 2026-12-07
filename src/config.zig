@@ -86,6 +86,10 @@ pub const ChatAlertConfig = chat_alerts.ChatAlertConfig;
 pub const StateVisualConfig = thumbnail_mod.StateVisualConfig;
 pub const ThumbnailState = thumbnail_mod.ThumbnailState;
 pub const ThumbnailConfig = thumbnail_mod.ThumbnailConfig;
+pub const CharacterNameText = thumbnail_mod.CharacterNameText;
+pub const SystemNameText = thumbnail_mod.SystemNameText;
+pub const QuickGroupBadgeText = thumbnail_mod.QuickGroupBadgeText;
+pub const SessionTimerText = thumbnail_mod.SessionTimerText;
 pub const AlertText = thumbnail_mod.AlertText;
 pub const CombatText = thumbnail_mod.CombatText;
 pub const MiningText = thumbnail_mod.MiningText;
@@ -111,7 +115,7 @@ pub const HotkeysConfig = hotkeys_mod.HotkeysConfig;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.STYLE_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.TEXT_SECTIONS_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
@@ -361,10 +365,10 @@ pub const Config = struct {
                 .uses_unique_border_colors = self.listView.useUniqueActiveColors,
             },
             .Thumbnails, .ThumbnailsAndList, .Nothing => .{
-                .system_name_color = self.thumbnail.systemNameColor,
+                .system_name_color = self.thumbnail.systemNameText.color,
                 .active_color = self.focusedBorderColor(),
-                .uses_unique_system_colors = self.thumbnail.useUniqueSystemColors,
-                .uses_unique_name_colors = self.thumbnail.useUniqueCharacterNameColors,
+                .uses_unique_system_colors = self.thumbnail.systemNameText.uses_unique_colors,
+                .uses_unique_name_colors = self.thumbnail.characterNameText.uses_unique_colors,
                 .uses_unique_border_colors = self.thumbnail.useUniqueCharacterBorderColors,
             },
         };
@@ -512,7 +516,7 @@ test "a dimmed border fill darkens the border colour, but a character's own colo
 
 test "shownColors follows the client list's own settings in its view" {
     var config = try testConfig(
-        \\{"display": {"viewMode": "ClientList"}, "listView": {"systemNameColor": "0xFF000003"}, "thumbnail": {"systemNameColor": "0xFF000004"}}
+        \\{"display": {"viewMode": "ClientList"}, "listView": {"systemNameColor": "0xFF000003"}, "thumbnail": {"systemNameText": {"color": "0xFF000004"}}}
     );
     defer config.deinit();
 

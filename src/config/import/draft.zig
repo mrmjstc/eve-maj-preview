@@ -113,12 +113,10 @@ pub const Draft = struct {
 
     /// Older tools had one overlay font, which here each overlay text has its own of.
     pub fn setOverlayFont(self: *Draft, name: ?[]const u8, size: ?f64) !void {
-        inline for (.{ "thumbnail.characterName", "thumbnail.systemName", "thumbnail.quickGroupBadge" }) |prefix| {
-            try self.setString(prefix ++ "FontName", name);
-            try self.setNumber(prefix ++ "FontSize", size);
+        inline for (.{ "characterNameText", "systemNameText", "quickGroupBadgeText", "alertText" }) |section| {
+            try self.setString("thumbnail." ++ section ++ ".style.fontName", name);
+            try self.setNumber("thumbnail." ++ section ++ ".style.fontSize", size);
         }
-        try self.setString("thumbnail.alertText.style.fontName", name);
-        try self.setNumber("thumbnail.alertText.style.fontSize", size);
     }
 
     /// The character's entry in the draft, added the first time it's named; valid until the next item is added.

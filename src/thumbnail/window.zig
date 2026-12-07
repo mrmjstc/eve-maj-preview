@@ -38,7 +38,7 @@ pub const ThumbnailWindow = struct {
     system_name: []const u8,
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
-    /// Empty while showSystemConnections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
+    /// Empty while systemNameText.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
     connections: connections_mod.Connections = .{},
     needs_render: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
@@ -50,7 +50,7 @@ pub const ThumbnailWindow = struct {
     visibility_state: state.VisibilityState = .visible,
 
     cached_system_color: u32 = 0,
-    /// Null when "Unique Character Name Colors" is off; callers fall back to their default.
+    /// The character's own name colour, else its unique one; null for neither, or while not logged in.
     cached_character_color: ?u32 = null,
     /// Borrows from config or character_name.
     cached_display_name: []const u8 = "",

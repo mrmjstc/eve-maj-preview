@@ -27,7 +27,8 @@ pub const FontCache = struct {
 
     /// For overlays not tied to one thumbnail window: ghost outlines, hint box, region-select label.
     pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.ThumbnailConfig, dpi: u32) !win32.HFONT {
-        return self.get(.main, dpi, thumbnail_config.characterNameFontName, win32.scalePixels(thumbnail_config.characterNameFontSize, win32.dpiToScale(dpi)), thumbnail_config.characterNameFontWeight);
+        const style = &thumbnail_config.characterNameText.style;
+        return self.get(.main, dpi, style.font_name, win32.scalePixels(style.font_size, win32.dpiToScale(dpi)), style.font_weight);
     }
 
     /// Recreated only when its settings change; the cache owns the returned font, and logs a font it couldn't create.

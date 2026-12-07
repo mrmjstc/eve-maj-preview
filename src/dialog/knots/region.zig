@@ -61,7 +61,7 @@ pub const Region = struct {
         }
 
         thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
-        const text_color = thumbnail_set.config.thumbnail.characterNameColor | 0xFF000000;
+        const text_color = thumbnail_set.config.thumbnail.characterNameText.color | 0xFF000000;
         self.overlay.start(thumbnail_set.instance, .{
             .accent_color = thumbnail_set.config.accentColor,
             .label_color = text_color,

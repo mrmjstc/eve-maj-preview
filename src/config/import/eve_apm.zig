@@ -344,26 +344,26 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
 
     const is_name_shown = qtBool(ini.get("overlay", "showCharacterName"));
     const is_system_shown = qtBool(ini.get("overlay", "showSystemName"));
-    try draft.setBool("thumbnail.showCharacterName", is_name_shown);
-    try draft.setBool("thumbnail.showSystemName", is_system_shown);
+    try draft.setBool("thumbnail.characterNameText.shown", is_name_shown);
+    try draft.setBool("thumbnail.systemNameText.shown", is_system_shown);
     if (is_name_shown != null or is_system_shown != null) try draft.setBool("thumbnail.showText", (is_name_shown orelse false) or (is_system_shown orelse false));
 
-    try draft.setColor("thumbnail.characterNameColor", values.rgbColor(ini.get("overlay", "characterNameColor")));
-    try draft.setColor("thumbnail.systemNameColor", values.rgbColor(ini.get("overlay", "systemNameColor")));
-    try draft.setBool("thumbnail.useUniqueSystemColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
-    try draft.setString("thumbnail.characterNamePosition", anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
-    try draft.setString("thumbnail.systemNamePosition", anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
-    try draft.setNumber("thumbnail.characterNameOffsetX", number(ini.get("overlay", "characterNameOffsetX")));
-    try draft.setNumber("thumbnail.characterNameOffsetY", number(ini.get("overlay", "characterNameOffsetY")));
-    try draft.setNumber("thumbnail.systemNameOffsetX", number(ini.get("overlay", "systemNameOffsetX")));
-    try draft.setNumber("thumbnail.systemNameOffsetY", number(ini.get("overlay", "systemNameOffsetY")));
+    try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(ini.get("overlay", "characterNameColor")));
+    try draft.setColor("thumbnail.systemNameText.color", values.rgbColor(ini.get("overlay", "systemNameColor")));
+    try draft.setBool("thumbnail.systemNameText.usesUniqueColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
+    try draft.setString("thumbnail.characterNameText.style.position", anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
+    try draft.setString("thumbnail.systemNameText.style.position", anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetX", number(ini.get("overlay", "characterNameOffsetX")));
+    try draft.setNumber("thumbnail.characterNameText.style.offsetY", number(ini.get("overlay", "characterNameOffsetY")));
+    try draft.setNumber("thumbnail.systemNameText.style.offsetX", number(ini.get("overlay", "systemNameOffsetX")));
+    try draft.setNumber("thumbnail.systemNameText.style.offsetY", number(ini.get("overlay", "systemNameOffsetY")));
 
     if (values.rgbColor(ini.get("overlay", "backgroundColor"))) |background| {
         const is_shown = qtBool(ini.get("overlay", "showBackground")) orelse true;
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
         // One shared background, which each overlay text here has its own of.
         const color = values.withAlpha(background, alpha);
-        inline for (.{ "thumbnail.characterNameBgColor", "thumbnail.systemNameBgColor", "thumbnail.quickGroupBadgeBgColor", "thumbnail.alertText.style.bgColor" }) |path| {
+        inline for (.{ "thumbnail.characterNameText.style.bgColor", "thumbnail.systemNameText.style.bgColor", "thumbnail.quickGroupBadgeText.style.bgColor", "thumbnail.alertText.style.bgColor" }) |path| {
             try draft.setColor(path, color);
         }
     }
@@ -371,12 +371,12 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     // Older versions have one overlay font; newer ones also a font each for the character and system name.
     if (qtFont(ini.get("overlay", "font"))) |font| try draft.setOverlayFont(font.family, font.size);
     if (qtFont(ini.get("overlay", "characterNameFont"))) |font| {
-        try draft.setString("thumbnail.characterNameFontName", font.family);
-        try draft.setNumber("thumbnail.characterNameFontSize", font.size);
+        try draft.setString("thumbnail.characterNameText.style.fontName", font.family);
+        try draft.setNumber("thumbnail.characterNameText.style.fontSize", font.size);
     }
     if (qtFont(ini.get("overlay", "systemNameFont"))) |font| {
-        try draft.setString("thumbnail.systemNameFontName", font.family);
-        try draft.setNumber("thumbnail.systemNameFontSize", font.size);
+        try draft.setString("thumbnail.systemNameText.style.fontName", font.family);
+        try draft.setNumber("thumbnail.systemNameText.style.fontSize", font.size);
     }
 
     try draft.setNumber("thumbnail.width", number(ini.get("thumbnail", "width")));

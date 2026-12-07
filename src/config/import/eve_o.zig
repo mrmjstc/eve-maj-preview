@@ -237,13 +237,13 @@ fn appearance(draft: *Draft, root: Value) !void {
 
     if (values.stringAt(root, "OverlayLabelColor")) |raw| {
         if (color(raw)) |parsed| {
-            try draft.setColor("thumbnail.characterNameColor", parsed);
+            try draft.setColor("thumbnail.characterNameText.color", parsed);
         } else {
             try draft.note("Overlay label color \"{color}\" wasn't recognized and was skipped.", &.{.{ .name = "color", .value = raw }});
         }
     }
     try draft.setOverlayFont(null, values.jsonNumber(values.get(root, "OverlayLabelSize")));
-    try draft.setString("thumbnail.characterNamePosition", eve_apm.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
+    try draft.setString("thumbnail.characterNameText.style.position", eve_apm.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
 
     if (values.get(root, "HideThumbnailsOnLostFocus")) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
     if (values.get(root, "HideActiveClientThumbnail")) |v| try draft.setBool("thumbnail.activeThumbnailHidden", values.truthy(v));
