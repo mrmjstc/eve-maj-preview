@@ -1432,7 +1432,6 @@ fn keycapsSized(comptime size: KeycapSize) Keycaps {
     };
 }
 
-/// A bad literal fails the build, as it runs at compile time.
 fn color(comptime hex: []const u8) Color {
-    return Color.hex(hex) catch unreachable;
+    return comptime (Color.hex(hex) catch @compileError("Invalid colour literal '" ++ hex ++ "'"));
 }
