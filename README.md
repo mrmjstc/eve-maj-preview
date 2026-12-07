@@ -1,4 +1,6 @@
 
+<img src="src/assets/icon.svg" alt="EVE-Maj Preview icon" width="96" align="right">
+
 # EVE-Maj Preview
 
 [![CI](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
@@ -12,10 +14,6 @@ A *very* lightweight Windows tool for displaying DWM-based thumbnail previews of
 
 It's **never** going to let you input broadcast, display cropped portions of your eve client, manipulate your eve client in any way or intentionally help you break the EVE Online EULA/TOS. 
 
-The one file of EVE's it will touch is its graphics settings file (`core_public__.yaml`), and only if you run the optional Ultra Potato Mode tool, which sets the graphics quality options to their lowest and keeps a `.bak` of the original.
-
-> **Not publicly supported.** This is built for my corporation, friends, and anyone brave enough to run it - not a supported public release. Use it as-is, no guarantees, no support whatsoever.
-
 ## Features
 
 - **Live Thumbnails**: Real-time DWM thumbnails of EVE client windows
@@ -24,7 +22,6 @@ The one file of EVE's it will touch is its graphics settings file (`core_public_
 - **Map Panel**: A region map with its gates, security, kills, jumps and sovereignty, your characters on it, and intel reports pinned to their systems
 - **Intel Panel**: Every report from your intel channels in one list, beside the map or on its own
 - **Alert History**: A panel of recent alerts, so one you missed is still there
-- **Eve Stars**: Plan routes and set destinations in your game clients through evestars.net
 - **Multi-Application Support**: Configurable window filters to track any Windows app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
 - **Chat Events**: Alerts on messages in the chat channels you choose
