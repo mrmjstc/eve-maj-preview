@@ -282,7 +282,7 @@ pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const Row
     };
     const ConfiguredContext = struct {
         names: []const RowNames,
-        order_map: *const std.StringHashMap(usize),
+        order_map: *const std.StringHashMapUnmanaged(usize),
 
         fn lessThan(context: @This(), first_index: usize, second_index: usize) bool {
             return characters.orderMapLessThan(context.order_map, context.names[first_index].character_name, context.names[second_index].character_name, first_index, second_index);
@@ -295,7 +295,7 @@ pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const Row
         .configured_characters => {
             // Built once per sort, not per comparison.
             var order_map = try characters.buildCharacterOrderMap(settings.configured, allocator);
-            defer order_map.deinit();
+            defer order_map.deinit(allocator);
             std.sort.pdq(usize, rows, ConfiguredContext{ .names = names, .order_map = &order_map }, ConfiguredContext.lessThan);
         },
     }

@@ -43,17 +43,17 @@ pub const CycleOrder = struct {
 
 /// Character name to configured-order index, rebuilt only when the Characters list's names or order change, far less often than cycling presses.
 pub const CharacterOrderCache = struct {
-    map: ?std.StringHashMap(usize) = null,
+    map: ?std.StringHashMapUnmanaged(usize) = null,
     signature: u64 = 0,
 
-    pub fn deinit(self: *CharacterOrderCache) void {
-        if (self.map) |*map| map.deinit();
+    pub fn deinit(self: *CharacterOrderCache, allocator: std.mem.Allocator) void {
+        if (self.map) |*map| map.deinit(allocator);
     }
 
-    fn get(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const CharacterConfig) !*const std.StringHashMap(usize) {
+    fn get(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const CharacterConfig) !*const std.StringHashMapUnmanaged(usize) {
         const signature = characterOrderSignature(configured);
         if (self.map == null or self.signature != signature) {
-            if (self.map) |*old| old.deinit();
+            if (self.map) |*old| old.deinit(allocator);
             self.map = try characters.buildCharacterOrderMap(configured, allocator);
             self.signature = signature;
         }
@@ -69,7 +69,7 @@ pub const CharacterOrderCache = struct {
 
         const Context = struct {
             windows: []const scout.EveWindow,
-            order_map: *const std.StringHashMap(usize),
+            order_map: *const std.StringHashMapUnmanaged(usize),
 
             fn lessThan(context: @This(), a_index: usize, b_index: usize) bool {
                 return characters.orderMapLessThan(context.order_map, context.windows[a_index].character_name, context.windows[b_index].character_name, a_index, b_index);
@@ -380,7 +380,7 @@ test "orderedIndices puts configured characters first and keeps the rest in disc
         .{ .hwnd = fakeHwnd(3), .character_name = "Zed", .process_id = 4, .is_eve_client = true },
     };
     var cache: CharacterOrderCache = .{};
-    defer cache.deinit();
+    defer cache.deinit(testing.allocator);
     const order = try cache.orderedIndices(testing.allocator, &configured, &windows);
     defer testing.allocator.free(order);
     try testing.expectEqualSlices(usize, &.{ 3, 1, 0, 2 }, order);

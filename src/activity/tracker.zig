@@ -239,7 +239,7 @@ fn Tracker(comptime Window: type) type {
         io: std.Io,
         mutex: std.Io.Mutex = .init,
         /// Guarded by mutex.
-        windows: std.StringHashMap(Window),
+        windows: std.StringHashMapUnmanaged(Window),
         /// Changed only while the worker is stopped.
         window_seconds: u32,
 
@@ -249,7 +249,7 @@ fn Tracker(comptime Window: type) type {
             return .{
                 .allocator = allocator,
                 .io = io,
-                .windows = .init(allocator),
+                .windows = .empty,
                 .window_seconds = window_seconds,
             };
         }
@@ -258,7 +258,7 @@ fn Tracker(comptime Window: type) type {
         pub fn deinit(self: *Self) void {
             var it = self.windows.keyIterator();
             while (it.next()) |key| self.allocator.free(key.*);
-            self.windows.deinit();
+            self.windows.deinit(self.allocator);
         }
 
         /// Worker thread stopped only; existing history is kept and rated over the new length.
@@ -304,7 +304,7 @@ fn Tracker(comptime Window: type) type {
 
         /// Caller holds mutex.
         fn getOrCreate(self: *Self, character_name: []const u8) !*Window {
-            const slot = try self.windows.getOrPut(character_name);
+            const slot = try self.windows.getOrPut(self.allocator, character_name);
             if (slot.found_existing) return slot.value_ptr;
             // A new entry's key borrows character_name until it's swapped for an owned copy.
             slot.key_ptr.* = self.allocator.dupe(u8, character_name) catch |err| {

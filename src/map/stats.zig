@@ -194,11 +194,11 @@ pub const Snapshot = struct {
         defer arena.deinit();
         const rows = try parseRows(SovereigntyRow, arena.allocator(), body);
 
-        var known: std.AutoHashMap(u32, u16) = .init(arena.allocator());
+        var known: std.AutoHashMapUnmanaged(u32, u16) = .empty;
         for (rows) |row| {
             const holder_id = row.alliance_id orelse row.faction_id orelse continue;
             const stats = self.statsOf(row.system_id) orelse continue;
-            const entry = try known.getOrPut(holder_id);
+            const entry = try known.getOrPut(arena.allocator(), holder_id);
             if (!entry.found_existing) entry.value_ptr.* = try self.holderOf(holder_id);
             stats.holder = entry.value_ptr.*;
         }

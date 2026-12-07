@@ -82,14 +82,14 @@ pub const ChatlogMonitor = struct {
     intel_sightings: queue.Queue(queue.IntelSighting),
 
     /// Main thread only: characters added and not yet removed, so each is sent to the worker once.
-    requested: std.StringHashMap(void),
+    requested: std.StringHashMapUnmanaged(void),
 
     /// Worker only.
     log_files: std.ArrayList(LogFile) = .empty,
     /// Worker only.
-    monitored_paths: std.StringHashMap(void),
+    monitored_paths: std.StringHashMapUnmanaged(void),
     /// Worker only: every added character, including ones with no logs yet, so folder changes keep looking for them.
-    wanted: std.StringHashMap(void),
+    wanted: std.StringHashMapUnmanaged(void),
     /// Worker only: which folders changed, for a rescan in progress.
     rescan_changes: discovery.Changes = .{},
     /// Worker only: the characters a rescan in progress still has to check.
@@ -139,9 +139,9 @@ pub const ChatlogMonitor = struct {
             .notifications = .init(allocator, io),
             .session_starts = .init(allocator, io),
             .intel_sightings = .init(allocator, io),
-            .requested = .init(allocator),
-            .monitored_paths = .init(allocator),
-            .wanted = .init(allocator),
+            .requested = .empty,
+            .monitored_paths = .empty,
+            .wanted = .empty,
         };
         monitor.system_updates.pushed = &monitor.has_unposted_findings;
         monitor.notifications.pushed = &monitor.has_unposted_findings;
@@ -171,10 +171,10 @@ pub const ChatlogMonitor = struct {
         self.allocator.destroy(self);
     }
 
-    fn freeKeys(allocator: std.mem.Allocator, map: *std.StringHashMap(void)) void {
+    fn freeKeys(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void)) void {
         var keys = map.keyIterator();
         while (keys.next()) |key| allocator.free(key.*);
-        map.deinit();
+        map.deinit(allocator);
     }
 
     /// Whether this monitor already watches what `chatlog_config` asks for, so a reload can keep it and its scan state.
@@ -234,7 +234,7 @@ pub const ChatlogMonitor = struct {
         const key = try self.allocator.dupe(u8, character_name);
         errdefer self.allocator.free(key);
         try self.queueCommand(.{ .add_character = try self.allocator.dupe(u8, character_name) });
-        try self.requested.put(key, {});
+        try self.requested.put(self.allocator, key, {});
         slog.debug("Queued character for worker: {s}", .{character_name});
     }
 
@@ -341,7 +341,7 @@ pub const ChatlogMonitor = struct {
             slog.err("Failed to remember '{s}' to watch for its logs: {}", .{ character_name, err });
             return;
         };
-        self.wanted.put(owned, {}) catch |err| {
+        self.wanted.put(self.allocator, owned, {}) catch |err| {
             slog.err("Failed to remember '{s}' to watch for its logs: {}", .{ character_name, err });
             self.allocator.free(owned);
         };
@@ -461,7 +461,7 @@ pub const ChatlogMonitor = struct {
             // The map owns its own copy of the key.
             const key = try self.allocator.dupe(u8, new_file.path);
             errdefer self.allocator.free(key);
-            try self.monitored_paths.put(key, {});
+            try self.monitored_paths.put(self.allocator, key, {});
         }
 
         const initial_system = new_file.start(self.allocator, self.io) catch |err| blk: {

@@ -39,7 +39,7 @@ pub const PingTracker = struct {
     /// Null when ICMP couldn't be opened, so no client ever shows a ping.
     icmp: ?win32.HANDLE,
     /// Each client process's game server.
-    server_addresses: std.AutoHashMap(win32.DWORD, win32.IPAddr),
+    server_addresses: std.AutoHashMapUnmanaged(win32.DWORD, win32.IPAddr),
     /// Owned; one per server, shared by every client connected to it.
     echoes: std.ArrayList(*Echo) = .empty,
     /// Reused between reads; DWORDs, since the table's fields are.
@@ -49,7 +49,7 @@ pub const PingTracker = struct {
         const handle = win32.IcmpCreateFile();
         const is_open = handle != win32.INVALID_HANDLE_VALUE;
         if (!is_open) slog.warn("Failed to open an ICMP handle, so ping won't show: {}", .{win32.GetLastError()});
-        return .{ .allocator = allocator, .icmp = if (is_open) handle else null, .server_addresses = .init(allocator) };
+        return .{ .allocator = allocator, .icmp = if (is_open) handle else null, .server_addresses = .empty };
     }
 
     /// Can wait up to ECHO_TIMEOUT_MS for an echo still on its way.
@@ -57,7 +57,7 @@ pub const PingTracker = struct {
         for (self.echoes.items) |echo| self.destroyEcho(echo);
         self.echoes.deinit(self.allocator);
         self.table.deinit(self.allocator);
-        self.server_addresses.deinit();
+        self.server_addresses.deinit(self.allocator);
         if (self.icmp) |handle| _ = win32.IcmpCloseHandle(handle);
     }
 
@@ -104,7 +104,7 @@ pub const PingTracker = struct {
         for (windows) |eve_window| {
             if (eve_window.process_id == 0) continue;
             const address = serverAddressOf(rows, eve_window.process_id) orelse continue;
-            try self.server_addresses.put(eve_window.process_id, address);
+            try self.server_addresses.put(self.allocator, eve_window.process_id, address);
         }
     }
 

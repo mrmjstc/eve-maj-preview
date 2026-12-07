@@ -32,7 +32,7 @@ const RankContext = struct {
     config: *const Config,
     space: *const ThumbnailSpace,
     names: []const []const u8,
-    order_map: *const std.StringHashMap(usize),
+    order_map: *const std.StringHashMapUnmanaged(usize),
 
     /// The space's own characters, then unassigned ones it took, then login-screen clients it took.
     fn tier(self: RankContext, name: []const u8) u2 {
@@ -137,7 +137,7 @@ pub fn assign(allocator: std.mem.Allocator, config: *const Config, names: []cons
             member_count += 1;
         }
         var order_map = try orderMap(allocator, config, space);
-        defer order_map.deinit();
+        defer order_map.deinit(allocator);
         const context: RankContext = .{ .config = config, .space = space, .names = names, .order_map = &order_map };
         std.sort.pdq(usize, members[0..member_count], context, RankContext.lessThan);
         for (members[0..member_count], 0..) |name_index, cell_index| rank[name_index] = cell_index;
@@ -165,18 +165,18 @@ fn holdsGroupOf(config: *const Config, space: *const ThumbnailSpace, character_n
 }
 
 /// The space's own groups rank ahead of the rest under HotkeyGroups, so its members fill in that group order.
-fn orderMap(allocator: std.mem.Allocator, config: *const Config, space: *const ThumbnailSpace) !std.StringHashMap(usize) {
+fn orderMap(allocator: std.mem.Allocator, config: *const Config, space: *const ThumbnailSpace) !std.StringHashMapUnmanaged(usize) {
     switch (space.order) {
         .characters => return config_mod.buildCharacterOrderMap(config.characters.items, allocator),
         .hotkey_groups => {
-            var map: std.StringHashMap(usize) = .init(allocator);
-            errdefer map.deinit();
+            var map: std.StringHashMapUnmanaged(usize) = .empty;
+            errdefer map.deinit(allocator);
             var next_index: usize = 0;
             for ([_]bool{ true, false }) |wants_own_groups| {
                 for (config.hotkey_groups.items) |group| {
                     if ((space.groupIndex(group.name) != null) != wants_own_groups) continue;
                     for (group.characters.items) |name| {
-                        const entry = try map.getOrPut(name);
+                        const entry = try map.getOrPut(allocator, name);
                         if (entry.found_existing) continue;
                         entry.value_ptr.* = next_index;
                         next_index += 1;

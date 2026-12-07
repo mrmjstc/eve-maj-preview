@@ -142,6 +142,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - `deinit` frees everything the type owns and never fails.
 - Store an `allocator` field only when the struct owns allocations it has to free later. Otherwise take it as a parameter.
 - `std.ArrayList` is unmanaged (since 0.16): pass the allocator to `append`/`deinit`, and don't wrap it to hide that.
+- Hash maps are unmanaged too (`std.AutoHashMapUnmanaged`, `std.StringHashMapUnmanaged`, `std.array_hash_map`), as std's array hash maps already are: start from `.empty` and pass the allocator to `put`/`deinit`.
 - Document ownership on every `[]const u8` or pointer field or return value that isn't obviously owned: "Borrows from X" or "Owned; freed in deinit".
 - Use an arena for build-then-discard work (parsing an import, building a JSON reply). Free the arena, not its contents.
 - Pair every allocation in a loop with `errdefer` or explicit cleanup on the `continue` path (see `SystemNameSnapshot.capture`).
@@ -160,8 +161,8 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Saturating and wrapping operators** (`-|`, `+%`) show intent. Use them rather than manual clamps.
 - **`inline`** only where the code doesn't compile without it: Zig reserves it for semantics, not speed. An `inline for` over a tuple of plain values is a `for` over an array: `for ([_]u5{ 16, 8, 0 }) |shift|`.
 - **Enum-keyed arrays** are `std.EnumArray(E, T)`, not `[n]T` indexed by `@backingInt(e)`. An array laid out by position, which an enum only sometimes picks from, stays an array.
-- **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **A value whose meaning depends on a kind** is a tagged union (`union(enum) { node: u16, toggle: Toggle, ... }`), not a `kind` enum beside an integer holding whichever value it needs, so an enum never round-trips through an integer field.
+- **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.
 - **Two or more `bool` parameters** become an options struct or an enum, so a call doesn't read `init(index, count, true, true)`.

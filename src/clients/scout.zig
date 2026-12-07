@@ -71,7 +71,7 @@ pub const Scout = struct {
     pending_name_changes: std.ArrayList(NameChange),
     next_logout_order: u64 = 1,
     /// Title-change, minimize and destroy hooks per tracked process, so other apps' events never wake us.
-    process_hooks: std.AutoHashMap(win32.DWORD, ProcessHooks),
+    process_hooks: std.AutoHashMapUnmanaged(win32.DWORD, ProcessHooks),
     /// Set when a window stops being tracked; update() then unhooks processes left with none, outside any hook callback.
     has_stale_process_hooks: bool = false,
     /// Called from the hooks when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
@@ -96,7 +96,7 @@ pub const Scout = struct {
             .pending_destroyed = .empty,
             .pending_closed = .empty,
             .pending_name_changes = .empty,
-            .process_hooks = .init(allocator),
+            .process_hooks = .empty,
         };
     }
 
@@ -112,7 +112,7 @@ pub const Scout = struct {
         if (hooks.destroy == null) slog.warn("Failed to hook window destroys for pid {} - closed windows will be noticed within a second instead", .{process_id});
         if (hooks.minimize == null) slog.warn("Failed to hook minimizes for pid {} - minimized clients may be noticed a second late", .{process_id});
 
-        self.process_hooks.put(process_id, hooks) catch |err| {
+        self.process_hooks.put(self.allocator, process_id, hooks) catch |err| {
             slog.warn("Failed to record event hooks for pid {}, falling back to scans: {}", .{ process_id, err });
             hooks.unhook();
         };
@@ -154,7 +154,7 @@ pub const Scout = struct {
 
         var hooks = self.process_hooks.valueIterator();
         while (hooks.next()) |process_hooks| process_hooks.unhook();
-        self.process_hooks.deinit();
+        self.process_hooks.deinit(self.allocator);
 
         self.pending_destroyed.deinit(self.allocator);
         freeClosedWindows(self.allocator, &self.pending_closed);

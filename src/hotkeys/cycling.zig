@@ -33,7 +33,7 @@ pub const CycleState = struct {
         self.group_cursors.deinit(allocator);
         if (self.last_notified_name) |name| allocator.free(name);
         if (self.last_all_clients_name) |name| allocator.free(name);
-        self.character_order.deinit();
+        self.character_order.deinit(allocator);
     }
 
     /// Back to no cycle position, for `group_count` saved groups; as when the hotkey manager is recreated after a Save or profile switch.

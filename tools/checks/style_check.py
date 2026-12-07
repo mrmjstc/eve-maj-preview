@@ -614,6 +614,9 @@ def check_idioms(s):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
+        managed_map = re.search(r"\bstd\.(AutoHashMap|StringHashMap|HashMap)\(", code)
+        if managed_map:
+            s.add(i, "managed-map", f"hash maps are unmanaged: use std.{managed_map.group(1)}Unmanaged, start from .empty and pass the allocator (§5)")
         if re.match(r"^\s*(?:pub\s+)?inline\s+fn\s", code):
             s.add(i, "inline-fn", "inline is for semantics: drop it unless the function doesn't compile without it (§6)")
         tuple = re.search(r"\binline for \(\.\{([^{}]*)\}\)", code)
@@ -621,11 +624,11 @@ def check_idioms(s):
             s.add(i, "inline-tuple", "nothing here needs a comptime value: iterate an array, for ([_]T{ ... }) (§6)")
         if re.search(r"\bstd\.mem\.zeroes\(\[", code):
             s.add(i, "zeroes-array", "a zeroed array is @splat(0); std.mem.zeroes is for extern structs (§6)")
+        if re.search(r"@fromBackingInt\((?:@intCast\()?[\w.]+\.\w+\)", code):
+            s.add(i, "enum-in-int", "an enum kept in an integer field: store the enum, or make what holds it a tagged union (§6)")
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
         reported = False
-        if re.search(r"@fromBackingInt\((?:@intCast\()?[\w.]+\.\w+\)", code):
-            s.add(i, "enum-in-int", "an enum kept in an integer field: store the enum, or make what holds it a tagged union (§6)")
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)
             if found:

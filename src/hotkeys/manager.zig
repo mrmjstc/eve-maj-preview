@@ -42,7 +42,7 @@ pub const HotkeyManager = struct {
     global_settings: *const GlobalConfig,
     /// See Borrowed.timer_hwnd.
     timer_hwnd: win32.HWND,
-    hotkey_map: std.AutoHashMap(c_int, HotkeyAction),
+    hotkey_map: std.AutoHashMapUnmanaged(c_int, HotkeyAction),
     /// What the registered actions' index slices borrow from; null while none are registered.
     plan: ?plan_mod.Plan = null,
     /// The suspend hotkey itself stays live.
@@ -64,7 +64,7 @@ pub const HotkeyManager = struct {
             .store = borrowed.store,
             .global_settings = borrowed.global_settings,
             .timer_hwnd = borrowed.timer_hwnd,
-            .hotkey_map = .init(allocator),
+            .hotkey_map = .empty,
         };
     }
 
@@ -120,7 +120,7 @@ pub const HotkeyManager = struct {
         }
         if (registered.isEmpty()) return entry.keys.len;
 
-        self.hotkey_map.put(entry.id, entry.action) catch |err| {
+        self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
             slog.err("Failed to track hotkey ({s}): {}", .{ entry.description, err });
             for (registered.slice()) |virtual_key| hooks.unregister(virtual_key);
             return entry.keys.len;
@@ -305,6 +305,6 @@ pub const HotkeyManager = struct {
 
     pub fn deinit(self: *HotkeyManager) void {
         self.unregisterAll();
-        self.hotkey_map.deinit();
+        self.hotkey_map.deinit(self.allocator);
     }
 };

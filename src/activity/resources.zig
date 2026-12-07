@@ -33,8 +33,8 @@ const VramQuery = struct {
 /// Main thread only, so unlocked.
 pub const ResourceTracker = struct {
     allocator: std.mem.Allocator,
-    cpu_samples: std.AutoHashMap(win32.DWORD, CpuSample),
-    stats: std.AutoHashMap(win32.DWORD, ProcessResourceStats),
+    cpu_samples: std.AutoHashMapUnmanaged(win32.DWORD, CpuSample),
+    stats: std.AutoHashMapUnmanaged(win32.DWORD, ProcessResourceStats),
     logical_processor_count: f32,
     /// Null when the PDH counter couldn't be set up, so VRAM use doesn't show.
     vram_query: ?VramQuery = null,
@@ -43,8 +43,8 @@ pub const ResourceTracker = struct {
     pub fn init(allocator: std.mem.Allocator) ResourceTracker {
         var self: ResourceTracker = .{
             .allocator = allocator,
-            .cpu_samples = .init(allocator),
-            .stats = .init(allocator),
+            .cpu_samples = .empty,
+            .stats = .empty,
             .logical_processor_count = @floatFromInt(@max(win32.GetActiveProcessorCount(win32.ALL_PROCESSOR_GROUPS), 1)),
         };
         self.initVram();
@@ -72,8 +72,8 @@ pub const ResourceTracker = struct {
     pub fn deinit(self: *ResourceTracker) void {
         if (self.vram_query) |vram_query| _ = win32.PdhCloseQuery(vram_query.query);
         self.pdh_buffer.deinit(self.allocator);
-        self.cpu_samples.deinit();
-        self.stats.deinit();
+        self.cpu_samples.deinit(self.allocator);
+        self.stats.deinit(self.allocator);
     }
 
     pub fn getStats(self: *const ResourceTracker, process_id: win32.DWORD) ProcessResourceStats {
@@ -99,7 +99,7 @@ pub const ResourceTracker = struct {
         const handle = win32.OpenProcess(win32.PROCESS_QUERY_LIMITED_INFORMATION, win32.FALSE, process_id) orelse return;
         defer _ = win32.CloseHandle(handle);
 
-        const entry = self.stats.getOrPut(process_id) catch |err| {
+        const entry = self.stats.getOrPut(self.allocator, process_id) catch |err| {
             slog.warn("Failed to track stats for pid {}: {}", .{ process_id, err });
             return;
         };
@@ -119,7 +119,7 @@ pub const ResourceTracker = struct {
                     entry.value_ptr.cpu_percent = @floatCast(std.math.clamp(raw_percent, 0.0, 100.0));
                 }
             }
-            self.cpu_samples.put(process_id, .{ .cpu_time_ms = cpu_time_ms, .wall_time = now }) catch |err| {
+            self.cpu_samples.put(self.allocator, process_id, .{ .cpu_time_ms = cpu_time_ms, .wall_time = now }) catch |err| {
                 slog.warn("Failed to record CPU sample for pid {}: {}", .{ process_id, err });
             };
         }

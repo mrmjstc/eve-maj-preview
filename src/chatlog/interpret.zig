@@ -36,7 +36,7 @@ pub const Interpreter = struct {
     /// Borrows the monitor's queues.
     outbox: Outbox,
     /// Borrows the monitor's set of followed characters, so their own chat never alerts; worker only.
-    own_characters: *const std.StringHashMap(void),
+    own_characters: *const std.StringHashMapUnmanaged(void),
     /// Read by the worker for ore prices, which only change while it's stopped.
     global_settings: ?*const config.GlobalConfig,
     /// Read by the worker; set by setTrackers only while it's stopped.
@@ -362,7 +362,7 @@ const Fixture = struct {
     system_updates: queue.Queue(queue.SystemUpdate),
     notifications: queue.Queue(queue.NotificationEvent),
     intel_sightings: queue.Queue(queue.IntelSighting),
-    own_characters: std.StringHashMap(void),
+    own_characters: std.StringHashMapUnmanaged(void),
     interpreter: Interpreter,
 
     /// Mustn't move afterwards, since the interpreter points into it.
@@ -370,7 +370,7 @@ const Fixture = struct {
         self.system_updates = .init(testing.allocator, testing.io);
         self.notifications = .init(testing.allocator, testing.io);
         self.intel_sightings = .init(testing.allocator, testing.io);
-        self.own_characters = .init(testing.allocator);
+        self.own_characters = .empty;
         self.interpreter = .{
             .allocator = testing.allocator,
             .outbox = .{ .system_updates = &self.system_updates, .notifications = &self.notifications, .intel_sightings = &self.intel_sightings },
@@ -381,7 +381,7 @@ const Fixture = struct {
 
     fn deinit(self: *Fixture) void {
         self.interpreter.deinit();
-        self.own_characters.deinit();
+        self.own_characters.deinit(testing.allocator);
         self.intel_sightings.deinit();
         self.notifications.deinit();
         self.system_updates.deinit();
@@ -645,7 +645,7 @@ test "a followed character's own chat never alerts" {
     fixture.init();
     defer fixture.deinit();
     try listenToFleetIntel(&fixture, &.{"Alpha"});
-    try fixture.own_characters.put("Some Pilot", {});
+    try fixture.own_characters.put(testing.allocator, "Some Pilot", {});
     var file = chatlog("Alpha", "Fleet");
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);

@@ -66,7 +66,7 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
     defer {
         var it = type_ids.keyIterator();
         while (it.next()) |key| allocator.free(key.*);
-        type_ids.deinit();
+        type_ids.deinit(allocator);
     }
 
     var results: std.ArrayList(Price) = .empty;
@@ -114,12 +114,12 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
 }
 
 /// ESI type IDs for each "Compressed <name>" from the public name resolver, leaving out unmatched names; the caller frees the keys and the map.
-fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMap(i64) {
-    var result: std.StringHashMap(i64) = .init(allocator);
+fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMapUnmanaged(i64) {
+    var result: std.StringHashMapUnmanaged(i64) = .empty;
     errdefer {
         var it = result.keyIterator();
         while (it.next()) |key| allocator.free(key.*);
-        result.deinit();
+        result.deinit(allocator);
     }
     if (names.len == 0) return result;
 
@@ -172,7 +172,7 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
 
         const key = try allocator.dupe(u8, base_name);
         errdefer allocator.free(key);
-        try result.put(key, id_value.integer);
+        try result.put(allocator, key, id_value.integer);
     }
 
     return result;

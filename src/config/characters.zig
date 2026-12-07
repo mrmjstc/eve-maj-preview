@@ -85,18 +85,18 @@ pub const CharacterConfig = struct {
 };
 
 /// Name -> first index in the configured Characters list, for ranking thumbnails; caller owns the map.
-pub fn buildCharacterOrderMap(characters: []const CharacterConfig, allocator: std.mem.Allocator) !std.StringHashMap(usize) {
-    var map: std.StringHashMap(usize) = .init(allocator);
-    errdefer map.deinit();
+pub fn buildCharacterOrderMap(characters: []const CharacterConfig, allocator: std.mem.Allocator) !std.StringHashMapUnmanaged(usize) {
+    var map: std.StringHashMapUnmanaged(usize) = .empty;
+    errdefer map.deinit(allocator);
     for (characters, 0..) |character, i| {
-        const entry = try map.getOrPut(character.name);
+        const entry = try map.getOrPut(allocator, character.name);
         if (!entry.found_existing) entry.value_ptr.* = i;
     }
     return map;
 }
 
 /// Names missing from order_map sort last; ties fall back to array position.
-pub fn orderMapLessThan(order_map: *const std.StringHashMap(usize), first_name: []const u8, second_name: []const u8, first_index: usize, second_index: usize) bool {
+pub fn orderMapLessThan(order_map: *const std.StringHashMapUnmanaged(usize), first_name: []const u8, second_name: []const u8, first_index: usize, second_index: usize) bool {
     const first_order = order_map.get(first_name);
     const second_order = order_map.get(second_name);
     if (first_order) |first_rank| {
@@ -112,7 +112,7 @@ const testing = std.testing;
 test "buildCharacterOrderMap keeps each name's first index" {
     const characters = [_]CharacterConfig{ .{ .name = "B" }, .{ .name = "A" }, .{ .name = "B" } };
     var order_map = try buildCharacterOrderMap(&characters, testing.allocator);
-    defer order_map.deinit();
+    defer order_map.deinit(testing.allocator);
     try testing.expectEqual(0, order_map.get("B"));
     try testing.expectEqual(1, order_map.get("A"));
 }
@@ -120,7 +120,7 @@ test "buildCharacterOrderMap keeps each name's first index" {
 test "orderMapLessThan ranks listed names by the list, then unlisted ones last by array position" {
     const characters = [_]CharacterConfig{ .{ .name = "B" }, .{ .name = "A" } };
     var order_map = try buildCharacterOrderMap(&characters, testing.allocator);
-    defer order_map.deinit();
+    defer order_map.deinit(testing.allocator);
     try testing.expect(orderMapLessThan(&order_map, "B", "A", 5, 0));
     try testing.expect(orderMapLessThan(&order_map, "A", "Z", 9, 0));
     try testing.expect(!orderMapLessThan(&order_map, "Z", "A", 0, 9));

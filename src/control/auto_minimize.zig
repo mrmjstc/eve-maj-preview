@@ -15,18 +15,19 @@ const MINIMIZE_RETRY_MS = 1000;
 
 /// App owns it, so a thumbnail set rebuild keeps it.
 pub const AutoMinimizer = struct {
-    last_focused_by_monitor: std.AutoHashMap(win32.HMONITOR, win32.HWND),
+    allocator: std.mem.Allocator,
+    last_focused_by_monitor: std.AutoHashMapUnmanaged(win32.HMONITOR, win32.HWND),
     /// From the hotkey or tray, never saved; dropped once the setting it overrode changes.
     enabled_override: ?Override = null,
 
     const Override = struct { is_enabled: bool, was_setting_enabled: bool };
 
     pub fn init(allocator: std.mem.Allocator) AutoMinimizer {
-        return .{ .last_focused_by_monitor = .init(allocator) };
+        return .{ .allocator = allocator, .last_focused_by_monitor = .empty };
     }
 
     pub fn deinit(self: *AutoMinimizer) void {
-        self.last_focused_by_monitor.deinit();
+        self.last_focused_by_monitor.deinit(self.allocator);
     }
 
     /// For another profile, which starts from its own setting with no focus history.
@@ -77,7 +78,7 @@ pub const AutoMinimizer = struct {
         }
         if (stale) |old_monitor| _ = self.last_focused_by_monitor.remove(old_monitor);
 
-        self.last_focused_by_monitor.put(monitor, source_hwnd) catch |err| {
+        self.last_focused_by_monitor.put(self.allocator, monitor, source_hwnd) catch |err| {
             slog.err("Failed to record last-focused client for monitor: {}", .{err});
         };
     }
