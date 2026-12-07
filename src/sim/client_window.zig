@@ -151,7 +151,7 @@ fn createFont(height: c_int, weight: c_int) ?win32.HFONT {
     return font;
 }
 
-/// Which scout reads the character from.
+/// The title scout reads the character from.
 fn loggedInTitle(buf: []u8) ![:0]const u8 {
     return std.mem.printSentinel(buf, TITLE_PREFIX ++ "{s}", .{g_name}, 0);
 }

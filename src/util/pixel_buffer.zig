@@ -25,7 +25,7 @@ pub const Mask = struct {
     /// The rows touched, so clearing and painting skip the rest.
     top: usize,
     bottom: usize = 0,
-    /// The rightmost pixel touched, one past it; empty while 0.
+    /// One past the rightmost pixel touched; 0 while empty.
     right: usize = 0,
     /// Each row's touched pixels, so shapes far apart don't have the gap between them scanned; owned, freed in deinit.
     row_spans: []RowSpan,
@@ -44,7 +44,7 @@ pub const Mask = struct {
         self.allocator.free(self.row_spans);
     }
 
-    /// Kept while its size stays, so a frame needn't make and zero a whole one; returned empty.
+    /// Keeps the mask while its size is unchanged, so a frame needn't make and zero a new one; returns it empty.
     pub fn ensureSize(mask: *?Mask, allocator: std.mem.Allocator, width: usize, height: usize) !*Mask {
         if (mask.*) |*kept| {
             if (kept.width == width and kept.height == height) {
@@ -70,7 +70,7 @@ pub const Mask = struct {
         self.bottom = 0;
     }
 
-    /// Empty, its bounds run backwards, so they can't be looped over.
+    /// An empty mask's bounds run backwards, so check this before looping over them.
     fn isEmpty(self: *const Mask) bool {
         return self.right == 0;
     }
@@ -377,8 +377,8 @@ pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, w
 }
 
 /// As GDI blends grayscale text, clipped to the canvas; leaves alpha alone.
-/// `light`: rows `width` wide of 0 up to 255, cornered at `left`,`top`, for each channel of `rgb` at least the one under it.
-/// `dark`: the same for the other channels, as GDI covers dark text by another curve.
+/// `light`: coverage from 0 to 255 in rows `width` wide, starting at `left`,`top`, for channels where `rgb` is at least the pixel's.
+/// `dark`: the same for channels where `rgb` is darker, as GDI covers dark text by another curve.
 pub fn fillGdiCoverage(canvas: Canvas, left: i32, top: i32, light: []const u8, dark: []const u8, width: usize, rgb: u32) void {
     if (width == 0) return;
     const first_column: usize = @intCast(@max(0, -left));
@@ -398,7 +398,7 @@ pub fn fillGdiCoverage(canvas: Canvas, left: i32, top: i32, light: []const u8, d
     }
 }
 
-/// What four copies of `coverage`, each one pixel off a different way, cover drawn one over another; `halo` is `coverage`'s size, rows `width` wide.
+/// What four copies of `coverage` cover together, each shifted one pixel in a different direction; `halo` is `coverage`'s size, rows `width` wide.
 pub fn haloCoverage(coverage: []const u8, width: usize, halo: []u8) void {
     const height = coverage.len / width;
     for (0..height) |y| {

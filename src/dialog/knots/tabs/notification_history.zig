@@ -60,7 +60,7 @@ const Look = struct {
     name_colors: [SAMPLES.len]u32,
     name_size: f32,
     small_size: f32,
-    /// The chips' and divider's, the header's small font at the preview's scale.
+    /// The chips' and divider's font size: the header's small font at the preview's scale.
     chip_size: f32,
     sizes: history_look.Metrics,
     /// Shrinks the preview to fit its section; 1 at real size.

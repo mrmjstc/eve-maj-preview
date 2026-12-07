@@ -192,7 +192,7 @@ pub const GlobalConfig = struct {
         return self.load_report.outcome == .missing;
     }
 
-    /// Once the log level is set: reports how load went, then takes a profile's Log Monitoring if the file predates sharing it.
+    /// Call once the log level is set: logs how loading went, and adopts a profile's Log Monitoring if the file was saved before that setting became global.
     pub fn finishLoading(self: *GlobalConfig, io: std.Io) void {
         const report = &self.load_report;
         switch (report.outcome) {
@@ -271,7 +271,7 @@ pub const GlobalConfig = struct {
         return report;
     }
 
-    /// Log Monitoring was a profile setting before it was shared; the profile that last ran brings its own along, once it's taken or found to have none.
+    /// Log Monitoring was a profile setting before it was shared, so the last-run profile's is adopted; tried each start until taken or found missing.
     fn adoptProfileChatlog(self: *GlobalConfig, io: std.Io) void {
         var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
         defer arena_state.deinit();

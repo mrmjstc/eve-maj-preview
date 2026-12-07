@@ -21,9 +21,9 @@ pub const IntelView = struct {
 
 pub const Connection = struct {
     system: SystemIndex = .fromInt(0),
-    /// From the start, which is the first connection and the only one at 0.
+    /// Jumps from the start, which is the first connection and the only one at 0.
     jumps: u8 = 0,
-    /// Of a live pin, in STEP_PERCENT steps; 0 for no pin.
+    /// A live pin's freshness, in STEP_PERCENT steps; 0 for no pin.
     intel_freshness_percent: u8 = 0,
     /// How far a pin's halo has shrunk, in STEP_PERCENT steps.
     intel_shrink_percent: u8 = 0,

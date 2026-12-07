@@ -65,7 +65,7 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
-    /// `group_index` is into `saved`; returns whether `character_name` is now a member, never saving a temporary group's.
+    /// `group_index` is into `saved`; returns whether `character_name` is now a member, though a temporary group's membership is never saved.
     pub fn toggleGroupMember(self: *ProfileStore, group_index: usize, character_name: []const u8) !bool {
         const toggle = try toggleGroupMemberInBoth(&self.live, &self.saved, group_index, character_name);
         if (toggle.should_save) self.persist();

@@ -41,7 +41,7 @@ const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
 /// Fits a system name; a longer text is kept cut short.
 const DRAWN_TEXT_SIZE = 64;
-/// Of the Map Panel's halo, so a new pin doesn't cover a map this small.
+/// A fraction of the Map Panel's ripple halo, so a new pin's doesn't cover a map this small.
 const CONNECTION_HALO_SCALE: f32 = 0.5;
 
 /// Keyed by font only, so whoever changes the text clears `dimensions`.

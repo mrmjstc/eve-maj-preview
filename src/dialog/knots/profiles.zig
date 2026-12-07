@@ -38,13 +38,13 @@ pub const Action = enum {
     /// Moved to a backup, not deleted.
     delete,
     reset,
-    /// Of the saved file, so unsaved edits aren't in it.
+    /// Backs up the saved file, so unsaved edits aren't in it.
     back_up,
-    /// Under the profile's name; the pending backup says which.
+    /// Restores a backup under its profile's name; the pending backup says which.
     restore,
-    /// Over the existing profile, after backing it up; the pending backup says which.
+    /// Restores a backup over the existing profile, after backing that up; the pending backup says which.
     replace_with_backup,
-    /// For good; the name is the backup's file name.
+    /// Deletes a backup for good; the name is the backup's file name.
     delete_backup,
     /// A new profile from the Import dialog's chosen sections.
     import_new,

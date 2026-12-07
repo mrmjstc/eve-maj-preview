@@ -23,7 +23,7 @@ pub const Pace = struct {
         return true;
     }
 
-    /// After a read found the size unchanged; the multiplier it doubled from, or null if it stayed.
+    /// After a read found the size unchanged; returns the multiplier before it doubled, or null if it didn't.
     pub fn idle(self: *Pace, backoff: Backoff) ?u8 {
         self.idle_check_count += 1;
         if (self.idle_check_count < backoff.idle_threshold or self.multiplier >= backoff.max_multiplier) return null;
@@ -48,7 +48,7 @@ pub const Pace = struct {
 pub const Growth = enum {
     /// The size is what the last caught-up read saw.
     unchanged,
-    /// Below what's been read: EVE only appends, so something else rewrote it, and replaying would refire old events.
+    /// Smaller than what's already been read: EVE only appends, so something else rewrote the file, and replaying it would refire old events.
     shrank,
     grew,
 };

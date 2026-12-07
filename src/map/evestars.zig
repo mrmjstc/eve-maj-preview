@@ -15,7 +15,7 @@ pub const SITE_URL = "https://evestars.net";
 const BASE_URL = SITE_URL ++ "/api/v1";
 /// More groups and characters than this go unlisted.
 pub const MAX_TARGETS = 64;
-/// A send's result and the Ansiblex warning.
+/// Room for a send's result and the Ansiblex warning.
 const NOTICE_MAX_LINES = 2;
 pub const ANSIBLEX_ZONE_COUNT = 5;
 
@@ -195,7 +195,7 @@ pub const AvoidList = struct {
 
 /// Who a destination can be sent to.
 pub const Target = struct {
-    /// Goes to Eve Stars rather than the name, which a group and a character can share.
+    /// Sent to Eve Stars instead of the name, which a group and a character can share.
     id: u64,
     name: Text,
     kind: Kind,
@@ -532,7 +532,7 @@ fn isOffline(row: CharacterRow) bool {
     return row.online == false;
 }
 
-/// Of `member_ids`; searched linearly, as an account has only a few dozen characters.
+/// How many of `member_ids` could take the route; searched linearly, as an account has only a few dozen characters.
 fn reachableCount(characters: []const CharacterRow, member_ids: []const u64) usize {
     var count: usize = 0;
     for (characters) |row| {

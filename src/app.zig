@@ -113,7 +113,7 @@ pub const Persistent = struct {
     ore_prices: ore_prices_mod.Fetcher,
 };
 
-/// App's parts control/restart.zig rebuilds, so never cached elsewhere: read them from here each time.
+/// The parts control/restart.zig rebuilds, so never cache them elsewhere; read them from here each time.
 pub const Rebuilt = struct {
     thumbnail_set: ?*ThumbnailSet = null,
     /// Non-null only while the view mode shows the client list: made and dropped with `thumbnail_set`, and by followViewMode.
@@ -444,7 +444,7 @@ pub const App = struct {
         if (self.rebuilt.list_window) |*list_window| list_window.redraw();
     }
 
-    /// In place, to the running profile's view mode: makes or drops the client list, and drops the thumbnails for a mode without them; populate remakes them.
+    /// Applies the view mode in place: adds or removes the client list, and drops thumbnails for a mode without them, which populate remakes.
     pub fn followViewMode(self: *App) void {
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         const view_mode = self.store.live.display.view_mode;
@@ -635,7 +635,7 @@ pub const App = struct {
         };
     }
 
-    /// Writes what only teardown would, for an exit that skips it: Windows ending the session, or a background thread outlasting the wait at exit.
+    /// Saves what teardown would, for exits that skip teardown: Windows ending the session, or a background thread outlasting the exit wait.
     pub fn saveBeforeAbruptExit(self: *App) void {
         self.persistent.auto_colors.flush();
         self.persistent.cpu_priority.restoreAll();
@@ -886,7 +886,7 @@ pub const App = struct {
         }
     }
 
-    /// The History Panel's list and the Intel Panel's.
+    /// Empties the History Panel's list and the Intel Panel's.
     fn clearNotificationHistories(self: *App) void {
         self.persistent.notifications.history.clear();
         self.persistent.intel.history.clear();

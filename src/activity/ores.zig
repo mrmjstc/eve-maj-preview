@@ -116,13 +116,13 @@ pub fn price(saved: anytype, name: []const u8) ?f64 {
     return null;
 }
 
-/// Never fetched counts, since the catalogue's snapshot is older still, and so does a fetch dated after `now_seconds`, which a clock set wrong left.
+/// Never-fetched prices count as stale, since the catalogue's snapshot is older still, and so does a fetch dated in the future by a wrong clock.
 pub fn arePricesStale(fetched_at_seconds: i64, now_seconds: i64, max_age_seconds: i64) bool {
     if (fetched_at_seconds <= 0 or fetched_at_seconds > now_seconds) return true;
     return now_seconds - fetched_at_seconds >= max_age_seconds;
 }
 
-/// `entries` is a slice of anything with a `name` field; past `is_exact`, a grade variant of the name matches too.
+/// `entries` is a slice of anything with a `name` field; unless `is_exact`, a grade variant of the name matches too.
 pub fn find(entries: anytype, name: []const u8, comptime is_exact: bool) ?@TypeOf(entries[0]) {
     for (entries) |entry| {
         const is_match = if (is_exact) std.mem.eql(u8, entry.name, name) else isGradeVariant(name, entry.name);

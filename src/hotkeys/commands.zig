@@ -52,7 +52,7 @@ pub const Outcome = union(enum) {
 pub const Commands = struct {
     /// For the scratch lists the cycle and launch commands build; Commands itself owns nothing.
     allocator: std.mem.Allocator,
-    /// The saved profile, which the bindings and the groups and characters their ids index into come from; other settings read live().
+    /// The saved profile: the bindings come from it, and their ids index its groups and characters; other settings read live().
     config: *const config_mod.Config,
     /// Borrowed from App.
     store: *config_mod.ProfileStore,

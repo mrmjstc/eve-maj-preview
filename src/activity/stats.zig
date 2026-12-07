@@ -87,7 +87,7 @@ pub const ActivityStats = struct {
         return changed;
     }
 
-    /// Back to never heard from the combat, mining and bounty trackers, keeping resource usage and ping.
+    /// Forgets what the combat, mining and bounty trackers reported, keeping resource usage and ping.
     pub fn clearLogReadings(self: *ActivityStats) bool {
         const had_any = self.has_dps or self.has_mining or self.has_bounty;
         self.* = .{

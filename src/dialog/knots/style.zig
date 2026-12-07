@@ -106,7 +106,7 @@ const SECTION_GAP = 18;
 const CONTENT_MARGIN = 12;
 const CARD_BORDER_WIDTH = 1;
 const SCROLLBAR_THICKNESS = 6;
-/// Just clears the scrollbar, since a pane of rows already sits a row's inset inside them.
+/// Just clears the scrollbar, since a pane's rows already sit a row's inset in from its edge.
 pub const ROW_SCROLLBAR_GUTTER = SCROLLBAR_THICKNESS + 2;
 pub const LABEL_WIDTH = 190;
 
@@ -986,7 +986,7 @@ pub const bench_eye_on: Style = bench_eye.with(.{
 pub const bench_eye_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fixed(glyphs.TAB_SIZE) };
 /// Wide enough for the longest part's name and its switch.
 pub const PART_LIST_WIDTH = 196;
-/// A preview's parts, one a row, like a roster.
+/// A preview's parts, one per row, like a roster.
 pub const part_list: Style = .{
     .width = .fixed(PART_LIST_WIDTH),
     .direction = .column,
@@ -1107,7 +1107,7 @@ pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CO
 pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, ROW_INSET) };
 /// A master-detail filling the rest of its section, for a tab that fills the window.
 pub const master_detail_fill: Style = master_detail.with(.{ .height = .grow() });
-/// A little over a space with Behavior and Order By needs, so picking another space doesn't resize the card.
+/// A little over the height a space with Behavior and Order By needs, so picking another space doesn't resize the card.
 pub const spaces_master_detail: Style = master_detail.with(.{ .height = .{ .kind = .fit, .min = 420 } });
 /// A roster in a scrolling tab whose rows scroll inside it, so adding one doesn't push it off the bottom.
 pub const roster_fixed: Style = roster.with(.{ .height = .fixed(220) });
@@ -1221,7 +1221,7 @@ pub const hotkey_remove: Style = .{
     },
     .active = &.{ .state_layer = 0 },
 };
-/// A hotkey's combos and buttons at the row's right edge; a control tall, so the row keeps its height when a full hotkey loses its +.
+/// A hotkey's combos and buttons at the row's right edge; as tall as a control, so the row keeps its height when a full hotkey loses its +.
 pub const hotkey_row: Style = inline_row.with(.{ .justify = .end, .height = .{ .kind = .fit, .min = CONTROL_HEIGHT } });
 /// hotkey_row in an aligned row, whose growing label already pushes it right.
 pub const hotkey_row_fit: Style = hotkey_row.with(.{ .width = .fit() });

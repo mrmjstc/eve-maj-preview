@@ -82,7 +82,7 @@ pub fn setForegroundWindow(hwnd: win32.HWND) bool {
     return win32.toBool(win32.SetForegroundWindow(hwnd));
 }
 
-/// Once focus is outside the clients the lock is for.
+/// Call once focus is outside the clients the lock is for.
 pub fn unlock() void {
     if (!g_is_locked) return;
     g_is_locked = false;

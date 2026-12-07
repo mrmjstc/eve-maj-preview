@@ -72,7 +72,7 @@ pub const RowRole = enum {
 pub const PopupRow = struct {
     text: FixedText,
     color: u32 = palette.TEXT,
-    /// A menu row's ends its text, set a gap after the rest.
+    /// In a menu row, the text's last stretch, set a gap after the rest.
     accent: ?Accent = null,
     /// A menu row's, flush right in the small font; empty for none.
     value: FixedText = .{},

@@ -62,7 +62,7 @@ const SystemStats = stats_mod.SystemStats;
 const TrafficSpan = types.TrafficSpan;
 const slog = log.Scoped("map_panel");
 
-/// The metric's or the jump range's, the storms' and the incursions'.
+/// One legend each for the metric or jump range, the storms and the incursions.
 const MAX_LEGENDS = 3;
 /// Fits a wormhole row's longest ship size, its gap and a u16 of hours.
 const DETAIL_TEXT_MAX = 16;
@@ -198,7 +198,7 @@ pub const Painter = struct {
         return cardWidth(dc, self.legends(scene, &paint, &legend_buffer), text);
     }
 
-    /// The metric's, or the jump range's while one shows, then any storms' and incursions'; `buffer` holds what's returned.
+    /// The metric's legend, or the jump range's while one shows, then any for storms and incursions; `buffer` holds what's returned.
     fn legends(self: *const Painter, scene: Scene, paint: *const MapPaint, buffer: *[MAX_LEGENDS]text_mod.Legend) []const text_mod.Legend {
         buffer[0] = if (self.state.reach) |*reach| text_mod.rangeLegend(reach) else legendFor(scene, paint, self.state.layout.nodes[0..self.state.layout.node_count]);
         var count: usize = 1;
@@ -309,7 +309,7 @@ pub const Painter = struct {
         }
     }
 
-    /// Under a tab a hub, a line a connection: its system, region, and the largest ship and hours left.
+    /// A tab per hub, then a line per connection: its system, region, largest ship and hours left.
     fn drawWormholeCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
         finishGdiDrawing();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.wormhole_row), self.state.hover == .wormhole_header);
@@ -351,7 +351,7 @@ pub const Painter = struct {
         }
     }
 
-    /// A line a sov timer: its system, constellation, and its countdown or the defender's score.
+    /// A line per sov timer: its system, constellation, and its countdown or the defender's score.
     fn drawTimerCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
         finishGdiDrawing();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.timer_row), self.state.hover == .timer_header);
@@ -379,7 +379,7 @@ pub const Painter = struct {
         }
     }
 
-    /// A line a pinned system: its system and region.
+    /// A line per pinned system: its system and region.
     fn drawPinnedCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard) void {
         finishGdiDrawing();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.pinned_row), self.state.hover == .pinned_header);
@@ -412,7 +412,7 @@ pub const Painter = struct {
         _ = panel_chrome.drawFitted(dc, row.place, place_left, top, list_look.MUTED, right - detail_width - look.LEGEND_VALUE_GAP - place_left);
     }
 
-    /// Two lines a kill: its ship and value, then its system, victim and age.
+    /// Two lines per kill: its ship and value, then its system, victim and age.
     fn drawKillRows(self: *const Painter, dc: win32.HDC, text: panel_chrome.Text, card: *const look.IntelCard, scene: Scene) void {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
@@ -542,7 +542,7 @@ pub const Painter = struct {
         }
     }
 
-    /// Around the bubble of the region holding `system`, steps out from those drawn before it.
+    /// Around the bubble of the region holding `system`, stepping out past rings already drawn there.
     fn drawRegionRing(self: *const Painter, canvas: pixel_buffer.Canvas, system: SystemIndex, ring_color: u32, ring_gaps: *[universe.REGION_COUNT]f32) void {
         const region = universe.systemInfo(system).region;
         const bubble = self.state.overview.bubbles[region.toInt()];
@@ -657,7 +657,7 @@ pub const Painter = struct {
         }
     }
 
-    /// One tag a system, naming the active client if it's there, as a stack of rings can't say who's where.
+    /// One tag per system, naming the active client if it's there, as a stack of rings can't say who's where.
     fn drawClientTags(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, text: panel_chrome.Text, paint: *const MapPaint) void {
         if (!self.config.map_panel.show_character_names) return;
         const dc = bitmap.mem_dc;
@@ -819,7 +819,7 @@ pub const Painter = struct {
         if (self.has_eve_stars) self.drawAvoidMarks(canvas, &scene.destinations.avoid);
     }
 
-    /// A ripple for each new kill, and one mark a system for its newest, fading over the kills' lifetime.
+    /// A ripple for each new kill, and one mark per system for its newest, fading over the kills' lifetime.
     fn drawKills(self: *const Painter, canvas: pixel_buffer.Canvas, kills: *const Kills, now_seconds: i64, now_ms: u64, scale: f32) void {
         const layout = &self.state.layout;
         const lifetime_seconds = self.config.map_panel.killLifetimeSeconds();

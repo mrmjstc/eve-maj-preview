@@ -6,7 +6,7 @@ const fonts = @import("../platform/fonts.zig");
 pub const FontWeight = fonts.FontWeight;
 /// Every font setting's default: the dialog's bundled face, so all text matches it.
 pub const DEFAULT_FONT = fonts.UI_FACE;
-/// Every font setting's default size, the dialog's body text's.
+/// Every font setting's default size: the dialog's body text size.
 pub const DEFAULT_FONT_SIZE: i32 = 12;
 
 pub const BorderStyle = enum {

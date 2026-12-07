@@ -138,7 +138,7 @@ pub const PanelWindow = struct {
         _ = win32.DestroyWindow(self.hwnd);
     }
 
-    /// Lets the window proc find `owner` through ownerOf; once `owner` is where it stays, as messages before then find none.
+    /// Lets the window proc find `owner` through ownerOf; call once `owner` is where it stays, as messages before then find none.
     pub fn attachOwner(self: *const PanelWindow, owner: *anyopaque) !void {
         if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return error.SetPropFailed;
     }

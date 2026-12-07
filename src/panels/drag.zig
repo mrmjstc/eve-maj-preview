@@ -19,7 +19,7 @@ pub const PanelDrag = struct {
     /// How far in from the window rect each side of the drawn frame sits; nonzero only for a normal window's invisible resize borders.
     frame_inset: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
 
-    /// From the press, if the button is still down, so the panel keeps the cursor's grip; else, as from the keyboard, from the cursor now.
+    /// Measured from the press while the button is still down, so the panel keeps the cursor's grip, else from the cursor now, as a keyboard move is.
     fn begin(self: *PanelDrag, hwnd: win32.HWND) void {
         const press = self.press_cursor;
         self.press_cursor = null;

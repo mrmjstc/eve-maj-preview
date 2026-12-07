@@ -73,7 +73,7 @@ const ComboSharers = struct {
     indices: std.ArrayList(usize),
 };
 
-/// The bindings build lets share a combo with their own kind, cycling through each other in order.
+/// The kinds of binding `build` lets share a combo with others of their kind, cycling through them in order.
 const SharerKind = enum { other, character, group_forward, group_backward };
 
 /// How many bindings hold one combo, and whether they're all of one SharerKind.

@@ -33,7 +33,7 @@ pub const StackedArea = struct {
     right: i32,
     line_gap: i32,
     shows_timestamp: bool,
-    /// Off draws the first line in the name colour rather than the lead's.
+    /// When off, the first line takes the name colour rather than the lead's.
     shows_leads: bool,
 };
 
@@ -58,7 +58,7 @@ pub const NameLines = struct {
 pub const HistoryPlace = struct {
     /// The whole row, across the panel.
     box: Box,
-    /// The first line's, as tall as a folded row.
+    /// The first line's height, the same as a folded row's.
     line_height: i32,
     is_new: bool,
     is_hovered: bool,
@@ -256,7 +256,7 @@ pub fn drawEarlier(canvas: Canvas, dc: win32.HDC, font: win32.HFONT, top: i32, p
     pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = right, .bottom = rule_top + 1 }, list_look.DIVIDER);
 }
 
-/// Flush against `right`, no further left than `left`, then moves `right` past it and a gap; UTF-8.
+/// Ends at `right` but starts no further left than `left`, then moves `right` left past it and a gap; UTF-8.
 fn drawMutedBefore(dc: win32.HDC, text: []const u8, left: i32, right: *i32, top: i32) void {
     right.* -= panel_chrome.wideTextWidth(dc, text);
     panel_chrome.drawWideLine(dc, text, @max(left, right.*), top, list_look.MUTED);

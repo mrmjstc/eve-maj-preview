@@ -95,7 +95,7 @@ pub const ZkillFeed = struct {
         return self.job.isBusy();
     }
 
-    /// Main thread, while not running: only ids `names` holds stay asked, so others are asked again; a failure may leave none.
+    /// Main thread, while not running: forgets every asked id that `names` doesn't hold, so those are asked again; a failure may forget them all.
     pub fn resetAsked(self: *ZkillFeed, allocator: std.mem.Allocator, names: *const zkill.Names) !void {
         self.asked_ids.clearAndFree(allocator);
         try self.asked_ids.ensureTotalCapacity(allocator, @intCast(names.count()));

@@ -32,7 +32,7 @@ pub const Context = struct {
     arena: std.mem.Allocator,
     /// The document's own allocator, which owns everything an edit stores.
     allocator: std.mem.Allocator,
-    /// Borrowed from whoever owns the document; what an `insert` gives its item.
+    /// Borrowed from whoever owns the document; hands out the id an `insert` gives its item.
     ids: *Ids,
 };
 

@@ -44,7 +44,7 @@ pub const TOOLTIP_MAX_LINES = 14;
 pub const TOOLTIP_LINE_MAX = 128;
 /// Below a legend's title and scale.
 const LEGEND_MAX_ROWS = 6;
-/// The rows of a range's legend left to name regions, past its total and what the rest sum to.
+/// The rows a range's legend has left for naming regions, after its total and the line summing the rest.
 const RANGE_LEGEND_REGIONS = LEGEND_MAX_ROWS - 2;
 /// Past this, a line of who's in a system stops naming them.
 const MAX_CHARACTERS_NAMED = 4;
@@ -659,7 +659,7 @@ fn signatureText(signature: *const FixedText) []const u8 {
     return if (signature.length > 0) signature.slice() else "unscanned";
 }
 
-/// A line a hub `system` links to, and for Turnur itself how many link to it.
+/// One line per hub `system` links to, and for Turnur itself how many systems link to it.
 fn addWormholes(tooltip: *Tooltip, connections: *const Connections, system: SystemIndex) void {
     if (universe.systemInfo(system).id == wormholes_mod.TURNUR_ID) tooltip.addColoredRow("Wormholes", look.WORMHOLE, "{d} connections from Turnur", .{connections.countTo(.turnur)});
     for (connections.slice()) |*connection| {
@@ -668,7 +668,7 @@ fn addWormholes(tooltip: *Tooltip, connections: *const Connections, system: Syst
     }
 }
 
-/// A line a gate out of `system`.
+/// One line per gate out of `system`.
 fn addBridges(tooltip: *Tooltip, bridges: *const Bridges, system: SystemIndex) void {
     for (bridges.slice()) |bridge| {
         if (bridge.from != system) continue;
@@ -692,7 +692,7 @@ fn reachesMore(reach: *const jump_range.Reach, first: RegionIndex, second: Regio
     return first.toInt() < second.toInt();
 }
 
-/// Distances to two places, as one just past the range would round to it at one.
+/// Distances to two decimal places, since at one a distance just past the range would round down to it.
 fn addRange(tooltip: *Tooltip, reach: *const jump_range.Reach, system: SystemIndex) void {
     if (system == reach.origin) {
         tooltip.addRow("Jump range", "{s}, from here", .{jump_range.shipName(reach.ship)});
@@ -703,7 +703,7 @@ fn addRange(tooltip: *Tooltip, reach: *const jump_range.Reach, system: SystemInd
     tooltip.addColoredRow("Jump range", if (is_reached) list_look.NAME else list_look.MUTED, "{d:.2} ly from {s}{s}", .{ jump_range.distanceLightYears(reach.origin, system), universe.systemName(reach.origin), why_not });
 }
 
-/// One line a storm, as overlapping ones both apply.
+/// One line per storm, as overlapping ones both apply.
 fn addStorms(tooltip: *Tooltip, storms: *const Storms, system: SystemIndex) void {
     for (storms.slice()) |*storm| {
         const zone = storm.zoneOf(system) orelse continue;

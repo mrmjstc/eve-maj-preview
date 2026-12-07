@@ -156,7 +156,7 @@ pub const Line = struct {
     /// Into the rows.
     first_row_index: usize,
     row_count: usize,
-    /// Over the `row_count` rows from `first_row_index`, rather than those rows.
+    /// A system's heading over those rows, rather than the rows themselves.
     is_heading: bool = false,
 };
 
@@ -187,7 +187,7 @@ pub fn metrics(list_settings: *const ListViewConfig) Metrics {
     };
 }
 
-/// A row whose main text is drawn at `font_size`; the History Panel's too.
+/// For a row whose main text is drawn at `font_size`; the History Panel uses it too.
 pub fn rowHeight(font_size: i32) i32 {
     return @max(MIN_ROW_HEIGHT, lineHeight(font_size) + ROW_TEXT_PADDING);
 }

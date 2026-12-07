@@ -54,7 +54,7 @@ pub const IntelPanel = struct {
     /// Null until start.
     links: ?Links = null,
 
-    /// Creates the window if the context's profile shows it alone; in place, as the window is linked to where it's stored.
+    /// Creates the window if the context's profile shows it alone; call it where the panel will stay, as the window links back to it.
     pub fn start(self: *IntelPanel, context: panel_host.Context, links: Links) void {
         self.links = links;
         self.was_attached = context.store.live.intel_panel.attached;
@@ -620,7 +620,7 @@ const RowText = struct {
     system_font: win32.HFONT,
     message_font: win32.HFONT,
     small_font: win32.HFONT,
-    /// The message font's.
+    /// The message font's height.
     name_height: i32,
 };
 

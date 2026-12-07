@@ -26,9 +26,9 @@ pub const PART_PADDING: i32 = 3;
 const PART_RADIUS: f32 = 3;
 /// style.bench_stage's padding either side of the preview.
 const STAGE_PADDING_X: f32 = 12;
-/// Under the part keys, so a row's key can't meet a part's.
+/// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
-/// The previews' mining sample: two lasers cycling of three.
+/// The previews' mining sample: two of three fitted lasers cycling.
 pub const SAMPLE_LASERS: laser_glyphs.Lasers = .{ .active_count = 2, .fitted_count = 3 };
 
 /// A preview's stage across the top, then its parts list beside the selected part's settings; the caller fills it in that order and closes it.
@@ -117,12 +117,12 @@ pub const Part = struct {
         /// The stage's Show Off is on.
         shows_off: bool,
 
-        /// Off, unselected and not asked for: drawn unseen, keeping its room.
+        /// Off, unselected and Show Off is off: drawn invisibly, still taking its space.
         pub fn isHidden(self: State) bool {
             return !self.is_shown and !self.is_selected and !self.shows_off;
         }
 
-        /// For what the part holds, which the part's own opacity doesn't reach: none while hidden, faded while off.
+        /// Opacity for the part's contents, which its own opacity doesn't reach: none while hidden, faded while off.
         pub fn contentOpacity(self: State) f32 {
             if (self.isHidden()) return 0;
             return if (self.is_shown) 1 else style.OFF_TEXT_OPACITY;
@@ -186,7 +186,7 @@ pub fn Picker(comptime Kind: type) type {
             /// English; translated when drawn.
             label: []const u8,
             is_shown: bool,
-            /// The dot's, e.g. the part's text colour.
+            /// The dot's colour, e.g. the part's text colour.
             color: u32,
             /// A rule goes above it.
             starts_group: bool = false,
@@ -237,7 +237,7 @@ pub fn Picker(comptime Kind: type) type {
             context.requestRedraw();
         }
 
-        /// One row per part: its dot and name, which select it, then whatever on switch `draw_switch` draws for it, named after the part.
+        /// One row per part: its dot and name, which select it, then the switch `draw_switch` draws for it, named after the part.
         pub fn partList(self: *Self, window: *Window, context: *ui.Frame, rows: []const Row, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
             var hovered: ?Kind = null;
             for (rows, 0..) |row, index| {

@@ -30,7 +30,7 @@ pub const Traffic = struct {
         return self.feed.isBusy();
     }
 
-    /// Takes any replies, giving `stats` its NPC delta's hour before when Eve Stars' last hour is the one it holds.
+    /// Takes any replies, and gives `stats` the hour before for its NPC delta when Eve Stars' last hour matches the one `stats` holds.
     pub fn poll(self: *Traffic, stats: ?*Snapshot) void {
         if (self.feed.takeTotals()) |fresh| {
             const slot = self.activities.getPtr(fresh.span);

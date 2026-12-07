@@ -202,7 +202,7 @@ pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config 
     };
 }
 
-/// Malformed, it's backed up and defaults load, or error.UnreadableProfileKept; a name differing only in case takes the file's spelling.
+/// A malformed file is backed up and defaults load, or it fails with UnreadableProfileKept; a name differing only in case takes the file's spelling.
 pub fn loadExisting(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
     try validateName(name);
     try ensureDir(allocator, io);

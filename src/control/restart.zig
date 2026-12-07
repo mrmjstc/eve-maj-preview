@@ -88,7 +88,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();
             app.persistent.roster.restartMinimizeDelays(win32.Ticks.now());
-            // Not dumped as at startup: it stalled switches with the debug console open.
+            // Not dumped in full as at startup: that stalled profile switches while the debug console was open.
             slog.info("Loaded new config: {s}", .{app.store.saved.profile_name});
             app.syncPanels();
         },
@@ -106,7 +106,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         },
         .restyle_thumbnail_set => {
             const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
-            // As a new set would start: no zoom on a thumbnail about to move, and no hide by hand left from the last profile.
+            // Reset as a new set would start: no hover zoom on a thumbnail about to move, and no hand-hidden state left from the last profile.
             thumbnail_set.hideHoverZoom();
             thumbnail_set.resetVisibility();
             app.followViewMode();

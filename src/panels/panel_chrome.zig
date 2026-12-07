@@ -96,7 +96,7 @@ var g_recorder: ?*TextRecorder = null;
 /// The rendering panel's record, while g_recorder is set; main thread only.
 var g_record: ?*drawn_text.Record = null;
 
-/// With the panel's font selected and its text recorded, as Frame.end undoes.
+/// Leaves the panel's font selected and its text recording, both of which Frame.end undoes.
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
     startRecording(panel.hwnd);

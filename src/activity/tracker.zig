@@ -23,7 +23,7 @@ const WindowSum = struct {
     after_first_moment_count: usize = 0,
     newest: Ticks = .{},
 
-    /// With nothing after the first moment, `to_now` rates the window's total as it will read once the streak is that old, and `to_newest` waits.
+    /// While a streak has only its first moment, `to_now` spreads the total over the whole window, and `to_newest` gives no rate yet.
     const WarmUp = enum { to_now, to_newest };
 
     fn add(self: *WindowSum, amount: f32, timestamp: Ticks, streak_start: Ticks) void {
@@ -36,7 +36,7 @@ const WindowSum = struct {
         }
     }
 
-    /// The total rated to now or the newest event, within what a full ring covers, a young streak's from its start; null while too short to trust.
+    /// Per second over the full ring's span, else the window once the streak fills it, else the streak so far; null while too short to trust.
     fn rate(self: WindowSum, streak_start: Ticks, now: Ticks, window_ms: u64, ring_full_from: ?Ticks, warm_up: WarmUp) ?f32 {
         if (self.event_count == 0) return 0.0;
         if (ring_full_from) |from| {
@@ -179,7 +179,7 @@ pub const MiningWindow = struct {
         return .{ .m3 = self.computeRate(now), .isk = self.computeIskRate(now) };
     }
 
-    /// True once when a laser has sat idle for `idle_ms` while another keeps mining; all of them stopping is the stopped alert's.
+    /// True once when a laser has sat idle for `idle_ms` while another keeps mining; every laser stopping raises the stopped alert instead.
     pub fn checkIdleAlert(self: *MiningWindow, now: Ticks, idle_ms: u64) bool {
         const laser_counts = self.lasers.counts(now.ms);
         if (laser_counts.active_count == 0 or laser_counts.active_count >= laser_counts.fitted_count) {

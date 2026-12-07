@@ -62,7 +62,7 @@ pub const RowInput = struct {
     apply_hover_cursor: *const fn () bool,
 };
 
-/// What the list follows of the thumbnails; with no thumbnail set, as if shown.
+/// What the list follows of the thumbnails; with no thumbnail set, it acts as if they're shown.
 pub const View = struct {
     /// False once the visibility toggle or auto-hide has hidden the thumbnails.
     are_thumbnails_shown: bool = true,
@@ -359,7 +359,7 @@ pub const ListWindow = struct {
         };
     }
 
-    /// From cycling, which goes by name.
+    /// Uses cycling's exclusions, which go by name.
     fn isExcluded(self: *const ListWindow, client: *const Client) bool {
         const exclusions = self.host.exclusions() orelse return false;
         return exclusions.contains(client.character_name);
@@ -519,7 +519,7 @@ pub const ListWindow = struct {
             row_names.* = .{ .display_name = client.display_name, .character_name = client.character_name, .system_name = client.system_name };
             if (look.is_hidden) continue;
             try self.rows.append(self.panel.allocator, i);
-            // As a thumbnail stays up while hidden: a revealing alert or a drag.
+            // Shown for the same reasons a hidden thumbnail stays up: a revealing alert or a drag.
             if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.hwnd == view.dragged_hwnd) has_visible_row = true;
         }
         self.are_looks_stale = false;
@@ -774,7 +774,7 @@ const Lead = struct { length: usize, color: u32 };
 const PillColors = struct {
     /// The newest notification's border colour.
     alert: u32,
-    /// The pill's own notification's or the list's chip colour; null for a shade of `alert`.
+    /// The pill's notification's own colour, else the list's chip colour; null for a shade of `alert`.
     chip: ?u32,
 };
 
@@ -788,7 +788,7 @@ fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "{d} {s}", .{ count, if (count == 1) "alert" else "alerts" }) catch unreachable;
 }
 
-/// When the thumbnail shows one: any entry's text, or the newest's border, which alone governs it.
+/// Whether the thumbnail would show an alert: any entry with text, or a border on the newest, since only the newest sets the border.
 fn isAlerting(alerts: *const NotificationStack) bool {
     const newest = alerts.newest() orelse return false;
     return newest.shows_border or alerts.newestWithText() != null;

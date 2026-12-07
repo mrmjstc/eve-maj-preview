@@ -67,7 +67,7 @@ const ChromeShown = struct {
     has_span_room: bool,
     /// The span bar itself, for Eve Stars' longer sums.
     shows_spans: bool,
-    /// The legends' card's, so the toggle bar can keep clear of it.
+    /// The legends' card's width, so the toggle bar can keep clear of it.
     legend_width: i32,
 };
 
@@ -655,7 +655,7 @@ pub const MapPanelWindow = struct {
         self.state.labels_signature = null;
     }
 
-    /// After `layout` is built, which drops them; set only on a change, as setting them drops their names.
+    /// Call after `layout` is built, as a build drops them; sets them only when they change, as setting them drops their names.
     fn ensurePortals(self: *MapPanelWindow, scene: Scene) void {
         const map_layout = &self.state.layout;
         var ends: [layout.MAX_PORTALS]layout.PortalEnd = undefined;
@@ -981,7 +981,7 @@ fn showDropped(destinations: *Destinations, dropped: RegionIndex) void {
     destinations.showInfo(.print("Dropped {s}: the map shows {d} regions at most", .{ universe.regionName(dropped), layout.MAX_REGIONS }), win32.Ticks.now().ms);
 }
 
-/// 0 past the regions shown, as the settings save it.
+/// Padded with 0 past the regions shown, as the settings save it.
 fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
     var ids: [layout.MAX_REGIONS]u32 = @splat(0);
     for (regions.slice(), ids[0..regions.count]) |region, *id| id.* = universe.regionId(region);

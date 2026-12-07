@@ -11,7 +11,7 @@ pub const Selection = struct {
         if (self.index >= count) self.index = count - 1;
     }
 
-    /// Onto the item that took `removed`'s place, else the new last, once the list is `count` long.
+    /// Moves onto the item that took `removed`'s place, or the new last item; `count` is the list's new length.
     pub fn afterRemove(self: *Selection, removed: usize, count: usize) void {
         self.index = @min(removed, count -| 1);
     }

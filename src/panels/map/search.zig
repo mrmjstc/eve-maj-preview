@@ -10,7 +10,7 @@ const fixed_text = @import("../../util/fixed_text.zig");
 const FixedText = fixed_text.FixedText;
 const PopupRow = popup_look.PopupRow;
 
-/// One a hit, or the status line while there are none.
+/// One row per hit, or the status line while there are none.
 pub const MAX_ROWS = search.MAX_HITS;
 /// WM_CHAR's character for the Backspace key.
 const BACKSPACE = 0x08;

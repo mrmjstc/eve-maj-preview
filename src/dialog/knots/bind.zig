@@ -654,7 +654,7 @@ fn fieldKey(ref: anytype, comptime field: []const u8) ui.Key {
     return ui.Key.str("knots.bind:" ++ @typeName(T) ++ "." ++ field).indexed(ref.index);
 }
 
-/// Debug only: typing something else is the user's to see, as the box shows the old value again.
+/// Debug only: the user already sees the mistake, as the box goes back to the old value.
 fn logNotANumber(typed: []const u8, err: std.fmt.ParseFloatError) void {
     slog.debug("Kept the previous value: '{s}' isn't a number: {}", .{ typed, err });
 }

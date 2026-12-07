@@ -50,7 +50,7 @@ const Chip = struct {
     group_index: usize = 0,
 };
 
-/// Unassigned characters or login-screen clients: who a built-in space holds, or a space can take.
+/// Who a built-in space holds and other spaces can take: unassigned characters or login-screen clients.
 const Destination = enum {
     unassigned,
     login_screen,

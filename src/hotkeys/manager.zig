@@ -34,7 +34,7 @@ pub const Borrowed = struct {
 
 pub const HotkeyManager = struct {
     allocator: std.mem.Allocator,
-    /// The saved copy, for the bindings and the groups and characters their ids index into; other settings read live().
+    /// The saved copy: the bindings come from it, and their ids index its groups and characters; other settings read live().
     config: *const config_mod.Config,
     /// Borrowed; outlives the manager.
     store: *config_mod.ProfileStore,

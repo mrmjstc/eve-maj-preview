@@ -27,7 +27,7 @@ pub const Seen = struct {
     /// Fingerprints of its Unreleased lines; borrowed.
     lines: []const u32 = &.{},
 
-    /// Only fingerprints, or a release, which ships without an Unreleased section, tell what a dev build's Unreleased adds.
+    /// Whether what a dev build's Unreleased section adds can be told: by fingerprints, or after a release, which ships without one.
     fn knowsUnreleased(self: Seen) bool {
         const version = self.version orelse return false;
         return self.lines.len > 0 or version.pre == null;
@@ -123,7 +123,7 @@ fn appendLine(arena: std.mem.Allocator, text: *std.ArrayList(u8), line: []const 
     try text.appendSlice(arena, line);
 }
 
-/// Where the first `## [` line at or after `from`, a line's start, begins.
+/// Where the first `## [` line at or after `from`, which must start a line, begins.
 fn headingStart(text: []const u8, from: usize) ?usize {
     var position = from;
     while (position < text.len) {

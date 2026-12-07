@@ -39,7 +39,7 @@ pub const Visibility = struct {
         return conditions.now_ms -| lost_ms < conditions.hide_delay_ms;
     }
 
-    /// allows by a panel's settings section, which has hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
+    /// `allows`, read from a panel's settings section, which has hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
     pub fn allowsFor(self: Visibility, settings: anytype, any_character_logged_in: bool, now_ms: u64) bool {
         return self.allows(.{
             .hides_without_characters = settings.hide_when_no_characters,

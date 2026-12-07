@@ -361,7 +361,7 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     if (values.rgbColor(ini.get("overlay", "backgroundColor"))) |background| {
         const is_shown = qtBool(ini.get("overlay", "showBackground")) orelse true;
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
-        // One shared background, which each overlay text here has its own of.
+        // One shared background; here each overlay text has its own.
         const color = values.withAlpha(background, alpha);
         for ([_][]const u8{ "thumbnail.characterNameText.style.bgColor", "thumbnail.systemNameText.style.bgColor", "thumbnail.quickGroupBadgeText.style.bgColor", "thumbnail.alertText.style.bgColor" }) |path| {
             try draft.setColor(path, color);

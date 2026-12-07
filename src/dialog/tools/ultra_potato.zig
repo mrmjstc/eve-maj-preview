@@ -41,7 +41,7 @@ pub const ApplyResult = struct {
     path: []const u8,
     succeeded: bool,
     changed: bool,
-    /// Static.
+    /// A string literal, never freed.
     error_message: ?[:0]const u8,
 };
 

@@ -77,7 +77,7 @@ pub const LEGEND_HEADING_SPACING: i32 = 1;
 /// From a card's sides to its row dividers and a lit row's edges, as on the dialog's cards.
 const ROW_INSET: i32 = 6;
 pub const MAX_INTEL_ROWS = 6;
-/// A list card's rows; past what the tallest window fits.
+/// The most rows a list card holds, more than the tallest window fits.
 pub const MAX_LIST_ROWS = 32;
 /// Rows a wheel notch scrolls a list card.
 const LIST_SCROLL_STEP = 3;
@@ -130,7 +130,7 @@ const LEGEND_AREA_TINT_PERCENT = 25;
 /// The least from a marker's centre to its client tag.
 const CLIENT_TAG_OFFSET: i32 = 14;
 const CLIENT_TAG_GAP: i32 = 2;
-/// Each way from beside its marker; further than this, a tag no longer reads as its system's.
+/// Steps a tag may move each way from beside its marker; further, it no longer reads as its system's.
 const CLIENT_TAG_STEPS = 3;
 /// The least of a tag's lead left showing between its marker's rings and its name.
 const CLIENT_TAG_LEAD = 4;
@@ -150,7 +150,7 @@ pub const FOCUS_OUTLINE_THICKNESS: f32 = 3;
 const KILL_MARK_OFFSET: f32 = 8;
 /// Half the kill mark's height, before the marker scale.
 const KILL_MARK_SIZE: f32 = 3.5;
-/// A kill's mark just before it leaves the map, against 255 when new.
+/// A kill mark's alpha just before it leaves the map, against 255 when new.
 const KILL_MIN_ALPHA = 70;
 /// Between the tabs' names in the side card's header.
 pub const CARD_TAB_GAP: i32 = 14;
@@ -267,7 +267,7 @@ pub const Areas = struct {
     /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the Intel card floats over it.
     map: Box,
     search_box: Box,
-    /// Of a bar, the search box and each map control.
+    /// The height of a bar, the search box and each map control.
     card_height: i32,
     /// As wide as the search box, which it sits under; 0 while the Intel card isn't shown.
     intel_width: i32,
@@ -1049,7 +1049,7 @@ fn drawPart(canvas: pixel_buffer.Canvas, from: [2]f32, unit_x: f32, unit_y: f32,
     pixel_buffer.drawLineExact(canvas, from[0] + unit_x * start, from[1] + unit_y * start, from[0] + unit_x * end, from[1] + unit_y * end, line_color);
 }
 
-/// Top right, narrowing with `body`, the map, to leave the map room.
+/// Top right, narrowing with the map's `body` so the map keeps room.
 fn searchBox(body: Box, card_height: i32) Box {
     const width = @min(SIDE_COLUMN_WIDTH, @divTrunc(body.right - body.left, 3));
     const right = body.right - CARD_MARGIN;

@@ -281,7 +281,7 @@ pub const PortalTarget = union(enum) {
         };
     }
 
-    /// One number a target, for hashing without the union's padding.
+    /// One number per target, for hashing without the union's padding.
     pub fn key(self: PortalTarget) u32 {
         return switch (self) {
             .hub => |hub| @backingInt(hub),
@@ -327,7 +327,7 @@ pub const Layout = struct {
     exit_count: usize = 0,
     /// The regions `nodes`, `edges` and `exits` were gathered for, which a pan or zoom keeps; null after buildAround.
     gathered: ?Regions = null,
-    /// Each node's place on CCP's map, its region's diagram moved, by its place in `nodes`.
+    /// Each node's point on CCP's map, shifted by its region's offset, in `nodes` order.
     points: [MAX_NODES]MapPoint = undefined,
     /// Around every node's point.
     bounds: Bounds = .{},
@@ -385,7 +385,7 @@ pub const Layout = struct {
         return false;
     }
 
-    /// Halfway across the widest gap between the ways its gates and portals already set leave the node at `from`, on CCP's map; up with none.
+    /// On CCP's map, the middle of the widest gap between the ways the node at `from`'s gates and portals leave it; up with none.
     fn freestStep(self: *const Layout, from: u16) Vector {
         var angles: [MAX_LINKS + MAX_PORTALS]f32 = undefined;
         var count: usize = 0;
@@ -443,7 +443,7 @@ pub const Layout = struct {
         }
     }
 
-    /// Only the gates among `systems`, at least one of them: those in the first's region become nodes, in order, and the rest exits.
+    /// Lays out only the gates among `systems`, which mustn't be empty: those in the first system's region become nodes, in order, and the rest become exits.
     pub fn buildAround(self: *Layout, systems: []const SystemIndex, area: Box) void {
         self.clearNodes();
         self.gathered = null;
@@ -562,7 +562,7 @@ pub const Layout = struct {
         return count;
     }
 
-    /// Like placeLabels inside the area the map fits to, first come first served along `order`, places in `nodes`; a node left out keeps no label.
+    /// Like placeLabels within the map's fit area, first come first served in `order`, a list of places in `nodes`; a node left out gets no label.
     pub fn placeLabelsInOrder(self: *Layout, order: []const u16, node_widths: []const i32, exit_widths: []const i32, line_height: i32) void {
         var taken: [TAKEN_CAPACITY]Box = undefined;
         var claims: Claims = .{ .area = self.area, .boxes = &taken };

@@ -73,7 +73,7 @@ pub fn destroySnapshot(snapshot: *Snapshot) void {
     allocator.destroy(snapshot);
 }
 
-/// Shares only the feed's job, logo colours and allocator with the main thread; alone uses the logo colours' file.
+/// Shares only the feed's job, logo colours and allocator with the main thread, and is the only user of the logo colours' file.
 fn fetchThread(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io) void {
     defer feed.job.finish();
     const snapshot = fetchSnapshot(allocator) catch |err| {

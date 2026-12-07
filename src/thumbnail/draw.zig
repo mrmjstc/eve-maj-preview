@@ -335,7 +335,7 @@ fn verticalAlignOf(position: TextPosition) VerticalAlign {
     };
 }
 
-/// None, half or all of `free`; step 0, 1 or 2.
+/// None, half or all of `free`, for `step` 0, 1 or 2.
 fn alongFreeSpace(comptime T: type, free: T, step: u2) T {
     return switch (step) {
         0 => 0,

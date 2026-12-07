@@ -13,7 +13,7 @@ const MAX_CYCLE_MS: u64 = 400_000;
 const VOTE_BUCKET_MS: u64 = 500;
 /// Before the cycle is known, this long without a yield means mining stopped.
 const BOOTSTRAP_IDLE_MS: u64 = 60_000;
-/// New lasers in a row, beside confirmed ones, before the cycle is learned again.
+/// How many new lasers in a row, beside the confirmed ones, make the cycle be learned again.
 const MISSES_BEFORE_RELEARN = 3;
 /// Ores remembered for telling a cycle cut short from a full one.
 const ORE_CAPACITY = 8;
@@ -23,7 +23,7 @@ const FORGET_IDLE_MS: u64 = 5 * std.time.ms_per_min;
 /// One mining line's yield; criticals are left out, as they come with a normal one, never alone.
 pub const Yield = struct {
     amount: u32,
-    /// Of the ore's name, so a yield is compared with that ore's full one.
+    /// A hash of the ore's name, so a yield is compared with that ore's full one.
     ore_hash: u64,
 };
 

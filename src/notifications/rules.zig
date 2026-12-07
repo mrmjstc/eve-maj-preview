@@ -43,7 +43,7 @@ pub fn isRecordedInHistory(hold: ?Hold) bool {
     };
 }
 
-/// Whether an alert holdReason can let through plays `effect`; a character's mute doesn't count, as another may not be muted.
+/// Whether any alert holdReason could let through plays `effect`; a character's mute doesn't count, as another may not be muted.
 /// `is_intel_muted`: the Intel Panel's mute, which silences chat intel.
 pub fn hasAudibleAlert(settings: *const NotificationConfig, chat_rules: []const ChatAlertConfig, is_intel_muted: bool, effect: AudioEffect) bool {
     if (!settings.enabled) return false;

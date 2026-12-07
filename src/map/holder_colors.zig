@@ -8,11 +8,11 @@ const slog = log.Scoped("map");
 
 /// The most alliances whose logo colours are kept, against about 70 holding space today; one more starts the list again.
 pub const MAX_ALLIANCES = 200;
-/// A cache file with another is ignored, so a change to how colours are picked takes effect.
+/// A cache file with another version is ignored, so a change to how colours are picked takes effect.
 const CACHE_VERSION = 1;
 /// Kept for a logo with no colour to pick, so it isn't fetched again.
 pub const NO_COLOR: u32 = 0;
-/// NPC factions' IDs lie here; alliances' never do.
+/// Where NPC faction IDs start; alliance IDs are never in their range.
 const FIRST_FACTION_ID = 500_000;
 const LAST_FACTION_ID = 500_999;
 /// A pixel more see-through than this is the logo's background.

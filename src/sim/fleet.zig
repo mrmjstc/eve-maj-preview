@@ -30,7 +30,7 @@ const BOUNTY_INTERVAL_MS = 3000;
 const COMBAT_INTERVAL_MS = 2000;
 const ROUTE_JUMPS = 3;
 const ROUTE_INTERVAL_MS = 10000;
-/// Past any system's name, which is all a state file holds.
+/// Longer than any system's name, which is all a state file holds.
 const MAX_STATE_BYTES = 256;
 
 pub const State = enum {

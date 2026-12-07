@@ -29,7 +29,7 @@ pub const EveWindow = struct {
     logged_out_order: u64 = 0,
     /// Zero at the login screen and for filter windows.
     logged_in_at: win32.Ticks = .{},
-    /// False while logged_in_at is only when the character was first seen.
+    /// False while logged_in_at is when the character was first seen rather than when it logged in.
     is_login_time_exact: bool = false,
 };
 
@@ -379,7 +379,7 @@ pub const Scout = struct {
         return null;
     }
 
-    /// After a reload, before rebuilding thumbnails: drops windows no filter matches, which scans skip as tracked, and renames those a renamed filter hit.
+    /// After a reload, before thumbnails rebuild: drops windows no filter matches now, as scans skip tracked ones, and renames those whose filter was.
     pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilterConfig) void {
         var i: usize = self.windows.items.len;
         while (i > 0) {

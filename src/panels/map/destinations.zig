@@ -56,7 +56,7 @@ pub const Destinations = struct {
     avoid_asked_ms: ?u64 = null,
     /// Raised by each change started, so a read begun before one is dropped.
     avoid_change_count: u32 = 0,
-    /// avoid_change_count as the newest read started.
+    /// avoid_change_count when the newest read started.
     avoid_read_change_count: u32 = 0,
     /// The ways to the system Show Route was asked for; null while none is shown.
     routes: ?evestars.Routes = null,
@@ -153,7 +153,7 @@ pub const Destinations = struct {
         self.feed.startCharacters(allocator, token);
     }
 
-    /// While the map shows Ansiblex gates; asking for the characters too while Eve Stars hasn't loaded the gates, as that's what starts it loading them.
+    /// Asks for the Ansiblex gates while the map shows them, and for the characters until Eve Stars has loaded the gates, as that starts the load.
     pub fn refreshBridges(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         if (now_ms < self.bridges_due_ms or self.feed.bridges.isBusy()) return;
         self.bridges_due_ms = now_ms + BRIDGES_STALE_MS;
@@ -226,7 +226,7 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 
-    /// Sets the shown route at `index` for the character called `character_name`, an alternative through its pin.
+    /// Sets the shown route at `index` for the character called `character_name`, sending an alternative through the system it goes via.
     pub fn sendRoute(self: *Destinations, request: RouteRequest, index: usize, character_name: []const u8) void {
         const routes = if (self.routes) |*shown| shown else return;
         if (index >= routes.count) return;

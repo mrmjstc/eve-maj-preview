@@ -340,7 +340,7 @@ fn writeChannelId(writer: *std.Io.Writer, channel: []const u8) std.Io.Writer.Err
 const testing = std.testing;
 /// 2026-11-06 21:04:05 UTC.
 const TEST_SECONDS = 1793999045;
-/// TEST_SECONDS as a gamelog line starts.
+/// TEST_SECONDS stamped as a gamelog line starts with it.
 const TEST_LINE_START = "[ 2026.11.06 21:04:05 ] ";
 
 test "a log name's stamp reads back as the same moment" {

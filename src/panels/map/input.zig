@@ -29,7 +29,7 @@ const slog = log.Scoped("map_panel");
 
 /// Each wheel notch or zoom button press.
 const ZOOM_STEP: f32 = 1.25;
-/// How long the wheel must rest before scrolling out at the fit opens New Eden, so one flick stops at the fit.
+/// How long the wheel must rest at the fit before scrolling out further opens New Eden, so one flick stops at the fit.
 const WHEEL_PAUSE_MS: u64 = 400;
 /// How far the cursor must move before a press on empty map counts as a drag.
 const PAN_START_DISTANCE: i32 = 3;
@@ -104,7 +104,7 @@ pub fn finishChoosingRegions(window: *MapPanelWindow) void {
     window.chooseRegions(chosen);
 }
 
-/// Closes the menus and the search, which `ending` ends.
+/// Closes the menus, and ends the search as `ending` says.
 pub fn closePopup(window: *MapPanelWindow, context: Context, ending: SearchEnding) void {
     window.state.menu = null;
     window.state.region_menu = null;
@@ -591,7 +591,7 @@ fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
     };
 }
 
-/// Asks for the keyboard as well as the click's activation did; the hotkeys let go of it meanwhile.
+/// Takes the keyboard on top of the activation the click gave; the hotkeys are suspended meanwhile.
 fn openSearch(window: *MapPanelWindow, context: Context) void {
     if (window.state.search != null) return;
     window.state.menu = null;

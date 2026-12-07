@@ -57,7 +57,7 @@ const NAMED_COLORS = [_]struct { []const u8, u24 }{
     .{ "white", 0xFFFFFF },           .{ "whitesmoke", 0xF5F5F5 },        .{ "yellow", 0xFFFF00 },               .{ "yellowgreen", 0x9ACD32 },
 };
 
-/// It has no wrapper key to recognise it by, so a few fields it always writes are.
+/// It has no wrapper key, so it's recognised by a few fields it always writes.
 pub fn isFile(root: Value) bool {
     if (values.get(root, "CycleGroup1ForwardHotkeys")) |v| {
         if (v == .array) return true;

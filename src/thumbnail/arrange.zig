@@ -15,7 +15,7 @@ const slog = log.Scoped("arrange");
 
 pub const Place = struct { position: config_mod.Position, size: Size };
 
-/// The end of its space until the next reflow ranks it, else its hand-placed spot.
+/// At the end of its space until the next reflow ranks it; outside a space, its hand-placed spot.
 pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?win32.RECT, scale: f32) !Place {
     const names = try characterNames(thumbnail_set);
     defer thumbnail_set.allocator.free(names);

@@ -208,7 +208,7 @@ pub const MapPanelConfig = struct {
     pub const MAX_PINNED_SYSTEMS = 32;
     /// Also the smallest the map's window can be dragged to; the bars along the bottom keep clear of the zoom controls.
     pub const MIN_WIDTH = 520;
-    /// Also the smallest the map's window can be dragged to; the Intel card's least rows keep clear of the map controls.
+    /// Also the smallest the map's window can be dragged to; the Intel card's minimum rows keep clear of the map controls.
     pub const MIN_HEIGHT = 330;
 
     pub const ranges = .{

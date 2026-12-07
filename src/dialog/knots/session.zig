@@ -471,7 +471,7 @@ fn editableJson(arena: std.mem.Allocator, settings: *const GlobalConfig) ![]cons
     return wire.toJsonAllocWithout(arena, settings, &GlobalConfig.running_fields);
 }
 
-/// What an edit to `field` re-lays out: display and spaces everything; thumbnail size and member lists the spaces.
+/// What an edit to `field` re-lays out: everything for display and spaces, only the spaces for thumbnail size and member lists.
 fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: LiveLayout) LiveLayout {
     if (T == Config) {
         if (std.mem.eql(u8, field, "display") or std.mem.eql(u8, field, "thumbnail_spaces")) return .all;

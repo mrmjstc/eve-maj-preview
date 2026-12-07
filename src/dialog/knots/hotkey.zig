@@ -24,7 +24,7 @@ const slog = log.Scoped("dialog_knots");
 const SET_KEY = "Set key";
 const ADD_KEY = "Add another key";
 const RECORDING_PROMPT = "Press keys...";
-/// The field keys each combo, and the "or" before it, as its own key indexed past these, clear of its other parts.
+/// Each combo, and the "or" before it, gets a key indexed from these, clear of the field's other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".

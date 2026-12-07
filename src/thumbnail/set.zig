@@ -421,7 +421,7 @@ pub const ThumbnailSet = struct {
         return hasher.final();
     }
 
-    /// In place: a mode without thumbnails drops them all, and populate brings them back for one with them.
+    /// Applies `view_mode` in place: a mode without thumbnails drops them all, and populate brings them back for a mode with them.
     pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
         self.view_mode = view_mode;
         if (view_mode.showsThumbnails()) return;

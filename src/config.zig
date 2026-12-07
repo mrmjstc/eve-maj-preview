@@ -119,7 +119,7 @@ pub const PROFILE_FORMAT_VERSION: u32 = migrate.TEXT_SECTIONS_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
-    /// The thumbnails' focused border, which the client list also uses beside them; alone, the list's own.
+    /// The thumbnails' focused border, which the client list shares while thumbnails show; when the list shows alone, its own colour.
     active_color: u32,
     uses_unique_system_colors: bool,
     uses_unique_name_colors: bool,

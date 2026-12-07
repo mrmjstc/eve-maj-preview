@@ -12,7 +12,7 @@ pub const SEGMENT_ORDER = std.enums.values(MetricSegment);
 /// A button in the bar along the map's bottom; one with a second metric flips to it when clicked again.
 pub const MetricSegment = enum { security, kills, npc, jumps, sovereignty, faction_warfare };
 
-/// What `segment` shows while `current` is the map's metric: that, if it's the segment's, else the segment's first.
+/// The metric `segment` shows: the map's `current` one if it belongs to the segment, else the segment's first.
 pub fn shownMetric(segment: MetricSegment, current: MapMetric) MapMetric {
     return if (segmentOf(current) == segment) current else segmentMetrics(segment)[0];
 }
@@ -43,7 +43,7 @@ pub fn isSpannedMetric(metric: MapMetric) bool {
     };
 }
 
-/// Zero for what colours by the system rather than its traffic.
+/// Zero for a metric that colours by the system rather than its traffic.
 pub fn metricValue(metric: MapMetric, stats: SystemStats) u32 {
     return switch (metric) {
         .security, .sovereignty, .faction_warfare => 0,
@@ -55,7 +55,7 @@ pub fn metricValue(metric: MapMetric, stats: SystemStats) u32 {
     };
 }
 
-/// What a segment shows, the one a first click picks first.
+/// The metrics a segment shows; a first click picks the first.
 fn segmentMetrics(segment: MetricSegment) []const MapMetric {
     return switch (segment) {
         .security => &.{.security},

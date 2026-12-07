@@ -207,7 +207,7 @@ fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []
     try row.close(context);
 }
 
-/// Backward and forward a row each under the pair's name, like Hotkey Groups' keys, both explained by `hint`.
+/// Backward and forward, one row each, under the pair's name, like Hotkey Groups' keys, both explained by `hint`.
 /// `ref`: session.Ref's get and set for both.
 fn pair(window: *Window, context: *ui.Frame, ref: anytype, comptime previous: []const u8, comptime next: []const u8, comptime hint: []const u8) !void {
     const label = comptime labels.hotkeyLabel(previous);
@@ -344,7 +344,7 @@ fn isDotlan(url: []const u8) bool {
     return std.ascii.findIgnoreCase(url, "evemaps.dotlan.net") != null;
 }
 
-/// No text and no key, once its box isn't being typed in; `entry` is a hotkey's session.Ref.
+/// Whether it has no text and no key, once its box isn't being typed in; `entry` is a hotkey's session.Ref.
 fn isBlank(context: *ui.Frame, entry: anytype, comptime text_field: []const u8) bool {
     if (context.ui().focused(bind.boxKey(entry, text_field).hash())) return false;
     return std.mem.trim(u8, entry.get(text_field), " ").len == 0 and entry.get("hotkey").isEmpty();

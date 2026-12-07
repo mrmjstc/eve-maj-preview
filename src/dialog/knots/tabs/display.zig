@@ -97,7 +97,7 @@ fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !voi
     try section.close(context);
 }
 
-/// The slider's last ratio while the size is still what it set, else the size's own.
+/// The ratio last picked on the slider while the size still matches it, else the size's own ratio.
 fn sliderRatio(window: *Window, thumbnail: ThumbnailRef) f32 {
     const width = thumbnail.get("width");
     const height = thumbnail.get("height");

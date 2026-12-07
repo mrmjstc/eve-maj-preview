@@ -27,7 +27,7 @@ pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
     try section.close(context);
 }
 
-/// Every panel's in the same order, leaving out those whose setting `ref`'s section doesn't have; for a panel whose rows share a section with others.
+/// The visibility rows every panel shares, in one order, skipping any `ref`'s section lacks; for a panel sharing a section with others.
 pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, has_auto_hide: bool) !void {
     const index = @backingInt(panel);
     try window.bind.toggle(context, ref, "remember_position", "Remember Position");

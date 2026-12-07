@@ -75,7 +75,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try dialog.close(context);
 }
 
-/// A Text a line, its Markdown drawn as headings and bullets, since knots shows text as typed; keyed `base_key`, its lines indexed from it.
+/// One Text per line, its Markdown drawn as headings and bullets, since knots shows text as typed; keyed `base_key`, its lines indexed from it.
 pub fn notesColumn(context: *ui.Frame, base_key: ui.Key, notes: []const u8) !void {
     const column = Rect{ .key = base_key, .style = &style.release_notes };
     _ = try column.open(context);

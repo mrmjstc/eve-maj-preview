@@ -83,7 +83,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-/// Not in a frame that also draws another's, as the search's index would: their keys would clash.
+/// Call it for one type per frame: its keys are the same for every type, so a second call would clash.
 pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: NotificationType, sound_target: pickers.Target, sound_index: usize) !void {
     try customText(window, context, ref, notification_type);
     try window.widgets.separator(context, .str("knots.events.separator.text"));
@@ -470,7 +470,7 @@ fn placeholderChips(window: *Window, context: *ui.Frame, ref: TypeRef, notificat
     }
 }
 
-/// Past the last of `tokens` from `first` that fits on a row; always takes at least one.
+/// The index just past the last of `tokens`, from `first`, that fits on one row; always at least one past `first`.
 fn chipRowEnd(context: *ui.Frame, tokens: []const []const u8, first: usize) !usize {
     const padding = comptime style.placeholder_chip.padding.?;
     const gap = comptime style.chip_box.gap.?;

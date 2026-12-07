@@ -39,7 +39,7 @@ const CONFIRM_TIMEOUT_MS = 2000;
 const ROW_DIVIDER_INDEX = 10;
 /// openWrappingBinding's controls are keyed as the row's own key indexed by this.
 const ROW_CONTROLS_INDEX = 13;
-/// Scroll panes that can wait to scroll to their end at once, e.g. a roster and the tab it's on.
+/// How many scroll panes can be waiting to scroll to their end at once, e.g. a roster and the tab it's on.
 const MAX_PENDING_SCROLLS = 4;
 /// Past any pane's height; layout clamps a scroll offset to the content, so this lands at its end.
 const SCROLL_TO_END: f32 = 1e9;
@@ -49,7 +49,7 @@ const SELECT_MAX_WIDTH: f32 = 300;
 const SELECT_MIN_WIDTH: f32 = 170;
 /// Space between a dropdown's longest option and its arrow.
 const SELECT_ARROW_GAP: f32 = 12;
-/// partKey's index between a component's key and a part's, past every index knots keys its components' own parts with.
+/// The index partKey puts between a component's key and its part's, above any index knots uses for its components' own parts.
 const PART_NAMESPACE = std.math.maxInt(u32);
 
 /// The open tab's scrolling content, which form draws each tab in.
@@ -733,7 +733,7 @@ pub const Widgets = struct {
         const heading_key = partKey(modal_key, .heading);
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, heading_key.hash());
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, footer.hash());
-        // Last frame's: what's above the pane and below it keep their heights whatever the pane's.
+        // Measured last frame: the heading and footer keep their heights however tall the pane gets.
         const heading = measuredBox(ui_state, heading_key);
         const pane = measuredBox(ui_state, key);
         const last = measuredBox(ui_state, footer);
@@ -1570,7 +1570,7 @@ fn openAnyGroup(context: *ui.Frame, key: ui.Key, group_style: *const ui.Style, i
     return .{ .key = key, .rect = rect, .is_enabled = is_enabled };
 }
 
-/// A label column's width, else `shown` on one line.
+/// The label column's fixed width if it has one, else the width of `shown` on one line.
 fn labelWidth(context: *ui.Frame, shown: []const u8, label_style: *const ui.Style) !f32 {
     if (label_style.width) |width| {
         if (width.kind == .fixed) return width.value;

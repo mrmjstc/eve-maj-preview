@@ -1,7 +1,7 @@
 //! A font as GDI realized it, as plain data the render recorders keep; no I/O.
 const std = @import("std");
 
-/// Which may be a substitute for the font asked for.
+/// As GDI realized it, which may be a substitute for the font asked for.
 pub const SelectedFont = struct {
     face_buffer: [FACE_SIZE]u8 = undefined,
     face_length: u8 = 0,

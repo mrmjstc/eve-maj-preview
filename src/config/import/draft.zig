@@ -97,7 +97,7 @@ pub const Draft = struct {
         if (!keys.isEmpty()) try self.set(path, try values.keysValue(self.arena, keys));
     }
 
-    /// Older tools had one overlay font, which here each overlay text has its own of.
+    /// Older tools had one overlay font; here each overlay text has its own.
     pub fn setOverlayFont(self: *Draft, name: ?[]const u8, size: ?f64) !void {
         inline for (.{ "characterNameText", "systemNameText", "quickGroupBadgeText", "alertText" }) |section| {
             try self.setString("thumbnail." ++ section ++ ".style.fontName", name);

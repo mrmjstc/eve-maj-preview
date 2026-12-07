@@ -127,7 +127,7 @@ pub const RuleSet = struct {
         return false;
     }
 
-    /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report's first pins past the exclusions.
+    /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report pins its first even if excluded.
     pub fn intelReport(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, out: []SystemIndex) IntelReport {
         var folded_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
         const folded = foldCase(message.body, &folded_buf);

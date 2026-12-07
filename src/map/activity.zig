@@ -17,7 +17,7 @@ pub const Activity = struct {
     /// By SystemIndex, owned; npc_delta and holder stay unset, as those come from ESI.
     systems: []SystemStats,
     span: TrafficSpan,
-    /// Fewer than the span's where Eve Stars hasn't kept that many hours yet.
+    /// Fewer than the span's hours where Eve Stars hasn't kept that many yet.
     kill_hours: u32,
     /// 0 past the week Eve Stars keeps jumps for.
     jump_hours: u32,

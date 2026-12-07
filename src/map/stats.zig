@@ -163,7 +163,7 @@ pub const Snapshot = struct {
         self.has_npc_delta = true;
     }
 
-    /// NPC delta before a second snapshot, set only when Eve Stars' last hour is this one, as every system's NPC kills matching shows; whether it applied.
+    /// Sets NPC delta before a second snapshot, only if every system's NPC kills match Eve Stars' last hour; returns whether it applied.
     /// `last_hour`: Eve Stars' NPC kills by SystemIndex.
     /// `hour_before`: the hour before it, likewise.
     pub fn applyHourBefore(self: *Snapshot, last_hour: []const u32, hour_before: []const u32) bool {

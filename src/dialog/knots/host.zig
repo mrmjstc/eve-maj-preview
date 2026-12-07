@@ -673,7 +673,7 @@ fn openAt(page: SettingsPage) void {
     host.open();
 }
 
-/// Dropped while the window is closed: a button's fetch goes with the window, and a refresh is already saved.
+/// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.
 fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
     const host = hostPtr() orelse return;
     const window = host.window orelse return;

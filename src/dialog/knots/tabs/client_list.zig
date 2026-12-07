@@ -607,7 +607,7 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
     return window.client_list.picker.openPart(context, part_style, inset, part, is_shown);
 }
 
-/// The active client's is bigger; every one sits in a slot as wide as that, so names line up.
+/// A row's dot, bigger for the active client; every dot sits in a slot that wide, so names line up.
 fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *const Look) !void {
     const diameter = look.scaled(2 * (if (is_lit) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS));
     const shape: ui.Style = switch (look.indicator) {
@@ -642,7 +642,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
-        // The list's own in every view mode, unlike its other colors.
+        // The list's own setting in every view mode, unlike its other colors.
         .names => {
             try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");

@@ -123,7 +123,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
 
     if (!app.persistent.roster.contains(hwnd)) {
         app.focus.synced_hwnd = null;
-        // A client opens focused before a scan finds it: not another app, nor a reason to hide; afterActiveRefresh takes it up.
+        // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
         if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
             app.focus.cancelHideTimer(app.timer_hwnd);

@@ -56,7 +56,7 @@ pub const ActivityFeed = struct {
         };
     }
 
-    /// Per tick while NPC delta shows and waits for its hour before: asks every NPC_HOURS_INTERVAL_MS.
+    /// Per tick while the NPC delta shows and still lacks the hour before: asks every NPC_HOURS_INTERVAL_MS.
     pub fn pollNpcHours(self: *ActivityFeed, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         if (now_ms < self.next_npc_hours_ms or !self.npc_hours.claim()) return;
         self.next_npc_hours_ms = now_ms + NPC_HOURS_INTERVAL_MS;

@@ -210,7 +210,7 @@ pub const RegionMenu = struct {
     region: RegionIndex,
     anchor: win32.POINT,
 
-    /// The heading, then a row a site.
+    /// The heading, then one row per site.
     const ROW_COUNT = 1 + system_links.SITES.len;
 
     /// Null for the heading, or a row past the list.
@@ -338,7 +338,7 @@ fn destinationRowCount(targets: *const Targets) usize {
     return ALL_ROW + 1 + targets.count;
 }
 
-/// One a ship, then "Off" while a range shows.
+/// One row per ship, then "Off" while a range shows.
 fn rangeRowCount(has_reach: bool) usize {
     return jump_range.SHIPS.len + @intFromBool(has_reach);
 }

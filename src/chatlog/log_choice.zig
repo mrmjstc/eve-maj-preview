@@ -58,7 +58,7 @@ pub fn NewestNames(comptime capacity: usize) type {
     };
 }
 
-/// Keeps `name` in `dir` as its channel's log unless one as new is kept; searched linearly, as there are a few dozen channels at most.
+/// Keeps `name` in `dir` as its channel's log unless one at least as new is already kept; searched linearly, as there are a few dozen channels at most.
 pub fn keepNewest(allocator: std.mem.Allocator, logs: *std.ArrayList(ChannelLog), dir: []const u8, channel: []const u8, timestamp: u64, name: []const u8) !void {
     for (logs.items) |*kept| {
         if (!std.mem.eql(u8, kept.channel, channel)) continue;

@@ -19,9 +19,9 @@ pub const NAMES = blk: {
 
 /// What started a fetch, which decides where its prices go.
 pub const Origin = enum {
-    /// Fetch Prices: into the configuration window's draft, kept until Save.
+    /// The Fetch Prices button: the prices go into the configuration window's draft, kept only if the user saves.
     button,
-    /// The saved prices aged out: saved at once.
+    /// The saved prices went stale: the new ones are saved straight away.
     stale,
 };
 

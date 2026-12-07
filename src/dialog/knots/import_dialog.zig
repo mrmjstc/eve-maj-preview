@@ -279,7 +279,7 @@ fn isListed(ids: []const []const u8, id: []const u8) bool {
     return false;
 }
 
-/// Ticked while all its sections are, above them; nothing when the file has none.
+/// A checkbox over its sections, ticked while all of them are; draws nothing when the file has none.
 fn sectionGroup(window: *Window, context: *ui.Frame, group_index: usize, label: []const u8, sections: []Section, indices: []const usize) !void {
     if (indices.len == 0) return;
     const key = ui.Key.str("knots.import.group").indexed(group_index);

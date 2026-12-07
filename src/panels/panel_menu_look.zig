@@ -15,7 +15,7 @@ pub const WIDTH: i32 = palette.MENU_WIDTH;
 const PADDING: i32 = palette.MENU_PADDING;
 const ROW_HEIGHT: i32 = popup_look.MENU_ROW_HEIGHT;
 const RULE_HEIGHT: i32 = 9;
-/// A rule's ends, in from its row's.
+/// How far a rule's ends sit in from its row's edges.
 pub const RULE_INSET: i32 = 6;
 /// The order's segmented control, a control's full height like every other.
 const ORDER_BAR_HEIGHT: i32 = palette.CONTROL_HEIGHT;
@@ -58,7 +58,7 @@ pub const Contents = struct {
     /// Borrowed for the draw, e.g. "Client list settings...".
     settings_label: []const u8,
     can_hide: bool,
-    /// The ticks' and the slider's.
+    /// The colour of the ticks and the slider.
     accent: u32,
 
     pub fn isOn(self: *const Contents, toggle: Toggle) bool {
