@@ -22,7 +22,7 @@ ROOTS = ("Config", "GlobalConfig")
 # Types saved as one value, though declared as structs.
 VALUE_TYPES = {"KeyList", "Argb", "Position", "WindowSize"}
 # Runtime bookkeeping, not settings.
-SKIPPED_FIELDS = {"allocator", "profile_name", "app", "formatVersion", "id", "load_report", "lastUsedProfile",
+SKIPPED_FIELDS = {"allocator", "profileName", "app", "formatVersion", "id", "loadReport", "lastUsedProfile",
                   "orePricesFetchedAtSeconds", "evestarsTokenProtected", "dialogX", "dialogY",
                   "lastSeenVersion", "lastSeenChanges", "lastAutoUpdateVersion"}
 
@@ -137,7 +137,7 @@ def settings() -> dict[str, list[str]]:
             continue
         found[name] = []
         for field, type_text in fields:
-            if field in SKIPPED_FIELDS:
+            if json_name(field) in SKIPPED_FIELDS:
                 continue
             generic = re.match(r"(\w+)\(", type_text)
             if generic and generic.group(1) in generics:

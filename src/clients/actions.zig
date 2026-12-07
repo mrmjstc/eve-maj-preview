@@ -49,7 +49,7 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     return clampToRect(position, monitor_rect);
 }
 
-/// Ignores excludeFromMinimize: a new client is still at the login screen, so it has no character yet.
+/// Ignores exclude_from_minimize: a new client is still at the login screen, so it has no character yet.
 pub fn minimizeNewClient(config: *const config_mod.Config, source_hwnd: win32.HWND) void {
     animation.showClient(config, source_hwnd, win32.SW_FORCEMINIMIZE);
     slog.info("Started a new client minimized", .{});
@@ -114,13 +114,13 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
             continue;
         }
 
-        if (config.closeAll.excludeCycleExcludedClients and exclusions.contains(eve_window.character_name)) {
+        if (config.close_all.exclude_cycle_excluded_clients and exclusions.contains(eve_window.character_name)) {
             slog.debug("Skipping cycle-excluded character: {s}", .{eve_window.character_name});
             excluded_count += 1;
             continue;
         }
 
-        if (config.closeAll.excludeLoginScreenClients and scout.isGenericCharacterName(eve_window.character_name)) {
+        if (config.close_all.exclude_login_screen_clients and scout.isGenericCharacterName(eve_window.character_name)) {
             slog.debug("Skipping login-screen client (hwnd {*})", .{eve_window.hwnd});
             excluded_count += 1;
             continue;

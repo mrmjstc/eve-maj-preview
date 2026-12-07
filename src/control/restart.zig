@@ -159,10 +159,10 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
 
 /// Applies the new profile's window filters; a failed scan keeps the tracked windows.
 fn rescanWindows(app: *App) []const scout.EveWindow {
-    app.scout.scanForEveWindows(app.store.saved.windowFilters.items) catch |err| {
+    app.scout.scanForEveWindows(app.store.saved.window_filters.items) catch |err| {
         slog.err("Failed to scan for EVE windows: {}", .{err});
     };
-    app.scout.pruneNonMatchingWindows(app.store.saved.windowFilters.items);
+    app.scout.pruneNonMatchingWindows(app.store.saved.window_filters.items);
     // Before the thumbnail set takes up these windows, since it reads their clients.
     app.syncRoster(app.scout.getWindows());
     return app.scout.getWindows();
@@ -171,7 +171,7 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
 /// A hotkey registration failure is logged, not fatal.
 fn createHotkeyManager(app: *App, timer_hwnd: win32.HWND, is_recording_hotkey: bool) !void {
     // Before anything can fail, so group cycling always matches the saved groups.
-    app.cycle.reset(app.allocator, app.store.saved.hotkeyGroups.items.len);
+    app.cycle.reset(app.allocator, app.store.saved.hotkey_groups.items.len);
     const manager = try app.allocator.create(HotkeyManager);
     manager.* = .init(app.allocator, .{
         .store = &app.store,

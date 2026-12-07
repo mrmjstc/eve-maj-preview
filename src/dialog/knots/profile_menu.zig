@@ -137,7 +137,7 @@ pub fn profileButton(window: *Window, context: *ui.Frame) !void {
     const running = window.session.profile().ptr;
     const running_name = profiles.displayName(running.profile_name);
     try ui_state.setAccessibilityName(response.id, running_name);
-    try swatch(context, widgets.partKey(PROFILE_BUTTON_KEY, .swatch), running.accentColor);
+    try swatch(context, widgets.partKey(PROFILE_BUTTON_KEY, .swatch), running.accent_color);
     try context.e(Text{ .selectable = false, .key = widgets.partKey(PROFILE_BUTTON_KEY, .label), .content = running_name, .style = &style.profile_name });
     try context.e(Canvas{ .key = widgets.partKey(PROFILE_BUTTON_KEY, .chevron), .commands = try selectChevron(context.arena(), !window.profile_menu.is_menu_open), .style = &style.select_chevron });
     try profile_button.close(context);
@@ -171,7 +171,7 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
     for (profiles.list(window), profiles.accents(window), 0..) |profile_name, accent, index| {
         const is_running = std.mem.eql(u8, profile_name, running.profile_name);
         // The running profile's own colour may have unsaved edits.
-        const shown_accent = if (is_running) running.accentColor else accent;
+        const shown_accent = if (is_running) running.accent_color else accent;
         if (try profileItem(window, context, index, profile_name, shown_accent, is_running) and !is_running) profiles.request(window, .switch_to, profile_name, null);
     }
 
@@ -182,7 +182,7 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
     if (is_default) {
         try unavailableMenuItem(window, context, .rename, labels.get(.rename), "The default profile can't be renamed.");
     } else if (try menuItem(window, context, .rename, labels.get(.rename), false)) {
-        openNamePrompt(window, .rename, name, running.accentColor);
+        openNamePrompt(window, .rename, name, running.accent_color);
     }
     if (try menuItem(window, context, .import, labels.get(.import), false)) import_dialog.open(window);
     try divider(context, .src(@src()));
@@ -301,7 +301,7 @@ fn openNewPrompt(window: *Window, start_from: StartFrom) void {
     var buf: [SUGGESTION_LENGTH]u8 = undefined;
     openNamePrompt(window, .new, suggestedName(window, &buf, start_from), switch (start_from) {
         .defaults => profiles.DEFAULT_ACCENT,
-        .copy => window.session.profile().ptr.accentColor,
+        .copy => window.session.profile().ptr.accent_color,
     });
 }
 

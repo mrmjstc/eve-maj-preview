@@ -155,7 +155,7 @@ fn check(window: *Window, context: *ui.Frame) void {
         .retrying => if (now_ms < window.update_notice.retry_at_ms) return,
         .pending => {},
     }
-    if (window.session.global().get("disableUpdateChecks")) {
+    if (window.session.global().get("disable_update_checks")) {
         window.update_notice.check = .done;
         return;
     }

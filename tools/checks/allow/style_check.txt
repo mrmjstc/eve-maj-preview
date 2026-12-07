@@ -84,6 +84,7 @@ receiver platform/panel_window.zig pub fn followSize(  # writes `native` through
 abbreviation platform/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way
 # Reads like a slice, which callers use it as.
 abbreviation config/key_list.zig len: u  # KeyList stands in for a slice, whose length is .len
+abbreviation config/thumbnail.zig blank_dims_border: bool  # "dims" is the verb: the fill dims the border colour
 # OKLab's published terms, which STYLE.md section 2 allows.
 comparator-pair util/color.zig const a = chroma  # OKLab a
 comparator-pair util/color.zig const b = chroma  # OKLab b

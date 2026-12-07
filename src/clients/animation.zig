@@ -7,7 +7,7 @@ const slog = log.Scoped("animation");
 
 /// With No Animation, turns the Windows setting off around the call and puts the user's value back.
 pub fn showClient(config: *const config_mod.Config, hwnd: win32.HWND, show_command: c_int) void {
-    switch (config.interaction.animationStyle) {
+    switch (config.interaction.animation_style) {
         .OriginalAnimation => _ = win32.ShowWindowAsync(hwnd, show_command),
         .NoAnimation => {
             const restore_to = turnOffAnimation();

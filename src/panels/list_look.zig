@@ -180,11 +180,11 @@ pub fn textLeft(style: IndicatorStyle) i32 {
 /// Rows grow with the font so its text always fits; the header is the same in every panel.
 pub fn metrics(list_settings: *const ListViewConfig) Metrics {
     return .{
-        .column_width = list_settings.columnWidth,
+        .column_width = list_settings.column_width,
         .header_height = panel_header.HEIGHT,
-        .row_height = rowHeight(list_settings.fontSize),
-        .stats_row_height = statsRowHeight(list_settings.fontSize),
-        .footer_height = rowHeight(smallFontSize(list_settings.fontSize)),
+        .row_height = rowHeight(list_settings.font_size),
+        .stats_row_height = statsRowHeight(list_settings.font_size),
+        .footer_height = rowHeight(smallFontSize(list_settings.font_size)),
     };
 }
 
@@ -348,10 +348,10 @@ pub fn countText(buffer: *[COUNT_TEXT_MAX]u8, count: usize) []const u8 {
 pub fn showsStat(settings: StatSettings, stat: Stat) bool {
     const list_settings = settings.list_settings;
     return switch (stat) {
-        .incoming_dps => list_settings.showIncomingDps,
-        .outgoing_dps => list_settings.showOutgoingDps,
-        .mining_rate => list_settings.showMiningRate,
-        .bounty_rate => list_settings.showBountyRate,
+        .incoming_dps => list_settings.show_incoming_dps,
+        .outgoing_dps => list_settings.show_outgoing_dps,
+        .mining_rate => list_settings.show_mining_rate,
+        .bounty_rate => list_settings.show_bounty_rate,
     };
 }
 
@@ -365,7 +365,7 @@ pub fn showsAnyStat(settings: StatSettings) bool {
 
 /// The list keeps a totals line under its rows while this holds.
 pub fn showsTotals(settings: StatSettings) bool {
-    return settings.list_settings.showTotals and showsAnyStat(settings);
+    return settings.list_settings.show_totals and showsAnyStat(settings);
 }
 
 /// Adds a row's readings to `totals`.
@@ -400,19 +400,19 @@ pub fn rateUnit(settings: StatSettings, stat: Stat) ?RateUnit {
 
 pub fn hasPrefix(list_settings: *const ListViewConfig, stat: Stat) bool {
     return switch (stat) {
-        .incoming_dps => list_settings.showIncomingPrefix,
-        .outgoing_dps => list_settings.showOutgoingPrefix,
-        .mining_rate => list_settings.showMiningPrefix,
-        .bounty_rate => list_settings.showBountyPrefix,
+        .incoming_dps => list_settings.show_incoming_prefix,
+        .outgoing_dps => list_settings.show_outgoing_prefix,
+        .mining_rate => list_settings.show_mining_prefix,
+        .bounty_rate => list_settings.show_bounty_prefix,
     };
 }
 
 pub fn statColor(list_settings: *const ListViewConfig, stat: Stat) u32 {
     return switch (stat) {
-        .incoming_dps => list_settings.incomingDpsColor,
-        .outgoing_dps => list_settings.outgoingDpsColor,
-        .mining_rate => list_settings.miningRateColor,
-        .bounty_rate => list_settings.bountyRateColor,
+        .incoming_dps => list_settings.incoming_dps_color,
+        .outgoing_dps => list_settings.outgoing_dps_color,
+        .mining_rate => list_settings.mining_rate_color,
+        .bounty_rate => list_settings.bounty_rate_color,
     };
 }
 
@@ -475,7 +475,7 @@ test "metrics keeps the minimum row for the default font and grows rows for a la
     const default_sizes = metrics(&list_settings);
     try testing.expectEqual(MIN_ROW_HEIGHT, default_sizes.row_height);
     try testing.expectEqual(panel_header.HEIGHT, default_sizes.header_height);
-    list_settings.fontSize = 24;
+    list_settings.font_size = 24;
     try testing.expect(metrics(&list_settings).row_height > MIN_ROW_HEIGHT);
 }
 

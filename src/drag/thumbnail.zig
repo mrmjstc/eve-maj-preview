@@ -10,7 +10,7 @@ const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
 pub fn start(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, lParam: win32.LPARAM) void {
-    if (!thumbnail_set.config.interaction.enableDragging or grabbedThumbnailIsPlaced(thumbnail_set, hwnd)) return;
+    if (!thumbnail_set.config.interaction.enable_dragging or grabbedThumbnailIsPlaced(thumbnail_set, hwnd)) return;
 
     thumbnail_set.hideHoverZoom();
     thumbnail_set.drag_grab = .{
@@ -88,7 +88,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
     // Thumbnail-edge and ghost snapping don't apply to a group move; screen edges still do.
     var delta_x = new_x - rect.left;
     var delta_y = new_y - rect.top;
-    if (thumbnail_set.config.snapping.enabled and thumbnail_set.config.snapping.screenEdges) {
+    if (thumbnail_set.config.snapping.enabled and thumbnail_set.config.snapping.screen_edges) {
         const snapped = snapping.applyScreenEdgeSnapping(unsnapped, thumbnail_set.config.snapping.threshold);
         delta_x = snapped.x - rect.left;
         delta_y = snapped.y - rect.top;

@@ -38,7 +38,7 @@ pub const ThumbnailWindow = struct {
     system_name: []const u8,
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
-    /// Empty while systemNameText.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
+    /// Empty while system_name_text.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
     connections: connections_mod.Connections = .{},
     needs_render: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
@@ -74,7 +74,7 @@ pub const ThumbnailWindow = struct {
         self.cached_thumbnail_size = config.getCharacterSize(self.character_name);
         self.cached_opacity = config.getCharacterOpacity(self.character_name);
         self.cached_shows_live_preview = config.showsLivePreview(self.character_name);
-        const own_border = if (self.cached_border_colors) |colors| colors.activeBorderColor else null;
+        const own_border = if (self.cached_border_colors) |colors| colors.active_border_color else null;
         self.cached_blank_color = config.getBlankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
     }
 

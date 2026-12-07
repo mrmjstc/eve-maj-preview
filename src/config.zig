@@ -6,7 +6,7 @@ const ranges = @import("config/ranges.zig");
 const files = @import("config/files.zig");
 const global = @import("config/global.zig");
 const characters_mod = @import("config/characters.zig");
-const system_colors = @import("config/system_colors.zig");
+const system_colors_mod = @import("config/system_colors.zig");
 const hotkeys_mod = @import("config/hotkeys.zig");
 const spaces = @import("config/spaces.zig");
 const migrate = @import("config/migrate.zig");
@@ -14,8 +14,8 @@ const legacy_dpi = @import("config/legacy_dpi.zig");
 const chatlog = @import("config/chatlog.zig");
 const activity = @import("config/activity.zig");
 const notifications_mod = @import("config/notifications.zig");
-const window_filters = @import("config/window_filters.zig");
-const chat_alerts = @import("config/chat_alerts.zig");
+const window_filters_mod = @import("config/window_filters.zig");
+const chat_alerts_mod = @import("config/chat_alerts.zig");
 const thumbnail_mod = @import("config/thumbnail.zig");
 const display_mod = @import("config/display.zig");
 const panels = @import("config/panels.zig");
@@ -66,7 +66,7 @@ pub const CharacterThumbnailSizeConfig = characters_mod.CharacterThumbnailSizeCo
 pub const CharacterConfig = characters_mod.CharacterConfig;
 pub const buildCharacterOrderMap = characters_mod.buildCharacterOrderMap;
 pub const orderMapLessThan = characters_mod.orderMapLessThan;
-pub const SystemColorConfig = system_colors.SystemColorConfig;
+pub const SystemColorConfig = system_colors_mod.SystemColorConfig;
 pub const HotkeyGroupConfig = hotkeys_mod.HotkeyGroupConfig;
 pub const ThumbnailSpace = spaces.ThumbnailSpace;
 pub const migrateProfileJson = migrate.profile;
@@ -81,8 +81,8 @@ pub const TravelConfig = activity.TravelConfig;
 pub const RateUnit = activity.RateUnit;
 pub const NotificationTypeConfig = notifications_mod.NotificationTypeConfig;
 pub const NotificationConfig = notifications_mod.NotificationConfig;
-pub const WindowFilterConfig = window_filters.WindowFilterConfig;
-pub const ChatAlertConfig = chat_alerts.ChatAlertConfig;
+pub const WindowFilterConfig = window_filters_mod.WindowFilterConfig;
+pub const ChatAlertConfig = chat_alerts_mod.ChatAlertConfig;
 pub const StateVisualConfig = thumbnail_mod.StateVisualConfig;
 pub const ThumbnailState = thumbnail_mod.ThumbnailState;
 pub const ThumbnailConfig = thumbnail_mod.ThumbnailConfig;
@@ -134,46 +134,46 @@ pub const Config = struct {
     allocator: std.mem.Allocator,
     /// Owned; freed in deinit.
     profile_name: []const u8,
-    /// Reset to the current values after loading; formatVersion is only read to migrate older profiles.
+    /// Reset to the current values after loading; format_version is only read to migrate older profiles.
     app: []const u8 = PROFILE_FORMAT_IDENTIFIER,
-    formatVersion: u32 = PROFILE_FORMAT_VERSION,
+    format_version: u32 = PROFILE_FORMAT_VERSION,
     thumbnail: ThumbnailConfig = .{},
     notifications: NotificationConfig = .{},
     timer: TimerConfig = .{},
     display: DisplayConfig = .{},
-    listView: ListViewConfig = .{},
-    historyPanel: HistoryPanelConfig = .{},
-    mapPanel: MapPanelConfig = .{},
-    intelPanel: IntelPanelConfig = .{},
+    list_view: ListViewConfig = .{},
+    history_panel: HistoryPanelConfig = .{},
+    map_panel: MapPanelConfig = .{},
+    intel_panel: IntelPanelConfig = .{},
     intel: IntelConfig = .{},
     snapping: SnappingConfig = .{},
-    panelSnapping: PanelSnappingConfig = .{},
+    panel_snapping: PanelSnappingConfig = .{},
     interaction: InteractionConfig = .{},
-    autoMinimize: AutoMinimizeConfig = .{},
-    autoMovePosition: AutoMovePositionConfig = .{},
+    auto_minimize: AutoMinimizeConfig = .{},
+    auto_move_position: AutoMovePositionConfig = .{},
     exclusion: ExclusionConfig = .{},
-    checkMark: CheckMarkConfig = .{},
-    closeAll: CloseAllConfig = .{},
+    check_mark: CheckMarkConfig = .{},
+    close_all: CloseAllConfig = .{},
     combat: CombatConfig = .{},
     mining: MiningConfig = .{},
     bounty: BountyConfig = .{},
     resources: ResourcesConfig = .{},
     ping: PingConfig = .{},
     travel: TravelConfig = .{},
-    accentColor: u32 = 0xFFD9A441,
-    windowFilters: std.ArrayList(WindowFilterConfig) = .empty,
+    accent_color: u32 = 0xFFD9A441,
+    window_filters: std.ArrayList(WindowFilterConfig) = .empty,
     characters: std.ArrayList(CharacterConfig) = .empty,
-    systemColors: std.ArrayList(SystemColorConfig) = .empty,
-    hotkeyGroups: std.ArrayList(HotkeyGroupConfig) = .empty,
-    thumbnailSpaces: std.ArrayList(ThumbnailSpace) = .empty,
-    chatAlerts: std.ArrayList(ChatAlertConfig) = .empty,
+    system_colors: std.ArrayList(SystemColorConfig) = .empty,
+    hotkey_groups: std.ArrayList(HotkeyGroupConfig) = .empty,
+    thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
+    chat_alerts: std.ArrayList(ChatAlertConfig) = .empty,
     hotkeys: HotkeysConfig = .{},
 
     pub const runtime_fields = .{ "allocator", "profile_name" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
-        .windowFilters = &[_]WindowFilterConfig.Wire{WindowFilterConfig.DEFAULT},
+        .window_filters = &[_]WindowFilterConfig.Wire{WindowFilterConfig.DEFAULT},
     };
 
     pub const Wire = wire.Wire(Config);
@@ -188,10 +188,10 @@ pub const Config = struct {
         var config: Config = .{ .allocator = allocator, .profile_name = try allocator.dupe(u8, profile_name) };
         errdefer config.deinit();
         try wire.fromWireInto(Config, wire_value, allocator, &config);
-        try spaces.ensureSpecialSpaces(allocator, &config.thumbnailSpaces);
-        spaces.keepSpecialSpacesFirst(config.thumbnailSpaces.items);
+        try spaces.ensureSpecialSpaces(allocator, &config.thumbnail_spaces);
+        spaces.keepSpecialSpacesFirst(config.thumbnail_spaces.items);
 
-        if (config.formatVersion < migrate.DPI_AWARE_VERSION) {
+        if (config.format_version < migrate.DPI_AWARE_VERSION) {
             for (config.characters.items) |*character| {
                 if (character.position) |position| character.position = legacy_dpi.scalePosition(position);
             }
@@ -199,7 +199,7 @@ pub const Config = struct {
 
         wire.freeField([]const u8, &config.app, PROFILE_FORMAT_IDENTIFIER, allocator);
         config.app = PROFILE_FORMAT_IDENTIFIER;
-        config.formatVersion = PROFILE_FORMAT_VERSION;
+        config.format_version = PROFILE_FORMAT_VERSION;
 
         return config;
     }
@@ -258,7 +258,7 @@ pub const Config = struct {
     /// Exact names beat patterns regardless of row order; ties within each group go to the first row.
     pub fn findSystemColor(self: *const Config, name: []const u8) ?u32 {
         inline for (.{ false, true }) |uses_wildcards| {
-            for (self.systemColors.items) |system_color| {
+            for (self.system_colors.items) |system_color| {
                 if (system_color.matches(name, uses_wildcards)) return system_color.color;
             }
         }
@@ -267,14 +267,14 @@ pub const Config = struct {
 
     /// Ignores case, as typed names in URLs do; the first match wins.
     pub fn hotkeyGroupIndex(self: *const Config, name: []const u8) ?usize {
-        for (self.hotkeyGroups.items, 0..) |group, index| {
+        for (self.hotkey_groups.items, 0..) |group, index| {
             if (std.ascii.eqlIgnoreCase(group.name, name)) return index;
         }
         return null;
     }
 
     pub fn hasHotkeyGroupNamed(self: *const Config, name: []const u8) bool {
-        for (self.hotkeyGroups.items) |group| {
+        for (self.hotkey_groups.items) |group| {
             if (std.mem.eql(u8, group.name, name)) return true;
         }
         return false;
@@ -285,11 +285,11 @@ pub const Config = struct {
     }
 
     pub fn getCharacterWindowPosition(self: *const Config, character_name: []const u8) ?Position {
-        return self.characterSetting(character_name, "windowPosition", null);
+        return self.characterSetting(character_name, "window_position", null);
     }
 
     pub fn getCharacterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSizeConfig {
-        return self.characterSetting(character_name, "thumbnailSize", null);
+        return self.characterSetting(character_name, "thumbnail_size", null);
     }
 
     /// A hand-placed thumbnail's size before DPI scaling: its own if set, else the configured one.
@@ -302,93 +302,93 @@ pub const Config = struct {
     }
 
     pub fn isExcludedFromMinimize(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "excludeFromMinimize", false);
+        return self.characterSetting(character_name, "exclude_from_minimize", false);
     }
 
     pub fn isExcludedFromCpuPriority(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "excludeFromCpuPriority", false);
+        return self.characterSetting(character_name, "exclude_from_cpu_priority", false);
     }
 
     pub fn isExcludedFromCloseAll(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "excludeFromCloseAll", false);
+        return self.characterSetting(character_name, "exclude_from_close_all", false);
     }
 
     pub fn isThumbnailHidden(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "hideThumbnail", false);
+        return self.characterSetting(character_name, "hide_thumbnail", false);
     }
 
     pub fn isHiddenFromClientList(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "hideFromClientList", false);
+        return self.characterSetting(character_name, "hide_from_client_list", false);
     }
 
     pub fn isExcludedFromAutoMove(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "excludeFromAutoMove", false);
+        return self.characterSetting(character_name, "exclude_from_auto_move", false);
     }
 
     pub fn isNotificationMuted(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "notificationsMuted", false);
+        return self.characterSetting(character_name, "notifications_muted", false);
     }
 
     pub fn getCharacterOpacity(self: *const Config, character_name: []const u8) u8 {
-        return self.characterSetting(character_name, "opacity", null) orelse self.thumbnail.thumbnailOpacity;
+        return self.characterSetting(character_name, "opacity", null) orelse self.thumbnail.thumbnail_opacity;
     }
 
     pub fn showsLivePreview(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "preview", .Default).showsLive(self.thumbnail.showLivePreview);
+        return self.characterSetting(character_name, "preview", .Default).showsLive(self.thumbnail.show_live_preview);
     }
 
-    /// `active_border_color` is the character's focused border colour, which blankDimsBorder dims.
+    /// `active_border_color` is the character's focused border colour, which blank_dims_border dims.
     pub fn getBlankThumbnailColor(self: *const Config, character_name: []const u8, active_border_color: u32) u32 {
-        return self.characterSetting(character_name, "blankThumbnailColor", null) orelse self.thumbnail.blankFill(active_border_color);
+        return self.characterSetting(character_name, "blank_thumbnail_color", null) orelse self.thumbnail.blankFill(active_border_color);
     }
 
     pub fn getDisplayName(self: *const Config, character_name: []const u8) []const u8 {
-        return self.characterSetting(character_name, "displayName", null) orelse character_name;
+        return self.characterSetting(character_name, "display_name", null) orelse character_name;
     }
 
     pub fn listActiveColor(self: *const Config) u32 {
-        return self.listView.activeColor orelse self.accentColor;
+        return self.list_view.active_color orelse self.accent_color;
     }
 
     pub fn focusedBorderColor(self: *const Config) u32 {
-        return self.thumbnail.borderColor orelse self.accentColor;
+        return self.thumbnail.border_color orelse self.accent_color;
     }
 
     /// The colour settings of whichever view is shown, since the client list alone has its own.
     pub fn shownColors(self: *const Config) ShownColors {
-        return switch (self.display.viewMode) {
+        return switch (self.display.view_mode) {
             .ClientList => .{
-                .system_name_color = self.listView.systemNameColor,
+                .system_name_color = self.list_view.system_name_color,
                 .active_color = self.listActiveColor(),
-                .uses_unique_system_colors = self.listView.useUniqueSystemColors,
-                .uses_unique_name_colors = self.listView.useUniqueCharacterNameColors,
-                .uses_unique_border_colors = self.listView.useUniqueActiveColors,
+                .uses_unique_system_colors = self.list_view.use_unique_system_colors,
+                .uses_unique_name_colors = self.list_view.use_unique_character_name_colors,
+                .uses_unique_border_colors = self.list_view.use_unique_active_colors,
             },
             .Thumbnails, .ThumbnailsAndList, .Nothing => .{
-                .system_name_color = self.thumbnail.systemNameText.color,
+                .system_name_color = self.thumbnail.system_name_text.color,
                 .active_color = self.focusedBorderColor(),
-                .uses_unique_system_colors = self.thumbnail.systemNameText.uses_unique_colors,
-                .uses_unique_name_colors = self.thumbnail.characterNameText.uses_unique_colors,
-                .uses_unique_border_colors = self.thumbnail.useUniqueCharacterBorderColors,
+                .uses_unique_system_colors = self.thumbnail.system_name_text.uses_unique_colors,
+                .uses_unique_name_colors = self.thumbnail.character_name_text.uses_unique_colors,
+                .uses_unique_border_colors = self.thumbnail.use_unique_character_border_colors,
             },
         };
     }
 
     /// The focus auto-hide of whichever view is shown, since the client list alone has its own.
     pub fn shownAutoHide(self: *const Config) AutoHide {
-        return switch (self.display.viewMode) {
-            .ClientList => .{ .is_enabled = self.listView.hideWhenNoEveFocus, .delay_ms = self.listView.hideDebounceMs },
+        return switch (self.display.view_mode) {
+            .ClientList => .{ .is_enabled = self.list_view.hide_when_no_eve_focus, .delay_ms = self.list_view.hide_debounce_ms },
             .Thumbnails, .ThumbnailsAndList, .Nothing => .{
-                .is_enabled = self.thumbnail.hideWhenNoEveFocus,
-                .delay_ms = self.thumbnail.hideDebounceMs,
+                .is_enabled = self.thumbnail.hide_when_no_eve_focus,
+                .delay_ms = self.thumbnail.hide_debounce_ms,
             },
         };
     }
 
     /// The thumbnails' overlay or the shown client list wants damage, so its tracker runs.
     pub fn tracksCombat(self: *const Config) bool {
-        const list_view = &self.listView;
-        return self.thumbnail.combatText.shown or (self.display.viewMode.showsClientList() and (list_view.showIncomingDps or list_view.showOutgoingDps));
+        const list_view = &self.list_view;
+        return self.thumbnail.combat_text.shown or (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
     }
 
     /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
@@ -399,29 +399,29 @@ pub const Config = struct {
     }
 
     pub fn showsMiningRate(self: *const Config) bool {
-        return self.thumbnail.miningText.shown or (self.display.viewMode.showsClientList() and self.listView.showMiningRate);
+        return self.thumbnail.mining_text.shown or (self.display.view_mode.showsClientList() and self.list_view.show_mining_rate);
     }
 
     /// Only the thumbnails show them.
     pub fn tracksResources(self: *const Config) bool {
-        return self.thumbnail.resourcesText.shown;
+        return self.thumbnail.resources_text.shown;
     }
 
     /// Only the thumbnails show it.
     pub fn tracksPing(self: *const Config) bool {
-        return self.thumbnail.pingText.shown;
+        return self.thumbnail.ping_text.shown;
     }
 
     pub fn tracksBounty(self: *const Config) bool {
-        return self.thumbnail.bountyText.shown or (self.display.viewMode.showsClientList() and self.listView.showBountyRate);
+        return self.thumbnail.bounty_text.shown or (self.display.view_mode.showsClientList() and self.list_view.show_bounty_rate);
     }
 
     pub fn validate(self: *Config) void {
         ranges.clamp(Config, self);
         for (self.characters.items) |*character| character.validate();
-        for (self.thumbnailSpaces.items) |*space| space.validate();
-        for (self.chatAlerts.items) |*rule| rule.validate();
-        spaces.keepOneOfEachSpecialSpace(self.thumbnailSpaces.items);
+        for (self.thumbnail_spaces.items) |*space| space.validate();
+        for (self.chat_alerts.items) |*rule| rule.validate();
+        spaces.keepOneOfEachSpecialSpace(self.thumbnail_spaces.items);
     }
 
     pub fn deinit(self: *Config) void {
@@ -480,7 +480,7 @@ test "a character's own settings override the profile's, which apply to unknown 
     try testing.expectEqualStrings("Main", config.getDisplayName("Alpha"));
     try testing.expectEqualStrings("Bravo", config.getDisplayName("Bravo"));
     try testing.expectEqual(@as(u8, 128), config.getCharacterOpacity("Alpha"));
-    try testing.expectEqual(config.thumbnail.thumbnailOpacity, config.getCharacterOpacity("Bravo"));
+    try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.getCharacterOpacity("Bravo"));
 
     const own_size = config.handPlacedSize("Alpha");
     try testing.expectEqual(@as(i32, 300), own_size.width);
@@ -521,7 +521,7 @@ test "shownColors follows the client list's own settings in its view" {
     defer config.deinit();
 
     try testing.expectEqual(@as(u32, 0xFF000003), config.shownColors().system_name_color);
-    config.display.viewMode = .Thumbnails;
+    config.display.view_mode = .Thumbnails;
     try testing.expectEqual(@as(u32, 0xFF000004), config.shownColors().system_name_color);
 }
 
@@ -552,9 +552,9 @@ test "a tracker runs for the shown client list's rate without the thumbnails' ov
 
     try testing.expect(config.tracksMining());
     try testing.expect(!config.tracksCombat());
-    config.display.viewMode = .Thumbnails;
+    config.display.view_mode = .Thumbnails;
     try testing.expect(!config.tracksMining());
-    config.thumbnail.miningText.shown = true;
+    config.thumbnail.mining_text.shown = true;
     try testing.expect(config.tracksMining());
 }
 
@@ -587,7 +587,7 @@ test "a text style given in part keeps its own text's defaults for the fields le
     );
     defer config.deinit();
 
-    const outgoing = config.thumbnail.combatText.outgoing;
+    const outgoing = config.thumbnail.combat_text.outgoing;
     try testing.expectEqual(@as(i32, 14), outgoing.style.font_size);
     try testing.expectEqual(@as(i32, 24), outgoing.style.offset_y);
     try testing.expectEqual(activity.OUTGOING_COLOR, outgoing.color);

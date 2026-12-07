@@ -164,7 +164,7 @@ fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const 
     var character_ids: CharacterIds = .load(allocator, io);
     errdefer character_ids.deinit();
 
-    const last_used = global_settings.lastUsedProfile;
+    const last_used = global_settings.last_used_profile;
     const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
     const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
     return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
@@ -237,16 +237,16 @@ fn waitForBackgroundThreads(app: *App, io: std.Io) void {
 
 /// Before the App shows anything: true once a newer release has taken over, so this copy exits.
 fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.GlobalConfig, is_after_update: bool) bool {
-    if (settings.disableUpdateChecks) {
+    if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
     }
-    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.updateChannel == .Dev }) catch |err| {
+    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .Dev }) catch |err| {
         slog.warn("Failed to start update check thread: {}", .{err});
         return false;
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
-    if (is_after_update or !settings.autoUpdate) return false;
+    if (is_after_update or !settings.auto_update) return false;
     return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
 }
 
@@ -264,7 +264,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     defer arena.deinit();
     const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
     // Still offered after restarting into it, so installing again would repeat at every start.
-    if (std.mem.eql(u8, found.version, settings.lastAutoUpdateVersion)) {
+    if (std.mem.eql(u8, found.version, settings.last_auto_update_version)) {
         slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
         return false;
     }

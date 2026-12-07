@@ -18,7 +18,7 @@ pub const displayName = config.profileDisplayName;
 
 /// A new profile's accent colour, Config's own default.
 pub const DEFAULT_ACCENT = blk: {
-    const index = std.meta.fieldIndex(config.Config, "accentColor").?;
+    const index = std.meta.fieldIndex(config.Config, "accent_color").?;
     break :blk @typeInfo(config.Config).@"struct".field_attrs[index].defaultValue(u32).?;
 };
 /// For the name prompts; part of en.json's keys, so changing the limit means updating them.

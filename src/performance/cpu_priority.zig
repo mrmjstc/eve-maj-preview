@@ -177,9 +177,9 @@ pub const CpuPriority = struct {
 
 fn optionsOf(settings: *const config.CpuPriorityConfig) plan.Options {
     return .{
-        .raises_focused = settings.raiseFocusedClient,
-        .lowers_background = settings.lowerBackgroundClients,
-        .throttles_background = settings.backgroundEfficiencyMode,
+        .raises_focused = settings.raise_focused_client,
+        .lowers_background = settings.lower_background_clients,
+        .throttles_background = settings.background_efficiency_mode,
     };
 }
 

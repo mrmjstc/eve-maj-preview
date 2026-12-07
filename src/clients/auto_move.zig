@@ -37,12 +37,12 @@ pub const AutoMoveVerifier = struct {
     }
 
     pub fn queue(self: *AutoMoveVerifier, config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
-        if (config.autoMovePosition.verifyCount == 0) return;
+        if (config.auto_move_position.verify_count == 0) return;
         const entry: PendingAutoMove = .{
             .hwnd = hwnd,
             .target = actions.clampOntoScreen(position),
             .last_move = win32.Ticks.now(),
-            .remaining_check_count = config.autoMovePosition.verifyCount,
+            .remaining_check_count = config.auto_move_position.verify_count,
         };
         for (self.pending.items) |*existing| {
             if (existing.hwnd == hwnd) {
@@ -65,7 +65,7 @@ pub const AutoMoveVerifier = struct {
                 _ = self.pending.swapRemove(i);
                 continue;
             }
-            if (now.elapsedSince(entry.last_move) < config.autoMovePosition.verifyIntervalMs) {
+            if (now.elapsedSince(entry.last_move) < config.auto_move_position.verify_interval_ms) {
                 i += 1;
                 continue;
             }

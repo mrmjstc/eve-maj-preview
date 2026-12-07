@@ -54,7 +54,7 @@ pub const HoverZoom = struct {
             return;
         }
         const bounds = monitors.nearestMonitorBounds(thumbnail.hwnd).bounds;
-        const rect = zoom.zoomedRect(base, interaction.hoverZoomPercent, interaction.hoverZoomAnchor, bounds);
+        const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
         const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
 
         var thumbnail_id: win32.HTHUMBNAIL = undefined;
@@ -110,7 +110,7 @@ pub const HoverZoom = struct {
     pub fn check(self: *HoverZoom, config: *const Config, thumbnails: []const ThumbnailWindow) void {
         const source_hwnd = self.source_hwnd orelse return;
         const interaction = &config.interaction;
-        if (!interaction.hoverZoomEnabled or interaction.clickThrough) return self.hide();
+        if (!interaction.hover_zoom_enabled or interaction.click_through) return self.hide();
         for (thumbnails) |*thumbnail| {
             if (thumbnail.source_hwnd == source_hwnd and thumbnail.thumbnail_id != null and isHovered(thumbnail)) return;
         }

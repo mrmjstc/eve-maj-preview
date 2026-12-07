@@ -136,7 +136,7 @@ pub const Bind = struct {
         if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
     }
 
-    /// For a setting named for what it turns off, e.g. disableUpdateChecks: on while the setting is false.
+    /// For a setting named for what it turns off, e.g. disable_update_checks: on while the setting is false.
     pub fn invertedToggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         var is_checked: bool = !ref.get(field);
         if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, !is_checked);

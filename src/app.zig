@@ -209,7 +209,7 @@ pub const App = struct {
             }
         }
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
-        if (self.store.live.autoMovePosition.moveOnStartup) self.moveClientsToSavedPositions();
+        if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
         self.wake();
     }
 
@@ -406,7 +406,7 @@ pub const App = struct {
 
     fn storeOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) !void {
         for (fetched.prices) |price| try self.global_settings.setOrePrice(price.name, price.price);
-        self.global_settings.orePricesFetchedAtSeconds = fetched.fetched_at_seconds;
+        self.global_settings.ore_prices_fetched_at_seconds = fetched.fetched_at_seconds;
         try self.global_settings.save(self.io);
     }
 
@@ -447,7 +447,7 @@ pub const App = struct {
     /// In place, to the running profile's view mode: makes or drops the client list, and drops the thumbnails for a mode without them; populate remakes them.
     pub fn followViewMode(self: *App) void {
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        const view_mode = self.store.live.display.viewMode;
+        const view_mode = self.store.live.display.view_mode;
         if (thumbnail_set.view_mode == view_mode) return;
         thumbnail_set.followViewMode(view_mode);
         if (!view_mode.showsClientList()) {
@@ -467,7 +467,7 @@ pub const App = struct {
         // Checked each tick rather than on Save, so an alert still playing then can finish first.
         if (should_force_scan) alert_effects.releaseUnused(&self.store.live);
 
-        var scout_result = self.scout.update(should_force_scan, self.store.saved.windowFilters.items);
+        var scout_result = self.scout.update(should_force_scan, self.store.saved.window_filters.items);
         defer scout_result.deinit(self.allocator);
         // A client joining, leaving or logging in or out sets off follow-ups that the next ticks finish.
         const has_client_changes = scout_result.windows.len != self.persistent.roster.clients.items.len or scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
@@ -484,7 +484,7 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.cpu_priority.update(&self.global_settings.cpuPriority, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, win32.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
@@ -573,14 +573,14 @@ pub const App = struct {
         self.persistent.intel_panel.sync(context);
     }
 
-    /// Once the saved prices are older than orePriceRefresh allows, and only with no client open, so it never competes with the game.
+    /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
     fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
         // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
         if (scout_mod.anyEveClient(windows)) return;
         if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
         self.last_price_check = tick_start;
-        const max_age_seconds = self.global_settings.orePriceRefresh.maxAgeSeconds() orelse return;
-        const fetched_at_seconds = self.global_settings.orePricesFetchedAtSeconds;
+        const max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds() orelse return;
+        const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
         if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
         const timer_hwnd = self.timer_hwnd orelse return;
         if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
@@ -619,7 +619,7 @@ pub const App = struct {
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
             .checked_characters = self.persistent.check_marks.names.items,
-            .hotkey_groups = self.store.live.hotkeyGroups.items,
+            .hotkey_groups = self.store.live.hotkey_groups.items,
             .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
             .clients = self.persistent.roster.clients.items,
             .history = &self.persistent.notifications.history,
@@ -649,8 +649,8 @@ pub const App = struct {
     }
 
     fn toggleDragging(self: *App) void {
-        const is_enabled = !self.store.live.interaction.enableDragging;
-        self.store.update(.{ .interaction = .{ .enableDragging = is_enabled } });
+        const is_enabled = !self.store.live.interaction.enable_dragging;
+        self.store.update(.{ .interaction = .{ .enable_dragging = is_enabled } });
         slog.info("Thumbnail dragging toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
     }
 
@@ -713,7 +713,7 @@ pub const App = struct {
             if (sighting.is_pinned) {
                 const intel_settings = &self.store.live.intel;
                 self.persistent.intel.pin(sighting.system, sighting.message, sighting.is_clear, .{
-                    .shows_clear = intel_settings.showClear,
+                    .shows_clear = intel_settings.show_clear,
                     .lifetime_ms = intel_settings.shrinkMs(),
                 }, now_ms);
             }
@@ -734,8 +734,8 @@ pub const App = struct {
     }
 
     fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
-        const clears_exclusion = self.store.live.exclusion.logoutClearsExclusion;
-        const clears_check_mark = self.store.live.checkMark.logoutClearsCheckMark;
+        const clears_exclusion = self.store.live.exclusion.logout_clears_exclusion;
+        const clears_check_mark = self.store.live.check_mark.logout_clears_check_mark;
         if (!clears_exclusion and !clears_check_mark) return;
         for (name_changes) |change| {
             if (!scout_mod.isGenericCharacterName(change.new_name) or scout_mod.isGenericCharacterName(change.old_name)) continue;
@@ -760,13 +760,13 @@ pub const App = struct {
             .has_windows = window_count > 0,
             .is_busy = self.isBusy(now),
             .is_awake = !self.last_wake.isZero() and now.elapsedSince(self.last_wake) < tick_pace.AWAKE_MS,
-        }, self.store.saved.timer.scanIntervalMs, IDLE_TICK_INTERVAL_MS);
+        }, self.store.saved.timer.scan_interval_ms, IDLE_TICK_INTERVAL_MS);
     }
 
     /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
     pub fn wake(self: *App) void {
         self.last_wake = win32.Ticks.now();
-        const fast_ms = self.store.saved.timer.scanIntervalMs;
+        const fast_ms = self.store.saved.timer.scan_interval_ms;
         if (self.tick_interval_ms == fast_ms) return;
         const timer_hwnd = self.timer_hwnd orelse return;
         if (!self.setTickInterval(timer_hwnd, fast_ms)) {
@@ -930,7 +930,7 @@ pub const App = struct {
 
         if (profile_changed) {
             self.notifier().notifyAll(.{ .notification_type = .ProfileSwitch, .target = config.profileDisplayName(self.store.live.profile_name) });
-            if (self.global_settings.moveOnProfileSwitch) self.moveClientsToSavedPositions();
+            if (self.global_settings.move_on_profile_switch) self.moveClientsToSavedPositions();
         }
 
         slog.info("=== Profile reload complete: {s} ===", .{new_profile_name});
@@ -951,10 +951,10 @@ pub const App = struct {
             switch (client.last_sync) {
                 .none => {},
                 .joined => {
-                    if (live.autoMovePosition.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
-                    if (live.autoMinimize.startMinimized) actions.minimizeNewClient(live, client.hwnd);
+                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
+                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.hwnd);
                 },
-                .logged_in => if (live.autoMovePosition.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
+                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
             }
         }
         self.persistent.auto_move.verify(live);
@@ -962,7 +962,7 @@ pub const App = struct {
 
     /// After the tick's sync: marks every client when the setting changed or Explorer restarted, else only those that joined.
     fn syncTaskbarMarks(self: *App) void {
-        const should_hide = self.store.live.interaction.hideTaskbarOverClients;
+        const should_hide = self.store.live.interaction.hide_taskbar_over_clients;
         if (self.taskbar_marks == should_hide) {
             if (should_hide) taskbar.markClients(self.persistent.roster.clients.items, .joined, true);
             return;
@@ -994,11 +994,11 @@ pub fn requestExit() void {
 
 /// The settings that reach outside the app: the log, the Run key and the protocol handler.
 pub fn applyGlobalSettings(settings: *const config.GlobalConfig) void {
-    log.setLevel(settings.logLevel);
-    if (settings.logLevel == .debug) log.openDebugConsole() else log.closeDebugConsole();
+    log.setLevel(settings.log_level);
+    if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
     // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.
-    run_on_startup.apply(settings.runOnStartup);
-    if (settings.autoRegisterProtocol) registry.ensureRegistered();
+    run_on_startup.apply(settings.run_on_startup);
+    if (settings.auto_register_protocol) registry.ensureRegistered();
 }
 
 /// For the panels; null outside the run.

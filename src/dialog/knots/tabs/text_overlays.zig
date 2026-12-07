@@ -16,7 +16,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Text Overlays", "Drag a text to move it, or click it to edit it.", &style.bench_section);
     const intro = Rect{ .key = .src(@src()), .style = &style.bench_intro };
     _ = try intro.open(context);
-    try window.bind.toggle(context, thumbnail, "showText", "Enable Text Overlays");
+    try window.bind.toggle(context, thumbnail, "show_text", "Enable Text Overlays");
     try intro.close(context);
     // Outside a group, so it still previews size and opacity while texts are off.
     try stage.show(window, context);

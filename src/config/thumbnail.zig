@@ -7,7 +7,7 @@ const connections = @import("../map/connections.zig");
 const color_mod = @import("../util/color.zig");
 
 const BORDER_WIDTH = .{ 1, 50 };
-/// How much of the border colour a blankDimsBorder fill keeps over black.
+/// How much of the border colour a blank_dims_border fill keeps over black.
 const BLANK_BORDER_PERCENT = 25;
 const TEXT_BG_COLOR = 0xE6000000;
 
@@ -18,7 +18,7 @@ pub const TextPlacement = struct {
     offset_y: i32 = 0,
 };
 
-/// The character's name; a character's own nameColor wins over every colour here.
+/// The character's name; a character's own name_color wins over every colour here.
 pub const CharacterNameText = struct {
     shown: bool = true,
     color: u32 = 0xFFFFFF,
@@ -179,16 +179,16 @@ pub const ThumbnailState = enum {
 };
 
 pub const StateVisualConfig = struct {
-    borderWidth: ?u8 = null,
-    borderColor: ?u32 = null,
-    borderStyle: ?types.BorderStyle = null,
-    textColor: ?u32 = null,
-    textBgColor: ?u32 = null,
-    showBorder: ?bool = null,
-    showThumbnail: ?bool = null,
+    border_width: ?u8 = null,
+    border_color: ?u32 = null,
+    border_style: ?types.BorderStyle = null,
+    text_color: ?u32 = null,
+    text_bg_color: ?u32 = null,
+    show_border: ?bool = null,
+    show_thumbnail: ?bool = null,
 
     pub const ranges = .{
-        .borderWidth = BORDER_WIDTH,
+        .border_width = BORDER_WIDTH,
     };
 
     pub fn validate(self: *StateVisualConfig) void {
@@ -203,53 +203,53 @@ pub const ThumbnailConfig = struct {
     height: i32 = 158,
 
     /// Off skips the DWM preview, leaving a blankFill under the overlay.
-    showLivePreview: bool = true,
-    blankThumbnailColor: u32 = 0xFF000000,
-    /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blankThumbnailColor.
-    blankDimsBorder: bool = false,
+    show_live_preview: bool = true,
+    blank_thumbnail_color: u32 = 0xFF000000,
+    /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
+    blank_dims_border: bool = false,
 
-    showBorderWhenFocused: bool = true,
-    borderWidth: u8 = 2,
-    /// Null follows accentColor, see Config.focusedBorderColor.
-    borderColor: ?u32 = null,
-    borderStyle: types.BorderStyle = .Solid,
-    showBorderWhenInactive: bool = false,
-    inactiveBorderWidth: u8 = 2,
-    inactiveBorderColor: u32 = 0xFF606060,
-    inactiveBorderStyle: types.BorderStyle = .Solid,
+    show_border_when_focused: bool = true,
+    border_width: u8 = 2,
+    /// Null follows accent_color, see Config.focusedBorderColor.
+    border_color: ?u32 = null,
+    border_style: types.BorderStyle = .Solid,
+    show_border_when_inactive: bool = false,
+    inactive_border_width: u8 = 2,
+    inactive_border_color: u32 = 0xFF606060,
+    inactive_border_style: types.BorderStyle = .Solid,
     /// Every overlay text's master switch.
-    showText: bool = true,
-    useUniqueCharacterBorderColors: bool = false,
-    exclusionOverlayStyle: types.ExclusionOverlayStyle = .X,
-    exclusionOverlayColor: u32 = 0x33A62222,
-    checkMarkOverlayStyle: types.CheckMarkOverlayStyle = .Check,
-    checkMarkOverlayColor: u32 = 0x332EB84D,
-    characterNameText: CharacterNameText = .{},
-    systemNameText: SystemNameText = .{},
-    quickGroupBadgeText: QuickGroupBadgeText = .{},
-    sessionTimerText: SessionTimerText = .{},
-    alertText: AlertText = .{},
-    combatText: CombatText = .{},
-    miningText: MiningText = .{},
-    bountyText: BountyText = .{},
-    resourcesText: ResourcesText = .{},
-    pingText: PingText = .{},
-    thumbnailOpacity: u8 = 255,
-    applyOpacityToOverlayTexts: bool = true,
-    activeThumbnailHidden: bool = false,
-    hideWhenNoEveFocus: bool = false,
-    hideDebounceMs: u32 = 500,
+    show_text: bool = true,
+    use_unique_character_border_colors: bool = false,
+    exclusion_overlay_style: types.ExclusionOverlayStyle = .X,
+    exclusion_overlay_color: u32 = 0x33A62222,
+    check_mark_overlay_style: types.CheckMarkOverlayStyle = .Check,
+    check_mark_overlay_color: u32 = 0x332EB84D,
+    character_name_text: CharacterNameText = .{},
+    system_name_text: SystemNameText = .{},
+    quick_group_badge_text: QuickGroupBadgeText = .{},
+    session_timer_text: SessionTimerText = .{},
+    alert_text: AlertText = .{},
+    combat_text: CombatText = .{},
+    mining_text: MiningText = .{},
+    bounty_text: BountyText = .{},
+    resources_text: ResourcesText = .{},
+    ping_text: PingText = .{},
+    thumbnail_opacity: u8 = 255,
+    apply_opacity_to_overlay_texts: bool = true,
+    active_thumbnail_hidden: bool = false,
+    hide_when_no_eve_focus: bool = false,
+    hide_debounce_ms: u32 = 500,
 
-    /// Only `active` leaves showThumbnail null, meaning "use activeThumbnailHidden".
-    active: StateVisualConfig = .{ .showThumbnail = null },
-    inactive: StateVisualConfig = .{ .showThumbnail = true },
-    alert: StateVisualConfig = .{ .showThumbnail = true },
-    minimized: StateVisualConfig = .{ .showThumbnail = true },
-    dragging: StateVisualConfig = .{ .showThumbnail = true },
+    /// Only `active` leaves show_thumbnail null, meaning "use active_thumbnail_hidden".
+    active: StateVisualConfig = .{ .show_thumbnail = null },
+    inactive: StateVisualConfig = .{ .show_thumbnail = true },
+    alert: StateVisualConfig = .{ .show_thumbnail = true },
+    minimized: StateVisualConfig = .{ .show_thumbnail = true },
+    dragging: StateVisualConfig = .{ .show_thumbnail = true },
 
     /// A blank thumbnail's fill when its character has no colour of its own.
     pub fn blankFill(self: *const ThumbnailConfig, active_border_color: u32) u32 {
-        if (!self.blankDimsBorder) return self.blankThumbnailColor;
+        if (!self.blank_dims_border) return self.blank_thumbnail_color;
         return color_mod.mix(active_border_color, 0xFF000000, BLANK_BORDER_PERCENT);
     }
 
@@ -269,10 +269,10 @@ pub const ThumbnailConfig = struct {
     pub const ranges = .{
         .width = WIDTH,
         .height = HEIGHT,
-        .borderWidth = BORDER_WIDTH,
-        .inactiveBorderWidth = BORDER_WIDTH,
-        .thumbnailOpacity = ranges_mod.OPACITY,
-        .hideDebounceMs = .{ 0, 5000 },
+        .border_width = BORDER_WIDTH,
+        .inactive_border_width = BORDER_WIDTH,
+        .thumbnail_opacity = ranges_mod.OPACITY,
+        .hide_debounce_ms = .{ 0, 5000 },
     };
 
     pub fn validate(self: *ThumbnailConfig) void {

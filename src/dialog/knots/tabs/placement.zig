@@ -46,7 +46,7 @@ const Chip = struct {
     label: []const u8,
     /// The group name it toggles; null for an unnamed group, which is named when clicked.
     name: ?[]const u8,
-    /// The unnamed group's index in hotkeyGroups.
+    /// The unnamed group's index in hotkey_groups.
     group_index: usize = 0,
 };
 
@@ -64,15 +64,15 @@ const Destination = enum {
 
     fn isHeldBy(self: Destination, space: *const config.ThumbnailSpace) bool {
         return switch (self) {
-            .unassigned => space.holdsUnassigned,
-            .login_screen => space.holdsLoginScreen,
+            .unassigned => space.holds_unassigned,
+            .login_screen => space.holds_login_screen,
         };
     }
 
     fn isTakenBy(self: Destination, space: *const config.ThumbnailSpace) bool {
         return switch (self) {
-            .unassigned => space.takesUnassigned,
-            .login_screen => space.takesLoginScreen,
+            .unassigned => space.takes_unassigned,
+            .login_screen => space.takes_login_screen,
         };
     }
 };
@@ -92,16 +92,16 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const display = profile.child("display");
     // A search shows both modes' settings, so a match in the other mode is still found.
-    const mode = display.get("placementMode");
+    const mode = display.get("placement_mode");
     const shows_manual = mode == .Manual or window.search.isActive();
     const shows_spaces = mode == .ThumbnailSpaces or window.search.isActive();
 
     const section = try window.widgets.openSection(context, "Thumbnail Placement", "Drag thumbnails where you want them, or let Thumbnail Spaces arrange them.", &style.section);
-    try window.bind.segmented(context, display, "placementMode", "Placement Mode", &.{ "Manual", "Thumbnail Spaces" });
+    try window.bind.segmented(context, display, "placement_mode", "Placement Mode", &.{ "Manual", "Thumbnail Spaces" });
     try window.widgets.hintText(context, .src(@src()), "Thumbnail Spaces arranges thumbnails for you in areas you draw.");
     if (shows_manual) try thumbnailPositionMap(window, context, profile);
     if (shows_spaces) {
-        const items = profile.ptr.thumbnailSpaces.items;
+        const items = profile.ptr.thumbnail_spaces.items;
         try regionMap(window, context, items, selectedIndex(window, items));
     }
     try section.close(context);
@@ -120,16 +120,16 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
 
 fn panelSnapping(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Panel Snapping", "How the client list and the other panels line up as you drag them.", &style.section);
-    const ref = window.session.profile().child("panelSnapping");
+    const ref = window.session.profile().child("panel_snapping");
     try window.bind.toggle(context, ref, "enabled", "Snap While Dragging");
     try window.widgets.hintText(context, .src(@src()), "Turns all the snapping below on or off.");
     const group = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
-    try window.bind.toggle(context, ref, "screenEdges", "Snap to Screen Edges");
+    try window.bind.toggle(context, ref, "screen_edges", "Snap to Screen Edges");
     try window.widgets.hintText(context, .src(@src()), "Panels stick to the edges of your monitors.");
-    try window.bind.toggle(context, ref, "panelEdges", "Snap to Other Panels");
+    try window.bind.toggle(context, ref, "panel_edges", "Snap to Other Panels");
     try window.widgets.hintText(context, .src(@src()), "Panels stick to each other's edges.");
     if (window.session.showsThumbnails()) {
-        try window.bind.toggle(context, ref, "thumbnailEdges", "Snap to Thumbnail Edges");
+        try window.bind.toggle(context, ref, "thumbnail_edges", "Snap to Thumbnail Edges");
         try window.widgets.hintText(context, .src(@src()), "Panels stick to thumbnails' edges.");
     }
     try window.bind.number(context, ref, "threshold", "Snap Distance", .{ .unit = "px" });
@@ -144,13 +144,13 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const previous_rows = window.widgets.useDetailRows();
     defer window.widgets.restoreRows(previous_rows);
 
-    const can_drag = !interaction.get("clickThrough") and interaction.get("enableDragging");
+    const can_drag = !interaction.get("click_through") and interaction.get("enable_dragging");
     const dragging = try window.widgets.openFieldGroup(context, .str("knots.manual.dragging"), "Dragging");
-    const drag = try window.widgets.openGroup(context, .src(@src()), !interaction.get("clickThrough"));
-    try window.bind.toggle(context, interaction, "enableDragging", "Enable Dragging");
+    const drag = try window.widgets.openGroup(context, .src(@src()), !interaction.get("click_through"));
+    try window.bind.toggle(context, interaction, "enable_dragging", "Enable Dragging");
     try drag.close(context);
     try window.widgets.hintText(context, .src(@src()), "Stays off while Click Through is on in the Mouse tab.");
-    try window.bind.toggle(context, display, "honorSavedPositions", "Restore Saved Positions");
+    try window.bind.toggle(context, display, "honor_saved_positions", "Restore Saved Positions");
     try window.widgets.hintText(context, .src(@src()), "When off, thumbnails always start at the Start Position.");
     try dragging.close(context);
     try window.widgets.separator(context, .str("knots.manual.separator.dragging"));
@@ -161,18 +161,18 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     try window.bind.toggle(context, snapping, "enabled", "Snap While Dragging");
     try window.widgets.hintText(context, .src(@src()), "Turns all the snapping below on or off.");
     const group = try window.widgets.openGroup(context, .src(@src()), snapping.get("enabled"));
-    try window.bind.toggle(context, snapping, "screenEdges", "Snap to Screen Edges");
+    try window.bind.toggle(context, snapping, "screen_edges", "Snap to Screen Edges");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails stick to the edges of your monitors.");
-    try window.bind.toggle(context, snapping, "thumbnailEdges", "Snap to Thumbnail Edges");
+    try window.bind.toggle(context, snapping, "thumbnail_edges", "Snap to Thumbnail Edges");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails stick to each other's edges.");
-    try window.bind.toggle(context, snapping, "panelEdges", "Snap to Panel Edges");
+    try window.bind.toggle(context, snapping, "panel_edges", "Snap to Panel Edges");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails stick to the client list and the other panels.");
-    try window.bind.toggle(context, snapping, "ghostPositions", "Snap to Other Characters' Saved Positions");
+    try window.bind.toggle(context, snapping, "ghost_positions", "Snap to Other Characters' Saved Positions");
     try window.widgets.hintText(context, .src(@src()), "Includes characters that aren't logged in.");
     try window.bind.number(context, snapping, "threshold", "Snap Distance", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "How close a thumbnail gets before it snaps into place.");
     try group.close(context);
-    try window.bind.toggle(context, snapping, "showGhostPositionBorders", "Outline Saved Positions While Dragging");
+    try window.bind.toggle(context, snapping, "show_ghost_position_borders", "Outline Saved Positions While Dragging");
     try window.widgets.hintText(context, .src(@src()), "Shows the spots you can snap to.");
     try drag_options.close(context);
     try snapping_group.close(context);
@@ -181,12 +181,12 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const unplaced = try window.widgets.openFieldGroup(context, .str("knots.manual.new"), "Unplaced");
     const start = try window.widgets.openBinding(context, .src(@src()), "Start Position");
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "X", .style = &style.muted_text });
-    try window.bind.unitNumberBox(context, display, "startX", "px", .{});
+    try window.bind.unitNumberBox(context, display, "start_x", "px", .{});
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "Y", .style = &style.muted_text });
-    try window.bind.unitNumberBox(context, display, "startY", "px", .{});
+    try window.bind.unitNumberBox(context, display, "start_y", "px", .{});
     try start.close(context);
     try window.widgets.hintText(context, .src(@src()), "Characters with no saved position line up from here, left to right.");
-    try window.bind.number(context, display, "newThumbnailSpacing", "Spacing", .{ .unit = "px" });
+    try window.bind.number(context, display, "new_thumbnail_spacing", "Spacing", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "The gap between thumbnails lined up from the Start Position.");
     try unplaced.close(context);
 }
@@ -205,7 +205,7 @@ fn spacesMode(window: *Window, context: *ui.Frame) !void {
 }
 
 fn selectedDetail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    if (selectedIndex(window, profile.ptr.thumbnailSpaces.items)) |index| {
+    if (selectedIndex(window, profile.ptr.thumbnail_spaces.items)) |index| {
         try detail(window, context, profile, index);
     } else {
         try window.widgets.paragraph(context, .src(@src()), "Add a space, then draw its region and pick the hotkey groups whose thumbnails fill it.");
@@ -223,7 +223,7 @@ fn selectedIndex(window: *Window, items: []const config.ThumbnailSpace) ?usize {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const items = profile.ptr.thumbnailSpaces.items;
+    const items = profile.ptr.thumbnail_spaces.items;
     // Stretched to the details beside it, Add Space at the bottom.
     const list = try window.widgets.openRoster(context, .str("knots.space.roster"), &style.roster, true);
     if (items.len == 0) {
@@ -243,21 +243,21 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const is_full = items.len >= spaces.MAX_SPACES;
     const action = try list.close(context, .{ .add_label = "Add Space", .is_add_disabled = is_full });
 
-    if (window.widgets.reorderFinish(context, SPACE_ROW_KEY, items.len)) |moved| profile.move("thumbnailSpaces", moved.from, @max(moved.before, fixed_count));
+    if (window.widgets.reorderFinish(context, SPACE_ROW_KEY, items.len)) |moved| profile.move("thumbnail_spaces", moved.from, @max(moved.before, fixed_count));
     if (action == .add) {
-        if (profile.append("thumbnailSpaces", .{ .name = lang.text("New Space") })) |added| window.kept.placement.selected_id = added.get("id");
+        if (profile.append("thumbnail_spaces", .{ .name = lang.text("New Space") })) |added| window.kept.placement.selected_id = added.get("id");
     }
 }
 
 fn spaceName(window: *Window, context: *ui.Frame, space: *const config.ThumbnailSpace, index: usize) ![]const u8 {
     if (isBuiltIn(space)) return lang.text(space.name);
-    const name = try window.bind.liveText(context, window.session.profile().item("thumbnailSpaces", index), "name");
+    const name = try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name");
     return if (name.len > 0) name else lang.text("Unnamed Space");
 }
 
 /// Always listed and never renamed, so their saved English names show translated.
 fn isBuiltIn(space: *const config.ThumbnailSpace) bool {
-    return space.holdsLoginScreen or space.holdsUnassigned;
+    return space.holds_login_screen or space.holds_unassigned;
 }
 
 fn shownName(space: *const config.ThumbnailSpace) []const u8 {
@@ -296,10 +296,10 @@ fn fixedCount(items: []const config.ThumbnailSpace) usize {
 }
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
-    const space = profile.item("thumbnailSpaces", index);
+    const space = profile.item("thumbnail_spaces", index);
     const id = space.get("id");
-    const is_login_screen = space.get("holdsLoginScreen");
-    const is_unassigned = space.get("holdsUnassigned");
+    const is_login_screen = space.get("holds_login_screen");
+    const is_unassigned = space.get("holds_unassigned");
     // The Login Screen and Unassigned Characters spaces are always in the list, so they can't be renamed or removed.
     const is_special = isBuiltIn(space.ptr);
     const previous_rows = window.widgets.useDetailRows();
@@ -321,9 +321,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     }
     try header.close(context);
     if (removed) {
-        const items = profile.ptr.thumbnailSpaces.items;
+        const items = profile.ptr.thumbnail_spaces.items;
         window.kept.placement.selected_id = if (index + 1 < items.len) items[index + 1].id else if (index > 0) items[index - 1].id else 0;
-        profile.remove("thumbnailSpaces", index);
+        profile.remove("thumbnail_spaces", index);
         return;
     }
 
@@ -339,7 +339,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try area.close(context);
     try window.widgets.separator(context, .str("knots.space.separator.region"));
 
-    const items = profile.ptr.thumbnailSpaces.items;
+    const items = profile.ptr.thumbnail_spaces.items;
     const held = try window.widgets.openFieldGroup(context, .str("knots.space.holds"), "Holds");
     if (is_special) {
         // A settings row rather than a paragraph, so the text lines up with the Holds label.
@@ -356,17 +356,17 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try held.close(context);
 
     // Login Screen taking unassigned characters would mix them with logins, so it's shown only to switch off.
-    const shows_unassigned = !is_unassigned and (!is_login_screen or space.get("takesUnassigned")) and showsTake(items, space.ptr, .unassigned);
+    const shows_unassigned = !is_unassigned and (!is_login_screen or space.get("takes_unassigned")) and showsTake(items, space.ptr, .unassigned);
     const shows_login_screen = !is_login_screen and showsTake(items, space.ptr, .login_screen);
     if (shows_unassigned or shows_login_screen) {
         try window.widgets.separator(context, .str("knots.space.separator.holds"));
         const behavior = try window.widgets.openFieldGroup(context, .str("knots.space.behavior"), "Behavior");
         if (shows_unassigned) {
-            try window.bind.toggle(context, space, "takesUnassigned", "Move Unassigned Characters to the End");
+            try window.bind.toggle(context, space, "takes_unassigned", "Move Unassigned Characters to the End");
             try window.widgets.hintText(context, .src(@src()), "Characters not in any space go here, after its own.");
         }
         if (shows_login_screen) {
-            try window.bind.toggle(context, space, "takesLoginScreen", "Move Logged-Out Characters to the End");
+            try window.bind.toggle(context, space, "takes_login_screen", "Move Logged-Out Characters to the End");
             try window.widgets.hintText(context, .src(@src()), "Characters at the login screen go here, after its own.");
         }
         try behavior.close(context);
@@ -382,7 +382,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     }
     try window.bind.number(context, space, "spacing", "Spacing", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "The gap between thumbnails in this space.");
-    try window.bind.toggle(context, space, "limitToThumbnailSize", "Cap Size at Thumbnail Size");
+    try window.bind.toggle(context, space, "limit_to_thumbnail_size", "Cap Size at Thumbnail Size");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails stay at Size, even if there's room to grow.");
     try layout.close(context);
     try settings.close(context);
@@ -410,7 +410,7 @@ fn destination(context: *ui.Frame, items: []const config.ThumbnailSpace, winner:
 
 /// A pill per hotkey group, filled while held; a name no group has stays until clicked off.
 fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceRef) !void {
-    const groups = profile.ptr.hotkeyGroups.items;
+    const groups = profile.ptr.hotkey_groups.items;
     if (groups.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No hotkey groups yet: add some in the Hotkey Groups tab to put their characters in this space.");
     }
@@ -475,7 +475,7 @@ fn nameUnnamedGroup(arena: std.mem.Allocator, profile: ProfileRef, group_index: 
         const candidate = try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = number });
         if (!profile.ptr.hasHotkeyGroupNamed(candidate)) break candidate;
     };
-    profile.item("hotkeyGroups", group_index).set("name", name);
+    profile.item("hotkey_groups", group_index).set("name", name);
     return name;
 }
 

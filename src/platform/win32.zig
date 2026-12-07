@@ -1372,7 +1372,7 @@ pub fn windowExecutableName(hwnd: HWND, executable_path_buffer: *[MAX_PATH:0]u8)
     return std.Io.Dir.path.basename(path);
 }
 
-/// Sets WS_EX_TRANSPARENT on a live window, so clickThrough applies without recreating it.
+/// Sets WS_EX_TRANSPARENT on a live window, so click_through applies without recreating it.
 pub fn setClickThroughStyle(hwnd: HWND, is_click_through: bool) void {
     const current = GetWindowLongPtrA(hwnd, GWL_EXSTYLE);
     const new_style = if (is_click_through) current | WS_EX_TRANSPARENT else current & ~@as(isize, WS_EX_TRANSPARENT);

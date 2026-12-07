@@ -54,16 +54,16 @@ pub const Region = struct {
         comptime std.debug.assert(region_select.MAX_OTHER_REGIONS >= spaces.MAX_SPACES);
         var others: [region_select.MAX_OTHER_REGIONS]win32.RECT = undefined;
         var other_count: usize = 0;
-        for (session.profile().ptr.thumbnailSpaces.items) |*space| {
+        for (session.profile().ptr.thumbnail_spaces.items) |*space| {
             if (space.id == space_id or other_count == others.len) continue;
             others[other_count] = spaces.rect(space) orelse continue;
             other_count += 1;
         }
 
         thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
-        const text_color = thumbnail_set.config.thumbnail.characterNameText.color | 0xFF000000;
+        const text_color = thumbnail_set.config.thumbnail.character_name_text.color | 0xFF000000;
         self.overlay.start(thumbnail_set.instance, .{
-            .accent_color = thumbnail_set.config.accentColor,
+            .accent_color = thumbnail_set.config.accent_color,
             .label_color = text_color,
             .edit_region = edit_region,
             .other_regions = others[0..other_count],
@@ -123,8 +123,8 @@ pub fn clear(session: *Session, space_id: u32) void {
 
 fn find(session: *Session, space_id: u32) ?session_mod.Ref(config.ThumbnailSpace) {
     const profile = session.profile();
-    for (profile.ptr.thumbnailSpaces.items, 0..) |space, i| {
-        if (space.id == space_id) return profile.item("thumbnailSpaces", i);
+    for (profile.ptr.thumbnail_spaces.items, 0..) |space, i| {
+        if (space.id == space_id) return profile.item("thumbnail_spaces", i);
     }
     return null;
 }

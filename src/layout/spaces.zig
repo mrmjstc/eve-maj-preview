@@ -11,12 +11,12 @@ const ThumbnailSpace = config_mod.ThumbnailSpace;
 /// Spaces past this are ignored, so per-space state fits in fixed arrays.
 pub const MAX_SPACES = 32;
 
-/// How many thumbnails each space holds, indexed like thumbnailSpaces.
+/// How many thumbnails each space holds, indexed like thumbnail_spaces.
 pub const SpaceCounts = [MAX_SPACES]usize;
 
 /// Each thumbnail's space and cell for one layout pass.
 pub const Assignment = struct {
-    /// Per name: index into thumbnailSpaces, or null when it's placed by hand or its thumbnail is hidden; owned, freed in deinit.
+    /// Per name: index into thumbnail_spaces, or null when it's placed by hand or its thumbnail is hidden; owned, freed in deinit.
     space_indices: []?usize,
     /// Each name's cell within its space, unused when placed by hand; owned, freed in deinit.
     rank: []usize,
@@ -37,8 +37,8 @@ const RankContext = struct {
     /// The space's own characters, then unassigned ones it took, then login-screen clients it took.
     fn tier(self: RankContext, name: []const u8) u2 {
         const space = self.space;
-        if (scout.isGenericCharacterName(name)) return if (space.holdsLoginScreen) 0 else 2;
-        return if (space.holdsUnassigned or holdsGroupOf(self.config, space, name)) 0 else 1;
+        if (scout.isGenericCharacterName(name)) return if (space.holds_login_screen) 0 else 2;
+        return if (space.holds_unassigned or holdsGroupOf(self.config, space, name)) 0 else 1;
     }
 
     fn lessThan(self: RankContext, first_index: usize, second_index: usize) bool {
@@ -67,11 +67,11 @@ pub fn activeRect(space: *const ThumbnailSpace) ?win32.RECT {
 
 /// The spaces layout considers, in list order; none in Manual placement mode.
 pub fn listed(config: *const Config) []const ThumbnailSpace {
-    switch (config.display.placementMode) {
+    switch (config.display.placement_mode) {
         .Manual => return &.{},
         .ThumbnailSpaces => {},
     }
-    const items = config.thumbnailSpaces.items;
+    const items = config.thumbnail_spaces.items;
     return items[0..@min(items.len, MAX_SPACES)];
 }
 
@@ -84,12 +84,12 @@ pub fn anyActive(config: *const Config) bool {
 
 /// The Login Screen space if active, else the first active space taking login screens; null when placed by hand.
 pub fn loginScreenSpaceIn(items: []const ThumbnailSpace) ?usize {
-    return firstActiveWith(items, "holdsLoginScreen") orelse firstActiveWith(items, "takesLoginScreen");
+    return firstActiveWith(items, "holds_login_screen") orelse firstActiveWith(items, "takes_login_screen");
 }
 
 /// The Unassigned Characters space if active, else the first active space taking unheld characters; null when placed by hand.
 pub fn unassignedSpaceIn(items: []const ThumbnailSpace) ?usize {
-    return firstActiveWith(items, "holdsUnassigned") orelse firstActiveWith(items, "takesUnassigned");
+    return firstActiveWith(items, "holds_unassigned") orelse firstActiveWith(items, "takes_unassigned");
 }
 
 /// The first active space holding one of the character's hotkey groups, else the unassigned one; null when placed by hand or its thumbnail is hidden.
@@ -157,7 +157,7 @@ fn firstActiveWith(items: []const ThumbnailSpace, comptime flag_name: []const u8
 }
 
 fn holdsGroupOf(config: *const Config, space: *const ThumbnailSpace, character_name: []const u8) bool {
-    for (config.hotkeyGroups.items) |group| {
+    for (config.hotkey_groups.items) |group| {
         if (space.groupIndex(group.name) == null) continue;
         if (strings.indexOfString(group.characters.items, character_name) != null) return true;
     }
@@ -173,7 +173,7 @@ fn orderMap(allocator: std.mem.Allocator, config: *const Config, space: *const T
             errdefer map.deinit();
             var next_index: usize = 0;
             for ([_]bool{ true, false }) |wants_own_groups| {
-                for (config.hotkeyGroups.items) |group| {
+                for (config.hotkey_groups.items) |group| {
                     if ((space.groupIndex(group.name) != null) != wants_own_groups) continue;
                     for (group.characters.items) |name| {
                         const entry = try map.getOrPut(name);
@@ -196,9 +196,9 @@ fn testConfig(groups: []config_mod.HotkeyGroupConfig, spaces: []ThumbnailSpace) 
     return .{
         .allocator = testing.allocator,
         .profile_name = "",
-        .display = .{ .placementMode = .ThumbnailSpaces },
-        .hotkeyGroups = .fromOwnedSlice(groups),
-        .thumbnailSpaces = .fromOwnedSlice(spaces),
+        .display = .{ .placement_mode = .ThumbnailSpaces },
+        .hotkey_groups = .fromOwnedSlice(groups),
+        .thumbnail_spaces = .fromOwnedSlice(spaces),
     };
 }
 
@@ -213,7 +213,7 @@ fn testGroup(name: []const u8, characters: []const []const u8) config_mod.Hotkey
 test "a character goes to the space holding its group, the rest to the space taking unassigned characters" {
     var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{ "Miner A", "Miner B" })};
     var spaces = [_]ThumbnailSpace{ testSpace("Mining", &.{"Miners"}), testSpace("Everyone", &.{}) };
-    spaces[1].takesUnassigned = true;
+    spaces[1].takes_unassigned = true;
     const config = testConfig(&groups, &spaces);
 
     try testing.expectEqual(@as(?usize, 0), spaceFor(&config, "Miner B"));
@@ -223,10 +223,10 @@ test "a character goes to the space holding its group, the rest to the space tak
 
 test "login-screen clients go to the first active space taking them" {
     var spaces = [_]ThumbnailSpace{ testSpace("Off", &.{}), testSpace("Fleet", &.{}), testSpace("Mining", &.{}) };
-    spaces[0].takesLoginScreen = true;
+    spaces[0].takes_login_screen = true;
     spaces[0].enabled = false;
-    spaces[1].takesLoginScreen = true;
-    spaces[2].takesLoginScreen = true;
+    spaces[1].takes_login_screen = true;
+    spaces[2].takes_login_screen = true;
     const config = testConfig(&.{}, &spaces);
 
     try testing.expectEqual(@as(?usize, 1), spaceFor(&config, LOGIN_SCREEN));
@@ -235,8 +235,8 @@ test "login-screen clients go to the first active space taking them" {
 
 test "an active Unassigned Characters space wins over spaces taking unassigned characters" {
     var spaces = [_]ThumbnailSpace{ testSpace("Fleet", &.{}), testSpace("Unassigned Characters", &.{}) };
-    spaces[0].takesUnassigned = true;
-    spaces[1].holdsUnassigned = true;
+    spaces[0].takes_unassigned = true;
+    spaces[1].holds_unassigned = true;
     const config = testConfig(&.{}, &spaces);
 
     try testing.expectEqual(@as(?usize, 1), spaceFor(&config, "Pilot"));
@@ -247,9 +247,9 @@ test "an active Unassigned Characters space wins over spaces taking unassigned c
 test "in Manual placement mode every character is placed by hand" {
     var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner A"})};
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
-    spaces[0].takesUnassigned = true;
+    spaces[0].takes_unassigned = true;
     var config = testConfig(&groups, &spaces);
-    config.display.placementMode = .Manual;
+    config.display.placement_mode = .Manual;
 
     try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Miner A"));
     try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Hauler"));
@@ -295,9 +295,9 @@ test "a disabled space or one with no region is skipped" {
 
 test "login-screen clients go to the Login Screen space ahead of a space taking them" {
     var spaces = [_]ThumbnailSpace{ testSpace("Everyone", &.{}), testSpace("Login Screen", &.{}) };
-    spaces[0].takesUnassigned = true;
-    spaces[0].takesLoginScreen = true;
-    spaces[1].holdsLoginScreen = true;
+    spaces[0].takes_unassigned = true;
+    spaces[0].takes_login_screen = true;
+    spaces[1].holds_login_screen = true;
     const config = testConfig(&.{}, &spaces);
 
     try testing.expectEqual(@as(?usize, 1), spaceFor(&config, LOGIN_SCREEN));
@@ -307,8 +307,8 @@ test "login-screen clients go to the Login Screen space ahead of a space taking 
 test "a space fills with its own characters, then unassigned ones, then login-screen clients" {
     var groups = [_]config_mod.HotkeyGroupConfig{testGroup("Miners", &.{"Miner"})};
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
-    spaces[0].takesUnassigned = true;
-    spaces[0].takesLoginScreen = true;
+    spaces[0].takes_unassigned = true;
+    spaces[0].takes_login_screen = true;
     const config = testConfig(&groups, &spaces);
 
     var assignment = try assign(testing.allocator, &config, &.{ LOGIN_SCREEN, "Hauler", "Miner" });
@@ -318,9 +318,9 @@ test "a space fills with its own characters, then unassigned ones, then login-sc
 }
 
 test "a character whose thumbnail is hidden takes no cell in its space" {
-    var characters = [_]config_mod.CharacterConfig{ .{ .name = "First" }, .{ .name = "Hidden", .hideThumbnail = true }, .{ .name = "Last" } };
+    var characters = [_]config_mod.CharacterConfig{ .{ .name = "First" }, .{ .name = "Hidden", .hide_thumbnail = true }, .{ .name = "Last" } };
     var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
-    spaces[0].takesUnassigned = true;
+    spaces[0].takes_unassigned = true;
     var config = testConfig(&.{}, &spaces);
     config.characters = .fromOwnedSlice(&characters);
 
@@ -346,7 +346,7 @@ test "hotkey group order fills by the space's own groups in hotkey group list or
 test "character order fills by the Characters list" {
     var characters = [_]config_mod.CharacterConfig{ .{ .name = "Beta" }, .{ .name = "Alpha" } };
     var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
-    spaces[0].takesUnassigned = true;
+    spaces[0].takes_unassigned = true;
     var config = testConfig(&.{}, &spaces);
     config.characters = .fromOwnedSlice(&characters);
 

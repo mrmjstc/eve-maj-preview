@@ -263,7 +263,7 @@ pub const Host = struct {
     /// Drops unsaved changes to both documents; between frames only.
     pub fn discardChanges(self: *Host) !void {
         try self.session.discard();
-        self.setAlwaysOnTop(self.session.appContext().global_settings.alwaysOnTop);
+        self.setAlwaysOnTop(self.session.appContext().global_settings.always_on_top);
     }
 
     fn open(self: *Host) void {
@@ -310,7 +310,7 @@ pub const Host = struct {
             return;
         };
         defer self.session.end();
-        if (!self.session.global().get("disableUpdateChecks")) self.startUpdateCheck();
+        if (!self.session.global().get("disable_update_checks")) self.startUpdateCheck();
 
         var reopen_count: u32 = 0;
         while (true) : (reopen_count += 1) {
@@ -401,7 +401,7 @@ pub const Host = struct {
         setIcon(hwnd);
         styleFrame(hwnd);
         if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        if (settings.alwaysOnTop) self.setAlwaysOnTop(true);
+        if (settings.always_on_top) self.setAlwaysOnTop(true);
         _ = focus_grant.setForegroundWindow(hwnd);
 
         slog.info("Knots configuration window opened", .{});
@@ -453,7 +453,7 @@ pub const Host = struct {
             slog.err("Failed to check for updates: the timer window is missing", .{});
             return;
         };
-        const includes_dev_builds = self.session.global().get("updateChannel") == .Dev;
+        const includes_dev_builds = self.session.global().get("update_channel") == .Dev;
         detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
@@ -803,13 +803,13 @@ fn mirrorRefreshed(window: *Window, fetched: *const ore_prices.Fetched) void {
 fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
     const chatlog = window.session.global().child("chatlog");
     switch (picked.target) {
-        .chatlog_dir => chatlog.set("chatlogDir", picked.path),
-        .gamelog_dir => chatlog.set("gamelogDir", picked.path),
+        .chatlog_dir => chatlog.set("chatlog_dir", picked.path),
+        .gamelog_dir => chatlog.set("gamelog_dir", picked.path),
         .import_file => import_dialog.loadFile(window, picked.path),
         .sound_file => useSound(event_alerts.typeRef(window, picked.index), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().ptr.chatAlerts.items.len) {
-            useSound(window.session.profile().item("chatAlerts", picked.index).child("alert"), picked.path);
+        .rule_sound_file => if (picked.index < window.session.profile().ptr.chat_alerts.items.len) {
+            useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
         },
     }
 }
@@ -878,8 +878,8 @@ fn toDwmColor(color: ui.Color) win32.DWORD {
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
 fn savedPosition(settings: *const GlobalConfig) win32.POINT {
-    const x = settings.dialogX orelse return DEFAULT_POSITION;
-    const y = settings.dialogY orelse return DEFAULT_POSITION;
+    const x = settings.dialog_x orelse return DEFAULT_POSITION;
+    const y = settings.dialog_y orelse return DEFAULT_POSITION;
     const position: win32.POINT = .{ .x = x, .y = y };
     if (win32.isOnMonitor(position)) return position;
     slog.warn("Saved configuration window position ({d}, {d}) is off-screen, using the default", .{ x, y });

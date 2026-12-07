@@ -189,7 +189,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     applyAccent(window, context);
-    const offered = Offered{ .is_advanced_mode = window.session.global().get("advancedMode") };
+    const offered = Offered{ .is_advanced_mode = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| selectTab(window, context, switch (page) {
         .client_list => .appearance,
         .history_panel => .notification_history,
@@ -461,9 +461,9 @@ fn switchPrompt(window: *Window, context: *ui.Frame) !void {
     }
 }
 
-/// The edited profile's accentColor tints the window, or the one a prompt is picking for a new profile.
+/// The edited profile's accent_color tints the window, or the one a prompt is picking for a new profile.
 fn applyAccent(window: *Window, context: *ui.Frame) void {
-    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accentColor;
+    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accent_color;
     const r: u8 = @truncate(argb >> 16);
     const g: u8 = @truncate(argb >> 8);
     const b: u8 = @truncate(argb);

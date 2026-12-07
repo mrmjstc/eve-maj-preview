@@ -6,30 +6,30 @@ const key_list = @import("key_list.zig");
 const KeyList = key_list.KeyList;
 
 pub const HotkeysConfig = struct {
-    requireEveFocus: bool = false,
-    resetGroupIndexOnNonGroupFocus: bool = false,
-    allowHotkeyAutoRepeat: bool = false,
-    exactHotkeyModifiers: bool = false,
-    hotkeyMinimizeAll: KeyList = .empty,
-    hotkeyCloseAll: KeyList = .empty,
-    hotkeyCloseActive: KeyList = .empty,
-    hotkeyToggleVisibility: KeyList = .empty,
-    hotkeyToggleAutoMinimize: KeyList = .empty,
-    hotkeyToggleAlertMute: KeyList = .empty,
-    hotkeyToggleExclusion: KeyList = .empty,
-    hotkeyNextExcluded: KeyList = .empty,
-    hotkeyPreviousExcluded: KeyList = .empty,
-    hotkeySuspend: KeyList = .empty,
-    hotkeyExitApp: KeyList = .empty,
-    hotkeyCycleNotified: KeyList = .empty,
-    hotkeyPreviousNotified: KeyList = .empty,
-    hotkeyMoveToSavedPositions: KeyList = .empty,
-    hotkeyToggleDragging: KeyList = .empty,
-    hotkeyToggleTravelMode: KeyList = .empty,
-    hotkeyToggleNotificationHistory: KeyList = .empty,
-    hotkeyClearNotificationHistory: KeyList = .empty,
-    hotkeyToggleMapPanel: KeyList = .empty,
-    hotkeyToggleIntelPanel: KeyList = .empty,
+    require_eve_focus: bool = false,
+    reset_group_index_on_non_group_focus: bool = false,
+    allow_hotkey_auto_repeat: bool = false,
+    exact_hotkey_modifiers: bool = false,
+    hotkey_minimize_all: KeyList = .empty,
+    hotkey_close_all: KeyList = .empty,
+    hotkey_close_active: KeyList = .empty,
+    hotkey_toggle_visibility: KeyList = .empty,
+    hotkey_toggle_auto_minimize: KeyList = .empty,
+    hotkey_toggle_alert_mute: KeyList = .empty,
+    hotkey_toggle_exclusion: KeyList = .empty,
+    hotkey_next_excluded: KeyList = .empty,
+    hotkey_previous_excluded: KeyList = .empty,
+    hotkey_suspend: KeyList = .empty,
+    hotkey_exit_app: KeyList = .empty,
+    hotkey_cycle_notified: KeyList = .empty,
+    hotkey_previous_notified: KeyList = .empty,
+    hotkey_move_to_saved_positions: KeyList = .empty,
+    hotkey_toggle_dragging: KeyList = .empty,
+    hotkey_toggle_travel_mode: KeyList = .empty,
+    hotkey_toggle_notification_history: KeyList = .empty,
+    hotkey_clear_notification_history: KeyList = .empty,
+    hotkey_toggle_map_panel: KeyList = .empty,
+    hotkey_toggle_intel_panel: KeyList = .empty,
 
     pub const Wire = wire.Wire(HotkeysConfig);
 };
@@ -38,21 +38,21 @@ pub const HotkeysConfig = struct {
 pub const HotkeyGroupConfig = struct {
     name: []const u8 = "",
     characters: std.ArrayList([]const u8) = .empty,
-    forwardKey: KeyList = .empty,
-    backwardKey: KeyList = .empty,
+    forward_key: KeyList = .empty,
+    backward_key: KeyList = .empty,
     /// Hover a thumbnail and press this to toggle that character in or out of the group.
-    assignKey: KeyList = .empty,
-    minimizeKey: KeyList = .empty,
+    assign_key: KeyList = .empty,
+    minimize_key: KeyList = .empty,
     /// Closes every running client in the group, ignoring the Close All exclusions.
-    closeKey: KeyList = .empty,
+    close_key: KeyList = .empty,
     /// Membership is runtime-only; assign-key edits are never saved.
-    temporaryMembership: bool = false,
+    temporary_membership: bool = false,
     /// Draws the group's name on its members' thumbnails.
-    showBadge: bool = false,
+    show_badge: bool = false,
     /// Appends queued not-logged-in clients to the end of this group's cycle.
-    includeNotLoggedIn: bool = false,
+    include_not_logged_in: bool = false,
     /// Cycling stops at the first/last member instead of wrapping, refocusing it if focus has moved away.
-    stopAtEnds: bool = false,
+    stop_at_ends: bool = false,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
@@ -72,7 +72,7 @@ pub const HotkeyGroupConfig = struct {
     /// A temporary group's members exist only while the app runs, so it's saved without them.
     pub fn toWire(self: HotkeyGroupConfig) Wire {
         var saved = wire.toWire(HotkeyGroupConfig, self);
-        if (self.temporaryMembership) saved.characters = &.{};
+        if (self.temporary_membership) saved.characters = &.{};
         return saved;
     }
 };

@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
 const config = @import("../../config.zig");
 const patch = @import("../../config/patch.zig");
+const wire = @import("../../config/wire.zig");
 const field_strings = @import("../../config/field_strings.zig");
 const set = @import("../../thumbnail/set.zig");
 const dialog_host = @import("../dialog_host.zig");
@@ -83,7 +84,7 @@ pub const Session = struct {
         self.retired = .empty;
         if (self.global_draft) |*draft| draft.deinit();
         self.global_draft = null;
-        log.setLevel(self.appContext().global_settings.logLevel);
+        log.setLevel(self.appContext().global_settings.log_level);
         self.dropProfileEdits();
     }
 
@@ -99,12 +100,12 @@ pub const Session = struct {
 
     /// Whether the edited profile shows thumbnails, which decides where thumbnail-only settings are offered.
     pub fn showsThumbnails(self: *Session) bool {
-        return self.profile().ptr.display.viewMode.showsThumbnails();
+        return self.profile().ptr.display.view_mode.showsThumbnails();
     }
 
     /// Whether the edited profile shows the Client List, which decides where its settings are offered.
     pub fn showsClientList(self: *Session) bool {
-        return self.profile().ptr.display.viewMode.showsClientList();
+        return self.profile().ptr.display.view_mode.showsClientList();
     }
 
     /// After the running profile was replaced, e.g. by a profile switch, so isDirty compares it again.
@@ -128,8 +129,8 @@ pub const Session = struct {
     pub fn retargetProfileSwitches(self: *Session, old_name: []const u8, new_name: []const u8) void {
         if (self.global_draft == null) return;
         const settings = self.global();
-        for (settings.ptr.profileSwitchHotkeys.items, 0..) |entry, index| {
-            if (std.mem.eql(u8, entry.targetProfile, old_name)) settings.item("profileSwitchHotkeys", index).set("targetProfile", new_name);
+        for (settings.ptr.profile_switch_hotkeys.items, 0..) |entry, index| {
+            if (std.mem.eql(u8, entry.target_profile, old_name)) settings.item("profile_switch_hotkeys", index).set("target_profile", new_name);
         }
     }
 
@@ -159,7 +160,7 @@ pub const Session = struct {
     pub fn discard(self: *Session) !void {
         self.dropProfileEdits();
         try self.resetGlobalDraft();
-        log.setLevel(self.appContext().global_settings.logLevel);
+        log.setLevel(self.appContext().global_settings.log_level);
         self.is_dirty_stale = true;
     }
 
@@ -207,7 +208,7 @@ pub const Session = struct {
                     return;
                 };
                 draft.validate();
-                log.setLevel(draft.logLevel);
+                log.setLevel(draft.log_level);
             },
         }
     }
@@ -469,15 +470,15 @@ pub fn Ref(comptime T: type) type {
 fn editableJson(arena: std.mem.Allocator, settings: *const GlobalConfig) ![]const u8 {
     var value = try std.json.parseFromSliceLeaky(std.json.Value, arena, try settings.toJsonString(arena), .{});
     if (value != .object) return error.InvalidGlobalSettings;
-    inline for (GlobalConfig.running_fields) |name| _ = value.object.orderedRemove(name);
+    inline for (GlobalConfig.running_fields) |name| _ = value.object.orderedRemove(wire.jsonName(name));
     return std.json.Stringify.valueAlloc(arena, value, .{});
 }
 
 /// What an edit to `field` re-lays out: display and spaces everything; thumbnail size and member lists the spaces.
 fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: LiveLayout) LiveLayout {
     if (T == Config) {
-        if (std.mem.eql(u8, field, "display") or std.mem.eql(u8, field, "thumbnailSpaces")) return .all;
-        if (std.mem.eql(u8, field, "characters") or std.mem.eql(u8, field, "hotkeyGroups")) return .spaces;
+        if (std.mem.eql(u8, field, "display") or std.mem.eql(u8, field, "thumbnail_spaces")) return .all;
+        if (std.mem.eql(u8, field, "characters") or std.mem.eql(u8, field, "hotkey_groups")) return .spaces;
     }
     if (T == config.ThumbnailConfig and (std.mem.eql(u8, field, "width") or std.mem.eql(u8, field, "height"))) return .spaces;
     return inherited;

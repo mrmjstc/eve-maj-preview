@@ -86,7 +86,7 @@ pub const PreviewOverride = enum {
     Live,
     Blank,
 
-    /// Default follows `is_profile_live`, the profile's own showLivePreview.
+    /// Default follows `is_profile_live`, the profile's own show_live_preview.
     pub fn showsLive(self: PreviewOverride, is_profile_live: bool) bool {
         return switch (self) {
             .Default => is_profile_live,

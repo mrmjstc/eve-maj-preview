@@ -16,7 +16,7 @@ pub const WM_ORE_PRICES_FETCHED = win32.WM_APP + 22;
 pub const WM_CHATLOG_FINDINGS = win32.WM_APP + 23;
 
 pub const TICK_TIMER_ID: usize = 1;
-/// Auto-hides every thumbnail once no EVE window has had focus for hideDebounceMs.
+/// Auto-hides every thumbnail once no EVE window has had focus for hide_debounce_ms.
 pub const HIDE_DEBOUNCE_TIMER_ID: usize = 2;
 
 comptime {

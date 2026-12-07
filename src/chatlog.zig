@@ -122,7 +122,7 @@ pub const ChatlogMonitor = struct {
             .io = io,
             .wake_event = wake_event,
             .notify_hwnd = notify_hwnd,
-            .finder = try discovery.LogFinder.init(allocator, io, chatlog_config.chatlogDir, chatlog_config.gamelogDir, character_ids),
+            .finder = try discovery.LogFinder.init(allocator, io, chatlog_config.chatlog_dir, chatlog_config.gamelog_dir, character_ids),
             .character_ids = character_ids,
             .interpreter = .{
                 .allocator = allocator,
@@ -180,23 +180,23 @@ pub const ChatlogMonitor = struct {
     /// Whether this monitor already watches what `chatlog_config` asks for, so a reload can keep it and its scan state.
     pub fn runsWith(self: *const ChatlogMonitor, chatlog_config: *const config.ChatlogConfig) bool {
         return chatlog_config.enabled and
-            std.mem.eql(u8, chatlog_config.chatlogDir, self.finder.chatlog_dir) and
-            std.mem.eql(u8, chatlog_config.gamelogDir, self.finder.gamelog_dir);
+            std.mem.eql(u8, chatlog_config.chatlog_dir, self.finder.chatlog_dir) and
+            std.mem.eql(u8, chatlog_config.gamelog_dir, self.finder.gamelog_dir);
     }
 
     /// The polling settings a profile reload can change without rebuilding the monitor; only while the worker is stopped.
     pub fn applySettings(self: *ChatlogMonitor, chatlog_config: *const config.ChatlogConfig) void {
         if (!self.isWorkerStopped("polling settings")) return;
-        self.idle_poll_threshold = chatlog_config.idlePollThreshold;
-        self.max_poll_multiplier = chatlog_config.maxPollMultiplier;
-        self.poll_interval_ms = chatlog_config.pollIntervalMs;
+        self.idle_poll_threshold = chatlog_config.idle_poll_threshold;
+        self.max_poll_multiplier = chatlog_config.max_poll_multiplier;
+        self.poll_interval_ms = chatlog_config.poll_interval_ms;
     }
 
     /// The profile's chat-alert rules and Taking Damage weapon filter; only while the worker is stopped.
     pub fn applyProfile(self: *ChatlogMonitor, settings: *const config.Config) void {
         if (!self.isWorkerStopped("chat alerts and weapon filter")) return;
         self.interpreter.setDamageAlertExcludedWeapons(settings.combat.damage_alert_excluded_weapons);
-        if (self.interpreter.setChatAlerts(settings.chatAlerts.items, settings.characters.items)) self.has_stale_channels = true;
+        if (self.interpreter.setChatAlerts(settings.chat_alerts.items, settings.characters.items)) self.has_stale_channels = true;
     }
 
     /// Borrows the trackers; only while the worker is stopped.

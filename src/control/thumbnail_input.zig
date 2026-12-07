@@ -27,7 +27,7 @@ pub fn press(hwnd: win32.HWND, source_hwnd: win32.HWND) void {
     // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
     const modifier: ClickModifier = if (win32.isShiftPressed()) .shift else if (win32.isCtrlPressed()) .ctrl else .none;
 
-    if (thumbnail_set.config.interaction.clickTrigger == .MouseDown) {
+    if (thumbnail_set.config.interaction.click_trigger == .MouseDown) {
         dispatchClick(source_hwnd, modifier);
     } else {
         g_click_state = .{
@@ -45,14 +45,14 @@ pub fn release(hwnd: win32.HWND) void {
     g_click_state = .{};
 
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    if (thumbnail_set.config.interaction.clickTrigger != .MouseUp or !click.is_pending or click.hwnd != hwnd) return;
+    if (thumbnail_set.config.interaction.click_trigger != .MouseUp or !click.is_pending or click.hwnd != hwnd) return;
     if (click.source_hwnd) |source_hwnd| dispatchClick(source_hwnd, click.modifier);
 }
 
 /// False when it's Default or fails to load, so Windows sets the class cursor.
 pub fn applyHoverCursor() bool {
     const thumbnail_set = app.currentThumbnailSet() orelse return false;
-    const resource: win32.LPCSTR = switch (thumbnail_set.config.interaction.hoverCursor) {
+    const resource: win32.LPCSTR = switch (thumbnail_set.config.interaction.hover_cursor) {
         .Default => return false,
         .Hand => win32.IDC_HAND,
         .Crosshair => win32.IDC_CROSS,
@@ -130,7 +130,7 @@ fn raiseTextOverlay(hwnd: win32.HWND) void {
 fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
-    if (!thumbnail_set.config.exclusion.enableShiftClickExclude) {
+    if (!thumbnail_set.config.exclusion.enable_shift_click_exclude) {
         // A plain click rather than swallowing the input.
         activation.activate(running, source_hwnd);
         return;
@@ -144,7 +144,7 @@ fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
 fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
-    if (!thumbnail_set.config.checkMark.enableCtrlClickCheck) {
+    if (!thumbnail_set.config.check_mark.enable_ctrl_click_check) {
         activation.activate(running, source_hwnd);
         return;
     }
@@ -172,7 +172,7 @@ fn handleMouseMove(hwnd: win32.HWND) void {
     thumbnail_drag.move(thumbnail_set, hwnd);
 
     const thumbnail = thumbnail_set.getThumbnailByOverlayHwnd(hwnd) orelse return;
-    if (!thumbnail_set.config.interaction.hoverZoomEnabled or thumbnail.is_dragged) return;
+    if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.
     if (!win32.trackMouseLeave(hwnd)) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});

@@ -32,7 +32,7 @@ const PanelWindow = panel_window.PanelWindow;
 const slog = log.Scoped("intel_panel");
 
 const INTEL_PANEL_WINDOW_CLASS = "EVE_INTEL_PANEL_CLASS";
-const SETTINGS_SECTION = "intelPanel";
+const SETTINGS_SECTION = "intel_panel";
 const HEADER_ACTIONS = [_]panel_header.Action{ .mute, .pin, .menu };
 const ROW_ACTIONS = [_]RowAction{ .show_on_map, .copy_name };
 
@@ -49,7 +49,7 @@ pub const Links = struct {
 pub const IntelPanel = struct {
     window: ?IntelPanelWindow = null,
     visibility: panel_look.Visibility = .{},
-    /// Last sync's intelPanel.attached, to catch the panel leaving the map.
+    /// Last sync's intel_panel.attached, to catch the panel leaving the map.
     was_attached: bool = false,
     /// Null until start.
     links: ?Links = null,
@@ -57,7 +57,7 @@ pub const IntelPanel = struct {
     /// Creates the window if the context's profile shows it alone; in place, as the window is linked to where it's stored.
     pub fn start(self: *IntelPanel, context: panel_host.Context, links: Links) void {
         self.links = links;
-        self.was_attached = context.store.live.intelPanel.attached;
+        self.was_attached = context.store.live.intel_panel.attached;
         panel_lifecycle.sync(self, context);
     }
 
@@ -67,7 +67,7 @@ pub const IntelPanel = struct {
 
     /// `is_map_shown` decides it while the panel is inside the map.
     pub fn isVisible(self: *const IntelPanel, config: *const config_mod.Config, presence: panel_look.Presence, is_map_shown: bool) bool {
-        const intel_settings = &config.intelPanel;
+        const intel_settings = &config.intel_panel;
         if (!intel_settings.show) return false;
         if (intel_settings.attached) return is_map_shown;
         return self.window != null and self.visibility.allowsFor(intel_settings, presence.any_character_logged_in, win32.Ticks.now().ms);
@@ -80,7 +80,7 @@ pub const IntelPanel = struct {
 
     /// Matches the window to the settings, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *IntelPanel, context: panel_host.Context) void {
-        const intel_settings = &context.store.live.intelPanel;
+        const intel_settings = &context.store.live.intel_panel;
         const has_left_map = self.was_attached and !intel_settings.attached;
         self.was_attached = intel_settings.attached;
         panel_lifecycle.sync(self, context);
@@ -104,12 +104,12 @@ pub const IntelPanel = struct {
 
     /// For panel_lifecycle: only while it's out of the map.
     pub fn wantsWindow(_: *const IntelPanel, config: *const config_mod.Config) bool {
-        return config.intelPanel.show and !config.intelPanel.attached;
+        return config.intel_panel.show and !config.intel_panel.attached;
     }
 
     /// For panel_lifecycle.
     pub fn setShown(_: *const IntelPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .intelPanel = .{ .show = is_shown } });
+        store.update(.{ .intel_panel = .{ .show = is_shown } });
     }
 
     /// For panel_lifecycle.
@@ -161,9 +161,9 @@ pub const IntelPanelWindow = struct {
     menu: panel_menu.PanelMenu = .{},
 
     pub fn init(context: panel_host.Context, links: Links) !IntelPanelWindow {
-        const intel_settings = &context.store.live.intelPanel;
+        const intel_settings = &context.store.live.intel_panel;
         try Class.register(context.instance);
-        const panel: PanelWindow = try .init(context.allocator, context.instance, INTEL_PANEL_WINDOW_CLASS, "EVE Intel", panel_lifecycle.windowRect(intel_settings), intel_settings.alwaysOnTop);
+        const panel: PanelWindow = try .init(context.allocator, context.instance, INTEL_PANEL_WINDOW_CLASS, "EVE Intel", panel_lifecycle.windowRect(intel_settings), intel_settings.always_on_top);
         return .{
             .panel = panel,
             .store = context.store,
@@ -187,7 +187,7 @@ pub const IntelPanelWindow = struct {
     }
 
     pub fn headerLayout(self: *const IntelPanelWindow) panel_header.Layout {
-        return .init(@max(1, self.config.intelPanel.width), &HEADER_ACTIONS);
+        return .init(@max(1, self.config.intel_panel.width), &HEADER_ACTIONS);
     }
 
     pub fn toggleCollapsed(self: *IntelPanelWindow) void {
@@ -196,10 +196,10 @@ pub const IntelPanelWindow = struct {
     }
 
     pub fn runHeaderAction(self: *IntelPanelWindow, action: panel_header.Action) void {
-        const intel_settings = &self.config.intelPanel;
+        const intel_settings = &self.config.intel_panel;
         switch (action) {
             .pin => panel_section.toggleOnTop(self.store, SETTINGS_SECTION),
-            .mute => self.store.update(.{ .intelPanel = .{ .muteSounds = !intel_settings.muteSounds } }),
+            .mute => self.store.update(.{ .intel_panel = .{ .mute_sounds = !intel_settings.mute_sounds } }),
             .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(IntelPanelWindow, self), self.menuButton() orelse return),
             .clear => {},
         }
@@ -222,7 +222,7 @@ pub const IntelPanelWindow = struct {
             .command => |command| switch (command) {
                 .settings => self.host.run(.{ .open_settings = .intel_panel }),
                 .hide => {
-                    self.store.update(.{ .intelPanel = .{ .show = false } });
+                    self.store.update(.{ .intel_panel = .{ .show = false } });
                     self.hide();
                     return;
                 },
@@ -233,7 +233,7 @@ pub const IntelPanelWindow = struct {
     }
 
     pub fn isPositionLocked(self: *const IntelPanelWindow) bool {
-        return self.config.intelPanel.lockPosition;
+        return self.config.intel_panel.lock_position;
     }
 
     /// Now, for input that changed what the panel shows, rather than on the next tick.
@@ -244,14 +244,14 @@ pub const IntelPanelWindow = struct {
     }
 
     fn header(self: *const IntelPanelWindow) panel_chrome.Header {
-        const intel_settings = &self.config.intelPanel;
+        const intel_settings = &self.config.intel_panel;
         return .{
             .layout = self.headerLayout(),
             .title = intel_look.HEADER_TEXT,
             .is_collapsed = intel_settings.collapsed,
             .hovered = self.header_input.hovered,
-            .lit = .init(.{ .pin = intel_settings.alwaysOnTop, .mute = intel_settings.muteSounds }),
-            .accent = self.config.accentColor,
+            .lit = .init(.{ .pin = intel_settings.always_on_top, .mute = intel_settings.mute_sounds }),
+            .accent = self.config.accent_color,
         };
     }
 
@@ -261,10 +261,10 @@ pub const IntelPanelWindow = struct {
 
     /// A range segment filters the rows; a hovered row's button runs its action, and the rest of a row shows its system on the map.
     pub fn onLeftClick(self: *IntelPanelWindow, x: i32, y: i32) void {
-        if (self.config.intelPanel.collapsed) return;
+        if (self.config.intel_panel.collapsed) return;
         if (self.range_layout) |layout| {
             if (layout.rangeAt(x, y)) |range| {
-                self.store.update(.{ .intelPanel = .{ .range = range } });
+                self.store.update(.{ .intel_panel = .{ .range = range } });
                 self.redraw();
                 return;
             }
@@ -324,7 +324,7 @@ pub const IntelPanelWindow = struct {
     }
 
     fn computeRenderSignature(self: *const IntelPanelWindow, intel_history: *const history.NotificationHistory, entries: []const history.Entry, total_count: usize, panel_header_state: *const panel_chrome.Header) u64 {
-        const intel_settings = &self.config.intelPanel;
+        const intel_settings = &self.config.intel_panel;
         var hasher: std.hash.Wyhash = .init(0);
         panel_chrome.hashHeader(&hasher, panel_header_state);
         hasher.update(std.mem.asBytes(&intel_settings.width));
@@ -338,17 +338,17 @@ pub const IntelPanelWindow = struct {
         hasher.update(std.mem.asBytes(&hovered_action));
         const hovered_range: u8 = if (self.hovered_range) |range| @as(u8, @backingInt(range)) + 1 else 0;
         hasher.update(std.mem.asBytes(&hovered_range));
-        panel_chrome.hashFonts(&hasher, intel_settings.fontName, intel_settings.fontSize, intel_settings.fontWeight);
+        panel_chrome.hashFonts(&hasher, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
         history_rows.hashIntel(&hasher, intel_history, entries, intel_settings, &self.config.notifications);
         return hasher.final();
     }
 
     /// Called every tick; redraws only when the render signature changed.
     pub fn render(self: *IntelPanelWindow, intel_history: *const history.NotificationHistory) !void {
-        const intel_settings = &self.config.intelPanel;
-        self.panel.followTopmost(intel_settings.alwaysOnTop);
-        try panel_chrome.ensureFonts(&self.panel, intel_settings.fontName, intel_settings.fontSize, intel_settings.fontWeight);
-        try self.bold_font.ensure(self.panel.allocator, "Intel Panel system", intel_settings.fontName, intel_settings.fontSize, intel_settings.fontWeight.bolded());
+        const intel_settings = &self.config.intel_panel;
+        self.panel.followTopmost(intel_settings.always_on_top);
+        try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
+        try self.bold_font.ensure(self.panel.allocator, "Intel Panel system", intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight.bolded());
         try self.header_fonts.ensure(self.panel.allocator);
 
         var entry_buf: [history.CAPACITY]history.Entry = undefined;
@@ -362,7 +362,7 @@ pub const IntelPanelWindow = struct {
             shown_count += 1;
         }
         const entries = shown_buf[0..shown_count];
-        self.row_count = history_look.build(&self.rows, entries, history.CAPACITY, history_look.buildOptions(intel_settings.mergeEnabled, intel_settings.mergeWindowSec, null));
+        self.row_count = history_look.build(&self.rows, entries, history.CAPACITY, history_look.buildOptions(intel_settings.merge_enabled, intel_settings.merge_window_sec, null));
         for (self.rows[0..self.row_count], self.row_systems[0..self.row_count]) |row, *system| system.* = entries[row.first_index].system;
 
         const panel_header_state = self.header();
@@ -416,7 +416,7 @@ pub const IntelPanelWindow = struct {
         const label_font = self.panel.font.handle orelse return null;
         // The header's title font is segmented.PICKED_FACE at its size.
         const picked_font = self.header_fonts.title.handle orelse label_font;
-        const picked = self.config.intelPanel.range;
+        const picked = self.config.intel_panel.range;
 
         _ = win32.SelectObject(dc, small_font);
         const small_height = panel_chrome.lineHeight(dc);
@@ -432,7 +432,7 @@ pub const IntelPanelWindow = struct {
 
         const bar = layout.bar;
         segmented.drawBar(canvas, bar);
-        const accent = self.config.accentColor;
+        const accent = self.config.accent_color;
         for (intel_look.RANGE_ORDER, layout.segments) |range, segment| {
             if (segmented.buttonFill(self.rangeState(range), accent)) |fill| segmented.fillButton(canvas, segment, fill);
         }
@@ -453,7 +453,7 @@ pub const IntelPanelWindow = struct {
     }
 
     fn rangeState(self: *const IntelPanelWindow, range: types.IntelRange) segmented.State {
-        if (range == self.config.intelPanel.range) return .picked;
+        if (range == self.config.intel_panel.range) return .picked;
         return if (self.hovered_range == range) .hovered else .idle;
     }
 
@@ -469,12 +469,12 @@ pub const IntelPanelWindow = struct {
             .small_font = small_font,
             .name_height = panel_chrome.lineHeight(dc),
         };
-        const row_height = intel_look.rowHeight(self.config.intelPanel.fontSize);
+        const row_height = intel_look.rowHeight(self.config.intel_panel.font_size);
         const bottom = panel_height - list_look.BOTTOM_PADDING;
         var y = top + intel_look.ROWS_PADDING_TOP;
         if (self.row_count == 0) {
             var empty_buf: [intel_look.TEXT_MAX]u8 = undefined;
-            const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buf, self.config.intelPanel.range);
+            const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buf, self.config.intel_panel.range);
             const empty_left = @max(intel_look.PADDING_X, @divTrunc(panel_width - panel_chrome.wideTextWidth(dc, empty), 2));
             _ = panel_chrome.drawFitted(dc, empty, empty_left, y + row_height, list_look.MUTED, panel_width - empty_left - intel_look.PADDING_X);
             return;
@@ -520,7 +520,7 @@ pub const IntelPanelWindow = struct {
         panel_chrome.drawLine(dc, pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(swatch.text, is_old));
 
         var content_right = row_box.right - intel_look.PADDING_X;
-        if (self.config.intelPanel.showTimestamp) {
+        if (self.config.intel_panel.show_timestamp) {
             var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
             const time_text = panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp));
             content_right -= panel_chrome.textWidth(dc, time_text);
@@ -589,7 +589,7 @@ pub const IntelPanelWindow = struct {
         const message = entry.text();
         const is_clear = if (entry.intel) |facts| facts.is_clear else false;
         if (entry.lead) |lead| {
-            const system_color = if (self.config.intelPanel.colorSystemNames) lead.color else palette.TEXT;
+            const system_color = if (self.config.intel_panel.color_system_names) lead.color else palette.TEXT;
             return .{
                 .system = message[0..lead.length],
                 .system_color = system_color,

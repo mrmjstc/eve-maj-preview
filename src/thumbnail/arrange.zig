@@ -89,8 +89,8 @@ pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
         _ = thumbnail_set.applyAutoVisibility(thumbnail, any_eve_has_focus);
         // Opacity is otherwise only applied at window creation.
         _ = win32.SetLayeredWindowAttributes(thumbnail.hwnd, 0, thumbnail.cached_opacity, win32.LWA_ALPHA);
-        win32.setClickThroughStyle(thumbnail.hwnd, thumbnail_set.config.interaction.clickThrough);
-        win32.setClickThroughStyle(thumbnail.text_hwnd, thumbnail_set.config.interaction.clickThrough);
+        win32.setClickThroughStyle(thumbnail.hwnd, thumbnail_set.config.interaction.click_through);
+        win32.setClickThroughStyle(thumbnail.text_hwnd, thumbnail_set.config.interaction.click_through);
         resizeIfNeeded(thumbnail_set, thumbnail, if (cells) |*shared| shared else null);
         // After the resize, since a newly registered preview takes the window's current size.
         thumbnail.applyLivePreview() catch |err| {
@@ -107,7 +107,7 @@ pub fn beginDefer(thumbnail_set: *const ThumbnailSet) ?win32.HDWP {
     return win32.BeginDeferWindowPos(window_count + 2);
 }
 
-/// Never writes startX/startY, which can be live-dragged in the running app.
+/// Never writes start_x/start_y, which can be live-dragged in the running app.
 pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const names = characterNames(thumbnail_set) catch |err| {
         slog.err("Failed to list the thumbnails to reposition: {}", .{err});

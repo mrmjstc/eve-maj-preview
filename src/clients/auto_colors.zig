@@ -51,8 +51,8 @@ pub const AutoColorStore = struct {
         self.load();
 
         var overrides: [color_mod.AutoColors.MAX_AVOIDED]u32 = undefined;
-        const override_count = @min(config.systemColors.items.len, overrides.len);
-        for (config.systemColors.items[0..override_count], 0..) |system_color, i| overrides[i] = system_color.color;
+        const override_count = @min(config.system_colors.items.len, overrides.len);
+        for (config.system_colors.items[0..override_count], 0..) |system_color, i| overrides[i] = system_color.color;
 
         return self.system.colorFor(self.allocator, system_name, overrides[0..override_count]);
     }
@@ -74,22 +74,22 @@ pub const AutoColorStore = struct {
 
     /// characterNameColor for the client list, whose unique name colours are its own setting in every view mode.
     pub fn listNameColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?u32 {
-        return self.nameColor(config, character_name, config.listView.useUniqueCharacterNameColors);
+        return self.nameColor(config, character_name, config.list_view.use_unique_character_name_colors);
     }
 
     /// The character's own active border colour, else the unique colour if enabled; the inactive one is left as set.
     pub fn characterBorderColors(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColorsConfig {
-        const configured = if (config.findCharacterConst(character_name)) |character| character.borderColors else null;
+        const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
         if (!config.shownColors().uses_unique_border_colors) return configured;
 
         var colors = configured orelse config_mod.CharacterBorderColorsConfig{};
-        if (colors.activeBorderColor == null) colors.activeBorderColor = self.characterColor(config, character_name);
+        if (colors.active_border_color == null) colors.active_border_color = self.characterColor(config, character_name);
         return colors;
     }
 
     fn nameColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8, uses_unique: bool) ?u32 {
         if (config.findCharacterConst(character_name)) |character| {
-            if (character.nameColor) |custom_color| return custom_color;
+            if (character.name_color) |custom_color| return custom_color;
         }
         if (!uses_unique) return null;
 
@@ -103,8 +103,8 @@ pub const AutoColorStore = struct {
         var overrides: [color_mod.AutoColors.MAX_AVOIDED]u32 = undefined;
         var override_count: usize = 0;
         collect: for (config.characters.items) |character| {
-            const border_color = if (character.borderColors) |border| border.activeBorderColor else null;
-            for ([_]?u32{ character.nameColor, border_color }) |maybe_color| {
+            const border_color = if (character.border_colors) |border| border.active_border_color else null;
+            for ([_]?u32{ character.name_color, border_color }) |maybe_color| {
                 const custom_color = maybe_color orelse continue;
                 if (override_count == overrides.len) break :collect;
                 overrides[override_count] = custom_color;

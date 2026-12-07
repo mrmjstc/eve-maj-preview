@@ -412,6 +412,9 @@ fn isKeyField(comptime name: []const u8) bool {
 /// A field in `R.wire_defaults` loads with that default when its key is missing, for defaults a runtime field can't hold (e.g. a non-empty list).
 fn hasWireDefault(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "wire_defaults")) return false;
+    inline for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
+        if (!@hasField(R, default)) @compileError(@typeName(R) ++ ".wire_defaults names '" ++ default ++ "', which isn't a field");
+    }
     return @hasField(@TypeOf(R.wire_defaults), name);
 }
 
@@ -439,6 +442,7 @@ fn freeList(comptime T: type, list: *std.ArrayList(T), allocator: std.mem.Alloca
 fn isSaved(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "runtime_fields")) return true;
     inline for (R.runtime_fields) |runtime| {
+        if (!@hasField(R, runtime)) @compileError(@typeName(R) ++ ".runtime_fields names '" ++ runtime ++ "', which isn't a field");
         if (comptime std.mem.eql(u8, runtime, name)) return false;
     }
     return true;
@@ -530,7 +534,7 @@ test "parse fails only when the file itself isn't an object of settings" {
 }
 
 test "isColorField and isKeyField recognise fields by name" {
-    try testing.expect(isColorField("borderColor") and isColorField("color"));
+    try testing.expect(isColorField("border_color") and isColorField("color"));
     try testing.expect(!isColorField("colour") and !isColorField("colorMode"));
     try testing.expect(isKeyField("hotkeyMinimizeAll") and isKeyField("cycleForwardKey"));
     try testing.expect(!isKeyField("keyboardLayout") and !isKeyField("monkey"));

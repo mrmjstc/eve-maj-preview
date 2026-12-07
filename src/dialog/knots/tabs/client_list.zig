@@ -182,7 +182,7 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const list_view = window.session.profile().child("listView");
+    const list_view = window.session.profile().child("list_view");
     const profile = window.session.profile().ptr;
     const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
@@ -232,18 +232,18 @@ fn partRows(look: *const Look) [PART_COUNT]panel_preview.Picker(Part).Row {
 
 /// The part's on switch in the parts list, where it has one.
 fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
-    var list_view = window.session.profile().child("listView");
+    var list_view = window.session.profile().child("list_view");
     // At the inspector's index, as the search draws every tab too.
     list_view.index = 1;
     switch (part) {
         .panel, .active, .names => {},
-        .systems => try window.bind.toggle(context, list_view, "showSystemName", ""),
-        .notifications => try window.bind.toggle(context, list_view, "showNotifications", ""),
-        .incoming_dps => try window.bind.toggle(context, list_view, "showIncomingDps", ""),
-        .outgoing_dps => try window.bind.toggle(context, list_view, "showOutgoingDps", ""),
-        .mining_rate => try window.bind.toggle(context, list_view, "showMiningRate", ""),
-        .bounty_rate => try window.bind.toggle(context, list_view, "showBountyRate", ""),
-        .totals => try window.bind.toggle(context, list_view, "showTotals", ""),
+        .systems => try window.bind.toggle(context, list_view, "show_system_name", ""),
+        .notifications => try window.bind.toggle(context, list_view, "show_notifications", ""),
+        .incoming_dps => try window.bind.toggle(context, list_view, "show_incoming_dps", ""),
+        .outgoing_dps => try window.bind.toggle(context, list_view, "show_outgoing_dps", ""),
+        .mining_rate => try window.bind.toggle(context, list_view, "show_mining_rate", ""),
+        .bounty_rate => try window.bind.toggle(context, list_view, "show_bounty_rate", ""),
+        .totals => try window.bind.toggle(context, list_view, "show_totals", ""),
     }
 }
 
@@ -257,16 +257,16 @@ fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
 fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
     try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
-    try window.bind.toggle(context, list_view, "groupBySystem", "Group by System");
+    try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
     try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
     try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
     try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
-    try window.bind.number(context, list_view, "columnWidth", "Column Width", .{ .unit = "px" });
+    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
-    try window.bind.segmented(context, list_view, "indicatorStyle", "Indicator", &.{ "Dot", "Square", "None" });
+    try window.bind.segmented(context, list_view, "indicator_style", "Indicator", &.{ "Dot", "Square", "None" });
     try window.widgets.hintText(context, .src(@src()), "The mark beside each client that shows its state.");
     const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
-    try window.bind.fontBoxes(context, list_view, "fontName", "fontSize", "fontWeight");
+    try window.bind.fontBoxes(context, list_view, "font_name", "font_size", "font_weight");
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
 }
@@ -274,7 +274,7 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 /// The panel in list_look's look, with sample clients in its order and grouping, at `look.scale`.
 fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, look: *const Look) !void {
     const arena = context.arena();
-    const list_settings = &profile.listView;
+    const list_settings = &profile.list_view;
     const column_count = look.column_count;
     // The totals footer pads the bottom itself.
     const panel_style = try panel_preview.frameStyle(arena, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
@@ -539,13 +539,13 @@ fn textPart(window: *Window, context: *ui.Frame, part: Part, key: ui.Key, conten
 
 /// A unique colour varies per character or system, so a sample stands in for it.
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) !Look {
-    const list_settings = &profile.listView;
+    const list_settings = &profile.list_view;
     const sizes = list_look.metrics(list_settings);
     const column_count: usize = @intCast(list_look.effectiveColumns(list_settings.columns, SAMPLES.len));
     const scale = bench.scaleFor(@floatFromInt(sizes.column_width * @as(i32, @intCast(column_count))));
     const shown = profile.shownColors();
     const active_color = if (shown.uses_unique_border_colors) style.UNIQUE_SAMPLE else shown.active_color;
-    const uses_unique_names = list_settings.useUniqueCharacterNameColors;
+    const uses_unique_names = list_settings.use_unique_character_name_colors;
     const stat_settings: list_look.StatSettings = .{ .list_settings = list_settings, .mining = &profile.mining, .bounty = &profile.bounty };
 
     // A fresh store per frame picks the samples' colours as the panel would for these names.
@@ -567,7 +567,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         list_look.writeStat(&writer, .{ .stat = stat, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
         label.* = .{
             .text = writer.buffered(),
-            .has_lasers = stat == .mining_rate and list_settings.showMiningLasers,
+            .has_lasers = stat == .mining_rate and list_settings.show_mining_lasers,
             .color = list_look.statColor(list_settings, stat),
             .is_shown = list_look.showsStat(stat_settings, stat),
         };
@@ -577,17 +577,17 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .active_color = active_color,
         .name_colors = name_colors,
         .system_colors = system_colors,
-        .notification_color = profile.notifications.getTypeConfig(.FleetInvite).text_color orelse list_settings.notificationColor,
-        .chip_color = profile.notifications.getTypeConfig(.FleetInvite).chip_color orelse list_settings.notificationChipColor,
-        .name_size = @as(f32, @floatFromInt(list_settings.fontSize)) * scale,
-        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.fontSize))) * scale,
-        .small_font_size = list_look.smallFontSize(list_settings.fontSize),
-        .shows_systems = list_settings.showSystemName,
-        .shows_security = list_settings.showSystemSecurity,
-        .shows_notifications = list_settings.showNotifications,
+        .notification_color = profile.notifications.getTypeConfig(.FleetInvite).text_color orelse list_settings.notification_color,
+        .chip_color = profile.notifications.getTypeConfig(.FleetInvite).chip_color orelse list_settings.notification_chip_color,
+        .name_size = @as(f32, @floatFromInt(list_settings.font_size)) * scale,
+        .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.font_size))) * scale,
+        .small_font_size = list_look.smallFontSize(list_settings.font_size),
+        .shows_systems = list_settings.show_system_name,
+        .shows_security = list_settings.show_system_security,
+        .shows_notifications = list_settings.show_notifications,
         .shows_totals = list_look.showsTotals(stat_settings),
-        .is_grouped = list_settings.groupBySystem,
-        .indicator = list_settings.indicatorStyle,
+        .is_grouped = list_settings.group_by_system,
+        .indicator = list_settings.indicator_style,
         .stat_labels = stat_labels,
         .sizes = sizes,
         .column_count = column_count,
@@ -635,68 +635,68 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
         .panel => try layout(window, context, list_view),
         .active => {
             if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Follows the thumbnails' active border color.");
-            try window.bind.toggle(context, list_view, "useUniqueActiveColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
-            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("useUniqueActiveColors"));
-            try window.bind.optionalColor(context, list_view, "activeColor", "Active Color", window.session.profile().ptr.accentColor);
+            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_active_colors"));
+            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().ptr.accent_color);
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
         // The list's own in every view mode, unlike its other colors.
         .names => {
-            try window.bind.toggle(context, list_view, "useUniqueCharacterNameColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
         },
         .systems => {
-            try window.bind.toggle(context, list_view, "showSystemSecurity", "Show Security Status");
+            try window.bind.toggle(context, list_view, "show_system_security", "Show Security Status");
             try window.widgets.hintText(context, .src(@src()), "Beside the system's name, in the game's colors.");
             if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Colors follow the thumbnails' system name settings.");
-            try window.bind.toggle(context, list_view, "useUniqueSystemColors", "Unique Colors");
+            try window.bind.toggle(context, list_view, "use_unique_system_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each system gets its own color; System Colors overrides it.");
-            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("useUniqueSystemColors"));
-            try window.bind.rgb(context, list_view, "systemNameColor", "Text Color");
+            const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_system_colors"));
+            try window.bind.rgb(context, list_view, "system_name_color", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used while unique colors are off.");
             try group.close(context);
         },
         .notifications => {
-            try window.bind.rgb(context, list_view, "notificationColor", "Text Color");
+            try window.bind.rgb(context, list_view, "notification_color", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has no color of its own.");
-            try window.bind.optionalColor(context, list_view, "notificationChipColor", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, null));
+            try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, null));
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has none of its own. Reset uses a shade of the border color.");
         },
         .incoming_dps => try statSettings(window, context, list_view, .{
-            .show_field = "showIncomingDps",
-            .prefix_field = "showIncomingPrefix",
+            .show_field = "show_incoming_dps",
+            .prefix_field = "show_incoming_prefix",
             .prefix_label = "Show IN: Prefix",
             .prefix_hint = "Puts IN: before the number so it's easy to tell apart.",
-            .color_field = "incomingDpsColor",
+            .color_field = "incoming_dps_color",
             .tracker = "combat",
             .has_excluded_weapons = true,
         }),
         .outgoing_dps => try statSettings(window, context, list_view, .{
-            .show_field = "showOutgoingDps",
-            .prefix_field = "showOutgoingPrefix",
+            .show_field = "show_outgoing_dps",
+            .prefix_field = "show_outgoing_prefix",
             .prefix_label = "Show OUT: Prefix",
             .prefix_hint = "Puts OUT: before the number so it's easy to tell apart.",
-            .color_field = "outgoingDpsColor",
+            .color_field = "outgoing_dps_color",
             .tracker = "combat",
         }),
         .mining_rate => try statSettings(window, context, list_view, .{
-            .show_field = "showMiningRate",
-            .prefix_field = "showMiningPrefix",
+            .show_field = "show_mining_rate",
+            .prefix_field = "show_mining_prefix",
             .prefix_label = "Show M: Prefix",
             .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
-            .color_field = "miningRateColor",
+            .color_field = "mining_rate_color",
             .tracker = "mining",
-            .lasers_field = "showMiningLasers",
+            .lasers_field = "show_mining_lasers",
             .unit = .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
         }),
         .bounty_rate => try statSettings(window, context, list_view, .{
-            .show_field = "showBountyRate",
-            .prefix_field = "showBountyPrefix",
+            .show_field = "show_bounty_rate",
+            .prefix_field = "show_bounty_prefix",
             .prefix_label = "Show ISK: Prefix",
             .prefix_hint = "Puts ISK: before the rate so it's easy to tell apart.",
-            .color_field = "bountyRateColor",
+            .color_field = "bounty_rate_color",
             .tracker = "bounty",
             .unit = .{ .field = "isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
         }),
@@ -713,7 +713,7 @@ fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
         .systems, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .totals => true,
     };
     if (needs_chatlog and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Requires Log Monitoring to be enabled.");
-    const stat_settings: list_look.StatSettings = .{ .list_settings = &profile.listView, .mining = &profile.mining, .bounty = &profile.bounty };
+    const stat_settings: list_look.StatSettings = .{ .list_settings = &profile.list_view, .mining = &profile.mining, .bounty = &profile.bounty };
     if (part == .totals and !list_look.showsAnyStat(stat_settings)) try window.widgets.notice(context, .src(@src()), "Needs at least one rate shown on the rows.");
     if (part == .notifications and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.");
     if (part == .notifications and !profile.notifications.enabled) try window.widgets.notice(context, .src(@src()), "Requires alerts switched on in the Alert Options tab.");

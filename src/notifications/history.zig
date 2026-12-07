@@ -6,7 +6,7 @@ const template = @import("template.zig");
 const universe = @import("../map/universe.zig");
 const config = @import("../config.zig");
 
-/// Both panels list from this many; the History Panel's maxRows can't ask for more.
+/// Both panels list from this many; the History Panel's max_rows can't ask for more.
 pub const CAPACITY = 30;
 
 comptime {

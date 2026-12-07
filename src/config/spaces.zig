@@ -14,13 +14,13 @@ pub const ThumbnailSpace = struct {
     /// Hotkey group names, since a group's id isn't saved; a character in any of them belongs here.
     groups: std.ArrayList([]const u8) = .empty,
     /// Marks the Login Screen space, which holds clients still at the login screen.
-    holdsLoginScreen: bool = false,
+    holds_login_screen: bool = false,
     /// Marks the Unassigned Characters space, which holds characters no other active space holds.
-    holdsUnassigned: bool = false,
+    holds_unassigned: bool = false,
     /// Takes characters no space holds, after its own; the first such space wins, unless Unassigned Characters is active.
-    takesUnassigned: bool = false,
+    takes_unassigned: bool = false,
     /// Login-screen clients fill in last, in the first space with this on, unless the Login Screen space is active.
-    takesLoginScreen: bool = false,
+    takes_login_screen: bool = false,
     x: ?i32 = null,
     y: ?i32 = null,
     width: ?i32 = null,
@@ -29,7 +29,7 @@ pub const ThumbnailSpace = struct {
     order: types.RegionFitOrder = .Characters,
     spacing: i32 = 0,
     /// Stops cells growing past the configured thumbnail size, leaving the rest of the region empty.
-    limitToThumbnailSize: bool = false,
+    limit_to_thumbnail_size: bool = false,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
@@ -56,22 +56,22 @@ pub const ThumbnailSpace = struct {
 
 /// Adds the Login Screen and Unassigned Characters spaces, off, when missing, so every profile has both.
 pub fn ensureSpecialSpaces(allocator: std.mem.Allocator, list: *std.ArrayList(ThumbnailSpace)) !void {
-    if (!hasSpace(list.items, "holdsLoginScreen")) {
+    if (!hasSpace(list.items, "holds_login_screen")) {
         const name = try allocator.dupe(u8, LOGIN_SCREEN_NAME);
         errdefer allocator.free(name);
-        try list.insert(allocator, 0, .{ .name = name, .enabled = false, .holdsLoginScreen = true });
+        try list.insert(allocator, 0, .{ .name = name, .enabled = false, .holds_login_screen = true });
     }
-    if (!hasSpace(list.items, "holdsUnassigned")) {
+    if (!hasSpace(list.items, "holds_unassigned")) {
         const name = try allocator.dupe(u8, UNASSIGNED_NAME);
         errdefer allocator.free(name);
-        try list.insert(allocator, @min(1, list.items.len), .{ .name = name, .enabled = false, .holdsUnassigned = true });
+        try list.insert(allocator, @min(1, list.items.len), .{ .name = name, .enabled = false, .holds_unassigned = true });
     }
 }
 
 /// Login Screen, then Unassigned Characters, then the rest in their order.
 pub fn keepSpecialSpacesFirst(list: []ThumbnailSpace) void {
     var front: usize = 0;
-    inline for (.{ "holdsLoginScreen", "holdsUnassigned" }) |mark| {
+    inline for (.{ "holds_login_screen", "holds_unassigned" }) |mark| {
         if (indexOfSpace(list[front..], mark)) |offset| {
             std.mem.rotate(ThumbnailSpace, list[front .. front + offset + 1], offset);
             front += 1;
@@ -84,13 +84,13 @@ pub fn keepOneOfEachSpecialSpace(list: []ThumbnailSpace) void {
     var has_login_screen = false;
     var has_unassigned = false;
     for (list) |*space| {
-        if (space.holdsLoginScreen) {
-            if (has_login_screen) space.holdsLoginScreen = false;
+        if (space.holds_login_screen) {
+            if (has_login_screen) space.holds_login_screen = false;
             has_login_screen = true;
-            space.holdsUnassigned = false;
+            space.holds_unassigned = false;
         }
-        if (space.holdsUnassigned) {
-            if (has_unassigned) space.holdsUnassigned = false;
+        if (space.holds_unassigned) {
+            if (has_unassigned) space.holds_unassigned = false;
             has_unassigned = true;
         }
     }
@@ -116,9 +116,9 @@ test "a list missing the special spaces gets Login Screen first and Unassigned C
     try list.append(arena.allocator(), .{ .name = "Miners" });
     try ensureSpecialSpaces(arena.allocator(), &list);
     try testing.expectEqual(@as(usize, 3), list.items.len);
-    try testing.expect(list.items[0].holdsLoginScreen and !list.items[0].enabled);
+    try testing.expect(list.items[0].holds_login_screen and !list.items[0].enabled);
     try testing.expectEqualStrings(LOGIN_SCREEN_NAME, list.items[0].name);
-    try testing.expect(list.items[1].holdsUnassigned and !list.items[1].enabled);
+    try testing.expect(list.items[1].holds_unassigned and !list.items[1].enabled);
     try testing.expectEqualStrings(UNASSIGNED_NAME, list.items[1].name);
     try testing.expectEqualStrings("Miners", list.items[2].name);
 
@@ -129,9 +129,9 @@ test "a list missing the special spaces gets Login Screen first and Unassigned C
 test "special spaces move to the top with the other spaces kept in order" {
     var list = [_]ThumbnailSpace{
         .{ .name = "A" },
-        .{ .name = "Unassigned", .holdsUnassigned = true },
+        .{ .name = "Unassigned", .holds_unassigned = true },
         .{ .name = "B" },
-        .{ .name = "Login", .holdsLoginScreen = true },
+        .{ .name = "Login", .holds_login_screen = true },
         .{ .name = "C" },
     };
     keepSpecialSpacesFirst(&list);
@@ -141,14 +141,14 @@ test "special spaces move to the top with the other spaces kept in order" {
 
 test "only the first space marked as each special space keeps the mark" {
     var list = [_]ThumbnailSpace{
-        .{ .name = "A", .holdsLoginScreen = true, .holdsUnassigned = true },
-        .{ .name = "B", .holdsLoginScreen = true },
-        .{ .name = "C", .holdsUnassigned = true },
-        .{ .name = "D", .holdsUnassigned = true },
+        .{ .name = "A", .holds_login_screen = true, .holds_unassigned = true },
+        .{ .name = "B", .holds_login_screen = true },
+        .{ .name = "C", .holds_unassigned = true },
+        .{ .name = "D", .holds_unassigned = true },
     };
     keepOneOfEachSpecialSpace(&list);
-    try testing.expect(list[0].holdsLoginScreen and !list[0].holdsUnassigned);
-    try testing.expect(!list[1].holdsLoginScreen);
-    try testing.expect(list[2].holdsUnassigned);
-    try testing.expect(!list[3].holdsUnassigned);
+    try testing.expect(list[0].holds_login_screen and !list[0].holds_unassigned);
+    try testing.expect(!list[1].holds_login_screen);
+    try testing.expect(list[2].holds_unassigned);
+    try testing.expect(!list[3].holds_unassigned);
 }

@@ -27,7 +27,7 @@ pub const Kept = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "System Colors", "Give chosen solar systems' names their own color on thumbnails and in the client list.", &style.section);
     const profile = window.session.profile();
-    const count = profile.ptr.systemColors.items.len;
+    const count = profile.ptr.system_colors.items.len;
     if (count == 0) {
         if (try window.widgets.emptyListRow(context, .src(@src()), "No system colors yet.", "Add System Color")) addEntry(window, context, profile);
         try section.close(context);
@@ -44,13 +44,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 /// Its details are the tab's last section, so the tab's end shows them.
 fn addEntry(window: *Window, context: *ui.Frame, profile: ProfileRef) void {
-    const added = profile.append("systemColors", .{ .systemName = "", .color = 0xFFFFFFFF }) orelse return;
+    const added = profile.append("system_colors", .{ .system_name = "", .color = 0xFFFFFFFF }) orelse return;
     window.kept.system_colors.selected.index = added.index;
     window.widgets.scrollToEnd(context, widgets.TAB_CONTENT_KEY);
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const entries = profile.ptr.systemColors.items;
+    const entries = profile.ptr.system_colors.items;
     const list = try window.widgets.openRoster(context, .str("knots.system_color.roster"), &style.roster_fixed, true);
     const arena = context.arena();
     for (entries, 0..) |entry, index| {
@@ -65,18 +65,18 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 fn rowName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
-    const name = try window.bind.liveText(context, profile.item("systemColors", index), "systemName");
+    const name = try window.bind.liveText(context, profile.item("system_colors", index), "system_name");
     return if (name.len > 0) name else lang.text(UNNAMED);
 }
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
-    const entry = profile.item("systemColors", index);
+    const entry = profile.item("system_colors", index);
     const stack = Rect{ .key = .src(@src()), .style = &style.detail_fit };
     _ = try stack.open(context);
 
     const header = try window.widgets.openDetailHeader(context, .src(@src()), null);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Systems"), .style = &style.inline_label });
-    try window.bind.textBox(context, entry, "systemName", "e.g. Jita, Amarr or J######");
+    try window.bind.textBox(context, entry, "system_name", "e.g. Jita, Amarr or J######");
     const removed = try window.widgets.removeButton(context, ui.Key.str("knots.system_color.remove").indexed(index));
     try header.close(context);
 
@@ -89,7 +89,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try stack.close(context);
 
     if (removed) {
-        profile.remove("systemColors", index);
-        window.kept.system_colors.selected.afterRemove(index, profile.ptr.systemColors.items.len);
+        profile.remove("system_colors", index);
+        window.kept.system_colors.selected.afterRemove(index, profile.ptr.system_colors.items.len);
     }
 }

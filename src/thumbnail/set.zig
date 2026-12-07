@@ -110,7 +110,7 @@ pub const ThumbnailSet = struct {
             .store = borrowed.store,
             .exclusions = borrowed.exclusions,
             .check_marks = borrowed.check_marks,
-            .view_mode = config.display.viewMode,
+            .view_mode = config.display.view_mode,
         };
         thumbnail_set.resetVisibility();
 
@@ -279,7 +279,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// The hide-debounce timer fired, so no EVE window has had focus for hideDebounceMs.
+    /// The hide-debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
     pub fn autoHideAfterFocusLoss(self: *ThumbnailSet) void {
         slog.debug("Hide debounce timer fired", .{});
 
@@ -349,7 +349,7 @@ pub const ThumbnailSet = struct {
 
     /// Call every tick, since pins fade with nothing to announce it.
     pub fn updateConnections(self: *ThumbnailSet, pins: *const intel_pins.IntelPins, now_ms: u64) void {
-        const system_text = &self.config.thumbnail.systemNameText;
+        const system_text = &self.config.thumbnail.system_name_text;
         const intel: ?connections.IntelView = if (system_text.show_connection_intel) .{ .pins = pins, .shrink_ms = self.config.intel.shrinkMs() } else null;
         for (self.thumbnails.items) |*thumbnail| {
             const start = if (system_text.show_connections) universe.findSystem(thumbnail.system_name) else null;
@@ -619,7 +619,7 @@ pub const ThumbnailSet = struct {
             .position = position,
             .size = size,
             .opacity = self.config.getCharacterOpacity(name),
-            .is_click_through = self.config.interaction.clickThrough,
+            .is_click_through = self.config.interaction.click_through,
         });
         errdefer window.destroyHandles(handles);
 

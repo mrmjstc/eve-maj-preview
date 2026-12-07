@@ -39,13 +39,13 @@ pub fn applySnapping(thumbnail_set: *ThumbnailSet, drag: Drag) SnapPosition {
     const settings = &thumbnail_set.config.snapping;
     if (!settings.enabled) return drag.position();
     const snapped = snapToEdges(thumbnail_set, settings, drag);
-    if (!settings.ghostPositions) return snapped;
+    if (!settings.ghost_positions) return snapped;
     return applyGhostSnapping(thumbnail_set, drag.movedTo(snapped), settings.threshold);
 }
 
 /// Like applySnapping for a panel, by the panels' own settings and without ghost positions.
 pub fn applyPanelSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag) SnapPosition {
-    const settings = &thumbnail_set.config.panelSnapping;
+    const settings = &thumbnail_set.config.panel_snapping;
     if (!settings.enabled) return drag.position();
     return snapToEdges(thumbnail_set, settings, drag);
 }
@@ -58,9 +58,9 @@ pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
 fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag) SnapPosition {
     const threshold = settings.threshold;
     var result = drag.position();
-    if (settings.screenEdges) result = applyScreenEdgeSnapping(drag.movedTo(result), threshold);
-    if (settings.thumbnailEdges) result = applyThumbnailEdgeSnapping(thumbnail_set, drag.movedTo(result), threshold);
-    if (settings.panelEdges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
+    if (settings.screen_edges) result = applyScreenEdgeSnapping(drag.movedTo(result), threshold);
+    if (settings.thumbnail_edges) result = applyThumbnailEdgeSnapping(thumbnail_set, drag.movedTo(result), threshold);
+    if (settings.panel_edges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
     return result;
 }
 

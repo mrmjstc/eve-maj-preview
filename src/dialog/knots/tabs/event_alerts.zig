@@ -108,7 +108,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.bind.toggle(context, ref, "flash_border", "Flash Border");
     try window.widgets.hintText(context, .src(@src()), "Makes the border blink.");
     const defaults = config.ThumbnailConfig{};
-    try window.bind.optionalColor(context, ref, "border_color", "Border Color", defaults.inactiveBorderColor);
+    try window.bind.optionalColor(context, ref, "border_color", "Border Color", defaults.inactive_border_color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
     try border.close(context);
@@ -436,7 +436,7 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().ptr.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
     if (window.session.showsClientList()) {
-        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.listView.notificationChipColor));
+        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.list_view.notification_chip_color));
         try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
     }
     if (notification_type == .ChatIntel) {

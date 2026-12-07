@@ -72,11 +72,11 @@ pub const HistoryPlace = struct {
 /// What the Intel Panel's rows depend on, for a render signature.
 pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory, entries: []const history.Entry, intel_settings: *const IntelPanelConfig, notifications: *const NotificationConfig) void {
     hasher.update(std.mem.asBytes(&intel_history.revision));
-    hasher.update(std.mem.asBytes(&intel_settings.colorSystemNames));
-    hasher.update(std.mem.asBytes(&intel_settings.showTimestamp));
-    hasher.update(std.mem.asBytes(&intel_settings.mergeEnabled));
-    hasher.update(std.mem.asBytes(&intel_settings.mergeWindowSec));
-    hashEntries(hasher, entries, notifications, intel_settings.showTimestamp);
+    hasher.update(std.mem.asBytes(&intel_settings.color_system_names));
+    hasher.update(std.mem.asBytes(&intel_settings.show_timestamp));
+    hasher.update(std.mem.asBytes(&intel_settings.merge_enabled));
+    hasher.update(std.mem.asBytes(&intel_settings.merge_window_sec));
+    hashEntries(hasher, entries, notifications, intel_settings.show_timestamp);
 }
 
 /// What the rows' pixels depend on, for a panel's render signature.

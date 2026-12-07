@@ -104,7 +104,7 @@ test "the dragged character and characters with no saved position get no ghost" 
 }
 
 test "a character's own thumbnail size sets its ghost's size" {
-    var characters = [_]config_mod.CharacterConfig{.{ .name = "Alpha", .position = .{ .x = 0, .y = 0 }, .thumbnailSize = .{ .width = 300, .height = 150 } }};
+    var characters = [_]config_mod.CharacterConfig{.{ .name = "Alpha", .position = .{ .x = 0, .y = 0 }, .thumbnail_size = .{ .width = 300, .height = 150 } }};
     const config = testConfig(&characters);
     const groups = try collect(testing.allocator, &config, "");
     defer freeGroups(testing.allocator, groups);

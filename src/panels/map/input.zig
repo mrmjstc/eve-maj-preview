@@ -190,7 +190,7 @@ fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) 
         return true;
     }
     if (notches < 0 and window.state.layout.view.isFitted()) {
-        if (!window.config.mapPanel.wheelOpensNewEden or rested_ms < WHEEL_PAUSE_MS) return false;
+        if (!window.config.map_panel.wheel_opens_new_eden or rested_ms < WHEEL_PAUSE_MS) return false;
         openNewEden(window);
         return true;
     }
@@ -251,9 +251,9 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             openNewEden(window);
         },
         .metric => window.store.update(.{
-            .mapPanel = .{ .metric = metric_segments.metricAfterClick(window.config.mapPanel.metric, @fromBackingInt(@intCast(hit.index))) },
+            .map_panel = .{ .metric = metric_segments.metricAfterClick(window.config.map_panel.metric, @fromBackingInt(@intCast(hit.index))) },
         }),
-        .span => window.store.update(.{ .mapPanel = .{ .trafficSpan = look.SPAN_ORDER[hit.index] } }),
+        .span => window.store.update(.{ .map_panel = .{ .traffic_span = look.SPAN_ORDER[hit.index] } }),
         .toggle => pressToggle(window, @fromBackingInt(@intCast(hit.index))),
         .bar => {},
         .intel_header => window.state.is_intel_collapsed = !window.state.is_intel_collapsed,
@@ -336,12 +336,12 @@ fn pressMapControl(window: *MapPanelWindow, control: look.MapControl) void {
         .fit => if (is_zoomable) {
             window.state.layout.view = .{};
         },
-        .always_on_top => window.store.update(.{ .mapPanel = .{ .alwaysOnTop = !window.config.mapPanel.alwaysOnTop } }),
+        .always_on_top => window.store.update(.{ .map_panel = .{ .always_on_top = !window.config.map_panel.always_on_top } }),
     }
 }
 
 fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
-    const map_settings = &window.config.mapPanel;
+    const map_settings = &window.config.map_panel;
     switch (toggle) {
         // Above the button, as the bar sits along the bottom; a press while it's open lands outside it and closes it.
         .layers => {
@@ -350,7 +350,7 @@ fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
             window.state.hover = .{};
         },
         .follow => {
-            window.store.update(.{ .mapPanel = .{ .followActive = !map_settings.followActive } });
+            window.store.update(.{ .map_panel = .{ .follow_active = !map_settings.follow_active } });
             window.state.followed_region = null;
         },
     }
@@ -461,16 +461,16 @@ fn pressPopupRow(window: *MapPanelWindow, context: Context, row_index: usize) vo
 }
 
 fn toggleLayer(window: *MapPanelWindow, layer: look.Layer) void {
-    const is_shown = !look.isLayerShown(&window.config.mapPanel, layer);
+    const is_shown = !look.isLayerShown(&window.config.map_panel, layer);
     switch (layer) {
-        .storms => window.store.update(.{ .mapPanel = .{ .showStorms = is_shown } }),
-        .incursions => window.store.update(.{ .mapPanel = .{ .showIncursions = is_shown } }),
-        .sov_timers => window.store.update(.{ .mapPanel = .{ .showSovTimers = is_shown } }),
-        .wormholes => window.store.update(.{ .mapPanel = .{ .showWormholes = is_shown } }),
-        .ansiblex => window.store.update(.{ .mapPanel = .{ .showAnsiblex = is_shown } }),
-        .kills => window.store.update(.{ .mapPanel = .{ .showKills = is_shown } }),
-        .intel => window.store.update(.{ .mapPanel = .{ .showIntel = is_shown } }),
-        .names => window.store.update(.{ .mapPanel = .{ .showCharacterNames = is_shown } }),
+        .storms => window.store.update(.{ .map_panel = .{ .show_storms = is_shown } }),
+        .incursions => window.store.update(.{ .map_panel = .{ .show_incursions = is_shown } }),
+        .sov_timers => window.store.update(.{ .map_panel = .{ .show_sov_timers = is_shown } }),
+        .wormholes => window.store.update(.{ .map_panel = .{ .show_wormholes = is_shown } }),
+        .ansiblex => window.store.update(.{ .map_panel = .{ .show_ansiblex = is_shown } }),
+        .kills => window.store.update(.{ .map_panel = .{ .show_kills = is_shown } }),
+        .intel => window.store.update(.{ .map_panel = .{ .show_intel = is_shown } }),
+        .names => window.store.update(.{ .map_panel = .{ .show_character_names = is_shown } }),
     }
 }
 
@@ -496,7 +496,7 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
     const menu = window.state.menu orelse return;
     if (action.closesMenu()) closePopup(window, context, .hand_back);
     const destinations = context.destinations;
-    const map_settings = &window.config.mapPanel;
+    const map_settings = &window.config.map_panel;
     const now_ms = win32.Ticks.now().ms;
     switch (action) {
         .none => {},
@@ -506,9 +506,9 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
         .copy_name => copySystemName(destinations, menu.system),
         .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, menu.system)),
         .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
-        .cycle_preference => window.store.update(.{ .mapPanel = .{ .routePreference = menu_mod.nextPreference(map_settings.routePreference) } }),
-        .toggle_ansiblex => window.store.update(.{ .mapPanel = .{ .routeAnsiblex = !map_settings.routeAnsiblex } }),
-        .toggle_waypoints => window.store.update(.{ .mapPanel = .{ .routeEveryWaypoint = !map_settings.routeEveryWaypoint } }),
+        .cycle_preference => window.store.update(.{ .map_panel = .{ .route_preference = menu_mod.nextPreference(map_settings.route_preference) } }),
+        .toggle_ansiblex => window.store.update(.{ .map_panel = .{ .route_ansiblex = !map_settings.route_ansiblex } }),
+        .toggle_waypoints => window.store.update(.{ .map_panel = .{ .route_every_waypoint = !map_settings.route_every_waypoint } }),
         .send_to_all => {
             const options = routeOptions(window.config);
             destinations.sendToAll(routeRequest(window, &options, now_ms), menu.system);
@@ -544,7 +544,7 @@ fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_
 /// Opens the Pinned card on a pin, so the system shows there.
 fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
     const name = universe.systemName(system);
-    const pinned = window.config.mapPanel.pinnedSystemIds.items;
+    const pinned = window.config.map_panel.pinned_system_ids.items;
     const is_pinning = !pinned_list.isPinned(pinned, system);
     const verb = if (is_pinning) "pin" else "unpin";
     if (is_pinning and pinned.len >= pinned_list.MAX_ENTRIES) {
@@ -582,12 +582,12 @@ fn routeRequest(window: *const MapPanelWindow, options: *const evestars.RouteOpt
 }
 
 fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
-    const map_settings = &config.mapPanel;
+    const map_settings = &config.map_panel;
     return .{
-        .preference = map_settings.routePreference,
-        .uses_ansiblex = map_settings.routeAnsiblex,
-        .sets_every_waypoint = map_settings.routeEveryWaypoint,
-        .avoids_zone = .{ map_settings.routeAvoidZone1, map_settings.routeAvoidZone2, map_settings.routeAvoidZone3, map_settings.routeAvoidZone4, map_settings.routeAvoidZone5 },
+        .preference = map_settings.route_preference,
+        .uses_ansiblex = map_settings.route_ansiblex,
+        .sets_every_waypoint = map_settings.route_every_waypoint,
+        .avoids_zone = .{ map_settings.route_avoid_zone1, map_settings.route_avoid_zone2, map_settings.route_avoid_zone3, map_settings.route_avoid_zone4, map_settings.route_avoid_zone5 },
     };
 }
 

@@ -227,10 +227,10 @@ pub const TrayIcon = struct {
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
 
         const thumbnail_set = app.rebuilt.thumbnail_set;
-        appendChecked(menu, config.interaction.enableDragging, IDM_TOGGLE_DRAGGING, "Enable Dragging");
+        appendChecked(menu, config.interaction.enable_dragging, IDM_TOGGLE_DRAGGING, "Enable Dragging");
         appendChecked(menu, app.persistent.auto_minimizer.isEnabled(config), IDM_TOGGLE_AUTO_MINIMIZE, "Enable Auto-Minimize");
         appendChecked(menu, config.travel.enabled, IDM_TOGGLE_TRAVEL_MODE, "Enable Travel Mode");
-        if (config.display.viewMode == .Nothing) {
+        if (config.display.view_mode == .Nothing) {
             _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
         } else {
             appendChecked(menu, if (thumbnail_set) |p| p.thumbnailsShown() else false, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
@@ -257,7 +257,7 @@ pub const TrayIcon = struct {
 
         _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_CLOSE_ALL_CLIENTS, "Close All Clients");
         // The saved groups, which a group command runs against, as from a hotkey or link.
-        const saved_groups = app.store.saved.hotkeyGroups.items;
+        const saved_groups = app.store.saved.hotkey_groups.items;
         self.appendGroupMenu(menu, saved_groups, IDM_MINIMIZE_GROUP_BASE, "Minimize Group");
         self.appendGroupMenu(menu, saved_groups, IDM_CLOSE_GROUP_BASE, "Close Group");
         _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);

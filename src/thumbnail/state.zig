@@ -20,7 +20,7 @@ pub const RenderFacts = struct {
 
 pub const VisibilityState = enum {
     visible,
-    /// Auto-hidden via hideWhenNoEveFocus; can be auto-shown again.
+    /// Auto-hidden via hide_when_no_eve_focus; can be auto-shown again.
     hidden_automatic,
     /// Until the user toggles it back.
     hidden_manual,

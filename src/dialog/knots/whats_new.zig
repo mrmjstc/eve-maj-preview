@@ -79,11 +79,11 @@ fn versionTitle(context: *ui.Frame, section: changelog.Section, index: usize) !v
 fn openIfUpdated(window: *Window) void {
     const app_context = window.session.appContext();
     const settings = app_context.global_settings;
-    if (std.mem.eql(u8, settings.lastSeenVersion, build_options.version)) return;
+    if (std.mem.eql(u8, settings.last_seen_version, build_options.version)) return;
     const notes = &window.whats_new;
     notes.arena = .init(window.allocator);
     const arena = notes.arena.?.allocator();
-    if (!settings.isFirstRun()) collect(notes, arena, settings.lastSeenVersion, settings.lastSeenChanges.items) catch |err| {
+    if (!settings.isFirstRun()) collect(notes, arena, settings.last_seen_version, settings.last_seen_changes.items) catch |err| {
         slog.warn("Failed to read what's new in v{s}, trying again next time: {}", .{ build_options.version, err });
         return;
     };

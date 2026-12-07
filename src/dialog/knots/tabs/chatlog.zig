@@ -27,7 +27,7 @@ const DirectoryRow = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const chatlog = window.session.global().child("chatlog");
     try monitoring(window, context, chatlog);
-    if (window.session.global().get("advancedMode")) try polling(window, context, chatlog);
+    if (window.session.global().get("advanced_mode")) try polling(window, context, chatlog);
 }
 
 fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
@@ -35,7 +35,7 @@ fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
     try window.bind.toggle(context, chatlog, "enabled", "Enable Log Monitoring");
     const options = try window.widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
     try directory(window, context, chatlog, .{
-        .field = "chatlogDir",
+        .field = "chatlog_dir",
         .label = "Chatlog Directory",
         .placeholder = "C:\\Users\\...\\Chatlogs",
         .target = .chatlog_dir,
@@ -43,7 +43,7 @@ fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
         .hint = "Usually Documents\\EVE\\logs\\Chatlogs. In EVE, enable Esc > Chat Channel Settings > Log chat to file.",
     });
     try directory(window, context, chatlog, .{
-        .field = "gamelogDir",
+        .field = "gamelog_dir",
         .label = "Gamelog Directory",
         .placeholder = "C:\\Users\\...\\Gamelogs",
         .target = .gamelog_dir,
@@ -78,11 +78,11 @@ fn directory(window: *Window, context: *ui.Frame, chatlog: ChatlogRef, comptime 
 fn polling(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
     const section = try window.widgets.openSharedSection(context, "Polling & Performance", "How often the logs are read, and how a quiet log is read less often.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
-    try window.bind.number(context, chatlog, "pollIntervalMs", "Poll Interval", .{ .shows_seconds = true, .unit = "s" });
+    try window.bind.number(context, chatlog, "poll_interval_ms", "Poll Interval", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How often logs are checked for new lines.");
-    try window.bind.number(context, chatlog, "idlePollThreshold", "Polls Before Idle", .{ .unit = "polls", .singular_unit = "poll" });
+    try window.bind.number(context, chatlog, "idle_poll_threshold", "Polls Before Idle", .{ .unit = "polls", .singular_unit = "poll" });
     try window.widgets.hintText(context, .src(@src()), "Checks with nothing new before a quiet log is checked less often.");
-    try window.bind.number(context, chatlog, "maxPollMultiplier", "Max Poll Multiplier", .{ .unit = "\u{00D7}" });
+    try window.bind.number(context, chatlog, "max_poll_multiplier", "Max Poll Multiplier", .{ .unit = "\u{00D7}" });
     try window.widgets.hintText(context, .src(@src()), "How much less often a quiet log can be checked.");
     try options.close(context);
     try section.close(context);

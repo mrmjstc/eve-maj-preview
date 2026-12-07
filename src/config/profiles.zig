@@ -280,7 +280,7 @@ pub fn save(config: *const Config, allocator: std.mem.Allocator, io: std.Io, fil
 pub fn writeDefault(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
     var config = try Config.getDefaultsWithProfile(allocator, name);
     defer config.deinit();
-    if (accent_color) |c| config.accentColor = c;
+    if (accent_color) |c| config.accent_color = c;
 
     const profile_path = try path(allocator, name);
     defer allocator.free(profile_path);
@@ -316,7 +316,7 @@ fn copyFrom(allocator: std.mem.Allocator, io: std.Io, source_path: []const u8, t
     const color = accent_color orelse return;
     var config = try loadExisting(allocator, io, target);
     defer config.deinit();
-    config.accentColor = color;
+    config.accent_color = color;
     try save(&config, allocator, io, target_path);
 }
 

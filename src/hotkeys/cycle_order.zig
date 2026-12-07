@@ -143,8 +143,8 @@ pub fn chainOf(groups: []const HotkeyGroupConfig, group_indices: []const usize) 
         if (group_index >= groups.len) return .{ .invalid_group = group_index };
         const group = &groups[group_index];
         chain.member_count += group.characters.items.len;
-        chain.includes_not_logged_in = chain.includes_not_logged_in or group.includeNotLoggedIn;
-        chain.stops_at_ends = chain.stops_at_ends and group.stopAtEnds;
+        chain.includes_not_logged_in = chain.includes_not_logged_in or group.include_not_logged_in;
+        chain.stops_at_ends = chain.stops_at_ends and group.stop_at_ends;
     }
     return .{ .chain = chain };
 }
@@ -277,7 +277,7 @@ const FakeClients = struct {
 };
 
 fn testGroup(names: [][]const u8, options: struct { stops_at_ends: bool = false, includes_not_logged_in: bool = false }) HotkeyGroupConfig {
-    return .{ .characters = .fromOwnedSlice(names), .stopAtEnds = options.stops_at_ends, .includeNotLoggedIn = options.includes_not_logged_in };
+    return .{ .characters = .fromOwnedSlice(names), .stop_at_ends = options.stops_at_ends, .include_not_logged_in = options.includes_not_logged_in };
 }
 
 /// A cycle over every group in `groups`, with nothing focused and no not-logged-in clients unless the test sets them.

@@ -29,7 +29,7 @@ pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void 
     commands.cycle.excluded_index = null;
     commands.roster.bumpByName(character_name);
 
-    if (is_excluded and commands.live().exclusion.autoMinimizeExcluded) {
+    if (is_excluded and commands.live().exclusion.auto_minimize_excluded) {
         animation.showClient(commands.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
     }
 
@@ -72,7 +72,7 @@ pub fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []cons
 
 /// No-op if nothing's hovered.
 pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *ThumbnailSet, group_index: usize) void {
-    if (group_index >= commands.config.hotkeyGroups.items.len) {
+    if (group_index >= commands.config.hotkey_groups.items.len) {
         slog.err("Failed to assign to group: index {} is out of range", .{group_index});
         return;
     }
@@ -82,7 +82,7 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
         return;
     };
 
-    const group = &commands.config.hotkeyGroups.items[group_index];
+    const group = &commands.config.hotkey_groups.items[group_index];
     const character_name = thumbnail.character_name;
 
     const added = commands.store.toggleGroupMember(group_index, character_name) catch |err| {

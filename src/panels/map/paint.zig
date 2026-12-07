@@ -216,7 +216,7 @@ pub const Painter = struct {
     fn isToggleOn(self: *const Painter, toggle: look.Toggle) bool {
         return switch (toggle) {
             .layers => self.state.layers_menu != null,
-            .follow => self.config.mapPanel.followActive,
+            .follow => self.config.map_panel.follow_active,
         };
     }
 
@@ -231,7 +231,7 @@ pub const Painter = struct {
     }
 
     fn mapPaint(self: *const Painter, scene: Scene) MapPaint {
-        const metric = self.config.mapPanel.metric;
+        const metric = self.config.map_panel.metric;
         const nodes = self.state.layout.nodes[0..self.state.layout.node_count];
         const traffic = self.shownTraffic(scene, metric);
         return .{
@@ -246,9 +246,9 @@ pub const Painter = struct {
 
     /// The span Eve Stars sums `metric` over; null for the last hour, which ESI gives.
     fn pickedSpan(self: *const Painter, metric: MapMetric) ?TrafficSpan {
-        const map_settings = &self.config.mapPanel;
-        if (!metric_segments.isSpannedMetric(metric) or !self.has_eve_stars or !map_settings.liveStats or map_settings.trafficSpan == .Hour) return null;
-        return map_settings.trafficSpan;
+        const map_settings = &self.config.map_panel;
+        if (!metric_segments.isSpannedMetric(metric) or !self.has_eve_stars or !map_settings.live_stats or map_settings.traffic_span == .Hour) return null;
+        return map_settings.traffic_span;
     }
 
     /// Eve Stars' sums for the picked span, once they've come.
@@ -295,15 +295,15 @@ pub const Painter = struct {
             return;
         }
         const now = win32.Ticks.now();
-        const intel_settings = &self.config.intelPanel;
+        const intel_settings = &self.config.intel_panel;
         for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
             history_rows.drawStacked(dc, text, entries, row, &self.config.notifications, .{
                 .left = left,
                 .top = box.top + look.INTEL_PADDING_Y,
                 .right = right,
                 .line_gap = look.TITLE_LINE_GAP,
-                .shows_timestamp = intel_settings.showTimestamp,
-                .shows_leads = intel_settings.colorSystemNames,
+                .shows_timestamp = intel_settings.show_timestamp,
+                .shows_leads = intel_settings.color_system_names,
             }, now);
         }
     }
@@ -417,7 +417,7 @@ pub const Painter = struct {
         const right = card.box.right - look.INTEL_PADDING_X;
         if (card.row_count == 0) {
             var empty_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-            const empty = std.mem.print(&empty_buffer, "No kills in the last {d}m", .{self.config.mapPanel.killLifetimeMin}) catch unreachable;
+            const empty = std.mem.print(&empty_buffer, "No kills in the last {d}m", .{self.config.map_panel.kill_lifetime_min}) catch unreachable;
             _ = panel_chrome.drawFitted(dc, empty, left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
             return;
         }
@@ -446,7 +446,7 @@ pub const Painter = struct {
         finishGdiDrawing();
         const is_open = self.state.search != null;
         const is_lit = is_open or self.state.hover.kind == .search_box;
-        look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accentColor else null);
+        look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
 
         const dc = bitmap.mem_dc;
         _ = win32.SelectObject(dc, text.name_font);
@@ -488,7 +488,7 @@ pub const Painter = struct {
     /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sovereignty, or else by security.
     fn drawOverview(self: *const Painter, canvas: pixel_buffer.Canvas, scene: Scene) void {
         const overview = &self.state.overview;
-        const metric = self.config.mapPanel.metric;
+        const metric = self.config.map_panel.metric;
         for (overview.links[0..overview.link_count]) |link| {
             const first = overview.bubbles[link.first];
             const second = overview.bubbles[link.second];
@@ -566,8 +566,8 @@ pub const Painter = struct {
         const dc = bitmap.mem_dc;
         const chrome = &self.state.chrome;
         const hover = self.state.hover;
-        const map_settings = &self.config.mapPanel;
-        const accent = self.config.accentColor;
+        const map_settings = &self.config.map_panel;
+        const accent = self.config.accent_color;
         const title = titleText(self.state);
         _ = win32.SelectObject(dc, fonts.heading_font);
         const title_width = panel_chrome.textWidth(dc, title.slice());
@@ -602,7 +602,7 @@ pub const Painter = struct {
         look.drawToggleDivider(canvas, chrome.toggle_bar, chrome.toggleDividerX());
 
         const hovered_control: ?look.MapControl = if (hover.kind == .map_control) @fromBackingInt(@intCast(hover.index)) else null;
-        look.drawPinButton(canvas, self.areas.mapControlBox(.always_on_top), if (map_settings.alwaysOnTop) accent else null, if (hovered_control == .always_on_top) accent else null);
+        look.drawPinButton(canvas, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
         look.drawZoomStack(canvas, self.areas, hovered_control);
 
         _ = panel_chrome.drawFitted(dc, title.slice(), title_x, title_y, list_look.NAME, title_room);
@@ -639,7 +639,7 @@ pub const Painter = struct {
     }
 
     fn spanState(self: *const Painter, span: TrafficSpan) segmented.State {
-        if (span == self.config.mapPanel.trafficSpan) return .picked;
+        if (span == self.config.map_panel.traffic_span) return .picked;
         return if (self.isHovered(.span, @backingInt(span))) .hovered else .idle;
     }
 
@@ -658,7 +658,7 @@ pub const Painter = struct {
 
     /// One tag a system, naming the active client if it's there, as a stack of rings can't say who's where.
     fn drawClientTags(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, text: panel_chrome.Text, paint: *const MapPaint) void {
-        if (!self.config.mapPanel.showCharacterNames) return;
+        if (!self.config.map_panel.show_character_names) return;
         const dc = bitmap.mem_dc;
         _ = win32.SelectObject(dc, text.small_font);
         finishGdiDrawing();
@@ -821,7 +821,7 @@ pub const Painter = struct {
     /// A ripple for each new kill, and one mark a system for its newest, fading over the kills' lifetime.
     fn drawKills(self: *const Painter, canvas: pixel_buffer.Canvas, kills: *const Kills, now_seconds: i64, now_ms: u64, scale: f32) void {
         const layout = &self.state.layout;
-        const lifetime_seconds = self.config.mapPanel.killLifetimeSeconds();
+        const lifetime_seconds = self.config.map_panel.killLifetimeSeconds();
         var is_marked: [layout_mod.MAX_NODES]bool = @splat(false);
         for (0..kills.count) |index| {
             const kill = kills.fromNewest(index);
@@ -1012,7 +1012,7 @@ pub const Painter = struct {
     fn tooltipFor(self: *const Painter, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
         const system: SystemIndex = switch (self.state.hover.kind) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
-            .map_control => return text_mod.mapControlTooltip(@fromBackingInt(@intCast(self.state.hover.index)), self.config.mapPanel.alwaysOnTop),
+            .map_control => return text_mod.mapControlTooltip(@fromBackingInt(@intCast(self.state.hover.index)), self.config.map_panel.always_on_top),
             .region => {
                 const region: RegionIndex = @intCast(self.state.hover.index);
                 return text_mod.regionTooltip(.{
@@ -1042,7 +1042,7 @@ pub const Painter = struct {
         var facts: text_mod.SystemFacts = .{
             .system = system,
             .stats = scene.stats,
-            .activity = self.spannedActivity(scene, self.config.mapPanel.metric),
+            .activity = self.spannedActivity(scene, self.config.map_panel.metric),
             .avoided_area = if (self.has_eve_stars) avoidedArea(&scene.destinations.avoid, system) else null,
             .reach = if (self.state.reach) |*reach| reach else null,
             .storms = scene.shownStorms(self.config),
@@ -1076,7 +1076,7 @@ pub const Painter = struct {
         if (self.state.region_menu) |*region_menu| return region_menu.fill(buffer);
         if (self.state.layers_menu) |*layers_menu| {
             var shown: [look.LAYER_ORDER.len]bool = undefined;
-            for (&shown, look.LAYER_ORDER) |*is_shown, layer| is_shown.* = look.isLayerShown(&self.config.mapPanel, layer);
+            for (&shown, look.LAYER_ORDER) |*is_shown, layer| is_shown.* = look.isLayerShown(&self.config.map_panel, layer);
             return layers_menu.fill(shown, buffer);
         }
         const open = if (self.state.search) |*shown| shown else return buffer[0..0];
@@ -1098,7 +1098,7 @@ pub const Painter = struct {
         var main_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
         var options: popup_menu.DrawOptions = .{
             .rows = self.fillMainRows(&main_rows),
-            .check_color = self.config.accentColor,
+            .check_color = self.config.accent_color,
             .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
             .lit_row = self.litPopupRow(),
             .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,

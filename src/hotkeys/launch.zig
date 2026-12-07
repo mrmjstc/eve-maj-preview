@@ -33,32 +33,32 @@ pub fn returnToLastApp(last_non_eve_foreground: *?win32.HWND) void {
 }
 
 pub fn activateApp(global_settings: *const config.GlobalConfig, app_index: usize) void {
-    if (app_index >= global_settings.appHotkeys.items.len) {
+    if (app_index >= global_settings.app_hotkeys.items.len) {
         slog.err("Failed to activate app: hotkey index {} is out of range", .{app_index});
         return;
     }
-    const app_hotkey = global_settings.appHotkeys.items[app_index];
+    const app_hotkey = global_settings.app_hotkeys.items[app_index];
 
-    const target = findWindowByExecutable(app_hotkey.executableName) orelse {
-        slog.debug("Activate app hotkey pressed - no running window found for {s}", .{app_hotkey.executableName});
+    const target = findWindowByExecutable(app_hotkey.executable_name) orelse {
+        slog.debug("Activate app hotkey pressed - no running window found for {s}", .{app_hotkey.executable_name});
         return;
     };
 
-    slog.info("Activate app hotkey pressed: {s}", .{app_hotkey.executableName});
+    slog.info("Activate app hotkey pressed: {s}", .{app_hotkey.executable_name});
     focusWindow(target);
 }
 
 /// Steps through the App Hotkeys list, in its order, to the next app with a running window: on from the app in front, else from the list's start or end.
 pub fn cycleApps(global_settings: *const config.GlobalConfig, is_forward: bool) void {
-    const apps = global_settings.appHotkeys.items;
+    const apps = global_settings.app_hotkeys.items;
     const current = foregroundAppIndex(apps);
     var it: cycle_order.CycleOrder = .init(current, apps.len, .{ .is_forward = is_forward });
     while (it.next()) |index| {
-        const name = apps[index].executableName;
+        const name = apps[index].executable_name;
         if (name.len == 0) continue;
         // The list can name the app in front more than once.
         if (current) |current_index| {
-            if (std.ascii.eqlIgnoreCase(apps[current_index].executableName, name)) continue;
+            if (std.ascii.eqlIgnoreCase(apps[current_index].executable_name, name)) continue;
         }
         const target = findWindowByExecutable(name) orelse continue;
         slog.info("Cycle apps hotkey pressed ({s}): {s}", .{ cycle_order.directionName(is_forward), name });
@@ -69,11 +69,11 @@ pub fn cycleApps(global_settings: *const config.GlobalConfig, is_forward: bool) 
 }
 
 pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.GlobalConfig, url_index: usize) void {
-    if (url_index >= global_settings.urlHotkeys.items.len) {
+    if (url_index >= global_settings.url_hotkeys.items.len) {
         slog.err("Failed to open URL: hotkey index {} is out of range", .{url_index});
         return;
     }
-    const url_hotkey = global_settings.urlHotkeys.items[url_index];
+    const url_hotkey = global_settings.url_hotkeys.items[url_index];
     if (url_hotkey.url.len == 0) {
         slog.debug("Open URL hotkey pressed - no URL set", .{});
         return;
@@ -83,7 +83,7 @@ pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Glob
         return;
     }
 
-    if (url_hotkey.uploadClipboard) {
+    if (url_hotkey.upload_clipboard) {
         slog.info("Open URL hotkey pressed (uploading clipboard): {s}", .{url_hotkey.url});
         paste_upload.uploadClipboardAndOpenAsync(allocator, url_hotkey.url);
         return;
@@ -127,7 +127,7 @@ fn foregroundAppIndex(apps: []const global_config.AppHotkeyConfig) ?usize {
     var executable_path_buf: [win32.MAX_PATH:0]u8 = undefined;
     const executable_name = win32.windowExecutableName(foreground, &executable_path_buf) orelse return null;
     for (apps, 0..) |app, index| {
-        if (std.ascii.eqlIgnoreCase(app.executableName, executable_name)) return index;
+        if (std.ascii.eqlIgnoreCase(app.executable_name, executable_name)) return index;
     }
     return null;
 }

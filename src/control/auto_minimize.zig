@@ -38,7 +38,7 @@ pub const AutoMinimizer = struct {
     /// Temporary, not saved to the profile (hotkey and tray action); returns whether it's now on.
     pub fn toggle(self: *AutoMinimizer, config: *const Config) bool {
         const is_enabled = !self.isEnabled(config);
-        self.enabled_override = .{ .is_enabled = is_enabled, .was_setting_enabled = config.autoMinimize.enabled };
+        self.enabled_override = .{ .is_enabled = is_enabled, .was_setting_enabled = config.auto_minimize.enabled };
         slog.info("Auto-minimize toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
         return is_enabled;
     }
@@ -52,14 +52,14 @@ pub const AutoMinimizer = struct {
     }
 
     pub fn isEnabled(self: *const AutoMinimizer, config: *const Config) bool {
-        const setting = config.autoMinimize.enabled;
+        const setting = config.auto_minimize.enabled;
         const override = self.enabled_override orelse return setting;
         return if (override.was_setting_enabled == setting) override.is_enabled else setting;
     }
 
     fn dropStaleOverride(self: *AutoMinimizer, config: *const Config) void {
         const override = self.enabled_override orelse return;
-        if (override.was_setting_enabled != config.autoMinimize.enabled) self.enabled_override = null;
+        if (override.was_setting_enabled != config.auto_minimize.enabled) self.enabled_override = null;
     }
 
     /// `source_hwnd` took focus; pass only an EVE client, since focusing a window filter's app counts as EVE losing focus.
@@ -85,7 +85,7 @@ pub const AutoMinimizer = struct {
     /// Whether a client's delay runs out within `window_ms`, or did lately enough that a retry may still be due.
     pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source_hwnd: ?win32.HWND, now: win32.Ticks, window_ms: u64) bool {
         if (!self.isEnabled(config)) return false;
-        const delay_ms = config.autoMinimize.delayMs;
+        const delay_ms = config.auto_minimize.delay_ms;
         for (clients) |client| {
             if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.hwnd == active_source_hwnd) continue;
             const inactive_ms = now.elapsedSince(client.inactive_since);
@@ -111,8 +111,8 @@ pub const AutoMinimizer = struct {
         if (clients.len == 0) return;
 
         const settings: minimize_rules.Settings = .{
-            .delay_ms = config.autoMinimize.delayMs,
-            .exempts_last_active_on_focus_loss = config.autoMinimize.exemptLastActiveOnFocusLoss,
+            .delay_ms = config.auto_minimize.delay_ms,
+            .exempts_last_active_on_focus_loss = config.auto_minimize.exempt_last_active_on_focus_loss,
         };
         // active_source_hwnd is the literal foreground window, so it's non-null even on a non-EVE app.
         const focused_eve_hwnd: ?win32.HWND = if (active_source_hwnd) |hwnd| (if (isEveClient(clients, hwnd)) hwnd else null) else null;

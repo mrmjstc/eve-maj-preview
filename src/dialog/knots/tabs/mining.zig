@@ -28,7 +28,7 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const prices_section = try window.widgets.openSharedSection(context, "Ore / Ice / Gas Prices", "\"Fetch Prices\" pulls current Jita buy prices from EVE's market.", &style.section);
-    try window.bind.segmented(context, window.session.global(), "orePriceRefresh", "Auto Refresh", &.{ "Never", "1 Day", "7 Days", "30 Days" });
+    try window.bind.segmented(context, window.session.global(), "ore_price_refresh", "Auto Refresh", &.{ "Never", "1 Day", "7 Days", "30 Days" });
     try window.widgets.separator(context, .str("knots.mining.separator.refresh"));
     try priceControls(window, context);
     if (window.mining.is_table_shown) {
@@ -42,19 +42,19 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 /// Saved with the fetched prices, so discarding them discards it too.
 pub fn stampPricesFetched(window: *Window, fetched_at_seconds: i64) void {
-    window.session.global().set("orePricesFetchedAtSeconds", fetched_at_seconds);
+    window.session.global().set("ore_prices_fetched_at_seconds", fetched_at_seconds);
 }
 
 /// Global settings only hold prices that differ from the catalogue's.
 pub fn setOrePrice(window: *Window, name: []const u8, price: f64) void {
     const global = window.session.global();
-    for (global.ptr.oreTable.items, 0..) |override, index| {
-        if (std.mem.eql(u8, override.name, name)) return global.item("oreTable", index).set("price", price);
+    for (global.ptr.ore_table.items, 0..) |override, index| {
+        if (std.mem.eql(u8, override.name, name)) return global.item("ore_table", index).set("price", price);
     }
     for (ores.CATALOG) |entry| {
         if (std.mem.eql(u8, entry.name, name) and entry.price == price) return;
     }
-    const added = global.append("oreTable", .{}) orelse return;
+    const added = global.append("ore_table", .{}) orelse return;
     added.set("name", name);
     added.set("price", price);
 }
@@ -121,7 +121,7 @@ fn oreCell(window: *Window, context: *ui.Frame, catalog_index: usize) !void {
 
 /// The saved override, or the catalogue's own price.
 fn orePrice(window: *Window, entry: ores.Ore) f64 {
-    for (window.session.global().ptr.oreTable.items) |override| {
+    for (window.session.global().ptr.ore_table.items) |override| {
         if (std.mem.eql(u8, override.name, entry.name)) return override.price;
     }
     return entry.price;
@@ -130,7 +130,7 @@ fn orePrice(window: *Window, entry: ores.Ore) f64 {
 fn priceControls(window: *Window, context: *ui.Frame) !void {
     const row = Rect{ .key = .src(@src()), .style = &style.button_row };
     _ = try row.open(context);
-    const fetched_at_seconds = window.session.global().get("orePricesFetchedAtSeconds");
+    const fetched_at_seconds = window.session.global().get("ore_prices_fetched_at_seconds");
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try fetchedLabel(context.arena(), fetched_at_seconds), .style = &style.hint });
     const toggle_label = if (window.mining.is_table_shown) "Hide Prices" else "Show Prices";
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(toggle_label), .style = &style.plain_button })).clicked) {

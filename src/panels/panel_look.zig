@@ -39,13 +39,13 @@ pub const Visibility = struct {
         return conditions.now_ms -| lost_ms < conditions.hide_delay_ms;
     }
 
-    /// allows by a panel's settings section, which has hideWhenNoCharacters, hideWhenNoEveFocus and hideDebounceMs.
+    /// allows by a panel's settings section, which has hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
     pub fn allowsFor(self: Visibility, settings: anytype, any_character_logged_in: bool, now_ms: u64) bool {
         return self.allows(.{
-            .hides_without_characters = settings.hideWhenNoCharacters,
+            .hides_without_characters = settings.hide_when_no_characters,
             .any_character_logged_in = any_character_logged_in,
-            .hides_without_focus = settings.hideWhenNoEveFocus,
-            .hide_delay_ms = settings.hideDebounceMs,
+            .hides_without_focus = settings.hide_when_no_eve_focus,
+            .hide_delay_ms = settings.hide_debounce_ms,
             .now_ms = now_ms,
         });
     }
@@ -154,7 +154,7 @@ test "forcing a panel keeps it up until EVE next has focus, then auto-hide resum
 
 test "allowsFor reads the auto-hide settings of a panel's section" {
     var visibility: Visibility = .{};
-    const settings: HistoryPanelConfig = .{ .hideWhenNoCharacters = true, .hideWhenNoEveFocus = true, .hideDebounceMs = 500 };
+    const settings: HistoryPanelConfig = .{ .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
     try testing.expect(!visibility.allowsFor(&settings, false, 0));
     visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
     try testing.expect(visibility.allowsFor(&settings, true, 1400));

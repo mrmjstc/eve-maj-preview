@@ -59,7 +59,7 @@ pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
     }
 
     app.persistent.roster.setActive(hwnd);
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpuPriority, app.scout.getWindows(), hwnd, win32.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, win32.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(hwnd)) app.persistent.auto_minimizer.recordFocus(hwnd);
     syncCycles(app, hwnd);
@@ -86,7 +86,7 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
     if (was_renamed) syncCycles(app, active);
 }
 
-/// The hide debounce timer fired, so no EVE window has had focus for hideDebounceMs.
+/// The hide debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
 pub fn onHideTimer(app: *App) void {
     app.focus.cancelHideTimer(app.timer_hwnd);
     const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
@@ -124,7 +124,7 @@ fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LO
     if (!app.persistent.roster.contains(hwnd)) {
         app.focus.synced_hwnd = null;
         // A client opens focused before a scan finds it: not another app, nor a reason to hide; afterActiveRefresh takes it up.
-        if (scout.matchesFilters(app.store.saved.windowFilters.items, hwnd)) {
+        if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
             app.focus.cancelHideTimer(app.timer_hwnd);
             return;

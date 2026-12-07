@@ -63,7 +63,7 @@ pub const theme = ui.Theme.parse(.{
     .bg = .{ .hex = "#111214" },
     .elevated = .{ .hex = "#1e1f22" },
     .muted = .{ .hex = "#2a2b2e" },
-    // The accent's hover shade; form.applyAccent sets both from the profile's accentColor.
+    // The accent's hover shade; form.applyAccent sets both from the profile's accent_color.
     .accented = .{ .hex = "#e8b75f" },
     .inverted = .{ .hex = "#111214" },
     .text = .{ .hex = "#e8e6e1" },

@@ -43,11 +43,11 @@ const slog = log.Scoped("list_view");
 const TEXT_BUFFER_SIZE: usize = 256;
 
 const LIST_WINDOW_CLASS = "EVE_LIST_CLASS";
-const SETTINGS_SECTION = "listView";
+const SETTINGS_SECTION = "list_view";
 const HEADER_ACTIONS = [_]panel_header.Action{ .pin, .menu };
 /// Fits a system's name, upper-cased for its heading.
 const HEADING_TEXT_MAX = 64;
-/// Fits alertText's longest result.
+/// Fits alert_text's longest result.
 const ALERT_TEXT_MAX = 32;
 /// Fits eight lasers' three-byte circles, as the state file records them.
 const LASER_NAME_MAX = 24;
@@ -172,16 +172,16 @@ pub const ListWindow = struct {
     pub fn init(context: panel_host.Context, host: panel_host.Host, row_input: RowInput) !ListWindow {
         const config = &context.store.live;
         try Class.register(context.instance);
-        const x = config.listView.x;
-        const y = config.listView.y;
-        const sizes = list_look.metrics(&config.listView);
+        const x = config.list_view.x;
+        const y = config.list_view.y;
+        const sizes = list_look.metrics(&config.list_view);
         const panel: PanelWindow = try .init(context.allocator, context.instance, LIST_WINDOW_CLASS, "EVE Client List", .{
             .left = x,
             .top = y,
             .right = x + sizes.column_width,
             .bottom = y + sizes.header_height,
-        }, config.listView.alwaysOnTop);
-        win32.setClickThroughStyle(panel.hwnd, config.interaction.clickThrough);
+        }, config.list_view.always_on_top);
+        win32.setClickThroughStyle(panel.hwnd, config.interaction.click_through);
         return .{
             .panel = panel,
             .store = context.store,
@@ -210,13 +210,13 @@ pub const ListWindow = struct {
     /// After a profile change: matches the panel to its configured position, and works every row's look out again.
     pub fn sync(self: *ListWindow) void {
         self.are_looks_stale = true;
-        self.panel.followPosition(self.config.listView.x, self.config.listView.y);
-        win32.setClickThroughStyle(self.panel.hwnd, self.config.interaction.clickThrough);
+        self.panel.followPosition(self.config.list_view.x, self.config.list_view.y);
+        win32.setClickThroughStyle(self.panel.hwnd, self.config.interaction.click_through);
     }
 
     /// From the last render; null over the header or an empty cell.
     fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?win32.HWND {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         if (list_settings.collapsed) return null;
         const line = for (self.lines.items) |candidate| {
             if (y >= candidate.top and y < candidate.bottom) break candidate;
@@ -264,18 +264,18 @@ pub const ListWindow = struct {
     pub fn menuContents(self: *const ListWindow) panel_menu_look.Contents {
         // It's shown by the view mode, which belongs to the dialog.
         var contents = panel_section.menuContents(self.config, SETTINGS_SECTION, "Client List Settings\u{2026}", false);
-        contents.groups_by_system = self.config.listView.groupBySystem;
-        contents.order = self.config.listView.order;
+        contents.groups_by_system = self.config.list_view.group_by_system;
+        contents.order = self.config.list_view.order;
         return contents;
     }
 
     pub fn runMenuAction(self: *ListWindow, action: panel_menu_look.Action) void {
         if (!panel_section.runMenuAction(self.store, SETTINGS_SECTION, action)) switch (action) {
             .toggle => |toggle| switch (toggle) {
-                .group_by_system => self.store.update(.{ .listView = .{ .groupBySystem = !self.config.listView.groupBySystem } }),
+                .group_by_system => self.store.update(.{ .list_view = .{ .group_by_system = !self.config.list_view.group_by_system } }),
                 .keep_on_top, .lock_position => {},
             },
-            .order => |order| self.store.update(.{ .listView = .{ .order = order } }),
+            .order => |order| self.store.update(.{ .list_view = .{ .order = order } }),
             .command => |command| switch (command) {
                 .settings => self.host.run(.{ .open_settings = .client_list }),
                 .hide => {},
@@ -286,7 +286,7 @@ pub const ListWindow = struct {
     }
 
     pub fn isPositionLocked(self: *const ListWindow) bool {
-        return self.config.listView.lockPosition;
+        return self.config.list_view.lock_position;
     }
 
     /// Now, for input that changed what the panel shows, rather than on the next tick.
@@ -298,15 +298,15 @@ pub const ListWindow = struct {
     }
 
     fn header(self: *const ListWindow, panel_width: i32, count_text: []const u8) panel_chrome.Header {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         return .{
             .layout = .init(panel_width, &HEADER_ACTIONS),
             .title = list_look.HEADER_TEXT,
             .count = count_text,
             .is_collapsed = list_settings.collapsed,
             .hovered = self.header_input.hovered,
-            .lit = .init(.{ .pin = list_settings.alwaysOnTop }),
-            .accent = self.config.accentColor,
+            .lit = .init(.{ .pin = list_settings.always_on_top }),
+            .accent = self.config.accent_color,
         };
     }
 
@@ -350,7 +350,7 @@ pub const ListWindow = struct {
         const config = self.config;
         const is_logged_in = !scout.isGenericCharacterName(client.character_name);
         const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, client.character_name) else null;
-        const own_active_color = if (border_colors) |colors| colors.activeBorderColor else null;
+        const own_active_color = if (border_colors) |colors| colors.active_border_color else null;
         return .{
             .name_color = if (is_logged_in) self.auto_colors.listNameColor(config, client.character_name) else null,
             .system_color = window.systemColor(config, self.auto_colors, client.system_name),
@@ -367,11 +367,11 @@ pub const ListWindow = struct {
 
     /// Puts `rows` in the configured order and records each row's client.
     fn sortRows(self: *ListWindow, clients: []const Client) !void {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         try list_look.orderRows(self.panel.allocator, self.rows.items, self.names.items, .{
             .order = list_settings.order,
             .configured = self.config.characters.items,
-            .groups_by_system = list_settings.groupBySystem,
+            .groups_by_system = list_settings.group_by_system,
         });
         try self.row_source_hwnds.resize(self.panel.allocator, self.rows.items.len);
         for (self.rows.items, self.row_source_hwnds.items) |client_index, *hwnd| hwnd.* = clients[client_index].hwnd;
@@ -379,38 +379,38 @@ pub const ListWindow = struct {
 
     /// A hash of everything that affects the rendered pixels, to skip the redraw when nothing changed.
     fn computeRenderSignature(self: *const ListWindow, clients: []const Client, focus: Focus, panel_header_state: *const panel_chrome.Header) u64 {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         var hasher: std.hash.Wyhash = .init(0);
         panel_chrome.hashHeader(&hasher, panel_header_state);
         hasher.update(std.mem.asBytes(&self.rows.items.len));
         hasher.update(std.mem.asBytes(&list_settings.columns));
-        hasher.update(std.mem.asBytes(&list_settings.columnWidth));
+        hasher.update(std.mem.asBytes(&list_settings.column_width));
         hasher.update(std.mem.asBytes(&list_settings.order));
-        hasher.update(std.mem.asBytes(&list_settings.groupBySystem));
+        hasher.update(std.mem.asBytes(&list_settings.group_by_system));
         hasher.update(std.mem.asBytes(&list_settings.opacity));
-        hasher.update(list_settings.fontName);
-        hasher.update(std.mem.asBytes(&list_settings.fontSize));
-        hasher.update(std.mem.asBytes(&list_settings.fontWeight));
-        hasher.update(std.mem.asBytes(&list_settings.showSystemName));
-        hasher.update(std.mem.asBytes(&list_settings.showSystemSecurity));
-        hasher.update(std.mem.asBytes(&list_settings.indicatorStyle));
-        hasher.update(std.mem.asBytes(&list_settings.showNotifications));
-        hasher.update(std.mem.asBytes(&list_settings.notificationColor));
-        if (list_settings.notificationChipColor) |*chip_color| hasher.update(std.mem.asBytes(chip_color));
-        hasher.update(std.mem.asBytes(&list_settings.showIncomingDps));
-        hasher.update(std.mem.asBytes(&list_settings.showIncomingPrefix));
-        hasher.update(std.mem.asBytes(&list_settings.incomingDpsColor));
-        hasher.update(std.mem.asBytes(&list_settings.showOutgoingDps));
-        hasher.update(std.mem.asBytes(&list_settings.showOutgoingPrefix));
-        hasher.update(std.mem.asBytes(&list_settings.outgoingDpsColor));
-        hasher.update(std.mem.asBytes(&list_settings.showMiningRate));
-        hasher.update(std.mem.asBytes(&list_settings.showMiningPrefix));
-        hasher.update(std.mem.asBytes(&list_settings.showMiningLasers));
-        hasher.update(std.mem.asBytes(&list_settings.miningRateColor));
-        hasher.update(std.mem.asBytes(&list_settings.showBountyRate));
-        hasher.update(std.mem.asBytes(&list_settings.showBountyPrefix));
-        hasher.update(std.mem.asBytes(&list_settings.bountyRateColor));
-        hasher.update(std.mem.asBytes(&list_settings.showTotals));
+        hasher.update(list_settings.font_name);
+        hasher.update(std.mem.asBytes(&list_settings.font_size));
+        hasher.update(std.mem.asBytes(&list_settings.font_weight));
+        hasher.update(std.mem.asBytes(&list_settings.show_system_name));
+        hasher.update(std.mem.asBytes(&list_settings.show_system_security));
+        hasher.update(std.mem.asBytes(&list_settings.indicator_style));
+        hasher.update(std.mem.asBytes(&list_settings.show_notifications));
+        hasher.update(std.mem.asBytes(&list_settings.notification_color));
+        if (list_settings.notification_chip_color) |*chip_color| hasher.update(std.mem.asBytes(chip_color));
+        hasher.update(std.mem.asBytes(&list_settings.show_incoming_dps));
+        hasher.update(std.mem.asBytes(&list_settings.show_incoming_prefix));
+        hasher.update(std.mem.asBytes(&list_settings.incoming_dps_color));
+        hasher.update(std.mem.asBytes(&list_settings.show_outgoing_dps));
+        hasher.update(std.mem.asBytes(&list_settings.show_outgoing_prefix));
+        hasher.update(std.mem.asBytes(&list_settings.outgoing_dps_color));
+        hasher.update(std.mem.asBytes(&list_settings.show_mining_rate));
+        hasher.update(std.mem.asBytes(&list_settings.show_mining_prefix));
+        hasher.update(std.mem.asBytes(&list_settings.show_mining_lasers));
+        hasher.update(std.mem.asBytes(&list_settings.mining_rate_color));
+        hasher.update(std.mem.asBytes(&list_settings.show_bounty_rate));
+        hasher.update(std.mem.asBytes(&list_settings.show_bounty_prefix));
+        hasher.update(std.mem.asBytes(&list_settings.bounty_rate_color));
+        hasher.update(std.mem.asBytes(&list_settings.show_totals));
         hasher.update(std.mem.asBytes(&self.config.bounty.isk_rate_unit));
         hasher.update(std.mem.asBytes(&self.config.mining.m3_rate_unit));
         const hovered_address: usize = if (self.hovered_source_hwnd) |hovered| @intFromPtr(hovered) else 0;
@@ -459,7 +459,7 @@ pub const ListWindow = struct {
 
     fn statSettings(self: *const ListWindow) list_look.StatSettings {
         const config = self.config;
-        return .{ .list_settings = &config.listView, .mining = &config.mining, .bounty = &config.bounty };
+        return .{ .list_settings = &config.list_view, .mining = &config.mining, .bounty = &config.bounty };
     }
 
     /// In writing order; empty when the list shows none.
@@ -478,11 +478,11 @@ pub const ListWindow = struct {
                 .mining_rate => stats.shownMining(),
                 .bounty_rate => stats.shownBounty(),
             } orelse continue;
-            const shows_lasers = stat == .mining_rate and config.listView.showMiningLasers;
+            const shows_lasers = stat == .mining_rate and config.list_view.show_mining_lasers;
             out[reading_count] = .{
                 .stat = stat,
                 .value = per_second * period_seconds,
-                .has_prefix = list_look.hasPrefix(&config.listView, stat),
+                .has_prefix = list_look.hasPrefix(&config.list_view, stat),
                 .unit = unit,
                 .active_laser_count = if (shows_lasers) stats.active_laser_count else 0,
                 .fitted_laser_count = if (shows_lasers) stats.fitted_laser_count else 0,
@@ -494,12 +494,12 @@ pub const ListWindow = struct {
 
     /// Called every tick; redraws only when the render signature changed.
     pub fn render(self: *ListWindow, roster: *const Roster, view: View) !void {
-        const list_settings = &self.config.listView;
-        self.panel.followTopmost(list_settings.alwaysOnTop);
-        try self.panel.ensureFont("List View", list_settings.fontName, list_settings.fontSize, list_settings.fontWeight);
-        try self.panel.ensureSmallFont("List View small", list_settings.fontName, list_look.smallFontSize(list_settings.fontSize), list_settings.fontWeight);
-        try self.bold_font.ensure(self.panel.allocator, "List View names", list_settings.fontName, list_settings.fontSize, list_settings.fontWeight.bolded());
-        try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.fontName, list_look.smallFontSize(list_settings.fontSize), list_settings.fontWeight.bolded());
+        const list_settings = &self.config.list_view;
+        self.panel.followTopmost(list_settings.always_on_top);
+        try self.panel.ensureFont("List View", list_settings.font_name, list_settings.font_size, list_settings.font_weight);
+        try self.panel.ensureSmallFont("List View small", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight);
+        try self.bold_font.ensure(self.panel.allocator, "List View names", list_settings.font_name, list_settings.font_size, list_settings.font_weight.bolded());
+        try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
         const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd, .now = win32.Ticks.now() };
@@ -543,7 +543,7 @@ pub const ListWindow = struct {
         const row_height = if (list_look.showsAnyStat(self.statSettings())) sizes.stats_row_height else sizes.row_height;
         const lines_bottom = try list_look.layOutLines(self.panel.allocator, &self.lines, self.rows.items, self.names.items, .{
             .columns = @intCast(columns),
-            .groups_by_system = list_settings.groupBySystem,
+            .groups_by_system = list_settings.group_by_system,
             .top = sizes.header_height,
             .row_height = row_height,
         });
@@ -635,7 +635,7 @@ pub const ListWindow = struct {
 
         var x = list_look.PADDING_X;
         x += panel_chrome.drawFitted(dc, heading, x, y, list_look.MUTED, text_right - x);
-        if (self.config.listView.showSystemSecurity) security_suffix: {
+        if (self.config.list_view.show_system_security) security_suffix: {
             const system = universe.findSystem(system_name) orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
@@ -662,12 +662,12 @@ pub const ListWindow = struct {
         const label_width = panel_chrome.drawFitted(dc, list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
         _ = win32.SelectObject(dc, text.small_font);
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        drawStats(canvas, dc, &self.config.listView, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
+        drawStats(canvas, dc, &self.config.list_view, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
     }
 
     /// `column` is within `line`; `client_index` is into `clients`.
     fn drawRow(self: *const ListWindow, bitmap: *const gdi_overlay.OverlayBitmap, clients: []const Client, client_index: usize, line: Line, column: usize, column_width: i32, row_text: ?RowText, focus: Focus) void {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         const canvas = bitmap.canvas();
         const client = &clients[client_index];
         const look = &self.looks.items[client_index];
@@ -707,7 +707,7 @@ pub const ListWindow = struct {
             list_look.BADGE_MINIMIZED
         else
             list_look.BADGE_INACTIVE;
-        const indicator_style = list_settings.indicatorStyle;
+        const indicator_style = list_settings.indicator_style;
         const center_y = row_top + @divTrunc(row_height, 2);
         drawIndicator(canvas, indicator_style, column_left + list_look.PADDING_X + list_look.LIT_BADGE_RADIUS, center_y, badge_color, if (!is_excluded and (is_active or is_alert)) background else null);
 
@@ -743,22 +743,22 @@ pub const ListWindow = struct {
 
     /// The newest notification's pill, else "Excluded", else the system and security unless grouped; returns where it starts, or `slot.right` if empty.
     fn drawRightSlot(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, client: *const Client, look: *const Look, slot: Slot) i32 {
-        const list_settings = &self.config.listView;
+        const list_settings = &self.config.list_view;
         var notification_buffer: [TEXT_BUFFER_SIZE]u8 = undefined;
         const alerts = &client.notifications;
-        const newest = if (list_settings.showNotifications) alerts.newestWithText() else null;
+        const newest = if (list_settings.show_notifications) alerts.newestWithText() else null;
         if (newest) |notification| {
             const line = template.oneLine(notification.text, &notification_buffer);
-            const text_color = notification.text_color_override orelse list_settings.notificationColor;
+            const text_color = notification.text_color_override orelse list_settings.notification_color;
             const lead: Lead = if (notification.lead) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
-            return drawPill(canvas, dc, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notificationChipColor });
+            return drawPill(canvas, dc, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notification_chip_color });
         }
         if (self.isExcluded(client)) return drawRightAligned(dc, slot, "Excluded", list_look.MUTED);
         // Grouped rows sit under their system's heading.
-        if (!list_settings.showSystemName or list_settings.groupBySystem or client.system_name.len == 0) return slot.right;
+        if (!list_settings.show_system_name or list_settings.group_by_system or client.system_name.len == 0) return slot.right;
 
         var system_slot = slot;
-        if (list_settings.showSystemSecurity) security_suffix: {
+        if (list_settings.show_system_security) security_suffix: {
             const system = universe.findSystem(client.system_name) orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
@@ -843,7 +843,7 @@ fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []cons
 
 /// Each reading in its own colour, left to right, mining's lasers after its rate; stops at the first that won't fit before `right`.
 fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const config_mod.ListViewConfig, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
-    const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.fontSize)));
+    const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.font_size)));
     var x = left;
     for (readings) |reading| {
         var stat_buffer: [list_look.STAT_TEXT_MAX]u8 = undefined;

@@ -126,7 +126,7 @@ pub const Names = struct {
 
 /// Rows grow with the font as the client list's do.
 pub fn metrics(history_settings: *const HistoryPanelConfig) Metrics {
-    return .{ .row_height = list_look.rowHeight(history_settings.fontSize) };
+    return .{ .row_height = list_look.rowHeight(history_settings.font_size) };
 }
 
 /// A chip's width round its label and count, each `*_width` wide.
@@ -198,18 +198,18 @@ pub fn chipCountColor(label_color: u32, background: u32) u32 {
 
 pub fn isCategoryEnabled(history_settings: *const HistoryPanelConfig, category: NotificationCategory) bool {
     return switch (category) {
-        .Fleet => history_settings.showFleet,
-        .Mining => history_settings.showMining,
-        .Combat => history_settings.showCombat,
-        .Navigation => history_settings.showNavigation,
-        .Chat => history_settings.showChat,
-        .General => history_settings.showGeneral,
+        .Fleet => history_settings.show_fleet,
+        .Mining => history_settings.show_mining,
+        .Combat => history_settings.show_combat,
+        .Navigation => history_settings.show_navigation,
+        .Chat => history_settings.show_chat,
+        .General => history_settings.show_general,
     };
 }
 
 /// With the chips hidden every category shows, so none is dropped by a filter the user can't see or change.
 pub fn showsCategory(history_settings: *const HistoryPanelConfig, category: NotificationCategory) bool {
-    if (!history_settings.showCategoryFilters) return true;
+    if (!history_settings.show_category_filters) return true;
     return isCategoryEnabled(history_settings, category);
 }
 
@@ -241,7 +241,7 @@ pub fn splitAfterSystem(text: []const u8) AfterSystem {
     return .{ .distance = distance, .message = std.mem.trimStart(u8, rest, ": ") };
 }
 
-/// From a panel's mergeEnabled and mergeWindowSec; `filter` is BuildOptions.filter.
+/// From a panel's merge_enabled and merge_window_sec; `filter` is BuildOptions.filter.
 pub fn buildOptions(merges: bool, merge_window_sec: i32, filter: ?*const HistoryPanelConfig) BuildOptions {
     return .{ .filter = filter, .merges = merges, .merge_window_ms = @as(u64, @intCast(@max(0, merge_window_sec))) * std.time.ms_per_s };
 }
@@ -337,8 +337,8 @@ test "a filtered-out category is left out, and the rows stop at capacity" {
         testEntry(.Docking, "Alpha", "Docked", 1_000),
     };
     var filter: HistoryPanelConfig = .{};
-    filter.showCategoryFilters = true;
-    filter.showMining = false;
+    filter.show_category_filters = true;
+    filter.show_mining = false;
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, 1, .{ .filter = &filter, .merges = false, .merge_window_ms = 0 });
     try testing.expectEqual(@as(usize, 1), row_count);
@@ -375,9 +375,9 @@ test "categoryAt finds the chip under the cursor and misses the gaps" {
 }
 
 test "showsCategory ignores the filters while their chips are hidden" {
-    var history_settings: HistoryPanelConfig = .{ .showMining = false };
+    var history_settings: HistoryPanelConfig = .{ .show_mining = false };
     try testing.expect(!showsCategory(&history_settings, .Mining));
-    history_settings.showCategoryFilters = false;
+    history_settings.show_category_filters = false;
     try testing.expect(showsCategory(&history_settings, .Mining));
 }
 

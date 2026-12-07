@@ -31,11 +31,11 @@ const OR_KEY_BASE = 30;
 const MANUAL_TEXT_SIZE = 128;
 /// How writeHolders names each of a hotkey group's keys.
 const GROUP_KEY_LABELS = [_]struct { field: []const u8, label: []const u8 }{
-    .{ .field = "forwardKey", .label = "Group '{name}' (forward)" },
-    .{ .field = "backwardKey", .label = "Group '{name}' (back)" },
-    .{ .field = "assignKey", .label = "Group '{name}' (assign)" },
-    .{ .field = "minimizeKey", .label = "Group '{name}' (minimize)" },
-    .{ .field = "closeKey", .label = "Group '{name}' (close)" },
+    .{ .field = "forward_key", .label = "Group '{name}' (forward)" },
+    .{ .field = "backward_key", .label = "Group '{name}' (back)" },
+    .{ .field = "assign_key", .label = "Group '{name}' (assign)" },
+    .{ .field = "minimize_key", .label = "Group '{name}' (minimize)" },
+    .{ .field = "close_key", .label = "Group '{name}' (close)" },
 };
 
 comptime {
@@ -216,7 +216,7 @@ pub const Recorder = struct {
                 context.requestRedraw();
             }
         }
-        if (self.session.global().get("advancedMode")) {
+        if (self.session.global().get("advanced_mode")) {
             const is_editing = self.manualEditFor(id) != null;
             if (try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", if (is_editing) &style.hotkey_edit_on else &style.icon_button, false)) {
                 if (is_editing) self.commitManual(ref, field_name) else try self.startManual(id, current);
@@ -299,7 +299,7 @@ pub const Recorder = struct {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
         }
-        if (self.session.global().get("advancedMode")) {
+        if (self.session.global().get("advanced_mode")) {
             width += style.CONTROL_HEIGHT;
             part_count += 1;
         }
@@ -446,7 +446,7 @@ pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![
     const profile = session.profile().ptr;
     return plan.conflicts(arena, .{
         .characters = profile.characters.items,
-        .groups = profile.hotkeyGroups.items,
+        .groups = profile.hotkey_groups.items,
         .hotkeys = &profile.hotkeys,
         .global = session.global().ptr,
     });
@@ -461,19 +461,19 @@ pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, wri
     for (profile.characters.items) |character| {
         if (holds(character.hotkey, combo)) try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = character.name }));
     }
-    for (profile.hotkeyGroups.items) |group| {
+    for (profile.hotkey_groups.items) |group| {
         inline for (GROUP_KEY_LABELS) |group_key| {
             if (holds(@field(group, group_key.field), combo)) try names.append(arena, try lang.format(arena, group_key.label, .{ .name = group.name }));
         }
     }
     try addFixedHolders(arena, &names, global, combo);
-    for (global.profileSwitchHotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.targetProfile) }));
+    for (global.profile_switch_hotkeys.items) |entry| {
+        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.target_profile) }));
     }
-    for (global.appHotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executableName }));
+    for (global.app_hotkeys.items) |entry| {
+        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executable_name }));
     }
-    for (global.urlHotkeys.items) |entry| {
+    for (global.url_hotkeys.items) |entry| {
         if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = entry.url }));
     }
     for (names.items, 0..) |name, index| {

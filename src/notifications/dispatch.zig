@@ -69,7 +69,7 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     };
     if (isAlertRepeat(context.records.shown_alert_group.*, notification.alert_group)) return;
     context.records.shown_alert_group.* = notification.alert_group;
-    if (notification.notification_type == .ChatIntel and context.config.intelPanel.muteSounds) return;
+    if (notification.notification_type == .ChatIntel and context.config.intel_panel.mute_sounds) return;
 
     const spoken_name: ?[]const u8 = if (settings.tts_speak_character_name and client.character_name.len > 0)
         (if (settings.tts_use_display_name) client.display_name else client.character_name)
@@ -194,7 +194,7 @@ fn isAlertRepeat(shown_group: ?u64, alert_group: ?u64) bool {
 
 /// A rule removed since the alert was raised falls back to the type's settings.
 fn alertConfig(config: *const config_mod.Config, notification: notification_mod.Notification) config_mod.NotificationTypeConfig {
-    const chat_rules = config.chatAlerts.items;
+    const chat_rules = config.chat_alerts.items;
     if (notification.chat_rule_index) |index| {
         if (index < chat_rules.len) return chat_rules[index].alert;
     }

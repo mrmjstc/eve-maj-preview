@@ -105,8 +105,8 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
     var forward_chains: std.ArrayList(ComboSharers) = .empty;
     var backward_chains: std.ArrayList(ComboSharers) = .empty;
     for (settings.groups, 0..) |*group, group_index| {
-        for (group.forwardKey.slice()) |group_vk| try addComboSharer(arena, &forward_chains, group_vk, group_index);
-        for (group.backwardKey.slice()) |group_vk| try addComboSharer(arena, &backward_chains, group_vk, group_index);
+        for (group.forward_key.slice()) |group_vk| try addComboSharer(arena, &forward_chains, group_vk, group_index);
+        for (group.backward_key.slice()) |group_vk| try addComboSharer(arena, &backward_chains, group_vk, group_index);
     }
     plan.counts.groups = settings.groups.len;
     plan.counts.character_combos = character_combos.items.len;
@@ -122,9 +122,9 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
     try addGroupChains(&plan, settings.groups, backward_chains.items, false);
 
     for (settings.groups, 0..) |*group, group_index| {
-        try addGroupKey(&plan, bindings.HOTKEY_ID_ASSIGN_GROUP_BASE, group, group_index, group.assignKey, .{ .assign_group = .{ .group_index = group_index } }, "assign");
-        try addGroupKey(&plan, bindings.HOTKEY_ID_MINIMIZE_GROUP_BASE, group, group_index, group.minimizeKey, .{ .minimize_group = .{ .group_index = group_index } }, "minimize");
-        try addGroupKey(&plan, bindings.HOTKEY_ID_CLOSE_GROUP_BASE, group, group_index, group.closeKey, .{ .close_group = .{ .group_index = group_index } }, "close");
+        try addGroupKey(&plan, bindings.HOTKEY_ID_ASSIGN_GROUP_BASE, group, group_index, group.assign_key, .{ .assign_group = .{ .group_index = group_index } }, "assign");
+        try addGroupKey(&plan, bindings.HOTKEY_ID_MINIMIZE_GROUP_BASE, group, group_index, group.minimize_key, .{ .minimize_group = .{ .group_index = group_index } }, "minimize");
+        try addGroupKey(&plan, bindings.HOTKEY_ID_CLOSE_GROUP_BASE, group, group_index, group.close_key, .{ .close_group = .{ .group_index = group_index } }, "close");
     }
 
     for (character_combos.items, 0..) |combo, combo_index| {
@@ -141,10 +141,10 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
         });
     }
 
-    for (settings.global.profileSwitchHotkeys.items, 0..) |profile_hotkey, index| {
+    for (settings.global.profile_switch_hotkeys.items, 0..) |profile_hotkey, index| {
         if (profile_hotkey.hotkey.isEmpty()) continue;
         plan.counts.profile_switches += 1;
-        const description = try arena.print("switch to profile [{s}]", .{profile_hotkey.targetProfile});
+        const description = try arena.print("switch to profile [{s}]", .{profile_hotkey.target_profile});
         try plan.add(.{
             .id = bindings.bandId(bindings.HOTKEY_ID_PROFILE_SWITCH_BASE, index),
             .keys = profile_hotkey.hotkey,
@@ -153,10 +153,10 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
         });
     }
 
-    for (settings.global.appHotkeys.items, 0..) |app_hotkey, index| {
+    for (settings.global.app_hotkeys.items, 0..) |app_hotkey, index| {
         if (app_hotkey.hotkey.isEmpty()) continue;
         plan.counts.apps += 1;
-        const description = try arena.print("activate app [{s}]", .{app_hotkey.executableName});
+        const description = try arena.print("activate app [{s}]", .{app_hotkey.executable_name});
         try plan.add(.{
             .id = bindings.bandId(bindings.HOTKEY_ID_APP_HOTKEY_BASE, index),
             .keys = app_hotkey.hotkey,
@@ -165,7 +165,7 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
         });
     }
 
-    for (settings.global.urlHotkeys.items, 0..) |url_hotkey, index| {
+    for (settings.global.url_hotkeys.items, 0..) |url_hotkey, index| {
         if (url_hotkey.hotkey.isEmpty()) continue;
         plan.counts.urls += 1;
         const description = try arena.print("open url [{s}]", .{url_hotkey.url});
@@ -287,8 +287,8 @@ fn collect(arena: std.mem.Allocator, holders: *std.array_hash_map.Auto(u32, Hold
 }
 
 fn sharerKind(comptime field_name: []const u8) SharerKind {
-    if (std.mem.eql(u8, field_name, "forwardKey")) return .group_forward;
-    if (std.mem.eql(u8, field_name, "backwardKey")) return .group_backward;
+    if (std.mem.eql(u8, field_name, "forward_key")) return .group_forward;
+    if (std.mem.eql(u8, field_name, "backward_key")) return .group_backward;
     return .other;
 }
 
@@ -351,7 +351,7 @@ test "characters sharing a hotkey become one activate_character entry" {
 
 test "a group's forward and backward keys take adjacent cycle slots" {
     const global: GlobalConfig = .{ .allocator = testing.allocator };
-    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forwardKey = .one(F1), .backwardKey = .one(F2) }};
+    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forward_key = .one(F1), .backward_key = .one(F2) }};
     var plan = try build(testing.allocator, testSettings(&.{}, &groups, &global));
     defer plan.deinit();
 
@@ -366,7 +366,7 @@ test "group chains past CYCLE_GROUP_SLOT_COUNT are reported, not planned" {
     const global: GlobalConfig = .{ .allocator = testing.allocator };
     const chain_count = bindings.CYCLE_GROUP_SLOT_COUNT / 2 + 1;
     var groups: [chain_count]HotkeyGroupConfig = undefined;
-    for (&groups, 0..) |*group, index| group.* = .{ .name = "Group", .forwardKey = .one(@intCast(0x10000 + index)) };
+    for (&groups, 0..) |*group, index| group.* = .{ .name = "Group", .forward_key = .one(@intCast(0x10000 + index)) };
     var plan = try build(testing.allocator, testSettings(&.{}, &groups, &global));
     defer plan.deinit();
 
@@ -377,9 +377,9 @@ test "group chains past CYCLE_GROUP_SLOT_COUNT are reported, not planned" {
 
 test "global bindings are planned before groups and characters" {
     var global: GlobalConfig = .{ .allocator = testing.allocator };
-    global.hotkeyNextProfile = .one(F3);
+    global.hotkey_next_profile = .one(F3);
     const characters = [_]CharacterConfig{.{ .name = "Alpha", .hotkey = .one(F1) }};
-    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forwardKey = .one(F2) }};
+    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forward_key = .one(F2) }};
     var plan = try build(testing.allocator, testSettings(&characters, &groups, &global));
     defer plan.deinit();
 
@@ -389,8 +389,8 @@ test "global bindings are planned before groups and characters" {
 
 test "unbound group, profile, app and url hotkeys get no entry" {
     var global: GlobalConfig = .{ .allocator = testing.allocator };
-    defer global.profileSwitchHotkeys.deinit(testing.allocator);
-    try global.profileSwitchHotkeys.append(testing.allocator, .{ .targetProfile = "Other" });
+    defer global.profile_switch_hotkeys.deinit(testing.allocator);
+    try global.profile_switch_hotkeys.append(testing.allocator, .{ .target_profile = "Other" });
     const groups = [_]HotkeyGroupConfig{.{ .name = "Idle" }};
     var plan = try build(testing.allocator, testSettings(&.{}, &groups, &global));
     defer plan.deinit();
@@ -427,7 +427,7 @@ test "a press needing EVE focus is dropped when no EVE window is in front" {
 test "characters sharing a combo, or groups sharing a cycle key, don't conflict" {
     const global: GlobalConfig = .{ .allocator = testing.allocator };
     const characters = [_]CharacterConfig{ .{ .name = "Alpha", .hotkey = .one(F1) }, .{ .name = "Bravo", .hotkey = .one(F1) } };
-    const groups = [_]HotkeyGroupConfig{ .{ .name = "Miners", .forwardKey = .one(F2) }, .{ .name = "Haulers", .forwardKey = .one(F2) } };
+    const groups = [_]HotkeyGroupConfig{ .{ .name = "Miners", .forward_key = .one(F2) }, .{ .name = "Haulers", .forward_key = .one(F2) } };
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqual(0, (try conflicts(arena.allocator(), testSettings(&characters, &groups, &global))).len);
@@ -435,9 +435,9 @@ test "characters sharing a combo, or groups sharing a cycle key, don't conflict"
 
 test "a combo held by bindings of different kinds conflicts" {
     var global: GlobalConfig = .{ .allocator = testing.allocator };
-    global.hotkeyNextProfile = .one(F3);
+    global.hotkey_next_profile = .one(F3);
     const characters = [_]CharacterConfig{.{ .name = "Alpha", .hotkey = .one(F1) }};
-    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forwardKey = .one(F1), .backwardKey = .one(F2), .assignKey = .one(F3) }};
+    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .forward_key = .one(F1), .backward_key = .one(F2), .assign_key = .one(F3) }};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqualSlices(u32, &.{ F1, F3 }, try conflicts(arena.allocator(), testSettings(&characters, &groups, &global)));
@@ -445,7 +445,7 @@ test "a combo held by bindings of different kinds conflicts" {
 
 test "a group's forward key on another group's backward key conflicts" {
     const global: GlobalConfig = .{ .allocator = testing.allocator };
-    const groups = [_]HotkeyGroupConfig{ .{ .name = "Miners", .forwardKey = .one(F1) }, .{ .name = "Haulers", .backwardKey = .one(F1) } };
+    const groups = [_]HotkeyGroupConfig{ .{ .name = "Miners", .forward_key = .one(F1) }, .{ .name = "Haulers", .backward_key = .one(F1) } };
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqualSlices(u32, &.{F1}, try conflicts(arena.allocator(), testSettings(&.{}, &groups, &global)));
@@ -455,7 +455,7 @@ test "a binding listing one combo twice doesn't conflict with itself" {
     const global: GlobalConfig = .{ .allocator = testing.allocator };
     var keys: KeyList = .one(F1);
     _ = keys.append(F1);
-    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .assignKey = keys }};
+    const groups = [_]HotkeyGroupConfig{.{ .name = "Miners", .assign_key = keys }};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqual(0, (try conflicts(arena.allocator(), testSettings(&.{}, &groups, &global))).len);

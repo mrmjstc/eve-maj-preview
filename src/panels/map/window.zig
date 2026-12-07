@@ -118,8 +118,8 @@ pub const MapPanelWindow = struct {
 
     /// `class_name` must already be registered.
     pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const GlobalConfig) !MapPanelWindow {
-        const map_settings = &context.store.live.mapPanel;
-        const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.alwaysOnTop);
+        const map_settings = &context.store.live.map_panel;
+        const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
         return .{
             .panel = panel,
             .label_sprites = .init(context.allocator),
@@ -151,7 +151,7 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn followSettings(self: *MapPanelWindow) void {
-        const map_settings = &self.config.mapPanel;
+        const map_settings = &self.config.map_panel;
         self.panel.followPosition(map_settings.x, map_settings.y);
         const saved = savedRegionIds(map_settings);
         if (std.mem.eql(u32, &saved, &self.settled_region_ids)) return;
@@ -168,12 +168,12 @@ pub const MapPanelWindow = struct {
 
     /// A maximized window keeps the size it restores to.
     fn saveWindowPlacement(self: *const MapPanelWindow) void {
-        const map_settings = &self.config.mapPanel;
+        const map_settings = &self.config.map_panel;
         if (win32.isWindowZoomed(self.panel.hwnd)) return;
-        self.store.update(.{ .mapPanel = .{ .width = self.panel.width, .height = self.panel.height } });
-        if (!map_settings.rememberPosition) return;
+        self.store.update(.{ .map_panel = .{ .width = self.panel.width, .height = self.panel.height } });
+        if (!map_settings.remember_position) return;
         const top_left = self.panel.topLeft() orelse return;
-        self.store.update(.{ .mapPanel = .{ .x = top_left.x, .y = top_left.y } });
+        self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
     }
 
     /// Picked by the user, so it's what the panel reopens on.
@@ -221,7 +221,7 @@ pub const MapPanelWindow = struct {
     fn saveRegions(self: *MapPanelWindow) void {
         self.settled_region_ids = regionIds(&self.state.regions);
         const ids = self.settled_region_ids;
-        self.store.update(.{ .mapPanel = .{ .regionId = ids[0], .extraRegionId1 = ids[1], .extraRegionId2 = ids[2], .extraRegionId3 = ids[3] } });
+        self.store.update(.{ .map_panel = .{ .region_id = ids[0], .extra_region_id1 = ids[1], .extra_region_id2 = ids[2], .extra_region_id3 = ids[3] } });
     }
 
     /// Keeps the regions shown when they hold `system`.
@@ -238,19 +238,19 @@ pub const MapPanelWindow = struct {
     }
 
     fn isIntelInside(self: *const MapPanelWindow) bool {
-        const intel_settings = &self.config.intelPanel;
+        const intel_settings = &self.config.intel_panel;
         return intel_settings.show and intel_settings.attached and self.intel_history != null;
     }
 
     /// The Intel card shows intel inside the map, kills, or both under tabs.
     fn hasSideCard(self: *const MapPanelWindow) bool {
-        return self.isIntelInside() or self.config.mapPanel.showKills;
+        return self.isIntelInside() or self.config.map_panel.show_kills;
     }
 
     /// The tab picked, or the only one that can show.
     fn shownTab(self: *const MapPanelWindow) look.CardTab {
         if (!self.isIntelInside()) return .kills;
-        if (!self.config.mapPanel.showKills) return .intel;
+        if (!self.config.map_panel.show_kills) return .intel;
         return self.state.card_tab;
     }
 
@@ -287,7 +287,7 @@ pub const MapPanelWindow = struct {
         const tab = self.shownTab();
         const row_count = switch (tab) {
             .intel => blk: {
-                self.state.intel_row_count = history_look.build(&self.state.intel_rows, entries, capacity, history_look.buildOptions(self.config.intelPanel.mergeEnabled, self.config.intelPanel.mergeWindowSec, null));
+                self.state.intel_row_count = history_look.build(&self.state.intel_rows, entries, capacity, history_look.buildOptions(self.config.intel_panel.merge_enabled, self.config.intel_panel.merge_window_sec, null));
                 break :blk self.state.intel_row_count;
             },
             .kills => self.listKills(scene, capacity),
@@ -300,7 +300,7 @@ pub const MapPanelWindow = struct {
             .is_collapsed = self.state.is_intel_collapsed,
         });
         card.tab = tab;
-        if (self.isIntelInside() and self.config.mapPanel.showKills) layOutTabs(look.CardTab, paint.cardTabName, dc, fonts, card.header, tab, &card.tabs);
+        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, paint.cardTabName, dc, fonts, card.header, tab, &card.tabs);
         return card;
     }
 
@@ -333,7 +333,7 @@ pub const MapPanelWindow = struct {
 
     /// While Thera and Turnur show and are fetched.
     fn showsWormholeCard(self: *const MapPanelWindow) bool {
-        return self.config.mapPanel.showWormholes and self.config.mapPanel.liveStats;
+        return self.config.map_panel.show_wormholes and self.config.map_panel.live_stats;
     }
 
     /// A running sov timer is listed, so its scores are worth fetching live; from the last render's list.
@@ -406,7 +406,7 @@ pub const MapPanelWindow = struct {
 
     /// The pinned systems into pinned_entries; before the areas are measured, as the card shows only with one.
     fn listPinned(self: *MapPanelWindow) void {
-        self.state.pinned_entry_count = pinned_list.build(self.config.mapPanel.pinnedSystemIds.items, &self.state.pinned_entries).len;
+        self.state.pinned_entry_count = pinned_list.build(self.config.map_panel.pinned_system_ids.items, &self.state.pinned_entries).len;
     }
 
     /// Where the right column's other cards start: under the Pinned card or the route card, or at its top.
@@ -468,35 +468,35 @@ pub const MapPanelWindow = struct {
 
     /// Eve Stars sums the picked metric over longer spans than ESI's hour.
     pub fn showsSpans(self: *const MapPanelWindow) bool {
-        const map_settings = &self.config.mapPanel;
-        return self.hasEveStars() and map_settings.liveStats and metric_segments.isSpannedMetric(map_settings.metric);
+        const map_settings = &self.config.map_panel;
+        return self.hasEveStars() and map_settings.live_stats and metric_segments.isSpannedMetric(map_settings.metric);
     }
 
     pub fn hasEveStars(self: *const MapPanelWindow) bool {
         const settings = self.global orelse return false;
-        return settings.evestarsEnabled and settings.evestarsToken.len > 0;
+        return settings.evestars_enabled and settings.evestars_token.len > 0;
     }
 
     /// Empty without global settings.
     pub fn evestarsToken(self: *const MapPanelWindow) []const u8 {
         const settings = self.global orelse return "";
-        return settings.evestarsToken;
+        return settings.evestars_token;
     }
 
     pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, system: SystemIndex) menu_mod.Context {
-        const map_settings = &self.config.mapPanel;
+        const map_settings = &self.config.map_panel;
         const avoidance = destinations.avoid.avoidanceOf(system);
         return .{
             .has_eve_stars = self.hasEveStars(),
             .targets = &destinations.targets,
             .is_loading = destinations.feed.characters.isBusy(),
             .has_reach = self.state.reach != null,
-            .is_pinned = pinned_list.isPinned(map_settings.pinnedSystemIds.items, system),
+            .is_pinned = pinned_list.isPinned(map_settings.pinned_system_ids.items, system),
             .avoidance = avoidance,
             .avoided_area = if (avoidance == .in_area) destinations.avoid.areaName(system) orelse "" else "",
-            .preference = map_settings.routePreference,
-            .uses_ansiblex = map_settings.routeAnsiblex,
-            .sets_every_waypoint = map_settings.routeEveryWaypoint,
+            .preference = map_settings.route_preference,
+            .uses_ansiblex = map_settings.route_ansiblex,
+            .sets_every_waypoint = map_settings.route_every_waypoint,
         };
     }
 
@@ -517,7 +517,7 @@ pub const MapPanelWindow = struct {
     }
 
     fn followActive(self: *MapPanelWindow) void {
-        if (!self.config.mapPanel.followActive) return;
+        if (!self.config.map_panel.follow_active) return;
         const active = self.state.marks.active() orelse return;
         const region = universe.systemInfo(active.system).region;
         if (self.state.followed_region == region) return;
@@ -526,24 +526,24 @@ pub const MapPanelWindow = struct {
     }
 
     fn computeRenderSignature(self: *const MapPanelWindow, scene: Scene, now_ms: u64, intel_entries: []const history.Entry) u64 {
-        const map_settings = &self.config.mapPanel;
+        const map_settings = &self.config.map_panel;
         var hasher: std.hash.Wyhash = .init(0);
         hasher.update(std.mem.asBytes(&self.layoutSignature()));
         hasher.update(std.mem.asBytes(&map_settings.opacity));
         hasher.update(std.mem.asBytes(&map_settings.metric));
-        hasher.update(std.mem.asBytes(&map_settings.trafficSpan));
-        hasher.update(std.mem.asBytes(&map_settings.followActive));
+        hasher.update(std.mem.asBytes(&map_settings.traffic_span));
+        hasher.update(std.mem.asBytes(&map_settings.follow_active));
         for (look.LAYER_ORDER) |layer| hasher.update(std.mem.asBytes(&look.isLayerShown(map_settings, layer)));
         // An empty Intel card changes nothing else, so it would wait for the age bucket.
         hasher.update(std.mem.asBytes(&self.isIntelInside()));
         hasher.update(std.mem.asBytes(&self.hasSideCard()));
         if (scene.kills) |kills| hasher.update(std.mem.asBytes(&kills.revision));
-        hasher.update(std.mem.asBytes(&self.config.accentColor));
+        hasher.update(std.mem.asBytes(&self.config.accent_color));
         hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
-        hasher.update(std.mem.asBytes(&map_settings.alwaysOnTop));
-        hasher.update(std.mem.asBytes(&map_settings.routePreference));
-        hasher.update(std.mem.asBytes(&map_settings.routeAnsiblex));
-        hasher.update(std.mem.asBytes(&map_settings.routeEveryWaypoint));
+        hasher.update(std.mem.asBytes(&map_settings.always_on_top));
+        hasher.update(std.mem.asBytes(&map_settings.route_preference));
+        hasher.update(std.mem.asBytes(&map_settings.route_ansiblex));
+        hasher.update(std.mem.asBytes(&map_settings.route_every_waypoint));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
         hasher.update(std.mem.asBytes(&scene.destinations.revision));
@@ -568,7 +568,7 @@ pub const MapPanelWindow = struct {
         if (self.state.ping) |ping| {
             if (look.rippleAt(now_ms -| ping.started_ms)) |ripple| hashRipple(&hasher, ripple, halo_scale);
         }
-        if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intelPanel, &self.config.notifications);
+        if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intel_panel, &self.config.notifications);
         const age_bucket = now_ms / AGE_BUCKET_MS;
         hasher.update(std.mem.asBytes(&age_bucket));
         return hasher.final();
@@ -590,10 +590,10 @@ pub const MapPanelWindow = struct {
     }
 
     fn hashFonts(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
-        const map_settings = &self.config.mapPanel;
-        hasher.update(map_settings.fontName);
-        hasher.update(std.mem.asBytes(&map_settings.fontSize));
-        hasher.update(std.mem.asBytes(&map_settings.fontWeight));
+        const map_settings = &self.config.map_panel;
+        hasher.update(map_settings.font_name);
+        hasher.update(std.mem.asBytes(&map_settings.font_size));
+        hasher.update(std.mem.asBytes(&map_settings.font_weight));
     }
 
     fn labelFontSignature(self: *const MapPanelWindow) u64 {
@@ -809,13 +809,13 @@ pub const MapPanelWindow = struct {
 
     /// Called every tick, and on hover; redraws only when the render signature changed.
     pub fn render(self: *MapPanelWindow, scene: Scene) !void {
-        const map_settings = &self.config.mapPanel;
+        const map_settings = &self.config.map_panel;
         self.panel.followSize(map_settings.width, map_settings.height);
-        self.panel.followTopmost(map_settings.alwaysOnTop);
-        const intel_settings = &self.config.intelPanel;
-        try panel_chrome.ensureFonts(&self.panel, intel_settings.fontName, intel_settings.fontSize, intel_settings.fontWeight);
-        try self.label_font.ensure(self.panel.allocator, "Map Panel labels", map_settings.fontName, map_settings.fontSize, map_settings.fontWeight);
-        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.fontName, look.TITLE_FONT_SIZE, .Bold);
+        self.panel.followTopmost(map_settings.always_on_top);
+        const intel_settings = &self.config.intel_panel;
+        try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
+        try self.label_font.ensure(self.panel.allocator, "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
+        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .Bold);
         try self.ui_font.ensure(self.panel.allocator, "Map Panel text", palette.FACE, palette.FONT_SIZE, .Regular);
         try self.ui_small_font.ensure(self.panel.allocator, "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .Regular);
         try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .Regular);
@@ -861,7 +861,7 @@ pub const MapPanelWindow = struct {
         if (fonts) |loaded| self.state.chrome = measureChrome(dc, loaded, areas, .{
             .title = title.slice(),
             .metric = map_settings.metric,
-            .has_span_room = self.hasEveStars() and map_settings.liveStats,
+            .has_span_room = self.hasEveStars() and map_settings.live_stats,
             .shows_spans = self.showsSpans(),
             .legend_width = painter.legendCardWidth(dc, scene, loaded.chrome),
         });
@@ -974,7 +974,7 @@ fn regionsFromSettings(map_settings: *const config_mod.MapPanelConfig) Regions {
 
 fn savedRegionIds(map_settings: *const config_mod.MapPanelConfig) [layout.MAX_REGIONS]u32 {
     comptime std.debug.assert(layout.MAX_REGIONS == 4);
-    return .{ map_settings.regionId, map_settings.extraRegionId1, map_settings.extraRegionId2, map_settings.extraRegionId3 };
+    return .{ map_settings.region_id, map_settings.extra_region_id1, map_settings.extra_region_id2, map_settings.extra_region_id3 };
 }
 
 fn showDropped(destinations: *Destinations, dropped: RegionIndex) void {

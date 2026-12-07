@@ -256,7 +256,7 @@ pub const Chip = struct {
     show_field: []const u8,
     /// Where enabled_field is kept, when not in `section`.
     enabled_section: ?Section = null,
-    /// A master switch, e.g. combatText's `shown`, which has to be on too.
+    /// A master switch, e.g. combat_text's `shown`, which has to be on too.
     enabled_field: ?[]const u8 = null,
     unique_field: ?[]const u8 = null,
     /// A toggle whose later rows wait on it.
@@ -300,7 +300,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
     const is_unique = if (chip.unique_field) |field| ref.get(field) else false;
     const is_enabled = if (chip.enabled_field) |field| refFor(window, chip.enabled_section orelse chip.section).get(field) else true;
     const enabled_label: ?[]const u8 = comptime if (chip.enabled_field) |field| toggleLabel(chip, field) else null;
-    const off_switch: ?[]const u8 = if (!thumbnail.showText)
+    const off_switch: ?[]const u8 = if (!thumbnail.show_text)
         "Enable Text Overlays"
     else if (!is_enabled)
         enabled_label
@@ -457,24 +457,24 @@ fn SectionType(comptime section: Section) type {
 fn refFor(window: *Window, comptime section: Section) session.Ref(SectionType(section)) {
     const profile = window.session.profile();
     return switch (section) {
-        .character_name_text => profile.child("thumbnail").child("characterNameText"),
-        .system_name_text => profile.child("thumbnail").child("systemNameText"),
-        .quick_group_badge_text => profile.child("thumbnail").child("quickGroupBadgeText"),
-        .session_timer_text => profile.child("thumbnail").child("sessionTimerText"),
+        .character_name_text => profile.child("thumbnail").child("character_name_text"),
+        .system_name_text => profile.child("thumbnail").child("system_name_text"),
+        .quick_group_badge_text => profile.child("thumbnail").child("quick_group_badge_text"),
+        .session_timer_text => profile.child("thumbnail").child("session_timer_text"),
         .notifications => profile.child("notifications"),
-        .alert_text => profile.child("thumbnail").child("alertText"),
+        .alert_text => profile.child("thumbnail").child("alert_text"),
         .combat => profile.child("combat"),
-        .combat_text => profile.child("thumbnail").child("combatText"),
-        .combat_incoming => profile.child("thumbnail").child("combatText").child("incoming"),
-        .combat_outgoing => profile.child("thumbnail").child("combatText").child("outgoing"),
+        .combat_text => profile.child("thumbnail").child("combat_text"),
+        .combat_incoming => profile.child("thumbnail").child("combat_text").child("incoming"),
+        .combat_outgoing => profile.child("thumbnail").child("combat_text").child("outgoing"),
         .mining => profile.child("mining"),
-        .mining_text => profile.child("thumbnail").child("miningText"),
+        .mining_text => profile.child("thumbnail").child("mining_text"),
         .bounty => profile.child("bounty"),
-        .bounty_text => profile.child("thumbnail").child("bountyText"),
+        .bounty_text => profile.child("thumbnail").child("bounty_text"),
         .resources => profile.child("resources"),
-        .resources_text => profile.child("thumbnail").child("resourcesText"),
+        .resources_text => profile.child("thumbnail").child("resources_text"),
         .ping => profile.child("ping"),
-        .ping_text => profile.child("thumbnail").child("pingText"),
+        .ping_text => profile.child("thumbnail").child("ping_text"),
     };
 }
 

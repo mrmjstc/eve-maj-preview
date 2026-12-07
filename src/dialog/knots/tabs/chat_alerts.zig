@@ -34,7 +34,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     const section = try window.widgets.openSection(context, "Chat Events", "Alert on messages in the chat channels you choose.", &style.fill_section);
     const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
-    const rule_count = profile.ptr.chatAlerts.items.len;
+    const rule_count = profile.ptr.chat_alerts.items.len;
     if (rule_count == 0) {
         try emptyState(window, context, profile);
     } else {
@@ -57,13 +57,13 @@ fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 fn addRule(window: *Window, profile: ProfileRef) void {
-    const added = profile.append("chatAlerts", .{}) orelse return;
+    const added = profile.append("chat_alerts", .{}) orelse return;
     window.kept.chat_alerts.selected.index = added.index;
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const list = try window.widgets.openRoster(context, .str("knots.chat_alerts.roster"), &style.roster, true);
-    for (profile.ptr.chatAlerts.items, 0..) |entry, index| {
+    for (profile.ptr.chat_alerts.items, 0..) |entry, index| {
         const row = try roster_mod.Row.open(&window.widgets, context, ui.Key.str("knots.chat_alerts.row").indexed(index), index == window.kept.chat_alerts.selected.index, null);
         if (row.is_picked) window.kept.chat_alerts.selected.index = index;
         try context.e(Rect{ .key = ui.Key.str("knots.chat_alerts.dot").indexed(index), .style = if (entry.enabled) &style.event_dot_on else &style.event_dot_off });
@@ -73,12 +73,12 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 fn rowName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
-    const name = try window.bind.liveText(context, profile.item("chatAlerts", index), "name");
+    const name = try window.bind.liveText(context, profile.item("chat_alerts", index), "name");
     return if (name.len > 0) name else lang.text(UNNAMED);
 }
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
-    const entry = profile.item("chatAlerts", index);
+    const entry = profile.item("chat_alerts", index);
     const alert = entry.child("alert");
     const notification_type = entry.get("kind").notificationType();
     var is_enabled: bool = entry.get("enabled");
@@ -141,7 +141,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try stack.close(context);
 
     if (removed) {
-        profile.remove("chatAlerts", index);
-        window.kept.chat_alerts.selected.afterRemove(index, profile.ptr.chatAlerts.items.len);
+        profile.remove("chat_alerts", index);
+        window.kept.chat_alerts.selected.afterRemove(index, profile.ptr.chat_alerts.items.len);
     }
 }

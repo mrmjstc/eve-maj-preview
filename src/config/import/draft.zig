@@ -257,7 +257,7 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_na
         while (it.next()) |field| {
             const name = field.key_ptr.*;
             if (std.mem.eql(u8, name, key_field) or std.mem.eql(u8, name, "id")) continue;
-            // A nested setting such as borderColors takes the fields the import names on top of those already set.
+            // A nested setting such as a character's border colours takes the fields the import names on top of those already set.
             const value = if (field.value_ptr.* == .object)
                 try overlay(arena, target.object.get(name), field.value_ptr.*)
             else

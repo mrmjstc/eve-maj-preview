@@ -44,12 +44,12 @@ const FRAME_CATCH_UP_MS: win32.UINT = 50;
 /// While a pin's, kill's or ping's ripple plays; about the shortest a timer goes.
 const RIPPLE_TIMER_ID: usize = 3;
 const RIPPLE_FRAME_MS: win32.UINT = 16;
-/// Shown instead of the real pins while mapPanel.showIntel is off.
+/// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
 
 const Class = gdi_overlay.WindowClass(MAP_PANEL_WINDOW_CLASS, mapPanelWindowProc);
 
-/// Owns the Map Panel window and its figures: mapPanel.show creates the window, and the stats outlive it.
+/// Owns the Map Panel window and its figures: map_panel.show creates the window, and the stats outlive it.
 pub const MapPanel = struct {
     /// App's PANEL_HOST.
     host: panel_host.Host,
@@ -101,7 +101,7 @@ pub const MapPanel = struct {
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.mapPanel, any_character_logged_in, win32.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, win32.Ticks.now().ms);
     }
 
     /// Selects and ripples `system`, opening its region unless that's shown, for an Intel Panel row.
@@ -116,7 +116,7 @@ pub const MapPanel = struct {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
     }
 
-    /// Matches the window to mapPanel.show, its position and regions, for a change made in the config dialog or by a new profile.
+    /// Matches the window to map_panel.show, its position and regions, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *MapPanel, context: panel_host.Context) void {
         panel_lifecycle.sync(self, context);
         if (self.window) |*window| window.followSettings();
@@ -124,12 +124,12 @@ pub const MapPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const MapPanel, config: *const config_mod.Config) bool {
-        return config.mapPanel.show;
+        return config.map_panel.show;
     }
 
     /// For panel_lifecycle.
     pub fn setShown(_: *const MapPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .mapPanel = .{ .show = is_shown } });
+        store.update(.{ .map_panel = .{ .show = is_shown } });
     }
 
     /// Per tick: takes any new figures, then renders the panel or hides it.
@@ -160,19 +160,19 @@ pub const MapPanel = struct {
             self.hideWindow(window);
             return;
         }
-        if (config.mapPanel.liveStats) self.feed.poll(allocator, io, win32.Ticks.now());
-        if (config.mapPanel.showKills) self.kill_feed.poll(allocator, win32.Ticks.now().ms);
+        if (config.map_panel.live_stats) self.feed.poll(allocator, io, win32.Ticks.now());
+        if (config.map_panel.show_kills) self.kill_feed.poll(allocator, win32.Ticks.now().ms);
         if (self.stats) |snapshot| {
-            if (config.mapPanel.liveStats and config.mapPanel.showSovTimers and window.listsRunningTimer(&snapshot.campaigns, win32.unixSecondsNow())) self.campaign_feed.poll(allocator, win32.Ticks.now().ms);
+            if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, win32.unixSecondsNow())) self.campaign_feed.poll(allocator, win32.Ticks.now().ms);
         }
         if (window.hasEveStars()) {
             const now_ms = win32.Ticks.now().ms;
             self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_SHOWN_STALE_MS, now_ms);
-            if (config.mapPanel.showAnsiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
+            if (config.map_panel.show_ansiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
             self.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
-            const span = config.mapPanel.trafficSpan;
+            const span = config.map_panel.traffic_span;
             if (window.showsSpans() and span != .Hour) self.traffic.refreshTotals(allocator, window.evestarsToken(), span, now_ms);
-            if (config.mapPanel.liveStats and config.mapPanel.metric == .NpcDelta) {
+            if (config.map_panel.live_stats and config.map_panel.metric == .NpcDelta) {
                 if (self.stats) |snapshot| self.traffic.refreshNpcHours(allocator, window.evestarsToken(), snapshot, now_ms);
             }
         }
@@ -191,7 +191,7 @@ pub const MapPanel = struct {
                 self.kills.add(arrived);
             }
         }
-        self.kills.prune(win32.unixSecondsNow(), config.mapPanel.killLifetimeSeconds());
+        self.kills.prune(win32.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
         // Only the main thread starts a run, so none can start between this check and the reset.
         if (self.kill_names.count() <= zkill.MAX_NAMES or self.kill_feed.isRunning()) return;
         self.kill_names.retainUsed(allocator, &self.kills) catch |err| {
@@ -243,12 +243,12 @@ pub const MapPanel = struct {
             .stats = self.stats,
             .logo_colors = self.logo_colors,
             .logo_revision = self.logo_revision,
-            .pins = if (window.config.mapPanel.showIntel) self.shownPins() else &NO_PINS,
+            .pins = if (window.config.map_panel.show_intel) self.shownPins() else &NO_PINS,
             .destinations = &self.destinations,
             .traffic = &self.traffic,
             .now_seconds = win32.unixSecondsNow(),
         };
-        if (window.config.mapPanel.showKills) {
+        if (window.config.map_panel.show_kills) {
             scene.kills = &self.kills;
             scene.kill_names = &self.kill_names;
         }
@@ -347,7 +347,7 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
         win32.WM_EXITSIZEMOVE => window.afterSizeMove(),
         win32.WM_SYSCOMMAND => {
             // A title bar drag asks to move by this, so a locked map stays put; sizing still works.
-            if (wParam & 0xFFF0 == win32.SC_MOVE and window.config.mapPanel.lockPosition) return 0;
+            if (wParam & 0xFFF0 == win32.SC_MOVE and window.config.map_panel.lock_position) return 0;
             return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
         },
         win32.WM_PAINT => window.panel.paint(),

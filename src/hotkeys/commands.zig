@@ -126,11 +126,11 @@ pub const Commands = struct {
             },
             .minimize_group => |minimize| {
                 slog.info("Minimize group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkeyGroups.items, minimize.group_index, .minimize);
+                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
                 slog.info("Close group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkeyGroups.items, close.group_index, .close);
+                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
                 slog.info("Minimize all hotkey pressed", .{});
@@ -202,12 +202,12 @@ pub const Commands = struct {
     }
 
     fn profileSwitchTarget(self: *const Commands, profile_index: usize) Outcome {
-        const profile_hotkeys = self.global_settings.profileSwitchHotkeys.items;
+        const profile_hotkeys = self.global_settings.profile_switch_hotkeys.items;
         if (profile_index >= profile_hotkeys.len) {
             slog.err("Failed to switch profile: hotkey index {} is out of range", .{profile_index});
             return .none;
         }
-        const target_profile = profile_hotkeys[profile_index].targetProfile;
+        const target_profile = profile_hotkeys[profile_index].target_profile;
         slog.info("Switch to profile hotkey pressed: {s} -> {s}", .{ self.config.profile_name, target_profile });
         return .{ .switch_profile = target_profile };
     }

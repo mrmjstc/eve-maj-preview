@@ -27,7 +27,7 @@ pub const SpaceCell = struct {
     }
 };
 
-/// Indexed like thumbnailSpaces; null for an inactive space.
+/// Indexed like thumbnail_spaces; null for an inactive space.
 pub const SpaceCells = [spaces.MAX_SPACES]?SpaceCell;
 
 const Axis = enum {
@@ -51,7 +51,7 @@ pub const Layout = struct {
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
     fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
-        if (scout.isGenericCharacterName(character_name) or !self.config.display.honorSavedPositions) return null;
+        if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
         return self.config.getCharacterPosition(character_name);
     }
 
@@ -79,7 +79,7 @@ pub const Layout = struct {
         var cells: SpaceCells = @splat(null);
         for (spaces.listed(self.config), 0..) |*space, i| {
             const region = spaces.activeRect(space) orelse continue;
-            const grid = region_grid.calculateRegionFitGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limitToThumbnailSize));
+            const grid = region_grid.calculateRegionFitGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
             cells[i] = .{ .region = region, .grid = grid, .direction = space.direction, .spacing = space.spacing };
         }
         return cells;
@@ -105,14 +105,14 @@ pub const Layout = struct {
 
         // Wraps to a new row once a row runs out of width, instead of overlapping.
         const slot = @as(i32, @intCast(self.unpositionedIndex(index)));
-        const step_x = thumbnail_width + scalePixels(display.newThumbnailSpacing, scale);
-        const step_y = thumbnail_height + scalePixels(display.newThumbnailSpacing, scale);
+        const step_x = thumbnail_width + scalePixels(display.new_thumbnail_spacing, scale);
+        const step_y = thumbnail_height + scalePixels(display.new_thumbnail_spacing, scale);
 
         const bounds = monitor_bounds orelse win32.virtualScreenRect();
 
-        // startX/startY are monitor-relative when a monitor is configured, absolute otherwise.
-        const start_x = scalePixels(display.startX, scale) + (if (monitor_bounds != null) bounds.left else 0);
-        const start_y = scalePixels(display.startY, scale) + (if (monitor_bounds != null) bounds.top else 0);
+        // start_x/start_y are monitor-relative when a monitor is configured, absolute otherwise.
+        const start_x = scalePixels(display.start_x, scale) + (if (monitor_bounds != null) bounds.left else 0);
+        const start_y = scalePixels(display.start_y, scale) + (if (monitor_bounds != null) bounds.top else 0);
 
         const columns_per_row = @max(@divTrunc(bounds.right - start_x, @max(step_x, 1)), 1);
         const row = @divTrunc(slot, columns_per_row);
@@ -205,7 +205,7 @@ test "with saved positions not honored, a saved character spawns in the row" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "Saved", 500, 600);
-    config.display.honorSavedPositions = false;
+    config.display.honor_saved_positions = false;
     const position = spawnAt(&config, &.{}, "Saved", 0, TEST_BOUNDS);
     try testing.expectEqual(@as(i32, 10), position.x);
 }

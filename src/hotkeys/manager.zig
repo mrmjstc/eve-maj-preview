@@ -76,7 +76,7 @@ pub const HotkeyManager = struct {
     fn planSettings(self: *const HotkeyManager) plan_mod.Settings {
         return .{
             .characters = self.config.characters.items,
-            .groups = self.config.hotkeyGroups.items,
+            .groups = self.config.hotkey_groups.items,
             .hotkeys = &self.config.hotkeys,
             .global = self.global_settings,
         };
@@ -133,7 +133,7 @@ pub const HotkeyManager = struct {
         hooks.hold();
         defer hooks.releaseHold();
         self.unregisterAll();
-        hooks.setExactModifiers(self.config.hotkeys.exactHotkeyModifiers);
+        hooks.setExactModifiers(self.config.hotkeys.exact_hotkey_modifiers);
 
         var built = try plan_mod.build(self.allocator, self.planSettings());
         if (built.isEmpty()) {
@@ -187,11 +187,11 @@ pub const HotkeyManager = struct {
 
         const verdict = plan_mod.pressVerdict(.{
             .is_repeat = hook_bindings.isRepeat(lParam),
-            .allows_repeat = self.live().hotkeys.allowHotkeyAutoRepeat,
+            .allows_repeat = self.live().hotkeys.allow_hotkey_auto_repeat,
             .is_suspend_key = action.* == .suspend_hotkeys,
             .are_hotkeys_suspended = self.are_hotkeys_suspended,
             .is_dialog_recording = self.is_dialog_suspended,
-            .requires_eve_focus = self.live().hotkeys.requireEveFocus,
+            .requires_eve_focus = self.live().hotkeys.require_eve_focus,
             // Checked again after the hook's check, since focus can move before this message arrives.
             .has_eve_focus = commands.foregroundEveWindow() != null,
         });
@@ -209,7 +209,7 @@ pub const HotkeyManager = struct {
     /// Per tick: hands the hook thread what the require-EVE-focus check needs when it changes, so keys reach other apps.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
         var filter: hook_bindings.FocusFilter = .{
-            .is_required = self.live().hotkeys.requireEveFocus,
+            .is_required = self.live().hotkeys.require_eve_focus,
             .exempt_id = bindings.globalId(.suspend_hotkeys),
         };
         const is_complete = for (windows) |eve_window| {

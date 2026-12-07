@@ -73,12 +73,12 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 fn cpuPriority(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSharedSection(context, "CPU Priority", "How much of the PC each EVE client gets. Undone when EVE-Maj Preview exits.", &style.section);
-    const speed = window.session.global().child("cpuPriority");
-    try window.bind.toggle(context, speed, "raiseFocusedClient", "Raise the Focused Client's Priority");
+    const speed = window.session.global().child("cpu_priority");
+    try window.bind.toggle(context, speed, "raise_focused_client", "Raise the Focused Client's Priority");
     try window.widgets.hintText(context, .src(@src()), "Above Normal CPU priority for the client you're in.");
-    try window.bind.toggle(context, speed, "lowerBackgroundClients", "Lower Background Clients' Priority");
+    try window.bind.toggle(context, speed, "lower_background_clients", "Lower Background Clients' Priority");
     try window.widgets.hintText(context, .src(@src()), "Below Normal CPU priority for the others, once you stop switching.");
-    try window.bind.toggle(context, speed, "backgroundEfficiencyMode", "Efficiency Mode for Background Clients");
+    try window.bind.toggle(context, speed, "background_efficiency_mode", "Efficiency Mode for Background Clients");
     try window.widgets.hintText(context, .src(@src()), "Less power and heat; their thumbnails may update less smoothly.");
     try window.widgets.hintText(context, .src(@src()), "Characters excluded from CPU Priority are never slowed down.");
     try section.close(context);

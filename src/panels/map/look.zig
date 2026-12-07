@@ -646,14 +646,14 @@ pub fn drawClosableCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hove
 
 pub fn isLayerShown(map_settings: *const panels.MapPanelConfig, layer: Layer) bool {
     return switch (layer) {
-        .storms => map_settings.showStorms,
-        .incursions => map_settings.showIncursions,
-        .sov_timers => map_settings.showSovTimers,
-        .wormholes => map_settings.showWormholes,
-        .ansiblex => map_settings.showAnsiblex,
-        .kills => map_settings.showKills,
-        .intel => map_settings.showIntel,
-        .names => map_settings.showCharacterNames,
+        .storms => map_settings.show_storms,
+        .incursions => map_settings.show_incursions,
+        .sov_timers => map_settings.show_sov_timers,
+        .wormholes => map_settings.show_wormholes,
+        .ansiblex => map_settings.show_ansiblex,
+        .kills => map_settings.show_kills,
+        .intel => map_settings.show_intel,
+        .names => map_settings.show_character_names,
     };
 }
 

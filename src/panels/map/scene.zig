@@ -54,30 +54,30 @@ pub const Scene = struct {
     /// Null while they're hidden, or the last fetch didn't get them.
     pub fn shownCampaigns(self: *const Scene, config: *const Config) ?*const Campaigns {
         const stats = self.stats orelse return null;
-        return if (config.mapPanel.showSovTimers and stats.has_campaigns) &stats.campaigns else null;
+        return if (config.map_panel.show_sov_timers and stats.has_campaigns) &stats.campaigns else null;
     }
 
     /// Null while they're hidden, or the last fetch didn't get them.
     pub fn shownWormholes(self: *const Scene, config: *const Config) ?*const Connections {
         const stats = self.stats orelse return null;
-        return if (config.mapPanel.showWormholes and stats.has_wormholes) &stats.wormholes else null;
+        return if (config.map_panel.show_wormholes and stats.has_wormholes) &stats.wormholes else null;
     }
 
     /// Null while they're hidden, or the last fetch didn't get them.
     pub fn shownStorms(self: *const Scene, config: *const Config) ?*const Storms {
         const stats = self.stats orelse return null;
-        return if (config.mapPanel.showStorms and stats.has_storms) &stats.storms else null;
+        return if (config.map_panel.show_storms and stats.has_storms) &stats.storms else null;
     }
 
     /// Null while they're hidden, or the last fetch didn't get them.
     pub fn shownIncursions(self: *const Scene, config: *const Config) ?*const Incursions {
         const stats = self.stats orelse return null;
-        return if (config.mapPanel.showIncursions and stats.has_incursions) &stats.incursions else null;
+        return if (config.map_panel.show_incursions and stats.has_incursions) &stats.incursions else null;
     }
 
     /// Null while they're hidden, without Eve Stars, or before any arrive.
     pub fn shownBridges(self: *const Scene, config: *const Config, has_eve_stars: bool) ?*const Bridges {
-        if (!config.mapPanel.showAnsiblex or !has_eve_stars) return null;
+        if (!config.map_panel.show_ansiblex or !has_eve_stars) return null;
         const bridges = &self.destinations.bridges;
         return if (bridges.count > 0) bridges else null;
     }

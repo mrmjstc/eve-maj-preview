@@ -20,8 +20,8 @@ pub const WindowSize = struct {
 };
 
 pub const CharacterBorderColorsConfig = struct {
-    activeBorderColor: ?u32 = null,
-    inactiveBorderColor: ?u32 = null,
+    active_border_color: ?u32 = null,
+    inactive_border_color: ?u32 = null,
 
     pub const Wire = wire.Wire(CharacterBorderColorsConfig);
 };
@@ -43,25 +43,25 @@ pub const CharacterThumbnailSizeConfig = struct {
 pub const CharacterConfig = struct {
     name: []const u8 = "",
     position: ?Position = null,
-    windowPosition: ?Position = null,
-    /// Saved with windowPosition, for the config dialog's preview; null on positions saved before sizes were.
-    windowSize: ?WindowSize = null,
-    borderColors: ?CharacterBorderColorsConfig = null,
-    nameColor: ?u32 = null,
-    thumbnailSize: ?CharacterThumbnailSizeConfig = null,
-    displayName: ?[]const u8 = null,
+    window_position: ?Position = null,
+    /// Saved with window_position, for the config dialog's preview; null on positions saved before sizes were.
+    window_size: ?WindowSize = null,
+    border_colors: ?CharacterBorderColorsConfig = null,
+    name_color: ?u32 = null,
+    thumbnail_size: ?CharacterThumbnailSizeConfig = null,
+    display_name: ?[]const u8 = null,
     hotkey: KeyList = .empty,
-    excludeFromMinimize: bool = false,
-    excludeFromCloseAll: bool = false,
-    excludeFromAutoMove: bool = false,
-    excludeFromChatAlerts: bool = false,
-    excludeFromCpuPriority: bool = false,
-    hideThumbnail: bool = false,
-    hideFromClientList: bool = false,
-    notificationsMuted: bool = false,
+    exclude_from_minimize: bool = false,
+    exclude_from_close_all: bool = false,
+    exclude_from_auto_move: bool = false,
+    exclude_from_chat_alerts: bool = false,
+    exclude_from_cpu_priority: bool = false,
+    hide_thumbnail: bool = false,
+    hide_from_client_list: bool = false,
+    notifications_muted: bool = false,
     opacity: ?u8 = null,
     preview: types.PreviewOverride = .Default,
-    blankThumbnailColor: ?u32 = null,
+    blank_thumbnail_color: ?u32 = null,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
@@ -73,7 +73,7 @@ pub const CharacterConfig = struct {
 
     /// Never receives a chat alert, so another client must.
     pub fn mutesChatAlerts(self: *const CharacterConfig) bool {
-        return self.notificationsMuted or self.excludeFromChatAlerts;
+        return self.notifications_muted or self.exclude_from_chat_alerts;
     }
 
     /// ThumbnailConfig.validate() skips these overrides, and a negative size would panic as a usize.

@@ -61,8 +61,8 @@ pub const AlertEffects = struct {
 /// Stops the speech or sound thread once no alert in `profile` uses it, whether or not alerts are muted.
 pub fn releaseUnused(profile: *const config.Config) void {
     const settings = &profile.notifications;
-    const chat_rules = profile.chatAlerts.items;
-    const is_intel_muted = profile.intelPanel.muteSounds;
+    const chat_rules = profile.chat_alerts.items;
+    const is_intel_muted = profile.intel_panel.mute_sounds;
     if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .speech)) tts.stopIfIdle();
     if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .sound)) sound.stopIfIdle();
 }

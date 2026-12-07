@@ -107,7 +107,7 @@ pub fn volume(name: []const u8) ?f64 {
 }
 
 /// An exact name beats a grade variant; within each, a saved price beats the catalogue's snapshot.
-/// `saved`: a slice of anything with `name` and `price`, e.g. GlobalConfig.oreTable's items.
+/// `saved`: a slice of anything with `name` and `price`, e.g. GlobalConfig.ore_table's items.
 pub fn price(saved: anytype, name: []const u8) ?f64 {
     inline for (.{ true, false }) |is_exact| {
         if (find(saved, name, is_exact)) |entry| return entry.price;
