@@ -13,7 +13,7 @@ const MERGE_WINDOW_SEC = .{ 1, 300 };
 pub const ListViewConfig = struct {
     x: i32 = 10,
     y: i32 = 10,
-    order: types.ListViewOrder = .ConfiguredCharacters,
+    order: types.ListViewOrder = .configured_characters,
     /// Folded to its header by the header's chevron.
     collapsed: bool = false,
     /// Rows under a heading per system, from the panel's menu.
@@ -27,8 +27,8 @@ pub const ListViewConfig = struct {
     column_width: i32 = 230,
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
-    indicator_style: types.ListIndicatorStyle = .Dot,
+    font_weight: types.FontWeight = .regular,
+    indicator_style: types.ListIndicatorStyle = .dot,
     show_system_name: bool = true,
     /// Beside each system's name, in EVE's security colours.
     show_system_security: bool = false,
@@ -98,7 +98,7 @@ pub const HistoryPanelConfig = struct {
     opacity: u8 = 255,
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
     max_rows: i32 = 15,
     show_timestamp: bool = false,
     merge_enabled: bool = false,
@@ -150,7 +150,7 @@ pub const MapPanelConfig = struct {
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
     region_id: u32 = 10000002,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.
@@ -163,9 +163,9 @@ pub const MapPanelConfig = struct {
     follow_active: bool = true,
     /// Scrolling out past the fit opens New Eden; its title and the zoom-out button do either way.
     wheel_opens_new_eden: bool = true,
-    metric: types.MapMetric = .Security,
+    metric: types.MapMetric = .security,
     /// Eve Stars sums the longer spans; without a token the map shows ESI's last hour whatever this holds.
-    traffic_span: types.TrafficSpan = .Hour,
+    traffic_span: types.TrafficSpan = .hour,
     /// Names the characters in a system beside it, as well as ringing it.
     show_character_names: bool = true,
     /// Asks ESI and EVE-Scout, and with a token Eve Stars, for the map's figures while the panel shows.
@@ -186,7 +186,7 @@ pub const MapPanelConfig = struct {
     kill_lifetime_min: i32 = 30,
     /// Off only hides the pins, so turning it back on shows those still live.
     show_intel: bool = true,
-    route_preference: types.RoutePreference = .Shorter,
+    route_preference: types.RoutePreference = .shorter,
     /// Plans routes through the Eve Stars account's Ansiblex gates.
     route_ansiblex: bool = false,
     /// Sets every system on a route as a waypoint, so the game's autopilot settings can't change the way it flies.
@@ -256,7 +256,7 @@ pub const IntelPanelConfig = struct {
     /// While detached; the map's Intel card uses the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
     show_timestamp: bool = false,
     merge_enabled: bool = false,
     merge_window_sec: i32 = 10,

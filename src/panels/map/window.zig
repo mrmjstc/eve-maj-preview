@@ -815,12 +815,12 @@ pub const MapPanelWindow = struct {
         const intel_settings = &self.config.intel_panel;
         try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
         try self.label_font.ensure(self.panel.allocator, "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
-        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .Bold);
-        try self.ui_font.ensure(self.panel.allocator, "Map Panel text", palette.FACE, palette.FONT_SIZE, .Regular);
-        try self.ui_small_font.ensure(self.panel.allocator, "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .Regular);
-        try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .Regular);
-        try self.ui_small_semibold_font.ensure(self.panel.allocator, "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .Regular);
-        try self.ui_heading_font.ensure(self.panel.allocator, "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .Regular);
+        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
+        try self.ui_font.ensure(self.panel.allocator, "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_font.ensure(self.panel.allocator, "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_semibold_font.ensure(self.panel.allocator, "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_heading_font.ensure(self.panel.allocator, "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
 
         self.updateMarks(scene);
         self.followActive();

@@ -145,7 +145,7 @@ pub const RowNames = struct {
 
 pub const OrderSettings = struct {
     order: types.ListViewOrder,
-    /// The profile's characters, whose order ConfiguredCharacters follows.
+    /// The profile's characters, whose order `configured_characters` follows.
     configured: []const CharacterConfig,
     groups_by_system: bool,
 };
@@ -172,8 +172,8 @@ pub const LineSettings = struct {
 /// Where a row's name starts, from the panel's outer left edge.
 pub fn textLeft(style: IndicatorStyle) i32 {
     return switch (style) {
-        .Dot, .Square => PADDING_X + LIT_BADGE_RADIUS * 2 + INDICATOR_GAP,
-        .None => PADDING_X,
+        .dot, .square => PADDING_X + LIT_BADGE_RADIUS * 2 + INDICATOR_GAP,
+        .none => PADDING_X,
     };
 }
 
@@ -261,7 +261,7 @@ pub fn systemGroupOrder(allocator: std.mem.Allocator, names: []const []const u8)
     return order;
 }
 
-/// Sorts `rows`, indices into `names`: Alphabetical by display then character name, ConfiguredCharacters by the profile's list with others last.
+/// Sorts `rows`, indices into `names`: `alphabetical` by display then character name, `configured_characters` by the profile's list with others last.
 pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowNames, settings: OrderSettings) !void {
     const AlphabeticalContext = struct {
         names: []const RowNames,
@@ -291,9 +291,9 @@ pub fn orderRows(allocator: std.mem.Allocator, rows: []usize, names: []const Row
     };
 
     switch (settings.order) {
-        .Tracked => {},
-        .Alphabetical => std.sort.pdq(usize, rows, AlphabeticalContext{ .names = names }, AlphabeticalContext.lessThan),
-        .ConfiguredCharacters => {
+        .tracked => {},
+        .alphabetical => std.sort.pdq(usize, rows, AlphabeticalContext{ .names = names }, AlphabeticalContext.lessThan),
+        .configured_characters => {
             // Built once per sort, not per comparison.
             var order_map = try characters.buildCharacterOrderMap(settings.configured, allocator);
             defer order_map.deinit();
@@ -460,8 +460,8 @@ fn testNames(display_name: []const u8, character_name: []const u8, system_name: 
 }
 
 test "textLeft starts the name at the padding when there's no indicator" {
-    try testing.expectEqual(PADDING_X, textLeft(.None));
-    try testing.expect(textLeft(.Dot) > textLeft(.None));
+    try testing.expectEqual(PADDING_X, textLeft(.none));
+    try testing.expect(textLeft(.dot) > textLeft(.none));
 }
 
 test "effectiveColumns caps at the row count and the maximum" {
@@ -530,7 +530,7 @@ test "systemGroupOrder puts the biggest system first and clients without one las
 test "alphabetical order goes by display name in natural order, then character name" {
     const names = [_]RowNames{ testNames("Client 10", "A", ""), testNames("client 2", "B", ""), testNames("Client 10", "0", "") };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .Alphabetical, .configured = &.{}, .groups_by_system = false });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .alphabetical, .configured = &.{}, .groups_by_system = false });
     try testing.expectEqualSlices(usize, &.{ 1, 2, 0 }, &rows);
 }
 
@@ -538,14 +538,14 @@ test "configured order follows the profile's list and puts the rest last, as tra
     const names = [_]RowNames{ testNames("x", "Unlisted", ""), testNames("x", "Bravo", ""), testNames("x", "Alpha", "") };
     const configured = [_]CharacterConfig{ .{ .name = "Alpha" }, .{ .name = "Bravo" } };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .ConfiguredCharacters, .configured = &configured, .groups_by_system = false });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .configured_characters, .configured = &configured, .groups_by_system = false });
     try testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, &rows);
 }
 
 test "grouping by system keeps each group's order and puts a heading over it" {
     const names = [_]RowNames{ testNames("a", "a", "Jita"), testNames("b", "b", "Amarr"), testNames("c", "c", "Jita") };
     var rows = [_]usize{ 0, 1, 2 };
-    try orderRows(testing.allocator, &rows, &names, .{ .order = .Tracked, .configured = &.{}, .groups_by_system = true });
+    try orderRows(testing.allocator, &rows, &names, .{ .order = .tracked, .configured = &.{}, .groups_by_system = true });
     try testing.expectEqualSlices(usize, &.{ 0, 2, 1 }, &rows);
 
     var lines: std.ArrayList(Line) = .empty;

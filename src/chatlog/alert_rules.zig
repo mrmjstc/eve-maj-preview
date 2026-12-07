@@ -417,7 +417,7 @@ test "an intel rule picks the client nearest the mentioned system" {
     const clients = [_]Client{ clientAt("Far", "Jita"), clientAt("Near", "Perimeter"), clientAt("Same", "Maurasi") };
 
     const hit = rules.firstHit("east.imperium", said("Maurasi hostile gang"), &clients).?;
-    try testing.expectEqual(notification.NotificationType.ChatIntel, hit.notification_type);
+    try testing.expectEqual(notification.NotificationType.chat_intel, hit.notification_type);
     try testing.expectEqualStrings("Maurasi", hit.term);
     try testing.expectEqual(@as(?u8, 0), hit.jumps);
     try testing.expectEqual(@as(usize, 1), hit.nearest_clients.count());
@@ -535,7 +535,7 @@ test "a keyword matches a whole word in any case, in Russian too" {
     var rules: RuleSet = try .init(testing.allocator, &.{.{ .kind = .keyword, .channels = "*", .keywords = "bubble, warp in, Пузырь" }}, NO_MUTES);
     defer rules.deinit();
     const hit = rules.firstHit("Fleet", said("BUBBLE on gate"), &.{}).?;
-    try testing.expectEqual(notification.NotificationType.ChatKeyword, hit.notification_type);
+    try testing.expectEqual(notification.NotificationType.chat_keyword, hit.notification_type);
     try testing.expectEqualStrings("bubble", hit.term);
     try testing.expectEqual(@as(usize, 0), hit.nearest_clients.count());
     try testing.expect(rules.firstHit("Fleet", said("Warp In now"), &.{}) != null);
@@ -552,8 +552,8 @@ test "intel beats a keyword, however the rules are listed" {
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(notification.NotificationType.ChatIntel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
-    try testing.expectEqual(notification.NotificationType.ChatKeyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
+    try testing.expectEqual(notification.NotificationType.chat_intel, rules.firstHit("Fleet", said("bubble in Perimeter"), &clients).?.notification_type);
+    try testing.expectEqual(notification.NotificationType.chat_keyword, rules.firstHit("Fleet", said("bubble in C-J6MT"), &clients).?.notification_type);
 }
 
 test "a hit names its rule's place in the profile, not its place after sorting by kind" {

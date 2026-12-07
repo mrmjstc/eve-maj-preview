@@ -645,7 +645,7 @@ pub const App = struct {
     /// Temporary; not saved to the profile.
     fn toggleAutoMinimize(self: *App) void {
         const is_enabled = self.persistent.auto_minimizer.toggle(&self.store.live);
-        self.notifier().notifyAll(.{ .notification_type = .AutoMinimizeToggle, .state = if (is_enabled) .on else .off });
+        self.notifier().notifyAll(.{ .notification_type = .auto_minimize_toggle, .state = if (is_enabled) .on else .off });
     }
 
     fn toggleDragging(self: *App) void {
@@ -929,7 +929,7 @@ pub const App = struct {
         try restart.run(self, timer_hwnd, new_store, null);
 
         if (profile_changed) {
-            self.notifier().notifyAll(.{ .notification_type = .ProfileSwitch, .target = config.profileDisplayName(self.store.live.profile_name) });
+            self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
             if (self.global_settings.move_on_profile_switch) self.moveClientsToSavedPositions();
         }
 

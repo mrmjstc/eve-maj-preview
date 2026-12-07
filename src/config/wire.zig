@@ -151,6 +151,11 @@ pub fn WireEnum(comptime E: type) type {
     return @Enum(info.tag_type, .exhaustive, &names, &values);
 }
 
+/// `value` as the enum it saves as, e.g. for a JSON file that should name it as a profile does.
+pub fn savedTag(value: anytype) WireEnum(@TypeOf(value)) {
+    return retag(WireEnum(@TypeOf(value)), value);
+}
+
 /// The tag of `E` saved as `text`, or null when none is.
 pub fn tagFromJson(comptime E: type, text: []const u8) ?E {
     const saved = std.meta.stringToEnum(WireEnum(E), text) orelse return null;

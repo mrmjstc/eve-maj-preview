@@ -10,7 +10,7 @@ An entry that no longer matches anything is an error too.
 
 Rules:
     missing-key     a literal the code translates that en.json lacks, so no language can translate it
-    unused-key      an en.json key no literal, enum tag (as enumLabels spells it) or ++ join produces
+    unused-key      an en.json key no literal, enum tag (as enumLabels spells its saved name) or ++ join produces
     untranslated    an en.json key a language file lacks
     raw-text        (advisory) a literal drawn as `.content = "..."` in dialog/ or drag/, never translated
 
@@ -180,6 +180,13 @@ class File:
                 receiver = tokens[k - 2].text if tokens[k - 1].kind == "." and tokens[k - 2].kind == "ident" else None
                 close = matching(tokens, k + 1)
                 self.calls.append(Call(self.path, function, receiver, token.text, split_top(tokens, k + 2, close), tokens, token.line))
+
+
+def saved_tag(tag):
+    """wire.jsonTag: a snake_case tag saves in TitleCase ("top_left" -> "TopLeft"); one with capitals is saved verbatim."""
+    if tag != tag.lower():
+        return tag
+    return "".join(word[:1].upper() + word[1:] for word in tag.split("_"))
 
 
 def spell_out(tag):
@@ -357,7 +364,7 @@ def main():
             findings.append(("missing-key", f"src/{path}:{line}", f"'{text}' is translated but missing from en.json", text, False))
 
     produced = {t.text for f in files.values() if not f.path.startswith("lang/") for t in f.tokens if t.kind == "string"}
-    produced |= {spell_out(m[0]) for s in sources.values() for m in s.members if m[3] == "enum"}
+    produced |= {spell_out(saved_tag(m[0])) for s in sources.values() for m in s.members if m[3] == "enum"}
     produced |= joined_strings(files)
     for key in english:
         if key not in produced:

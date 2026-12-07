@@ -278,7 +278,7 @@ pub const Interpreter = struct {
         const report = routing.systemReport(&file.last_system_hash, system, source) orelse return;
         // Mining somewhere else starts afresh.
         self.forgetLasers(file);
-        if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .SystemChange, .target = system });
+        if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .system_change, .target = system });
         // Timestamped, since a quiet chatlog can be read after a newer gamelog jump.
         self.queueSystemUpdate(file.character_name, system, event_timestamp, report.is_jump);
         slog.info("System change ({s}): {s} -> {s}", .{ @tagName(source), file.character_name, system });
@@ -312,12 +312,12 @@ pub const Interpreter = struct {
 
         const notification = gamelog_events.classify(stripped_text) orelse return;
         const notification_type = notification.notification_type;
-        const stops_laser = notification_type == .CargoFull or notification_type == .CrystalBroke or notification_type == .AsteroidDepleted;
+        const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
         if (stops_laser) {
             if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{now}, {});
         }
-        if (notification_type == .MiningCompression) file.is_hold_full = false;
-        if (notification_type == .CargoFull) {
+        if (notification_type == .mining_compression) file.is_hold_full = false;
+        if (notification_type == .cargo_full) {
             if (file.is_hold_full) return;
             file.is_hold_full = true;
         }
@@ -431,7 +431,7 @@ test "a gamelog jump queues a jump system update and a system change alert" {
 
     try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
-    try testing.expectEqual(notification_mod.NotificationType.SystemChange, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.NotificationType.system_change, alert.notification.notification_type);
     try testing.expectEqualStrings("8-WYQZ", alert.notification.target.?);
 }
 
@@ -487,7 +487,7 @@ test "a gamelog event queues its notification for the log's character" {
     try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
     const event = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", event.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.FleetInvite, event.notification.notification_type);
+    try testing.expectEqual(notification_mod.NotificationType.fleet_invite, event.notification.notification_type);
 }
 
 test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
@@ -509,7 +509,7 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
     try testing.expectEqual(@as(usize, 4), fixture.queuedNotifications().len);
-    try testing.expectEqual(notification_mod.NotificationType.CargoFull, fixture.queuedNotifications()[3].notification.notification_type);
+    try testing.expectEqual(notification_mod.NotificationType.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
 }
 
 test "every Cargo Full line stops a laser, even one whose alert is held back, and undocking forgets the rest" {
@@ -612,7 +612,7 @@ test "intel near a client alerts it and goes on the map" {
     try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", alert.character_name);
-    try testing.expectEqual(notification_mod.NotificationType.ChatIntel, alert.notification.notification_type);
+    try testing.expectEqual(notification_mod.NotificationType.chat_intel, alert.notification.notification_type);
     try testing.expectEqualStrings("Maurasi", alert.notification.target.?);
     try testing.expectEqualStrings("Some Pilot", alert.notification.source.?);
     try testing.expect(alert.notification.jumps != null);

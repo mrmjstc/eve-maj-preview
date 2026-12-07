@@ -11,8 +11,8 @@ pub const ChatAlertKind = enum {
 
     pub fn notificationType(self: ChatAlertKind) notification.NotificationType {
         return switch (self) {
-            .intel => .ChatIntel,
-            .keyword => .ChatKeyword,
+            .intel => .chat_intel,
+            .keyword => .chat_keyword,
         };
     }
 

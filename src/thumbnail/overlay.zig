@@ -50,7 +50,7 @@ const MeasuredText = struct {
     /// Borrows from config.
     font_name: []const u8 = "",
     font_size: i32 = 0,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
 
     fn measure(self: *MeasuredText, layout: *Layout, font: win32.HFONT, text: []const u8, text_style: TextStyle) TextDimensions {
         if (self.dimensions) |cached| {

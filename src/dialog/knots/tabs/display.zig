@@ -234,6 +234,6 @@ fn displayMode(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const section = try window.widgets.openSection(context, "Display Mode", "How clients are shown. With None, hotkeys and alerts keep working.", &style.section);
     try window.bind.segmented(context, display, "view_mode", "Show Clients As", &.{ "Thumbnails", "Client List", "Both", "None" });
     try window.widgets.hintText(context, .src(@src()), "Client List is lighter on your PC than Thumbnails.");
-    if (display.get("view_mode") == .ThumbnailsAndList) try window.widgets.hintText(context, .src(@src()), "The list follows the thumbnails' colors and hiding.");
+    if (display.get("view_mode") == .thumbnails_and_list) try window.widgets.hintText(context, .src(@src()), "The list follows the thumbnails' colors and hiding.");
     try section.close(context);
 }

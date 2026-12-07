@@ -368,7 +368,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         messages.WM_HOTKEYS_STATE_CHANGED => {
             if (app.rebuilt.hotkey_manager) |manager| {
                 app.notifier().notifyAll(.{
-                    .notification_type = .HotkeySuspend,
+                    .notification_type = .hotkey_suspend,
                     .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
                 });
             }

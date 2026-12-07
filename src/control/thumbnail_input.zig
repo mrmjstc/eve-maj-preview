@@ -27,7 +27,7 @@ pub fn press(hwnd: win32.HWND, source_hwnd: win32.HWND) void {
     // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
     const modifier: ClickModifier = if (win32.isShiftPressed()) .shift else if (win32.isCtrlPressed()) .ctrl else .none;
 
-    if (thumbnail_set.config.interaction.click_trigger == .MouseDown) {
+    if (thumbnail_set.config.interaction.click_trigger == .mouse_down) {
         dispatchClick(source_hwnd, modifier);
     } else {
         g_click_state = .{
@@ -45,7 +45,7 @@ pub fn release(hwnd: win32.HWND) void {
     g_click_state = .{};
 
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    if (thumbnail_set.config.interaction.click_trigger != .MouseUp or !click.is_pending or click.hwnd != hwnd) return;
+    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or !click.is_pending or click.hwnd != hwnd) return;
     if (click.source_hwnd) |source_hwnd| dispatchClick(source_hwnd, click.modifier);
 }
 
@@ -53,11 +53,11 @@ pub fn release(hwnd: win32.HWND) void {
 pub fn applyHoverCursor() bool {
     const thumbnail_set = app.currentThumbnailSet() orelse return false;
     const resource: win32.LPCSTR = switch (thumbnail_set.config.interaction.hover_cursor) {
-        .Default => return false,
-        .Hand => win32.IDC_HAND,
-        .Crosshair => win32.IDC_CROSS,
-        .Move => win32.IDC_SIZEALL,
-        .Help => win32.IDC_HELP,
+        .default => return false,
+        .hand => win32.IDC_HAND,
+        .crosshair => win32.IDC_CROSS,
+        .move => win32.IDC_SIZEALL,
+        .help => win32.IDC_HELP,
     };
     // SetCursor(null) hides the cursor, so a failed load must fall back to the class cursor.
     const cursor = win32.LoadCursorA(null, resource) orelse return false;

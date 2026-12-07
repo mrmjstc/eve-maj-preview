@@ -60,7 +60,7 @@ pub const CharacterConfig = struct {
     hide_from_client_list: bool = false,
     notifications_muted: bool = false,
     opacity: ?u8 = null,
-    preview: types.PreviewOverride = .Default,
+    preview: types.PreviewOverride = .default,
     blank_thumbnail_color: ?u32 = null,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,

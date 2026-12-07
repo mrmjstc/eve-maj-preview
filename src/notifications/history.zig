@@ -129,7 +129,7 @@ fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) 
         .source_hwnd = @ptrFromInt(1),
         .character_name = "Alpha",
         .text = text,
-        .notification_type = .FleetInvite,
+        .notification_type = .fleet_invite,
         .timestamp = .{ .ms = timestamp_ms },
     });
 }
@@ -201,7 +201,7 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
         .source_hwnd = @ptrFromInt(1),
         .character_name = &long_name,
         .text = long_text,
-        .notification_type = .FleetInvite,
+        .notification_type = .fleet_invite,
         .timestamp = .{ .ms = 1 },
         .lead = .{ .length = 500, .color = 0xFF00FF00 },
     });

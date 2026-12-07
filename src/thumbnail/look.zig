@@ -33,7 +33,7 @@ pub const TextStyle = struct {
     /// Borrows from config.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .Regular,
+    font_weight: types.FontWeight = .regular,
     position: TextPosition,
     offset_x: i32 = 0,
     offset_y: i32 = 0,
@@ -53,9 +53,9 @@ pub const RenderSettings = struct {
     system_name: []const u8 = "",
     /// Shown in place of system_name unless empty.
     connections: connections_mod.Connections = .{},
-    character_name_style: TextStyle = .{ .position = .TopLeft },
+    character_name_style: TextStyle = .{ .position = .top_left },
     /// Also the connection map's place and font.
-    system_name_style: TextStyle = .{ .position = .BottomLeft },
+    system_name_style: TextStyle = .{ .position = .bottom_left },
     /// For every connection but the character's own system, which keeps system_name_style's colour.
     connection_color: u32 = 0xFFFFFF,
     connection_map_width: i32 = 0,
@@ -65,37 +65,37 @@ pub const RenderSettings = struct {
     notification_lines: [MAX_NOTIFICATION_LINES]NotificationLine = @splat(.{}),
     notification_line_count: usize = 0,
     notification_revision: u32 = 0,
-    notifications_position: TextPosition = .Center,
+    notifications_position: TextPosition = .center,
     notifications_offset_x: i32 = 0,
     notifications_offset_y: i32 = 0,
     /// Borrows from config.
     notifications_font_name: []const u8 = types.DEFAULT_FONT,
     notifications_font_size: i32 = types.DEFAULT_FONT_SIZE,
-    notifications_font_weight: types.FontWeight = .Regular,
+    notifications_font_weight: types.FontWeight = .regular,
     notifications_bg_color: u32 = 0x80000000,
 
     show_border: bool = true,
     border_width: u8 = 2,
     border_color: u32 = 0xFF606060,
-    border_style: BorderStyle = .Solid,
+    border_style: BorderStyle = .solid,
 
     show_exclusion_overlay: bool = false,
-    exclusion_overlay_style: types.ExclusionOverlayStyle = .X,
+    exclusion_overlay_style: types.ExclusionOverlayStyle = .x,
     exclusion_overlay_color: u32 = 0x33A62222,
 
     show_check_mark_overlay: bool = false,
-    check_mark_overlay_style: types.CheckMarkOverlayStyle = .Check,
+    check_mark_overlay_style: types.CheckMarkOverlayStyle = .check,
     check_mark_overlay_color: u32 = 0x332EB84D,
 
     show_group_badge: bool = false,
     /// Borrows from the thumbnail.
     group_badge_text: []const u8 = "",
-    group_badge_style: TextStyle = .{ .position = .RightCenter, .color = 0xFF44FF44 },
+    group_badge_style: TextStyle = .{ .position = .right_center, .color = 0xFF44FF44 },
 
     show_session_timer: bool = false,
     /// 0 while not shown.
     session_minutes: u64 = 0,
-    session_timer_style: TextStyle = .{ .position = .RightCenter, .offset_y = -24 },
+    session_timer_style: TextStyle = .{ .position = .right_center, .offset_y = -24 },
 
     combat_incoming_bg_color: u32 = 0x80000000,
     combat_outgoing_bg_color: u32 = 0x80000000,
@@ -445,7 +445,7 @@ fn testSubject(state: config_mod.ThumbnailState) Subject {
 fn testEntry(text: []const u8) stack.ActiveNotification {
     return .{
         .text = text,
-        .notification_type = .FleetInvite,
+        .notification_type = .fleet_invite,
         .start_time = TEST_START,
         .duration_ms = 5000,
         .suppresses_when_focused = false,

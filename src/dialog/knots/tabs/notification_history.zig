@@ -34,13 +34,13 @@ const PART_COUNT = std.enums.values(Part).len;
 
 /// Newest first, one per category and a merged one; the first two not yet looked at.
 const SAMPLES = [_]Sample{
-    .{ .name = "Pilot Alpha", .notification_type = .FleetInvite, .text = "Fleet invite", .age_ms = 20_000, .is_new = true },
-    .{ .name = "Pilot Echo", .notification_type = .TakingDamage, .text = "Taking damage", .age_ms = 95_000, .is_new = true },
-    .{ .name = "Pilot Foxtrot", .notification_type = .CargoFull, .text = "Cargo hold full", .age_ms = 4 * 60_000, .merged_count = 3 },
-    .{ .name = "Pilot Bravo", .notification_type = .Docking, .text = "Docked", .age_ms = 12 * 60_000 },
-    .{ .name = "Pilot Golf", .notification_type = .ChatIntel, .text = "Perimeter (2 jumps): spike 10", .age_ms = 40 * 60_000 },
-    .{ .name = "Pilot Charlie", .notification_type = .SystemChange, .text = "Jumped to Perimeter", .age_ms = 2 * 3_600_000 },
-    .{ .name = "Pilot Delta", .notification_type = .CycleExclusion, .text = "Excluded from cycling", .age_ms = 3 * 3_600_000 },
+    .{ .name = "Pilot Alpha", .notification_type = .fleet_invite, .text = "Fleet invite", .age_ms = 20_000, .is_new = true },
+    .{ .name = "Pilot Echo", .notification_type = .taking_damage, .text = "Taking damage", .age_ms = 95_000, .is_new = true },
+    .{ .name = "Pilot Foxtrot", .notification_type = .cargo_full, .text = "Cargo hold full", .age_ms = 4 * 60_000, .merged_count = 3 },
+    .{ .name = "Pilot Bravo", .notification_type = .docking, .text = "Docked", .age_ms = 12 * 60_000 },
+    .{ .name = "Pilot Golf", .notification_type = .chat_intel, .text = "Perimeter (2 jumps): spike 10", .age_ms = 40 * 60_000 },
+    .{ .name = "Pilot Charlie", .notification_type = .system_change, .text = "Jumped to Perimeter", .age_ms = 2 * 3_600_000 },
+    .{ .name = "Pilot Delta", .notification_type = .cycle_exclusion, .text = "Excluded from cycling", .age_ms = 3 * 3_600_000 },
 };
 
 const Sample = struct {

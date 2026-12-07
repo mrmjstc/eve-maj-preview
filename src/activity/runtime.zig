@@ -164,14 +164,14 @@ pub const Trackers = struct {
         const stopped_window_ms: u64 = @as(u64, config.mining.stopped_alert_window_seconds) * std.time.ms_per_s;
         for (windows) |eve_window| {
             if (self.combat) |combat| {
-                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.hwnd, .{ .notification_type = .TakingDamage });
+                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.hwnd, .{ .notification_type = .taking_damage });
             }
             if (self.mining) |mining| {
                 if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkIdleAlert, .{ now, idle_ms }, false)) {
-                    notifier.notify(eve_window.hwnd, .{ .notification_type = .MiningIdle });
+                    notifier.notify(eve_window.hwnd, .{ .notification_type = .mining_idle });
                 }
                 if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkStoppedAlert, .{ now, stopped_window_ms }, false)) {
-                    notifier.notify(eve_window.hwnd, .{ .notification_type = .MiningStopped });
+                    notifier.notify(eve_window.hwnd, .{ .notification_type = .mining_stopped });
                 }
             }
         }

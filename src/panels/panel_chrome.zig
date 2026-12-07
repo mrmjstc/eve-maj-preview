@@ -41,8 +41,8 @@ pub const HeaderFonts = struct {
     small: gdi_overlay.CachedFont = .{},
 
     pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator) !void {
-        try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .Regular);
-        try self.small.ensure(allocator, "panel header small", palette.FACE, palette.SMALL_FONT_SIZE, .Regular);
+        try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
+        try self.small.ensure(allocator, "panel header small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
     }
 
     pub fn deinit(self: *HeaderFonts, allocator: std.mem.Allocator) void {

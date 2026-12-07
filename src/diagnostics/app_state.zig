@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const config = @import("../config.zig");
+const wire = @import("../config/wire.zig");
 const roster = @import("../clients/roster.zig");
 const window = @import("../thumbnail/window.zig");
 const overlay = @import("../thumbnail/overlay.zig");
@@ -84,7 +85,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
         const active = client.notifications.items();
         const alerts = try arena.alloc(Snapshot.Alert, active.len);
         for (active, alerts) |*alert, *alert_entry| alert_entry.* = .{
-            .notification_type = alert.notification_type,
+            .notification_type = wire.savedTag(alert.notification_type),
             .text = alert.text,
             .shows_text = alert.shows_text,
             .shows_border = alert.shows_border,
@@ -158,12 +159,12 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .shows_border = settings.show_border,
         .border_width = settings.border_width,
         .border_color = settings.border_color,
-        .border_style = settings.border_style,
+        .border_style = wire.savedTag(settings.border_style),
         .shows_exclusion = settings.show_exclusion_overlay,
-        .exclusion_style = settings.exclusion_overlay_style,
+        .exclusion_style = wire.savedTag(settings.exclusion_overlay_style),
         .exclusion_color = settings.exclusion_overlay_color,
         .shows_check_mark = settings.show_check_mark_overlay,
-        .check_mark_style = settings.check_mark_overlay_style,
+        .check_mark_style = wire.savedTag(settings.check_mark_overlay_style),
         .check_mark_color = settings.check_mark_overlay_color,
         .texts = texts,
         .notifications = if (drawn.notifications) |box| snapshotBox(box) else null,
@@ -187,7 +188,7 @@ fn historyEntries(arena: std.mem.Allocator, source: *const history_mod.Notificat
     const copies = source.snapshot(try arena.alloc(history_mod.Entry, state_file.HISTORY_LIMIT));
     const entries = try arena.alloc(Snapshot.HistoryEntry, copies.len);
     for (copies, entries) |*recorded, *entry| {
-        entry.* = .{ .notification_type = recorded.notification_type, .character_name = recorded.characterName(), .text = recorded.text() };
+        entry.* = .{ .notification_type = wire.savedTag(recorded.notification_type), .character_name = recorded.characterName(), .text = recorded.text() };
     }
     return entries;
 }

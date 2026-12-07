@@ -1,7 +1,8 @@
 //! Display labels the configuration window derives from setting names; no I/O.
 const std = @import("std");
+const wire = @import("../../config/wire.zig");
 
-/// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<tag>".
+/// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<saved tag>".
 const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
     // The fill direction as arrows: the way along a row (or column), then the way to the next.
     .{ "RegionFitDirection.RowFirst_LTR_TTB", "Rows \u{2192} \u{2193}" },
@@ -74,11 +75,11 @@ pub fn hotkeyLabel(comptime field: []const u8) HotkeyLabel {
     return comptime HOTKEY_LABELS.get(field) orelse @compileError("no label for hotkey setting " ++ field);
 }
 
-/// An enum's tags as words, in declaration order: "TopLeft" reads "Top Left", unless OVERRIDES has better.
+/// An enum's tags as words, in declaration order: `top_left`, saved as "TopLeft", reads "Top Left", unless OVERRIDES has better.
 pub fn enumLabels(comptime E: type) [std.enums.values(E).len][]const u8 {
     const values = std.enums.values(E);
     var labels: [values.len][]const u8 = undefined;
-    for (values, &labels) |value, *label| label.* = comptime tagLabel(E, @tagName(value));
+    for (values, &labels) |value, *label| label.* = comptime tagLabel(E, wire.jsonTag(E, @tagName(value)));
     return labels;
 }
 

@@ -521,8 +521,8 @@ fn writeAvoidZones(writer: *std.Io.Writer, options: *const RouteOptions) !void {
 
 fn securityParameter(preference: types.RoutePreference) []const u8 {
     return switch (preference) {
-        .Shorter => "shortest",
-        .Safer => "safest",
+        .shorter => "shortest",
+        .safer => "safest",
         .LessSecure => "unsafest",
     };
 }
@@ -569,13 +569,13 @@ test "parseBridges reads each gate's ends, and whether the list is ready" {
 }
 
 test "sendUrl leaves out the start, so each character sets off from where it is" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Shorter, .uses_ansiblex = false });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .shorter, .uses_ansiblex = false });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=shortest&bridges=false&avoid=saved", url);
 }
 
 test "sendUrl lists every target in the one call" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{ 1, 2, 3 }, &.{ .preference = .Shorter, .uses_ansiblex = false });
+    const url = try sendUrl(testing.allocator, 30002187, &.{ 1, 2, 3 }, &.{ .preference = .shorter, .uses_ansiblex = false });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=1,2,3&security=shortest&bridges=false&avoid=saved", url);
 }
@@ -587,13 +587,13 @@ test "sendUrl carries the route's options" {
 }
 
 test "sendUrl asks for every waypoint only when set to" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Shorter, .uses_ansiblex = false, .sets_every_waypoint = true });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .shorter, .uses_ansiblex = false, .sets_every_waypoint = true });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=shortest&bridges=false&avoid=saved&waypoints=every", url);
 }
 
 test "sendUrl sends refused zones only with Ansiblex on" {
-    var options: RouteOptions = .{ .preference = .Shorter, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
+    var options: RouteOptions = .{ .preference = .shorter, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
     const with_gates = try sendUrl(testing.allocator, 1, &.{2}, &options);
     defer testing.allocator.free(with_gates);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=1&send=2&security=shortest&bridges=true&avoid=saved&avoidZones=1,5", with_gates);
@@ -605,14 +605,14 @@ test "sendUrl sends refused zones only with Ansiblex on" {
 }
 
 test "sendUrl pins an alternative through its via" {
-    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .Safer, .uses_ansiblex = false, .via_id = 30004080 });
+    const url = try sendUrl(testing.allocator, 30002187, &.{98000001}, &.{ .preference = .safer, .uses_ansiblex = false, .via_id = 30004080 });
     defer testing.allocator.free(url);
     try testing.expectEqualStrings(BASE_URL ++ "/route?to=30002187&send=98000001&security=safest&bridges=false&avoid=saved&via=30004080", url);
 }
 
 test "routeUrl plans from a start with the others, and sends nothing" {
     const url = try routeUrl(testing.allocator, 30000142, 30002187, &.{
-        .preference = .Shorter,
+        .preference = .shorter,
         .uses_ansiblex = true,
         .avoids_zone = .{ true, false, false, false, false },
     });

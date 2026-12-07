@@ -230,7 +230,7 @@ pub const TrayIcon = struct {
         appendChecked(menu, config.interaction.enable_dragging, IDM_TOGGLE_DRAGGING, "Enable Dragging");
         appendChecked(menu, app.persistent.auto_minimizer.isEnabled(config), IDM_TOGGLE_AUTO_MINIMIZE, "Enable Auto-Minimize");
         appendChecked(menu, config.travel.enabled, IDM_TOGGLE_TRAVEL_MODE, "Enable Travel Mode");
-        if (config.display.view_mode == .Nothing) {
+        if (config.display.view_mode == .nothing) {
             _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
         } else {
             appendChecked(menu, if (thumbnail_set) |p| p.thumbnailsShown() else false, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");

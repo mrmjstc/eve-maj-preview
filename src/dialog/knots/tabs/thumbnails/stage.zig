@@ -196,8 +196,8 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .font = switch (look.font_weight) {
-            .Regular, .Italic => style.FONT_REGULAR,
-            .Bold, .BoldItalic => style.FONT_SEMIBOLD,
+            .regular, .italic => style.FONT_REGULAR,
+            .bold, .bold_italic => style.FONT_SEMIBOLD,
         },
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
         .foreground = foreground,
@@ -319,7 +319,7 @@ fn scaleAlpha(argb: u32, alpha: f32) ui.Color {
 
 comptime {
     // zoneFor relies on TextPosition's reading order.
-    std.debug.assert(@backingInt(types.TextPosition.TopLeft) == 0);
-    std.debug.assert(@backingInt(types.TextPosition.Center) == 4);
-    std.debug.assert(@backingInt(types.TextPosition.BottomRight) == 8);
+    std.debug.assert(@backingInt(types.TextPosition.top_left) == 0);
+    std.debug.assert(@backingInt(types.TextPosition.center) == 4);
+    std.debug.assert(@backingInt(types.TextPosition.bottom_right) == 8);
 }

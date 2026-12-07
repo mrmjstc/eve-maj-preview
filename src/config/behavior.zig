@@ -58,17 +58,17 @@ pub const PanelSnappingConfig = struct {
 
 pub const InteractionConfig = struct {
     enable_dragging: bool = true,
-    animation_style: types.AnimationStyle = .NoAnimation,
+    animation_style: types.AnimationStyle = .no_animation,
     /// Behind the active client only, even one smaller than its monitor.
     hide_taskbar_over_clients: bool = true,
     /// Locks the foreground on a client the app switches to, so no other program takes it until a click, an Alt press or focus leaving EVE.
     block_focus_stealing: bool = true,
-    click_trigger: types.ClickTrigger = .MouseDown,
+    click_trigger: types.ClickTrigger = .mouse_down,
     click_through: bool = false,
-    hover_cursor: types.HoverCursor = .Default,
+    hover_cursor: types.HoverCursor = .default,
     hover_zoom_enabled: bool = false,
     hover_zoom_percent: u16 = 200,
-    hover_zoom_anchor: types.TextPosition = .Center,
+    hover_zoom_anchor: types.TextPosition = .center,
 
     pub const ranges = .{
         .hover_zoom_percent = .{ 110, 1000 },

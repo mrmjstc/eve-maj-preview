@@ -26,7 +26,7 @@ pub const ThumbnailSpace = struct {
     width: ?i32 = null,
     height: ?i32 = null,
     direction: types.RegionFitDirection = .RowFirst_LTR_TTB,
-    order: types.RegionFitOrder = .Characters,
+    order: types.RegionFitOrder = .characters,
     spacing: i32 = 0,
     /// Stops cells growing past the configured thumbnail size, leaving the rest of the region empty.
     limit_to_thumbnail_size: bool = false,

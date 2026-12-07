@@ -84,7 +84,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
 | `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows shows them one by one. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
 | `rebuilt.chatlog_monitor` | Kept across reloads, paused while they run. Rebuilt only when the log folders change, and destroyed when log monitoring is turned off. |
-| `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `ClientList` and `ThumbnailsAndList` modes only. |
+| `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `client_list` and `thumbnails_and_list` modes only. |
 
 ### Invariants
 
@@ -240,10 +240,10 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 ### Thumbnails and rendering
 
 - **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `AutoColorStore`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
-- **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `Thumbnails` and `ThumbnailsAndList` modes, keyed by `source_hwnd` to its roster client. Each pairs two windows:
+- **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `thumbnails` and `thumbnails_and_list` modes, keyed by `source_hwnd` to its roster client. Each pairs two windows:
   1. A layered popup with the client's DWM thumbnail (`DwmRegisterThumbnail`), or a plain fill on `WM_ERASEBKGND` when live preview is off for that character. `applyLivePreview()` registers or drops it when settings change.
   2. A layered window on top with the GDI overlay (border, texts, connection map, alerts).
-  - In `ClientList` and `Nothing` modes the set holds no thumbnails.
+  - In `client_list` and `nothing` modes the set holds no thumbnails.
   - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
 - Two `ThumbnailWindow` fields belong to other modules, which alone write them: `render_cache` to `thumbnail/overlay.zig`, and `is_dragged` to `drag/thumbnail.zig`, which also alone writes `ThumbnailSet.drag_grab`.
@@ -268,7 +268,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
-- `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `ClientList` and `ThumbnailsAndList` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
+- `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
 - Shared by the panels in `panels/`:
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart.
   - `panel_look.zig` (pure): what the History, Intel and Map panels share: how ages read and when the panels show.

@@ -2,6 +2,7 @@
 const std = @import("std");
 const chat_lines = @import("../chatlog/lines.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
+const wire = @import("../config/wire.zig");
 
 pub const LOCAL_CHANNEL = "Local";
 /// EVE starts each chatlog line with one, inside the UTF-16 file's own.
@@ -91,7 +92,7 @@ pub const Alert = enum {
     jump_cloning,
     conversation_invite,
 
-    /// The NotificationType it raises, spelled as notification.zig spells it.
+    /// The NotificationType it raises, by the name profiles save it under.
     pub fn notificationName(self: Alert) []const u8 {
         return switch (self) {
             .fleet_invite => "FleetInvite",
@@ -413,7 +414,7 @@ test "every alert line raises the notification it's named for" {
         try writer.writeAll(TEST_LINE_START);
         try alert.write(&writer, "Amarr");
         const raised = gamelog_events.classify(writer.buffered()) orelse return error.TestUnexpectedResult;
-        try testing.expectEqualStrings(alert.notificationName(), @tagName(raised.notification_type));
+        try testing.expectEqualStrings(alert.notificationName(), @tagName(wire.savedTag(raised.notification_type)));
     }
 }
 

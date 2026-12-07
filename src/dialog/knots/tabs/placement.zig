@@ -93,8 +93,8 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     const display = profile.child("display");
     // A search shows both modes' settings, so a match in the other mode is still found.
     const mode = display.get("placement_mode");
-    const shows_manual = mode == .Manual or window.search.isActive();
-    const shows_spaces = mode == .ThumbnailSpaces or window.search.isActive();
+    const shows_manual = mode == .manual or window.search.isActive();
+    const shows_spaces = mode == .thumbnail_spaces or window.search.isActive();
 
     const section = try window.widgets.openSection(context, "Thumbnail Placement", "Drag thumbnails where you want them, or let Thumbnail Spaces arrange them.", &style.section);
     try window.bind.segmented(context, display, "placement_mode", "Placement Mode", &.{ "Manual", "Thumbnail Spaces" });

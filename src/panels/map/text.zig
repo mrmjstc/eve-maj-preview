@@ -199,13 +199,13 @@ pub const Tooltip = struct {
 
 pub fn metricLabel(metric: MapMetric) []const u8 {
     return switch (metric) {
-        .Security => "Security",
-        .ShipKills => "Kills",
-        .PodKills => "Pods",
-        .NpcKills => "NPC",
-        .NpcDelta => "NPC delta",
-        .Jumps => "Jumps",
-        .Sovereignty => "Sov",
+        .security => "Security",
+        .ship_kills => "Kills",
+        .pod_kills => "Pods",
+        .npc_kills => "NPC",
+        .npc_delta => "NPC delta",
+        .jumps => "Jumps",
+        .sovereignty => "Sov",
         .FactionWarfare => "FW",
     };
 }
@@ -219,8 +219,8 @@ pub fn toggleLabel(toggle: look.Toggle) []const u8 {
 
 pub fn spanLabel(span: TrafficSpan) []const u8 {
     return switch (span) {
-        .Hour => "1h",
-        .Day => "24h",
+        .hour => "1h",
+        .day => "24h",
         .Week => "7d",
     };
 }
@@ -314,12 +314,12 @@ pub fn securityLegend() Legend {
 /// `span` is what Eve Stars summed the figures over; null for ESI's last hour.
 pub fn heatLegend(metric: MapMetric, peak: u32, has_stats: bool, span: ?TrafficSpan) Legend {
     const name = switch (metric) {
-        .Security, .Sovereignty, .FactionWarfare => "",
-        .ShipKills => "Ship kills",
-        .PodKills => "Pod kills",
-        .NpcKills => "NPC kills",
-        .NpcDelta => "NPC delta",
-        .Jumps => "Jumps",
+        .security, .sovereignty, .FactionWarfare => "",
+        .ship_kills => "Ship kills",
+        .pod_kills => "Pod kills",
+        .npc_kills => "NPC kills",
+        .npc_delta => "NPC delta",
+        .jumps => "Jumps",
     };
     var legend: Legend = .{ .title = if (span) |summed| .print("{s}, {s}", .{ name, spanLabel(summed) }) else .print("{s}", .{name}) };
     if (!has_stats) {
@@ -806,10 +806,10 @@ test "the delta legend waits for a second hour, then spans the largest change" {
 }
 
 test "a heat legend says why it has no scale" {
-    try testing.expectEqualStrings("Waiting for figures", heatLegend(.ShipKills, 0, false, null).rows[0].text.slice());
-    try testing.expectEqualStrings("None on the map", heatLegend(.ShipKills, 0, true, null).rows[0].text.slice());
-    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ShipKills, 5, true, .Week).title.slice());
-    const legend = heatLegend(.Jumps, 40, true, null);
+    try testing.expectEqualStrings("Waiting for figures", heatLegend(.ship_kills, 0, false, null).rows[0].text.slice());
+    try testing.expectEqualStrings("None on the map", heatLegend(.ship_kills, 0, true, null).rows[0].text.slice());
+    try testing.expectEqualStrings("Ship kills, 7d", heatLegend(.ship_kills, 5, true, .Week).title.slice());
+    const legend = heatLegend(.jumps, 40, true, null);
     try testing.expectEqualStrings("Jumps", legend.title.slice());
     try testing.expectEqualStrings("40", legend.ramp_high.slice());
 }

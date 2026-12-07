@@ -416,7 +416,7 @@ pub const ListWindow = struct {
         const hovered_address: usize = if (self.hovered_source_hwnd) |hovered| @intFromPtr(hovered) else 0;
         hasher.update(std.mem.asBytes(&hovered_address));
         // Rows are hashed before they're sorted, so the configured order has to be hashed itself.
-        if (list_settings.order == .ConfiguredCharacters) {
+        if (list_settings.order == .configured_characters) {
             for (self.config.characters.items) |character| hashString(&hasher, character.name);
         }
 
@@ -804,17 +804,17 @@ fn alertColor(alerts: *const NotificationStack) u32 {
 fn drawIndicator(canvas: pixel_buffer.Canvas, style: types.ListIndicatorStyle, center_x: i32, center_y: i32, argb: u32, glow_background: ?u32) void {
     const radius = if (glow_background != null) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS;
     switch (style) {
-        .Dot => {
+        .dot => {
             if (glow_background) |background| pixel_buffer.fillCircle(canvas, center_x, center_y, @floatFromInt(radius + list_look.GLOW_WIDTH), list_look.glowColor(argb, background));
             pixel_buffer.fillCircle(canvas, center_x, center_y, @floatFromInt(radius), argb);
         },
-        .Square => pixel_buffer.fillBox(canvas, .{
+        .square => pixel_buffer.fillBox(canvas, .{
             .left = center_x - radius,
             .top = center_y - radius,
             .right = center_x + radius,
             .bottom = center_y + radius,
         }, argb),
-        .None => {},
+        .none => {},
     }
 }
 

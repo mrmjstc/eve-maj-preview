@@ -48,7 +48,7 @@ pub fn isRecordedInHistory(hold: ?Hold) bool {
 pub fn hasAudibleAlert(settings: *const NotificationConfig, chat_rules: []const ChatAlertConfig, is_intel_muted: bool, effect: AudioEffect) bool {
     if (!settings.enabled) return false;
     for (std.enums.values(NotificationType)) |notification_type| {
-        if (notification_type == .ChatIntel and is_intel_muted) continue;
+        if (notification_type == .chat_intel and is_intel_muted) continue;
         const type_config = settings.getTypeConfig(notification_type);
         if (type_config.enabled and plays(&type_config, effect)) return true;
     }
@@ -131,12 +131,12 @@ test "history leaves out a notification that was switched off" {
 
 test "speech and sound count only for alert types that can still fire" {
     var settings: NotificationConfig = .{};
-    settings.type_configs.map.getPtr(.FleetInvite).* = .{ .tts_enabled = true, .enabled = false };
-    settings.type_configs.map.getPtr(.Docking).* = .{ .sound_enabled = true };
+    settings.type_configs.map.getPtr(.fleet_invite).* = .{ .tts_enabled = true, .enabled = false };
+    settings.type_configs.map.getPtr(.docking).* = .{ .sound_enabled = true };
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .speech));
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .sound));
 
-    settings.type_configs.map.getPtr(.FleetInvite).enabled = true;
+    settings.type_configs.map.getPtr(.fleet_invite).enabled = true;
     try testing.expect(hasAudibleAlert(&settings, &.{}, false, .speech));
     settings.enabled = false;
     try testing.expect(!hasAudibleAlert(&settings, &.{}, false, .speech));

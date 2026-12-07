@@ -496,11 +496,11 @@ pub const HistoryPanelWindow = struct {
 
 fn setCategoryEnabled(store: *config_mod.ProfileStore, category: notification.NotificationCategory, is_enabled: bool) void {
     switch (category) {
-        .Fleet => store.update(.{ .history_panel = .{ .show_fleet = is_enabled } }),
-        .Mining => store.update(.{ .history_panel = .{ .show_mining = is_enabled } }),
-        .Combat => store.update(.{ .history_panel = .{ .show_combat = is_enabled } }),
-        .Navigation => store.update(.{ .history_panel = .{ .show_navigation = is_enabled } }),
-        .Chat => store.update(.{ .history_panel = .{ .show_chat = is_enabled } }),
-        .General => store.update(.{ .history_panel = .{ .show_general = is_enabled } }),
+        .fleet => store.update(.{ .history_panel = .{ .show_fleet = is_enabled } }),
+        .mining => store.update(.{ .history_panel = .{ .show_mining = is_enabled } }),
+        .combat => store.update(.{ .history_panel = .{ .show_combat = is_enabled } }),
+        .navigation => store.update(.{ .history_panel = .{ .show_navigation = is_enabled } }),
+        .chat => store.update(.{ .history_panel = .{ .show_chat = is_enabled } }),
+        .general => store.update(.{ .history_panel = .{ .show_general = is_enabled } }),
     }
 }

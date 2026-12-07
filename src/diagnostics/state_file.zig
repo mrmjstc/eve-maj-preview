@@ -3,6 +3,7 @@ const std = @import("std");
 const state = @import("../thumbnail/state.zig");
 const notification = @import("../notifications/notification.zig");
 const types = @import("../config/types.zig");
+const wire = @import("../config/wire.zig");
 const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
@@ -57,7 +58,7 @@ pub const Snapshot = struct {
     };
 
     pub const Alert = struct {
-        notification_type: NotificationType,
+        notification_type: wire.WireEnum(NotificationType),
         /// Borrows from the client's alert stack.
         text: []const u8,
         shows_text: bool,
@@ -72,7 +73,7 @@ pub const Snapshot = struct {
     };
 
     pub const HistoryEntry = struct {
-        notification_type: NotificationType,
+        notification_type: wire.WireEnum(NotificationType),
         /// Borrows from the history entry.
         character_name: []const u8,
         /// Borrows from the history entry.
@@ -108,12 +109,12 @@ pub const Snapshot = struct {
         shows_border: bool,
         border_width: u8,
         border_color: u32,
-        border_style: types.BorderStyle,
+        border_style: wire.WireEnum(types.BorderStyle),
         shows_exclusion: bool,
-        exclusion_style: types.ExclusionOverlayStyle,
+        exclusion_style: wire.WireEnum(types.ExclusionOverlayStyle),
         exclusion_color: u32,
         shows_check_mark: bool,
-        check_mark_style: types.CheckMarkOverlayStyle,
+        check_mark_style: wire.WireEnum(types.CheckMarkOverlayStyle),
         check_mark_color: u32,
         texts: []const Text,
         /// The alert block's background; null while no alert text shows.

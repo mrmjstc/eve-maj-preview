@@ -23,7 +23,7 @@ pub const CharacterNameText = struct {
     shown: bool = true,
     color: u32 = 0xFFFFFF,
     uses_unique_colors: bool = false,
-    style: TextStyle(.{ .position = .TopLeft }) = .{},
+    style: TextStyle(.{ .position = .top_left }) = .{},
 
     pub fn validate(self: *CharacterNameText) void {
         ranges_mod.clamp(CharacterNameText, self);
@@ -37,7 +37,7 @@ pub const SystemNameText = struct {
     shown: bool = false,
     color: u32 = 0xFFFFFF,
     uses_unique_colors: bool = false,
-    style: TextStyle(.{ .position = .BottomLeft }) = .{},
+    style: TextStyle(.{ .position = .bottom_left }) = .{},
     /// Replaces the name with a map of the systems a few gates out.
     show_connections: bool = false,
     connection_jumps: u8 = 1,
@@ -62,7 +62,7 @@ pub const SystemNameText = struct {
 pub const QuickGroupBadgeText = struct {
     shown: bool = true,
     color: u32 = 0xFF44FF44,
-    style: TextStyle(.{ .position = .RightCenter }) = .{},
+    style: TextStyle(.{ .position = .right_center }) = .{},
 
     pub fn validate(self: *QuickGroupBadgeText) void {
         ranges_mod.clamp(QuickGroupBadgeText, self);
@@ -75,7 +75,7 @@ pub const QuickGroupBadgeText = struct {
 pub const SessionTimerText = struct {
     shown: bool = false,
     color: u32 = 0xFFFFFF,
-    style: TextStyle(.{ .position = .RightCenter, .offset_y = -24 }) = .{},
+    style: TextStyle(.{ .position = .right_center, .offset_y = -24 }) = .{},
 
     pub fn validate(self: *SessionTimerText) void {
         ranges_mod.clamp(SessionTimerText, self);
@@ -86,7 +86,7 @@ pub const SessionTimerText = struct {
 
 /// Where and how a thumbnail draws its alerts; what they say and their colour are notifications'.
 pub const AlertText = struct {
-    style: TextStyle(.{ .position = .Center }) = .{},
+    style: TextStyle(.{ .position = .center }) = .{},
 
     pub fn validate(self: *AlertText) void {
         ranges_mod.clamp(AlertText, self);
@@ -98,8 +98,8 @@ pub const AlertText = struct {
 /// The incoming and outgoing DPS texts; combat holds what the tracker measures.
 pub const CombatText = struct {
     shown: bool = false,
-    incoming: DpsText(activity.INCOMING_COLOR, .{ .position = .TopCenter }) = .{},
-    outgoing: DpsText(activity.OUTGOING_COLOR, .{ .position = .TopCenter, .offset_y = 24 }) = .{},
+    incoming: DpsText(activity.INCOMING_COLOR, .{ .position = .top_center }) = .{},
+    outgoing: DpsText(activity.OUTGOING_COLOR, .{ .position = .top_center, .offset_y = 24 }) = .{},
 
     pub fn validate(self: *CombatText) void {
         ranges_mod.clamp(CombatText, self);
@@ -117,7 +117,7 @@ pub const MiningText = struct {
     show_lasers: bool = true,
     show_prefix: bool = true,
     color: u32 = activity.MINING_COLOR,
-    style: TextStyle(.{ .position = .BottomRight }) = .{},
+    style: TextStyle(.{ .position = .bottom_right }) = .{},
 
     pub fn validate(self: *MiningText) void {
         ranges_mod.clamp(MiningText, self);
@@ -131,7 +131,7 @@ pub const BountyText = struct {
     shown: bool = false,
     show_prefix: bool = true,
     color: u32 = activity.BOUNTY_COLOR,
-    style: TextStyle(.{ .position = .TopRight }) = .{},
+    style: TextStyle(.{ .position = .top_right }) = .{},
 
     pub fn validate(self: *BountyText) void {
         ranges_mod.clamp(BountyText, self);
@@ -147,7 +147,7 @@ pub const ResourcesText = struct {
     show_ram: bool = true,
     show_vram: bool = true,
     color: u32 = 0xFFFFFFFF,
-    style: TextStyle(.{ .position = .LeftCenter }) = .{},
+    style: TextStyle(.{ .position = .left_center }) = .{},
 
     pub fn validate(self: *ResourcesText) void {
         ranges_mod.clamp(ResourcesText, self);
@@ -160,7 +160,7 @@ pub const ResourcesText = struct {
 pub const PingText = struct {
     shown: bool = false,
     color: u32 = 0xFFFFFFFF,
-    style: TextStyle(.{ .position = .RightCenter, .offset_y = 24 }) = .{},
+    style: TextStyle(.{ .position = .right_center, .offset_y = 24 }) = .{},
 
     pub fn validate(self: *PingText) void {
         ranges_mod.clamp(PingText, self);
@@ -212,17 +212,17 @@ pub const ThumbnailConfig = struct {
     border_width: u8 = 2,
     /// Null follows accent_color, see Config.focusedBorderColor.
     border_color: ?u32 = null,
-    border_style: types.BorderStyle = .Solid,
+    border_style: types.BorderStyle = .solid,
     show_border_when_inactive: bool = false,
     inactive_border_width: u8 = 2,
     inactive_border_color: u32 = 0xFF606060,
-    inactive_border_style: types.BorderStyle = .Solid,
+    inactive_border_style: types.BorderStyle = .solid,
     /// Every overlay text's master switch.
     show_text: bool = true,
     use_unique_character_border_colors: bool = false,
-    exclusion_overlay_style: types.ExclusionOverlayStyle = .X,
+    exclusion_overlay_style: types.ExclusionOverlayStyle = .x,
     exclusion_overlay_color: u32 = 0x33A62222,
-    check_mark_overlay_style: types.CheckMarkOverlayStyle = .Check,
+    check_mark_overlay_style: types.CheckMarkOverlayStyle = .check,
     check_mark_overlay_color: u32 = 0x332EB84D,
     character_name_text: CharacterNameText = .{},
     system_name_text: SystemNameText = .{},
@@ -290,7 +290,7 @@ pub fn TextStyle(comptime placement: TextPlacement) type {
         offset_y: i32 = placement.offset_y,
         font_name: []const u8 = types.DEFAULT_FONT,
         font_size: i32 = types.DEFAULT_FONT_SIZE,
-        font_weight: types.FontWeight = .Regular,
+        font_weight: types.FontWeight = .regular,
         bg_color: u32 = TEXT_BG_COLOR,
 
         const Self = @This();

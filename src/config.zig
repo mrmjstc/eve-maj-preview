@@ -334,7 +334,7 @@ pub const Config = struct {
     }
 
     pub fn showsLivePreview(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "preview", .Default).showsLive(self.thumbnail.show_live_preview);
+        return self.characterSetting(character_name, "preview", .default).showsLive(self.thumbnail.show_live_preview);
     }
 
     /// `active_border_color` is the character's focused border colour, which blank_dims_border dims.
@@ -357,14 +357,14 @@ pub const Config = struct {
     /// The colour settings of whichever view is shown, since the client list alone has its own.
     pub fn shownColors(self: *const Config) ShownColors {
         return switch (self.display.view_mode) {
-            .ClientList => .{
+            .client_list => .{
                 .system_name_color = self.list_view.system_name_color,
                 .active_color = self.listActiveColor(),
                 .uses_unique_system_colors = self.list_view.use_unique_system_colors,
                 .uses_unique_name_colors = self.list_view.use_unique_character_name_colors,
                 .uses_unique_border_colors = self.list_view.use_unique_active_colors,
             },
-            .Thumbnails, .ThumbnailsAndList, .Nothing => .{
+            .thumbnails, .thumbnails_and_list, .nothing => .{
                 .system_name_color = self.thumbnail.system_name_text.color,
                 .active_color = self.focusedBorderColor(),
                 .uses_unique_system_colors = self.thumbnail.system_name_text.uses_unique_colors,
@@ -377,8 +377,8 @@ pub const Config = struct {
     /// The focus auto-hide of whichever view is shown, since the client list alone has its own.
     pub fn shownAutoHide(self: *const Config) AutoHide {
         return switch (self.display.view_mode) {
-            .ClientList => .{ .is_enabled = self.list_view.hide_when_no_eve_focus, .delay_ms = self.list_view.hide_debounce_ms },
-            .Thumbnails, .ThumbnailsAndList, .Nothing => .{
+            .client_list => .{ .is_enabled = self.list_view.hide_when_no_eve_focus, .delay_ms = self.list_view.hide_debounce_ms },
+            .thumbnails, .thumbnails_and_list, .nothing => .{
                 .is_enabled = self.thumbnail.hide_when_no_eve_focus,
                 .delay_ms = self.thumbnail.hide_debounce_ms,
             },
@@ -394,7 +394,7 @@ pub const Config = struct {
     /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
-        const has_alerts = notifications.enabled and (notifications.getTypeConfig(.MiningIdle).enabled or notifications.getTypeConfig(.MiningStopped).enabled);
+        const has_alerts = notifications.enabled and (notifications.getTypeConfig(.mining_idle).enabled or notifications.getTypeConfig(.mining_stopped).enabled);
         return has_alerts or self.showsMiningRate();
     }
 
@@ -521,7 +521,7 @@ test "shownColors follows the client list's own settings in its view" {
     defer config.deinit();
 
     try testing.expectEqual(@as(u32, 0xFF000003), config.shownColors().system_name_color);
-    config.display.view_mode = .Thumbnails;
+    config.display.view_mode = .thumbnails;
     try testing.expectEqual(@as(u32, 0xFF000004), config.shownColors().system_name_color);
 }
 
@@ -552,7 +552,7 @@ test "a tracker runs for the shown client list's rate without the thumbnails' ov
 
     try testing.expect(config.tracksMining());
     try testing.expect(!config.tracksCombat());
-    config.display.view_mode = .Thumbnails;
+    config.display.view_mode = .thumbnails;
     try testing.expect(!config.tracksMining());
     config.thumbnail.mining_text.shown = true;
     try testing.expect(config.tracksMining());
@@ -565,7 +565,7 @@ test "the mining tracker runs for Laser Idle or Mining Stopped with no rate show
     defer config.deinit();
 
     try testing.expect(config.tracksMining());
-    config.notifications.type_configs.map.getPtr(.MiningIdle).enabled = false;
+    config.notifications.type_configs.map.getPtr(.mining_idle).enabled = false;
     try testing.expect(!config.tracksMining());
 }
 
@@ -575,7 +575,7 @@ test "an alert type given in part keeps its own defaults for the fields left out
     );
     defer config.deinit();
 
-    const type_config = config.notifications.getTypeConfig(.CycleExclusion);
+    const type_config = config.notifications.getTypeConfig(.cycle_exclusion);
     try testing.expectEqualStrings("Out", type_config.custom_text orelse "");
     try testing.expectEqual(@as(u32, 0), type_config.throttle_ms);
     try testing.expectEqual(@as(u32, 3000), type_config.duration_ms);

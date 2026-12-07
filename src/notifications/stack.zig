@@ -222,17 +222,17 @@ test "an empty stack reveals nothing" {
 test "one revealing entry among others reveals the thumbnail" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
     try testing.expect(!notifications.revealsThumbnail());
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, true, 0));
     try testing.expect(notifications.revealsThumbnail());
 }
 
 test "the thumbnail stops being revealed once the revealing entry expires" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, true, 500));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, true, 500));
     try testing.expect(notifications.expire(testing.allocator, .{ .ms = 1500 }));
     try testing.expect(!notifications.revealsThumbnail());
     try testing.expectEqual(1, notifications.entry_count);
@@ -241,9 +241,9 @@ test "the thumbnail stops being revealed once the revealing entry expires" {
 test "a timed entry changes the stack once it's about to expire, a permanent one never" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
     try testing.expect(!notifications.changesWithin(.{ .ms = 100_000 }, 1000));
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, false, 5000));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, false, 5000));
     try testing.expect(!notifications.changesWithin(.{ .ms = 4999 }, 1000));
     try testing.expect(notifications.changesWithin(.{ .ms = 5000 }, 1000));
 }
@@ -251,12 +251,12 @@ test "a timed entry changes the stack once it's about to expire, a permanent one
 test "dismissing log-driven entries keeps the user's own actions" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    notifications.push(testing.allocator, try testEntry(.ProfileSwitch, false, 0));
-    notifications.push(testing.allocator, try testEntry(.TakingDamage, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.profile_switch, false, 0));
+    notifications.push(testing.allocator, try testEntry(.taking_damage, false, 0));
     try testing.expect(notifications.dismissLogDriven(testing.allocator));
     try testing.expectEqual(1, notifications.entry_count);
-    try testing.expectEqual(notification.NotificationType.ProfileSwitch, notifications.entries[0].notification_type);
+    try testing.expectEqual(notification.NotificationType.profile_switch, notifications.entries[0].notification_type);
     try testing.expect(!notifications.dismissLogDriven(testing.allocator));
 }
 
@@ -264,19 +264,19 @@ test "newestWithText skips entries without text, which newest still returns" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
     try testing.expect(notifications.newestWithText() == null);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
-    var silent = try testEntry(.FleetFollow, false, 0);
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
+    var silent = try testEntry(.fleet_follow, false, 0);
     silent.shows_text = false;
     notifications.push(testing.allocator, silent);
-    try testing.expectEqual(notification.NotificationType.FleetFollow, notifications.newest().?.notification_type);
-    try testing.expectEqual(notification.NotificationType.FleetInvite, notifications.newestWithText().?.notification_type);
+    try testing.expectEqual(notification.NotificationType.fleet_follow, notifications.newest().?.notification_type);
+    try testing.expectEqual(notification.NotificationType.fleet_invite, notifications.newestWithText().?.notification_type);
 }
 
 test "pushing a type already shown replaces its entry" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, true, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, false, 0));
     try testing.expectEqual(1, notifications.entry_count);
     try testing.expect(!notifications.revealsThumbnail());
 }
@@ -284,10 +284,10 @@ test "pushing a type already shown replaces its entry" {
 test "a full stack evicts its oldest entry" {
     var notifications: NotificationStack = .{};
     defer notifications.deinit(testing.allocator);
-    notifications.push(testing.allocator, try testEntry(.FleetInvite, true, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetFollow, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetRegroup, false, 0));
-    notifications.push(testing.allocator, try testEntry(.FleetDisband, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_invite, true, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_follow, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_regroup, false, 0));
+    notifications.push(testing.allocator, try testEntry(.fleet_disband, false, 0));
     try testing.expectEqual(CAPACITY, notifications.entry_count);
     try testing.expect(!notifications.revealsThumbnail());
 }

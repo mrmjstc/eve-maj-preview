@@ -127,7 +127,7 @@ pub const GlobalConfig = struct {
     disable_update_checks: bool = false,
     /// Installs what the startup check finds before the app starts; does nothing while disable_update_checks is set.
     auto_update: bool = false,
-    update_channel: types.UpdateChannel = .Stable,
+    update_channel: types.UpdateChannel = .stable,
     run_on_startup: bool = false,
     auto_register_protocol: bool = true,
     protocol_links: ProtocolLinksConfig = .{},
@@ -136,7 +136,7 @@ pub const GlobalConfig = struct {
     advanced_mode: bool = false,
     move_on_profile_switch: bool = false,
     ore_table: std.ArrayList(OrePriceConfig) = .empty,
-    ore_price_refresh: types.OrePriceRefresh = .Never,
+    ore_price_refresh: types.OrePriceRefresh = .never,
     /// Unix seconds of the last successful price fetch, or 0 if never.
     ore_prices_fetched_at_seconds: i64 = 0,
     evestars_enabled: bool = true,

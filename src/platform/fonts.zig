@@ -22,29 +22,29 @@ const BUNDLED_FONTS = [_]BundledFont{
 
 const BundledFont = struct { name: []const u8, data: []const u8 };
 
-/// Tag names are saved in profiles.
+/// Saved in profiles by its tags' wire.jsonTag names.
 pub const FontWeight = enum {
-    Regular,
-    Bold,
-    Italic,
-    BoldItalic,
+    regular,
+    bold,
+    italic,
+    bold_italic,
 
     pub fn toWin32Weight(self: FontWeight) i32 {
         return switch (self) {
-            .Regular, .Italic => win32.FW_NORMAL,
-            .Bold, .BoldItalic => win32.FW_BOLD,
+            .regular, .italic => win32.FW_NORMAL,
+            .bold, .bold_italic => win32.FW_BOLD,
         };
     }
 
     pub fn isItalic(self: FontWeight) bool {
-        return self == .Italic or self == .BoldItalic;
+        return self == .italic or self == .bold_italic;
     }
 
     /// The same, in bold.
     pub fn bolded(self: FontWeight) FontWeight {
         return switch (self) {
-            .Regular, .Bold => .Bold,
-            .Italic, .BoldItalic => .BoldItalic,
+            .regular, .bold => .bold,
+            .italic, .bold_italic => .bold_italic,
         };
     }
 };

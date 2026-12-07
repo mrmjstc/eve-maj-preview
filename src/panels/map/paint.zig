@@ -247,7 +247,7 @@ pub const Painter = struct {
     /// The span Eve Stars sums `metric` over; null for the last hour, which ESI gives.
     fn pickedSpan(self: *const Painter, metric: MapMetric) ?TrafficSpan {
         const map_settings = &self.config.map_panel;
-        if (!metric_segments.isSpannedMetric(metric) or !self.has_eve_stars or !map_settings.live_stats or map_settings.traffic_span == .Hour) return null;
+        if (!metric_segments.isSpannedMetric(metric) or !self.has_eve_stars or !map_settings.live_stats or map_settings.traffic_span == .hour) return null;
         return map_settings.traffic_span;
     }
 
@@ -508,20 +508,20 @@ pub const Painter = struct {
         var region_occupiers: [universe.REGION_COUNT]u8 = @splat(faction_warfare.NO_FACTION);
         if (scene.stats) |stats| {
             switch (metric) {
-                .Sovereignty => {
+                .sovereignty => {
                     region_holders = ownership.regionHolders(stats);
                     ranks = .fromHolders(stats, &region_holders, scene.logo_colors);
                 },
                 .FactionWarfare => region_occupiers = ownership.regionOccupiers(stats),
-                .Security, .ShipKills, .PodKills, .NpcKills, .NpcDelta, .Jumps => {},
+                .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => {},
             }
         }
         for (overview.bubbles, totals, 0..) |bubble, total, index| {
             const region: RegionIndex = @intCast(index);
             const metric_color = switch (metric) {
-                .Sovereignty => ranks.colorOf(region_holders[region]),
+                .sovereignty => ranks.colorOf(region_holders[region]),
                 .FactionWarfare => if (region_occupiers[region] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region]),
-                .Security, .ShipKills, .PodKills, .NpcKills, .NpcDelta, .Jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
+                .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
             const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region]) else metric_color;
             look.drawMarker(canvas, bubble.x, bubble.y, bubble.radius, bubble_color);
@@ -1419,10 +1419,10 @@ fn drawHaloWideText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color:
 /// `nodes` are the systems shown.
 fn legendFor(scene: Scene, paint: *const MapPaint, nodes: []const layout_mod.Node) text_mod.Legend {
     return switch (paint.metric) {
-        .Security => text_mod.securityLegend(),
-        .ShipKills, .PodKills, .NpcKills, .Jumps => text_mod.heatLegend(paint.metric, paint.peak, paint.traffic != null, paint.span),
-        .NpcDelta => text_mod.deltaLegend(paint.peak, if (scene.stats) |stats| stats.has_npc_delta else false),
-        .Sovereignty => text_mod.sovereigntyLegend(&paint.holders, scene.stats),
+        .security => text_mod.securityLegend(),
+        .ship_kills, .pod_kills, .npc_kills, .jumps => text_mod.heatLegend(paint.metric, paint.peak, paint.traffic != null, paint.span),
+        .npc_delta => text_mod.deltaLegend(paint.peak, if (scene.stats) |stats| stats.has_npc_delta else false),
+        .sovereignty => text_mod.sovereigntyLegend(&paint.holders, scene.stats),
         .FactionWarfare => text_mod.warfareLegend(scene.stats, nodes),
     };
 }

@@ -69,13 +69,13 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     };
     if (isAlertRepeat(context.records.shown_alert_group.*, notification.alert_group)) return;
     context.records.shown_alert_group.* = notification.alert_group;
-    if (notification.notification_type == .ChatIntel and context.config.intel_panel.mute_sounds) return;
+    if (notification.notification_type == .chat_intel and context.config.intel_panel.mute_sounds) return;
 
     const spoken_name: ?[]const u8 = if (settings.tts_speak_character_name and client.character_name.len > 0)
         (if (settings.tts_use_display_name) client.display_name else client.character_name)
     else
         null;
-    context.alert_effects.play(settings, type_config, text, spoken_name, notification_mod.notificationCategory(notification.notification_type) == .Chat);
+    context.alert_effects.play(settings, type_config, text, spoken_name, notification_mod.notificationCategory(notification.notification_type) == .chat);
 }
 
 /// Lists intel in `intel_history`, shown or not, measured from the nearest client; dropped with no client running.
@@ -99,7 +99,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
     // A u8 is at most three digits.
     const jumps = std.mem.print(&jumps_buf, "{d}", .{nearest.jumps}) catch unreachable;
     const notification: notification_mod.Notification = .{
-        .notification_type = .ChatIntel,
+        .notification_type = .chat_intel,
         .target = universe.systemName(system),
         .message = message,
         .jumps = jumps,
@@ -110,7 +110,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
         .source_hwnd = client.hwnd,
         .character_name = client.character_name,
         .text = text,
-        .notification_type = .ChatIntel,
+        .notification_type = .chat_intel,
         .timestamp = win32.Ticks.now(),
         .character_color = client.character_color,
         .lead = systemLead(context, notification, text, .known_only),
@@ -213,7 +213,7 @@ fn holdFor(context: Context, client: *const Client, notification_type: notificat
 /// Once per alert group, so other clients' copies aren't listed again.
 fn record(context: Context, client: *const Client, notification: notification_mod.Notification, text: []const u8, type_config: config_mod.NotificationTypeConfig, lead: ?notification_mod.Lead, now: win32.Ticks) void {
     // Intel belongs to the Intel Panel and the map, which list every report through listIntel.
-    if (notification.notification_type == .ChatIntel) return;
+    if (notification.notification_type == .chat_intel) return;
     if (isAlertRepeat(context.records.recorded_alert_group.*, notification.alert_group)) return;
     context.records.recorded_alert_group.* = notification.alert_group;
     // Null uses the type's own colour; only a chat rule sets its own.

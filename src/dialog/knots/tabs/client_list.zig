@@ -397,7 +397,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
     const name_inset: f32 = if (sample.is_name_part or sample.stats.len > 0) look.scaled(PART_PADDING) else 0;
     const has_right_part = sample.state == .inactive and (sample.right == .notification or (sample.is_system_part and !look.is_grouped));
     const right_inset: f32 = if (has_right_part) look.scaled(PART_PADDING) else 0;
-    const has_indicator = look.indicator != .None;
+    const has_indicator = look.indicator != .none;
     const row_style = try arena.create(ui.Style);
     row_style.* = .{
         .width = .grow(),
@@ -577,8 +577,8 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .active_color = active_color,
         .name_colors = name_colors,
         .system_colors = system_colors,
-        .notification_color = profile.notifications.getTypeConfig(.FleetInvite).text_color orelse list_settings.notification_color,
-        .chip_color = profile.notifications.getTypeConfig(.FleetInvite).chip_color orelse list_settings.notification_chip_color,
+        .notification_color = profile.notifications.getTypeConfig(.fleet_invite).text_color orelse list_settings.notification_color,
+        .chip_color = profile.notifications.getTypeConfig(.fleet_invite).chip_color orelse list_settings.notification_chip_color,
         .name_size = @as(f32, @floatFromInt(list_settings.font_size)) * scale,
         .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(list_settings.font_size))) * scale,
         .small_font_size = list_look.smallFontSize(list_settings.font_size),
@@ -611,9 +611,9 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
 fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *const Look) !void {
     const diameter = look.scaled(2 * (if (is_lit) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS));
     const shape: ui.Style = switch (look.indicator) {
-        .Dot => .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } },
-        .Square => .{ .width = .fixed(diameter), .height = .fixed(diameter) },
-        .None => return,
+        .dot => .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } },
+        .square => .{ .width = .fixed(diameter), .height = .fixed(diameter) },
+        .none => return,
     };
     const arena = context.arena();
     const slot_style = try arena.create(ui.Style);

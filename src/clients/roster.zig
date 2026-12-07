@@ -445,7 +445,7 @@ test "logging out drops the client's alerts" {
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 0));
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
     roster.sync(&.{testWindow(1, "EVE", 0)});
 
     try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
@@ -456,7 +456,7 @@ test "a click dismisses click-suppressed alerts and bumps the revision" {
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 0));
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
     roster.recordClick(@ptrFromInt(1), .{ .ms = 2000 });
 
     try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
@@ -469,15 +469,15 @@ test "an alert past its duration expires; a profile switch clears the rest, thro
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
     const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
-    client.notifications.push(testing.allocator, try testAlert(.TakingDamage, 500));
-    client.notifications.push(testing.allocator, try testAlert(.MiningIdle, 0));
-    client.notifications.markShown(.MiningIdle, .{ .ms = 1000 });
+    client.notifications.push(testing.allocator, try testAlert(.taking_damage, 500));
+    client.notifications.push(testing.allocator, try testAlert(.mining_idle, 0));
+    client.notifications.markShown(.mining_idle, .{ .ms = 1000 });
     roster.expireAlerts(.{ .ms = 1600 });
     try testing.expectEqual(@as(usize, 1), client.notifications.items().len);
 
     roster.clearAlerts();
     try testing.expect(client.notifications.isEmpty());
-    try testing.expect(!client.notifications.isThrottled(.MiningIdle, 60_000, .{ .ms = 1700 }));
+    try testing.expect(!client.notifications.isThrottled(.mining_idle, 60_000, .{ .ms = 1700 }));
 }
 
 test "a window gone from Scout's list leaves the roster" {

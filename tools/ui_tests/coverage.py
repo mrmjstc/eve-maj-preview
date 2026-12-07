@@ -120,9 +120,11 @@ def json_name(field: str) -> str:
 
 
 def notification_types() -> list[str]:
+    """Each alert type's saved name, as wire.zig's jsonTag spells its tag."""
     source = NOTIFICATION_FILE.read_text(encoding="utf-8")
     body = re.search(r"pub const NotificationType = enum[^{]*\{(.*?)\n\s*(?:pub fn|\};)", source, re.S).group(1)
-    return re.findall(r"^\s+([A-Z]\w*),", body, re.M)
+    tags = re.findall(r"^\s+([a-z]\w*),", body, re.M)
+    return ["".join(word[:1].upper() + word[1:] for word in tag.split("_")) for tag in tags]
 
 
 def settings() -> dict[str, list[str]]:

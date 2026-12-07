@@ -39,7 +39,7 @@ const TYPES_IN_ORDER = blk: {
     var ordered: [std.enums.values(NotificationType).len]NotificationType = undefined;
     var listed_count: usize = 0;
     for (std.enums.values(notification.NotificationCategory)) |category| {
-        if (category == .Chat) continue;
+        if (category == .chat) continue;
         for (std.enums.values(NotificationType)) |notification_type| {
             if (notification.notificationCategory(notification_type) != category) continue;
             ordered[listed_count] = notification_type;
@@ -189,11 +189,11 @@ fn typeDetail(window: *Window, context: *ui.Frame, notification_type: Notificati
 
 /// What makes the few events with settings of their own fire, under their Timing.
 fn trigger(window: *Window, context: *ui.Frame, notification_type: NotificationType) !void {
-    if (notification_type == .TravelLeftBehind) {
+    if (notification_type == .travel_left_behind) {
         try travelTrigger(window, context);
-    } else if (notification_type == .MiningIdle) {
+    } else if (notification_type == .mining_idle) {
         try miningIdleTrigger(window, context);
-    } else if (notification_type == .MiningStopped) {
+    } else if (notification_type == .mining_stopped) {
         try miningStoppedTrigger(window, context);
     }
 }
@@ -248,102 +248,102 @@ fn typeLabel(notification_type: NotificationType) []const u8 {
 /// In English, capitalised like the sidebar's headings; boxedText translates it.
 fn categoryHeading(category: notification.NotificationCategory) []const u8 {
     return switch (category) {
-        .Fleet => "FLEET",
-        .Mining => "MINING",
-        .Combat => "COMBAT",
-        .Navigation => "NAVIGATION",
-        .Chat => "CHAT",
-        .General => "GENERAL",
+        .fleet => "FLEET",
+        .mining => "MINING",
+        .combat => "COMBAT",
+        .navigation => "NAVIGATION",
+        .chat => "CHAT",
+        .general => "GENERAL",
     };
 }
 
 fn englishLabel(notification_type: NotificationType) []const u8 {
     return switch (notification_type) {
-        .AggressionCantJump => "Aggression Can't Jump",
-        .AsteroidDepleted => "Asteroid Depleted",
-        .AutoMinimizeToggle => "Auto-Minimize Toggle",
-        .AutopilotApproaching => "Autopilot Approaching",
-        .AutopilotReached => "Autopilot Reached",
-        .BombLauncherEmpty => "Bomb Launcher Empty",
-        .CargoFull => "Cargo Full",
-        .ChatIntel => "Chat Intel",
-        .ChatKeyword => "Chat Keyword",
-        .CloakFailed => "Cloak Failed",
-        .CloakedCantWarp => "Cloaked Can't Warp",
-        .ConduitJump => "Conduit Jump",
-        .ConversationInvite => "Conversation Invite",
-        .CrystalBroke => "Crystal Broke",
-        .CycleExclusion => "Cycle Exclusion",
-        .Decloak => "Decloak",
-        .Docking => "Docking",
-        .EcmJammed => "ECM Jammed",
-        .FleetDisband => "Fleet Disband",
-        .FleetFollow => "Fleet Follow into Warp",
-        .FleetInvite => "Fleet Invite",
-        .FleetRegroup => "Fleet Regrouped",
-        .Generic => "Generic",
-        .GroupMembership => "Group Membership",
-        .HotkeySuspend => "Hotkeys Suspended/Resumed",
-        .JumpCloning => "Jump Cloning",
-        .JumpRange => "Jump Range",
-        .MiningCompression => "Mining Compression",
-        .MiningIdle => "Laser Idle",
-        .MiningStopped => "Mining Stopped",
-        .ObservatoryDecloak => "Observatory Decloak",
-        .ProfileSwitch => "Profile Switch",
-        .SavedPositionMove => "Moved to Saved Position",
-        .SelfDestruct => "Self-Destruct",
-        .SystemChange => "System Change",
-        .TakingDamage => "Taking Damage",
-        .TravelLeftBehind => "Left Behind",
-        .WarpBubble => "Warp Disrupted Bubble",
-        .WarpDisrupted => "Warp Disrupted",
-        .WarpScrambled => "Warp Scrambled",
+        .aggression_cant_jump => "Aggression Can't Jump",
+        .asteroid_depleted => "Asteroid Depleted",
+        .auto_minimize_toggle => "Auto-Minimize Toggle",
+        .autopilot_approaching => "Autopilot Approaching",
+        .autopilot_reached => "Autopilot Reached",
+        .bomb_launcher_empty => "Bomb Launcher Empty",
+        .cargo_full => "Cargo Full",
+        .chat_intel => "Chat Intel",
+        .chat_keyword => "Chat Keyword",
+        .cloak_failed => "Cloak Failed",
+        .cloaked_cant_warp => "Cloaked Can't Warp",
+        .conduit_jump => "Conduit Jump",
+        .conversation_invite => "Conversation Invite",
+        .crystal_broke => "Crystal Broke",
+        .cycle_exclusion => "Cycle Exclusion",
+        .decloak => "Decloak",
+        .docking => "Docking",
+        .ecm_jammed => "ECM Jammed",
+        .fleet_disband => "Fleet Disband",
+        .fleet_follow => "Fleet Follow into Warp",
+        .fleet_invite => "Fleet Invite",
+        .fleet_regroup => "Fleet Regrouped",
+        .generic => "Generic",
+        .group_membership => "Group Membership",
+        .hotkey_suspend => "Hotkeys Suspended/Resumed",
+        .jump_cloning => "Jump Cloning",
+        .jump_range => "Jump Range",
+        .mining_compression => "Mining Compression",
+        .mining_idle => "Laser Idle",
+        .mining_stopped => "Mining Stopped",
+        .observatory_decloak => "Observatory Decloak",
+        .profile_switch => "Profile Switch",
+        .saved_position_move => "Moved to Saved Position",
+        .self_destruct => "Self-Destruct",
+        .system_change => "System Change",
+        .taking_damage => "Taking Damage",
+        .travel_left_behind => "Left Behind",
+        .warp_bubble => "Warp Disrupted Bubble",
+        .warp_disrupted => "Warp Disrupted",
+        .warp_scrambled => "Warp Scrambled",
     };
 }
 
 fn englishShortLabel(notification_type: NotificationType) []const u8 {
     return switch (notification_type) {
-        .AggressionCantJump => "Aggression Timer",
-        .AsteroidDepleted => "Asteroid Empty",
-        .AutoMinimizeToggle => "Auto-Minimize",
-        .AutopilotApproaching => "AP Approaching",
-        .AutopilotReached => "Waypoint Reached",
-        .BombLauncherEmpty => "Out of Bombs",
-        .CargoFull => "Cargo Full",
-        .ChatIntel => "Chat Intel",
-        .ChatKeyword => "Chat Keyword",
-        .CloakFailed => "Cloak Failed",
-        .CloakedCantWarp => "Cloaked Warp",
-        .ConduitJump => "Conduit Jump",
-        .ConversationInvite => "Convo Invite",
-        .CrystalBroke => "Crystal Broke",
-        .CycleExclusion => "Cycle Exclusion",
-        .Decloak => "Decloak",
-        .Docking => "Docking",
-        .EcmJammed => "ECM Jammed",
-        .FleetDisband => "Fleet Disband",
-        .FleetFollow => "Fleet Follow",
-        .FleetInvite => "Fleet Invite",
-        .FleetRegroup => "Fleet Regrouped",
-        .Generic => "Generic",
-        .GroupMembership => "Group Membership",
-        .HotkeySuspend => "Hotkey Suspend",
-        .JumpCloning => "Jump Cloning",
-        .JumpRange => "Jump Range",
-        .MiningCompression => "Compression",
-        .MiningIdle => "Laser Idle",
-        .MiningStopped => "Mining Stopped",
-        .ObservatoryDecloak => "Obs Decloak",
-        .ProfileSwitch => "Profile Switch",
-        .SavedPositionMove => "Saved Position",
-        .SelfDestruct => "Self-Destruct",
-        .SystemChange => "System Change",
-        .TakingDamage => "Taking Damage",
-        .TravelLeftBehind => "Left Behind",
-        .WarpBubble => "Warp Bubble",
-        .WarpDisrupted => "Warp Disrupted",
-        .WarpScrambled => "Warp Scrambled",
+        .aggression_cant_jump => "Aggression Timer",
+        .asteroid_depleted => "Asteroid Empty",
+        .auto_minimize_toggle => "Auto-Minimize",
+        .autopilot_approaching => "AP Approaching",
+        .autopilot_reached => "Waypoint Reached",
+        .bomb_launcher_empty => "Out of Bombs",
+        .cargo_full => "Cargo Full",
+        .chat_intel => "Chat Intel",
+        .chat_keyword => "Chat Keyword",
+        .cloak_failed => "Cloak Failed",
+        .cloaked_cant_warp => "Cloaked Warp",
+        .conduit_jump => "Conduit Jump",
+        .conversation_invite => "Convo Invite",
+        .crystal_broke => "Crystal Broke",
+        .cycle_exclusion => "Cycle Exclusion",
+        .decloak => "Decloak",
+        .docking => "Docking",
+        .ecm_jammed => "ECM Jammed",
+        .fleet_disband => "Fleet Disband",
+        .fleet_follow => "Fleet Follow",
+        .fleet_invite => "Fleet Invite",
+        .fleet_regroup => "Fleet Regrouped",
+        .generic => "Generic",
+        .group_membership => "Group Membership",
+        .hotkey_suspend => "Hotkey Suspend",
+        .jump_cloning => "Jump Cloning",
+        .jump_range => "Jump Range",
+        .mining_compression => "Compression",
+        .mining_idle => "Laser Idle",
+        .mining_stopped => "Mining Stopped",
+        .observatory_decloak => "Obs Decloak",
+        .profile_switch => "Profile Switch",
+        .saved_position_move => "Saved Position",
+        .self_destruct => "Self-Destruct",
+        .system_change => "System Change",
+        .taking_damage => "Taking Damage",
+        .travel_left_behind => "Left Behind",
+        .warp_bubble => "Warp Bubble",
+        .warp_disrupted => "Warp Disrupted",
+        .warp_scrambled => "Warp Scrambled",
     };
 }
 
@@ -439,7 +439,7 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
         try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.list_view.notification_chip_color));
         try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
     }
-    if (notification_type == .ChatIntel) {
+    if (notification_type == .chat_intel) {
         try window.bind.toggle(context, ref, "color_system_name", "Color System Name");
         try window.widgets.hintText(context, .src(@src()), "Uses the same color as the system's name on thumbnails, when the text starts with the system.");
     }

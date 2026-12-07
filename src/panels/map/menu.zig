@@ -56,7 +56,7 @@ pub const Context = struct {
     avoidance: evestars.Avoidance = .none,
     /// The constellation or region on the list that covers the menu's system; empty unless `avoidance` is .in_area.
     avoided_area: []const u8 = "",
-    preference: RoutePreference = .Shorter,
+    preference: RoutePreference = .shorter,
     uses_ansiblex: bool = false,
     sets_every_waypoint: bool = false,
 };
@@ -298,9 +298,9 @@ pub fn individualRow(targets: *const Targets) ?usize {
 /// What a click moves `preference` on to, round in the game's order.
 pub fn nextPreference(preference: RoutePreference) RoutePreference {
     return switch (preference) {
-        .Shorter => .Safer,
-        .Safer => .LessSecure,
-        .LessSecure => .Shorter,
+        .shorter => .safer,
+        .safer => .LessSecure,
+        .LessSecure => .shorter,
     };
 }
 
@@ -461,8 +461,8 @@ fn siteGlyph(site: system_links.Site) glyphs.Glyph {
 
 fn preferenceName(preference: RoutePreference) []const u8 {
     return switch (preference) {
-        .Shorter => "Shorter",
-        .Safer => "Safer",
+        .shorter => "Shorter",
+        .safer => "Safer",
         .LessSecure => "Less Secure",
     };
 }
@@ -622,10 +622,10 @@ test "a target's row says why it may not get the route, and a group's gives its 
 }
 
 test "the route preference comes back round to where it started, its row naming the others in order" {
-    const row = preferenceRow(.Safer);
+    const row = preferenceRow(.safer);
     try testing.expectEqualStrings("Safer", row.text.slice());
     try testing.expectEqualStrings("Less Secure, Shorter", row.value.slice());
-    try testing.expectEqual(RoutePreference.Shorter, nextPreference(nextPreference(nextPreference(.Shorter))));
+    try testing.expectEqual(RoutePreference.shorter, nextPreference(nextPreference(nextPreference(.shorter))));
 }
 
 test "a ship's menu row gives its range as the value" {

@@ -108,7 +108,7 @@ pub const CachedFont = struct {
     /// The settings `handle` was made from; owns `name`, since the config frees its own on a rename.
     name: []const u8 = "",
     size: i32 = 0,
-    weight: fonts.FontWeight = .Regular,
+    weight: fonts.FontWeight = .regular,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
         if (self.handle) |font| _ = win32.DeleteObject(font);

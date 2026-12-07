@@ -41,8 +41,8 @@ pub const NotificationTypeConfig = struct {
     /// Chat alerts have no throttle: it would drop a different message, and each rule has a cooldown instead.
     fn defaultFor(notification_type: notification.NotificationType) NotificationTypeConfig {
         if (notification.isUserAction(notification_type)) return .{ .duration_ms = 3000, .throttle_ms = 0 };
-        if (notification_type == .TakingDamage) return .{ .throttle_ms = TAKING_DAMAGE_THROTTLE_MS };
-        return if (notification.notificationCategory(notification_type) == .Chat) .{ .throttle_ms = 0 } else .{};
+        if (notification_type == .taking_damage) return .{ .throttle_ms = TAKING_DAMAGE_THROTTLE_MS };
+        return if (notification.notificationCategory(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
     }
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
@@ -227,14 +227,14 @@ test "a type's left-out fields take that type's defaults, not the general ones" 
         \\{"ProfileSwitch":{"enabled":false},"TakingDamage":{"ttsEnabled":true},"ChatKeyword":{"showBorder":true},"FleetInvite":{"flashBorder":true}}
     );
     defer configs.deinit(testing.allocator);
-    const profile_switch = configs.get(.ProfileSwitch);
+    const profile_switch = configs.get(.profile_switch);
     try testing.expect(!profile_switch.enabled);
     try testing.expectEqual(@as(u32, 3000), profile_switch.duration_ms);
     try testing.expectEqual(@as(u32, 0), profile_switch.throttle_ms);
-    try testing.expect(configs.get(.TakingDamage).tts_enabled);
-    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.TakingDamage).throttle_ms);
-    try testing.expectEqual(@as(u32, 0), configs.get(.ChatKeyword).throttle_ms);
-    try testing.expectEqual(@as(u32, 10000), configs.get(.FleetInvite).throttle_ms);
+    try testing.expect(configs.get(.taking_damage).tts_enabled);
+    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
+    try testing.expectEqual(@as(u32, 0), configs.get(.chat_keyword).throttle_ms);
+    try testing.expectEqual(@as(u32, 10000), configs.get(.fleet_invite).throttle_ms);
 }
 
 test "a type the file leaves out keeps its own defaults" {
@@ -242,10 +242,10 @@ test "a type the file leaves out keeps its own defaults" {
     defer arena_state.deinit();
     var configs = try parseTestConfigs(arena_state.allocator(), "{\"FleetInvite\":{\"enabled\":false}}");
     defer configs.deinit(testing.allocator);
-    try testing.expect(!configs.get(.FleetInvite).enabled);
-    try testing.expect(configs.get(.Decloak).enabled);
-    try testing.expectEqual(@as(u32, 3000), configs.get(.HotkeySuspend).duration_ms);
-    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.TakingDamage).throttle_ms);
+    try testing.expect(!configs.get(.fleet_invite).enabled);
+    try testing.expect(configs.get(.decloak).enabled);
+    try testing.expectEqual(@as(u32, 3000), configs.get(.hotkey_suspend).duration_ms);
+    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
 }
 
 test "saved strings survive the per-type parse's arena" {
@@ -255,7 +255,7 @@ test "saved strings survive the per-type parse's arena" {
         \\{"Decloak":{"soundPath":"C:\\sounds\\decloak.wav","customText":"{character} decloaked","customTextAlt":"Cloak back up"}}
     );
     defer configs.deinit(testing.allocator);
-    const decloak = configs.get(.Decloak);
+    const decloak = configs.get(.decloak);
     try testing.expectEqualStrings("C:\\sounds\\decloak.wav", decloak.sound_path.?);
     try testing.expectEqualStrings("{character} decloaked", decloak.custom_text.?);
     try testing.expectEqualStrings("Cloak back up", decloak.custom_text_alt.?);
@@ -267,22 +267,22 @@ test "unknown alert types are skipped and a non-object leaves every default" {
     const arena = arena_state.allocator();
     var unknown = try parseTestConfigs(arena, "{\"RemovedType\":{\"enabled\":false},\"Docking\":{\"enabled\":false}}");
     defer unknown.deinit(testing.allocator);
-    try testing.expect(!unknown.get(.Docking).enabled);
-    try testing.expect(unknown.get(.FleetInvite).enabled);
+    try testing.expect(!unknown.get(.docking).enabled);
+    try testing.expect(unknown.get(.fleet_invite).enabled);
     var not_object = try parseTestConfigs(arena, "[]");
     defer not_object.deinit(testing.allocator);
-    try testing.expectEqual(@as(u32, 3000), not_object.get(.ProfileSwitch).duration_ms);
-    try testing.expect(not_object.get(.Docking).enabled);
+    try testing.expectEqual(@as(u32, 3000), not_object.get(.profile_switch).duration_ms);
+    try testing.expect(not_object.get(.docking).enabled);
 }
 
 test "toWire then fromWire keeps every type's settings" {
     var original: NotificationTypeConfigs = .{};
-    original.set(.CargoFull, .{ .enabled = false, .duration_ms = 4500, .border_color = 0xFF112233 });
+    original.set(.cargo_full, .{ .enabled = false, .duration_ms = 4500, .border_color = 0xFF112233 });
     var copy = try NotificationTypeConfigs.fromWire(original.toWire(), testing.allocator);
     defer copy.deinit(testing.allocator);
-    const cargo = copy.get(.CargoFull);
+    const cargo = copy.get(.cargo_full);
     try testing.expect(!cargo.enabled);
     try testing.expectEqual(@as(u32, 4500), cargo.duration_ms);
     try testing.expectEqual(@as(u32, 0xFF112233), cargo.border_color.?);
-    try testing.expectEqual(@as(u32, 0), copy.get(.ProfileSwitch).throttle_ms);
+    try testing.expectEqual(@as(u32, 0), copy.get(.profile_switch).throttle_ms);
 }

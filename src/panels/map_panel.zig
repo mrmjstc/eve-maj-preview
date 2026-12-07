@@ -171,8 +171,8 @@ pub const MapPanel = struct {
             if (config.map_panel.show_ansiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
             self.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
             const span = config.map_panel.traffic_span;
-            if (window.showsSpans() and span != .Hour) self.traffic.refreshTotals(allocator, window.evestarsToken(), span, now_ms);
-            if (config.map_panel.live_stats and config.map_panel.metric == .NpcDelta) {
+            if (window.showsSpans() and span != .hour) self.traffic.refreshTotals(allocator, window.evestarsToken(), span, now_ms);
+            if (config.map_panel.live_stats and config.map_panel.metric == .npc_delta) {
                 if (self.stats) |snapshot| self.traffic.refreshNpcHours(allocator, window.evestarsToken(), snapshot, now_ms);
             }
         }

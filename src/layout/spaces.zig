@@ -68,8 +68,8 @@ pub fn activeRect(space: *const ThumbnailSpace) ?win32.RECT {
 /// The spaces layout considers, in list order; none in Manual placement mode.
 pub fn listed(config: *const Config) []const ThumbnailSpace {
     switch (config.display.placement_mode) {
-        .Manual => return &.{},
-        .ThumbnailSpaces => {},
+        .manual => return &.{},
+        .thumbnail_spaces => {},
     }
     const items = config.thumbnail_spaces.items;
     return items[0..@min(items.len, MAX_SPACES)];
@@ -167,8 +167,8 @@ fn holdsGroupOf(config: *const Config, space: *const ThumbnailSpace, character_n
 /// The space's own groups rank ahead of the rest under HotkeyGroups, so its members fill in that group order.
 fn orderMap(allocator: std.mem.Allocator, config: *const Config, space: *const ThumbnailSpace) !std.StringHashMap(usize) {
     switch (space.order) {
-        .Characters => return config_mod.buildCharacterOrderMap(config.characters.items, allocator),
-        .HotkeyGroups => {
+        .characters => return config_mod.buildCharacterOrderMap(config.characters.items, allocator),
+        .hotkey_groups => {
             var map: std.StringHashMap(usize) = .init(allocator);
             errdefer map.deinit();
             var next_index: usize = 0;
@@ -196,7 +196,7 @@ fn testConfig(groups: []config_mod.HotkeyGroupConfig, spaces: []ThumbnailSpace) 
     return .{
         .allocator = testing.allocator,
         .profile_name = "",
-        .display = .{ .placement_mode = .ThumbnailSpaces },
+        .display = .{ .placement_mode = .thumbnail_spaces },
         .hotkey_groups = .fromOwnedSlice(groups),
         .thumbnail_spaces = .fromOwnedSlice(spaces),
     };
@@ -249,7 +249,7 @@ test "in Manual placement mode every character is placed by hand" {
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
     spaces[0].takes_unassigned = true;
     var config = testConfig(&groups, &spaces);
-    config.display.placement_mode = .Manual;
+    config.display.placement_mode = .manual;
 
     try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Miner A"));
     try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Hauler"));
@@ -335,7 +335,7 @@ test "a character whose thumbnail is hidden takes no cell in its space" {
 test "hotkey group order fills by the space's own groups in hotkey group list order" {
     var groups = [_]config_mod.HotkeyGroupConfig{ testGroup("Other", &.{"Third"}), testGroup("A", &.{"First"}), testGroup("B", &.{ "Second", "Third" }) };
     var spaces = [_]ThumbnailSpace{testSpace("Fleet", &.{ "B", "A" })};
-    spaces[0].order = .HotkeyGroups;
+    spaces[0].order = .hotkey_groups;
     const config = testConfig(&groups, &spaces);
 
     var assignment = try assign(testing.allocator, &config, &.{ "Third", "Second", "First" });

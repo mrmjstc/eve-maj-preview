@@ -65,7 +65,7 @@ const TILE_PERCENT = 14;
 const CHIP_COUNT_PERCENT = 75;
 
 /// The chips, left to right.
-pub const CATEGORY_ORDER = [_]NotificationCategory{ .Fleet, .Mining, .Combat, .Navigation, .Chat, .General };
+pub const CATEGORY_ORDER = [_]NotificationCategory{ .fleet, .mining, .combat, .navigation, .chat, .general };
 pub const CATEGORY_COUNT = CATEGORY_ORDER.len;
 
 /// The panel's sizes for the current settings, in pixels; its width and height are the configured ones.
@@ -154,35 +154,35 @@ pub fn layOutChips(widths: [CATEGORY_COUNT]i32, panel_width: i32, top: i32) Chip
 
 pub fn categoryLabel(category: NotificationCategory) []const u8 {
     return switch (category) {
-        .Fleet => "Fleet",
-        .Mining => "Mining",
-        .Combat => "Combat",
-        .Navigation => "Nav",
-        .Chat => "Chat",
-        .General => "General",
+        .fleet => "Fleet",
+        .mining => "Mining",
+        .combat => "Combat",
+        .navigation => "Nav",
+        .chat => "Chat",
+        .general => "General",
     };
 }
 
 /// A chip's dot and a row's glyph; hues kept clear of style.ACCENT_PRESETS, so no category reads as the accent.
 pub fn categoryColor(category: NotificationCategory) u32 {
     return switch (category) {
-        .Fleet => 0xFF8B91E4,
-        .Mining => 0xFFC7CE64,
-        .Combat => 0xFFE0676F,
-        .Navigation => 0xFFD590D4,
-        .Chat => 0xFF80C775,
-        .General => palette.TEXT_SECONDARY,
+        .fleet => 0xFF8B91E4,
+        .mining => 0xFFC7CE64,
+        .combat => 0xFFE0676F,
+        .navigation => 0xFFD590D4,
+        .chat => 0xFF80C775,
+        .general => palette.TEXT_SECONDARY,
     };
 }
 
 pub fn categoryGlyph(category: NotificationCategory) glyphs.Glyph {
     return switch (category) {
-        .Fleet => .group,
-        .Mining => .ore,
-        .Combat => .crosshair,
-        .Navigation => .arrow_right,
-        .Chat => .speech,
-        .General => .bell,
+        .fleet => .group,
+        .mining => .ore,
+        .combat => .crosshair,
+        .navigation => .arrow_right,
+        .chat => .speech,
+        .general => .bell,
     };
 }
 
@@ -198,12 +198,12 @@ pub fn chipCountColor(label_color: u32, background: u32) u32 {
 
 pub fn isCategoryEnabled(history_settings: *const HistoryPanelConfig, category: NotificationCategory) bool {
     return switch (category) {
-        .Fleet => history_settings.show_fleet,
-        .Mining => history_settings.show_mining,
-        .Combat => history_settings.show_combat,
-        .Navigation => history_settings.show_navigation,
-        .Chat => history_settings.show_chat,
-        .General => history_settings.show_general,
+        .fleet => history_settings.show_fleet,
+        .mining => history_settings.show_mining,
+        .combat => history_settings.show_combat,
+        .navigation => history_settings.show_navigation,
+        .chat => history_settings.show_chat,
+        .general => history_settings.show_general,
     };
 }
 
@@ -318,9 +318,9 @@ fn testEntry(notification_type: notification.NotificationType, character_name: [
 
 test "repeats within the merge window merge into one row, and an older one starts its own" {
     const entries = [_]history.Entry{
-        testEntry(.TakingDamage, "Alpha", "Under fire", 10_000),
-        testEntry(.TakingDamage, "Beta", "Under fire", 9_000),
-        testEntry(.TakingDamage, "Gamma", "Under fire", 1_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 10_000),
+        testEntry(.taking_damage, "Beta", "Under fire", 9_000),
+        testEntry(.taking_damage, "Gamma", "Under fire", 1_000),
     };
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, rows.len, .{ .merges = true, .merge_window_ms = 5_000 });
@@ -332,9 +332,9 @@ test "repeats within the merge window merge into one row, and an older one start
 
 test "a filtered-out category is left out, and the rows stop at capacity" {
     const entries = [_]history.Entry{
-        testEntry(.MiningIdle, "Alpha", "Idle", 3_000),
-        testEntry(.TakingDamage, "Alpha", "Under fire", 2_000),
-        testEntry(.Docking, "Alpha", "Docked", 1_000),
+        testEntry(.mining_idle, "Alpha", "Idle", 3_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 2_000),
+        testEntry(.docking, "Alpha", "Docked", 1_000),
     };
     var filter: HistoryPanelConfig = .{};
     filter.show_category_filters = true;
@@ -347,9 +347,9 @@ test "a filtered-out category is left out, and the rows stop at capacity" {
 
 test "a merged row names each character once, newest first" {
     const entries = [_]history.Entry{
-        testEntry(.TakingDamage, "Alpha", "Under fire", 3_000),
-        testEntry(.TakingDamage, "Beta", "Under fire", 2_000),
-        testEntry(.TakingDamage, "Alpha", "Under fire", 1_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 3_000),
+        testEntry(.taking_damage, "Beta", "Under fire", 2_000),
+        testEntry(.taking_damage, "Alpha", "Under fire", 1_000),
     };
     const names = mergedNames(&entries, .{ .hwnd = @ptrFromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
@@ -370,15 +370,15 @@ test "categoryAt finds the chip under the cursor and misses the gaps" {
     const widths: [CATEGORY_COUNT]i32 = @splat(60);
     const layout = layOutChips(widths, 1000, 34);
     const first = layout.boxes[0];
-    try testing.expectEqual(@as(?NotificationCategory, .Fleet), layout.categoryAt(first.left, first.top));
+    try testing.expectEqual(@as(?NotificationCategory, .fleet), layout.categoryAt(first.left, first.top));
     try testing.expectEqual(@as(?NotificationCategory, null), layout.categoryAt(first.right, first.top));
 }
 
 test "showsCategory ignores the filters while their chips are hidden" {
     var history_settings: HistoryPanelConfig = .{ .show_mining = false };
-    try testing.expect(!showsCategory(&history_settings, .Mining));
+    try testing.expect(!showsCategory(&history_settings, .mining));
     history_settings.show_category_filters = false;
-    try testing.expect(showsCategory(&history_settings, .Mining));
+    try testing.expect(showsCategory(&history_settings, .mining));
 }
 
 test "mergedText marks the count with a multiplication sign" {

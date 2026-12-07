@@ -107,8 +107,8 @@ const Answer = struct { kills: SpanRow = .{}, jumps: ?SpanRow = null, systems: [
 
 pub fn spanHours(span: TrafficSpan) u32 {
     return switch (span) {
-        .Hour => 1,
-        .Day => 24,
+        .hour => 1,
+        .day => 24,
         .Week => 7 * 24,
     };
 }
@@ -133,7 +133,7 @@ fn parseAnswer(arena: std.mem.Allocator, body: []const u8) !Answer {
 const testing = std.testing;
 
 test "Activity sums each system it knows, and says how many hours each figure covers" {
-    const activity = try Activity.create(testing.allocator, .Day,
+    const activity = try Activity.create(testing.allocator, .day,
         \\{"hours":24,"in":null,
         \\"kills":{"hours":1,"from":"2026-11-14T22:07:13.000Z","to":"2026-11-14T23:07:13.000Z"},
         \\"jumps":{"hours":1,"from":"2026-11-14T21:50:20.000Z","to":"2026-11-14T22:50:20.000Z"},

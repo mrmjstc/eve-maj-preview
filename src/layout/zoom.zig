@@ -31,15 +31,15 @@ pub fn zoomedRect(base: win32.RECT, percent: u16, anchor: TextPosition, bounds: 
 
 fn anchorHalves(anchor: TextPosition) Halves {
     return switch (anchor) {
-        .TopLeft => .{ .x = 0, .y = 0 },
-        .TopCenter => .{ .x = 1, .y = 0 },
-        .TopRight => .{ .x = 2, .y = 0 },
-        .LeftCenter => .{ .x = 0, .y = 1 },
-        .Center => .{ .x = 1, .y = 1 },
-        .RightCenter => .{ .x = 2, .y = 1 },
-        .BottomLeft => .{ .x = 0, .y = 2 },
-        .BottomCenter => .{ .x = 1, .y = 2 },
-        .BottomRight => .{ .x = 2, .y = 2 },
+        .top_left => .{ .x = 0, .y = 0 },
+        .top_center => .{ .x = 1, .y = 0 },
+        .top_right => .{ .x = 2, .y = 0 },
+        .left_center => .{ .x = 0, .y = 1 },
+        .center => .{ .x = 1, .y = 1 },
+        .right_center => .{ .x = 2, .y = 1 },
+        .bottom_left => .{ .x = 0, .y = 2 },
+        .bottom_center => .{ .x = 1, .y = 2 },
+        .bottom_right => .{ .x = 2, .y = 2 },
     };
 }
 
@@ -52,27 +52,27 @@ fn rect(left: i32, top: i32, width: i32, height: i32) win32.RECT {
 }
 
 test "top-left anchor keeps the top-left corner and doubles the size" {
-    try testing.expectEqual(rect(500, 300, 400, 200), zoomedRect(rect(500, 300, 200, 100), 200, .TopLeft, MONITOR));
+    try testing.expectEqual(rect(500, 300, 400, 200), zoomedRect(rect(500, 300, 200, 100), 200, .top_left, MONITOR));
 }
 
 test "center anchor grows evenly on every side" {
-    try testing.expectEqual(rect(450, 275, 300, 150), zoomedRect(rect(500, 300, 200, 100), 150, .Center, MONITOR));
+    try testing.expectEqual(rect(450, 275, 300, 150), zoomedRect(rect(500, 300, 200, 100), 150, .center, MONITOR));
 }
 
 test "bottom-right anchor keeps the bottom-right corner" {
-    try testing.expectEqual(rect(300, 200, 400, 200), zoomedRect(rect(500, 300, 200, 100), 200, .BottomRight, MONITOR));
+    try testing.expectEqual(rect(300, 200, 400, 200), zoomedRect(rect(500, 300, 200, 100), 200, .bottom_right, MONITOR));
 }
 
 test "a zoom past the monitor edge is pushed back inside" {
-    try testing.expectEqual(rect(1520, 880, 400, 200), zoomedRect(rect(1800, 950, 200, 100), 200, .TopLeft, MONITOR));
-    try testing.expectEqual(rect(0, 0, 400, 200), zoomedRect(rect(0, 0, 200, 100), 200, .BottomRight, MONITOR));
+    try testing.expectEqual(rect(1520, 880, 400, 200), zoomedRect(rect(1800, 950, 200, 100), 200, .top_left, MONITOR));
+    try testing.expectEqual(rect(0, 0, 400, 200), zoomedRect(rect(0, 0, 200, 100), 200, .bottom_right, MONITOR));
 }
 
 test "a zoom bigger than the monitor shrinks to fit, keeping its aspect" {
-    try testing.expectEqual(rect(0, 100, 1920, 960), zoomedRect(rect(100, 100, 400, 200), 1000, .TopLeft, MONITOR));
+    try testing.expectEqual(rect(0, 100, 1920, 960), zoomedRect(rect(100, 100, 400, 200), 1000, .top_left, MONITOR));
 }
 
 test "a monitor not at the origin bounds the zoom" {
     const second: win32.RECT = .{ .left = 1920, .top = -200, .right = 3840, .bottom = 880 };
-    try testing.expectEqual(rect(1920, -200, 400, 200), zoomedRect(rect(1920, -200, 200, 100), 200, .Center, second));
+    try testing.expectEqual(rect(1920, -200, 400, 200), zoomedRect(rect(1920, -200, 200, 100), 200, .center, second));
 }

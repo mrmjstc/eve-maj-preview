@@ -10,10 +10,10 @@ pub const DisplayConfig = struct {
     /// Gap between unplaced thumbnails, lined up from start_x/start_y instead of stacking.
     new_thumbnail_spacing: i32 = 10,
 
-    view_mode: types.ViewMode = .Thumbnails,
+    view_mode: types.ViewMode = .thumbnails,
 
     /// Manual ignores thumbnail_spaces, so every thumbnail is placed by hand.
-    placement_mode: types.PlacementMode = .Manual,
+    placement_mode: types.PlacementMode = .manual,
 
     monitor_index: ?u32 = null,
     use_monitor_work_area: bool = true,

@@ -205,9 +205,9 @@ pub fn percentText(buffer: *[PERCENT_TEXT_MAX]u8, opacity: u8) []const u8 {
 /// Short enough for the menu, and the configuration window's words too.
 pub fn orderLabel(order: ListViewOrder) []const u8 {
     return switch (order) {
-        .ConfiguredCharacters => "Setup",
-        .Alphabetical => "A\u{2013}Z",
-        .Tracked => "Found",
+        .configured_characters => "Setup",
+        .alphabetical => "A\u{2013}Z",
+        .tracked => "Found",
     };
 }
 
@@ -240,7 +240,7 @@ fn sampleContents() Contents {
         .is_on_top = true,
         .groups_by_system = false,
         .is_locked = false,
-        .order = .Alphabetical,
+        .order = .alphabetical,
         .opacity = 255,
         .settings_label = "Settings",
         .can_hide = true,
@@ -268,7 +268,7 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     const rule = layout.boxes[3];
     try testing.expectEqual(@as(?Hit, null), layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
     const segment = layout.segments[1];
-    try testing.expectEqual(@as(?Hit, .{ .order = .Alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
+    try testing.expectEqual(@as(?Hit, .{ .order = .alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
     try testing.expectEqual(@as(?Hit, .opacity), layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
     for (layout.segments) |each| try testing.expect(each.right <= WIDTH - PADDING);
 }
