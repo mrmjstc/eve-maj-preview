@@ -624,6 +624,8 @@ def check_idioms(s):
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
         reported = False
+        if re.search(r"@fromBackingInt\((?:@intCast\()?[\w.]+\.\w+\)", code):
+            s.add(i, "enum-in-int", "an enum kept in an integer field: store the enum, or make what holds it a tagged union (§6)")
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)
             if found:

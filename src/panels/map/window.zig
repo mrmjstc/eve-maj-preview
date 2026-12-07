@@ -210,7 +210,7 @@ pub const MapPanelWindow = struct {
         self.state.regions = regions;
         self.state.layout.view = .{};
         // A hovered exit's place can be gone once the layout is rebuilt.
-        self.state.hover = .{};
+        self.state.hover = .none;
         if (self.state.focus_system) |system| {
             if (!regions.contains(universe.systemInfo(system).region)) self.state.focus_system = null;
         }

@@ -270,7 +270,7 @@ pub const Painter = struct {
     /// The newest reports or kills that fit, two lines each, under its tabs.
     fn drawIntelCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.IntelCard, entries: []const history.Entry, scene: Scene) void {
         finishGdiDrawing();
-        look.drawIntelCard(bitmap.canvas(), card, self.state.hoveredIndex(.intel_row) orelse self.state.hoveredIndex(.kill_row), self.state.hover.kind == .intel_header);
+        look.drawIntelCard(bitmap.canvas(), card, self.state.hoveredRow(.intel_row) orelse self.state.hoveredRow(.kill_row), self.state.hover == .intel_header);
 
         const dc = bitmap.mem_dc;
         const text = fonts.chrome;
@@ -281,7 +281,7 @@ pub const Painter = struct {
             for (std.enums.values(look.CardTab), card.tabs) |tab, box| {
                 const is_picked = tab == card.tab;
                 _ = win32.SelectObject(dc, if (is_picked) fonts.semibold_font else text.name_font);
-                const tab_color = if (is_picked or self.isHovered(.card_tab, @backingInt(tab))) list_look.NAME else list_look.MUTED;
+                const tab_color = if (is_picked or self.isHovered(.card_tab, tab)) list_look.NAME else list_look.MUTED;
                 panel_chrome.drawLine(dc, cardTabName(tab), box.left, header_top, tab_color);
             }
         } else {
@@ -312,7 +312,7 @@ pub const Painter = struct {
     /// Under a tab a hub, a line a connection: its system, region, and the largest ship and hours left.
     fn drawWormholeCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
         finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredIndex(.wormhole_row), self.state.hover.kind == .wormhole_header);
+        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.wormhole_row), self.state.hover == .wormhole_header);
 
         const dc = bitmap.mem_dc;
         const text = fonts.chrome;
@@ -322,7 +322,7 @@ pub const Painter = struct {
         for (std.enums.values(wormholes.Hub), card.tabs) |hub, box| {
             const is_picked = hub == self.state.wormhole_hub;
             _ = win32.SelectObject(dc, if (is_picked) fonts.semibold_font else text.name_font);
-            const tab_color = if (is_picked or self.isHovered(.wormhole_tab, @backingInt(hub))) list_look.NAME else list_look.MUTED;
+            const tab_color = if (is_picked or self.isHovered(.wormhole_tab, hub)) list_look.NAME else list_look.MUTED;
             panel_chrome.drawLine(dc, text_mod.hubName(hub), box.left, header_top, tab_color);
         }
         const connections = scene.shownWormholes(self.config);
@@ -354,7 +354,7 @@ pub const Painter = struct {
     /// A line a sov timer: its system, constellation, and its countdown or the defender's score.
     fn drawTimerCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
         finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredIndex(.timer_row), self.state.hover.kind == .timer_header);
+        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.timer_row), self.state.hover == .timer_header);
 
         const dc = bitmap.mem_dc;
         const text = fonts.chrome;
@@ -382,7 +382,7 @@ pub const Painter = struct {
     /// A line a pinned system: its system and region.
     fn drawPinnedCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard) void {
         finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredIndex(.pinned_row), self.state.hover.kind == .pinned_header);
+        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.pinned_row), self.state.hover == .pinned_header);
 
         const dc = bitmap.mem_dc;
         const text = fonts.chrome;
@@ -446,7 +446,7 @@ pub const Painter = struct {
         const box = self.areas.search_box;
         finishGdiDrawing();
         const is_open = self.state.search != null;
-        const is_lit = is_open or self.state.hover.kind == .search_box;
+        const is_lit = is_open or self.state.hover == .search_box;
         look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
 
         const dc = bitmap.mem_dc;
@@ -526,7 +526,7 @@ pub const Painter = struct {
             };
             const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region]) else metric_color;
             look.drawMarker(canvas, bubble.x, bubble.y, bubble.radius, bubble_color);
-            const is_hovered = self.state.hover.kind == .region and self.state.hover.index == region;
+            const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             // A picked region's ring is heavier than a hover's, so the picks stay visible while pointing elsewhere.
             const ring_thickness = if (self.state.ringedRegions().contains(region)) look.FOCUS_RING_THICKNESS else if (is_hovered) markers.RING_THICKNESS else null;
             if (ring_thickness) |thickness| pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + markers.RING_GAP, thickness, markers.FOCUS);
@@ -556,7 +556,7 @@ pub const Painter = struct {
         for (self.state.overview.bubbles, 0..) |bubble, index| {
             const region: RegionIndex = @intCast(index);
             const label = bubble.label orelse continue;
-            const is_hovered = self.state.hover.kind == .region and self.state.hover.index == region;
+            const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             const label_color = if (self.state.marks.countIn(region) > 0) self.config.listActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) list_look.NAME else look.LABEL;
             drawHaloText(dc, universe.regionName(region), label.left, label.top, label_color);
         }
@@ -576,7 +576,7 @@ pub const Painter = struct {
 
         const canvas = bitmap.canvas();
         const title_box = chrome.title;
-        const is_title_lit = hover.kind == .title or self.state.is_picking_region;
+        const is_title_lit = hover == .title or self.state.is_picking_region;
         look.drawTitleCard(canvas, title_box, if (is_title_lit) accent else null);
         const title_x = title_box.left + look.TITLE_PADDING_X;
         // Centred, as the card grows when the metric bar drops below it.
@@ -597,12 +597,12 @@ pub const Painter = struct {
         }
         segmented.drawBar(canvas, chrome.toggle_bar);
         for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
-            if (self.isHovered(.toggle, @backingInt(toggle))) segmented.fillButton(canvas, box, segmented.HOVER);
+            if (self.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
             look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.listActiveColor());
         }
         look.drawToggleDivider(canvas, chrome.toggle_bar, chrome.toggleDividerX());
 
-        const hovered_control: ?look.MapControl = if (hover.kind == .map_control) @fromBackingInt(@intCast(hover.index)) else null;
+        const hovered_control: ?look.MapControl = if (hover == .map_control) hover.map_control else null;
         look.drawPinButton(canvas, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
         look.drawZoomStack(canvas, self.areas, hovered_control);
 
@@ -629,23 +629,23 @@ pub const Painter = struct {
         }
         _ = win32.SelectObject(dc, fonts.chrome.name_font);
         for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
-            const is_lit = self.isToggleOn(toggle) or self.isHovered(.toggle, @backingInt(toggle));
+            const is_lit = self.isToggleOn(toggle) or self.isHovered(.toggle, toggle);
             panel_chrome.drawLine(dc, text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, centredTop(box, name_height), if (is_lit) list_look.NAME else look.CARD_MUTED);
         }
     }
 
     fn segmentState(self: *const Painter, segment: MetricSegment, picked: MetricSegment) segmented.State {
         if (segment == picked) return .picked;
-        return if (self.isHovered(.metric, @backingInt(segment))) .hovered else .idle;
+        return if (self.isHovered(.metric, segment)) .hovered else .idle;
     }
 
     fn spanState(self: *const Painter, span: TrafficSpan) segmented.State {
         if (span == self.config.map_panel.traffic_span) return .picked;
-        return if (self.isHovered(.span, @backingInt(span))) .hovered else .idle;
+        return if (self.isHovered(.span, span)) .hovered else .idle;
     }
 
-    fn isHovered(self: *const Painter, kind: state_mod.Hover.Kind, index: usize) bool {
-        return self.state.hover.kind == kind and self.state.hover.index == index;
+    fn isHovered(self: *const Painter, comptime kind: state_mod.Hover.Kind, value: @FieldType(state_mod.Hover, @tagName(kind))) bool {
+        return self.state.hover == kind and @field(self.state.hover, @tagName(kind)) == value;
     }
 
     fn drawRegionLabels(self: *const Painter, dc: win32.HDC, title_font: win32.HFONT) void {
@@ -728,7 +728,7 @@ pub const Painter = struct {
     fn drawMap(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, paint: *const MapPaint, now_ms: u64) void {
         const layout = &self.state.layout;
         const scale = look.markerScale(layout.view.zoom);
-        const hovered_node: ?u16 = if (self.state.hover.kind == .node) self.state.hover.index else null;
+        const hovered_node: ?u16 = if (self.state.hover == .node) self.state.hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
         // Under everything else, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
@@ -758,7 +758,7 @@ pub const Painter = struct {
             for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
-            const is_hovered = self.state.hover.kind == .exit and self.state.hover.index == index;
+            const is_hovered = self.state.hover == .exit and self.state.hover.exit == index;
             markers.drawExit(canvas, layout.nodes[exit.from_index], exit, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         if (scene.shownBridges(self.config, self.has_eve_stars)) |bridges| {
@@ -769,7 +769,7 @@ pub const Painter = struct {
             }
         }
         for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
-            look.drawPortal(canvas, layout.nodes[portal.from_index], portal, if (self.isHovered(.portal, index)) look.EDGE_HOVER else portalColor(portal.target));
+            look.drawPortal(canvas, layout.nodes[portal.from_index], portal, if (self.state.hover == .portal and self.state.hover.portal == index) look.EDGE_HOVER else portalColor(portal.target));
         }
         if (self.state.focusNode()) |node| look.drawFocusMark(canvas, node.x, node.y, self.focusRadius(paint, node.system));
 
@@ -874,7 +874,7 @@ pub const Painter = struct {
             return;
         };
         const radius = look.routeRadius(scale);
-        const lit_index = self.state.hoveredIndex(.route_row) orelse 0;
+        const lit_index = self.state.hoveredRow(.route_row) orelse 0;
         for (routes.slice(), 0..) |*route, index| {
             if (index == lit_index) continue;
             self.fillRouteMask(mask, route, radius);
@@ -908,7 +908,7 @@ pub const Painter = struct {
     fn drawRouteCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
         const routes = if (scene.destinations.routes) |*shown| shown else return;
         finishGdiDrawing();
-        look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredIndex(.route_row), self.state.hover.kind == .route_header);
+        look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);
 
         const dc = bitmap.mem_dc;
         const text = fonts.chrome;
@@ -985,12 +985,12 @@ pub const Painter = struct {
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
             const label = exit.label orelse continue;
-            const is_hovered = self.state.hover.kind == .exit and self.state.hover.index == index;
+            const is_hovered = self.state.hover == .exit and self.state.hover.exit == index;
             self.drawName(bitmap, text_mod.exitLabel(exit).slice(), label.left, label.top, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
             const label = portal.label orelse continue;
-            self.drawName(bitmap, text_mod.portalLabel(portal.target), label.left, label.top, if (self.isHovered(.portal, index)) look.EDGE_HOVER else portalColor(portal.target));
+            self.drawName(bitmap, text_mod.portalLabel(portal.target), label.left, label.top, if (self.state.hover == .portal and self.state.hover.portal == index) look.EDGE_HOVER else portalColor(portal.target));
         }
     }
 
@@ -1011,11 +1011,10 @@ pub const Painter = struct {
     }
 
     fn tooltipFor(self: *const Painter, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
-        const system: SystemIndex = switch (self.state.hover.kind) {
+        const system: SystemIndex = switch (self.state.hover) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
-            .map_control => return text_mod.mapControlTooltip(@fromBackingInt(@intCast(self.state.hover.index)), self.config.map_panel.always_on_top),
-            .region => {
-                const region: RegionIndex = @intCast(self.state.hover.index);
+            .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
+            .region => |region| {
                 return text_mod.regionTooltip(.{
                     .region = region,
                     .system_count = self.state.overview.bubbles[region].system_count,
@@ -1026,19 +1025,19 @@ pub const Painter = struct {
                     .campaigns = scene.shownCampaigns(self.config),
                 });
             },
-            .exit => {
-                const exit = self.state.layout.exits[self.state.hover.index];
+            .exit => |exit_index| {
+                const exit = self.state.layout.exits[exit_index];
                 return text_mod.exitTooltip(self.state.layout.nodes[exit.from_index].system, exit.destination);
             },
-            .portal => {
-                const portal = self.state.layout.portals[self.state.hover.index];
+            .portal => |portal_index| {
+                const portal = self.state.layout.portals[portal_index];
                 const from = self.state.layout.nodes[portal.from_index].system;
                 switch (portal.target) {
                     .hub => |hub| return text_mod.portalTooltip(scene.shownWormholes(self.config) orelse return null, from, hub),
                     .system => |to| return text_mod.bridgeTooltip(scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
                 }
             },
-            .node => self.state.layout.nodes[self.state.hover.index].system,
+            .node => |node| self.state.layout.nodes[node].system,
         };
         var facts: text_mod.SystemFacts = .{
             .system = system,
@@ -1086,10 +1085,10 @@ pub const Painter = struct {
 
     fn litPopupRow(self: *const Painter) ?usize {
         if (self.state.search) |*open| return open.litRow();
-        if (self.state.region_menu) |*region_menu| return region_menu.litRow(self.state.hoveredIndex(.popup_row));
-        if (self.state.layers_menu != null) return self.state.hoveredIndex(.popup_row);
+        if (self.state.region_menu) |*region_menu| return region_menu.litRow(self.state.hoveredRow(.popup_row));
+        if (self.state.layers_menu != null) return self.state.hoveredRow(.popup_row);
         const open = self.menu orelse return null;
-        return open.menu.litRow(self.has_eve_stars, self.state.hoveredIndex(.popup_row));
+        return open.menu.litRow(self.has_eve_stars, self.state.hoveredRow(.popup_row));
     }
 
     fn drawPopup(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: popup_menu.Fonts, popup: *popup_menu.PopupMenu) void {
@@ -1113,14 +1112,14 @@ pub const Painter = struct {
             if (menu.branch) |branch| options.submenu = .{
                 .rows = menu.fill(context, .{ .branch = branch }, &submenu_rows),
                 .parent_index = menu_mod.branchRowIndex(context.has_eve_stars, branch),
-                .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredIndex(.submenu_row)),
+                .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
             };
             if (menu.shows_characters) {
                 // The list can lose its last character while they're open.
                 if (menu_mod.individualRow(context.targets)) |parent_index| options.nested = .{
                     .rows = menu.fill(context, .characters, &character_rows),
                     .parent_index = parent_index,
-                    .lit_row = self.state.hoveredIndex(.nested_row),
+                    .lit_row = self.state.hoveredRow(.nested_row),
                 };
             }
         }
@@ -1134,13 +1133,13 @@ pub const Painter = struct {
     }
 
     fn hoverAnchor(self: *const Painter) win32.POINT {
-        return switch (self.state.hover.kind) {
-            .node => .{ .x = self.state.layout.nodes[self.state.hover.index].x, .y = self.state.layout.nodes[self.state.hover.index].y },
-            .exit => .{ .x = self.state.layout.exits[self.state.hover.index].x, .y = self.state.layout.exits[self.state.hover.index].y },
-            .portal => .{ .x = self.state.layout.portals[self.state.hover.index].x, .y = self.state.layout.portals[self.state.hover.index].y },
-            .region => .{ .x = self.state.overview.bubbles[self.state.hover.index].x, .y = self.state.overview.bubbles[self.state.hover.index].y },
-            .map_control => blk: {
-                const box = self.areas.mapControlBox(@fromBackingInt(@intCast(self.state.hover.index)));
+        return switch (self.state.hover) {
+            .node => |node| .{ .x = self.state.layout.nodes[node].x, .y = self.state.layout.nodes[node].y },
+            .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index].x, .y = self.state.layout.exits[exit_index].y },
+            .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index].x, .y = self.state.layout.portals[portal_index].y },
+            .region => |region| .{ .x = self.state.overview.bubbles[region].x, .y = self.state.overview.bubbles[region].y },
+            .map_control => |control| blk: {
+                const box = self.areas.mapControlBox(control);
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.
                 break :blk .{ .x = box.left, .y = box.top - popup_look.TOOLTIP_PADDING };
             },
