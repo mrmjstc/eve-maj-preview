@@ -173,7 +173,7 @@ pub fn Picker(comptime Kind: type) type {
         selected: Kind,
         /// The stage's Show Off: off parts are drawn as ghosts.
         shows_off: bool = false,
-        /// The part whose row was hovered last frame, lit on the preview.
+        /// The part whose row was lit last frame, lit on the preview too.
         lit: ?Kind = null,
         /// The header was hovered last frame, outlining the frame it selects.
         is_header_hovered: bool = false,
@@ -239,29 +239,36 @@ pub fn Picker(comptime Kind: type) type {
 
         /// One row per part: its dot and name, which select it, then the switch `draw_switch` draws for it, named after the part.
         pub fn partList(self: *Self, window: *Window, context: *ui.Frame, rows: []const Row, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
-            var hovered: ?Kind = null;
+            var lit_part: ?Kind = null;
             for (rows, 0..) |row, index| {
                 if (index > 0 and row.starts_group) try context.e(Rect{ .key = self.rowKey(row.part).indexed(3), .style = &style.part_list_divider });
-                if (try self.partRow(window, context, row, draw_switch)) hovered = row.part;
+                if (try self.partRow(window, context, row, draw_switch)) lit_part = row.part;
             }
-            if (hovered != self.lit) {
-                self.lit = hovered;
+            if (lit_part != self.lit) {
+                self.lit = lit_part;
                 context.requestRedraw();
             }
         }
 
-        /// Returns whether its name is hovered.
+        /// Returns whether it's lit: the cursor is anywhere in last frame's box, since knots only hovers the innermost element.
         fn partRow(self: *Self, window: *Window, context: *ui.Frame, row: Row, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !bool {
             const arena = context.arena();
+            const ui_state = context.ui();
             const key = self.rowKey(row.part);
+            const line_key = key.indexed(4);
+            _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, line_key.hash());
+            const mouse = ui_state.input.mouse_pos;
+            const is_lit = widgets.measuredBox(ui_state, line_key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
             const is_selected = self.selected == row.part;
-            const line = Rect{ .key = key.indexed(4), .style = if (is_selected) &style.part_row_selected else &style.part_row };
-            _ = try line.open(context);
+            const line_style = if (is_lit) &style.part_row_lit else if (is_selected) &style.part_row_selected else &style.part_row;
+            // Interactive, so the cursor leaving the row redraws it unlit.
+            _ = try ui_state.openStyled(line_key, .{ .base = &Rect.base.root, .user = line_style }, .{}, .{ .interactive = true });
+            const line = Rect{ .key = line_key, .style = line_style };
             const button = Button{ .key = key, .style = &style.part_row_button };
             const response = try button.openResponse(context);
             const shown = lang.text(row.label);
-            try context.ui().setAccessibilityName(response.id, shown);
-            if (response.hovered) context.ui().requestCursor(.pointer);
+            try ui_state.setAccessibilityName(response.id, shown);
+            if (response.hovered) ui_state.requestCursor(.pointer);
             const dot = try arena.create(ui.Style);
             dot.* = if (row.is_shown) style.part_dot.with(.{ .background = color_convert.solid(row.color) }) else style.part_dot_off;
             try context.e(Rect{ .key = widgets.partKey(key, .dot), .style = dot });
@@ -273,7 +280,7 @@ pub fn Picker(comptime Kind: type) type {
             _ = window.widgets.useControlName(previous_name);
             try line.close(context);
             if (response.clicked) self.select(context, row.part);
-            return response.hovered;
+            return is_lit;
         }
 
         fn rowKey(self: *const Self, part: Kind) ui.Key {

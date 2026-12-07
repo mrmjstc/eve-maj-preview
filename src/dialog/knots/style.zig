@@ -1007,7 +1007,8 @@ pub const part_row: Style = .{
     .radius = .md,
 };
 pub const part_row_selected: Style = part_row.with(.{ .background = .{ .color = SURFACE_ALT } });
-/// After roster_row.
+pub const part_row_lit: Style = part_row.with(.{ .background = .{ .color = SURFACE } });
+/// After roster_row; part_row_lit lights the whole row instead.
 pub const part_row_button: Style = .{
     .width = .grow(),
     .height = .fixed(CONTROL_HEIGHT),
@@ -1018,7 +1019,7 @@ pub const part_row_button: Style = .{
     .padding = .xy(6, 0),
     .background = .transparent,
     .radius = .md,
-    .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
+    .hover = &.{ .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
 /// The preview's header as the Panel part, whose outline is drawn on the whole frame instead.
