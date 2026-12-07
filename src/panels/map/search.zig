@@ -93,7 +93,7 @@ pub const Search = struct {
         var changed = self.deleteSelection();
         for (text) |char| {
             if (!isNameChar(char) or self.length == self.buffer.len) continue;
-            std.mem.copyBackwards(u8, self.buffer[self.cursor + 1 .. self.length + 1], self.buffer[self.cursor..self.length]);
+            @memmove(self.buffer[self.cursor + 1 .. self.length + 1], self.buffer[self.cursor..self.length]);
             self.buffer[self.cursor] = char;
             self.length += 1;
             self.cursor += 1;
@@ -190,7 +190,7 @@ pub const Search = struct {
     fn deleteSelection(self: *Search) bool {
         const range = self.selection();
         if (range.start == range.end) return false;
-        std.mem.copyForwards(u8, self.buffer[range.start..], self.buffer[range.end..self.length]);
+        @memmove(self.buffer[range.start .. range.start + self.length - range.end], self.buffer[range.end..self.length]);
         self.length -= range.end - range.start;
         self.cursor = range.start;
         self.anchor = range.start;

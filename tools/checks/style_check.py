@@ -18,6 +18,7 @@ declarations (a colour among the palette, a global beside the one it works with)
 import argparse
 import os
 import re
+import subprocess
 import sys
 
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
@@ -42,29 +43,9 @@ TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|
 DOC_ITEM = re.compile(r"^///\s*`[^`]+`[^:`]{0,20}:\s")
 # §3: where a one-sentence comment has started doing a paragraph's work.
 MAX_COMMENT_LENGTH = 150
-# §6: std declarations Zig 0.17 marks deprecated, and what replaces each.
+# §6: deprecated std methods, which std_deprecations can't find by path, and what replaces each.
 DEPRECATED_STD = {
-    r"std\.fmt\.bufPrint\b": "std.mem.print",
-    r"std\.fmt\.bufPrintSentinel\b": "std.mem.printSentinel",
-    r"std\.fmt\.allocPrint\b": "allocator.print",
-    r"std\.fmt\.allocPrintSentinel\b": "allocator.printSentinel",
-    r"std\.mem\.indexOf\b": "std.mem.find",
-    r"std\.mem\.indexOfScalar\b": "std.mem.findScalar",
-    r"std\.mem\.indexOfScalarPos\b": "std.mem.findScalarPos",
-    r"std\.mem\.indexOfAny\b": "std.mem.findAny",
-    r"std\.mem\.indexOfPos\b": "std.mem.findPos",
-    r"std\.mem\.lastIndexOf\w*": "std.mem.find...Last",
-    r"std\.(?:bit_set\.)?StaticBitSet\b": "std.bit_set.Static",
-    r"std\.(?:bit_set\.)?IntegerBitSet\b": "std.bit_set.Integer",
-    r"std\.(?:bit_set\.)?ArrayBitSet\b": "std.bit_set.Array",
-    r"std\.AutoArrayHashMapUnmanaged\b": "std.array_hash_map.Auto",
-    r"std\.StringArrayHashMapUnmanaged\b": "std.array_hash_map.String",
-    r"std\.ArrayHashMapUnmanaged\b": "std.array_hash_map.Custom",
-    r"std\.ArrayListUnmanaged\b": "std.ArrayList",
     r"\.getLastOrNull\(\)": ".last()",
-    r"std\.unicode\.utf8Decode\b": "std.unicode.Utf8View",
-    r"std\.heap\.DebugAllocator\b": "std.heap.SafeAllocator",
-    r"std\.fs\.max_path_bytes\b": "std.Io.Dir.max_path_bytes",
 }
 # §6: what an `@as` wraps that has no type without it.
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
@@ -72,6 +53,8 @@ NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", 
 # §4: the roots, which route std.log into the log file.
 ROOT_FILES = {"main.zig", "sim.zig"}
 MAX_TAG_LIST_LENGTH = 120
+# §6: read from the installed std by main; see std_deprecations.
+STD_DEPRECATIONS = {}
 # A tag list's parts are a few words each; a longer one is a clause.
 MAX_TAG_WORDS = 4
 # §6: field calls that don't change the field, so a method making only these reads self.
@@ -640,10 +623,18 @@ def check_idioms(s):
             s.add(i, "zeroes-array", "a zeroed array is @splat(0); std.mem.zeroes is for extern structs (§6)")
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
+        reported = False
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)
             if found:
-                s.add(i, "deprecated-std", f"'{found.group(0)}' is deprecated in Zig 0.17: use {replacement} (§6)")
+                s.add(i, "deprecated-std", f"'{found.group(0)}' is deprecated: use {replacement} (§6)")
+                reported = True
+        for chain in ([] if reported else re.findall(r"(?<![\w.])std(?:\.\w+)+", code)):
+            parts = chain.split(".")
+            name = next((".".join(parts[:n]) for n in range(len(parts), 1, -1) if ".".join(parts[:n]) in STD_DEPRECATIONS), None)
+            if name:
+                s.add(i, "deprecated-std", f"'{name}' is deprecated: {STD_DEPRECATIONS[name]} (§6)")
+                break
         # knots UI files build their trees from `Rect{...}` literals by convention; everywhere else the type goes on the left.
         if not is_ui_file:
             literal = re.search(r"^\s*(?:var|const) (\w+) = ((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
@@ -675,6 +666,38 @@ def check_idioms(s):
                 s.add(i, "anytype-doc", f"document the shape '{names[0]}: anytype' expects with a ///", True)
         if re.match(r"^(pub\s+)?var\s+g_\w+\s*:\s*\*[^=]*=\s*undefined", line) or re.match(r"^(pub\s+)?var\s+g_\w+\s*:\s*\?\*[\w.]+\s*=\s*undefined", line):
             s.add(i, "pointer-global", "a pointer global set at startup is ?*T = null")
+
+
+def std_deprecations():
+    """Each top-level std declaration whose doc comment says it's deprecated, as {"std.mem.copyForwards": doc}, read from
+    the installed Zig's std; empty, with a note, when zig isn't on PATH."""
+    try:
+        env = subprocess.run(["zig", "env"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        print("note: zig isn't on PATH, so deprecated-std checks only its own list", file=sys.stderr)
+        return {}
+    std_dir = re.search(r'\.std_dir\s*=\s*"([^"]+)"', env).group(1).replace("\\\\", "\\")
+    found = {}
+    for directory, _, names in os.walk(std_dir):
+        for file_name in names:
+            if not file_name.endswith(".zig"):
+                continue
+            path = os.path.join(directory, file_name)
+            relative = os.path.relpath(path, std_dir).replace(os.sep, "/")[:-4]
+            prefix = "std" if relative == "std" else "std." + relative.replace("/", ".")
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().split("\n")
+            doc = []
+            for line in lines:
+                if line.startswith("///"):
+                    doc.append(line[3:].strip())
+                    continue
+                m = re.match(r"pub\s+(?:inline\s+)?(?:const|fn|var)\s+(\w+)", line)
+                text = " ".join(doc)
+                if m and re.search(r"\bdeprecated\b", text, re.I):
+                    found[f"{prefix}.{m.group(1)}"] = re.search(r"[^.]*deprecated.*", text, re.I).group(0).strip()
+                doc = []
+    return found
 
 
 def check_receivers(s):
@@ -827,6 +850,8 @@ def main():
     allowed = [tuple(entry.split(" ", 2)) for entry in allowlist("style_check")]
     allowed = [entry for entry in allowed if len(entry) == 3]
 
+    global STD_DEPRECATIONS
+    STD_DEPRECATIONS = std_deprecations()
     findings, used = [], set()
     for target in sorted(targets):
         findings += check_file(src_path(target), read_text(target), tests_imports, allowed, used)

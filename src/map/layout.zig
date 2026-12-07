@@ -145,7 +145,7 @@ pub const Regions = struct {
     }
 
     fn removeAt(self: *Regions, index: usize) void {
-        std.mem.copyForwards(RegionIndex, self.items[index .. self.count - 1], self.items[index + 1 .. self.count]);
+        @memmove(self.items[index .. self.count - 1], self.items[index + 1 .. self.count]);
         self.count -= 1;
     }
 };

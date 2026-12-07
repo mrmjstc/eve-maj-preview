@@ -173,7 +173,7 @@ pub fn applyImport(window: *Window) !void {
 
 fn readFile(window: *Window, path: []const u8) !void {
     window.import_dialog.file_text = try std.Io.Dir.cwd().readFileAlloc(window.session.appContext().io, path, arena(window), .limited(MAX_FILE_BYTES));
-    window.import_dialog.file_name = try arena(window).dupe(u8, std.fs.path.basename(path));
+    window.import_dialog.file_name = try arena(window).dupe(u8, std.Io.Dir.path.basename(path));
 }
 
 fn fileStep(window: *Window, context: *ui.Frame) !void {

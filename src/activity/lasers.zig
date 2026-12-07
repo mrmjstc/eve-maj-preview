@@ -198,7 +198,7 @@ pub const Lasers = struct {
 
     fn pushStreak(self: *Lasers, now_ms: u64) void {
         if (self.streak_count == STREAK_CAPACITY) {
-            std.mem.copyForwards(u64, self.streak[0 .. STREAK_CAPACITY - 1], self.streak[1..]);
+            @memmove(self.streak[0 .. STREAK_CAPACITY - 1], self.streak[1..]);
             self.streak_count -= 1;
         }
         self.streak[self.streak_count] = now_ms;

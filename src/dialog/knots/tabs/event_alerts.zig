@@ -558,7 +558,7 @@ fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: picker
     const row = try window.widgets.openBinding(context, .src(@src()), "Sound File");
     const path = ref.get("sound_path") orelse "";
     // The file's name only; the full path is what's saved.
-    try widgets.boxedText(context, .src(@src()), if (path.len == 0) "None" else std.fs.path.basename(path), &style.path_box, if (path.len == 0) &style.path_text_empty else &style.path_text);
+    try widgets.boxedText(context, .src(@src()), if (path.len == 0) "None" else std.Io.Dir.path.basename(path), &style.path_box, if (path.len == 0) &style.path_text_empty else &style.path_text);
     if (path.len > 0 and (try context.interact(Button{ .key = .src(@src()), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) ref.set("sound_path", null);
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target, sound_index);
     try row.close(context);

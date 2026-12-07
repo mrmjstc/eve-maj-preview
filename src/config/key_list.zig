@@ -39,7 +39,7 @@ pub const KeyList = struct {
 
     /// `index` must be below len; later keys move up one.
     pub fn remove(self: *KeyList, index: usize) void {
-        std.mem.copyForwards(u32, self.keys[index .. self.len - 1], self.keys[index + 1 .. self.len]);
+        @memmove(self.keys[index .. self.len - 1], self.keys[index + 1 .. self.len]);
         self.len -= 1;
         self.keys[self.len] = 0;
     }

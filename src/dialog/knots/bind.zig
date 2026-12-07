@@ -645,7 +645,7 @@ fn FieldOf(comptime Ref: type, comptime field: []const u8) type {
 /// Null when `field` has no default, so its swatch offers no Reset.
 fn defaultOf(comptime Ref: type, comptime field: []const u8) ?@FieldType(@typeInfo(@FieldType(Ref, "ptr")).pointer.child, field) {
     const T = @typeInfo(@FieldType(Ref, "ptr")).pointer.child;
-    return comptime std.meta.fieldInfo(T, @field(std.meta.FieldEnum(T), field)).attrs.defaultValue(@FieldType(T, field));
+    return comptime @typeInfo(T).@"struct".field_attrs[std.meta.fieldIndex(T, field).?].defaultValue(@FieldType(T, field));
 }
 
 /// Unique per setting, and per item when the setting is in a list.
