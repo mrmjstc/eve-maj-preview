@@ -15,6 +15,9 @@ const CLIENT_FLAG = "--client";
 /// Milliseconds each client message waits, to reproduce focus races under load; clients inherit it from the simulator.
 const CLIENT_LAG_ENV = "EVE_MAJ_SIM_CLIENT_LAG_MS";
 
+/// Every level is compiled in, so log.setLevel decides what's written.
+pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
+
 pub fn main(init: std.process.Init) void {
     // Before any window, or Windows bitmap-stretches them on scaled monitors.
     _ = win32.SetProcessDpiAwarenessContext(win32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

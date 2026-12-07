@@ -167,6 +167,17 @@ pub fn Scoped(comptime scope: []const u8) type {
     };
 }
 
+/// The roots' `std_options.logFn`, so std's and dependencies' std.log lines reach the log file too, under their std.log scope.
+pub fn stdLogFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), comptime text_format: []const u8, args: anytype) void {
+    const log_level: LogLevel = comptime switch (level) {
+        .debug => .debug,
+        .info => .info,
+        .warn => .warn,
+        .err => .err,
+    };
+    Scoped(@tagName(scope)).logImpl(log_level, text_format, args);
+}
+
 /// A click in a QuickEdit console starts a selection that blocks every console write until it ends, freezing whichever thread logs next.
 fn disableQuickEdit() void {
     const input = win32.GetStdHandle(win32.STD_INPUT_HANDLE) orelse {

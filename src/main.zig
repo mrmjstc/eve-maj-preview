@@ -45,6 +45,9 @@ const REPLACED_EXIT_WAIT_MS = 30_000;
 const UPDATE_CHECK_WAIT_MS = 3000;
 const PUMP_INTERVAL_MS = 15;
 
+/// Every level is compiled in, so log.setLevel decides what's written.
+pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
+
 /// Routes panics into eve-maj.log; Zig only looks for `panic` in the root source file.
 pub const panic = std.debug.FullPanic(crash.handlePanic);
 
