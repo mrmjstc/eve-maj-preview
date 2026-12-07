@@ -486,5 +486,5 @@ fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: L
 
 /// LiveLayout's tags run from narrowest to widest.
 fn wider(first: LiveLayout, second: LiveLayout) LiveLayout {
-    return @fromBackingInt(@intCast(@max(@backingInt(first), @backingInt(second))));
+    return if (@backingInt(first) >= @backingInt(second)) first else second;
 }

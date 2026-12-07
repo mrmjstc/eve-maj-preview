@@ -626,6 +626,8 @@ def check_idioms(s):
             s.add(i, "zeroes-array", "a zeroed array is @splat(0); std.mem.zeroes is for extern structs (§6)")
         if re.search(r"@fromBackingInt\((?:@intCast\()?[\w.]+\.\w+\)", code):
             s.add(i, "enum-in-int", "an enum kept in an integer field: store the enum, or make what holds it a tagged union (§6)")
+        elif re.search(r"@fromBackingInt\(@intCast\((?!@backingInt\()", code):
+            s.add(i, "enum-from-int", "an integer forced into an enum: keep the value an enum, or convert at a boundary with std.enums.fromInt (§6)")
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
         reported = False

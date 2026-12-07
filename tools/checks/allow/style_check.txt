@@ -110,3 +110,5 @@ enum-index panels/map/look.zig toggles[@backingInt(  # positional bar, filled by
 enum-index panels/map/state.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
 enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled by segmented.placeButtons
 enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs
+# §6 exception, enum-from-int: grid arithmetic is the boundary, and row and column are in range by construction.
+enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction

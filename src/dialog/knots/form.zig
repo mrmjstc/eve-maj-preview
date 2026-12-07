@@ -10,6 +10,7 @@ const import_dialog = @import("import_dialog.zig");
 const update_notice = @import("update_notice.zig");
 const whats_new = @import("whats_new.zig");
 const search = @import("search.zig");
+const tab_mod = @import("tab.zig");
 const hotkey = @import("hotkey.zig");
 const header = @import("header.zig");
 const profile_menu = @import("profile_menu.zig");
@@ -40,123 +41,8 @@ const Text = ui.component.Text;
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Window = window_mod.Window;
-
-/// A heading in the sidebar over the tabs that belong to it.
-const Category = enum {
-    clients,
-    display,
-    input,
-    alerts,
-    app,
-
-    fn label(self: Category) []const u8 {
-        return switch (self) {
-            .app => "APP",
-            .clients => "CLIENTS",
-            .display => "DISPLAY",
-            .input => "INPUT",
-            .alerts => "ALERTS",
-        };
-    }
-};
-
-/// In sidebar order, each category's tabs together.
-const Tab = enum {
-    characters,
-    client_windows,
-    performance,
-    appearance,
-    placement,
-    mining,
-    map_panel,
-    hotkeys,
-    hotkey_groups,
-    mouse,
-    notifications,
-    event_alerts,
-    chat_alerts,
-    notification_history,
-    general,
-    backups,
-    about,
-
-    fn label(self: Tab) []const u8 {
-        return switch (self) {
-            .characters => "Characters",
-            .hotkey_groups => "Hotkey Groups",
-            .client_windows => "Client Windows",
-            .appearance => "Appearance",
-            .placement => "Placement",
-            .mining => "Mining",
-            .notification_history => "Alert History",
-            .map_panel => "Map & Intel",
-            .hotkeys => "Hotkeys",
-            .mouse => "Mouse",
-            .notifications => "Alert Options",
-            .event_alerts => "Game Events",
-            .chat_alerts => "Chat Events",
-            .general => "General",
-            .performance => "Performance",
-            .about => "About",
-            .backups => "Backups",
-        };
-    }
-
-    fn category(self: Tab) Category {
-        return switch (self) {
-            .characters, .client_windows, .performance => .clients,
-            .appearance, .placement, .mining, .map_panel => .display,
-            .hotkeys, .hotkey_groups, .mouse => .input,
-            .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
-            .about, .backups, .general => .app,
-        };
-    }
-
-    fn glyph(self: Tab) glyphs.Glyph {
-        return switch (self) {
-            .characters => .person,
-            .hotkey_groups => .split_square,
-            .client_windows => .open_window,
-            .appearance => .thumbnail,
-            .placement => .tiles,
-            .mining => .pickaxe,
-            .notification_history => .clock,
-            .map_panel => .map,
-            .hotkeys => .keyboard,
-            .mouse => .pointer,
-            .notifications => .envelope,
-            .event_alerts => .bell,
-            .chat_alerts => .speech,
-            .general => .gear,
-            .performance => .bolt,
-            .about => .info,
-            .backups => .reset,
-        };
-    }
-
-    fn isAdvanced(self: Tab) bool {
-        return switch (self) {
-            .mining => true,
-            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about, .backups => false,
-        };
-    }
-
-    /// Fills the content area itself instead of scrolling in it.
-    fn fills(self: Tab) bool {
-        return switch (self) {
-            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about, .backups => false,
-        };
-    }
-
-    // The sidebar heads each category once, so its tabs must be adjacent.
-    comptime {
-        const tabs = std.enums.values(Tab);
-        for (tabs[0 .. tabs.len - 1], tabs[1..]) |previous, tab| {
-            std.debug.assert(@backingInt(previous.category()) <= @backingInt(tab.category()));
-        }
-    }
-};
+const Category = tab_mod.Category;
+const Tab = tab_mod.Tab;
 
 /// Which tabs the sidebar offers this frame.
 const Offered = struct {
@@ -226,8 +112,8 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     if (window.search.needsIndex()) {
         try indexTabs(window, context, offered);
     } else {
-        if (window.search.isActive() and !window.search.tabHasMatches(@backingInt(window.kept.form.tab))) {
-            if (window.search.firstMatchingTab()) |first| selectTab(window, context, @fromBackingInt(@intCast(first)));
+        if (window.search.isActive() and !window.search.tabHasMatches(window.kept.form.tab)) {
+            if (window.search.firstMatchingTab()) |first| selectTab(window, context, first);
         }
         try showTab(window, context, window.kept.form.tab);
     }
@@ -285,7 +171,7 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
     _ = try hidden.open(context);
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
-        window.search.beginCapture(@backingInt(tab));
+        window.search.beginCapture(tab);
         try showTab(window, context, tab);
     }
     window.search.endIndex();
@@ -301,7 +187,7 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
     var last_category: ?Category = null;
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
-        if (!window.search.tabHasMatches(@backingInt(tab))) continue;
+        if (!window.search.tabHasMatches(tab)) continue;
         if (last_category != tab.category()) {
             last_category = tab.category();
             const index = @backingInt(tab.category());

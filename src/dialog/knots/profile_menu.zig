@@ -388,7 +388,7 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
             const start_row = try window.widgets.openModalRow(context, .src(@src()), "Start from");
             const copy_label = try lang.format(arena, "Copy of '{name}'", .{ .name = profiles.displayName(window.session.profile().ptr.profile_name) });
             if (try window.widgets.segmented(context, .src(@src()), &.{ "Defaults", copy_label }, @backingInt(window.profile_menu.start_from))) |index| {
-                changeStartFrom(window, @fromBackingInt(@intCast(index)));
+                changeStartFrom(window, std.enums.values(StartFrom)[index]);
                 context.requestRedraw();
             }
             try start_row.close(context);

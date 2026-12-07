@@ -162,6 +162,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **`inline`** only where the code doesn't compile without it: Zig reserves it for semantics, not speed. An `inline for` over a tuple of plain values is a `for` over an array: `for ([_]u5{ 16, 8, 0 }) |shift|`.
 - **Enum-keyed arrays** are `std.EnumArray(E, T)`, not `[n]T` indexed by `@backingInt(e)`. An array laid out by position, which an enum only sometimes picks from, stays an array.
 - **A value whose meaning depends on a kind** is a tagged union (`union(enum) { node: u16, toggle: Toggle, ... }`), not a `kind` enum beside an integer holding whichever value it needs, so an enum never round-trips through an integer field.
+- **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
 - **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.

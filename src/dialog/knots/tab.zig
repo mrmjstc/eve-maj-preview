@@ -1,0 +1,120 @@
+//! The configuration window's sidebar tabs and the categories heading them.
+const std = @import("std");
+const glyphs = @import("glyphs.zig");
+
+/// A heading in the sidebar over the tabs that belong to it.
+pub const Category = enum {
+    clients,
+    display,
+    input,
+    alerts,
+    app,
+
+    pub fn label(self: Category) []const u8 {
+        return switch (self) {
+            .app => "APP",
+            .clients => "CLIENTS",
+            .display => "DISPLAY",
+            .input => "INPUT",
+            .alerts => "ALERTS",
+        };
+    }
+};
+
+/// In sidebar order, each category's tabs together.
+pub const Tab = enum {
+    characters,
+    client_windows,
+    performance,
+    appearance,
+    placement,
+    mining,
+    map_panel,
+    hotkeys,
+    hotkey_groups,
+    mouse,
+    notifications,
+    event_alerts,
+    chat_alerts,
+    notification_history,
+    general,
+    backups,
+    about,
+
+    pub fn label(self: Tab) []const u8 {
+        return switch (self) {
+            .characters => "Characters",
+            .hotkey_groups => "Hotkey Groups",
+            .client_windows => "Client Windows",
+            .appearance => "Appearance",
+            .placement => "Placement",
+            .mining => "Mining",
+            .notification_history => "Alert History",
+            .map_panel => "Map & Intel",
+            .hotkeys => "Hotkeys",
+            .mouse => "Mouse",
+            .notifications => "Alert Options",
+            .event_alerts => "Game Events",
+            .chat_alerts => "Chat Events",
+            .general => "General",
+            .performance => "Performance",
+            .about => "About",
+            .backups => "Backups",
+        };
+    }
+
+    pub fn category(self: Tab) Category {
+        return switch (self) {
+            .characters, .client_windows, .performance => .clients,
+            .appearance, .placement, .mining, .map_panel => .display,
+            .hotkeys, .hotkey_groups, .mouse => .input,
+            .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
+            .about, .backups, .general => .app,
+        };
+    }
+
+    pub fn glyph(self: Tab) glyphs.Glyph {
+        return switch (self) {
+            .characters => .person,
+            .hotkey_groups => .split_square,
+            .client_windows => .open_window,
+            .appearance => .thumbnail,
+            .placement => .tiles,
+            .mining => .pickaxe,
+            .notification_history => .clock,
+            .map_panel => .map,
+            .hotkeys => .keyboard,
+            .mouse => .pointer,
+            .notifications => .envelope,
+            .event_alerts => .bell,
+            .chat_alerts => .speech,
+            .general => .gear,
+            .performance => .bolt,
+            .about => .info,
+            .backups => .reset,
+        };
+    }
+
+    pub fn isAdvanced(self: Tab) bool {
+        return switch (self) {
+            .mining => true,
+            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about, .backups => false,
+        };
+    }
+
+    /// Fills the content area itself instead of scrolling in it.
+    pub fn fills(self: Tab) bool {
+        return switch (self) {
+            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
+            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about, .backups => false,
+        };
+    }
+
+    // The sidebar heads each category once, so its tabs must be adjacent.
+    comptime {
+        const tabs = std.enums.values(Tab);
+        for (tabs[0 .. tabs.len - 1], tabs[1..]) |previous, tab| {
+            std.debug.assert(@backingInt(previous.category()) <= @backingInt(tab.category()));
+        }
+    }
+};
