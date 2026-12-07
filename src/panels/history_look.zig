@@ -324,10 +324,10 @@ test "repeats within the merge window merge into one row, and an older one start
     };
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, rows.len, .{ .merges = true, .merge_window_ms = 5_000 });
-    try testing.expectEqual(@as(usize, 2), row_count);
-    try testing.expectEqual(@as(usize, 2), rows[0].count);
-    try testing.expectEqual(@as(usize, 1), rows[0].last_index);
-    try testing.expectEqual(@as(usize, 2), rows[1].first_index);
+    try testing.expectEqual(2, row_count);
+    try testing.expectEqual(2, rows[0].count);
+    try testing.expectEqual(1, rows[0].last_index);
+    try testing.expectEqual(2, rows[1].first_index);
 }
 
 test "a filtered-out category is left out, and the rows stop at capacity" {
@@ -341,8 +341,8 @@ test "a filtered-out category is left out, and the rows stop at capacity" {
     filter.show_mining = false;
     var rows: [4]Row = undefined;
     const row_count = build(&rows, &entries, 1, .{ .filter = &filter, .merges = false, .merge_window_ms = 0 });
-    try testing.expectEqual(@as(usize, 1), row_count);
-    try testing.expectEqual(@as(usize, 1), rows[0].first_index);
+    try testing.expectEqual(1, row_count);
+    try testing.expectEqual(1, rows[0].first_index);
 }
 
 test "a merged row names each character once, newest first" {
@@ -353,7 +353,7 @@ test "a merged row names each character once, newest first" {
     };
     const names = mergedNames(&entries, .{ .hwnd = @ptrFromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
-    try testing.expectEqual(@as(usize, 2), names.count);
+    try testing.expectEqual(2, names.count);
 }
 
 test "layOutChips keeps chips on one line while they fit, then wraps" {
@@ -370,8 +370,8 @@ test "categoryAt finds the chip under the cursor and misses the gaps" {
     const widths: [CATEGORY_COUNT]i32 = @splat(60);
     const layout = layOutChips(widths, 1000, 34);
     const first = layout.boxes[0];
-    try testing.expectEqual(@as(?NotificationCategory, .fleet), layout.categoryAt(first.left, first.top));
-    try testing.expectEqual(@as(?NotificationCategory, null), layout.categoryAt(first.right, first.top));
+    try testing.expectEqual(.fleet, layout.categoryAt(first.left, first.top));
+    try testing.expectEqual(null, layout.categoryAt(first.right, first.top));
 }
 
 test "showsCategory ignores the filters while their chips are hidden" {

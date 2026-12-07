@@ -216,9 +216,9 @@ test "a character goes to the space holding its group, the rest to the space tak
     spaces[1].takes_unassigned = true;
     const config = testConfig(&groups, &spaces);
 
-    try testing.expectEqual(@as(?usize, 0), spaceFor(&config, "Miner B"));
-    try testing.expectEqual(@as(?usize, 1), spaceFor(&config, "Hauler"));
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, LOGIN_SCREEN));
+    try testing.expectEqual(0, spaceFor(&config, "Miner B"));
+    try testing.expectEqual(1, spaceFor(&config, "Hauler"));
+    try testing.expectEqual(null, spaceFor(&config, LOGIN_SCREEN));
 }
 
 test "login-screen clients go to the first active space taking them" {
@@ -229,8 +229,8 @@ test "login-screen clients go to the first active space taking them" {
     spaces[2].takes_login_screen = true;
     const config = testConfig(&.{}, &spaces);
 
-    try testing.expectEqual(@as(?usize, 1), spaceFor(&config, LOGIN_SCREEN));
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Pilot"));
+    try testing.expectEqual(1, spaceFor(&config, LOGIN_SCREEN));
+    try testing.expectEqual(null, spaceFor(&config, "Pilot"));
 }
 
 test "an active Unassigned Characters space wins over spaces taking unassigned characters" {
@@ -239,9 +239,9 @@ test "an active Unassigned Characters space wins over spaces taking unassigned c
     spaces[1].holds_unassigned = true;
     const config = testConfig(&.{}, &spaces);
 
-    try testing.expectEqual(@as(?usize, 1), spaceFor(&config, "Pilot"));
+    try testing.expectEqual(1, spaceFor(&config, "Pilot"));
     spaces[1].enabled = false;
-    try testing.expectEqual(@as(?usize, 0), spaceFor(&config, "Pilot"));
+    try testing.expectEqual(0, spaceFor(&config, "Pilot"));
 }
 
 test "in Manual placement mode every character is placed by hand" {
@@ -251,8 +251,8 @@ test "in Manual placement mode every character is placed by hand" {
     var config = testConfig(&groups, &spaces);
     config.display.placement_mode = .manual;
 
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Miner A"));
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Hauler"));
+    try testing.expectEqual(null, spaceFor(&config, "Miner A"));
+    try testing.expectEqual(null, spaceFor(&config, "Hauler"));
     try testing.expect(!anyActive(&config));
 }
 
@@ -261,8 +261,8 @@ test "with no space taking unassigned characters they're placed by hand" {
     var spaces = [_]ThumbnailSpace{testSpace("Mining", &.{"Miners"})};
     const config = testConfig(&groups, &spaces);
 
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Hauler"));
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, LOGIN_SCREEN));
+    try testing.expectEqual(null, spaceFor(&config, "Hauler"));
+    try testing.expectEqual(null, spaceFor(&config, LOGIN_SCREEN));
 }
 
 test "a character in two spaces' groups goes to the first space in the list" {
@@ -270,16 +270,16 @@ test "a character in two spaces' groups goes to the first space in the list" {
     var spaces = [_]ThumbnailSpace{ testSpace("Scouting", &.{"Scouts"}), testSpace("Mining", &.{"Miners"}) };
     const config = testConfig(&groups, &spaces);
 
-    try testing.expectEqual(@as(?usize, 0), spaceFor(&config, "Pilot"));
-    try testing.expectEqual(@as(?usize, 1), spaceFor(&config, "Miner"));
+    try testing.expectEqual(0, spaceFor(&config, "Pilot"));
+    try testing.expectEqual(1, spaceFor(&config, "Miner"));
 }
 
 test "a group goes to the first active space holding it" {
     var spaces = [_]ThumbnailSpace{ testSpace("Off", &.{"Miners"}), testSpace("Mining", &.{"Miners"}), testSpace("More Mining", &.{"Miners"}) };
     spaces[0].enabled = false;
 
-    try testing.expectEqual(@as(?usize, 1), groupSpaceIn(&spaces, "Miners"));
-    try testing.expectEqual(@as(?usize, null), groupSpaceIn(&spaces, "Scouts"));
+    try testing.expectEqual(1, groupSpaceIn(&spaces, "Miners"));
+    try testing.expectEqual(null, groupSpaceIn(&spaces, "Scouts"));
 }
 
 test "a disabled space or one with no region is skipped" {
@@ -289,7 +289,7 @@ test "a disabled space or one with no region is skipped" {
     spaces[1].width = null;
     const config = testConfig(&groups, &spaces);
 
-    try testing.expectEqual(@as(?usize, null), spaceFor(&config, "Miner"));
+    try testing.expectEqual(null, spaceFor(&config, "Miner"));
     try testing.expect(!anyActive(&config));
 }
 
@@ -300,8 +300,8 @@ test "login-screen clients go to the Login Screen space ahead of a space taking 
     spaces[1].holds_login_screen = true;
     const config = testConfig(&.{}, &spaces);
 
-    try testing.expectEqual(@as(?usize, 1), spaceFor(&config, LOGIN_SCREEN));
-    try testing.expectEqual(@as(?usize, 0), spaceFor(&config, "Pilot"));
+    try testing.expectEqual(1, spaceFor(&config, LOGIN_SCREEN));
+    try testing.expectEqual(0, spaceFor(&config, "Pilot"));
 }
 
 test "a space fills with its own characters, then unassigned ones, then login-screen clients" {
@@ -313,7 +313,7 @@ test "a space fills with its own characters, then unassigned ones, then login-sc
 
     var assignment = try assign(testing.allocator, &config, &.{ LOGIN_SCREEN, "Hauler", "Miner" });
     defer assignment.deinit(testing.allocator);
-    try testing.expectEqual(@as(usize, 3), assignment.counts[0]);
+    try testing.expectEqual(3, assignment.counts[0]);
     try testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, assignment.rank);
 }
 
@@ -326,10 +326,10 @@ test "a character whose thumbnail is hidden takes no cell in its space" {
 
     var assignment = try assign(testing.allocator, &config, &.{ "First", "Hidden", "Last" });
     defer assignment.deinit(testing.allocator);
-    try testing.expectEqual(@as(usize, 2), assignment.counts[0]);
-    try testing.expectEqual(@as(?usize, null), assignment.space_indices[1]);
-    try testing.expectEqual(@as(usize, 0), assignment.rank[0]);
-    try testing.expectEqual(@as(usize, 1), assignment.rank[2]);
+    try testing.expectEqual(2, assignment.counts[0]);
+    try testing.expectEqual(null, assignment.space_indices[1]);
+    try testing.expectEqual(0, assignment.rank[0]);
+    try testing.expectEqual(1, assignment.rank[2]);
 }
 
 test "hotkey group order fills by the space's own groups in hotkey group list order" {
@@ -359,5 +359,5 @@ test "a character no space takes is left unassigned" {
     const config = testConfig(&.{}, &.{});
     var assignment = try assign(testing.allocator, &config, &.{"Pilot"});
     defer assignment.deinit(testing.allocator);
-    try testing.expectEqual(@as(?usize, null), assignment.space_indices[0]);
+    try testing.expectEqual(null, assignment.space_indices[0]);
 }

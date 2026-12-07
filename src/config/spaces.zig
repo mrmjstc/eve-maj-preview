@@ -115,7 +115,7 @@ test "a list missing the special spaces gets Login Screen first and Unassigned C
     var list: std.ArrayList(ThumbnailSpace) = .empty;
     try list.append(arena.allocator(), .{ .name = "Miners" });
     try ensureSpecialSpaces(arena.allocator(), &list);
-    try testing.expectEqual(@as(usize, 3), list.items.len);
+    try testing.expectEqual(3, list.items.len);
     try testing.expect(list.items[0].holds_login_screen and !list.items[0].enabled);
     try testing.expectEqualStrings(LOGIN_SCREEN_NAME, list.items[0].name);
     try testing.expect(list.items[1].holds_unassigned and !list.items[1].enabled);
@@ -123,7 +123,7 @@ test "a list missing the special spaces gets Login Screen first and Unassigned C
     try testing.expectEqualStrings("Miners", list.items[2].name);
 
     try ensureSpecialSpaces(arena.allocator(), &list);
-    try testing.expectEqual(@as(usize, 3), list.items.len);
+    try testing.expectEqual(3, list.items.len);
 }
 
 test "special spaces move to the top with the other spaces kept in order" {

@@ -182,7 +182,7 @@ test "Sections reads each heading's name, date and body" {
     try testing.expectEqualStrings("2026-11-02", latest.date);
     try testing.expectEqualStrings("### Fixed\n- A crash", latest.body);
     try testing.expectEqualStrings("1.0.9", sections.next().?.name);
-    try testing.expectEqual(@as(?Section, null), sections.next());
+    try testing.expectEqual(null, sections.next());
 }
 
 test "a release skipped past shows with the one installed" {

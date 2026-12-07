@@ -188,8 +188,8 @@ test "a saved position wins over the spawn row, and isn't scaled" {
     try savePosition(&config, "Saved", 500, 600);
     const layout: Layout = .{ .config = &config, .names = &.{} };
     const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, TEST_BOUNDS, 2.0);
-    try testing.expectEqual(@as(i32, 500), position.x);
-    try testing.expectEqual(@as(i32, 600), position.y);
+    try testing.expectEqual(500, position.x);
+    try testing.expectEqual(600, position.y);
 }
 
 test "the login-screen name never takes a saved position" {
@@ -197,8 +197,8 @@ test "the login-screen name never takes a saved position" {
     defer config.deinit();
     try savePosition(&config, "EVE", 500, 600);
     const position = spawnAt(&config, &.{}, "EVE", 0, TEST_BOUNDS);
-    try testing.expectEqual(@as(i32, 10), position.x);
-    try testing.expectEqual(@as(i32, 10), position.y);
+    try testing.expectEqual(10, position.x);
+    try testing.expectEqual(10, position.y);
 }
 
 test "with saved positions not honored, a saved character spawns in the row" {
@@ -207,7 +207,7 @@ test "with saved positions not honored, a saved character spawns in the row" {
     try savePosition(&config, "Saved", 500, 600);
     config.display.honor_saved_positions = false;
     const position = spawnAt(&config, &.{}, "Saved", 0, TEST_BOUNDS);
-    try testing.expectEqual(@as(i32, 10), position.x);
+    try testing.expectEqual(10, position.x);
 }
 
 test "each unplaced thumbnail takes the next slot, skipping ones with saved positions" {
@@ -216,8 +216,8 @@ test "each unplaced thumbnail takes the next slot, skipping ones with saved posi
     try savePosition(&config, "Saved", 500, 600);
     const names = [_][]const u8{ "First", "Saved", "Second" };
     const position = spawnAt(&config, &names, "Second", 2, TEST_BOUNDS);
-    try testing.expectEqual(@as(i32, 10 + TEST_WIDTH + 10), position.x);
-    try testing.expectEqual(@as(i32, 10), position.y);
+    try testing.expectEqual(10 + TEST_WIDTH + 10, position.x);
+    try testing.expectEqual(10, position.y);
 }
 
 test "the spawn row wraps once it runs out of width" {
@@ -225,8 +225,8 @@ test "the spawn row wraps once it runs out of width" {
     defer config.deinit();
     const names = [_][]const u8{ "A", "B", "C", "D", "E" };
     const position = spawnAt(&config, &names, "E", 4, TEST_BOUNDS);
-    try testing.expectEqual(@as(i32, 10), position.x);
-    try testing.expectEqual(@as(i32, 10 + TEST_HEIGHT + 10), position.y);
+    try testing.expectEqual(10, position.x);
+    try testing.expectEqual(10 + TEST_HEIGHT + 10, position.y);
 }
 
 test "a spawn spot past the screen's bottom is clamped back near it" {
@@ -235,7 +235,7 @@ test "a spawn spot past the screen's bottom is clamped back near it" {
     const short: win32.RECT = .{ .left = 0, .top = 0, .right = 1000, .bottom = 150 };
     const names = [_][]const u8{ "A", "B", "C", "D", "E" };
     const position = spawnAt(&config, &names, "E", 4, short);
-    try testing.expectEqual(@as(i32, short.bottom - TEST_HEIGHT + 50), position.y);
+    try testing.expectEqual(short.bottom - TEST_HEIGHT + 50, position.y);
 }
 
 test "the spawn row starts relative to the chosen monitor" {
@@ -243,6 +243,6 @@ test "the spawn row starts relative to the chosen monitor" {
     defer config.deinit();
     const second_monitor: win32.RECT = .{ .left = 1920, .top = 0, .right = 2920, .bottom = 800 };
     const position = spawnAt(&config, &.{}, "First", 0, second_monitor);
-    try testing.expectEqual(@as(i32, 1930), position.x);
-    try testing.expectEqual(@as(i32, 10), position.y);
+    try testing.expectEqual(1930, position.x);
+    try testing.expectEqual(10, position.y);
 }

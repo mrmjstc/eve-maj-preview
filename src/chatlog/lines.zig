@@ -389,7 +389,7 @@ test "collapseSpaces leaves one space between EVE's linked items" {
 test "channelFile reads a channel name holding underscores, spaces or an ampersand" {
     const file = channelFile("I. Delve & Q_Intel_20260507_175255_2120480881.txt").?;
     try testing.expectEqualStrings("I. Delve & Q_Intel", file.channel);
-    try testing.expectEqual(@as(u64, 20260507175255), file.timestamp);
+    try testing.expectEqual(20260507175255, file.timestamp);
     try testing.expectEqualStrings("Local", channelFile("Local_20261029_212708_2122627139.txt").?.channel);
 }
 
@@ -440,14 +440,14 @@ test "conduitDestination stops at the activator's passenger count" {
 
 test "lineTimestamp reads the bracketed time before a position" {
     const line = "[ 2026.09.21 21:10:31 ] EVE System > Channel changed to Local : Jita";
-    try testing.expectEqual(@as(u64, 20260921211031), lineTimestamp(line, std.mem.find(u8, line, "EVE").?));
-    try testing.expectEqual(@as(u64, 0), lineTimestamp("no bracket here", 10));
+    try testing.expectEqual(20260921211031, lineTimestamp(line, std.mem.find(u8, line, "EVE").?));
+    try testing.expectEqual(0, lineTimestamp("no bracket here", 10));
 }
 
 test "leadingTimestamp reads a whole line's time, with or without a BOM" {
-    try testing.expectEqual(@as(u64, 20260905011608), leadingTimestamp("[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ"));
-    try testing.expectEqual(@as(u64, 20260921211031), leadingTimestamp("\u{FEFF}[ 2026.09.21 21:10:31 ] EVE System > Channel changed to Local : Jita"));
-    try testing.expectEqual(@as(u64, 0), leadingTimestamp("no bracket here"));
+    try testing.expectEqual(20260905011608, leadingTimestamp("[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ"));
+    try testing.expectEqual(20260921211031, leadingTimestamp("\u{FEFF}[ 2026.09.21 21:10:31 ] EVE System > Channel changed to Local : Jita"));
+    try testing.expectEqual(0, leadingTimestamp("no bracket here"));
 }
 
 test "lastSystemInGame picks whichever of jump and undock came last" {
@@ -458,7 +458,7 @@ test "lastSystemInGame picks whichever of jump and undock came last" {
     ;
     const found = lastSystemInGame(text).?;
     try testing.expectEqualStrings("Floseswin", found.system);
-    try testing.expectEqual(@as(u64, 20260920232636), found.event_timestamp);
+    try testing.expectEqual(20260920232636, found.event_timestamp);
     try testing.expectEqualStrings("8-WYQZ", lastSystemInGame(text[0..std.mem.findScalar(u8, text, '\n').?]).?.system);
 }
 
@@ -490,35 +490,35 @@ test "lastSystemInChat skips Local changes typed by a player" {
     ;
     const found = lastSystemInChat(text).?;
     try testing.expectEqualStrings("Perimeter", found.system);
-    try testing.expectEqual(@as(u64, 20260921211037), found.event_timestamp);
+    try testing.expectEqual(20260921211037, found.event_timestamp);
 }
 
 test "logFileTimestamp and characterIdFromFileName read EVE's log names" {
-    try testing.expectEqual(@as(u64, 20260906230739), logFileTimestamp("Local_20260906_230739_1351059806.txt", true));
-    try testing.expectEqual(@as(u64, 20260906230739), logFileTimestamp("20260906_230739_1351059806.txt", false));
-    try testing.expectEqual(@as(u64, 0), logFileTimestamp("Corp_20260906_230739_1351059806.txt", true));
+    try testing.expectEqual(20260906230739, logFileTimestamp("Local_20260906_230739_1351059806.txt", true));
+    try testing.expectEqual(20260906230739, logFileTimestamp("20260906_230739_1351059806.txt", false));
+    try testing.expectEqual(0, logFileTimestamp("Corp_20260906_230739_1351059806.txt", true));
     try testing.expectEqualStrings("1351059806", characterIdFromFileName("Local_20260906_230739_1351059806.txt").?);
     try testing.expect(characterIdFromFileName("20260906_230739.txt") == null);
 }
 
 test "logFileTimestamp rejects names EVE didn't write" {
-    try testing.expectEqual(@as(u64, 0), logFileTimestamp("20261002_173212_912054032 (# Edit conflict 2026-10-02 74s5jzC #).txt", false));
-    try testing.expectEqual(@as(u64, 0), logFileTimestamp("20261002_173212_912054032 (1).txt", false));
-    try testing.expectEqual(@as(u64, 0), logFileTimestamp("Local_20261002_173212_912054032 - Copy.txt", true));
-    try testing.expectEqual(@as(u64, 0), logFileTimestamp("20261002_173212_912054032.txt.bak", false));
+    try testing.expectEqual(0, logFileTimestamp("20261002_173212_912054032 (# Edit conflict 2026-10-02 74s5jzC #).txt", false));
+    try testing.expectEqual(0, logFileTimestamp("20261002_173212_912054032 (1).txt", false));
+    try testing.expectEqual(0, logFileTimestamp("Local_20261002_173212_912054032 - Copy.txt", true));
+    try testing.expectEqual(0, logFileTimestamp("20261002_173212_912054032.txt.bak", false));
 }
 
 test "logTimestampToUnixSeconds reads EVE's UTC log timestamps" {
-    try testing.expectEqual(@as(?i64, 0), logTimestampToUnixSeconds(19700101000000));
-    try testing.expectEqual(@as(?i64, 1788736059), logTimestampToUnixSeconds(20260906230739));
-    try testing.expectEqual(@as(?i64, 951825600), logTimestampToUnixSeconds(20000229120000));
-    try testing.expectEqual(@as(?i64, 1735689599), logTimestampToUnixSeconds(20241231235959));
+    try testing.expectEqual(0, logTimestampToUnixSeconds(19700101000000));
+    try testing.expectEqual(1788736059, logTimestampToUnixSeconds(20260906230739));
+    try testing.expectEqual(951825600, logTimestampToUnixSeconds(20000229120000));
+    try testing.expectEqual(1735689599, logTimestampToUnixSeconds(20241231235959));
 }
 
 test "logTimestampToUnixSeconds rejects 0 and impossible times" {
-    try testing.expectEqual(@as(?i64, null), logTimestampToUnixSeconds(0));
-    try testing.expectEqual(@as(?i64, null), logTimestampToUnixSeconds(20261301000000));
-    try testing.expectEqual(@as(?i64, null), logTimestampToUnixSeconds(20260906240000));
+    try testing.expectEqual(null, logTimestampToUnixSeconds(0));
+    try testing.expectEqual(null, logTimestampToUnixSeconds(20261301000000));
+    try testing.expectEqual(null, logTimestampToUnixSeconds(20260906240000));
 }
 
 test "listenerName reads gamelog and chatlog headers" {
@@ -537,7 +537,7 @@ test "LineAssembler joins a line split across reads" {
     try assembler.feed(testing.allocator, "first\nsec", collector);
     try assembler.feed(testing.allocator, "ond half\nthi", collector);
     try assembler.feed(testing.allocator, "rd\n", collector);
-    try testing.expectEqual(@as(usize, 3), lines.items.len);
+    try testing.expectEqual(3, lines.items.len);
     try testing.expectEqualStrings("first", lines.items[0]);
     try testing.expectEqualStrings("second half", lines.items[1]);
     try testing.expectEqualStrings("third", lines.items[2]);
@@ -554,8 +554,8 @@ test "LineAssembler keeps a long line split across reads whole" {
     const long: [3000]u8 = @splat('x');
     try assembler.feed(testing.allocator, long[0..1500], collector);
     try assembler.feed(testing.allocator, long[1500..] ++ "\n", collector);
-    try testing.expectEqual(@as(usize, 1), lines.items.len);
-    try testing.expectEqual(@as(usize, 3000), lines.items[0].len);
+    try testing.expectEqual(1, lines.items.len);
+    try testing.expectEqual(3000, lines.items[0].len);
 }
 
 test "LineAssembler drops a line over its limit up to the next newline" {
@@ -569,7 +569,7 @@ test "LineAssembler drops a line over its limit up to the next newline" {
     try assembler.feed(testing.allocator, "12345", collector);
     try assembler.feed(testing.allocator, "67890", collector);
     try assembler.feed(testing.allocator, "abc\nok\n", collector);
-    try testing.expectEqual(@as(usize, 1), long_lines);
-    try testing.expectEqual(@as(usize, 1), lines.items.len);
+    try testing.expectEqual(1, long_lines);
+    try testing.expectEqual(1, lines.items.len);
     try testing.expectEqualStrings("ok", lines.items[0]);
 }

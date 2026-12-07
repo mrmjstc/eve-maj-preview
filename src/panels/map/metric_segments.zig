@@ -71,11 +71,11 @@ const testing = std.testing;
 
 test "metricValue counts ships and pods apart, and Security counts nothing" {
     const stats: SystemStats = .{ .ship_kills = 3, .pod_kills = 2, .npc_kills = 40, .jumps = 9 };
-    try testing.expectEqual(@as(u32, 3), metricValue(.ship_kills, stats));
-    try testing.expectEqual(@as(u32, 2), metricValue(.pod_kills, stats));
-    try testing.expectEqual(@as(u32, 40), metricValue(.npc_kills, stats));
-    try testing.expectEqual(@as(u32, 9), metricValue(.jumps, stats));
-    try testing.expectEqual(@as(u32, 0), metricValue(.security, stats));
+    try testing.expectEqual(3, metricValue(.ship_kills, stats));
+    try testing.expectEqual(2, metricValue(.pod_kills, stats));
+    try testing.expectEqual(40, metricValue(.npc_kills, stats));
+    try testing.expectEqual(9, metricValue(.jumps, stats));
+    try testing.expectEqual(0, metricValue(.security, stats));
 }
 
 test "every metric sits in its own segment's list" {

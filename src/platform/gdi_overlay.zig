@@ -283,7 +283,7 @@ pub fn createInstalledFont(dc: win32.HDC, name: [:0]const u8, height_px: i32, we
     const font = fonts.create(name, height_px, weight, false) orelse return null;
 
     const old_font = win32.SelectObject(dc, font);
-    var face = std.mem.zeroes([64]u8);
+    var face: [64]u8 = @splat(0);
     const face_length = win32.GetTextFaceA(dc, face.len - 1, &face);
     if (old_font) |previous_font| _ = win32.SelectObject(dc, previous_font);
 
@@ -300,7 +300,7 @@ pub fn selectedFont(dc: win32.HDC) ?SelectedFont {
         slog.debug("Failed to read the selected font's metrics", .{});
         return null;
     }
-    var face = std.mem.zeroes([win32.LF_FACESIZE + 1]u8);
+    var face: [win32.LF_FACESIZE + 1]u8 = @splat(0);
     if (win32.GetTextFaceA(dc, win32.LF_FACESIZE, &face) == 0) {
         slog.debug("Failed to read the selected font's face", .{});
         return null;

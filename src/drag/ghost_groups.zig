@@ -87,7 +87,7 @@ test "characters saved at the same rect share one ghost, named in profile order"
     defer freeGroups(testing.allocator, groups);
 
     const size = config.handPlacedSize("Alpha");
-    try testing.expectEqual(@as(usize, 2), groups.len);
+    try testing.expectEqual(2, groups.len);
     try testing.expectEqualStrings("Alpha, Charlie", groups[0].names);
     try testing.expectEqual(win32.RECT{ .left = 10, .top = 20, .right = 10 + size.width, .bottom = 20 + size.height }, groups[0].rect);
     try testing.expectEqualStrings("Bravo", groups[1].names);
@@ -99,7 +99,7 @@ test "the dragged character and characters with no saved position get no ghost" 
     const groups = try collect(testing.allocator, &config, "Alpha");
     defer freeGroups(testing.allocator, groups);
 
-    try testing.expectEqual(@as(usize, 1), groups.len);
+    try testing.expectEqual(1, groups.len);
     try testing.expectEqualStrings("Bravo", groups[0].names);
 }
 

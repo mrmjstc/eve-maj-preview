@@ -189,12 +189,12 @@ test "present keeps only the loaded fields the file has, at every depth" {
         \\{"delayMs":"250","nested":{"y":0},"unknown":1}
     );
     const kept = try present(arena, loaded, raw);
-    try testing.expectEqual(@as(usize, 2), kept.object.count());
+    try testing.expectEqual(2, kept.object.count());
     try testing.expect(kept.object.get("enabled") == null);
-    try testing.expectEqual(@as(i64, 250), kept.object.get("delayMs").?.integer);
+    try testing.expectEqual(250, kept.object.get("delayMs").?.integer);
     const nested = kept.object.get("nested").?;
-    try testing.expectEqual(@as(usize, 1), nested.object.count());
-    try testing.expectEqual(@as(i64, 2), nested.object.get("y").?.integer);
+    try testing.expectEqual(1, nested.object.count());
+    try testing.expectEqual(2, nested.object.get("y").?.integer);
 }
 
 test "present takes a loaded list whole when its length differs from the file's" {
@@ -203,9 +203,9 @@ test "present takes a loaded list whole when its length differs from the file's"
     const arena = arena_state.allocator();
     const loaded = try parseTestObject(arena, "[{\"a\":1,\"b\":2}]");
     const same_length = try present(arena, loaded, try parseTestObject(arena, "[{\"a\":0}]"));
-    try testing.expectEqual(@as(usize, 1), same_length.array.items[0].object.count());
+    try testing.expectEqual(1, same_length.array.items[0].object.count());
     const other_length = try present(arena, loaded, try parseTestObject(arena, "[]"));
-    try testing.expectEqual(@as(usize, 2), other_length.array.items[0].object.count());
+    try testing.expectEqual(2, other_length.array.items[0].object.count());
 }
 
 test "dropPlaceholderCharacters keeps real names in order" {
@@ -216,7 +216,7 @@ test "dropPlaceholderCharacters keeps real names in order" {
         \\[{"name":"Pilot A"},{"name":"Example Name1"},{"name":""},{"name":"Pilot B"}]
     );
     dropPlaceholderCharacters(&list);
-    try testing.expectEqual(@as(usize, 2), list.array.items.len);
+    try testing.expectEqual(2, list.array.items.len);
     try testing.expectEqualStrings("Pilot A", values.stringAt(list.array.items[0], "name").?);
     try testing.expectEqualStrings("Pilot B", values.stringAt(list.array.items[1], "name").?);
 }

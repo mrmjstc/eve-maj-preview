@@ -789,7 +789,7 @@ test "the sovereignty legend sums up what it doesn't name" {
         try snapshot.holder_names.append(testing.allocator, "");
     }
     const legend = sovereigntyLegend(&ranks, &snapshot);
-    try testing.expectEqual(@as(usize, LEGEND_MAX_ROWS), legend.row_count);
+    try testing.expectEqual(LEGEND_MAX_ROWS, legend.row_count);
     try testing.expectEqualStrings("Unknown", legend.rows[0].text.slice());
     try testing.expectEqualStrings("3", legend.rows[0].value.slice());
     try testing.expectEqualStrings("Others", legend.rows[LEGEND_MAX_ROWS - 2].text.slice());
@@ -860,7 +860,7 @@ test "a system's tooltip reports what's known about it" {
 
 test "a tooltip without stats leaves those lines out" {
     const tooltip = systemTooltip(.{ .system = universe.findSystem("Jita").? });
-    try testing.expectEqual(@as(usize, 3), tooltip.line_count);
+    try testing.expectEqual(3, tooltip.line_count);
 }
 
 test "a span's tooltip gives Eve Stars' sums and the hours they cover" {
@@ -917,8 +917,8 @@ test "a range with nothing in it says so" {
 test "a region's tooltip counts what's in jump range only while one shows" {
     const reach: jump_range.Reach = .measure(universe.findSystem("1DQ1-A").?, .titan);
     const region = universe.systemInfo(reach.origin).region;
-    try testing.expectEqual(@as(usize, 2), regionTooltip(.{ .region = region, .system_count = 10 }).line_count);
-    try testing.expectEqual(@as(usize, 3), regionTooltip(.{ .region = region, .system_count = 10, .reach = &reach }).line_count);
+    try testing.expectEqual(2, regionTooltip(.{ .region = region, .system_count = 10 }).line_count);
+    try testing.expectEqual(3, regionTooltip(.{ .region = region, .system_count = 10, .reach = &reach }).line_count);
 }
 
 test "a system's tooltip names the storm over it and how it stands" {
@@ -927,7 +927,7 @@ test "a system's tooltip names the storm over it and how it stands" {
     var links = universe.neighbours(center);
     try testing.expectEqualStrings("Gamma Ray, centered here, reported 17h ago", systemTooltip(.{ .system = center, .storms = &storms }).line(3));
     try testing.expectEqualStrings("Gamma Ray core, centered on OEG-K9", systemTooltip(.{ .system = links.next().?, .storms = &storms }).line(3));
-    try testing.expectEqual(@as(usize, 3), systemTooltip(.{ .system = universe.findSystem("Jita").?, .storms = &storms }).line_count);
+    try testing.expectEqual(3, systemTooltip(.{ .system = universe.findSystem("Jita").?, .storms = &storms }).line_count);
 }
 
 test "a region's tooltip names the storms centred in it" {
@@ -951,7 +951,7 @@ test "a system's tooltip says how it stands in an incursion" {
     const jita = universe.findSystem("Jita").?;
     try testing.expectEqualStrings("Staging here: Mobilizing, 50% influence", systemTooltip(.{ .system = jita, .incursions = &incursions }).line(3));
     try testing.expectEqualStrings("Staged from Jita: Mobilizing, 50% influence", systemTooltip(.{ .system = universe.findSystemById(30000144).?, .incursions = &incursions }).line(3));
-    try testing.expectEqual(@as(usize, 3), systemTooltip(.{ .system = universe.findSystem("Amarr").?, .incursions = &incursions }).line_count);
+    try testing.expectEqual(3, systemTooltip(.{ .system = universe.findSystem("Amarr").?, .incursions = &incursions }).line_count);
 }
 
 test "a region's tooltip names the incursions staging in it" {
@@ -1046,7 +1046,7 @@ test "the warfare legend lists the occupiers on the map, most systems first" {
     snapshot.warfare[1] = .{ .occupier = 1 };
     snapshot.warfare[2] = .{ .occupier = 1 };
     const legend = warfareLegend(&snapshot, &nodes);
-    try testing.expectEqual(@as(usize, 2), legend.row_count);
+    try testing.expectEqual(2, legend.row_count);
     try testing.expectEqualStrings("Caldari State", legend.rows[0].text.slice());
     try testing.expectEqualStrings("2", legend.rows[0].value.slice());
 }

@@ -334,8 +334,8 @@ test "clearing a missing character's window position adds no character" {
     defer store.deinit();
 
     try setWindowPositionInBoth(&store.live, &store.saved, &store.ids, "Alpha", null, null);
-    try testing.expectEqual(@as(usize, 0), store.live.characters.items.len);
-    try testing.expectEqual(@as(usize, 0), store.saved.characters.items.len);
+    try testing.expectEqual(0, store.live.characters.items.len);
+    try testing.expectEqual(0, store.saved.characters.items.len);
 }
 
 test "a window position without a name sets every character's" {
@@ -347,7 +347,7 @@ test "a window position without a name sets every character's" {
 
     try setWindowPositionInBoth(&store.live, &store.saved, &store.ids, null, position, .{ .width = 800, .height = 600 });
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
-        for (config.characters.items) |character| try testing.expectEqual(@as(?config_mod.Position, position), character.window_position);
+        for (config.characters.items) |character| try testing.expectEqual(position, character.window_position);
     }
 }
 
@@ -381,7 +381,7 @@ test "a nested patch sets only the fields it names" {
     const start_y = store.live.display.start_y;
 
     assign(Config, &store.live, .{ .display = .{ .start_x = 42 } });
-    try testing.expectEqual(@as(i32, 42), store.live.display.start_x);
+    try testing.expectEqual(42, store.live.display.start_x);
     try testing.expectEqual(start_y, store.live.display.start_y);
 }
 
@@ -391,7 +391,7 @@ test "a section preview sets only the fields it names, and only in the live copy
     const width = store.live.history_panel.width;
 
     store.previewSection("history_panel", .{ .opacity = 90 });
-    try testing.expectEqual(@as(u8, 90), store.live.history_panel.opacity);
+    try testing.expectEqual(90, store.live.history_panel.opacity);
     try testing.expectEqual(width, store.live.history_panel.width);
     try testing.expect(store.saved.history_panel.opacity != 90);
 }

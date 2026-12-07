@@ -108,8 +108,8 @@ test "parseSeed reads 64 hex digits and refuses anything else" {
 
 test "findDigest reads the line for the name asked, ignoring CRLF" {
     const digest = findDigest(TEST_SUMS, "eve-maj-preview-v1.0.10-setup.exe") orelse return error.TestExpectedDigest;
-    try testing.expectEqual(@as(u8, 0xfe), digest[0]);
-    try testing.expectEqual(@as(u8, 0x10), digest[digest.len - 1]);
+    try testing.expectEqual(0xfe, digest[0]);
+    try testing.expectEqual(0x10, digest[digest.len - 1]);
 }
 
 test "findDigest misses a name that only prefixes a listed one" {

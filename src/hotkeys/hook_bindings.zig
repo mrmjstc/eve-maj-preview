@@ -297,7 +297,7 @@ test "holds nest, and an unmatched release leaves the count at zero" {
     try testing.expect(bindings.isInUse());
     try bindings.apply(.release_hold, &request);
     try bindings.apply(.release_hold, &request);
-    try testing.expectEqual(@as(u32, 0), bindings.hold_count);
+    try testing.expectEqual(0, bindings.hold_count);
     try testing.expect(!bindings.isInUse());
 }
 

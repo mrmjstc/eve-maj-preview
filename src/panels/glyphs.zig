@@ -12,7 +12,6 @@ const MIN_DOT_RADIUS: f32 = 0.9;
 /// A circle's sides, enough that none shows as a corner at this size.
 const ARC_STEPS = 24;
 const CENTER: Point = .{ 8, 8 };
-const GLYPH_COUNT = std.enums.values(Glyph).len;
 /// A keyboard glyph's keys.
 const KEY_RADIUS: f32 = 0.8;
 
@@ -351,7 +350,7 @@ pub fn drawSized(canvas: pixel_buffer.Canvas, glyph: Glyph, comptime size: usize
 
 /// `size` by `size` coverage, row by row, for drawing a glyph outside a panel.
 pub fn mask(glyph: Glyph, comptime size: usize) *const [size * size]u8 {
-    return &Masks(size).all[@backingInt(glyph)];
+    return Masks(size).all.getPtrConst(glyph);
 }
 
 /// Every glyph at `size`, built once at compile time.
@@ -359,10 +358,10 @@ fn Masks(comptime size: usize) type {
     return struct {
         const all = build();
 
-        fn build() [GLYPH_COUNT][size * size]u8 {
+        fn build() std.EnumArray(Glyph, [size * size]u8) {
             @setEvalBranchQuota(100_000_000);
-            var masks: [GLYPH_COUNT][size * size]u8 = undefined;
-            for (std.enums.values(Glyph), &masks) |glyph, *out| out.* = strokedMask(size, strokesOf(glyph));
+            var masks: std.EnumArray(Glyph, [size * size]u8) = .initUndefined();
+            for (std.enums.values(Glyph)) |glyph| masks.set(glyph, strokedMask(size, strokesOf(glyph)));
             return masks;
         }
     };
@@ -513,15 +512,15 @@ const testing = std.testing;
 
 test "a stroke is solid along its line and empty away from it" {
     const across = comptime strokedMask(16, &.{line(&.{ .{ 2, 8.5 }, .{ 14, 8.5 } })});
-    try testing.expectEqual(@as(u8, 255), across[8 * 16 + 8]);
-    try testing.expectEqual(@as(u8, 0), across[4 * 16 + 8]);
-    try testing.expectEqual(@as(u8, 0), across[8 * 16 + 15]);
+    try testing.expectEqual(255, across[8 * 16 + 8]);
+    try testing.expectEqual(0, across[4 * 16 + 8]);
+    try testing.expectEqual(0, across[8 * 16 + 15]);
 }
 
 test "a stroke of one point is a dot" {
     const disc = comptime strokedMask(16, &.{dot(CENTER, 2)});
-    try testing.expectEqual(@as(u8, 255), disc[7 * 16 + 7]);
-    try testing.expectEqual(@as(u8, 0), disc[2 * 16 + 2]);
+    try testing.expectEqual(255, disc[7 * 16 + 7]);
+    try testing.expectEqual(0, disc[2 * 16 + 2]);
 }
 
 test "a line keeps its weight in a smaller glyph" {

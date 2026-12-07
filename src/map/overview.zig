@@ -237,6 +237,6 @@ test "regionAt finds a bubble within reach and misses empty space" {
     overview.build(TEST_AREA);
     const forge = try regionNamed("The Forge");
     const bubble = overview.bubbles[forge];
-    try testing.expectEqual(@as(?RegionIndex, forge), overview.regionAt(bubble.x + 1, bubble.y - 1));
+    try testing.expectEqual(forge, overview.regionAt(bubble.x + 1, bubble.y - 1));
     try testing.expect(overview.regionAt(TEST_AREA.left, TEST_AREA.top) == null);
 }

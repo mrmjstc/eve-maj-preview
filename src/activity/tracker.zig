@@ -414,7 +414,7 @@ test "CombatWindow withholds a rate until hits span three seconds, only for a di
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(2_000), .is_incoming = true });
     const dps = window.computeDps(ticksAt(2_000));
     try testing.expect(dps.incoming == null);
-    try testing.expectEqual(@as(f32, 0.0), dps.outgoing.?);
+    try testing.expectEqual(0.0, dps.outgoing.?);
 }
 
 test "CombatWindow warms up on the hits after the first moment, over the time since" {
@@ -423,15 +423,15 @@ test "CombatWindow warms up on the hits after the first moment, over the time si
     window.addEntry(.{ .amount = 50, .timestamp = ticksAt(3_000), .is_incoming = false });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(5_000), .is_incoming = true });
     const dps = window.computeDps(ticksAt(5_000));
-    try testing.expectEqual(@as(f32, 25.0), dps.incoming.?);
-    try testing.expectEqual(@as(f32, 12.5), dps.outgoing.?);
+    try testing.expectEqual(25.0, dps.incoming.?);
+    try testing.expectEqual(12.5, dps.outgoing.?);
 }
 
 test "CombatWindow shows a lone first-second volley over the window after 3 seconds" {
     var window: CombatWindow = .init(10);
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     try testing.expect(window.computeDps(ticksAt(2_000)).incoming == null);
-    try testing.expectEqual(@as(f32, 10.0), window.computeDps(ticksAt(4_500)).incoming.?);
+    try testing.expectEqual(10.0, window.computeDps(ticksAt(4_500)).incoming.?);
 }
 
 test "CombatWindow withholds a rate rather than misreading a hit logged after now" {
@@ -450,7 +450,7 @@ test "CombatWindow rates a streak a window old as its total over the window" {
     var window: CombatWindow = .init(10);
     var timestamp_ms: u64 = 1_000;
     while (timestamp_ms <= 20_000) : (timestamp_ms += 1_000) window.addEntry(.{ .amount = 100, .timestamp = ticksAt(timestamp_ms), .is_incoming = true });
-    try testing.expectEqual(@as(f32, 100.0), window.computeDps(ticksAt(20_500)).incoming.?);
+    try testing.expectEqual(100.0, window.computeDps(ticksAt(20_500)).incoming.?);
 }
 
 test "CombatWindow reports zero once the last hit leaves the window" {
@@ -458,8 +458,8 @@ test "CombatWindow reports zero once the last hit leaves the window" {
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(5_000), .is_incoming = true });
     const dps = window.computeDps(ticksAt(15_000));
-    try testing.expectEqual(@as(f32, 0.0), dps.incoming.?);
-    try testing.expectEqual(@as(f32, 0.0), dps.outgoing.?);
+    try testing.expectEqual(0.0, dps.incoming.?);
+    try testing.expectEqual(0.0, dps.outgoing.?);
 }
 
 test "CombatWindow keeps only the newest hits once the ring wraps" {
@@ -467,7 +467,7 @@ test "CombatWindow keeps only the newest hits once the ring wraps" {
     for (0..RING_CAPACITY + 88) |i| {
         window.addEntry(.{ .amount = 1, .timestamp = ticksAt(1_000 + @as(u64, i) * 10), .is_incoming = true });
     }
-    try testing.expectEqual(@as(usize, RING_CAPACITY), window.ring.entry_count);
+    try testing.expectEqual(RING_CAPACITY, window.ring.entry_count);
     const newest_ms = 1_000 + @as(u64, RING_CAPACITY + 87) * 10;
     const oldest_ms = 1_000 + @as(u64, 88) * 10;
     const span_seconds = @as(f32, @floatFromInt(newest_ms - oldest_ms)) / std.time.ms_per_s;
@@ -493,9 +493,9 @@ test "MiningWindow warms up on the yields after the first, to the newest" {
     var window: MiningWindow = .init(60);
     window.addEntry(30, 3_000, ticksAt(1_000), null);
     window.addEntry(30, 3_000, ticksAt(4_000), null);
-    try testing.expectEqual(@as(f32, 10.0), window.computeRate(ticksAt(4_000)).?);
-    try testing.expectEqual(@as(f32, 1_000.0), window.computeIskRate(ticksAt(4_000)).?);
-    try testing.expectEqual(@as(f32, 10.0), window.computeRate(ticksAt(9_000)).?);
+    try testing.expectEqual(10.0, window.computeRate(ticksAt(4_000)).?);
+    try testing.expectEqual(1_000.0, window.computeIskRate(ticksAt(4_000)).?);
+    try testing.expectEqual(10.0, window.computeRate(ticksAt(9_000)).?);
 }
 
 test "MiningWindow counts two lasers yielding together as one cycle" {
@@ -525,49 +525,49 @@ test "MiningWindow starts a new streak after a whole window of quiet" {
 
 test "BountyWindow reports zero before the first payout" {
     const window: BountyWindow = .init(60);
-    try testing.expectEqual(@as(f32, 0.0), window.computeIskRate(ticksAt(1_000)).?);
+    try testing.expectEqual(0.0, window.computeIskRate(ticksAt(1_000)).?);
 }
 
 test "MiningWindow idle alert fires once when one of two lasers stops, and again after it's back" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
-    try testing.expectEqual(@as(usize, 1), mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000 + 2 * EIGHT_CYCLES_MS, 2));
-    try testing.expectEqual(@as(usize, 1), mineSecondBySecond(&window, 1_000 + 3 * EIGHT_CYCLES_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    try testing.expectEqual(1, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + 2 * EIGHT_CYCLES_MS, 2));
+    try testing.expectEqual(1, mineSecondBySecond(&window, 1_000 + 3 * EIGHT_CYCLES_MS, 1));
 }
 
 test "MiningWindow idle alert stays quiet when every laser stops" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 0));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 0));
 }
 
 test "MiningWindow shows a laser the game stops as idle at once, without the idle alert" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
     window.stopLaser(ticksAt(burst_ms + 1_000));
     try testing.expectEqual(lasers_mod.Counts{ .active_count = 1, .fitted_count = 2 }, window.laserCounts(ticksAt(burst_ms + 1_500)));
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
 }
 
 test "MiningWindow idle alert fires for an unexplained stop once every laser has mined again" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
     window.stopLaser(ticksAt(burst_ms + 1_000));
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + EIGHT_CYCLES_MS, 2));
-    try testing.expectEqual(@as(usize, 1), mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + 2 * EIGHT_CYCLES_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + EIGHT_CYCLES_MS, 2));
+    try testing.expectEqual(1, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + 2 * EIGHT_CYCLES_MS, 1));
 }
 
 test "MiningWindow forgets its fitted lasers on resetLasers" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000, 2));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     window.resetLasers();
-    try testing.expectEqual(@as(usize, 0), mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
 }
 
 test "MiningTracker stopped alert fires once until mining resumes" {
@@ -587,7 +587,7 @@ test "CombatTracker reports zero for a character it hasn't seen" {
     var tracker: CombatTracker = .init(testing.allocator, testing.io, 10);
     defer tracker.deinit();
     const dps = tracker.query("Nobody", CombatWindow.computeDps, .{ticksAt(1_000)}, .{ .incoming = 0.0, .outgoing = 0.0 });
-    try testing.expectEqual(@as(f32, 0.0), dps.incoming.?);
+    try testing.expectEqual(0.0, dps.incoming.?);
     try testing.expect(!tracker.query("Nobody", CombatWindow.checkDamageAlert, .{}, false));
 }
 

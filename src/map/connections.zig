@@ -147,7 +147,7 @@ test "the start comes first, then the rest nearest first" {
     const connections: Connections = .init(try systemNamed("Jita"), 3);
     const list = connections.slice();
     try testing.expectEqualStrings("Jita", universe.systemName(list[0].system));
-    try testing.expectEqual(@as(u8, 0), list[0].jumps);
+    try testing.expectEqual(0, list[0].jumps);
     for (list[1..], list[0 .. list.len - 1]) |connection, previous| {
         try testing.expect(connection.jumps >= previous.jumps);
     }
@@ -156,19 +156,19 @@ test "the start comes first, then the rest nearest first" {
 test "max_jumps limits how far it reaches" {
     const one_jump: Connections = .init(try systemNamed("Jita"), 1);
     for (one_jump.slice()) |connection| try testing.expect(connection.jumps <= 1);
-    try testing.expectEqual(@as(u8, 1), (try connectionTo(&one_jump, "Perimeter")).jumps);
+    try testing.expectEqual(1, (try connectionTo(&one_jump, "Perimeter")).jumps);
     try testing.expectError(error.TestExpectedConnection, connectionTo(&one_jump, "Urlen"));
 
     const two_jumps: Connections = .init(try systemNamed("Jita"), 2);
-    try testing.expectEqual(@as(u8, 2), (try connectionTo(&two_jumps, "Urlen")).jumps);
+    try testing.expectEqual(2, (try connectionTo(&two_jumps, "Urlen")).jumps);
 }
 
 test "the search takes a gate over the border, but doesn't carry on beyond it" {
     const connections: Connections = .init(try systemNamed("Dodixie"), 2);
-    try testing.expectEqual(@as(u8, 1), (try connectionTo(&connections, "Athinard")).jumps);
+    try testing.expectEqual(1, (try connectionTo(&connections, "Athinard")).jumps);
     try testing.expectError(error.TestExpectedConnection, connectionTo(&connections, "Ethernity"));
-    try testing.expectEqual(@as(u8, 2), (try connectionTo(&connections, "Aunia")).jumps);
-    try testing.expectEqual(@as(u8, 2), (try connectionTo(&connections, "Blameston")).jumps);
+    try testing.expectEqual(2, (try connectionTo(&connections, "Aunia")).jumps);
+    try testing.expectEqual(2, (try connectionTo(&connections, "Blameston")).jumps);
 }
 
 test "CAPACITY holds what MAX_JUMPS reaches from every system" {
@@ -194,7 +194,7 @@ test "refresh rebuilds after a move and shows nothing without a start" {
     try testing.expect(connections.refresh(try systemNamed("Amarr"), 1, null, 2000));
     try testing.expectEqualStrings("Amarr", universe.systemName(connections.slice()[0].system));
     try testing.expect(connections.refresh(null, 1, null, 2000));
-    try testing.expectEqual(@as(usize, 0), connections.count);
+    try testing.expectEqual(0, connections.count);
 }
 
 test "refresh without a start reports no change the second time" {
@@ -212,15 +212,15 @@ test "refresh marks pinned systems, and changes only as they age a step" {
     pins.add(try systemNamed("Perimeter"), "hostile", 1000);
     try testing.expect(connections.refresh(jita, 2, testView(&pins), 1000));
     const marked = try connectionTo(&connections, "Perimeter");
-    try testing.expectEqual(@as(u8, 100), marked.intel_freshness_percent);
-    try testing.expectEqual(@as(u8, 0), marked.intel_shrink_percent);
-    try testing.expectEqual(@as(u8, 0), (try connectionTo(&connections, "Jita")).intel_freshness_percent);
+    try testing.expectEqual(100, marked.intel_freshness_percent);
+    try testing.expectEqual(0, marked.intel_shrink_percent);
+    try testing.expectEqual(0, (try connectionTo(&connections, "Jita")).intel_freshness_percent);
 
     try testing.expect(!connections.refresh(jita, 2, testView(&pins), 1500));
     try testing.expect(connections.refresh(jita, 2, testView(&pins), 1000 + TEST_SHRINK_MS / 2));
     const aged = try connectionTo(&connections, "Perimeter");
-    try testing.expectEqual(@as(u8, 50), aged.intel_freshness_percent);
-    try testing.expectEqual(@as(u8, 50), aged.intel_shrink_percent);
+    try testing.expectEqual(50, aged.intel_freshness_percent);
+    try testing.expectEqual(50, aged.intel_shrink_percent);
 }
 
 test "refresh shows a pin going clear and aging out" {
@@ -235,7 +235,7 @@ test "refresh shows a pin going clear and aging out" {
     try testing.expect(connections.slice()[0].is_clear);
 
     try testing.expect(connections.refresh(jita, 1, testView(&pins), 2000 + TEST_SHRINK_MS));
-    try testing.expectEqual(@as(u8, 0), connections.slice()[0].intel_freshness_percent);
+    try testing.expectEqual(0, connections.slice()[0].intel_freshness_percent);
     try testing.expect(!connections.slice()[0].is_clear);
 }
 
@@ -246,7 +246,7 @@ test "refresh leaves systems unmarked without intel, as when the setting is off"
     pins.add(jita, "hostile", 1000);
     _ = connections.refresh(jita, 1, testView(&pins), 1000);
     try testing.expect(connections.refresh(jita, 1, null, 1000));
-    try testing.expectEqual(@as(u8, 0), connections.slice()[0].intel_freshness_percent);
+    try testing.expectEqual(0, connections.slice()[0].intel_freshness_percent);
 }
 
 test "labelOrder puts the start first, then intel, then the nearest" {
@@ -260,21 +260,21 @@ test "labelOrder puts the start first, then intel, then the nearest" {
     var order_buffer: [CAPACITY]u16 = undefined;
     const order = connections.labelOrder(&order_buffer);
     try testing.expectEqual(connections.count, order.len);
-    try testing.expectEqual(@as(u16, 0), order[0]);
+    try testing.expectEqual(0, order[0]);
     try testing.expectEqual(urlen, connections.items[order[1]].system);
-    try testing.expectEqual(@as(u8, 1), connections.items[order[2]].jumps);
+    try testing.expectEqual(1, connections.items[order[2]].jumps);
 }
 
 test "a pin about to age out still shows" {
-    try testing.expectEqual(@as(u8, 5), stepUp(1));
-    try testing.expectEqual(@as(u8, 5), stepUp(5));
-    try testing.expectEqual(@as(u8, 10), stepUp(6));
-    try testing.expectEqual(@as(u8, 0), stepUp(0));
+    try testing.expectEqual(5, stepUp(1));
+    try testing.expectEqual(5, stepUp(5));
+    try testing.expectEqual(10, stepUp(6));
+    try testing.expectEqual(0, stepUp(0));
 }
 
 test "a halo's shrink stops at its end" {
-    try testing.expectEqual(@as(u8, 0), shrinkPercent(1000, 60_000));
-    try testing.expectEqual(@as(u8, 50), shrinkPercent(30_000, 60_000));
-    try testing.expectEqual(@as(u8, 100), shrinkPercent(120_000, 60_000));
-    try testing.expectEqual(@as(u8, 100), shrinkPercent(1, 0));
+    try testing.expectEqual(0, shrinkPercent(1000, 60_000));
+    try testing.expectEqual(50, shrinkPercent(30_000, 60_000));
+    try testing.expectEqual(100, shrinkPercent(120_000, 60_000));
+    try testing.expectEqual(100, shrinkPercent(1, 0));
 }

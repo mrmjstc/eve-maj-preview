@@ -422,14 +422,14 @@ test "a gamelog jump queues a jump system update and a system change alert" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.systemUpdates().len);
+    try testing.expectEqual(1, fixture.systemUpdates().len);
     const update = fixture.systemUpdates()[0];
     try testing.expectEqualStrings("Alpha", update.character_name);
     try testing.expectEqualStrings("8-WYQZ", update.system_name);
     try testing.expect(update.is_jump);
-    try testing.expectEqual(@as(u64, 20260905011608), update.event_timestamp);
+    try testing.expectEqual(20260905011608, update.event_timestamp);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
     try testing.expectEqual(notification_mod.NotificationType.system_change, alert.notification.notification_type);
     try testing.expectEqualStrings("8-WYQZ", alert.notification.target.?);
@@ -445,10 +445,10 @@ test "a Local change queues one system update per system, without a jump or an a
     fixture.interpreter.interpret(&file, line, NOW);
     fixture.interpreter.interpret(&file, line, NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.systemUpdates().len);
+    try testing.expectEqual(1, fixture.systemUpdates().len);
     try testing.expectEqualStrings("Jita", fixture.systemUpdates()[0].system_name);
     try testing.expect(!fixture.systemUpdates()[0].is_jump);
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "a line too short to hold a timestamp and a message is ignored" {
@@ -459,8 +459,8 @@ test "a line too short to hold a timestamp and a message is ignored" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 ] Jumping", NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.systemUpdates().len);
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.systemUpdates().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "a line over the cap is dropped and counted" {
@@ -472,8 +472,8 @@ test "a line over the cap is dropped and counted" {
 
     fixture.interpreter.interpret(&file, long_line, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.systemUpdates().len);
-    try testing.expectEqual(@as(u32, 1), file.long_line_warning_count);
+    try testing.expectEqual(0, fixture.systemUpdates().len);
+    try testing.expectEqual(1, file.long_line_warning_count);
 }
 
 test "a gamelog event queues its notification for the log's character" {
@@ -484,7 +484,7 @@ test "a gamelog event queues its notification for the log's character" {
 
     fixture.interpreter.interpret(&file, "[ 2026.09.06 16:13:00 ] (question) Some Pilot wants you to join their fleet, do you accept?", NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const event = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", event.character_name);
     try testing.expectEqual(notification_mod.NotificationType.fleet_invite, event.notification.notification_type);
@@ -499,16 +499,16 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
 
     fixture.interpreter.interpret(&file, cargo_full, NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:01:00 ] (mining) You mined 61 units of Xenotime", NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
-    try testing.expectEqual(@as(usize, 2), fixture.queuedNotifications().len);
+    try testing.expectEqual(2, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
     fixture.interpreter.interpret(&file, cargo_full, NOW);
-    try testing.expectEqual(@as(usize, 4), fixture.queuedNotifications().len);
+    try testing.expectEqual(4, fixture.queuedNotifications().len);
     try testing.expectEqual(notification_mod.NotificationType.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
 }
 
@@ -527,10 +527,10 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
 
     fixture.interpreter.interpret(&file, cargo_full, later);
     fixture.interpreter.interpret(&file, cargo_full, later);
-    try testing.expectEqual(@as(u8, 1), window.lasers.laser_count);
+    try testing.expectEqual(1, window.lasers.laser_count);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
-    try testing.expectEqual(@as(u8, 0), window.lasers.laser_count);
+    try testing.expectEqual(0, window.lasers.laser_count);
 }
 
 test "a jump forgets the lasers mined with before it" {
@@ -545,7 +545,7 @@ test "a jump forgets the lasers mined with before it" {
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
-    try testing.expectEqual(@as(u8, 0), window.lasers.laser_count);
+    try testing.expectEqual(0, window.lasers.laser_count);
 }
 
 test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't arm the damage alert" {
@@ -560,12 +560,12 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
 
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <b>484</b> from Gist Seraphim - Heavy Missile - Hits", NOW);
     const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    try testing.expectEqual(@as(usize, 1), window.ring.entry_count);
+    try testing.expectEqual(1, window.ring.entry_count);
     try testing.expect(window.last_incoming_hit.isZero());
 
     const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
-    try testing.expectEqual(@as(usize, 2), window.ring.entry_count);
+    try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);
 }
 
@@ -581,8 +581,8 @@ test "a bounty payout feeds the bounty tracker" {
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
 
     const window = bounty.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    try testing.expectEqual(@as(usize, 1), window.ring.entry_count);
-    try testing.expectEqual(@as(f32, 120_272), window.ring.entries[0].isk);
+    try testing.expectEqual(1, window.ring.entry_count);
+    try testing.expectEqual(120_272, window.ring.entries[0].isk);
 }
 
 test "forget drops a character's tracker history" {
@@ -609,7 +609,7 @@ test "intel near a client alerts it and goes on the map" {
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 1), fixture.queuedNotifications().len);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
     const alert = fixture.queuedNotifications()[0];
     try testing.expectEqualStrings("Alpha", alert.character_name);
     try testing.expectEqual(notification_mod.NotificationType.chat_intel, alert.notification.notification_type);
@@ -617,7 +617,7 @@ test "intel near a client alerts it and goes on the map" {
     try testing.expectEqualStrings("Some Pilot", alert.notification.source.?);
     try testing.expect(alert.notification.jumps != null);
 
-    try testing.expectEqual(@as(usize, 1), fixture.intelSightings().len);
+    try testing.expectEqual(1, fixture.intelSightings().len);
     const sighting = fixture.intelSightings()[0];
     try testing.expectEqual(universe.findSystem("Maurasi").?, sighting.system);
     try testing.expect(sighting.is_message_first);
@@ -637,7 +637,7 @@ test "the same intel heard through a second client's log alerts and maps once" {
 
     try testing.expect(alert_count > 0);
     try testing.expectEqual(alert_count, fixture.queuedNotifications().len);
-    try testing.expectEqual(@as(usize, 1), fixture.intelSightings().len);
+    try testing.expectEqual(1, fixture.intelSightings().len);
 }
 
 test "a followed character's own chat never alerts" {
@@ -650,7 +650,7 @@ test "a followed character's own chat never alerts" {
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
 }
 
 test "chat in a channel no rule follows raises nothing" {
@@ -662,6 +662,6 @@ test "chat in a channel no rule follows raises nothing" {
 
     fixture.interpreter.interpret(&file, FLEET_INTEL_LINE, NOW);
 
-    try testing.expectEqual(@as(usize, 0), fixture.queuedNotifications().len);
-    try testing.expectEqual(@as(usize, 0), fixture.intelSightings().len);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+    try testing.expectEqual(0, fixture.intelSightings().len);
 }

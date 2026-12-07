@@ -73,12 +73,12 @@ const testing = std.testing;
 test "roundCorners clears every corner pixel and keeps the middle" {
     var pixels = solidPixels(8);
     roundCorners(&pixels, 8, 8, 3);
-    try testing.expectEqual(@as(u8, 0), alphaAt(&pixels, 8, 0, 0));
-    try testing.expectEqual(@as(u8, 0), alphaAt(&pixels, 8, 7, 0));
-    try testing.expectEqual(@as(u8, 0), alphaAt(&pixels, 8, 0, 7));
-    try testing.expectEqual(@as(u8, 0), alphaAt(&pixels, 8, 7, 7));
-    try testing.expectEqual(@as(u8, 255), alphaAt(&pixels, 8, 4, 4));
-    try testing.expectEqual(@as(u8, 255), alphaAt(&pixels, 8, 3, 0));
+    try testing.expectEqual(0, alphaAt(&pixels, 8, 0, 0));
+    try testing.expectEqual(0, alphaAt(&pixels, 8, 7, 0));
+    try testing.expectEqual(0, alphaAt(&pixels, 8, 0, 7));
+    try testing.expectEqual(0, alphaAt(&pixels, 8, 7, 7));
+    try testing.expectEqual(255, alphaAt(&pixels, 8, 4, 4));
+    try testing.expectEqual(255, alphaAt(&pixels, 8, 3, 0));
 }
 
 test "roundCorners leaves a partly covered edge pixel partly opaque" {

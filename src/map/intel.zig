@@ -63,5 +63,5 @@ test "a clear report for a system with no pin pins nothing" {
     const jita = try systemNamed("Jita");
     intel.pin(jita, "jita clr", true, TEST_RULES, 2_000);
 
-    try testing.expectEqual(@as(?*const intel_pins.Pin, null), intel.pins.find(jita, TEST_RULES.lifetime_ms, 2_000));
+    try testing.expectEqual(null, intel.pins.find(jita, TEST_RULES.lifetime_ms, 2_000));
 }

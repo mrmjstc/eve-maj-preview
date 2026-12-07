@@ -94,7 +94,7 @@ test "wantedSpeed is Windows' default for every role with every option off" {
 }
 
 test "nextSpeed leaves a client never set alone while every option is off" {
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(.{}, null, .{}, false));
+    try testing.expectEqual(null, nextSpeed(.{}, null, .{}, false));
 }
 
 test "nextSpeed sets a client never set once an option is on, even to the default" {
@@ -110,18 +110,18 @@ test "nextSpeed puts a client back once its options are turned off" {
 test "nextSpeed holds back slowing a client while focus settles but not speeding one up" {
     const raised = wantedSpeed(ALL_ON, .focused);
     const slowed = wantedSpeed(ALL_ON, .background);
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, raised, slowed, true));
-    try testing.expectEqual(@as(?Speed, slowed), nextSpeed(ALL_ON, raised, slowed, false));
-    try testing.expectEqual(@as(?Speed, raised), nextSpeed(ALL_ON, slowed, raised, true));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, raised, slowed, true));
+    try testing.expectEqual(slowed, nextSpeed(ALL_ON, raised, slowed, false));
+    try testing.expectEqual(raised, nextSpeed(ALL_ON, slowed, raised, true));
 }
 
 test "nextSpeed counts a change that slows any part as slowing" {
     const before: Speed = .{ .priority = .below_normal, .throttle = .never };
     const after: Speed = .{ .priority = .normal, .throttle = .efficient };
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, before, after, true));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, before, after, true));
 }
 
 test "nextSpeed leaves a client already at the wanted speed" {
     const slowed = wantedSpeed(ALL_ON, .background);
-    try testing.expectEqual(@as(?Speed, null), nextSpeed(ALL_ON, slowed, slowed, false));
+    try testing.expectEqual(null, nextSpeed(ALL_ON, slowed, slowed, false));
 }

@@ -419,8 +419,8 @@ test "an intel rule picks the client nearest the mentioned system" {
     const hit = rules.firstHit("east.imperium", said("Maurasi hostile gang"), &clients).?;
     try testing.expectEqual(notification.NotificationType.chat_intel, hit.notification_type);
     try testing.expectEqualStrings("Maurasi", hit.term);
-    try testing.expectEqual(@as(?u8, 0), hit.jumps);
-    try testing.expectEqual(@as(usize, 1), hit.nearest_clients.count());
+    try testing.expectEqual(0, hit.jumps);
+    try testing.expectEqual(1, hit.nearest_clients.count());
     try testing.expect(hit.nearest_clients.isSet(2));
 }
 
@@ -430,7 +430,7 @@ test "an intel rule names every client tied for nearest, and only them" {
     const clients = [_]Client{ clientAt("Near", "Perimeter"), clientAt("Same", "Maurasi"), clientAt("Also Same", "Maurasi") };
 
     const hit = rules.firstHit("Fleet", said("Maurasi hostile gang"), &clients).?;
-    try testing.expectEqual(@as(usize, 2), hit.nearest_clients.count());
+    try testing.expectEqual(2, hit.nearest_clients.count());
     try testing.expect(hit.nearest_clients.isSet(1));
     try testing.expect(hit.nearest_clients.isSet(2));
 }
@@ -447,9 +447,9 @@ test "intelReport pins systems out of alert range, but not in other channels or 
     var rules: RuleSet = try .init(testing.allocator, &.{.{ .channels = "I. * Intel", .max_jumps = 1, .exclude = "nv" }}, NO_MUTES);
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 1), rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).pin_count);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("Corp", said("C-J6MT hostile"), &buffer).systems.len);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
+    try testing.expectEqual(1, rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("Corp", said("C-J6MT hostile"), &buffer).systems.len);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
 }
 
 test "an excluded line still reports its systems for the feed, without a pin" {
@@ -457,15 +457,15 @@ test "an excluded line still reports its systems for the feed, without a pin" {
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer);
-    try testing.expectEqual(@as(usize, 1), report.systems.len);
-    try testing.expectEqual(@as(usize, 0), report.pin_count);
+    try testing.expectEqual(1, report.systems.len);
+    try testing.expectEqual(0, report.pin_count);
 }
 
 test "a line excluded by one rule still pins for another following the channel" {
     var rules: RuleSet = try .init(testing.allocator, &.{ .{ .channels = "I. * Intel", .exclude = "nv" }, .{ .channels = "I. *" } }, NO_MUTES);
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 1), rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
+    try testing.expectEqual(1, rules.intelReport("I. Delve Intel", said("C-J6MT nv"), &buffer).pin_count);
 }
 
 test "a starred system is found, in alerts and on the map" {
@@ -473,7 +473,7 @@ test "a starred system is found, in alerts and on the map" {
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("Hatsashin Purvanen  C-J6MT*"), &buffer);
-    try testing.expectEqual(@as(usize, 1), report.systems.len);
+    try testing.expectEqual(1, report.systems.len);
     try testing.expectEqual(universe.findSystem("C-J6MT").?, report.systems[0]);
     const clients = [_]Client{clientAt("Trader", "Perimeter")};
     try testing.expect(rules.firstHit("I. Delve Intel", said("Perimeter* 9+"), &clients) != null);
@@ -485,8 +485,8 @@ test "only a clear report's first system passes a rule's exclusions" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT clr, watch X-1QGA"), &buffer);
     try testing.expect(report.is_clear);
-    try testing.expectEqual(@as(usize, 2), report.systems.len);
-    try testing.expectEqual(@as(usize, 1), report.pin_count);
+    try testing.expectEqual(2, report.systems.len);
+    try testing.expectEqual(1, report.pin_count);
     try testing.expectEqual(universe.findSystem("C-J6MT").?, report.systems[0]);
 }
 
@@ -496,7 +496,7 @@ test "a rule without the exclusion keeps a clear report's other systems" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const report = rules.intelReport("I. Delve Intel", said("C-J6MT clr, watch X-1QGA"), &buffer);
     try testing.expect(report.is_clear);
-    try testing.expectEqual(@as(usize, 2), report.pin_count);
+    try testing.expectEqual(2, report.pin_count);
 }
 
 test "a clear report passes a rule's exclusions, but a question or a denial doesn't count" {
@@ -504,12 +504,12 @@ test "a clear report passes a rule's exclusions, but a question or a denial does
     defer rules.deinit();
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const clear = rules.intelReport("I. Delve Intel", said("C-J6MT CLR"), &buffer);
-    try testing.expectEqual(@as(usize, 1), clear.pin_count);
+    try testing.expectEqual(1, clear.pin_count);
     try testing.expect(clear.is_clear);
     try testing.expect(rules.intelReport("I. Delve Intel", said("C-J6MT clear"), &buffer).is_clear);
     try testing.expect(!rules.intelReport("I. Delve Intel", said("C-J6MT hostile"), &buffer).is_clear);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT clr?"), &buffer).pin_count);
-    try testing.expectEqual(@as(usize, 0), rules.intelReport("I. Delve Intel", said("C-J6MT not clear"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT clr?"), &buffer).pin_count);
+    try testing.expectEqual(0, rules.intelReport("I. Delve Intel", said("C-J6MT not clear"), &buffer).pin_count);
 }
 
 test "only channels a rule names are followed, and the Utopia in Corp stays quiet" {
@@ -537,7 +537,7 @@ test "a keyword matches a whole word in any case, in Russian too" {
     const hit = rules.firstHit("Fleet", said("BUBBLE on gate"), &.{}).?;
     try testing.expectEqual(notification.NotificationType.chat_keyword, hit.notification_type);
     try testing.expectEqualStrings("bubble", hit.term);
-    try testing.expectEqual(@as(usize, 0), hit.nearest_clients.count());
+    try testing.expectEqual(0, hit.nearest_clients.count());
     try testing.expect(rules.firstHit("Fleet", said("Warp In now"), &.{}) != null);
     try testing.expect(rules.firstHit("Fleet", said("пузырь на гейте"), &.{}) != null);
     try testing.expect(rules.firstHit("Fleet", said("bubbles everywhere"), &.{}) == null);
@@ -564,8 +564,8 @@ test "a hit names its rule's place in the profile, not its place after sorting b
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(@as(usize, 1), rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
-    try testing.expectEqual(@as(usize, 0), rules.firstHit("Fleet", said("bubble"), &clients).?.rule_index);
+    try testing.expectEqual(1, rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
+    try testing.expectEqual(0, rules.firstHit("Fleet", said("bubble"), &clients).?.rule_index);
 }
 
 test "the nearest-range intel rule wins, however the rules are listed" {
@@ -577,8 +577,8 @@ test "the nearest-range intel rule wins, however the rules are listed" {
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
     const clients = [_]Client{clientAt("Main", "Jita")};
-    try testing.expectEqual(@as(usize, 2), rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
-    try testing.expectEqual(@as(usize, 1), rules.firstHit("Fleet", said("Urlen hostile"), &clients).?.rule_index);
+    try testing.expectEqual(2, rules.firstHit("Fleet", said("Perimeter hostile"), &clients).?.rule_index);
+    try testing.expectEqual(1, rules.firstHit("Fleet", said("Urlen hostile"), &clients).?.rule_index);
 }
 
 test "disabled rules and ones that can't match are left out" {
@@ -589,7 +589,7 @@ test "disabled rules and ones that can't match are left out" {
     };
     var rules: RuleSet = try .init(testing.allocator, &configs, NO_MUTES);
     defer rules.deinit();
-    try testing.expectEqual(@as(usize, 0), rules.rules.len);
+    try testing.expectEqual(0, rules.rules.len);
     try testing.expect(!rules.followsChannel("Fleet"));
 }
 
@@ -604,7 +604,7 @@ test "isMuted reads the copied character names" {
 test "mentionedSystems reads names in any case, and multi-word ones, each once" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
     const found = mentionedSystems("c-j6mt, Old Man Star (Jita) c-j6mt", &buffer);
-    try testing.expectEqual(@as(usize, 3), found.len);
+    try testing.expectEqual(3, found.len);
     try testing.expectEqualStrings("C-J6MT", universe.systemName(found[0]));
     try testing.expectEqualStrings("Old Man Star", universe.systemName(found[1]));
     try testing.expectEqualStrings("Jita", universe.systemName(found[2]));
@@ -612,13 +612,13 @@ test "mentionedSystems reads names in any case, and multi-word ones, each once" 
 
 test "a system named like an ordinary word must be written as it's spelled" {
     var buffer: [MAX_MENTIONS]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 0), mentionedSystems("that was a pain, reset it", &buffer).len);
-    try testing.expectEqual(@as(usize, 1), mentionedSystems("hostile in Pain", &buffer).len);
+    try testing.expectEqual(0, mentionedSystems("that was a pain, reset it", &buffer).len);
+    try testing.expectEqual(1, mentionedSystems("hostile in Pain", &buffer).len);
 }
 
 test "mentionedSystems stops at its limit" {
     var buffer: [2]SystemIndex = undefined;
-    try testing.expectEqual(@as(usize, 2), mentionedSystems("Jita Amarr Dodixie", &buffer).len);
+    try testing.expectEqual(2, mentionedSystems("Jita Amarr Dodixie", &buffer).len);
 }
 
 test "RecentHits remembers a key until its lifetime ends" {

@@ -111,7 +111,7 @@ test "formatMinedVolume keeps a decimal under ten and groups thousands" {
 test "formatMinedVolume returns a short result in the caller's buffer" {
     var buf: [32]u8 = undefined;
     const text = formatMinedVolume(&buf, 21.4);
-    try testing.expectEqual(@as([*]const u8, &buf), text.ptr);
+    try testing.expectEqual(&buf, text.ptr);
 }
 
 test "formatSessionDuration switches to hours at sixty minutes and pads the minutes" {

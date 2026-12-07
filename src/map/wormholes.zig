@@ -96,13 +96,13 @@ const OBE_ID = 30000205;
 test "add reads each connection into known space and skips wormhole space" {
     var connections: Connections = .{};
     try connections.add(testing.allocator, THERA_REPLY, .thera);
-    try testing.expectEqual(@as(usize, 2), connections.count);
+    try testing.expectEqual(2, connections.count);
     const first = connections.connections[0];
     try testing.expectEqual(universe.findSystemById(OBE_ID).?, first.system);
     try testing.expectEqualStrings("UQL-360", first.signature.slice());
     try testing.expectEqualStrings("WJF-372", first.hub_signature.slice());
     try testing.expectEqual(ShipSize.xlarge, first.ship_size);
-    try testing.expectEqual(@as(u16, 2), first.remaining_hours);
+    try testing.expectEqual(2, first.remaining_hours);
     try testing.expectEqual(ShipSize.unknown, connections.connections[1].ship_size);
     try testing.expectEqualStrings("", connections.connections[1].signature.slice());
 }
@@ -114,8 +114,8 @@ test "links and countTo tell the hubs apart" {
     const obe = universe.findSystemById(OBE_ID).?;
     try testing.expect(connections.links(obe, .thera) and connections.links(obe, .turnur));
     try testing.expect(!connections.links(universe.findSystem("Jita").?, .thera));
-    try testing.expectEqual(@as(usize, 2), connections.countTo(.thera));
-    try testing.expectEqual(@as(usize, 1), connections.countTo(.turnur));
+    try testing.expectEqual(2, connections.countTo(.thera));
+    try testing.expectEqual(1, connections.countTo(.turnur));
 }
 
 test "add fails on a malformed reply" {

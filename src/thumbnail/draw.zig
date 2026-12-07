@@ -471,33 +471,33 @@ test "placedOrigin keeps something bigger than its box at the box's start" {
 }
 
 test "alignedLineX keeps a line wider than its block at the block's start" {
-    try std.testing.expectEqual(@as(i32, 7), alignedLineX(7, 10, 30, .center));
-    try std.testing.expectEqual(@as(i32, 7), alignedLineX(7, 10, 30, .right));
+    try std.testing.expectEqual(7, alignedLineX(7, 10, 30, .center));
+    try std.testing.expectEqual(7, alignedLineX(7, 10, 30, .right));
 }
 
 test "borderRegions covers each edge at the border's width" {
     const regions = borderRegions(100, 50, 3);
-    try std.testing.expectEqual(@as(usize, 3), regions[0].y_end);
-    try std.testing.expectEqual(@as(usize, 47), regions[1].y_start);
-    try std.testing.expectEqual(@as(usize, 3), regions[2].x_end);
-    try std.testing.expectEqual(@as(usize, 97), regions[3].x_start);
+    try std.testing.expectEqual(3, regions[0].y_end);
+    try std.testing.expectEqual(47, regions[1].y_start);
+    try std.testing.expectEqual(3, regions[2].x_end);
+    try std.testing.expectEqual(97, regions[3].x_start);
 }
 
 test "a dash-dot border repeats a dash, a gap, a dot and a gap" {
     var pixels: [40 * 6]u32 = @splat(0);
     drawBorder(.{ .pixels = &pixels, .width = 40, .height = 6 }, 1, 0xFFFFFFFF, .dash_dot);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH - 1]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[DASH_LENGTH]);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH + DASH_GAP]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[DASH_LENGTH + DASH_GAP + 1]);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[DASH_LENGTH + DASH_GAP + 1 + DASH_GAP]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH - 1]);
+    try std.testing.expectEqual(0, pixels[DASH_LENGTH]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH + DASH_GAP]);
+    try std.testing.expectEqual(0, pixels[DASH_LENGTH + DASH_GAP + 1]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[DASH_LENGTH + DASH_GAP + 1 + DASH_GAP]);
 }
 
 test "a solid border leaves the inside untouched" {
     var pixels: [8 * 6]u32 = @splat(0);
     drawBorder(.{ .pixels = &pixels, .width = 8, .height = 6 }, 1, 0xFFFFFFFF, .solid);
-    try std.testing.expectEqual(@as(u32, 0xFFFFFFFF), pixels[0]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[2 * 8 + 3]);
+    try std.testing.expectEqual(0xFFFFFFFF, pixels[0]);
+    try std.testing.expectEqual(0, pixels[2 * 8 + 3]);
 }
 
 test "a check mark covers its vertex and leaves the corners clear" {
@@ -505,8 +505,8 @@ test "a check mark covers its vertex and leaves the corners clear" {
     drawCheckMarkOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .check);
     // The vertex sits at (20 - 0.1 * 24, 20 + 0.3 * 24).
     try std.testing.expect(pixels[27 * 40 + 18] != 0);
-    try std.testing.expectEqual(@as(u32, 0), pixels[0]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[39 * 40 + 39]);
+    try std.testing.expectEqual(0, pixels[0]);
+    try std.testing.expectEqual(0, pixels[39 * 40 + 39]);
 }
 
 test "a corner check mark stays in the top-right corner" {
@@ -527,6 +527,6 @@ test "the exclusion cross covers its centre and leaves the corners clear" {
     var pixels: [40 * 40]u32 = @splat(0);
     drawExclusionOverlay(.{ .pixels = &pixels, .width = 40, .height = 40 }, 0xFFFFFFFF, .x);
     try std.testing.expect(pixels[20 * 40 + 20] != 0);
-    try std.testing.expectEqual(@as(u32, 0), pixels[0]);
-    try std.testing.expectEqual(@as(u32, 0), pixels[39 * 40 + 39]);
+    try std.testing.expectEqual(0, pixels[0]);
+    try std.testing.expectEqual(0, pixels[39 * 40 + 39]);
 }

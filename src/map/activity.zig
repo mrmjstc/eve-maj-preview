@@ -142,21 +142,21 @@ test "Activity sums each system it knows, and says how many hours each figure co
         \\{"id":31000005,"name":"Thera","shipKills":2,"podKills":0,"npcKills":0,"jumps":0}]}
     );
     defer activity.destroy();
-    try testing.expectEqual(@as(u32, 1), activity.kill_hours);
-    try testing.expectEqual(@as(u32, 1), activity.jump_hours);
+    try testing.expectEqual(1, activity.kill_hours);
+    try testing.expectEqual(1, activity.jump_hours);
     const jita = activity.systems[universe.findSystem("Jita").?];
-    try testing.expectEqual(@as(u32, 103), jita.ship_kills);
-    try testing.expectEqual(@as(u32, 40), jita.pod_kills);
-    try testing.expectEqual(@as(u32, 2703), jita.jumps);
-    try testing.expectEqual(@as(u32, 0), activity.systems[universe.findSystem("Amarr").?].ship_kills);
+    try testing.expectEqual(103, jita.ship_kills);
+    try testing.expectEqual(40, jita.pod_kills);
+    try testing.expectEqual(2703, jita.jumps);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Amarr").?].ship_kills);
 }
 
 test "past a week Activity keeps the kills though Eve Stars has no jumps" {
     const activity = try Activity.create(testing.allocator, .week, "{\"kills\":{\"hours\":200},\"jumps\":null,\"systems\":[{\"id\":30000142,\"shipKills\":9,\"jumps\":null}]}");
     defer activity.destroy();
-    try testing.expectEqual(@as(u32, 0), activity.jump_hours);
-    try testing.expectEqual(@as(u32, 9), activity.systems[universe.findSystem("Jita").?].ship_kills);
-    try testing.expectEqual(@as(u32, 0), activity.systems[universe.findSystem("Jita").?].jumps);
+    try testing.expectEqual(0, activity.jump_hours);
+    try testing.expectEqual(9, activity.systems[universe.findSystem("Jita").?].ship_kills);
+    try testing.expectEqual(0, activity.systems[universe.findSystem("Jita").?].jumps);
 }
 
 test "NpcHours takes the hour before from the two hours' sum" {
@@ -167,16 +167,16 @@ test "NpcHours takes the hour before from the two hours' sum" {
     )).?;
     defer hours.destroy();
     const jita = universe.findSystem("Jita").?;
-    try testing.expectEqual(@as(u32, 40), hours.last_hour[jita]);
-    try testing.expectEqual(@as(u32, 25), hours.hour_before[jita]);
-    try testing.expectEqual(@as(u32, 3), hours.hour_before[universe.findSystem("Amarr").?]);
+    try testing.expectEqual(40, hours.last_hour[jita]);
+    try testing.expectEqual(25, hours.hour_before[jita]);
+    try testing.expectEqual(3, hours.hour_before[universe.findSystem("Amarr").?]);
 }
 
 test "NpcHours is null until Eve Stars keeps two hours, or while its answers end apart" {
     const one_kept = try NpcHours.create(testing.allocator, "{\"kills\":{\"hours\":1,\"to\":\"a\"}}", "{\"kills\":{\"hours\":1,\"to\":\"a\"}}");
-    try testing.expectEqual(@as(?*NpcHours, null), one_kept);
+    try testing.expectEqual(null, one_kept);
     const apart = try NpcHours.create(testing.allocator, "{\"kills\":{\"hours\":1,\"to\":\"b\"}}", "{\"kills\":{\"hours\":2,\"to\":\"a\"}}");
-    try testing.expectEqual(@as(?*NpcHours, null), apart);
+    try testing.expectEqual(null, apart);
 }
 
 test "the addresses ask for the hours wanted" {

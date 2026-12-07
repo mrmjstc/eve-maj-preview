@@ -206,10 +206,10 @@ const TEST_AREA: Box = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 test "a popup too tall for its area runs on into another column" {
     const grid: PopupGrid = .init(.{ .left = 0, .top = 0, .right = 400, .bottom = 100 }, 10, 10, 12, 120, 20);
-    try testing.expectEqual(@as(i32, 4), grid.rows_per_column);
+    try testing.expectEqual(4, grid.rows_per_column);
     for (0..12) |index| {
         const box = grid.cell(index);
-        try testing.expectEqual(@as(?usize, index), grid.rowAt(box.left, box.top));
+        try testing.expectEqual(index, grid.rowAt(box.left, box.top));
     }
     try testing.expectEqual(grid.cell(0).top, grid.cell(4).top);
     try testing.expect(grid.cell(4).left > grid.cell(0).left);
@@ -217,19 +217,19 @@ test "a popup too tall for its area runs on into another column" {
 
 test "rowHeightForBox gives a one-row popup the height asked for" {
     const grid: PopupGrid = .init(TEST_AREA, 100, 100, 1, 120, rowHeightForBox(24));
-    try testing.expectEqual(@as(i32, 24), grid.box.bottom - grid.box.top);
+    try testing.expectEqual(24, grid.box.bottom - grid.box.top);
 }
 
 test "a popup finds no row outside itself" {
     const grid: PopupGrid = .init(TEST_AREA, 100, 100, 3, 120, 20);
-    try testing.expectEqual(@as(?usize, null), grid.rowAt(0, 0));
+    try testing.expectEqual(null, grid.rowAt(0, 0));
 }
 
 test "a submenu opens over its parent's right edge, level with the row" {
     const parent: Box = .{ .left = 100, .top = 100, .right = 220, .bottom = 200 };
     const grid: PopupGrid = .beside(TEST_AREA, parent, 150, 3, 120, 20);
     try testing.expectEqual(parent.right - SUBMENU_OVERLAP, grid.box.left);
-    try testing.expectEqual(@as(i32, 150), grid.cell(0).top);
+    try testing.expectEqual(150, grid.cell(0).top);
 }
 
 test "a submenu with no room on the right opens on the left, and stays inside the area" {

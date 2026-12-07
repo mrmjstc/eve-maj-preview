@@ -140,22 +140,22 @@ fn keyPress(vk_code: u8, timestamp_ms: u32) KeyEvent {
 test "a press fires its exact combo's hotkey before its bare key's" {
     var map = try bindingMap(&.{ .{ vk.combineKey('A', vk.MOD_CONTROL), 1 }, .{ vk.combineKey('A', 0), 2 } });
     defer map.deinit();
-    try testing.expectEqual(@as(?c_int, 1), bindingFor(&map, 'A', vk.MOD_CONTROL, false));
-    try testing.expectEqual(@as(?c_int, 2), bindingFor(&map, 'A', 0, false));
+    try testing.expectEqual(1, bindingFor(&map, 'A', vk.MOD_CONTROL, false));
+    try testing.expectEqual(2, bindingFor(&map, 'A', 0, false));
 }
 
 test "an unbound combo falls back to its bare key unless modifiers must match exactly" {
     var map = try bindingMap(&.{.{ vk.combineKey('A', 0), 2 }});
     defer map.deinit();
-    try testing.expectEqual(@as(?c_int, 2), bindingFor(&map, 'A', vk.MOD_CONTROL | vk.MOD_SHIFT, false));
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'A', vk.MOD_CONTROL, true));
+    try testing.expectEqual(2, bindingFor(&map, 'A', vk.MOD_CONTROL | vk.MOD_SHIFT, false));
+    try testing.expectEqual(null, bindingFor(&map, 'A', vk.MOD_CONTROL, true));
 }
 
 test "a modified binding never fires for its bare key" {
     var map = try bindingMap(&.{.{ vk.combineKey('A', vk.MOD_CONTROL), 1 }});
     defer map.deinit();
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'A', 0, false));
-    try testing.expectEqual(@as(?c_int, null), bindingFor(&map, 'B', vk.MOD_CONTROL, false));
+    try testing.expectEqual(null, bindingFor(&map, 'A', 0, false));
+    try testing.expectEqual(null, bindingFor(&map, 'B', vk.MOD_CONTROL, false));
 }
 
 test "the focus filter lets everything through unless EVE focus is required" {

@@ -129,6 +129,6 @@ test "a reach leaves out its origin, and its region counts add up to it" {
     try testing.expect(!reach.includes(origin));
     var total: u32 = 0;
     for (reach.region_counts) |count| total += count;
-    try testing.expectEqual(@as(u32, reach.count), total);
+    try testing.expectEqual(reach.count, total);
     try testing.expectEqual(reach.systems.count(), reach.count);
 }

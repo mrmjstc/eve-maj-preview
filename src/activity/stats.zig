@@ -125,35 +125,35 @@ const testing = std.testing;
 
 test "a stat never reported shows nothing" {
     const stats: ActivityStats = .{};
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, null), stats.shownOutgoing());
-    try testing.expectEqual(@as(?f32, null), stats.shownMining());
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(null, stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownMining());
+    try testing.expectEqual(null, stats.shownBounty());
 }
 
 test "a reported rate hides while still being measured and at zero, and shows above it" {
     var stats: ActivityStats = .{};
     _ = stats.setDps(null, 0);
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, null), stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(null, stats.shownOutgoing());
     _ = stats.setDps(0, 12.5);
-    try testing.expectEqual(@as(?f32, null), stats.shownIncoming());
-    try testing.expectEqual(@as(?f32, 12.5), stats.shownOutgoing());
+    try testing.expectEqual(null, stats.shownIncoming());
+    try testing.expectEqual(12.5, stats.shownOutgoing());
     _ = stats.setBounty(null);
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownBounty());
     _ = stats.setBounty(0);
-    try testing.expectEqual(@as(?f32, null), stats.shownBounty());
+    try testing.expectEqual(null, stats.shownBounty());
 }
 
 test "mining ISK shows only with a measured volume beside it" {
     var stats: ActivityStats = .{};
     _ = stats.setMining(null, 100);
-    try testing.expectEqual(@as(?f32, null), stats.shownMiningIsk());
+    try testing.expectEqual(null, stats.shownMiningIsk());
     _ = stats.setMining(4, null);
-    try testing.expectEqual(@as(?f32, 4), stats.shownMining());
-    try testing.expectEqual(@as(?f32, null), stats.shownMiningIsk());
+    try testing.expectEqual(4, stats.shownMining());
+    try testing.expectEqual(null, stats.shownMiningIsk());
     _ = stats.setMining(4, 100);
-    try testing.expectEqual(@as(?f32, 100), stats.shownMiningIsk());
+    try testing.expectEqual(100, stats.shownMiningIsk());
 }
 
 test "a setter reports a change on its first report, and then only when a value changes" {
@@ -195,11 +195,11 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
 
     try testing.expect(stats.clearLogReadings());
     try testing.expect(!stats.has_dps and !stats.has_mining and !stats.has_bounty);
-    try testing.expectEqual(@as(?f32, null), stats.incoming_dps);
-    try testing.expectEqual(@as(u8, 0), stats.fitted_laser_count);
+    try testing.expectEqual(null, stats.incoming_dps);
+    try testing.expectEqual(0, stats.fitted_laser_count);
     try testing.expect(stats.has_resources and stats.has_vram);
-    try testing.expectEqual(@as(f32, 1024), stats.ram_mb);
+    try testing.expectEqual(1024, stats.ram_mb);
     try testing.expect(stats.has_ping);
-    try testing.expectEqual(@as(?u32, 30), stats.ping_ms);
+    try testing.expectEqual(30, stats.ping_ms);
     try testing.expect(!stats.clearLogReadings());
 }

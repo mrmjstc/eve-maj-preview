@@ -156,12 +156,12 @@ test "dropUnreadable reports the path of each setting it drops, keeping the rest
     var skipped: std.ArrayList([]const u8) = .empty;
     try testing.expect(dropUnreadable(TestSettings, arena.allocator(), &tree, &skipped));
 
-    try testing.expectEqual(@as(usize, 4), skipped.items.len);
+    try testing.expectEqual(4, skipped.items.len);
     try testing.expectEqualStrings("mode", skipped.items[0]);
     try testing.expectEqualStrings("names.1", skipped.items[1]);
     try testing.expectEqualStrings("inner.x", skipped.items[2]);
     try testing.expectEqualStrings("named.second.on", skipped.items[3]);
-    try testing.expectEqual(@as(usize, 1), tree.object.get("names").?.array.items.len);
+    try testing.expectEqual(1, tree.object.get("names").?.array.items.len);
     try testing.expect(tree.object.get("inner").?.object.get("y") != null);
     const named = tree.object.get("named").?.object;
     try testing.expect(named.get("first").?.object.get("on") != null);
@@ -175,10 +175,10 @@ test "dropUnreadable checks items one by one, and a section without defaults who
     var skipped: std.ArrayList([]const u8) = .empty;
     try testing.expect(dropUnreadable(TestSettings, arena.allocator(), &tree, &skipped));
 
-    try testing.expectEqual(@as(usize, 2), skipped.items.len);
+    try testing.expectEqual(2, skipped.items.len);
     try testing.expectEqualStrings("keys.1", skipped.items[0]);
     try testing.expectEqualStrings("point", skipped.items[1]);
-    try testing.expectEqual(@as(usize, 2), tree.object.get("keys").?.array.items.len);
+    try testing.expectEqual(2, tree.object.get("keys").?.array.items.len);
     try testing.expect(tree.object.get("point") == null);
 }
 

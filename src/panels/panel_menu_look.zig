@@ -266,10 +266,10 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     const first = layout.boxes[0];
     try testing.expectEqual(@as(?Hit, .{ .row = 0 }), layout.hitAt(menu_rows, first.left + 1, first.top + 1));
     const rule = layout.boxes[3];
-    try testing.expectEqual(@as(?Hit, null), layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
+    try testing.expectEqual(null, layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
     const segment = layout.segments[1];
     try testing.expectEqual(@as(?Hit, .{ .order = .alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
-    try testing.expectEqual(@as(?Hit, .opacity), layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
+    try testing.expectEqual(.opacity, layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
     for (layout.segments) |each| try testing.expect(each.right <= WIDTH - PADDING);
 }
 
@@ -277,8 +277,8 @@ test "opacityAt runs from the minimum at the track's left to opaque at its right
     const track: Box = .{ .left = 100, .top = 0, .right = 200, .bottom = 4 };
     try testing.expectEqual(MIN_OPACITY, opacityAt(track, 50));
     try testing.expectEqual(MAX_OPACITY, opacityAt(track, 250));
-    try testing.expectEqual(@as(i32, 200), knobX(track, 255));
-    try testing.expectEqual(@as(i32, 100), knobX(track, MIN_OPACITY));
+    try testing.expectEqual(200, knobX(track, 255));
+    try testing.expectEqual(100, knobX(track, MIN_OPACITY));
 }
 
 test "percentText rounds to whole percent" {

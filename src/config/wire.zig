@@ -496,10 +496,10 @@ const TestWire = struct {
 };
 
 test "parseHexColor reads 0x, # and bare hex" {
-    try testing.expectEqual(@as(u32, 0xFF112233), try parseHexColor("0xFF112233"));
-    try testing.expectEqual(@as(u32, 0xFF112233), try parseHexColor("0Xff112233"));
-    try testing.expectEqual(@as(u32, 0x112233), try parseHexColor("#112233"));
-    try testing.expectEqual(@as(u32, 0xABC), try parseHexColor("abc"));
+    try testing.expectEqual(0xFF112233, try parseHexColor("0xFF112233"));
+    try testing.expectEqual(0xFF112233, try parseHexColor("0Xff112233"));
+    try testing.expectEqual(0x112233, try parseHexColor("#112233"));
+    try testing.expectEqual(0xABC, try parseHexColor("abc"));
 }
 
 test "parseHexColor rejects short and non-hex input" {
@@ -515,19 +515,19 @@ test "parse keeps each readable setting and defaults the ones that aren't" {
     ;
     const parsed = try parse(TestWire, testing.allocator, json);
     defer parsed.deinit();
-    try testing.expectEqual(@as(i32, 7), parsed.value.size);
+    try testing.expectEqual(7, parsed.value.size);
     try testing.expect(parsed.value.mode == .a);
-    try testing.expectEqual(@as(u32, 1), parsed.value.color.value);
-    try testing.expectEqual(@as(usize, 2), parsed.value.names.len);
+    try testing.expectEqual(1, parsed.value.color.value);
+    try testing.expectEqual(2, parsed.value.names.len);
     try testing.expectEqualStrings("b", parsed.value.names[1]);
-    try testing.expectEqual(@as(i32, 1), parsed.value.inner.x);
-    try testing.expectEqual(@as(i32, 3), parsed.value.inner.y);
+    try testing.expectEqual(1, parsed.value.inner.x);
+    try testing.expectEqual(3, parsed.value.inner.y);
 }
 
 test "parse takes the last of a repeated setting" {
     const parsed = try parse(TestWire, testing.allocator, "{\"size\": 7, \"size\": 9}");
     defer parsed.deinit();
-    try testing.expectEqual(@as(i32, 9), parsed.value.size);
+    try testing.expectEqual(9, parsed.value.size);
 }
 
 test "parse fails only when the file itself isn't an object of settings" {

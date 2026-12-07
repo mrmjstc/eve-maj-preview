@@ -181,8 +181,8 @@ test "layOutRange puts the segments side by side inside their bar" {
     try testing.expect(layout.segments[0].left > layout.bar.left);
     try testing.expect(layout.segments[RANGE_COUNT - 1].right < layout.bar.right);
     try testing.expect(layout.segments[1].left > layout.segments[0].right);
-    try testing.expectEqual(@as(?IntelRange, .five_jumps), layout.rangeAt(layout.segments[1].left, layout.segments[1].top));
-    try testing.expectEqual(@as(?IntelRange, null), layout.rangeAt(layout.segments[0].right, layout.segments[0].top));
+    try testing.expectEqual(.five_jumps, layout.rangeAt(layout.segments[1].left, layout.segments[1].top));
+    try testing.expectEqual(null, layout.rangeAt(layout.segments[0].right, layout.segments[0].top));
     try testing.expect(layout.bottom > layout.bar.bottom);
 }
 

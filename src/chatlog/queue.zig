@@ -144,10 +144,10 @@ test "drain moves everything queued, in order, and empties the queue" {
     }
     try queue.drain(&out);
 
-    try testing.expectEqual(@as(usize, 2), out.items.len);
+    try testing.expectEqual(2, out.items.len);
     try testing.expectEqualStrings("Alpha", out.items[0].character_name);
     try testing.expectEqualStrings("Bravo", out.items[1].character_name);
-    try testing.expectEqual(@as(usize, 0), queue.items.items.len);
+    try testing.expectEqual(0, queue.items.items.len);
 }
 
 test "deinit frees what is still queued" {

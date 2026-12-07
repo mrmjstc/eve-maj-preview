@@ -136,11 +136,11 @@ test "clients are counted and named by the system they're in" {
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Perimeter", "Beta", false));
     _ = marks.add(testMark("Jita", "Gamma", false));
-    try testing.expectEqual(@as(usize, 2), marks.countAt(universe.findSystem("Jita").?));
-    try testing.expectEqual(@as(usize, 1), marks.countAt(universe.findSystem("Perimeter").?));
+    try testing.expectEqual(2, marks.countAt(universe.findSystem("Jita").?));
+    try testing.expectEqual(1, marks.countAt(universe.findSystem("Perimeter").?));
     var buffer: [MAX_MARKS][]const u8 = undefined;
     const names = marks.namesAt(universe.findSystem("Jita").?, &buffer);
-    try testing.expectEqual(@as(usize, 2), names.len);
+    try testing.expectEqual(2, names.len);
     try testing.expectEqualStrings("Alpha", names[0]);
     try testing.expectEqualStrings("Gamma", names[1]);
 }
@@ -150,6 +150,6 @@ test "clients in the same region are counted together" {
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Perimeter", "Beta", false));
     _ = marks.add(testMark("Amarr", "Gamma", false));
-    try testing.expectEqual(@as(usize, 2), marks.countIn(universe.systemInfo(universe.findSystem("Jita").?).region));
-    try testing.expectEqual(@as(usize, 1), marks.countIn(universe.systemInfo(universe.findSystem("Amarr").?).region));
+    try testing.expectEqual(2, marks.countIn(universe.systemInfo(universe.findSystem("Jita").?).region));
+    try testing.expectEqual(1, marks.countIn(universe.systemInfo(universe.findSystem("Amarr").?).region));
 }

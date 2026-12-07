@@ -398,8 +398,8 @@ test "countHotkeys and countPositions skip placeholder names" {
         \\{"Hotkeys":[{"Pilot A":"F1"},{"Example Name1":"F2","Pilot B":"^F3"}],
         \\ "Positions":{"Pilot A":{},"EVE":{},"Cycle Group 1":{}}}
     );
-    try testing.expectEqual(@as(usize, 2), countHotkeys(values.arrayAt(root, "Hotkeys")));
-    try testing.expectEqual(@as(usize, 1), countPositions(values.objectAt(root, "Positions")));
+    try testing.expectEqual(2, countHotkeys(values.arrayAt(root, "Hotkeys")));
+    try testing.expectEqual(1, countPositions(values.objectAt(root, "Positions")));
 }
 
 test "hasText is false for null and whitespace" {

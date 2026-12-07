@@ -562,7 +562,7 @@ test "parseBridges reads each gate's ends, and whether the list is ready" {
         \\{"id":3,"from":{"id":30000142},"to":{"id":31000005}}]}
     );
     try testing.expect(bridges.is_ready);
-    try testing.expectEqual(@as(usize, 2), bridges.count);
+    try testing.expectEqual(2, bridges.count);
     try testing.expectEqual(universe.findSystem("Jita").?, bridges.bridges[0].from);
     try testing.expect(bridges.isTwoWay(bridges.bridges[0]));
     try testing.expect(!(try parseBridges(arena.allocator(), "{\"ready\":false}")).is_ready);
@@ -630,15 +630,15 @@ test "parseRoutes walks each route's legs from the start, and keeps an alternati
         \\{"rank":2,"jumps":2,"killsLastHour":3,"via":{"id":30000139,"name":"Urlen"},
         \\"legs":[{"from":{"id":30000142},"to":{"id":30000139}},{"from":{"id":30000139},"to":{"id":30000144}}]}]}
     );
-    try testing.expectEqual(@as(usize, 2), routes.count);
+    try testing.expectEqual(2, routes.count);
     try testing.expect(routes.is_missing_ansiblex);
     const fastest = &routes.slice()[0];
-    try testing.expectEqual(@as(u32, 66), fastest.kills_last_hour);
-    try testing.expectEqual(@as(?SystemIndex, null), fastest.via);
+    try testing.expectEqual(66, fastest.kills_last_hour);
+    try testing.expectEqual(null, fastest.via);
     try testing.expectEqualSlices(SystemIndex, &.{ universe.findSystem("Jita").?, universe.findSystem("Perimeter").? }, fastest.slice());
     const other = &routes.slice()[1];
     try testing.expectEqual(universe.findSystem("Urlen"), other.via);
-    try testing.expectEqual(@as(usize, 3), other.system_count);
+    try testing.expectEqual(3, other.system_count);
 }
 
 test "parseAvoid marks named systems apart from those inside an avoided area, and keeps kinds it doesn't know" {
@@ -648,7 +648,7 @@ test "parseAvoid marks named systems apart from those inside an avoided area, an
         \\{"avoid":[{"id":30002813,"name":"Tama","kind":"system"},{"id":10000002,"name":"The Forge","kind":"region"},
         \\{"id":1,"name":"Somewhere","kind":"faction"}],"changedAt":"2026-11-02T18:20:00.000Z"}
     );
-    try testing.expectEqual(@as(usize, 3), list.count);
+    try testing.expectEqual(3, list.count);
     try testing.expectEqual(Avoidance.listed, list.avoidanceOf(universe.findSystem("Tama").?));
     try testing.expectEqual(Avoidance.in_area, list.avoidanceOf(universe.findSystem("Jita").?));
     try testing.expectEqual(Avoidance.none, list.avoidanceOf(universe.findSystem("Amarr").?));
@@ -677,8 +677,8 @@ test "toggled names a system, then takes it off again, leaving the rest in order
 
     const removed = try added.toggled(universe.findSystem("Tama").?);
     try testing.expectEqual(Avoidance.none, removed.avoidanceOf(universe.findSystem("Tama").?));
-    try testing.expectEqual(@as(usize, 2), removed.count);
-    try testing.expectEqual(@as(u32, 10000002), removed.slice()[0].id);
+    try testing.expectEqual(2, removed.count);
+    try testing.expectEqual(10000002, removed.slice()[0].id);
 }
 
 test "a system inside an avoided area is listed on its own when toggled" {
@@ -712,20 +712,20 @@ test "parseTargets lists groups first, drops offline characters and carries why 
         \\"groups":[{"id":9,"name":"Haulers","characters":[1,2]},{"id":8,"name":"Scouts","characters":[2]}]}
     ;
     const targets = try parseTargets(arena.allocator(), body);
-    try testing.expectEqual(@as(usize, 4), targets.count);
+    try testing.expectEqual(4, targets.count);
     const items = targets.slice();
     try testing.expectEqual(Target.Kind.group, items[0].kind);
-    try testing.expectEqual(@as(usize, 1), items[0].character_count);
+    try testing.expectEqual(1, items[0].character_count);
     try testing.expect(items[0].can_send);
-    try testing.expectEqual(@as(usize, 0), items[1].character_count);
+    try testing.expectEqual(0, items[1].character_count);
     try testing.expect(!items[1].can_send);
     try testing.expectEqualStrings(NO_ONE_ONLINE, items[1].why.slice());
     try testing.expectEqualStrings("Alpha", items[2].name.slice());
     try testing.expectEqualStrings("Charlie", items[3].name.slice());
     try testing.expect(!items[3].can_send);
     try testing.expectEqualStrings("Sign in again.", items[3].why.slice());
-    try testing.expectEqual(@as(usize, 1), targets.sendableCharacterCount());
-    try testing.expectEqual(@as(usize, 2), targets.groupCount());
+    try testing.expectEqual(1, targets.sendableCharacterCount());
+    try testing.expectEqual(2, targets.groupCount());
 }
 
 test "parseSend sums up a partial send in one line, and only nobody set counts as failing" {
@@ -739,7 +739,7 @@ test "parseSend sums up a partial send in one line, and only nobody set counts a
     const notice = try parseSend(arena.allocator(), body);
     try testing.expect(!notice.is_failure);
     try testing.expectEqualStrings("Amarr: set for 1 of 2", notice.line(0));
-    try testing.expectEqual(@as(usize, 1), notice.line_count);
+    try testing.expectEqual(1, notice.line_count);
 
     const nobody = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Bravo\"},\"set\":false,\"said\":\"Not logged in.\"}]}");
     try testing.expect(nobody.is_failure);
@@ -762,7 +762,7 @@ test "parseSend says when Eve Stars had no Ansiblex gates to plot with" {
     try testing.expectEqualStrings(ANSIBLEX_NOT_READY, notice.line(1));
 
     const without = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"ansiblex\":null,\"sent\":[]}");
-    try testing.expectEqual(@as(usize, 1), without.line_count);
+    try testing.expectEqual(1, without.line_count);
 }
 
 test "failureOf words what a status means, and passes on a 400's reason" {

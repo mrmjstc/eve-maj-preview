@@ -35,7 +35,7 @@ test "a heading and its bullets lose their markers and line endings" {
     try testing.expectEqualDeep(Line{ .kind = .heading, .text = "Changed" }, lines.next().?);
     try testing.expectEqualDeep(Line{ .kind = .bullet, .text = "Config redesign." }, lines.next().?);
     try testing.expectEqualDeep(Line{ .kind = .bullet, .text = "Faster start." }, lines.next().?);
-    try testing.expectEqual(@as(?Line, null), lines.next());
+    try testing.expectEqual(null, lines.next());
 }
 
 test "a hyphen inside a word doesn't make a bullet" {

@@ -157,10 +157,10 @@ test "holders rank by systems held, past the colours sum up, and the unclaimed c
     snapshot.systems[1].holder = 7;
     snapshot.systems[2].holder = stats.NO_HOLDER;
     const ranks: HolderRanks = .fromNodes(&snapshot, &nodes, null);
-    try testing.expectEqual(@as(u16, 7), ranks.holders[0].holder);
-    try testing.expectEqual(@as(u16, 3), ranks.holders[0].system_count);
+    try testing.expectEqual(7, ranks.holders[0].holder);
+    try testing.expectEqual(3, ranks.holders[0].system_count);
     try testing.expectEqual(HOLDER_COLORS.len, ranks.count);
-    try testing.expectEqual(@as(usize, 1), ranks.unclaimed_count);
+    try testing.expectEqual(1, ranks.unclaimed_count);
     try testing.expect(ranks.other_count > 0);
     try testing.expectEqual(HOLDER_COLORS[0], ranks.colorOf(7));
     try testing.expectEqual(look.HEAT_NONE, ranks.colorOf(stats.NO_HOLDER));
@@ -183,7 +183,7 @@ test "a holder is coloured as its faction, else its logo, else by the palette's 
     logos.put(99000002, holder_colors.NO_COLOR);
     const ranks: HolderRanks = .fromNodes(&snapshot, &nodes, &logos);
     try testing.expectEqual(holder_colors.factionColor(500010).?, ranks.colorOf(0));
-    try testing.expectEqual(@as(u32, 0xFF123456), ranks.colorOf(1));
+    try testing.expectEqual(0xFF123456, ranks.colorOf(1));
     try testing.expectEqual(HOLDER_COLORS[0], ranks.colorOf(2));
     try testing.expectEqual(HOLDER_COLORS[1], ranks.colorOf(3));
 }
@@ -214,6 +214,6 @@ test "a region goes to the holder of most of its systems, and one nobody holds s
     }
     snapshot.systems[0].holder = 2;
     const holders = regionHolders(&snapshot);
-    try testing.expectEqual(@as(u16, 4), holders[region]);
-    try testing.expectEqual(@as(u16, stats.NO_HOLDER), holders[(region + 1) % universe.REGION_COUNT]);
+    try testing.expectEqual(4, holders[region]);
+    try testing.expectEqual(stats.NO_HOLDER, holders[(region + 1) % universe.REGION_COUNT]);
 }

@@ -649,7 +649,7 @@ pub const ListWindow = struct {
 
     /// A rule, then each rate the rows show added up.
     fn drawTotals(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, clients: []const Client, text: RowText, top: i32, height: i32, panel_width: i32) void {
-        var totals: list_look.Totals = @splat(.{});
+        var totals: list_look.Totals = .initFill(.{});
         for (self.rows.items) |client_index| {
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
             list_look.addReadings(&totals, self.statReadings(&clients[client_index], &readings_buffer));

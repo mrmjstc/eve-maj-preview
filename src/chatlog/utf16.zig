@@ -74,16 +74,16 @@ inline fn encode(comptime text: []const u8) []const u8 {
 }
 
 test "completeLen drops an odd trailing byte" {
-    try testing.expectEqual(@as(usize, 4), completeLen(encode("ab") ++ "c"));
-    try testing.expectEqual(@as(usize, 0), completeLen("a"));
+    try testing.expectEqual(4, completeLen(encode("ab") ++ "c"));
+    try testing.expectEqual(0, completeLen("a"));
 }
 
 test "completeLen holds back a high surrogate until its pair arrives" {
     // U+1F600 is D83D DE00.
     const high = [_]u8{ 0x3D, 0xD8 };
     const low = [_]u8{ 0x00, 0xDE };
-    try testing.expectEqual(@as(usize, 2), completeLen(encode("a") ++ high));
-    try testing.expectEqual(@as(usize, 6), completeLen(encode("a") ++ high ++ low));
+    try testing.expectEqual(2, completeLen(encode("a") ++ high));
+    try testing.expectEqual(6, completeLen(encode("a") ++ high ++ low));
 }
 
 test "decodeInto decodes whole characters and ignores an odd byte" {

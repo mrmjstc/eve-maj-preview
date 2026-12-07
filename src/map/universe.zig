@@ -215,11 +215,11 @@ test "every system's name finds that system" {
 }
 
 test "distances match ESI's shortest routes" {
-    try testing.expectEqual(@as(u8, 11), try jumpsBetween("Jita", "Amarr"));
-    try testing.expectEqual(@as(u8, 26), try jumpsBetween("Jita", "C-J6MT"));
-    try testing.expectEqual(@as(u8, 33), try jumpsBetween("Amarr", "1DQ1-A"));
-    try testing.expectEqual(@as(u8, 8), try jumpsBetween("Dodixie", "Tama"));
-    try testing.expectEqual(@as(u8, 0), try jumpsBetween("Jita", "Jita"));
+    try testing.expectEqual(11, try jumpsBetween("Jita", "Amarr"));
+    try testing.expectEqual(26, try jumpsBetween("Jita", "C-J6MT"));
+    try testing.expectEqual(33, try jumpsBetween("Amarr", "1DQ1-A"));
+    try testing.expectEqual(8, try jumpsBetween("Dodixie", "Tama"));
+    try testing.expectEqual(0, try jumpsBetween("Jita", "Jita"));
 }
 
 test "findSystemById reverses every system's id, and misses wormhole systems" {
@@ -235,7 +235,7 @@ test "a system's record reads its region, constellation and security" {
     const jita = systemInfo(findSystem("Jita").?);
     try testing.expectEqualStrings("The Forge", regionName(jita.region));
     try testing.expectEqualStrings("Kimotoro", constellationName(jita.constellation));
-    try testing.expectEqual(@as(i8, 9), jita.security_tenths);
+    try testing.expectEqual(9, jita.security_tenths);
     try testing.expect(jita.station_count > 0);
     try testing.expect(systemInfo(findSystem("C-J6MT").?).security_tenths < 0);
     try testing.expect(jita.x != 0 or jita.y != 0);
@@ -264,7 +264,7 @@ test "measureDistances stops at max_jumps" {
     var distances: Distances = undefined;
     const jita = findSystem("Jita").?;
     measureDistances(jita, 1, &distances);
-    try testing.expectEqual(@as(u8, 0), distances[jita]);
-    try testing.expectEqual(@as(u8, 1), distances[findSystem("Perimeter").?]);
+    try testing.expectEqual(0, distances[jita]);
+    try testing.expectEqual(1, distances[findSystem("Perimeter").?]);
     try testing.expectEqual(UNREACHED, distances[findSystem("Amarr").?]);
 }

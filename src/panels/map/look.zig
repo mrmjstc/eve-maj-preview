@@ -1113,7 +1113,7 @@ test "the search box spans the side column top right, and narrows with the map" 
     try testing.expectEqual(wide.mapControlBox(.fit).right, wide.search_box.right);
     try testing.expectEqual(wide.body.top + CARD_MARGIN, wide.search_box.top);
     const narrow: Areas = .init(300, 200, 22, false);
-    try testing.expectEqual(@as(i32, 100), narrow.search_box.right - narrow.search_box.left);
+    try testing.expectEqual(100, narrow.search_box.right - narrow.search_box.left);
 }
 
 test "at the smallest window the cards keep clear of each other and the controls" {
@@ -1167,9 +1167,9 @@ test "the Intel card spans the search box" {
 test "the Intel card fits what it can above the map controls, between two and six rows" {
     const row_height = intelRowHeight(14);
     const tall: Areas = .init(800, 1200, 22, true);
-    try testing.expectEqual(@as(usize, MAX_INTEL_ROWS), IntelCard.capacity(tall.intelTop(), tall.sideBottom(), intelHeaderHeight(tall.card_height), row_height));
+    try testing.expectEqual(MAX_INTEL_ROWS, IntelCard.capacity(tall.intelTop(), tall.sideBottom(), intelHeaderHeight(tall.card_height), row_height));
     const short: Areas = .init(800, 240, 22, true);
-    try testing.expectEqual(@as(usize, MIN_INTEL_ROWS), IntelCard.capacity(short.intelTop(), short.sideBottom(), intelHeaderHeight(short.card_height), row_height));
+    try testing.expectEqual(MIN_INTEL_ROWS, IntelCard.capacity(short.intelTop(), short.sideBottom(), intelHeaderHeight(short.card_height), row_height));
     const fitting: Areas = .init(800, 600, 22, true);
     const capacity = IntelCard.capacity(fitting.intelTop(), fitting.sideBottom(), intelHeaderHeight(fitting.card_height), row_height);
     const card: IntelCard = .init(fitting, .{
@@ -1184,10 +1184,10 @@ test "the Intel card fits what it can above the map controls, between two and si
 test "a list card fits rows down to its bottom, and an empty one keeps a row to say so" {
     const areas: Areas = .init(800, 600, 22, true);
     const card: ListCard = .init(areas, .{ .top = 300, .header_height = 26, .row_height = 20, .row_count = 40 }, 500);
-    try testing.expectEqual(@as(usize, 8), card.visible_count);
-    try testing.expectEqual(@as(usize, 8), card.row_count);
+    try testing.expectEqual(8, card.visible_count);
+    try testing.expectEqual(8, card.row_count);
     try testing.expect(card.box.bottom <= 500);
-    try testing.expectEqual(@as(?usize, 1), card.rowAt(card.rows[1].left, card.rows[1].top));
+    try testing.expectEqual(1, card.rowAt(card.rows[1].left, card.rows[1].top));
     const empty: ListCard = .init(areas, .{ .top = 300, .header_height = 26, .row_height = 20 }, 500);
     try testing.expectEqual(empty.header.bottom + 20, empty.box.bottom);
 }
@@ -1203,25 +1203,25 @@ test "a collapsed Intel card is its header alone, and an empty one keeps a row t
         .is_collapsed = true,
     });
     try testing.expectEqual(collapsed.header, collapsed.box);
-    try testing.expectEqual(@as(usize, 0), collapsed.row_count);
+    try testing.expectEqual(0, collapsed.row_count);
     const empty: IntelCard = .init(areas, .{ .top = areas.intelTop(), .header_height = header_height, .row_height = 40 });
     try testing.expectEqual(empty.header.bottom + 40, empty.box.bottom);
     const listed: IntelCard = .init(areas, .{ .top = areas.intelTop(), .header_height = header_height, .row_height = 40, .row_count = 3 });
-    try testing.expectEqual(@as(?usize, 2), listed.rowAt(listed.rows[2].left, listed.rows[2].top));
-    try testing.expectEqual(@as(?usize, null), listed.rowAt(listed.header.left, listed.header.top));
+    try testing.expectEqual(2, listed.rowAt(listed.rows[2].left, listed.rows[2].top));
+    try testing.expectEqual(null, listed.rowAt(listed.header.left, listed.header.top));
 }
 
 test "scrolling a list card stays inside the list" {
     const card: ListCard = .{ .box = NO_BOX, .header = NO_BOX, .is_collapsed = false, .visible_count = 10 };
-    try testing.expectEqual(@as(usize, 3), card.scrolled(0, -1, 20));
-    try testing.expectEqual(@as(usize, 10), card.scrolled(9, -1, 20));
-    try testing.expectEqual(@as(usize, 0), card.scrolled(2, 1, 20));
-    try testing.expectEqual(@as(usize, 0), card.scrolled(0, -1, 5));
+    try testing.expectEqual(3, card.scrolled(0, -1, 20));
+    try testing.expectEqual(10, card.scrolled(9, -1, 20));
+    try testing.expectEqual(0, card.scrolled(2, 1, 20));
+    try testing.expectEqual(0, card.scrolled(0, -1, 5));
 }
 
 test "a panel shorter than its cards keeps empty areas rather than inverted ones" {
     const areas: Areas = .init(400, 20, 22, false);
-    try testing.expectEqual(@as(i32, 20), areas.body.bottom);
+    try testing.expectEqual(20, areas.body.bottom);
     try testing.expectEqual(areas.map.top, areas.map.bottom);
 }
 
@@ -1232,9 +1232,9 @@ test "the metric bar is centred along the bottom, and each segment finds its met
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
     for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
         try testing.expect(chrome.metric_bar.contains(box));
-        try testing.expectEqual(@as(?MetricSegment, segment), chrome.segmentAt(box.left, box.top));
+        try testing.expectEqual(segment, chrome.segmentAt(box.left, box.top));
     }
-    try testing.expectEqual(@as(?MetricSegment, null), chrome.segmentAt(chrome.metric_bar.left, chrome.metric_bar.top));
+    try testing.expectEqual(null, chrome.segmentAt(chrome.metric_bar.left, chrome.metric_bar.top));
     try testing.expect(chrome.hasBarAt(chrome.metric_bar.left, chrome.metric_bar.top));
 }
 
@@ -1247,12 +1247,12 @@ test "the span bar hangs off the centred metric bar's right, and showing it move
     try testing.expectEqual(chrome.metric_bar.right + CARD_GAP, chrome.span_bar.left);
     try testing.expectEqual(chrome.metric_bar.top, chrome.span_bar.top);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
-    for (SPAN_ORDER, chrome.spans) |span, box| try testing.expectEqual(@as(?TrafficSpan, span), chrome.spanAt(box.left, box.top));
+    for (SPAN_ORDER, chrome.spans) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
     try testing.expect(chrome.hasBarAt(chrome.span_bar.left, chrome.span_bar.top));
 
     text.shows_spans = false;
     const hidden: Chrome = .init(areas, text);
-    try testing.expectEqual(@as(?TrafficSpan, null), hidden.spanAt(chrome.spans[0].left, chrome.spans[0].top));
+    try testing.expectEqual(null, hidden.spanAt(chrome.spans[0].left, chrome.spans[0].top));
     try testing.expectEqual(chrome.metric_bar, hidden.metric_bar);
     try testing.expectEqual(chrome.toggle_bar, hidden.toggle_bar);
 }
@@ -1269,7 +1269,7 @@ test "the toggle bar sits on the metric bar clear of the zoom controls, with Fol
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
     try testing.expectEqual(Box{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
     try testing.expect(chrome.toggle_bar.right <= areas.zoomStack().left - CARD_GAP);
-    for (TOGGLE_ORDER, chrome.toggles) |toggle, box| try testing.expectEqual(@as(?Toggle, toggle), chrome.toggleAt(box.left, box.top));
+    for (TOGGLE_ORDER, chrome.toggles) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
     const divider = chrome.toggleDividerX();
     try testing.expect(divider > chrome.toggles[@backingInt(Toggle.layers)].right);
     try testing.expect(divider < chrome.toggles[@backingInt(Toggle.follow)].left);
@@ -1303,14 +1303,14 @@ test "the security scale runs from -1.0 to 1.0" {
 }
 
 test "markers grow slower than the map, and stop" {
-    try testing.expectEqual(@as(f32, 1), markerScale(1));
+    try testing.expectEqual(1, markerScale(1));
     try testing.expect(markerScale(2) < 2);
     try testing.expectEqual(MAX_MARKER_SCALE, markerScale(8));
 }
 
 test "names move out only as far as a marker grows" {
-    try testing.expectEqual(@as(i32, layout.NODE_CLEARANCE), labelClearance(1));
-    try testing.expectEqual(@as(i32, layout.NODE_CLEARANCE + 3), labelClearance(layout.MAX_ZOOM));
+    try testing.expectEqual(layout.NODE_CLEARANCE, labelClearance(1));
+    try testing.expectEqual(layout.NODE_CLEARANCE + 3, labelClearance(layout.MAX_ZOOM));
 }
 
 test "the zoom controls stack bottom right, the pin alone above them, and each finds itself" {
@@ -1318,12 +1318,12 @@ test "the zoom controls stack bottom right, the pin alone above them, and each f
     for (std.enums.values(MapControl)) |control| {
         const box = areas.mapControlBox(control);
         try testing.expect(areas.body.contains(box));
-        try testing.expectEqual(@as(?MapControl, control), areas.mapControlAt(box.left, box.top));
+        try testing.expectEqual(control, areas.mapControlAt(box.left, box.top));
     }
     try testing.expectEqual(areas.body.bottom - CARD_MARGIN, areas.mapControlBox(.fit).bottom);
     try testing.expectEqual(areas.mapControlBox(.zoom_in).bottom, areas.mapControlBox(.zoom_out).top);
     try testing.expectEqual(areas.zoomStack().top - CARD_GAP, areas.mapControlBox(.always_on_top).bottom);
-    try testing.expectEqual(@as(?MapControl, null), areas.mapControlAt(0, 0));
+    try testing.expectEqual(null, areas.mapControlAt(0, 0));
 }
 
 test "a client tag sits beside its marker, flips at the edge, and steps clear of another" {
@@ -1353,7 +1353,7 @@ test "a client tag keeps its chip's padding from a name, not just its text" {
 
 test "a client tag steps out past wide rings, and never closer than usual" {
     try testing.expectEqual(CLIENT_TAG_OFFSET, clientTagOffset(2));
-    try testing.expectEqual(@as(i32, 16 + CLIENT_TAG_LEAD), clientTagOffset(15.5));
+    try testing.expectEqual(16 + CLIENT_TAG_LEAD, clientTagOffset(15.5));
 }
 
 test "heat grows with the value and rests on the quiet colour at zero" {
@@ -1367,18 +1367,18 @@ test "heat grows with the value and rests on the quiet colour at zero" {
 test "a new pin's ripple spreads and fades once, then is gone" {
     const start = rippleAt(0).?;
     try testing.expectEqual(RIPPLE_START_RADIUS, start.radius);
-    try testing.expectEqual(@as(u8, 255), start.alpha);
+    try testing.expectEqual(255, start.alpha);
     const later = rippleAt(RIPPLE_MS / 2).?;
     try testing.expect(later.radius > start.radius and later.radius < RIPPLE_END_RADIUS);
     try testing.expect(later.alpha < start.alpha);
-    try testing.expectEqual(@as(?Ripple, null), rippleAt(RIPPLE_MS));
+    try testing.expectEqual(null, rippleAt(RIPPLE_MS));
 }
 
 test "a ping under the side cards pans left of them, and one in the clear stays put" {
     const areas: Areas = .init(800, 600, 30, true);
     const card: Box = .{ .left = areas.search_box.left, .top = areas.intelTop(), .right = areas.body.right - CARD_MARGIN, .bottom = 400 };
     const covered = [_]Box{card};
-    try testing.expectEqual(@as(?layout.View, null), revealedView(.{}, areas, &covered, 200, 300));
+    try testing.expectEqual(null, revealedView(.{}, areas, &covered, 200, 300));
     const moved = revealedView(.{}, areas, &covered, card.left + 20, 300).?;
     const moved_x = card.left + 20 + @as(i32, @intFromFloat(moved.pan_x));
     try testing.expect(moved_x < card.left - CARD_GAP);

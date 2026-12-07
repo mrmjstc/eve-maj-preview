@@ -92,8 +92,8 @@ test "a pin lasts its lifetime and fades" {
     pins.add(7, "hostile", 1000);
     const pin = pins.find(7, TEST_LIFETIME_MS, 1000).?;
     try testing.expectEqualStrings("hostile", pin.message());
-    try testing.expectEqual(@as(u64, 100), pin.freshnessPercent(TEST_LIFETIME_MS, 1000));
-    try testing.expectEqual(@as(u64, 50), pin.freshnessPercent(TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS / 2));
+    try testing.expectEqual(100, pin.freshnessPercent(TEST_LIFETIME_MS, 1000));
+    try testing.expectEqual(50, pin.freshnessPercent(TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS / 2));
     try testing.expect(pins.find(7, TEST_LIFETIME_MS, 1000 + TEST_LIFETIME_MS) == null);
     try testing.expect(pins.find(8, TEST_LIFETIME_MS, 1000) == null);
 }
@@ -107,7 +107,7 @@ test "a repeat refreshes its pin rather than taking another" {
     for (pins.pins) |pin| {
         if (pin.seen_ms != 0) used_count += 1;
     }
-    try testing.expectEqual(@as(usize, 1), used_count);
+    try testing.expectEqual(1, used_count);
 }
 
 test "a full list drops its oldest pin" {
@@ -126,7 +126,7 @@ test "a clear report restarts a live pin, and a new sighting undoes it" {
     const pin = pins.find(7, TEST_LIFETIME_MS, 3000).?;
     try testing.expect(pin.is_clear);
     try testing.expectEqualStrings("clr", pin.message());
-    try testing.expectEqual(@as(u64, 3000), pin.seen_ms);
+    try testing.expectEqual(3000, pin.seen_ms);
 
     pins.add(7, "back again", 4000);
     try testing.expect(!pins.find(7, TEST_LIFETIME_MS, 4000).?.is_clear);

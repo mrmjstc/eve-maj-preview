@@ -648,14 +648,14 @@ test "an old fit region becomes an enabled catch-all space, login-screen clients
         \\"spacing":6,"regionFitOrder":"HotkeyGroups","regionFitDirection":"ColumnFirst_TTB_LTR","regionFitLimitToThumbnailSize":true}}
     );
     const spaces = root.object.get("thumbnailSpaces").?.array.items;
-    try testing.expectEqual(@as(usize, 1), spaces.len);
+    try testing.expectEqual(1, spaces.len);
     const space = spaces[0];
     try testing.expectEqualStrings("Everyone", values.stringAt(space, "name").?);
     try testing.expectEqual(true, values.boolAt(space, "enabled").?);
     try testing.expectEqual(true, values.boolAt(space, "takesUnassigned").?);
     try testing.expectEqual(true, values.boolAt(space, "takesLoginScreen").?);
-    try testing.expectEqual(@as(i64, 300), values.integerAt(space, "width").?);
-    try testing.expectEqual(@as(i64, 6), values.integerAt(space, "spacing").?);
+    try testing.expectEqual(300, values.integerAt(space, "width").?);
+    try testing.expectEqual(6, values.integerAt(space, "spacing").?);
     try testing.expectEqualStrings("HotkeyGroups", values.stringAt(space, "order").?);
     try testing.expectEqualStrings("ColumnFirst_TTB_LTR", values.stringAt(space, "direction").?);
     try testing.expectEqual(true, values.boolAt(space, "limitToThumbnailSize").?);
@@ -669,12 +669,12 @@ test "the not-logged-in space comes first and holds the login screen" {
         \\"notLoggedInSpaceEnabled":true,"notLoggedInSpaceX":900,"notLoggedInSpaceY":0,"notLoggedInSpaceWidth":200,"notLoggedInSpaceHeight":100,"notLoggedInSpaceSpacing":4}}
     );
     const spaces = root.object.get("thumbnailSpaces").?.array.items;
-    try testing.expectEqual(@as(usize, 2), spaces.len);
+    try testing.expectEqual(2, spaces.len);
     try testing.expectEqualStrings(spaces_mod.LOGIN_SCREEN_NAME, values.stringAt(spaces[0], "name").?);
     try testing.expectEqual(true, values.boolAt(spaces[0], "holdsLoginScreen").?);
     try testing.expectEqual(true, values.boolAt(spaces[0], "enabled").?);
-    try testing.expectEqual(@as(i64, 900), values.integerAt(spaces[0], "x").?);
-    try testing.expectEqual(@as(i64, 4), values.integerAt(spaces[0], "spacing").?);
+    try testing.expectEqual(900, values.integerAt(spaces[0], "x").?);
+    try testing.expectEqual(4, values.integerAt(spaces[0], "spacing").?);
     try testing.expectEqualStrings("Everyone", values.stringAt(spaces[1], "name").?);
 }
 
@@ -730,13 +730,13 @@ test "the client list's and panels' display settings move into their own section
         \\{"formatVersion":3,"display":{"startX":5,"listViewColumns":3,"showMapPanel":true,"mapPanelRouteAvoidZone2":true,
         \\"notifInfoPanelX":50,"rememberNotifInfoPanelPosition":false,"hideIntelPanelWhenNoEveFocus":true}}
     );
-    try testing.expectEqual(@as(i64, 3), values.integerAt(root.object.get("listView").?, "columns").?);
+    try testing.expectEqual(3, values.integerAt(root.object.get("listView").?, "columns").?);
     try testing.expectEqual(true, values.boolAt(root.object.get("mapPanel").?, "show").?);
     try testing.expectEqual(true, values.boolAt(root.object.get("mapPanel").?, "routeAvoidZone2").?);
-    try testing.expectEqual(@as(i64, 50), values.integerAt(root.object.get("historyPanel").?, "x").?);
+    try testing.expectEqual(50, values.integerAt(root.object.get("historyPanel").?, "x").?);
     try testing.expectEqual(false, values.boolAt(root.object.get("historyPanel").?, "rememberPosition").?);
     try testing.expectEqual(true, values.boolAt(root.object.get("intelPanel").?, "hideWhenNoEveFocus").?);
-    try testing.expectEqual(@as(i64, 5), values.integerAt(root.object.get("display").?, "startX").?);
+    try testing.expectEqual(5, values.integerAt(root.object.get("display").?, "startX").?);
 }
 
 test "the old default amber is unset so it follows the accent, and a picked colour stays" {
@@ -781,13 +781,13 @@ test "an old profile's client list takes its position from the thumbnails' start
     const root = try migrated(arena.allocator(),
         \\{"formatVersion":6,"display":{"startX":120,"startY":340}}
     );
-    try testing.expectEqual(@as(i64, 120), values.integerAt(root.object.get("listView").?, "x").?);
-    try testing.expectEqual(@as(i64, 340), values.integerAt(root.object.get("listView").?, "y").?);
-    try testing.expectEqual(@as(i64, 120), values.integerAt(root.object.get("display").?, "startX").?);
+    try testing.expectEqual(120, values.integerAt(root.object.get("listView").?, "x").?);
+    try testing.expectEqual(340, values.integerAt(root.object.get("listView").?, "y").?);
+    try testing.expectEqual(120, values.integerAt(root.object.get("display").?, "startX").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":7,"display":{"startX":120},"listView":{"x":5}}
     );
-    try testing.expectEqual(@as(i64, 5), values.integerAt(current.object.get("listView").?, "x").?);
+    try testing.expectEqual(5, values.integerAt(current.object.get("listView").?, "x").?);
 }
 
 test "a panel setting already in its section wins, and a current profile's display is left alone" {
@@ -796,7 +796,7 @@ test "a panel setting already in its section wins, and a current profile's displ
     const both = try migrated(arena.allocator(),
         \\{"formatVersion":3,"display":{"listViewColumns":3},"listView":{"columns":2}}
     );
-    try testing.expectEqual(@as(i64, 2), values.integerAt(both.object.get("listView").?, "columns").?);
+    try testing.expectEqual(2, values.integerAt(both.object.get("listView").?, "columns").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":4,"display":{"listViewColumns":3}}
     );
@@ -812,16 +812,16 @@ test "an old profile's alerts split into notifications and thumbnail.alertText" 
     const notifications = root.object.get("notifications").?;
     try testing.expectEqual(false, values.boolAt(notifications, "enabled").?);
     try testing.expectEqualStrings("0xFF112233", values.stringAt(notifications, "color").?);
-    try testing.expectEqual(@as(i64, 40), values.integerAt(notifications, "ttsVolume").?);
+    try testing.expectEqual(40, values.integerAt(notifications, "ttsVolume").?);
     try testing.expect(values.get(values.get(notifications, "typeConfigs"), "FleetInvite") != null);
     try testing.expect(values.get(notifications, "fontSize") == null);
     const thumbnail = root.object.get("thumbnail").?;
     const alert_text = values.get(thumbnail, "alertText").?;
-    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(alert_text, "style"), "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(values.get(alert_text, "style"), "fontSize").?);
     try testing.expectEqualStrings("0x80000000", values.stringAt(values.get(alert_text, "style"), "bgColor").?);
     try testing.expect(values.get(alert_text, "color") == null);
     try testing.expect(values.get(thumbnail, "notifications") == null);
-    try testing.expectEqual(@as(i64, 300), values.integerAt(thumbnail, "width").?);
+    try testing.expectEqual(300, values.integerAt(thumbnail, "width").?);
 }
 
 test "an alert setting already in its new section wins, and a regrouped profile's thumbnail alerts are left alone" {
@@ -830,8 +830,8 @@ test "an alert setting already in its new section wins, and a regrouped profile'
     const both = try migrated(arena.allocator(),
         \\{"formatVersion":7,"thumbnail":{"notifications":{"tts_volume":40,"font_size":14},"alertText":{"font_size":20}},"notifications":{"tts_volume":70}}
     );
-    try testing.expectEqual(@as(i64, 70), values.integerAt(both.object.get("notifications").?, "ttsVolume").?);
-    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(values.get(both.object.get("thumbnail"), "alertText"), "style"), "fontSize").?);
+    try testing.expectEqual(70, values.integerAt(both.object.get("notifications").?, "ttsVolume").?);
+    try testing.expectEqual(20, values.integerAt(values.get(values.get(both.object.get("thumbnail"), "alertText"), "style"), "fontSize").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":8,"thumbnail":{"notifications":{"tts_volume":40}}}
     );
@@ -848,18 +848,18 @@ test "an old profile's combat and mining texts move to thumbnail, enabled as sho
     const thumbnail = root.object.get("thumbnail").?;
     const combat_text = values.get(thumbnail, "combatText").?;
     try testing.expectEqual(true, values.boolAt(combat_text, "shown").?);
-    try testing.expectEqual(@as(i64, 16), values.integerAt(values.get(values.get(combat_text, "incoming"), "style"), "fontSize").?);
+    try testing.expectEqual(16, values.integerAt(values.get(values.get(combat_text, "incoming"), "style"), "fontSize").?);
     const combat = root.object.get("combat").?;
     try testing.expect(values.get(combat, "enabled") == null);
     try testing.expect(values.get(combat, "incomingFontSize") == null);
-    try testing.expectEqual(@as(i64, 30), values.integerAt(combat, "windowSeconds").?);
+    try testing.expectEqual(30, values.integerAt(combat, "windowSeconds").?);
     try testing.expectEqualStrings("Smartbomb", values.stringAt(combat, "damageAlertExcludedWeapons").?);
     const mining_text = values.get(thumbnail, "miningText").?;
     try testing.expectEqual(false, values.boolAt(mining_text, "showIskRate").?);
-    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(mining_text, "style"), "offsetX").?);
+    try testing.expectEqual(12, values.integerAt(values.get(mining_text, "style"), "offsetX").?);
     const mining = root.object.get("mining").?;
     try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
-    try testing.expectEqual(@as(i64, 3), values.integerAt(mining, "idleAlertThreshold").?);
+    try testing.expectEqual(3, values.integerAt(mining, "idleAlertThreshold").?);
     try testing.expect(values.get(mining, "showIskRate") == null);
 }
 
@@ -876,8 +876,8 @@ test "an old profile's bounty, resources and ping texts move to thumbnail, keepi
     const resources_text = values.get(thumbnail, "resourcesText").?;
     try testing.expectEqual(true, values.boolAt(resources_text, "shown").?);
     try testing.expectEqual(false, values.boolAt(resources_text, "showRam").?);
-    try testing.expectEqual(@as(i64, 5000), values.integerAt(root.object.get("resources"), "updateIntervalMs").?);
-    try testing.expectEqual(@as(i64, 30), values.integerAt(values.get(values.get(thumbnail, "pingText"), "style"), "offsetY").?);
+    try testing.expectEqual(5000, values.integerAt(root.object.get("resources"), "updateIntervalMs").?);
+    try testing.expectEqual(30, values.integerAt(values.get(values.get(thumbnail, "pingText"), "style"), "offsetY").?);
     try testing.expect(values.get(root.object.get("ping"), "enabled") == null);
 }
 
@@ -897,14 +897,14 @@ test "an old profile's intel pin settings move out of mapPanel, and a value alre
     const root = try migrated(arena.allocator(),
         \\{"formatVersion":7,"mapPanel":{"intelShrinkSec":120,"intelShowClear":false,"showIntel":true}}
     );
-    try testing.expectEqual(@as(i64, 120), values.integerAt(root.object.get("intel").?, "shrinkSec").?);
+    try testing.expectEqual(120, values.integerAt(root.object.get("intel").?, "shrinkSec").?);
     try testing.expectEqual(false, values.boolAt(root.object.get("intel").?, "showClear").?);
     try testing.expect(values.get(root.object.get("mapPanel").?, "intelShrinkSec") == null);
     try testing.expectEqual(true, values.boolAt(root.object.get("mapPanel").?, "showIntel").?);
     const both = try migrated(arena.allocator(),
         \\{"formatVersion":7,"mapPanel":{"intelShrinkSec":120},"intel":{"shrinkSec":60}}
     );
-    try testing.expectEqual(@as(i64, 60), values.integerAt(both.object.get("intel").?, "shrinkSec").?);
+    try testing.expectEqual(60, values.integerAt(both.object.get("intel").?, "shrinkSec").?);
     try testing.expect(values.get(both.object.get("mapPanel").?, "intelShrinkSec") == null);
 }
 
@@ -914,7 +914,7 @@ test "a display-era intel setting reaches intel through mapPanel" {
     const root = try migrated(arena.allocator(),
         \\{"formatVersion":3,"display":{"mapPanelIntelShrinkSec":45}}
     );
-    try testing.expectEqual(@as(i64, 45), values.integerAt(root.object.get("intel").?, "shrinkSec").?);
+    try testing.expectEqual(45, values.integerAt(root.object.get("intel").?, "shrinkSec").?);
 }
 
 test "the Intel Panel takes a copy of the History Panel's list settings, keeping any of its own" {
@@ -924,11 +924,11 @@ test "the Intel Panel takes a copy of the History Panel's list settings, keeping
         \\{"formatVersion":7,"historyPanel":{"fontSize":14,"showTimestamp":true,"mergeWindowSec":30,"maxRows":20},"intelPanel":{"mergeWindowSec":5}}
     );
     const intel_panel = root.object.get("intelPanel").?;
-    try testing.expectEqual(@as(i64, 14), values.integerAt(intel_panel, "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(intel_panel, "fontSize").?);
     try testing.expectEqual(true, values.boolAt(intel_panel, "showTimestamp").?);
-    try testing.expectEqual(@as(i64, 5), values.integerAt(intel_panel, "mergeWindowSec").?);
+    try testing.expectEqual(5, values.integerAt(intel_panel, "mergeWindowSec").?);
     try testing.expect(values.get(intel_panel, "maxRows") == null);
-    try testing.expectEqual(@as(i64, 14), values.integerAt(root.object.get("historyPanel").?, "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(root.object.get("historyPanel").?, "fontSize").?);
 }
 
 test "a regrouped profile's intel settings are left alone" {
@@ -969,20 +969,20 @@ test "an old profile's snake_case keys and lowercase tags become camelCase and T
         \\"chatAlerts":[{"kind":"keyword","max_jumps":3}],"windowFilters":[{"class_names":["trinityWindow"]}]}
     );
     const thumbnail = root.object.get("thumbnail").?;
-    try testing.expectEqual(@as(i64, 12), values.integerAt(values.get(values.get(thumbnail, "miningText"), "style"), "fontSize").?);
+    try testing.expectEqual(12, values.integerAt(values.get(values.get(thumbnail, "miningText"), "style"), "fontSize").?);
     try testing.expect(values.get(thumbnail, "borderColor") != null);
     const mining = root.object.get("mining");
     try testing.expectEqualStrings("Minute", values.stringAt(mining, "m3RateUnit").?);
     try testing.expectEqualStrings("Hour", values.stringAt(mining, "iskRateUnit").?);
     const travel = root.object.get("travel");
     try testing.expectEqualStrings("Count", values.stringAt(travel, "thresholdMode").?);
-    try testing.expectEqual(@as(i64, 60), values.integerAt(travel, "windowSeconds").?);
+    try testing.expectEqual(60, values.integerAt(travel, "windowSeconds").?);
     const type_configs = values.get(root.object.get("notifications"), "typeConfigs");
     try testing.expectEqualStrings("Gone", values.stringAt(values.get(type_configs, "Decloak"), "customText").?);
     const alert = root.object.get("chatAlerts").?.array.items[0];
     try testing.expectEqualStrings("Keyword", values.stringAt(alert, "kind").?);
-    try testing.expectEqual(@as(i64, 3), values.integerAt(alert, "maxJumps").?);
-    try testing.expectEqual(@as(usize, 1), values.arrayAt(root.object.get("windowFilters").?.array.items[0], "classNames").len);
+    try testing.expectEqual(3, values.integerAt(alert, "maxJumps").?);
+    try testing.expectEqual(1, values.arrayAt(root.object.get("windowFilters").?.array.items[0], "classNames").len);
 }
 
 test "a camelCase key wins over its snake_case twin, and a current profile is left alone" {
@@ -991,11 +991,11 @@ test "a camelCase key wins over its snake_case twin, and a current profile is le
     const old = try migrated(arena.allocator(),
         \\{"formatVersion":8,"travel":{"windowSeconds":45,"window_seconds":60}}
     );
-    try testing.expectEqual(@as(i64, 45), values.integerAt(old.object.get("travel"), "windowSeconds").?);
+    try testing.expectEqual(45, values.integerAt(old.object.get("travel"), "windowSeconds").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":9,"travel":{"window_seconds":60,"thresholdMode":"count"}}
     );
-    try testing.expectEqual(@as(i64, 60), values.integerAt(current.object.get("travel"), "window_seconds").?);
+    try testing.expectEqual(60, values.integerAt(current.object.get("travel"), "window_seconds").?);
     try testing.expectEqualStrings("count", values.stringAt(current.object.get("travel"), "thresholdMode").?);
 }
 
@@ -1010,7 +1010,7 @@ test "an old profile's text styles move into style, and combat's into incoming a
     const ping = values.get(thumbnail, "pingText");
     try testing.expectEqual(true, values.boolAt(ping, "shown").?);
     try testing.expectEqualStrings("0xFF00FF00", values.stringAt(ping, "color").?);
-    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(ping, "style"), "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(values.get(ping, "style"), "fontSize").?);
     try testing.expectEqualStrings("0x80000000", values.stringAt(values.get(ping, "style"), "bgColor").?);
     try testing.expect(values.get(ping, "fontSize") == null);
     const combat = values.get(thumbnail, "combatText");
@@ -1018,7 +1018,7 @@ test "an old profile's text styles move into style, and combat's into incoming a
     const incoming = values.get(combat, "incoming");
     try testing.expectEqualStrings("0xFFFF0000", values.stringAt(incoming, "color").?);
     try testing.expectEqual(false, values.boolAt(incoming, "showPrefix").?);
-    try testing.expectEqual(@as(i64, 8), values.integerAt(values.get(incoming, "style"), "offsetY").?);
+    try testing.expectEqual(8, values.integerAt(values.get(incoming, "style"), "offsetY").?);
     const outgoing = values.get(combat, "outgoing");
     try testing.expectEqual(false, values.boolAt(outgoing, "shown").?);
     try testing.expectEqualStrings("Arial", values.stringAt(values.get(outgoing, "style"), "fontName").?);
@@ -1032,11 +1032,11 @@ test "a text style already in style wins, and a current profile's styles are lef
     const old = try migrated(arena.allocator(),
         \\{"formatVersion":9,"thumbnail":{"miningText":{"fontSize":14,"style":{"fontSize":20}}}}
     );
-    try testing.expectEqual(@as(i64, 20), values.integerAt(values.get(values.get(old.object.get("thumbnail"), "miningText"), "style"), "fontSize").?);
+    try testing.expectEqual(20, values.integerAt(values.get(values.get(old.object.get("thumbnail"), "miningText"), "style"), "fontSize").?);
     const current = try migrated(arena.allocator(),
         \\{"formatVersion":10,"thumbnail":{"miningText":{"fontSize":14}}}
     );
-    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
 }
 
 test "an old profile's name, badge and timer texts move into sections of their own, with the connection map" {
@@ -1055,11 +1055,11 @@ test "an old profile's name, badge and timer texts move into sections of their o
     try testing.expectEqual(false, values.boolAt(character_name, "shown").?);
     try testing.expectEqualStrings("0xFF00FF00", values.stringAt(character_name, "color").?);
     try testing.expectEqual(true, values.boolAt(character_name, "usesUniqueColors").?);
-    try testing.expectEqual(@as(i64, 14), values.integerAt(values.get(character_name, "style"), "fontSize").?);
+    try testing.expectEqual(14, values.integerAt(values.get(character_name, "style"), "fontSize").?);
     const system_name = values.get(thumbnail, "systemNameText");
-    try testing.expectEqual(@as(i64, -8), values.integerAt(values.get(system_name, "style"), "offsetY").?);
+    try testing.expectEqual(-8, values.integerAt(values.get(system_name, "style"), "offsetY").?);
     try testing.expectEqual(true, values.boolAt(system_name, "showConnections").?);
-    try testing.expectEqual(@as(i64, 2), values.integerAt(system_name, "connectionJumps").?);
+    try testing.expectEqual(2, values.integerAt(system_name, "connectionJumps").?);
     try testing.expectEqual(false, values.boolAt(values.get(thumbnail, "quickGroupBadgeText"), "shown").?);
     try testing.expectEqualStrings("TopRight", values.stringAt(values.get(values.get(thumbnail, "sessionTimerText"), "style"), "position").?);
 }

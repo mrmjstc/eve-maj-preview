@@ -363,7 +363,7 @@ test "mergedList overlays an item of the same name, ignoring case, and appends n
     const existing = try parseTestJson(arena, "[{\"systemName\":\"Jita\",\"color\":\"0xFF000000\"}]");
     const incoming = try parseTestJson(arena, "[{\"systemName\":\"jita\",\"color\":\"0xFFFFFFFF\"},{\"systemName\":\"Amarr\"}]");
     const merged = try mergedList(arena, "systemName", existing, incoming);
-    try testing.expectEqual(@as(usize, 2), merged.array.items.len);
+    try testing.expectEqual(2, merged.array.items.len);
     try testing.expectEqualStrings("0xFFFFFFFF", merged.array.items[0].object.get("color").?.string);
     try testing.expectEqualStrings("Amarr", merged.array.items[1].object.get("systemName").?.string);
 }
@@ -375,7 +375,7 @@ test "mergedList drops an unnamed placeholder once the import names real entries
     const existing = try parseTestJson(arena, "[{\"name\":\"\",\"executable\":\"\",\"enabled\":false}]");
     const incoming = try parseTestJson(arena, "[{\"name\":\"Discord\"}]");
     const merged = try mergedList(arena, "name", existing, incoming);
-    try testing.expectEqual(@as(usize, 1), merged.array.items.len);
+    try testing.expectEqual(1, merged.array.items.len);
     try testing.expectEqualStrings("Discord", merged.array.items[0].object.get("name").?.string);
 }
 

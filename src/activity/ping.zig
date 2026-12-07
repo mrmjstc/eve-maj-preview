@@ -231,14 +231,14 @@ test "serverAddressOf picks the client's established game server connection over
         testRow(42, 8, 4, GAME_SERVER_PORT),
         testRow(42, win32.MIB_TCP_STATE_ESTAB, 5, GAME_SERVER_PORT),
     };
-    try testing.expectEqual(@as(?win32.IPAddr, 5), serverAddressOf(&rows, 42));
-    try testing.expectEqual(@as(?win32.IPAddr, null), serverAddressOf(&rows, 99));
+    try testing.expectEqual(5, serverAddressOf(&rows, 42));
+    try testing.expectEqual(null, serverAddressOf(&rows, 99));
 }
 
 test "tableRows ignores a row count the buffer can't hold" {
     const table = [_]win32.DWORD{ 5, 1, 2, 3, 4, 5, 6 };
     const rows = tableRows(&table);
-    try testing.expectEqual(@as(usize, 1), rows.len);
-    try testing.expectEqual(@as(win32.DWORD, 6), rows[0].dwOwningPid);
-    try testing.expectEqual(@as(usize, 0), tableRows(&.{}).len);
+    try testing.expectEqual(1, rows.len);
+    try testing.expectEqual(6, rows[0].dwOwningPid);
+    try testing.expectEqual(0, tableRows(&.{}).len);
 }

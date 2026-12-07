@@ -116,10 +116,10 @@ const REPLY =
 
 test "parse reads the storms and skips other oddities" {
     const parsed: Storms = try .parse(testing.allocator, REPLY);
-    try testing.expectEqual(@as(usize, 2), parsed.count);
+    try testing.expectEqual(2, parsed.count);
     try testing.expectEqual(Kind.gamma, parsed.storms[0].kind);
     try testing.expectEqualStrings("OEG-K9", universe.systemName(parsed.storms[0].center));
-    try testing.expectEqual(@as(u32, 17), parsed.storms[0].hours_in_system);
+    try testing.expectEqual(17, parsed.storms[0].hours_in_system);
     try testing.expectEqual(Kind.electric, parsed.storms[1].kind);
 }
 
@@ -128,7 +128,7 @@ test "parse skips a storm it can't place or name" {
         \\[{"observation_type":"gamma_a","observation_category":"storm","system_id":31000005},
         \\{"observation_type":"sleet_a","observation_category":"storm","system_id":30000439}]
     );
-    try testing.expectEqual(@as(usize, 0), parsed.count);
+    try testing.expectEqual(0, parsed.count);
 }
 
 test "parse fails on a malformed reply" {

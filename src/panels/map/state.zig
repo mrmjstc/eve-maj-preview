@@ -436,8 +436,8 @@ test "the Pinned card's header and rows take the hover, and a row finds its syst
     try testing.expectEqual(Hover.Kind.pinned_header, state.hitTest(areas, card.header.left, card.header.top).kind);
     try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .kind = .pinned_row, .index = 1 }));
     state.pinned_scroll = 1;
-    try testing.expectEqual(@as(?SystemIndex, amarr), state.pinnedEntryAt(0));
-    try testing.expectEqual(@as(?SystemIndex, null), state.pinnedEntryAt(1));
+    try testing.expectEqual(amarr, state.pinnedEntryAt(0));
+    try testing.expectEqual(null, state.pinnedEntryAt(1));
 }
 
 test "picking a region hits its bubble rather than the map behind" {
@@ -455,7 +455,7 @@ test "showing other regions drops the selection, the pick and the zoom" {
     state.is_picking_region = true;
     state.layout.view.zoom = 3;
     state.showRegions(.one(universe.systemInfo(universe.findSystem("Amarr").?).region));
-    try testing.expectEqual(@as(?SystemIndex, null), state.focus_system);
+    try testing.expectEqual(null, state.focus_system);
     try testing.expect(!state.is_picking_region);
     try testing.expect(state.layout.view.isFitted());
 }

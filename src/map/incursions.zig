@@ -88,11 +88,11 @@ const OTHER_STAGING_ID = 30004159;
 
 test "parse reads each incursion's staging system, state and influence" {
     const parsed: Incursions = try .parse(testing.allocator, REPLY);
-    try testing.expectEqual(@as(usize, 2), parsed.count);
+    try testing.expectEqual(2, parsed.count);
     try testing.expectEqual(universe.findSystemById(STAGING_ID).?, parsed.incursions[0].staging);
     try testing.expectEqual(State.mobilizing, parsed.incursions[0].state);
-    try testing.expectEqual(@as(u8, 94), parsed.incursions[0].influence_percent);
-    try testing.expectEqual(@as(u8, 100), parsed.incursions[1].influence_percent);
+    try testing.expectEqual(94, parsed.incursions[0].influence_percent);
+    try testing.expectEqual(100, parsed.incursions[1].influence_percent);
 }
 
 test "an incursion infests only the systems listed, and its staging system" {
@@ -100,7 +100,7 @@ test "an incursion infests only the systems listed, and its staging system" {
         \\[{"infested_solar_systems":[30003310],"staging_solar_system_id":30003319,"state":"withdrawing"}]
     );
     const infested = &parsed.incursions[0].infested;
-    try testing.expectEqual(@as(usize, 2), infested.count());
+    try testing.expectEqual(2, infested.count());
     try testing.expect(infested.isSet(universe.findSystemById(STAGING_ID).?));
     try testing.expect(infested.isSet(universe.findSystemById(INFESTED_ID).?));
 }
@@ -110,7 +110,7 @@ test "parse skips an incursion it can't place or read" {
         \\[{"infested_solar_systems":[],"staging_solar_system_id":31000005,"state":"mobilizing"},
         \\{"infested_solar_systems":[],"staging_solar_system_id":30003319,"state":"brewing"}]
     );
-    try testing.expectEqual(@as(usize, 0), parsed.count);
+    try testing.expectEqual(0, parsed.count);
 }
 
 test "parse fails on a malformed reply" {

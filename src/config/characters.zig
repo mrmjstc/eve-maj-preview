@@ -113,8 +113,8 @@ test "buildCharacterOrderMap keeps each name's first index" {
     const characters = [_]CharacterConfig{ .{ .name = "B" }, .{ .name = "A" }, .{ .name = "B" } };
     var order_map = try buildCharacterOrderMap(&characters, testing.allocator);
     defer order_map.deinit();
-    try testing.expectEqual(@as(?usize, 0), order_map.get("B"));
-    try testing.expectEqual(@as(?usize, 1), order_map.get("A"));
+    try testing.expectEqual(0, order_map.get("B"));
+    try testing.expectEqual(1, order_map.get("A"));
 }
 
 test "orderMapLessThan ranks listed names by the list, then unlisted ones last by array position" {

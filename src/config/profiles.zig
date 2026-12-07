@@ -457,11 +457,11 @@ test "displayName drops only a trailing .json" {
 }
 
 test "accentFromJson reads the hex accent and ignores the other settings" {
-    try testing.expectEqual(@as(?u32, 0xFF5EC9C9), try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
+    try testing.expectEqual(0xFF5EC9C9, try accentFromJson(testing.allocator, "{\"display\":{\"startX\":10},\"accentColor\":\"0xFF5EC9C9\"}"));
 }
 
 test "accentFromJson is null for a profile that doesn't set an accent" {
-    try testing.expectEqual(@as(?u32, null), try accentFromJson(testing.allocator, "{\"display\":{}}"));
+    try testing.expectEqual(null, try accentFromJson(testing.allocator, "{\"display\":{}}"));
 }
 
 test "accentFromJson rejects an accent that isn't a hex string" {
@@ -477,12 +477,12 @@ test "checkDeletable refuses the default profile" {
 test "parseBackupName splits a timestamped backup into its time and profile name" {
     const parsed = parseBackupName("1717171717_My_Alts.json");
     try testing.expectEqualStrings("My_Alts", parsed.name);
-    try testing.expectEqual(@as(?u64, 1717171717), parsed.saved_at_seconds);
+    try testing.expectEqual(1717171717, parsed.saved_at_seconds);
 }
 
 test "parseBackupName keeps a backup named any other way whole, with no time" {
     const parsed = parseBackupName("Main_Old.json");
     try testing.expectEqualStrings("Main_Old", parsed.name);
-    try testing.expectEqual(@as(?u64, null), parsed.saved_at_seconds);
+    try testing.expectEqual(null, parsed.saved_at_seconds);
     try testing.expectEqualStrings("Main", parseBackupName("Main.json").name);
 }

@@ -422,7 +422,7 @@ test "combineKey packs the key and modifiers so they extract back out" {
     const combined = combineKey(VK_F1, MOD_CONTROL | MOD_SHIFT);
     try testing.expectEqual(VK_F1, extractVk(combined));
     try testing.expectEqual(MOD_CONTROL | MOD_SHIFT, extractModifiers(combined));
-    try testing.expectEqual(@as(u32, 0x0678), combineKey(0x78, MOD_CONTROL | MOD_SHIFT));
+    try testing.expectEqual(0x0678, combineKey(0x78, MOD_CONTROL | MOD_SHIFT));
 }
 
 test "parseVirtualKey reads combos regardless of case and spacing" {
@@ -463,7 +463,7 @@ test "parseVirtualKey takes a trailing plus as the key" {
 }
 
 test "parseVirtualKey reads VK hex but only as a real key" {
-    try testing.expectEqual(@as(u32, 0xE9), parseVirtualKey("VKE9").?);
+    try testing.expectEqual(0xE9, parseVirtualKey("VKE9").?);
     try testing.expect(parseVirtualKey("VK00") == null);
     try testing.expect(parseVirtualKey("VKFF") == null);
     try testing.expect(parseVirtualKey("VKZZ") == null);
@@ -508,8 +508,8 @@ test "keyFromScan keeps plain and shifted keys only" {
 }
 
 test "loneCharacter reads exactly one UTF-8 character" {
-    try testing.expectEqual(@as(u21, '<'), loneCharacter("<").?);
-    try testing.expectEqual(@as(u21, 0xFC), loneCharacter("ü").?);
+    try testing.expectEqual('<', loneCharacter("<").?);
+    try testing.expectEqual(0xFC, loneCharacter("ü").?);
     try testing.expect(loneCharacter("") == null);
     try testing.expect(loneCharacter("F9") == null);
     try testing.expect(loneCharacter("üü") == null);

@@ -130,8 +130,7 @@ pub const Total = struct {
     }
 };
 
-/// In Stat order.
-pub const Totals = [STAT_COUNT]Total;
+pub const Totals = std.EnumArray(Stat, Total);
 
 /// What the row order and layout read of each client, for one render.
 pub const RowNames = struct {
@@ -370,13 +369,14 @@ pub fn showsTotals(settings: StatSettings) bool {
 
 /// Adds a row's readings to `totals`.
 pub fn addReadings(totals: *Totals, readings: []const StatReading) void {
-    for (readings) |reading| totals[@backingInt(reading.stat)].add(reading.value);
+    for (readings) |reading| totals.getPtr(reading.stat).add(reading.value);
 }
 
 /// Each stat some row shows, in writing order.
 pub fn totalReadings(settings: StatSettings, totals: *const Totals, out: *[STAT_COUNT]StatReading) []const StatReading {
     var reading_count: usize = 0;
-    for (std.enums.values(Stat), totals) |stat, total| {
+    for (std.enums.values(Stat)) |stat| {
+        const total = totals.get(stat);
         if (total.row_count == 0) continue;
         out[reading_count] = .{
             .stat = stat,
@@ -465,9 +465,9 @@ test "textLeft starts the name at the padding when there's no indicator" {
 }
 
 test "effectiveColumns caps at the row count and the maximum" {
-    try testing.expectEqual(@as(i32, 3), effectiveColumns(5, 3));
+    try testing.expectEqual(3, effectiveColumns(5, 3));
     try testing.expectEqual(MAX_COLUMNS, effectiveColumns(15, 20));
-    try testing.expectEqual(@as(i32, 1), effectiveColumns(0, 4));
+    try testing.expectEqual(1, effectiveColumns(0, 4));
 }
 
 test "metrics keeps the minimum row for the default font and grows rows for a large one" {
@@ -485,7 +485,7 @@ test "a row with stats is taller than one without" {
 }
 
 test "smallFontSize steps down but never below the minimum" {
-    try testing.expectEqual(@as(i32, 11), smallFontSize(13));
+    try testing.expectEqual(11, smallFontSize(13));
     try testing.expectEqual(MIN_SMALL_FONT_SIZE, smallFontSize(6));
 }
 
@@ -506,7 +506,7 @@ test "writeStat writes each of the list's stats as the thumbnails do" {
 }
 
 test "totalReadings sums the rows showing each stat, in the overlay's period" {
-    var totals: Totals = @splat(.{});
+    var totals: Totals = .initFill(.{});
     addReadings(&totals, &.{
         .{ .stat = .incoming_dps, .value = 100, .has_prefix = true },
         .{ .stat = .mining_rate, .value = 40, .has_prefix = true },
@@ -514,10 +514,10 @@ test "totalReadings sums the rows showing each stat, in the overlay's period" {
     addReadings(&totals, &.{.{ .stat = .incoming_dps, .value = 25, .has_prefix = true }});
     var out: [STAT_COUNT]StatReading = undefined;
     const readings = totalReadings(TEST_STAT_SETTINGS, &totals, &out);
-    try testing.expectEqual(@as(usize, 2), readings.len);
-    try testing.expectEqual(@as(f32, 125), readings[0].value);
-    try testing.expectEqual(@as(f32, 40), readings[1].value);
-    try testing.expectEqual(@as(?RateUnit, TEST_MINING.m3_rate_unit), readings[1].unit);
+    try testing.expectEqual(2, readings.len);
+    try testing.expectEqual(125, readings[0].value);
+    try testing.expectEqual(40, readings[1].value);
+    try testing.expectEqual(TEST_MINING.m3_rate_unit, readings[1].unit);
 }
 
 test "systemGroupOrder puts the biggest system first and clients without one last" {
@@ -551,11 +551,11 @@ test "grouping by system keeps each group's order and puts a heading over it" {
     var lines: std.ArrayList(Line) = .empty;
     defer lines.deinit(testing.allocator);
     const bottom = try layOutLines(testing.allocator, &lines, &rows, &names, .{ .columns = 2, .groups_by_system = true, .top = 10, .row_height = 30 });
-    try testing.expectEqual(@as(usize, 4), lines.items.len);
+    try testing.expectEqual(4, lines.items.len);
     try testing.expect(lines.items[0].is_heading);
-    try testing.expectEqual(@as(usize, 2), lines.items[1].row_count);
+    try testing.expectEqual(2, lines.items[1].row_count);
     try testing.expect(lines.items[2].is_heading);
-    try testing.expectEqual(@as(i32, 10 + 2 * GROUP_HEADING_HEIGHT + 2 * 30), bottom);
+    try testing.expectEqual(10 + 2 * GROUP_HEADING_HEIGHT + 2 * 30, bottom);
 }
 
 test "ungrouped rows fill lines of the column count" {
@@ -564,8 +564,8 @@ test "ungrouped rows fill lines of the column count" {
     var lines: std.ArrayList(Line) = .empty;
     defer lines.deinit(testing.allocator);
     _ = try layOutLines(testing.allocator, &lines, &rows, &names, .{ .columns = 2, .groups_by_system = false, .top = 0, .row_height = 30 });
-    try testing.expectEqual(@as(usize, 2), lines.items.len);
-    try testing.expectEqual(@as(usize, 1), lines.items[1].row_count);
+    try testing.expectEqual(2, lines.items.len);
+    try testing.expectEqual(1, lines.items[1].row_count);
 }
 
 test "activeTint of the panel's own colour is the panel" {

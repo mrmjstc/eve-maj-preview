@@ -114,7 +114,7 @@ pub fn lighten(color: u32, percent: u32) u32 {
 /// `color` laid `percent`% over `background`, with background's alpha.
 pub fn mix(color: u32, background: u32, percent: u32) u32 {
     var out = background & 0xFF00_0000;
-    inline for (.{ 16, 8, 0 }) |shift| {
+    for ([_]u5{ 16, 8, 0 }) |shift| {
         const top = (color >> shift) & 0xFF;
         const bottom = (background >> shift) & 0xFF;
         out |= ((top * percent + bottom * (100 - percent)) / 100) << shift;
@@ -235,32 +235,32 @@ fn oklabDistance(x: Oklab, y: Oklab) f32 {
 const testing = std.testing;
 
 test "withAlpha replaces only the alpha byte" {
-    try testing.expectEqual(@as(u32, 0x80345678), withAlpha(0x12345678, 0x80));
+    try testing.expectEqual(0x80345678, withAlpha(0x12345678, 0x80));
 }
 
 test "lighten mixes toward white and keeps alpha" {
-    try testing.expectEqual(@as(u32, 0xFF123456), lighten(0xFF123456, 0));
-    try testing.expectEqual(@as(u32, 0x80FFFFFF), lighten(0x80000000, 100));
-    try testing.expectEqual(@as(u32, 0xFF7F7F7F), lighten(0xFF000000, 50));
+    try testing.expectEqual(0xFF123456, lighten(0xFF123456, 0));
+    try testing.expectEqual(0x80FFFFFF, lighten(0x80000000, 100));
+    try testing.expectEqual(0xFF7F7F7F, lighten(0xFF000000, 50));
 }
 
 test "mix lays a color over the background and keeps the background's alpha" {
-    try testing.expectEqual(@as(u32, 0xFF102030), mix(0x00FFFFFF, 0xFF102030, 0));
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), mix(0x00FFFFFF, 0xFF102030, 100));
-    try testing.expectEqual(@as(u32, 0xFF7F7F7F), mix(0xFFFFFFFF, 0xFF000000, 50));
+    try testing.expectEqual(0xFF102030, mix(0x00FFFFFF, 0xFF102030, 0));
+    try testing.expectEqual(0xFFFFFFFF, mix(0x00FFFFFF, 0xFF102030, 100));
+    try testing.expectEqual(0xFF7F7F7F, mix(0xFFFFFFFF, 0xFF000000, 50));
 }
 
 test "inkFor picks dark ink on light backgrounds and light ink on dark ones" {
-    try testing.expectEqual(@as(u32, 0xFF1A1408), inkFor(0xFFFFFFFF));
-    try testing.expectEqual(@as(u32, 0xFF1A1408), inkFor(0xFFFFFF00));
-    try testing.expectEqual(@as(u32, 0xFFF5F0E6), inkFor(0xFF000000));
-    try testing.expectEqual(@as(u32, 0xFFF5F0E6), inkFor(0xFF0000FF));
+    try testing.expectEqual(0xFF1A1408, inkFor(0xFFFFFFFF));
+    try testing.expectEqual(0xFF1A1408, inkFor(0xFFFFFF00));
+    try testing.expectEqual(0xFFF5F0E6, inkFor(0xFF000000));
+    try testing.expectEqual(0xFFF5F0E6, inkFor(0xFF0000FF));
 }
 
 test "pickDistinctColor is deterministic and avoids taken colors" {
     const first = pickDistinctColor("Some Pilot", &.{});
     try testing.expectEqual(first, pickDistinctColor("Some Pilot", &.{}));
-    try testing.expectEqual(@as(u32, 0), first & 0xFF000000);
+    try testing.expectEqual(0, first & 0xFF000000);
     const second = pickDistinctColor("Some Pilot", &.{first});
     try testing.expect(second != first);
     try testing.expect(pickDistinctColor("Other Pilot", &.{ first, second }) != first);
@@ -271,7 +271,7 @@ test "AutoColors keeps a name's color and marks only new assignments dirty" {
     defer colors.deinit(testing.allocator);
 
     const assigned = colors.colorFor(testing.allocator, "Some Pilot", &.{});
-    try testing.expectEqual(@as(u32, 0xFF000000), assigned & 0xFF000000);
+    try testing.expectEqual(0xFF000000, assigned & 0xFF000000);
     try testing.expect(colors.is_dirty);
 
     colors.is_dirty = false;
@@ -297,7 +297,7 @@ test "AutoColors.put restores a color without marking the store dirty" {
 
     try colors.put(testing.allocator, "Some Pilot", 0xFF123456);
     try testing.expect(!colors.is_dirty);
-    try testing.expectEqual(@as(u32, 0xFF123456), colors.colorFor(testing.allocator, "some pilot", &.{}));
+    try testing.expectEqual(0xFF123456, colors.colorFor(testing.allocator, "some pilot", &.{}));
 }
 
 test "AutoColors.existingColor neither assigns a color nor reorders" {
@@ -306,9 +306,9 @@ test "AutoColors.existingColor neither assigns a color nor reorders" {
 
     try colors.put(testing.allocator, "Older Pilot", 0xFF123456);
     try colors.put(testing.allocator, "Newer Pilot", 0xFF654321);
-    try testing.expectEqual(@as(?u32, 0xFF123456), colors.existingColor("older pilot"));
-    try testing.expectEqual(@as(?u32, null), colors.existingColor("Unseen Pilot"));
-    try testing.expectEqual(@as(usize, 2), colors.entries.items.len);
+    try testing.expectEqual(0xFF123456, colors.existingColor("older pilot"));
+    try testing.expectEqual(null, colors.existingColor("Unseen Pilot"));
+    try testing.expectEqual(2, colors.entries.items.len);
     try testing.expectEqualStrings("Older Pilot", colors.entries.items[0].name);
     try testing.expect(!colors.is_dirty);
 }
@@ -322,6 +322,6 @@ test "AutoColors evicts the least recently seen name past MAX_ENTRIES" {
         const name = std.mem.print(&name_buf, "Pilot {d}", .{i}) catch unreachable;
         _ = colors.colorFor(testing.allocator, name, &.{});
     }
-    try testing.expectEqual(@as(usize, AutoColors.MAX_ENTRIES), colors.entries.items.len);
+    try testing.expectEqual(AutoColors.MAX_ENTRIES, colors.entries.items.len);
     try testing.expectEqualStrings("Pilot 1", colors.entries.items[0].name);
 }

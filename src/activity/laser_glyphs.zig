@@ -57,16 +57,16 @@ pub fn draw(canvas: pixel_buffer.Canvas, size: Size, lasers: Lasers, left: i32, 
 const testing = std.testing;
 
 test "Size.forFont keeps circles odd and never smaller than the minimum" {
-    try testing.expectEqual(@as(i32, 7), Size.forFont(13).diameter);
-    try testing.expectEqual(@as(i32, 9), Size.forFont(16).diameter);
+    try testing.expectEqual(7, Size.forFont(13).diameter);
+    try testing.expectEqual(9, Size.forFont(16).diameter);
     try testing.expectEqual(MIN_DIAMETER, Size.forFont(4).diameter);
 }
 
 test "width counts a gap between circles but none after the last" {
     const size: Size = .{ .diameter = 7, .gap = 3, .ring_thickness = 1.25 };
-    try testing.expectEqual(@as(i32, 0), size.width(0));
-    try testing.expectEqual(@as(i32, 7), size.width(1));
-    try testing.expectEqual(@as(i32, 27), size.width(3));
+    try testing.expectEqual(0, size.width(0));
+    try testing.expectEqual(7, size.width(1));
+    try testing.expectEqual(27, size.width(3));
 }
 
 test "draw fills a cycling laser's centre and leaves an idle one's hollow" {
@@ -75,6 +75,6 @@ test "draw fills a cycling laser's centre and leaves an idle one's hollow" {
     const size: Size = .{ .diameter = 9, .gap = 4, .ring_thickness = 1.5 };
     draw(canvas, size, .{ .active_count = 1, .fitted_count = 2 }, 0, 4, 0xFFFFFFFF);
     try testing.expect(pixels[4 * 30 + 4] != 0);
-    try testing.expectEqual(@as(u32, 0), pixels[4 * 30 + 17]);
+    try testing.expectEqual(0, pixels[4 * 30 + 17]);
     try testing.expect(pixels[4 * 30 + 13] != 0);
 }

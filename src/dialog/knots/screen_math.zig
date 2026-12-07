@@ -58,14 +58,14 @@ const TWO_SIDE_BY_SIDE: RECT = .{ .left = -1920, .top = 0, .right = 1920, .botto
 
 test "a wide desktop is held to the maximum width" {
     const frame = Frame.fit(TWO_SIDE_BY_SIDE, 560, 400);
-    try testing.expectEqual(@as(f32, 560), frame.width);
-    try testing.expectEqual(@as(f32, 158), frame.height);
+    try testing.expectEqual(560, frame.width);
+    try testing.expectEqual(158, frame.height);
 }
 
 test "a single monitor is held to the maximum height" {
     const frame = Frame.fit(.{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 }, 560, 120);
-    try testing.expectEqual(@as(f32, 213), frame.width);
-    try testing.expectEqual(@as(f32, 120), frame.height);
+    try testing.expectEqual(213, frame.width);
+    try testing.expectEqual(120, frame.height);
 }
 
 test "a monitor left of the primary lands at the preview's left edge" {
@@ -76,7 +76,7 @@ test "a monitor left of the primary lands at the preview's left edge" {
 
 test "a rect off the desktop has no visible box" {
     const frame = Frame.fit(TWO_SIDE_BY_SIDE, 384, 1000);
-    try testing.expectEqual(@as(?Box, null), frame.visibleBox(.{ .left = 5000, .top = 0, .right = 6000, .bottom = 100 }));
+    try testing.expectEqual(null, frame.visibleBox(.{ .left = 5000, .top = 0, .right = 6000, .bottom = 100 }));
 }
 
 test "contains takes the top-left edges but not the bottom-right" {

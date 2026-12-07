@@ -432,9 +432,9 @@ test "defaultText leaves the distance out of intel in a client's own system" {
 
 test "systemLeadLength covers a leading system, in intel alone" {
     const intel: Notification = .{ .notification_type = .chat_intel, .target = "Perimeter" };
-    try testing.expectEqual(@as(?usize, 9), systemLeadLength(intel, "Perimeter (1 jump): gang"));
-    try testing.expectEqual(@as(?usize, null), systemLeadLength(intel, "1: Perimeter gang"));
-    try testing.expectEqual(@as(?usize, null), systemLeadLength(.{ .notification_type = .chat_keyword, .target = "bubble" }, "bubble up"));
+    try testing.expectEqual(9, systemLeadLength(intel, "Perimeter (1 jump): gang"));
+    try testing.expectEqual(null, systemLeadLength(intel, "1: Perimeter gang"));
+    try testing.expectEqual(null, systemLeadLength(.{ .notification_type = .chat_keyword, .target = "bubble" }, "bubble up"));
 }
 
 test "custom wording gets the bare jump count and the whole message" {

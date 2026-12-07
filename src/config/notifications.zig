@@ -229,12 +229,12 @@ test "a type's left-out fields take that type's defaults, not the general ones" 
     defer configs.deinit(testing.allocator);
     const profile_switch = configs.get(.profile_switch);
     try testing.expect(!profile_switch.enabled);
-    try testing.expectEqual(@as(u32, 3000), profile_switch.duration_ms);
-    try testing.expectEqual(@as(u32, 0), profile_switch.throttle_ms);
+    try testing.expectEqual(3000, profile_switch.duration_ms);
+    try testing.expectEqual(0, profile_switch.throttle_ms);
     try testing.expect(configs.get(.taking_damage).tts_enabled);
     try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
-    try testing.expectEqual(@as(u32, 0), configs.get(.chat_keyword).throttle_ms);
-    try testing.expectEqual(@as(u32, 10000), configs.get(.fleet_invite).throttle_ms);
+    try testing.expectEqual(0, configs.get(.chat_keyword).throttle_ms);
+    try testing.expectEqual(10000, configs.get(.fleet_invite).throttle_ms);
 }
 
 test "a type the file leaves out keeps its own defaults" {
@@ -244,7 +244,7 @@ test "a type the file leaves out keeps its own defaults" {
     defer configs.deinit(testing.allocator);
     try testing.expect(!configs.get(.fleet_invite).enabled);
     try testing.expect(configs.get(.decloak).enabled);
-    try testing.expectEqual(@as(u32, 3000), configs.get(.hotkey_suspend).duration_ms);
+    try testing.expectEqual(3000, configs.get(.hotkey_suspend).duration_ms);
     try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
 }
 
@@ -271,7 +271,7 @@ test "unknown alert types are skipped and a non-object leaves every default" {
     try testing.expect(unknown.get(.fleet_invite).enabled);
     var not_object = try parseTestConfigs(arena, "[]");
     defer not_object.deinit(testing.allocator);
-    try testing.expectEqual(@as(u32, 3000), not_object.get(.profile_switch).duration_ms);
+    try testing.expectEqual(3000, not_object.get(.profile_switch).duration_ms);
     try testing.expect(not_object.get(.docking).enabled);
 }
 
@@ -282,7 +282,7 @@ test "toWire then fromWire keeps every type's settings" {
     defer copy.deinit(testing.allocator);
     const cargo = copy.get(.cargo_full);
     try testing.expect(!cargo.enabled);
-    try testing.expectEqual(@as(u32, 4500), cargo.duration_ms);
-    try testing.expectEqual(@as(u32, 0xFF112233), cargo.border_color.?);
-    try testing.expectEqual(@as(u32, 0), copy.get(.profile_switch).throttle_ms);
+    try testing.expectEqual(4500, cargo.duration_ms);
+    try testing.expectEqual(0xFF112233, cargo.border_color.?);
+    try testing.expectEqual(0, copy.get(.profile_switch).throttle_ms);
 }

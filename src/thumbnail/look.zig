@@ -485,7 +485,7 @@ test "a state's own border colour wins over the base colour" {
     defer config.deinit();
     config.thumbnail.active.border_color = 0xFF112233;
     const subject = testSubject(.active);
-    try testing.expectEqual(@as(u32, 0xFF112233), renderSettings(&config, &subject).border_color);
+    try testing.expectEqual(0xFF112233, renderSettings(&config, &subject).border_color);
 }
 
 test "an unfocused character's alert takes its type's border colour" {
@@ -498,7 +498,7 @@ test "an unfocused character's alert takes its type's border colour" {
     subject.notifications = &notifications;
     const settings = renderSettings(&config, &subject);
     try testing.expect(settings.show_border);
-    try testing.expectEqual(@as(u32, 0xFFFF0000), settings.border_color);
+    try testing.expectEqual(0xFFFF0000, settings.border_color);
 }
 
 test "a focused character's suppressed alert keeps its active border colour" {
@@ -513,7 +513,7 @@ test "a focused character's suppressed alert keeps its active border colour" {
     subject.notifications = &notifications;
     try testing.expectEqual(config.focusedBorderColor(), renderSettings(&config, &subject).border_color);
     subject.border_colors = .{ .active_border_color = 0xFF00FF00 };
-    try testing.expectEqual(@as(u32, 0xFF00FF00), renderSettings(&config, &subject).border_color);
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
 }
 
 test "the character's inactive border colour applies to a minimized thumbnail" {
@@ -524,7 +524,7 @@ test "the character's inactive border colour applies to a minimized thumbnail" {
     subject.border_colors = .{ .inactive_border_color = 0xFF0000FF };
     const settings = renderSettings(&config, &subject);
     try testing.expect(settings.show_border);
-    try testing.expectEqual(@as(u32, 0xFF0000FF), settings.border_color);
+    try testing.expectEqual(0xFF0000FF, settings.border_color);
 }
 
 test "a flashing alert hides the border in its off phase, on the focused character too" {
@@ -599,12 +599,12 @@ test "opacity on texts makes their backgrounds opaque and moves the alpha to the
     subject.opacity = 128;
     config.thumbnail.apply_opacity_to_overlay_texts = true;
     const applied = renderSettings(&config, &subject);
-    try testing.expectEqual(@as(u32, 0xFF000000), applied.character_name_style.bg_color);
-    try testing.expectEqual(@as(u8, 128), applied.overlay_alpha);
+    try testing.expectEqual(0xFF000000, applied.character_name_style.bg_color);
+    try testing.expectEqual(128, applied.overlay_alpha);
     config.thumbnail.apply_opacity_to_overlay_texts = false;
     const unapplied = renderSettings(&config, &subject);
-    try testing.expectEqual(@as(u32, 0xE6000000), unapplied.character_name_style.bg_color);
-    try testing.expectEqual(@as(u8, 255), unapplied.overlay_alpha);
+    try testing.expectEqual(0xE6000000, unapplied.character_name_style.bg_color);
+    try testing.expectEqual(255, unapplied.overlay_alpha);
 }
 
 test "the system name shows only once one is known" {
@@ -627,7 +627,7 @@ test "the session timer shows only for a logged-in character with the timer on" 
     config.thumbnail.session_timer_text.shown = true;
     const shown = renderSettings(&config, &subject);
     try testing.expect(shown.show_session_timer);
-    try testing.expectEqual(@as(u64, 42), shown.session_minutes);
+    try testing.expectEqual(42, shown.session_minutes);
     subject.session_minutes = null;
     try testing.expect(!renderSettings(&config, &subject).show_session_timer);
 }
@@ -639,9 +639,9 @@ test "a rate still being calculated is sent as -1, and one from a disabled track
     var subject = testSubject(.inactive);
     subject.stats = &stats;
     config.thumbnail.combat_text.shown = false;
-    try testing.expectEqual(@as(f32, 0.0), renderSettings(&config, &subject).dps_incoming);
+    try testing.expectEqual(0.0, renderSettings(&config, &subject).dps_incoming);
     config.thumbnail.combat_text.shown = true;
-    try testing.expectEqual(@as(f32, -1.0), renderSettings(&config, &subject).dps_incoming);
+    try testing.expectEqual(-1.0, renderSettings(&config, &subject).dps_incoming);
 }
 
 test "font sizes and the connection map scale with the window's DPI" {
@@ -652,8 +652,8 @@ test "font sizes and the connection map scale with the window's DPI" {
     var subject = testSubject(.inactive);
     subject.dpi_scale = 1.5;
     const settings = renderSettings(&config, &subject);
-    try testing.expectEqual(@as(i32, 18), settings.character_name_style.font_size);
-    try testing.expectEqual(@as(i32, 270), settings.connection_map_width);
+    try testing.expectEqual(18, settings.character_name_style.font_size);
+    try testing.expectEqual(270, settings.connection_map_width);
 }
 
 test "a notification's text splits into at most three lines, with the lead coloured on the first" {
@@ -666,14 +666,14 @@ test "a notification's text splits into at most three lines, with the lead colou
     var subject = testSubject(.alert);
     subject.notifications = &notifications;
     const settings = renderSettings(&config, &subject);
-    try testing.expectEqual(@as(usize, 3), settings.notification_line_count);
+    try testing.expectEqual(3, settings.notification_line_count);
     const lines = settings.notification_lines[0..3];
     try testing.expectEqualStrings("one", lines[0].text);
-    try testing.expectEqual(@as(usize, 3), lines[0].lead_length);
-    try testing.expectEqual(@as(u32, 0xFFFF00), lines[0].lead_color);
-    try testing.expectEqual(@as(usize, 0), lines[1].lead_length);
+    try testing.expectEqual(3, lines[0].lead_length);
+    try testing.expectEqual(0xFFFF00, lines[0].lead_color);
+    try testing.expectEqual(0, lines[1].lead_length);
     try testing.expectEqualStrings("three", lines[2].text);
-    for (lines) |line| try testing.expectEqual(@as(u32, 0x00FF00), line.color);
+    for (lines) |line| try testing.expectEqual(0x00FF00, line.color);
     try testing.expectEqual(notifications.revision, settings.notification_revision);
 }
 
@@ -686,7 +686,7 @@ test "a focused character's suppressed notification adds no lines" {
     var subject = testSubject(.alert);
     subject.is_focused = true;
     subject.notifications = &notifications;
-    try testing.expectEqual(@as(usize, 0), renderSettings(&config, &subject).notification_line_count);
+    try testing.expectEqual(0, renderSettings(&config, &subject).notification_line_count);
 }
 
 test "equal names in different buffers don't force a redraw" {

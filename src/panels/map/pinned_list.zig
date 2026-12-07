@@ -30,7 +30,7 @@ const AMARR_ID = 30002187;
 test "build keeps the order pinned and leaves out an ID the map no longer has" {
     var buffer: [MAX_ENTRIES]SystemIndex = undefined;
     const entries = build(&.{ AMARR_ID, 1, JITA_ID }, &buffer);
-    try testing.expectEqual(@as(usize, 2), entries.len);
+    try testing.expectEqual(2, entries.len);
     try testing.expectEqualStrings("Amarr", universe.systemName(entries[0]));
     try testing.expectEqualStrings("Jita", universe.systemName(entries[1]));
 }

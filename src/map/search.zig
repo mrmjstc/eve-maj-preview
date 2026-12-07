@@ -103,7 +103,7 @@ const testing = std.testing;
 
 test "a system is found by the start of its name, whatever the case" {
     const hits = find("jit");
-    try testing.expectEqual(@as(usize, 1), hits.count);
+    try testing.expectEqual(1, hits.count);
     try testing.expectEqualStrings("Jita", universe.systemName(hits.slice()[0].system));
 }
 
@@ -130,13 +130,13 @@ test "every trade hub is a real system" {
 
 test "a system is found by the middle of its name" {
     const hits = find("j6mt");
-    try testing.expectEqual(@as(usize, 1), hits.count);
+    try testing.expectEqual(1, hits.count);
     try testing.expectEqualStrings("C-J6MT", universe.systemName(hits.slice()[0].system));
 }
 
 test "a broad query stops at the list's size, and no hit appears twice" {
     const hits = find("a");
-    try testing.expectEqual(@as(usize, MAX_HITS), hits.count);
+    try testing.expectEqual(MAX_HITS, hits.count);
     for (hits.slice(), 0..) |hit, index| {
         for (hits.slice()[index + 1 ..]) |other| try testing.expect(!std.meta.eql(hit, other));
     }
@@ -155,8 +155,8 @@ test "every name fits the key buffer" {
 }
 
 test "blank and unknown queries find nothing" {
-    try testing.expectEqual(@as(usize, 0), find("").count);
-    try testing.expectEqual(@as(usize, 0), find("   ").count);
-    try testing.expectEqual(@as(usize, 0), find("-").count);
-    try testing.expectEqual(@as(usize, 0), find("not a place").count);
+    try testing.expectEqual(0, find("").count);
+    try testing.expectEqual(0, find("   ").count);
+    try testing.expectEqual(0, find("-").count);
+    try testing.expectEqual(0, find("not a place").count);
 }

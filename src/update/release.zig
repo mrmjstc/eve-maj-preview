@@ -292,7 +292,7 @@ test "pickNewest keeps only this repo's downloads" {
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", false)) orelse return error.TestExpectedRelease;
     try testing.expectEqualStrings("eve-maj-preview-v1.0.10-setup.exe", found.assets.installer.?.name);
-    try testing.expectEqual(@as(u64, 6000000), found.assets.installer.?.size_bytes);
+    try testing.expectEqual(6000000, found.assets.installer.?.size_bytes);
     try testing.expectEqual(null, found.assets.portable);
     try testing.expect(found.assets.sums != null);
     try testing.expect(found.assets.signature != null);

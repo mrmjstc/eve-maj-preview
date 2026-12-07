@@ -348,12 +348,12 @@ test "a log name's stamp reads back as the same moment" {
     var writer: std.Io.Writer = .fixed(&name_buf);
     try writeGamelogName(&writer, Stamp.fromUnix(TEST_SECONDS), 1480182092);
     const timestamp = chat_lines.logFileTimestamp(writer.buffered(), false);
-    try testing.expectEqual(@as(?i64, TEST_SECONDS), chat_lines.logTimestampToUnixSeconds(timestamp));
+    try testing.expectEqual(TEST_SECONDS, chat_lines.logTimestampToUnixSeconds(timestamp));
 }
 
 test "character IDs match the PowerShell simulator's" {
-    try testing.expectEqual(@as(u64, 1480182092), characterId("Test Client 1"));
-    try testing.expectEqual(@as(u64, 1443042026), characterId("Aria Kestrel"));
+    try testing.expectEqual(1480182092, characterId("Test Client 1"));
+    try testing.expectEqual(1443042026, characterId("Aria Kestrel"));
 }
 
 test "a player channel's ID is its name's MD5" {
@@ -440,12 +440,12 @@ test "activity lines are counted as their activity" {
         var writer: std.Io.Writer = .fixed(&line_buf);
         try writer.writeAll(TEST_LINE_START);
         try pair[0].write(&writer, random_source.random());
-        try testing.expectEqual(@as(?chat_lines.Activity, pair[1]), chat_lines.parseGameLine(writer.buffered()).activity);
+        try testing.expectEqual(pair[1], chat_lines.parseGameLine(writer.buffered()).activity);
     }
 }
 
 test "the mining replay runs three minutes in order" {
-    try testing.expectEqual(@as(u16, 180), MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds);
+    try testing.expectEqual(180, MINING_REPLAY[MINING_REPLAY.len - 1].offset_seconds);
     for (MINING_REPLAY[0 .. MINING_REPLAY.len - 1], MINING_REPLAY[1..]) |first, second| {
         try testing.expect(first.offset_seconds <= second.offset_seconds);
     }

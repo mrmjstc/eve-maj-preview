@@ -189,6 +189,6 @@ test "global hotkey IDs stay inside their band" {
 }
 
 test "bandId offsets from the band's base" {
-    try testing.expectEqual(@as(c_int, 3002), bandId(HOTKEY_ID_PROFILE_SWITCH_BASE, 2));
+    try testing.expectEqual(3002, bandId(HOTKEY_ID_PROFILE_SWITCH_BASE, 2));
     try testing.expectEqual(HOTKEY_ID_CYCLE_GROUP_BASE, bandId(HOTKEY_ID_CYCLE_GROUP_BASE, 0));
 }

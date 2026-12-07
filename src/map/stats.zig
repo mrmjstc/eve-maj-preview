@@ -280,11 +280,11 @@ test "applyKills and applyJumps fill the systems they name and skip wormholes" {
     try snapshot.applyJumps("[{\"ship_jumps\":5000,\"system_id\":30000142}]");
 
     const jita = snapshot.systems[universe.findSystemById(JITA_ID).?];
-    try testing.expectEqual(@as(u32, 7), jita.ship_kills);
-    try testing.expectEqual(@as(u32, 2), jita.pod_kills);
-    try testing.expectEqual(@as(u32, 41), jita.npc_kills);
-    try testing.expectEqual(@as(u32, 5000), jita.jumps);
-    try testing.expectEqual(@as(u32, 0), snapshot.systems[universe.findSystemById(AMARR_ID).?].ship_kills);
+    try testing.expectEqual(7, jita.ship_kills);
+    try testing.expectEqual(2, jita.pod_kills);
+    try testing.expectEqual(41, jita.npc_kills);
+    try testing.expectEqual(5000, jita.jumps);
+    try testing.expectEqual(0, snapshot.systems[universe.findSystemById(AMARR_ID).?].ship_kills);
     try testing.expect(snapshot.has_kills and snapshot.has_jumps and !snapshot.has_sovereignty);
 }
 
@@ -304,13 +304,13 @@ test "carryNpcDelta measures a new hour against the last, and keeps it within an
     third.carryNpcDelta(&second);
     const jita = universe.findSystemById(JITA_ID).?;
     try testing.expect(third.has_npc_delta);
-    try testing.expectEqual(@as(i32, -15), third.systems[jita].npc_delta);
+    try testing.expectEqual(-15, third.systems[jita].npc_delta);
 
     var fourth: Snapshot = try .init(testing.allocator);
     defer fourth.deinit();
     try fourth.applyKills("[{\"npc_kills\":25,\"system_id\":30000142}]");
     fourth.carryNpcDelta(&third);
-    try testing.expectEqual(@as(i32, -15), fourth.systems[jita].npc_delta);
+    try testing.expectEqual(-15, fourth.systems[jita].npc_delta);
 }
 
 test "applyHourBefore gives the delta at once, but only for the hour this snapshot holds" {
@@ -328,7 +328,7 @@ test "applyHourBefore gives the delta at once, but only for the hour this snapsh
     last_hour[jita] = 40;
     try testing.expect(snapshot.applyHourBefore(&last_hour, &hour_before));
     try testing.expect(snapshot.has_npc_delta);
-    try testing.expectEqual(@as(i32, 15), snapshot.systems[jita].npc_delta);
+    try testing.expectEqual(15, snapshot.systems[jita].npc_delta);
     try testing.expect(!snapshot.applyHourBefore(&last_hour, &hour_before));
 }
 
@@ -336,7 +336,7 @@ test "a count past u16 is kept whole" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     try snapshot.applyJumps("[{\"ship_jumps\":70000,\"system_id\":30000142}]");
-    try testing.expectEqual(@as(u32, 70000), snapshot.systems[universe.findSystemById(JITA_ID).?].jumps);
+    try testing.expectEqual(70000, snapshot.systems[universe.findSystemById(JITA_ID).?].jumps);
 }
 
 test "applySovereignty shares a holder between its systems and prefers the alliance" {
@@ -370,11 +370,11 @@ test "live campaigns raise the revision only when the scores change" {
     try snapshot.applyCampaigns(reply);
     var fresh: campaigns_mod.Campaigns = try .parse(testing.allocator, reply);
     snapshot.applyLiveCampaigns(&fresh);
-    try testing.expectEqual(@as(u32, 0), snapshot.campaigns_revision);
+    try testing.expectEqual(0, snapshot.campaigns_revision);
     fresh.campaigns[0].defender_percent = 70;
     snapshot.applyLiveCampaigns(&fresh);
-    try testing.expectEqual(@as(u32, 1), snapshot.campaigns_revision);
-    try testing.expectEqual(@as(u8, 70), snapshot.campaigns.campaigns[0].defender_percent);
+    try testing.expectEqual(1, snapshot.campaigns_revision);
+    try testing.expectEqual(70, snapshot.campaigns.campaigns[0].defender_percent);
 }
 
 test "a malformed reply fails without marking its figures as present" {

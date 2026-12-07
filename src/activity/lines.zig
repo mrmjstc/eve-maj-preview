@@ -225,19 +225,19 @@ const testing = std.testing;
 
 test "parseCombatLine reads incoming and outgoing damage and the weapon" {
     const incoming = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) 484 from Gist Seraphim - Heavy Missile - Hits").?;
-    try testing.expectEqual(@as(u32, 484), incoming.amount);
+    try testing.expectEqual(484, incoming.amount);
     try testing.expect(incoming.is_incoming);
     try testing.expectEqualStrings("Heavy Missile", incoming.weapon);
 
     const outgoing = parseCombatLine("[ 2026.09.17 19:28:07 ] (combat) 312 to Gist Seraphim - Hammerhead II - Smashes").?;
-    try testing.expectEqual(@as(u32, 312), outgoing.amount);
+    try testing.expectEqual(312, outgoing.amount);
     try testing.expect(!outgoing.is_incoming);
     try testing.expectEqualStrings("Hammerhead II", outgoing.weapon);
 }
 
 test "parseCombatLine counts a miss against you as incoming with no damage" {
     const miss = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Gist Seraphim misses you completely - Heavy Missile").?;
-    try testing.expectEqual(@as(u32, 0), miss.amount);
+    try testing.expectEqual(0, miss.amount);
     try testing.expect(miss.is_incoming);
     try testing.expectEqualStrings("Heavy Missile", miss.weapon);
 
@@ -263,27 +263,27 @@ test "parseCombatLine skips an amount too large for u32 instead of wrapping" {
 }
 
 test "parseBountyLine reads comma-separated ISK, including payouts past u32" {
-    try testing.expectEqual(@as(f32, 120272), parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 5_000_000_000), parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>5,000,000,000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(120272, parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(5_000_000_000, parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>5,000,000,000 ISK</b> added to next bounty payout").?);
     try testing.expect(parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>0 ISK</b> added to next bounty payout") == null);
     try testing.expect(parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) Bounty payout pending") == null);
 }
 
 test "parseBountyLine reads space, no-break and narrow no-break space separators" {
-    try testing.expectEqual(@as(f32, 258_300), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>258 300 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 3_000_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>3\u{00A0}000\u{00A0}000 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 1_200_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>1\u{202F}200\u{202F}000 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 1_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b> 1,000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(258_300, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>258 300 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(3_000_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>3\u{00A0}000\u{00A0}000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(1_200_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>1\u{202F}200\u{202F}000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(1_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b> 1,000 ISK</b> added to next bounty payout").?);
 }
 
 test "parseMiningLine reads normal and critical yields but not residue" {
     const normal = parseMiningLine("[ 2026.08.09 23:45:29 ] (mining) <color=0x77ffffff>You mined <b>1</b> units of Dark Glitter").?;
-    try testing.expectEqual(@as(u32, 1), normal.amount);
+    try testing.expectEqual(1, normal.amount);
     try testing.expectEqualStrings("Dark Glitter", normal.name());
     try testing.expect(!normal.is_critical);
 
     const critical = parseMiningLine("[ 2026.08.09 23:45:30 ] (mining) You mined an additional <b>52</b> units of Veldspar.").?;
-    try testing.expectEqual(@as(u32, 52), critical.amount);
+    try testing.expectEqual(52, critical.amount);
     try testing.expectEqualStrings("Veldspar", critical.name());
     try testing.expect(critical.is_critical);
 

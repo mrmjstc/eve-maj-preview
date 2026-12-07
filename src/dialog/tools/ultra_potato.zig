@@ -488,9 +488,9 @@ test "serverName keeps the text after the install folder's last underscore" {
 
 test "parseBackupName reads a dated backup and accepts the undated one" {
     const dated = parseBackupName(SETTINGS_FILE_NAME, "core_public__.yaml.20261201-143005.bak").?.dated;
-    try testing.expectEqual(@as(u16, 2026), dated.year);
-    try testing.expectEqual(@as(u8, 14), dated.hour);
-    try testing.expectEqual(@as(u8, 5), dated.second);
+    try testing.expectEqual(2026, dated.year);
+    try testing.expectEqual(14, dated.hour);
+    try testing.expectEqual(5, dated.second);
     try testing.expect(parseBackupName(SETTINGS_FILE_NAME, "core_public__.yaml.bak").? == .undated);
 }
 

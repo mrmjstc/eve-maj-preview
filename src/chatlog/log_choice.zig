@@ -121,9 +121,9 @@ test "keepNewest keeps only each channel's newest log" {
     try keepNewest(testing.allocator, &logs, "logs", "Corp", 30, "Corp_30.txt");
     try keepNewest(testing.allocator, &logs, "logs", "Corp", 25, "Corp_25.txt");
 
-    try testing.expectEqual(@as(usize, 2), logs.items.len);
+    try testing.expectEqual(2, logs.items.len);
     try testing.expectEqualStrings("Corp", logs.items[0].channel);
-    try testing.expectEqual(@as(u64, 30), logs.items[0].timestamp);
+    try testing.expectEqual(30, logs.items[0].timestamp);
     try testing.expect(std.mem.endsWith(u8, logs.items[0].path, "Corp_30.txt"));
     try testing.expectEqualStrings("Fleet", logs.items[1].channel);
 }
@@ -133,5 +133,5 @@ test "keepNewest frees what it built when it can't keep a log" {
     var logs: std.ArrayList(ChannelLog) = .empty;
     defer logs.deinit(failing.allocator());
     try testing.expectError(error.OutOfMemory, keepNewest(failing.allocator(), &logs, "logs", "Corp", 20, "Corp_20.txt"));
-    try testing.expectEqual(@as(usize, 0), logs.items.len);
+    try testing.expectEqual(0, logs.items.len);
 }

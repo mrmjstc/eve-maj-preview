@@ -93,10 +93,10 @@ test "apply reads each system's occupier, owner, contest and state" {
     const first = systems[universe.findSystemById(30002957).?];
     try testing.expectEqualStrings("Amarr Empire", faction(first.occupier).name);
     try testing.expectEqualStrings("Minmatar Republic", faction(first.owner).name);
-    try testing.expectEqual(@as(u8, 50), first.contested_percent);
+    try testing.expectEqual(50, first.contested_percent);
     try testing.expectEqual(State.contested, first.state);
     const second = systems[universe.findSystemById(30005295).?];
-    try testing.expectEqual(@as(u8, 100), second.contested_percent);
+    try testing.expectEqual(100, second.contested_percent);
     try testing.expectEqual(State.vulnerable, second.state);
     try testing.expectEqual(NO_FACTION, systems[universe.findSystemById(30005296).?].occupier);
     try testing.expectEqual(NO_FACTION, systems[universe.findSystem("Jita").?].occupier);

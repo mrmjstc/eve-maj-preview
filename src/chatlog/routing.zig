@@ -155,7 +155,7 @@ test "a newer system update replaces a client's last one, and an older one is ig
     try testing.expectEqual(universe.findSystem("Jita"), systems.entries.items[0].system);
     try systems.record(testing.allocator, "Pilot", "Perimeter", 300);
     try testing.expectEqual(universe.findSystem("Perimeter"), systems.entries.items[0].system);
-    try testing.expectEqual(@as(usize, 1), systems.entries.items.len);
+    try testing.expectEqual(1, systems.entries.items.len);
 }
 
 test "a system update without a timestamp always applies" {
@@ -172,7 +172,7 @@ test "forget drops only that client" {
     try systems.record(testing.allocator, "First", "Jita", 1);
     try systems.record(testing.allocator, "Second", "Perimeter", 1);
     systems.forget(testing.allocator, "First");
-    try testing.expectEqual(@as(usize, 1), systems.entries.items.len);
+    try testing.expectEqual(1, systems.entries.items.len);
     try testing.expectEqualStrings("Second", systems.entries.items[0].character_name);
 }
 
@@ -187,7 +187,7 @@ test "alertable leaves out muted clients and ones off the gate map" {
 
     var buffer: [alert_rules.MAX_CLIENTS]Client = undefined;
     const clients = systems.alertable(&rules, &buffer);
-    try testing.expectEqual(@as(usize, 1), clients.len);
+    try testing.expectEqual(1, clients.len);
     try testing.expectEqualStrings("Trader", clients[0].character_name);
 }
 
@@ -216,7 +216,7 @@ test "an intel hit goes to every client tied for nearest" {
         .listener = "Near",
         .message = said("Scout", "Maurasi hostile gang"),
     }, &clients, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 2), alert.recipients.len);
+    try testing.expectEqual(2, alert.recipients.len);
     try testing.expectEqualStrings("Same", alert.recipients[0]);
     try testing.expectEqualStrings("Also Same", alert.recipients[1]);
 }
@@ -233,7 +233,7 @@ test "a keyword hit goes to the client that logged the line" {
         .listener = "Listener",
         .message = said("Scout", "cyno up"),
     }, &clients, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 1), alert.recipients.len);
+    try testing.expectEqual(1, alert.recipients.len);
     try testing.expectEqualStrings("Listener", alert.recipients[0]);
 }
 
@@ -263,7 +263,7 @@ test "a hit with every client muted still alerts, but goes to no one" {
         .listener = "Listener",
         .message = said("Scout", "cyno up"),
     }, &.{}, NOW_MS, &out).?;
-    try testing.expectEqual(@as(usize, 0), alert.recipients.len);
+    try testing.expectEqual(0, alert.recipients.len);
 }
 
 test "the same message logged by a second client alerts once" {

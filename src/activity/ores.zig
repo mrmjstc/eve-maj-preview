@@ -156,19 +156,19 @@ test "isGradeVariant matches the base ore name as a whole word" {
 }
 
 test "a grade variant has its base ore's volume, and an unknown name none" {
-    try testing.expectEqual(@as(?f64, 0.10), volume("Veldspar"));
-    try testing.expectEqual(@as(?f64, 0.10), volume("Veldspar II-Grade"));
-    try testing.expectEqual(@as(?f64, null), volume("Not An Ore"));
+    try testing.expectEqual(0.10, volume("Veldspar"));
+    try testing.expectEqual(0.10, volume("Veldspar II-Grade"));
+    try testing.expectEqual(null, volume("Not An Ore"));
 }
 
 test "a saved price beats the catalogue's, and an exact name beats a grade variant" {
     const Saved = struct { name: []const u8, price: f64 };
     const saved = [_]Saved{.{ .name = "Veldspar", .price = 20 }};
-    try testing.expectEqual(@as(?f64, 20), price(&saved, "Veldspar"));
-    try testing.expectEqual(@as(?f64, 20), price(&saved, "Dense Veldspar"));
+    try testing.expectEqual(20, price(&saved, "Veldspar"));
+    try testing.expectEqual(20, price(&saved, "Dense Veldspar"));
     const none: []const Saved = &.{};
-    try testing.expectEqual(@as(?f64, 11.53), price(none, "Veldspar"));
-    try testing.expectEqual(@as(?f64, null), price(&saved, "Unobtainium"));
+    try testing.expectEqual(11.53, price(none, "Veldspar"));
+    try testing.expectEqual(null, price(&saved, "Unobtainium"));
 }
 
 test "prices go stale at their max age, or at once if never fetched or dated in the future" {

@@ -42,11 +42,11 @@ test "build lists one hub's connections, sorted by region then system" {
     try connections.add(testing.allocator, "[{\"in_system_id\":30002187}]", .turnur);
     var buffer: [MAX_ENTRIES]Entry = undefined;
     const entries = build(&connections, .thera, &buffer);
-    try testing.expectEqual(@as(usize, 3), entries.len);
+    try testing.expectEqual(3, entries.len);
     // Domain's Amarr, then The Forge's Jita and Perimeter.
     try testing.expectEqualStrings("Amarr", universe.systemName(entries[0].system));
     try testing.expectEqualStrings("Jita", universe.systemName(entries[1].system));
     try testing.expectEqualStrings("Perimeter", universe.systemName(entries[2].system));
-    try testing.expectEqual(@as(u16, 1), entries[2].index);
-    try testing.expectEqual(@as(usize, 1), build(&connections, .turnur, &buffer).len);
+    try testing.expectEqual(1, entries[2].index);
+    try testing.expectEqual(1, build(&connections, .turnur, &buffer).len);
 }

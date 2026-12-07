@@ -350,15 +350,15 @@ test "two lasers in step read two of two once the cycle is learned" {
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     try testing.expectApproxEqAbs(@as(f64, CYCLE_MS), @as(f64, @floatFromInt(lasers.cycle_ms.?)), 300);
     const counted = lasers.counts(next_ms - CYCLE_MS / 2);
-    try testing.expectEqual(@as(u8, 2), counted.active_count);
-    try testing.expectEqual(@as(u8, 2), counted.fitted_count);
+    try testing.expectEqual(2, counted.active_count);
+    try testing.expectEqual(2, counted.fitted_count);
 }
 
 test "before the cycle is known, the newest burst's size is the count" {
     var lasers: Lasers = .{};
     lasers.addYield(1_000, FULL);
     lasers.addYield(1_200, FULL);
-    try testing.expectEqual(@as(u8, 2), lasers.counts(2_000).active_count);
+    try testing.expectEqual(2, lasers.counts(2_000).active_count);
 }
 
 test "a laser that stops yielding drops out a cycle later, and the fitted count stays" {
@@ -366,22 +366,22 @@ test "a laser that stops yielding drops out a cycle later, and the fitted count 
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     const after_ms = mineInStep(&lasers, next_ms, 3, 1);
     const counted = lasers.counts(after_ms - CYCLE_MS / 2);
-    try testing.expectEqual(@as(u8, 1), counted.active_count);
-    try testing.expectEqual(@as(u8, 2), counted.fitted_count);
+    try testing.expectEqual(1, counted.active_count);
+    try testing.expectEqual(2, counted.fitted_count);
 }
 
 test "a broken crystal's stop line ends its laser at once" {
     var lasers: Lasers = .{};
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     lasers.stop(next_ms - CYCLE_MS + 500);
-    try testing.expectEqual(@as(u8, 1), lasers.counts(next_ms - CYCLE_MS + 1_000).active_count);
+    try testing.expectEqual(1, lasers.counts(next_ms - CYCLE_MS + 1_000).active_count);
 }
 
 test "a cycle cut short re-times its laser instead of adding one" {
     var lasers: Lasers = .{};
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     lasers.addYield(next_ms - CYCLE_MS / 2, .{ .amount = 50, .ore_hash = VELDSPAR });
-    try testing.expectEqual(@as(u8, 2), lasers.counts(next_ms - CYCLE_MS / 2 + 1_000).active_count);
+    try testing.expectEqual(2, lasers.counts(next_ms - CYCLE_MS / 2 + 1_000).active_count);
 }
 
 test "a stray yield between cycles never counts as a fitted laser" {
@@ -389,30 +389,30 @@ test "a stray yield between cycles never counts as a fitted laser" {
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     lasers.addYield(next_ms - 5_000, FULL);
     const after_ms = mineInStep(&lasers, next_ms, 4, 2);
-    try testing.expectEqual(@as(u8, 2), lasers.counts(after_ms - CYCLE_MS / 2).fitted_count);
+    try testing.expectEqual(2, lasers.counts(after_ms - CYCLE_MS / 2).fitted_count);
 }
 
 test "a laser idle for minutes beside a cycling one is forgotten" {
     var lasers: Lasers = .{};
     var next_ms = mineInStep(&lasers, 1_000, 8, 2);
     next_ms = mineInStep(&lasers, next_ms, 3, 1);
-    try testing.expectEqual(@as(u8, 2), lasers.counts(next_ms - CYCLE_MS / 2).fitted_count);
+    try testing.expectEqual(2, lasers.counts(next_ms - CYCLE_MS / 2).fitted_count);
     next_ms = mineInStep(&lasers, next_ms, FORGET_IDLE_MS / CYCLE_MS + 1, 1);
     const counted = lasers.counts(next_ms - CYCLE_MS / 2);
-    try testing.expectEqual(@as(u8, 1), counted.active_count);
-    try testing.expectEqual(@as(u8, 1), counted.fitted_count);
+    try testing.expectEqual(1, counted.active_count);
+    try testing.expectEqual(1, counted.fitted_count);
 }
 
 test "the fitted count is forgotten after a long stop" {
     var lasers: Lasers = .{};
     const next_ms = mineInStep(&lasers, 1_000, 8, 2);
     const counted = lasers.counts(next_ms + FORGET_IDLE_MS);
-    try testing.expectEqual(@as(u8, 0), counted.active_count);
-    try testing.expectEqual(@as(u8, 0), counted.fitted_count);
+    try testing.expectEqual(0, counted.active_count);
+    try testing.expectEqual(0, counted.fitted_count);
 }
 
 test "estimateCycle picks the recurring gap, not the offset between two lasers" {
     const stamps = [_]u64{ 0, 3_000, 10_000, 13_000, 20_000, 23_000, 30_000, 33_000 };
-    try testing.expectEqual(@as(?u64, 10_000), estimateCycle(&stamps));
-    try testing.expectEqual(@as(?u64, null), estimateCycle(&.{ 0, 10_000 }));
+    try testing.expectEqual(10_000, estimateCycle(&stamps));
+    try testing.expectEqual(null, estimateCycle(&.{ 0, 10_000 }));
 }

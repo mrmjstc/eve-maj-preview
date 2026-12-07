@@ -419,7 +419,7 @@ fn stillUncovered(uncovered: u32, coverage: u8) u32 {
 
 fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
     var blended = under & 0xFF00_0000;
-    inline for (.{ 16, 8, 0 }) |shift| {
+    for ([_]u5{ 16, 8, 0 }) |shift| {
         const over = (rgb >> shift) & 0xFF;
         const below = (under >> shift) & 0xFF;
         const coverage: u32 = if (over >= below) light else dark;
@@ -441,7 +441,7 @@ fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
     const pixel = &canvas.pixels[pixel_y * canvas.width + pixel_x];
     const under_alpha = pixel.* >> 24;
     var blended: u32 = (under_alpha + ((255 - under_alpha) * alpha + 127) / 255) << 24;
-    inline for (.{ 16, 8, 0 }) |shift| {
+    for ([_]u5{ 16, 8, 0 }) |shift| {
         const over = (argb >> shift) & 0xFF;
         const under = (pixel.* >> shift) & 0xFF;
         blended |= ((over * alpha + under * (255 - alpha) + 127) / 255) << shift;
@@ -452,7 +452,7 @@ fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
 /// `content` and `border` premultiplied, weighted by how much of the pixel each covers; the rest is clear.
 fn framedPixel(content: u32, border: u32, content_weight: f32, border_weight: f32) u32 {
     var out: u32 = 0;
-    inline for (.{ 24, 16, 8, 0 }) |shift| {
+    for ([_]u5{ 24, 16, 8, 0 }) |shift| {
         const content_channel: f32 = @floatFromInt((content >> shift) & 0xFF);
         const border_channel: f32 = @floatFromInt((border >> shift) & 0xFF);
         const channel: u32 = @intFromFloat(@round(std.math.clamp(content_channel * content_weight + border_channel * border_weight, 0, 255)));
@@ -493,7 +493,7 @@ test "fillRect fills only its rect and skips one that would overrun" {
     fillRect(canvas, 1, 1, 2, 1, 7);
     try testing.expectEqualSlices(u32, &.{ 0, 0, 0, 0, 0, 7, 7, 0, 0, 0, 0, 0 }, &buffer);
     fillRect(canvas, 3, 0, 2, 1, 9);
-    try testing.expectEqual(@as(u32, 0), buffer[3]);
+    try testing.expectEqual(0, buffer[3]);
 }
 
 test "fillCoverage paints by coverage and clips what falls off the canvas" {
@@ -502,13 +502,13 @@ test "fillCoverage paints by coverage and clips what falls off the canvas" {
     fillCoverage(canvas, 1, 0, &.{ 255, 0, 0, 255 }, 2, 0xFFFFFFFF);
     try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFFFFFFF }, &buffer);
     fillCoverage(canvas, 2, 1, &.{ 0, 255 }, 2, 0xFFFF0000);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[5]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[5]);
 }
 
 test "fillGdiCoverage takes light coverage where the colour is brighter than what's under, dark where it's darker" {
     var buffer = [_]u32{0xFF808080};
     fillGdiCoverage(.{ .pixels = &buffer, .width = 1, .height = 1 }, 0, 0, &.{100}, &.{200}, 1, 0xFFFF0000);
-    try testing.expectEqual(@as(u32, 0xFFB21C1C), buffer[0]);
+    try testing.expectEqual(0xFFB21C1C, buffer[0]);
 }
 
 test "fillGdiCoverage clips at the canvas and leaves uncovered pixels alone" {
@@ -518,8 +518,8 @@ test "fillGdiCoverage clips at the canvas and leaves uncovered pixels alone" {
     fillGdiCoverage(canvas, 2, 1, &full, &full, 2, 0xFFFFFFFF);
     try testing.expectEqualSlices(u32, &.{ 0x00102030, 0x00102030, 0x00102030, 0x00102030, 0x00102030, 0x00FFFFFF }, &buffer);
     fillGdiCoverage(canvas, -1, -1, &full, &full, 2, 0xFF000000);
-    try testing.expectEqual(@as(u32, 0x00000000), buffer[0]);
-    try testing.expectEqual(@as(u32, 0x00102030), buffer[1]);
+    try testing.expectEqual(0x00000000, buffer[0]);
+    try testing.expectEqual(0x00102030, buffer[1]);
 }
 
 test "a halo covers a pixel's four neighbours but not the pixel or its corners" {
@@ -534,7 +534,7 @@ test "halo copies overlapping a pixel cover it as draws stacked on one another d
     const coverage = [_]u8{ 128, 0, 128 };
     var halo: [3]u8 = undefined;
     haloCoverage(&coverage, 3, &halo);
-    try testing.expectEqual(@as(u8, 192), halo[1]);
+    try testing.expectEqual(192, halo[1]);
 }
 
 test "fillBox clips a box hanging off each edge to the part on the canvas" {
@@ -552,17 +552,17 @@ test "fillBox draws nothing for a box off the canvas, empty or inside out" {
     fillBox(canvas, .{ .left = 0, .top = 3, .right = 4, .bottom = 6 }, 1);
     fillBox(canvas, .{ .left = 2, .top = 1, .right = 2, .bottom = 2 }, 1);
     fillBox(canvas, .{ .left = 3, .top = 2, .right = 1, .bottom = 0 }, 1);
-    for (buffer) |pixel| try testing.expectEqual(@as(u32, 0), pixel);
+    for (buffer) |pixel| try testing.expectEqual(0, pixel);
 }
 
 test "fillRoundedBox softens its corners alike and fills its middle" {
     var buffer: [6 * 6]u32 = @splat(0xFF000000);
     fillRoundedBox(.{ .pixels = &buffer, .width = 6, .height = 6 }, .{ .left = 0, .top = 0, .right = 6, .bottom = 6 }, 3, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[0]);
+    try testing.expectEqual(0xFF000000, buffer[0]);
     try testing.expect(buffer[1] != 0xFF000000 and buffer[1] != 0xFFFFFFFF);
     try testing.expectEqual(buffer[1], buffer[4]);
     try testing.expectEqual(buffer[1], buffer[5 * 6 + 1]);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[3 * 6 + 3]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[3 * 6 + 3]);
 }
 
 test "fillRoundedBox clipped at the canvas keeps the corners left on it" {
@@ -593,45 +593,45 @@ test "drawLine lands exactly on a straight run and stays inside the canvas" {
     const canvas: Canvas = .{ .pixels = &buffer, .width = 4, .height = 3 };
     drawLine(canvas, -2, 1, 9, 1, 0xFFFFFFFF);
     try testing.expectEqualSlices(u32, &.{ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF }, buffer[4..8]);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[0]);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[8]);
+    try testing.expectEqual(0xFF000000, buffer[0]);
+    try testing.expectEqual(0xFF000000, buffer[8]);
 }
 
 test "drawLine splits a diagonal step's coverage between two pixels" {
     var buffer: [3 * 3]u32 = @splat(0xFF000000);
     drawLine(.{ .pixels = &buffer, .width = 3, .height = 3 }, 0, 0, 2, 1, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[0]);
-    try testing.expectEqual(@as(u32, 0xFF808080), buffer[1]);
-    try testing.expectEqual(@as(u32, 0xFF808080), buffer[3 + 1]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[0]);
+    try testing.expectEqual(0xFF808080, buffer[1]);
+    try testing.expectEqual(0xFF808080, buffer[3 + 1]);
 }
 
 test "fillCircle fills its centre, leaves its corners and clips at the edge" {
     var buffer: [9 * 9]u32 = @splat(0xFF000000);
     const canvas: Canvas = .{ .pixels = &buffer, .width = 9, .height = 9 };
     fillCircle(canvas, 4, 4, 3, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[4 * 9 + 4]);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[0]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[4 * 9 + 4]);
+    try testing.expectEqual(0xFF000000, buffer[0]);
     fillCircle(canvas, -1, -1, 2, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[0]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[0]);
 }
 
 test "drawing over a transparent pixel leaves it as see-through as the colour" {
     var buffer = [_]u32{0};
     fillCircle(.{ .pixels = &buffer, .width = 1, .height = 1 }, 0, 0, 2, 0x80FFFFFF);
-    try testing.expectEqual(@as(u32, 0x80808080), buffer[0]);
+    try testing.expectEqual(0x80808080, buffer[0]);
 }
 
 test "drawRing leaves the middle untouched" {
     var buffer: [11 * 11]u32 = @splat(0xFF000000);
     drawRing(.{ .pixels = &buffer, .width = 11, .height = 11 }, 5, 5, 4, 2, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[5 * 11 + 5]);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[5 * 11 + 8]);
+    try testing.expectEqual(0xFF000000, buffer[5 * 11 + 5]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[5 * 11 + 8]);
 }
 
 test "a translucent colour blends with what's under it" {
     var buffer = [_]u32{0xFF000000};
     fillCircle(.{ .pixels = &buffer, .width = 1, .height = 1 }, 0, 0, 2, 0x80FFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF808080), buffer[0]);
+    try testing.expectEqual(0xFF808080, buffer[0]);
 }
 
 test "overlapping discs in a mask paint no darker than one" {
@@ -641,8 +641,8 @@ test "overlapping discs in a mask paint no darker than one" {
     mask.addDisc(7, 3, 3);
     var buffer: [12 * 7]u32 = @splat(0xFF000000);
     fillMask(.{ .pixels = &buffer, .width = 12, .height = 7 }, &mask, 0x80FFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF808080), buffer[3 * 12 + 5]);
-    try testing.expectEqual(@as(u32, 0xFF808080), buffer[3 * 12 + 2]);
+    try testing.expectEqual(0xFF808080, buffer[3 * 12 + 5]);
+    try testing.expectEqual(0xFF808080, buffer[3 * 12 + 2]);
 }
 
 test "a mask's band joins its ends with no gap" {
@@ -650,7 +650,7 @@ test "a mask's band joins its ends with no gap" {
     defer mask.deinit();
     mask.addBand(2, 4, 37, 4, 2);
     for (2..38) |pixel_x| try testing.expect(mask.depth[4 * 40 + pixel_x] >= MASK_DEPTH_STEPS);
-    try testing.expectEqual(@as(u8, 0), mask.depth[0]);
+    try testing.expectEqual(0, mask.depth[0]);
 }
 
 test "a disc at a band's end adds nothing to it" {
@@ -680,18 +680,18 @@ test "a diagonal band measures the same to either side and reaches its far end" 
     mask.addBand(5, 5, 44, 44, 6);
     try testing.expectEqual(mask.depth[20 * 50 + 28], mask.depth[28 * 50 + 20]);
     try testing.expect(mask.depth[44 * 50 + 44] > 0);
-    try testing.expectEqual(@as(u8, 0), mask.depth[5 * 50 + 44]);
+    try testing.expectEqual(0, mask.depth[5 * 50 + 44]);
 }
 
 test "clearing a mask empties all it touched, and a disc off it touches nothing" {
     var mask: Mask = try .init(testing.allocator, 8, 8);
     defer mask.deinit();
     mask.addDisc(-20, 3, 2);
-    try testing.expectEqual(@as(usize, 0), mask.right);
+    try testing.expectEqual(0, mask.right);
     mask.addDisc(3, 3, 2);
     mask.clear();
-    for (mask.depth) |depth| try testing.expectEqual(@as(u8, 0), depth);
-    try testing.expectEqual(@as(usize, 0), mask.right);
+    for (mask.depth) |depth| try testing.expectEqual(0, depth);
+    try testing.expectEqual(0, mask.right);
 }
 
 test "ensureSize keeps a mask of the same size, emptied, and remakes one of another" {
@@ -702,9 +702,9 @@ test "ensureSize keeps a mask of the same size, emptied, and remakes one of anot
     const depth = first.depth.ptr;
     const second = try Mask.ensureSize(&kept, testing.allocator, 8, 8);
     try testing.expectEqual(depth, second.depth.ptr);
-    for (second.depth) |value| try testing.expectEqual(@as(u8, 0), value);
+    for (second.depth) |value| try testing.expectEqual(0, value);
     const resized = try Mask.ensureSize(&kept, testing.allocator, 6, 4);
-    try testing.expectEqual(@as(usize, 6 * 4), resized.depth.len);
+    try testing.expectEqual(6 * 4, resized.depth.len);
 }
 
 test "a mask with nothing in it clears and paints as nothing" {
@@ -715,7 +715,7 @@ test "a mask with nothing in it clears and paints as nothing" {
     mask.clear();
     fillMask(canvas, &mask, 0xFFFFFFFF);
     outlineMask(canvas, &mask, 2, 0xFFFFFFFF);
-    for (buffer) |pixel| try testing.expectEqual(@as(u32, 0xFF000000), pixel);
+    for (buffer) |pixel| try testing.expectEqual(0xFF000000, pixel);
 }
 
 test "outlineMask marks the edge, leaves the middle, and skips where the canvas cuts the shape" {
@@ -725,22 +725,22 @@ test "outlineMask marks the edge, leaves the middle, and skips where the canvas 
     var buffer: [15 * 15]u32 = @splat(0xFF000000);
     const canvas: Canvas = .{ .pixels = &buffer, .width = 15, .height = 15 };
     outlineMask(canvas, &mask, 1, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[7 * 15 + 7]);
+    try testing.expectEqual(0xFF000000, buffer[7 * 15 + 7]);
     try testing.expect(buffer[7 * 15 + 12] != 0xFF000000);
 
     mask.clear();
     @memset(&buffer, 0xFF000000);
     mask.addDisc(0, 7, 5);
     outlineMask(canvas, &mask, 1, 0xFFFFFFFF);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[7 * 15]);
+    try testing.expectEqual(0xFF000000, buffer[7 * 15]);
 }
 
 test "drawRoundedFrame borders the buffer and clears outside its corners" {
     var buffer: [8 * 8]u32 = @splat(0xFFFFFFFF);
     drawRoundedFrame(.{ .pixels = &buffer, .width = 8, .height = 8 }, 3, 0xFF000000);
-    try testing.expectEqual(@as(u32, 0), buffer[0]);
-    try testing.expectEqual(@as(u32, 0xFF000000), buffer[4]);
-    try testing.expectEqual(@as(u32, 0xFFFFFFFF), buffer[4 * 8 + 4]);
+    try testing.expectEqual(0, buffer[0]);
+    try testing.expectEqual(0xFF000000, buffer[4]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[4 * 8 + 4]);
 }
 
 test "drawRoundedFrame blends a corner's edge rather than stepping it" {

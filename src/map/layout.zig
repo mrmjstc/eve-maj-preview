@@ -1160,7 +1160,7 @@ test "switching regions forgets the systems no longer shown" {
 test "a one-system region sits in the middle of the area" {
     var layout: Layout = .{};
     layout.build(.one(try regionNamed("Yasna Zakh")), TEST_AREA);
-    try testing.expectEqual(@as(usize, 1), layout.node_count);
+    try testing.expectEqual(1, layout.node_count);
     try testing.expectEqual(@divTrunc(TEST_AREA.left + TEST_AREA.right, 2), layout.nodes[0].x);
     try testing.expectEqual(@divTrunc(TEST_AREA.top + TEST_AREA.bottom, 2), layout.nodes[0].y);
 }
@@ -1233,7 +1233,7 @@ test "a gate with nothing in its way stays straight" {
     layout.nodes[1] = .{ .system = 1, .x = 100, .y = 0 };
     layout.nodes[2] = .{ .system = 2, .x = 50, .y = 40 };
     layout.node_count = 3;
-    try testing.expectEqual(@as(f32, 0), layout.bendAround(0, 1));
+    try testing.expectEqual(0, layout.bendAround(0, 1));
 }
 
 test "a gate bends around a system in its way, to the nearer side and by no more than it must" {
@@ -1244,7 +1244,7 @@ test "a gate bends around a system in its way, to the nearer side and by no more
     layout.nodes[2] = .{ .system = 2, .x = 50, .y = 2 };
     layout.node_count = 3;
     const bend = layout.bendAround(0, 1);
-    try testing.expectEqual(@as(f32, 12), bend);
+    try testing.expectEqual(12, bend);
 
     var point_buffer: [CURVE_SEGMENTS + 1]PixelPoint = undefined;
     const points = layout.edgePoints(.{ .first_index = 0, .second_index = 1, .kind = .between_regions, .bend = bend }, &point_buffer);
@@ -1261,7 +1261,7 @@ test "a gate goes round the side that bends least when systems crowd the other" 
     layout.nodes[3] = .{ .system = 3, .x = 50, .y = -6 };
     layout.node_count = 4;
     // Up has to clear the one above as well, a bend of 28, so down's 16 wins.
-    try testing.expectEqual(@as(f32, -16), layout.bendAround(0, 1));
+    try testing.expectEqual(-16, layout.bendAround(0, 1));
 }
 
 test "a segment crosses a box it passes through, and not one it misses" {
@@ -1391,11 +1391,11 @@ test "buildAround keeps its systems in order, joined by the gates among them alo
     const jita = universe.findSystem("Jita").?;
     const perimeter = universe.findSystem("Perimeter").?;
     layout.buildAround(&.{ jita, perimeter }, TEST_AREA);
-    try testing.expectEqual(@as(usize, 2), layout.node_count);
+    try testing.expectEqual(2, layout.node_count);
     try testing.expectEqual(jita, layout.nodes[0].system);
     try testing.expectEqual(perimeter, layout.nodes[1].system);
-    try testing.expectEqual(@as(usize, 1), layout.edge_count);
-    try testing.expectEqual(@as(usize, 0), layout.exit_count);
+    try testing.expectEqual(1, layout.edge_count);
+    try testing.expectEqual(0, layout.exit_count);
 }
 
 test "edgeBetween finds a gate either way round, and none between systems it doesn't join" {
@@ -1411,9 +1411,9 @@ test "buildAround makes a listed system over the border an exit, and ignores oth
     const dodixie = universe.findSystem("Dodixie").?;
     const meves = universe.findSystem("Meves").?;
     layout.buildAround(&.{ dodixie, meves }, TEST_AREA);
-    try testing.expectEqual(@as(usize, 1), layout.node_count);
-    try testing.expectEqual(@as(usize, 0), layout.edge_count);
-    try testing.expectEqual(@as(usize, 1), layout.exit_count);
+    try testing.expectEqual(1, layout.node_count);
+    try testing.expectEqual(0, layout.edge_count);
+    try testing.expectEqual(1, layout.exit_count);
     try testing.expectEqual(meves, layout.exits[0].destination);
     // Meves lies down and left of Dodixie, which a lone system has no scale to show.
     try testing.expect(layout.exits[0].x < layout.nodes[0].x);
@@ -1435,7 +1435,7 @@ test "nodeAt finds a system within reach and nothing further off" {
     var layout: Layout = .{};
     layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
     const node = layout.nodes[0];
-    try testing.expectEqual(@as(?u16, 0), layout.nodeAt(node.x + 2, node.y - 2));
+    try testing.expectEqual(0, layout.nodeAt(node.x + 2, node.y - 2));
     try testing.expect(layout.nodeAt(TEST_AREA.left, TEST_AREA.top) == null);
 }
 
@@ -1444,12 +1444,12 @@ test "regionNear gives the region of the system nearest the cursor, however far 
     const forge = try regionNamed("The Forge");
     const domain = try regionNamed("Domain");
     layout.build(.one(forge), TEST_AREA);
-    try testing.expectEqual(@as(?RegionIndex, forge), layout.regionNear(TEST_AREA.left, TEST_AREA.top));
+    try testing.expectEqual(forge, layout.regionNear(TEST_AREA.left, TEST_AREA.top));
     var regions: Regions = .one(forge);
     _ = regions.add(domain);
     layout.build(regions, TEST_AREA);
     for (layout.nodes[0..layout.node_count]) |node| {
-        try testing.expectEqual(@as(?RegionIndex, universe.systemInfo(node.system).region), layout.regionNear(node.x, node.y));
+        try testing.expectEqual(universe.systemInfo(node.system).region, layout.regionNear(node.x, node.y));
     }
 }
 
@@ -1477,10 +1477,10 @@ test "zooming back out to full fit keeps the map within half the area of its pla
 }
 
 test "panning reaches half the area at full fit, and more as the map zooms" {
-    try testing.expectEqual(@as(f32, 50), (View{}).panned(TEST_AREA, 50, 50).pan_x);
-    try testing.expectEqual(@as(f32, -380), (View{}).panned(TEST_AREA, -9999, 0).pan_x);
+    try testing.expectEqual(50, (View{}).panned(TEST_AREA, 50, 50).pan_x);
+    try testing.expectEqual(-380, (View{}).panned(TEST_AREA, -9999, 0).pan_x);
     const zoomed: View = .{ .zoom = 2 };
-    try testing.expectEqual(@as(f32, 760), zoomed.panned(TEST_AREA, 9999, 0).pan_x);
+    try testing.expectEqual(760, zoomed.panned(TEST_AREA, 9999, 0).pan_x);
 }
 
 test "a system zoomed off the area loses its label" {
@@ -1507,8 +1507,8 @@ test "exitLabelAt finds an exit by its padded name, and not past it" {
         .label = .{ .left = 10, .top = 10, .right = 50, .bottom = 20 },
     };
     layout.exit_count = 2;
-    try testing.expectEqual(@as(?u16, 1), layout.exitLabelAt(10 - CHIP_PADDING_X, 20 + CHIP_PADDING_Y - 1));
-    try testing.expectEqual(@as(?u16, 1), layout.exitLabelAt(50 + CHIP_PADDING_X - 1, 10 - CHIP_PADDING_Y));
+    try testing.expectEqual(1, layout.exitLabelAt(10 - CHIP_PADDING_X, 20 + CHIP_PADDING_Y - 1));
+    try testing.expectEqual(1, layout.exitLabelAt(50 + CHIP_PADDING_X - 1, 10 - CHIP_PADDING_Y));
     try testing.expect(layout.exitLabelAt(50 + CHIP_PADDING_X, 15) == null);
     try testing.expect(layout.exitLabelAt(30, 20 + CHIP_PADDING_Y) == null);
 }
@@ -1518,7 +1518,7 @@ test "labelAt finds a system by its name, and not past the label" {
     layout.nodes[0] = .{ .system = 0, .x = 0, .y = 0 };
     layout.nodes[1] = .{ .system = 1, .x = 0, .y = 0, .label = .{ .left = 10, .top = 10, .right = 50, .bottom = 20 } };
     layout.node_count = 2;
-    try testing.expectEqual(@as(?u16, 1), layout.labelAt(10, 19));
+    try testing.expectEqual(1, layout.labelAt(10, 19));
     try testing.expect(layout.labelAt(50, 15) == null);
 }
 
@@ -1531,7 +1531,7 @@ test "a portal points between its system's gates, once a hub, and only for a sys
         .{ .system = obe, .target = .{ .hub = .thera } },
         .{ .system = universe.findSystem("Amarr").?, .target = .{ .hub = .thera } },
     });
-    try testing.expectEqual(@as(usize, 1), layout.portal_count);
+    try testing.expectEqual(1, layout.portal_count);
     const step = layout.portal_steps[0];
     const info = universe.systemInfo(obe);
     var links = universe.neighbours(obe);
@@ -1543,13 +1543,13 @@ test "a portal points between its system's gates, once a hub, and only for a sys
         try testing.expect(@reduce(.Add, unit * step) < 0.95);
     }
     layout.build(.one(try regionNamed("Domain")), TEST_AREA);
-    try testing.expectEqual(@as(usize, 0), layout.portal_count);
+    try testing.expectEqual(0, layout.portal_count);
 }
 
 test "the nearest item in reach is picked, and one past the hit radius isn't" {
     const Place = struct { x: i32, y: i32 };
     const places = [_]Place{ .{ .x = 0, .y = 0 }, .{ .x = 4, .y = 0 }, .{ .x = 100, .y = 100 } };
-    try testing.expectEqual(@as(?u16, 1), nearestInReach(Place, &places, 3, 0));
-    try testing.expectEqual(@as(?u16, 0), nearestInReach(Place, &places, -1, 0));
-    try testing.expectEqual(@as(?u16, null), nearestInReach(Place, &places, 100 + HIT_RADIUS + 1, 100));
+    try testing.expectEqual(1, nearestInReach(Place, &places, 3, 0));
+    try testing.expectEqual(0, nearestInReach(Place, &places, -1, 0));
+    try testing.expectEqual(null, nearestInReach(Place, &places, 100 + HIT_RADIUS + 1, 100));
 }

@@ -143,8 +143,7 @@ const Look = struct {
     /// Rows sit under their system's heading, without the system on the row.
     is_grouped: bool,
     indicator: types.ListIndicatorStyle,
-    /// Every rate, in list_look.Stat order.
-    stat_labels: [list_look.STAT_COUNT]StatLabel,
+    stat_labels: std.EnumArray(list_look.Stat, StatLabel),
     sizes: list_look.Metrics,
     column_count: usize,
     /// Shrinks the preview to fit its section; 1 at real size.
@@ -249,7 +248,7 @@ fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
 
 /// Whether the rate shows, and its colour.
 fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
-    const label = look.stat_labels[@backingInt(stat)];
+    const label = look.stat_labels.get(stat);
     return .{ label.is_shown, label.color };
 }
 
@@ -381,7 +380,8 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
         .gap = look.scaled(list_look.STAT_GAP),
     }, list_look.PANEL, .totals, true);
     try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .is_bold = true }) });
-    for (look.stat_labels, 2..) |label, index| {
+    for (std.enums.values(list_look.Stat), 2..) |stat, index| {
+        const label = look.stat_labels.get(stat);
         if (!label.is_shown) continue;
         try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(index), .content = label.text, .style = try widgets.textStyle(arena, label.color, look.small_size, .{}) });
     }
@@ -515,7 +515,7 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
     const group = Rect{ .key = key, .style = try groupStyle(arena, look.scaled(list_look.STAT_GAP - 2 * PART_PADDING)) };
     _ = try group.open(context);
     for (stats, 1..) |stat, index| {
-        const label = look.stat_labels[@backingInt(stat)];
+        const label = look.stat_labels.get(stat);
         const opacity = window.client_list.picker.contentOpacity(.ofStat(stat), label.is_shown);
         const text_style = try widgets.textStyle(arena, label.color, look.small_size, .{ .opacity = opacity });
         if (!label.has_lasers) {
@@ -559,18 +559,18 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         system_color.* = if (shown.uses_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else shown.system_name_color;
     }
 
-    var stat_labels: [list_look.STAT_COUNT]StatLabel = undefined;
-    for (std.enums.values(list_look.Stat), SAMPLE_VALUES, &stat_labels) |stat, sample, *label| {
+    var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
+    for (std.enums.values(list_look.Stat), SAMPLE_VALUES) |stat, sample| {
         const unit = list_look.rateUnit(stat_settings, stat);
         const value = if (stat == .mining_rate) sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min else sample;
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));
         list_look.writeStat(&writer, .{ .stat = stat, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
-        label.* = .{
+        stat_labels.set(stat, .{
             .text = writer.buffered(),
             .has_lasers = stat == .mining_rate and list_settings.show_mining_lasers,
             .color = list_look.statColor(list_settings, stat),
             .is_shown = list_look.showsStat(stat_settings, stat),
-        };
+        });
     }
 
     return .{

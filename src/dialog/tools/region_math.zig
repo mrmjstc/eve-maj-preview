@@ -74,18 +74,18 @@ const MONITOR: RECT = .{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 };
 
 test "an edge within the snap distance of another region's edge snaps onto it" {
     const others = [_]RECT{.{ .left = 100, .top = 100, .right = 500, .bottom = 400 }};
-    try testing.expectEqual(@as(i32, 500), snapEdge(505, .x, &others, MONITOR, SNAP_DISTANCE_PX));
-    try testing.expectEqual(@as(i32, 400), snapEdge(394, .y, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(500, snapEdge(505, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(400, snapEdge(394, .y, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "an edge past the snap distance stays where it is" {
     const others = [_]RECT{.{ .left = 100, .top = 100, .right = 500, .bottom = 400 }};
-    try testing.expectEqual(@as(i32, 520), snapEdge(520, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(520, snapEdge(520, .x, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "the monitor's own edges are snap targets" {
-    try testing.expectEqual(@as(i32, 1920), snapEdge(1914, .x, &.{}, MONITOR, SNAP_DISTANCE_PX));
-    try testing.expectEqual(@as(i32, 0), snapEdge(3, .y, &.{}, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(1920, snapEdge(1914, .x, &.{}, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(0, snapEdge(3, .y, &.{}, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "the nearer of two candidate edges wins" {
@@ -93,19 +93,19 @@ test "the nearer of two candidate edges wins" {
         .{ .left = 200, .top = 0, .right = 300, .bottom = 100 },
         .{ .left = 306, .top = 0, .right = 400, .bottom = 100 },
     };
-    try testing.expectEqual(@as(i32, 306), snapEdge(304, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(306, snapEdge(304, .x, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "a moved span snaps by whichever end is nearer an edge" {
     const others = [_]RECT{.{ .left = 600, .top = 0, .right = 900, .bottom = 100 }};
     // Right end 597 is 3 from 600; left end 297 has nothing near.
-    try testing.expectEqual(@as(i32, 3), snapSpanOffset(297, 597, .x, &others, MONITOR, SNAP_DISTANCE_PX));
-    try testing.expectEqual(@as(i32, 0), snapSpanOffset(250, 550, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(3, snapSpanOffset(297, 597, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(0, snapSpanOffset(250, 550, .x, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "a span already on an edge doesn't shift to snap its other end" {
     const others = [_]RECT{.{ .left = 600, .top = 0, .right = 900, .bottom = 100 }};
-    try testing.expectEqual(@as(i32, 0), snapSpanOffset(600, 895, .x, &others, MONITOR, SNAP_DISTANCE_PX));
+    try testing.expectEqual(0, snapSpanOffset(600, 895, .x, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "a typed width keeps the left edge when it fits" {
@@ -122,6 +122,6 @@ test "a typed height too tall for the space below moves the top up" {
 
 test "a typed length is held between the minimum and the monitor" {
     const rect: RECT = .{ .left = 100, .top = 100, .right = 300, .bottom = 300 };
-    try testing.expectEqual(@as(i32, 10), win32.rectWidth(withLength(rect, .x, 2, MONITOR, 10)));
+    try testing.expectEqual(10, win32.rectWidth(withLength(rect, .x, 2, MONITOR, 10)));
     try testing.expectEqual(RECT{ .left = 0, .top = 100, .right = 1920, .bottom = 300 }, withLength(rect, .x, 5000, MONITOR, 10));
 }

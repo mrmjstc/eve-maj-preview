@@ -343,7 +343,7 @@ test "characters sharing a hotkey become one activate_character entry" {
     var plan = try build(testing.allocator, testSettings(&characters, &.{}, &global));
     defer plan.deinit();
 
-    try testing.expectEqual(@as(usize, 2), plan.entries.items.len);
+    try testing.expectEqual(2, plan.entries.items.len);
     const shared = findEntry(&plan, bindings.HOTKEY_ID_PER_CHARACTER_BASE).?;
     try testing.expectEqualSlices(usize, &.{ 0, 2 }, shared.action.activate_character.character_indices);
     try testing.expectEqualStrings("activate character [Alpha...] (2 sharing hotkey)", shared.description);
@@ -370,9 +370,9 @@ test "group chains past CYCLE_GROUP_SLOT_COUNT are reported, not planned" {
     var plan = try build(testing.allocator, testSettings(&.{}, &groups, &global));
     defer plan.deinit();
 
-    try testing.expectEqual(@as(usize, 1), plan.overflows.items.len);
+    try testing.expectEqual(1, plan.overflows.items.len);
     try testing.expect(plan.overflows.items[0].is_forward);
-    try testing.expectEqual(@as(usize, chain_count - 1), plan.entries.items.len);
+    try testing.expectEqual(chain_count - 1, plan.entries.items.len);
 }
 
 test "global bindings are planned before groups and characters" {
@@ -384,7 +384,7 @@ test "global bindings are planned before groups and characters" {
     defer plan.deinit();
 
     try testing.expectEqual(bindings.globalId(.next_profile), plan.entries.items[0].id);
-    try testing.expectEqual(@as(usize, 1), plan.counts.globals);
+    try testing.expectEqual(1, plan.counts.globals);
 }
 
 test "unbound group, profile, app and url hotkeys get no entry" {
@@ -396,7 +396,7 @@ test "unbound group, profile, app and url hotkeys get no entry" {
     defer plan.deinit();
 
     try testing.expect(plan.isEmpty());
-    try testing.expectEqual(@as(usize, 0), plan.counts.profile_switches);
+    try testing.expectEqual(0, plan.counts.profile_switches);
 }
 
 test "a repeat press is dropped unless auto-repeat is allowed" {

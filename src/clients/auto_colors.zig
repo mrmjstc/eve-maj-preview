@@ -215,5 +215,5 @@ test "a colours file saved before the rename still loads" {
     defer parsed.deinit();
     const file = try wire.fromWire(AutoColorStore.File, parsed.value, testing.allocator);
     try testing.expectEqualStrings("Jita", file.system_colors[0].name);
-    try testing.expectEqual(@as(u32, 0xFF405060), file.character_colors[0].color.value);
+    try testing.expectEqual(0xFF405060, file.character_colors[0].color.value);
 }

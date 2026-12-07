@@ -100,18 +100,18 @@ test "a pace doubles after idle_threshold unchanged reads, up to max_multiplier"
     var pace: Pace = .{};
     try testing.expect(pace.idle(BACKOFF) == null);
     try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expectEqual(@as(?u8, 1), pace.idle(BACKOFF));
-    try testing.expectEqual(@as(u8, 2), pace.multiplier);
+    try testing.expectEqual(1, pace.idle(BACKOFF));
+    try testing.expectEqual(2, pace.multiplier);
     for (0..2) |_| try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expectEqual(@as(?u8, 2), pace.idle(BACKOFF));
+    try testing.expectEqual(2, pace.idle(BACKOFF));
     for (0..6) |_| try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expectEqual(@as(u8, 4), pace.multiplier);
+    try testing.expectEqual(4, pace.multiplier);
 }
 
 test "a change reads on every poll again" {
     var pace: Pace = .{ .multiplier = 4, .idle_check_count = 2 };
     pace.active();
-    try testing.expectEqual(@as(u8, 1), pace.multiplier);
+    try testing.expectEqual(1, pace.multiplier);
     try testing.expect(pace.idle(BACKOFF) == null);
 }
 
@@ -121,7 +121,7 @@ test "a pace reads once every multiplier polls" {
     for (0..9) |_| {
         if (pace.isDue(BACKOFF)) read_count += 1;
     }
-    try testing.expectEqual(@as(usize, 3), read_count);
+    try testing.expectEqual(3, read_count);
 }
 
 test "a pace never waits longer than max_multiplier polls, even if the backoff shrank" {
@@ -130,16 +130,16 @@ test "a pace never waits longer than max_multiplier polls, even if the backoff s
     for (0..8) |_| {
         if (pace.isDue(BACKOFF)) read_count += 1;
     }
-    try testing.expectEqual(@as(usize, 2), read_count);
+    try testing.expectEqual(2, read_count);
 }
 
 test "failed reads double the multiplier up to max_multiplier" {
     var pace: Pace = .{};
     pace.failed(BACKOFF);
-    try testing.expectEqual(@as(u8, 2), pace.multiplier);
+    try testing.expectEqual(2, pace.multiplier);
     pace.failed(BACKOFF);
     pace.failed(BACKOFF);
-    try testing.expectEqual(@as(u8, 4), pace.multiplier);
+    try testing.expectEqual(4, pace.multiplier);
 }
 
 test "growth tells an append from a rewrite" {
@@ -151,9 +151,9 @@ test "growth tells an append from a rewrite" {
 }
 
 test "a chatlog offset rounds down to a whole character, a gamelog's doesn't" {
-    try testing.expectEqual(@as(u64, 10), characterBoundary(true, 11));
-    try testing.expectEqual(@as(u64, 10), characterBoundary(true, 10));
-    try testing.expectEqual(@as(u64, 11), characterBoundary(false, 11));
+    try testing.expectEqual(10, characterBoundary(true, 11));
+    try testing.expectEqual(10, characterBoundary(true, 10));
+    try testing.expectEqual(11, characterBoundary(false, 11));
 }
 
 test "scan windows run back from the end, each overlapping the next by overlap" {

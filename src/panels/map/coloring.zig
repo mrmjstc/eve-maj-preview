@@ -81,8 +81,8 @@ test "the peak is the busiest system on the map, and zero before any figures" {
     snapshot.systems[1].jumps = 9;
     // Busier, but not on the map.
     snapshot.systems[2].jumps = 500;
-    try testing.expectEqual(@as(u32, 9), peakValue(&layout, snapshot.systems, .jumps));
-    try testing.expectEqual(@as(u32, 0), peakValue(&layout, null, .jumps));
+    try testing.expectEqual(9, peakValue(&layout, snapshot.systems, .jumps));
+    try testing.expectEqual(0, peakValue(&layout, null, .jumps));
 }
 
 test "markers that need ESI's figures stay quiet until they come" {

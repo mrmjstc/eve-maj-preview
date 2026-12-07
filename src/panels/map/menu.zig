@@ -493,30 +493,30 @@ fn testTargets(group_count: usize, character_count: usize) Targets {
 
 test "without Eve Stars the menu drops its destination and avoid rows, and the submenus follow their rows" {
     const context: Context = .{ .has_eve_stars = false, .targets = &.{} };
-    try testing.expectEqual(@as(usize, 5), rowCount(context, .main));
-    try testing.expectEqual(@as(usize, 1), branchRowIndex(false, .sites));
-    try testing.expectEqual(@as(usize, 2), branchRowIndex(false, .jump_range));
-    try testing.expectEqual(@as(usize, 0), branchRowIndex(false, .destination));
-    try testing.expectEqual(@as(usize, 1), branchRowIndex(true, .destination));
-    try testing.expectEqual(@as(usize, 4), branchRowIndex(true, .jump_range));
+    try testing.expectEqual(5, rowCount(context, .main));
+    try testing.expectEqual(1, branchRowIndex(false, .sites));
+    try testing.expectEqual(2, branchRowIndex(false, .jump_range));
+    try testing.expectEqual(0, branchRowIndex(false, .destination));
+    try testing.expectEqual(1, branchRowIndex(true, .destination));
+    try testing.expectEqual(4, branchRowIndex(true, .jump_range));
 }
 
 test "hovering a row opens its submenu, and the heading leaves what's open alone" {
     var menu = testMenu();
     menu.followRow(true, 1);
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
+    try testing.expectEqual(.destination, menu.branch);
     menu.followRow(true, 0);
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
+    try testing.expectEqual(.destination, menu.branch);
     menu.followRow(true, 5);
-    try testing.expectEqual(@as(?Branch, null), menu.branch);
+    try testing.expectEqual(null, menu.branch);
 }
 
 test "pressing Show Route, Pin, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
     var menu = testMenu();
     try testing.expectEqual(Action.none, menu.pressRow(true, 1));
-    try testing.expectEqual(@as(?Branch, .destination), menu.branch);
+    try testing.expectEqual(.destination, menu.branch);
     try testing.expectEqual(Action.show_route, menu.pressRow(true, 2));
-    try testing.expectEqual(@as(?Branch, null), menu.branch);
+    try testing.expectEqual(null, menu.branch);
     try testing.expectEqual(Action.toggle_pin, menu.pressRow(true, 5));
     try testing.expectEqual(Action.avoid_system, menu.pressRow(true, 6));
     try testing.expectEqual(Action.toggle_pin, menu.pressRow(false, 3));
@@ -535,7 +535,7 @@ test "the destination submenu sends to all, then each group, and Individual open
     try testing.expect(!menu.shows_characters);
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW + 3));
     try testing.expect(menu.shows_characters);
-    try testing.expectEqual(@as(usize, ALL_ROW + 4), rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(ALL_ROW + 4, rowCount(context, .{ .branch = .destination }));
     try testing.expectEqual(Action{ .send = 3 }, pressCharacterRow(&targets, 1));
     try testing.expectEqual(Action.none, pressCharacterRow(&targets, 2));
 }
@@ -543,8 +543,8 @@ test "the destination submenu sends to all, then each group, and Individual open
 test "without groups every character is listed straight under All" {
     const targets = testTargets(0, 2);
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
-    try testing.expectEqual(@as(?usize, ALL_ROW + 1), individualRow(&targets));
-    try testing.expectEqual(@as(usize, ALL_ROW + 2), rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(ALL_ROW + 1, individualRow(&targets));
+    try testing.expectEqual(ALL_ROW + 2, rowCount(context, .{ .branch = .destination }));
 }
 
 test "the route's settings change in place, leaving the menu open for the send" {
@@ -569,12 +569,12 @@ test "with no one to send to, All is a status line that sends nothing and isn't 
     menu.branch = .destination;
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW));
-    try testing.expectEqual(@as(usize, ALL_ROW + 1), rowCount(context, .{ .branch = .destination }));
+    try testing.expectEqual(ALL_ROW + 1, rowCount(context, .{ .branch = .destination }));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     try testing.expectEqualStrings("No characters", menu.fill(context, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
     const loading: Context = .{ .has_eve_stars = true, .targets = &targets, .is_loading = true };
     try testing.expectEqualStrings("Loading...", menu.fill(loading, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
-    try testing.expectEqual(@as(?usize, null), menu.litSubmenuRow(&targets, .destination, ALL_ROW));
+    try testing.expectEqual(null, menu.litSubmenuRow(&targets, .destination, ALL_ROW));
 }
 
 test "the jump range submenu offers Off only while a range shows" {
@@ -600,10 +600,10 @@ test "a site past the list asks for nothing" {
 test "an open submenu's row stays lit, and an open Individual stays lit among its characters" {
     const targets = testTargets(1, 2);
     var menu = testMenu();
-    try testing.expectEqual(@as(?usize, null), menu.litRow(true, 0));
+    try testing.expectEqual(null, menu.litRow(true, 0));
     menu.followRow(true, 3);
-    try testing.expectEqual(@as(?usize, 3), menu.litRow(true, null));
-    try testing.expectEqual(@as(?usize, 4), menu.litRow(true, 4));
+    try testing.expectEqual(3, menu.litRow(true, null));
+    try testing.expectEqual(4, menu.litRow(true, 4));
     menu.followRow(true, 1);
     menu.followSubmenuRow(&targets, ALL_ROW + 2);
     try testing.expect(menu.shows_characters);
@@ -651,12 +651,12 @@ test "the avoid row tells a system named on the list from one inside an avoided 
 
 test "the region menu's rows past its heading open each site" {
     const menu: RegionMenu = .{ .region = 0, .anchor = .{ .x = 0, .y = 0 } };
-    try testing.expectEqual(@as(?system_links.Site, null), menu.siteAt(0));
-    try testing.expectEqual(@as(?system_links.Site, system_links.SITES[0]), menu.siteAt(1));
-    try testing.expectEqual(@as(?system_links.Site, null), menu.siteAt(RegionMenu.ROW_COUNT));
+    try testing.expectEqual(null, menu.siteAt(0));
+    try testing.expectEqual(system_links.SITES[0], menu.siteAt(1));
+    try testing.expectEqual(null, menu.siteAt(RegionMenu.ROW_COUNT));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     try testing.expectEqualStrings("Open in Dotlan", menu.fill(&buffer)[1].text.slice());
-    try testing.expectEqual(@as(?usize, null), menu.litRow(0));
+    try testing.expectEqual(null, menu.litRow(0));
 }
 
 test "the menu's heading gives the system's security and region" {

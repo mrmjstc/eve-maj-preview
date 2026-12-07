@@ -142,11 +142,11 @@ test "snapshot lists entries newest first" {
 
     var out: [CAPACITY]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, 3), entries.len);
+    try testing.expectEqual(3, entries.len);
     try testing.expectEqualStrings("third", entries[0].text());
     try testing.expectEqualStrings("second", entries[1].text());
     try testing.expectEqualStrings("first", entries[2].text());
-    try testing.expectEqual(@as(u64, 3), entries[0].timestamp.ms);
+    try testing.expectEqual(3, entries[0].timestamp.ms);
 }
 
 test "past CAPACITY each push overwrites the oldest entry" {
@@ -156,7 +156,7 @@ test "past CAPACITY each push overwrites the oldest entry" {
 
     var out: [CAPACITY]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, CAPACITY), entries.len);
+    try testing.expectEqual(CAPACITY, entries.len);
     try testing.expectEqualStrings(std.mem.print(&text_buf, "{d}", .{CAPACITY + 2}) catch unreachable, entries[0].text());
     try testing.expectEqualStrings("3", entries[CAPACITY - 1].text());
 }
@@ -168,7 +168,7 @@ test "snapshot copies no more than its buffer holds, newest first" {
 
     var out: [1]Entry = undefined;
     const entries = history.snapshot(&out);
-    try testing.expectEqual(@as(usize, 1), entries.len);
+    try testing.expectEqual(1, entries.len);
     try testing.expectEqualStrings("new", entries[0].text());
 }
 
@@ -189,7 +189,7 @@ test "clear empties the history and bumps its revision" {
     history.clear();
 
     var out: [CAPACITY]Entry = undefined;
-    try testing.expectEqual(@as(usize, 0), history.snapshot(&out).len);
+    try testing.expectEqual(0, history.snapshot(&out).len);
     try testing.expect(history.revision != revision);
 }
 
@@ -208,8 +208,8 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
 
     const entry = history.entryFromNewest(0).?;
     try testing.expectEqualStrings(long_name[0..64], entry.characterName());
-    try testing.expectEqual(@as(usize, 96), entry.text().len);
+    try testing.expectEqual(96, entry.text().len);
     try testing.expect(std.mem.startsWith(u8, entry.text(), "line one line two "));
-    try testing.expectEqual(@as(usize, 96), entry.lead.?.length);
-    try testing.expectEqual(@as(u32, 0xFF00FF00), entry.lead.?.color);
+    try testing.expectEqual(96, entry.lead.?.length);
+    try testing.expectEqual(0xFF00FF00, entry.lead.?.color);
 }

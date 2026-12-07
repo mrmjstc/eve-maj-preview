@@ -257,7 +257,7 @@ pub const Config = struct {
 
     /// Exact names beat patterns regardless of row order; ties within each group go to the first row.
     pub fn findSystemColor(self: *const Config, name: []const u8) ?u32 {
-        inline for (.{ false, true }) |uses_wildcards| {
+        for ([_]bool{ false, true }) |uses_wildcards| {
             for (self.system_colors.items) |system_color| {
                 if (system_color.matches(name, uses_wildcards)) return system_color.color;
             }
@@ -454,9 +454,9 @@ test "findSystemColor prefers an exact name over an earlier pattern" {
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(?u32, 0xFF000002), config.findSystemColor("Jita"));
-    try testing.expectEqual(@as(?u32, 0xFF000001), config.findSystemColor("J123456"));
-    try testing.expectEqual(@as(?u32, null), config.findSystemColor("Amarr"));
+    try testing.expectEqual(0xFF000002, config.findSystemColor("Jita"));
+    try testing.expectEqual(0xFF000001, config.findSystemColor("J123456"));
+    try testing.expectEqual(null, config.findSystemColor("Amarr"));
 }
 
 test "hotkeyGroupIndex ignores case but hasHotkeyGroupNamed doesn't" {
@@ -465,8 +465,8 @@ test "hotkeyGroupIndex ignores case but hasHotkeyGroupNamed doesn't" {
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(?usize, 0), config.hotkeyGroupIndex("MINERS"));
-    try testing.expectEqual(@as(?usize, null), config.hotkeyGroupIndex("Scouts"));
+    try testing.expectEqual(0, config.hotkeyGroupIndex("MINERS"));
+    try testing.expectEqual(null, config.hotkeyGroupIndex("Scouts"));
     try testing.expect(!config.hasHotkeyGroupNamed("MINERS"));
     try testing.expect(config.hasHotkeyGroupNamed("miners"));
 }
@@ -479,11 +479,11 @@ test "a character's own settings override the profile's, which apply to unknown 
 
     try testing.expectEqualStrings("Main", config.getDisplayName("Alpha"));
     try testing.expectEqualStrings("Bravo", config.getDisplayName("Bravo"));
-    try testing.expectEqual(@as(u8, 128), config.getCharacterOpacity("Alpha"));
+    try testing.expectEqual(128, config.getCharacterOpacity("Alpha"));
     try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.getCharacterOpacity("Bravo"));
 
     const own_size = config.handPlacedSize("Alpha");
-    try testing.expectEqual(@as(i32, 300), own_size.width);
+    try testing.expectEqual(300, own_size.width);
     try testing.expectEqual(config.thumbnail.height, own_size.height);
     const default_size = config.handPlacedSize("Bravo");
     try testing.expectEqual(config.thumbnail.width, default_size.width);
@@ -500,8 +500,8 @@ test "a character's preview choice overrides the profile's, and Default follows 
     try testing.expect(config.showsLivePreview("Alpha"));
     try testing.expect(!config.showsLivePreview("Bravo"));
     try testing.expect(!config.showsLivePreview("Charlie"));
-    try testing.expectEqual(@as(u32, 0xFF405060), config.getBlankThumbnailColor("Bravo", 0xFFFFFFFF));
-    try testing.expectEqual(@as(u32, 0xFF102030), config.getBlankThumbnailColor("Charlie", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF102030, config.getBlankThumbnailColor("Charlie", 0xFFFFFFFF));
 }
 
 test "a dimmed border fill darkens the border colour, but a character's own colour still wins" {
@@ -510,8 +510,8 @@ test "a dimmed border fill darkens the border colour, but a character's own colo
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(u32, 0xFF3F2010), config.getBlankThumbnailColor("Alpha", 0xFFFF8040));
-    try testing.expectEqual(@as(u32, 0xFF405060), config.getBlankThumbnailColor("Bravo", 0xFFFF8040));
+    try testing.expectEqual(0xFF3F2010, config.getBlankThumbnailColor("Alpha", 0xFFFF8040));
+    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFF8040));
 }
 
 test "shownColors follows the client list's own settings in its view" {
@@ -520,9 +520,9 @@ test "shownColors follows the client list's own settings in its view" {
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(u32, 0xFF000003), config.shownColors().system_name_color);
+    try testing.expectEqual(0xFF000003, config.shownColors().system_name_color);
     config.display.view_mode = .thumbnails;
-    try testing.expectEqual(@as(u32, 0xFF000004), config.shownColors().system_name_color);
+    try testing.expectEqual(0xFF000004, config.shownColors().system_name_color);
 }
 
 test "shownColors follows the thumbnails when the list is shown beside them" {
@@ -531,7 +531,7 @@ test "shownColors follows the thumbnails when the list is shown beside them" {
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(u32, 0xFF000002), config.shownColors().active_color);
+    try testing.expectEqual(0xFF000002, config.shownColors().active_color);
 }
 
 test "an unset active colour and focused border follow the accent" {
@@ -540,8 +540,8 @@ test "an unset active colour and focused border follow the accent" {
     );
     defer config.deinit();
 
-    try testing.expectEqual(@as(u32, 0xFFD97AA0), config.listActiveColor());
-    try testing.expectEqual(@as(u32, 0xFFD97AA0), config.focusedBorderColor());
+    try testing.expectEqual(0xFFD97AA0, config.listActiveColor());
+    try testing.expectEqual(0xFFD97AA0, config.focusedBorderColor());
 }
 
 test "a tracker runs for the shown client list's rate without the thumbnails' overlay" {
@@ -577,8 +577,8 @@ test "an alert type given in part keeps its own defaults for the fields left out
 
     const type_config = config.notifications.getTypeConfig(.cycle_exclusion);
     try testing.expectEqualStrings("Out", type_config.custom_text orelse "");
-    try testing.expectEqual(@as(u32, 0), type_config.throttle_ms);
-    try testing.expectEqual(@as(u32, 3000), type_config.duration_ms);
+    try testing.expectEqual(0, type_config.throttle_ms);
+    try testing.expectEqual(3000, type_config.duration_ms);
 }
 
 test "a text style given in part keeps its own text's defaults for the fields left out" {
@@ -588,8 +588,8 @@ test "a text style given in part keeps its own text's defaults for the fields le
     defer config.deinit();
 
     const outgoing = config.thumbnail.combat_text.outgoing;
-    try testing.expectEqual(@as(i32, 14), outgoing.style.font_size);
-    try testing.expectEqual(@as(i32, 24), outgoing.style.offset_y);
+    try testing.expectEqual(14, outgoing.style.font_size);
+    try testing.expectEqual(24, outgoing.style.offset_y);
     try testing.expectEqual(activity.OUTGOING_COLOR, outgoing.color);
 }
 
@@ -601,7 +601,7 @@ test "a profile's saved names load and save back unchanged, the space direction'
     defer config.deinit();
 
     try testing.expectEqual(RateUnit.minute, config.mining.m3_rate_unit);
-    try testing.expectEqual(@as(u32, 45), config.travel.window_seconds);
+    try testing.expectEqual(45, config.travel.window_seconds);
     const json = try config.toJsonString(testing.allocator);
     defer testing.allocator.free(json);
     try testing.expect(std.mem.find(u8, json, "\"m3RateUnit\": \"Minute\"") != null);
@@ -615,8 +615,8 @@ test "getOrCreateCharacter returns an existing character rather than adding anot
 
     (try config.getOrCreateCharacter("Alpha")).opacity = 100;
     const again = try config.getOrCreateCharacter("Alpha");
-    try testing.expectEqual(@as(?u8, 100), again.opacity);
-    try testing.expectEqual(@as(usize, 1), config.characters.items.len);
+    try testing.expectEqual(100, again.opacity);
+    try testing.expectEqual(1, config.characters.items.len);
 }
 
 test "clone copies every setting into memory of its own" {

@@ -201,8 +201,8 @@ fn parsePidFromInstanceName(name: []const u8) ?win32.DWORD {
 const testing = std.testing;
 
 test "parsePidFromInstanceName reads the pid and rejects names without one" {
-    try testing.expectEqual(@as(?win32.DWORD, 1234), parsePidFromInstanceName("pid_1234_luid_0x0_0xABCD_phys_0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("luid_0x0_0xABCD_phys_0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("pid__luid_0x0"));
-    try testing.expectEqual(@as(?win32.DWORD, null), parsePidFromInstanceName("pid_99999999999_luid_0x0"));
+    try testing.expectEqual(1234, parsePidFromInstanceName("pid_1234_luid_0x0_0xABCD_phys_0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("luid_0x0_0xABCD_phys_0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("pid__luid_0x0"));
+    try testing.expectEqual(null, parsePidFromInstanceName("pid_99999999999_luid_0x0"));
 }

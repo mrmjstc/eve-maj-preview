@@ -363,7 +363,7 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
         const alpha: f64 = if (!is_shown) 0 else if (number(ini.get("overlay", "backgroundOpacity"))) |percent| values.opacityFromPercent(percent) else 255;
         // One shared background, which each overlay text here has its own of.
         const color = values.withAlpha(background, alpha);
-        inline for (.{ "thumbnail.characterNameText.style.bgColor", "thumbnail.systemNameText.style.bgColor", "thumbnail.quickGroupBadgeText.style.bgColor", "thumbnail.alertText.style.bgColor" }) |path| {
+        for ([_][]const u8{ "thumbnail.characterNameText.style.bgColor", "thumbnail.systemNameText.style.bgColor", "thumbnail.quickGroupBadgeText.style.bgColor", "thumbnail.alertText.style.bgColor" }) |path| {
             try draft.setColor(path, color);
         }
     }
@@ -559,7 +559,7 @@ test "Ini.parse keeps keys under their section and skips comments and keys befor
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const ini = try Ini.parse(arena_state.allocator(), "orphan=1\r\n; comment\r\n[ui]\r\nhighlightColor = #FF0000\r\n# also a comment\r\n[window]\r\nminimizeDelay=100\r\n[ui]\r\nhighlightBorderWidth=3\r\n");
-    try testing.expectEqual(@as(usize, 2), ini.sections.count());
+    try testing.expectEqual(2, ini.sections.count());
     try testing.expectEqualStrings("#FF0000", ini.get("ui", "highlightColor").?);
     try testing.expectEqualStrings("3", ini.get("ui", "highlightBorderWidth").?);
     try testing.expectEqualStrings("100", ini.get("window", "minimizeDelay").?);
@@ -571,7 +571,7 @@ test "Ini.parse of text with no sections has none" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const ini = try Ini.parse(arena_state.allocator(), "not an ini file\nkey=value\n");
-    try testing.expectEqual(@as(usize, 0), ini.sections.count());
+    try testing.expectEqual(0, ini.sections.count());
 }
 
 test "decodeKey reads QSettings' %XX Latin-1 bytes and %UXXXX UTF-16 units" {
@@ -593,8 +593,8 @@ test "decodeKey replaces a lone surrogate half" {
 
 test "qtPoint reads @Point(x y), including negative coordinates" {
     const point = qtPoint("@Point(-1920 240)").?;
-    try testing.expectEqual(@as(i64, -1920), point.x);
-    try testing.expectEqual(@as(i64, 240), point.y);
+    try testing.expectEqual(-1920, point.x);
+    try testing.expectEqual(240, point.y);
     try testing.expect(qtPoint("@Point(10)") == null);
     try testing.expect(qtPoint("@Size(10 20)") == null);
     try testing.expect(qtPoint(null) == null);
@@ -603,7 +603,7 @@ test "qtPoint reads @Point(x y), including negative coordinates" {
 test "qtFont keeps only the family and a positive point size" {
     const font = qtFont("\"Segoe UI,11,-1,5,700,0,0,0,0,0\"").?;
     try testing.expectEqualStrings("Segoe UI", font.family.?);
-    try testing.expectEqual(@as(f64, 11), font.size.?);
+    try testing.expectEqual(11, font.size.?);
     const no_size = qtFont("Arial,-1").?;
     try testing.expectEqualStrings("Arial", no_size.family.?);
     try testing.expect(no_size.size == null);
@@ -635,7 +635,7 @@ test "parseGroup splits members from the forward and backward tuples" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const group = try parseGroup(arena_state.allocator(), "\"Pilot One, Pilot Two,|1,112,0,0,0|1,113,0,0,0\"");
-    try testing.expectEqual(@as(usize, 2), group.members.len);
+    try testing.expectEqual(2, group.members.len);
     try testing.expectEqualStrings("Pilot One", group.members[0]);
     try testing.expectEqualStrings("Pilot Two", group.members[1]);
     try testing.expectEqualStrings("1,112,0,0,0", group.forward.?);
@@ -646,7 +646,7 @@ test "parseGroup of an empty group has no members or keys" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const group = try parseGroup(arena_state.allocator(), "");
-    try testing.expectEqual(@as(usize, 0), group.members.len);
+    try testing.expectEqual(0, group.members.len);
     try testing.expect(group.forward == null);
     try testing.expect(group.backward == null);
 }

@@ -68,6 +68,7 @@ const MAX_LEGENDS = 3;
 const DETAIL_TEXT_MAX = 16;
 /// Fits a route row's jumps and kills, each a u32.
 const ROUTE_DETAIL_MAX = 40;
+const HALO_OFFSETS = [_][2]i32{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
 
 /// The configuration window's fonts for the cards and controls, and the map's own for the names on it.
 pub const MapFonts = struct {
@@ -1400,7 +1401,7 @@ fn drawHaloText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color: u32
     const length: c_int = @intCast(@min(text.len, panel_chrome.MAX_TEXT_LENGTH - 1));
     _ = win32.SetBkMode(dc, win32.TRANSPARENT);
     _ = win32.SetTextColor(dc, gdi_overlay.toColorRef(look.BACKGROUND));
-    inline for (.{ [2]i32{ -1, 0 }, [2]i32{ 1, 0 }, [2]i32{ 0, -1 }, [2]i32{ 0, 1 } }) |offset| {
+    for (HALO_OFFSETS) |offset| {
         _ = win32.TextOutA(dc, x + offset[0], y + offset[1], &buffer, length);
     }
     _ = win32.SetTextColor(dc, gdi_overlay.toColorRef(text_color));
@@ -1410,7 +1411,7 @@ fn drawHaloText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color: u32
 
 /// UTF-8, as character names can be; slower than drawHaloText, so kept to the few client tags.
 fn drawHaloWideText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color: u32) void {
-    inline for (.{ [2]i32{ -1, 0 }, [2]i32{ 1, 0 }, [2]i32{ 0, -1 }, [2]i32{ 0, 1 } }) |offset| {
+    for (HALO_OFFSETS) |offset| {
         panel_chrome.drawWideLine(dc, text, x + offset[0], y + offset[1], look.BACKGROUND);
     }
     panel_chrome.drawWideLine(dc, text, x, y, text_color);
