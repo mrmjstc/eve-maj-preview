@@ -47,7 +47,7 @@ pub const ThumbnailSet = struct {
     exclusions: *const exclusions_mod.Exclusions,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     check_marks: *const exclusions_mod.Exclusions,
-    destroy_event_hook: ?win32.HANDLE = null,
+    destroy_event_hook: ?win32.HWINEVENTHOOK = null,
     renderer: renderer_mod.Renderer,
     drag_overlays: drag_overlays_mod.DragOverlays,
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
@@ -228,7 +228,7 @@ pub const ThumbnailSet = struct {
         }
 
         const hwnd_at_cursor = win32.WindowFromPoint(cursor) orelse return null;
-        const source_hwnd = win32.GetPropA(hwnd_at_cursor, window.SOURCE_HWND_PROP) orelse return null;
+        const source_hwnd = window.sourceHwnd(hwnd_at_cursor) orelse return null;
         return self.getThumbnailBySourceHwnd(source_hwnd);
     }
 

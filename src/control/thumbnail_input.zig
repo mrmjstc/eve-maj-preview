@@ -97,7 +97,7 @@ pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPara
 }
 
 /// The EVENT_OBJECT_DESTROY hook ThumbnailSet.init sets on our own process's windows.
-pub fn windowDestroyProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     thumbnail_set.removeDestroyedOverlay(hwnd);
 }
@@ -163,7 +163,7 @@ fn dispatchClick(source_hwnd: win32.HWND, modifier: ClickModifier) void {
 }
 
 fn handleLButtonDown(hwnd: win32.HWND) void {
-    const source_hwnd = win32.GetPropA(hwnd, window.SOURCE_HWND_PROP) orelse return;
+    const source_hwnd = window.sourceHwnd(hwnd) orelse return;
     press(hwnd, source_hwnd);
 }
 

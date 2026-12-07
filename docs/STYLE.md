@@ -176,6 +176,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.
+- Each handle type is its own `*opaque {}` (`HWND`, `HDC`, `HINTERNET`), as in `std.os.windows`, so the compiler catches one passed for another. Only kernel objects that any wait or `CloseHandle` takes stay `HANDLE`. A handle type is never optional: write `?HWND` where it can be null.
 - `HWND_TOP` as `@ptrFromInt(0)` doesn't compile against the non-`allowzero` `HWND`. Use `HWND_NOTOPMOST` with `SWP_NOZORDER` instead.
 - Extern callbacks (`WNDPROC`, WinEvent hooks) use `callconv(.c)`, can't return errors, and so follow the log-and-stop rule.
 

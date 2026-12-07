@@ -12,18 +12,18 @@ pub const LPARAM = isize;
 pub const WPARAM = usize;
 pub const LRESULT = isize;
 pub const HANDLE = *anyopaque;
-pub const HWND = HANDLE;
-pub const HDC = HANDLE;
-pub const HINSTANCE = HANDLE;
-pub const HICON = HANDLE;
-pub const HCURSOR = HANDLE;
-pub const HBRUSH = HANDLE;
-pub const HMENU = HANDLE;
-pub const HFONT = HANDLE;
-pub const HBITMAP = HANDLE;
-pub const HTHUMBNAIL = HANDLE;
-pub const HMODULE = HANDLE;
-pub const HKEY = HANDLE;
+pub const HWND = *opaque {};
+pub const HDC = *opaque {};
+pub const HINSTANCE = *opaque {};
+pub const HICON = *opaque {};
+pub const HCURSOR = HICON;
+pub const HBRUSH = *opaque {};
+pub const HMENU = *opaque {};
+pub const HFONT = *opaque {};
+pub const HBITMAP = *opaque {};
+pub const HTHUMBNAIL = *opaque {};
+pub const HMODULE = HINSTANCE;
+pub const HKEY = *opaque {};
 pub const LPVOID = ?*anyopaque;
 pub const LPCSTR = [*:0]const u8;
 pub const LPSTR = [*:0]u8;
@@ -530,7 +530,7 @@ pub extern "user32" fn SetWindowPos(
 ) callconv(.c) BOOL;
 
 // EndDeferWindowPos applies the batch atomically, so DWM never composites a half-reordered frame.
-pub const HDWP = *anyopaque;
+pub const HDWP = *opaque {};
 pub extern "user32" fn BeginDeferWindowPos(nNumWindows: c_int) callconv(.c) ?HDWP;
 pub extern "user32" fn DeferWindowPos(
     hWinPosInfo: HDWP,
@@ -551,21 +551,21 @@ pub extern "user32" fn SetWinEventHook(
     idProcess: DWORD,
     idThread: DWORD,
     dwFlags: DWORD,
-) callconv(.c) ?HANDLE;
-pub extern "user32" fn UnhookWinEvent(hWinEventHook: HANDLE) callconv(.c) BOOL;
+) callconv(.c) ?HWINEVENTHOOK;
+pub extern "user32" fn UnhookWinEvent(hWinEventHook: HWINEVENTHOOK) callconv(.c) BOOL;
 
 /// Out-of-context hook for a single event across all processes and threads.
-pub fn setWinEventHook(event: DWORD, proc: WINEVENTPROC) ?HANDLE {
+pub fn setWinEventHook(event: DWORD, proc: WINEVENTPROC) ?HWINEVENTHOOK {
     return setWinEventHookForProcess(event, proc, 0);
 }
 
 /// Out-of-context hook for a single event from one process only; 0 means every process.
-pub fn setWinEventHookForProcess(event: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HANDLE {
+pub fn setWinEventHookForProcess(event: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HWINEVENTHOOK {
     return setWinEventRangeHookForProcess(event, event, proc, process_id);
 }
 
 /// Out-of-context hook for the events `first` through `last` from one process only.
-pub fn setWinEventRangeHookForProcess(first: DWORD, last: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HANDLE {
+pub fn setWinEventRangeHookForProcess(first: DWORD, last: DWORD, proc: WINEVENTPROC, process_id: DWORD) ?HWINEVENTHOOK {
     return SetWinEventHook(first, last, null, proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
 }
 
@@ -599,7 +599,7 @@ pub extern "user32" fn LockSetForegroundWindow(uLockCode: UINT) callconv(.c) BOO
 pub extern "user32" fn RegisterHotKey(hWnd: ?HWND, id: c_int, fsModifiers: UINT, vk: UINT) callconv(.c) BOOL;
 pub extern "user32" fn UnregisterHotKey(hWnd: ?HWND, id: c_int) callconv(.c) BOOL;
 
-pub const HHOOK = HANDLE;
+pub const HHOOK = *opaque {};
 pub const WH_KEYBOARD_LL: c_int = 13;
 pub const WH_MOUSE_LL: c_int = 14;
 pub const HOOKPROC = *const fn (c_int, WPARAM, LPARAM) callconv(.c) LRESULT;
@@ -805,8 +805,8 @@ pub const PROCESS_MEMORY_COUNTERS = extern struct {
 pub extern "psapi" fn GetProcessMemoryInfo(hProcess: HANDLE, ppsmemCounters: *PROCESS_MEMORY_COUNTERS, cb: DWORD) callconv(.c) BOOL;
 
 // PDH (Performance Data Helper) - per-process VRAM has no simpler API than its "GPU Process Memory" counter.
-pub const PDH_HQUERY = ?*anyopaque;
-pub const PDH_HCOUNTER = ?*anyopaque;
+pub const PDH_HQUERY = *opaque {};
+pub const PDH_HCOUNTER = *opaque {};
 pub const PDH_STATUS = LONG;
 pub const PDH_MORE_DATA: PDH_STATUS = @bitCast(@as(u32, 0x800007D2));
 pub const PDH_FMT_LARGE: DWORD = 0x00000400;
@@ -824,9 +824,9 @@ pub const PDH_FMT_COUNTERVALUE_ITEM_A = extern struct {
     FmtValue: PDH_FMT_COUNTERVALUE,
 };
 
-pub extern "pdh" fn PdhOpenQueryA(szDataSource: ?LPCSTR, dwUserData: usize, phQuery: *PDH_HQUERY) callconv(.c) PDH_STATUS;
+pub extern "pdh" fn PdhOpenQueryA(szDataSource: ?LPCSTR, dwUserData: usize, phQuery: *?PDH_HQUERY) callconv(.c) PDH_STATUS;
 // English variant deliberately: PdhAddCounterA expects OS-localized counter names, which would break VRAM_COUNTER_PATH on non-English Windows.
-pub extern "pdh" fn PdhAddEnglishCounterA(hQuery: PDH_HQUERY, szFullCounterPath: LPCSTR, dwUserData: usize, phCounter: *PDH_HCOUNTER) callconv(.c) PDH_STATUS;
+pub extern "pdh" fn PdhAddEnglishCounterA(hQuery: PDH_HQUERY, szFullCounterPath: LPCSTR, dwUserData: usize, phCounter: *?PDH_HCOUNTER) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCollectQueryData(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhGetFormattedCounterArrayA(hCounter: PDH_HCOUNTER, dwFormat: DWORD, lpdwBufferSize: *DWORD, lpdwItemCount: *DWORD, ItemBuffer: ?[*]u8) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCloseQuery(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
@@ -930,7 +930,7 @@ pub extern "iphlpapi" fn IcmpSendEcho2(
 pub extern "iphlpapi" fn IcmpParseReplies(ReplyBuffer: *anyopaque, ReplySize: DWORD) callconv(.c) DWORD;
 
 // WinHTTP - HTTPS requests.
-pub const HINTERNET = *anyopaque;
+pub const HINTERNET = *opaque {};
 pub const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: DWORD = 4;
 pub const WINHTTP_FLAG_SECURE: DWORD = 0x00800000;
 pub const WINHTTP_QUERY_STATUS_CODE: DWORD = 19;
@@ -1077,7 +1077,7 @@ pub extern "gdi32" fn CreateDIBSection(
     ppvBits: *?*anyopaque,
     hSection: ?HANDLE,
     offset: DWORD,
-) callconv(.c) ?HANDLE;
+) callconv(.c) ?HBITMAP;
 pub extern "gdi32" fn DeleteDC(hdc: HDC) callconv(.c) BOOL;
 pub extern "gdi32" fn CreateSolidBrush(color: DWORD) callconv(.c) ?HBRUSH;
 pub extern "gdi32" fn GetStockObject(i: c_int) callconv(.c) ?HANDLE;
@@ -1132,8 +1132,9 @@ pub const ULW_ALPHA = 0x00000002;
 pub const AC_SRC_OVER = 0x00;
 pub const AC_SRC_ALPHA = 0x01;
 
+pub const HWINEVENTHOOK = *opaque {};
 pub const WINEVENTPROC = *const fn (
-    hWinEventHook: HANDLE,
+    hWinEventHook: HWINEVENTHOOK,
     event: DWORD,
     hwnd: HWND,
     idObject: LONG,

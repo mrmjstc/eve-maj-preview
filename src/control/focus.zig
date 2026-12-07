@@ -13,7 +13,7 @@ const slog = log.Scoped("focus");
 
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
 pub const FocusTracker = struct {
-    foreground_hook: ?win32.HANDLE = null,
+    foreground_hook: ?win32.HWINEVENTHOOK = null,
     is_hide_timer_pending: bool = false,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
     synced_hwnd: ?win32.HWND = null,
@@ -101,7 +101,7 @@ fn syncCycles(app: *App, hwnd: win32.HWND) void {
     app.syncCyclesToFocused(client.character_name, hwnd);
 }
 
-fn foregroundProc(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const app = app_mod.g_app orelse return;
     app.wake();
     logForegroundEvent(hwnd);

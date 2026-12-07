@@ -717,11 +717,20 @@ def writes_through_capture(body):
 
 
 def check_win32(s):
-    """§8: where Win32 declarations live, win32.zig not logging, and window procedures' calling convention."""
+    """§8: where Win32 declarations live, handle types, win32.zig not logging, and window procedures' calling convention."""
     if s.path not in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             if re.search(r"\bextern\s+(\"\w*\"\s+)?fn\b", code):
                 s.add(i, "extern", "Win32 declarations live in platform/win32.zig")
+    if s.path in EXTERN_FILES:
+        for i, code in enumerate(s.codes):
+            m = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*(\??)\s*(\*anyopaque|(?:win32\.)?HANDLE|\*opaque\s*\{\s*\})\s*;", code)
+            if not m or m.group(1) == "HANDLE" or not re.search(r"(?:^|_)H[A-Z]", m.group(1)):
+                continue
+            if m.group(2):
+                s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
+            elif not m.group(3).startswith("*opaque"):
+                s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
     if s.path == "platform/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):

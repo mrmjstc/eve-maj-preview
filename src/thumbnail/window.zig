@@ -19,7 +19,7 @@ const slog = log.Scoped("thumbnail");
 pub const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 pub const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
 /// The window property on both windows that holds the source client's HWND.
-pub const SOURCE_HWND_PROP = "SOURCE_HWND";
+const SOURCE_HWND_PROP = "SOURCE_HWND";
 
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };
@@ -197,10 +197,10 @@ pub const ThumbnailWindow = struct {
             slog.debug("Failed to read the size of '{s}' to fill its background", .{self.character_name});
             return;
         }
-        const brush = win32.GetStockObject(win32.DC_BRUSH) orelse {
+        const brush: win32.HBRUSH = @ptrCast(win32.GetStockObject(win32.DC_BRUSH) orelse {
             slog.debug("Failed to get the DC brush to fill the background of '{s}'", .{self.character_name});
             return;
-        };
+        });
         _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
         _ = win32.FillRect(hdc, &rect, brush);
     }
@@ -315,6 +315,11 @@ pub fn showText(handles: Handles, position: config_mod.Position, size: Size) voi
     _ = win32.SetWindowPos(handles.text_hwnd, win32.HWND_TOPMOST, position.x, position.y, size.width, size.height, win32.SWP_NOACTIVATE);
     _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOWNA);
     _ = win32.UpdateWindow(handles.text_hwnd);
+}
+
+/// The client a thumbnail or its text overlay shows, from the property create sets; null for any other window.
+pub fn sourceHwnd(hwnd: win32.HWND) ?win32.HWND {
+    return @ptrCast(win32.GetPropA(hwnd, SOURCE_HWND_PROP) orelse return null);
 }
 
 /// Render cache GDI objects first, and the DWM thumbnail before the window it draws into.

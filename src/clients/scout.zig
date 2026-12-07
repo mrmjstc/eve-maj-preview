@@ -78,9 +78,9 @@ pub const Scout = struct {
     on_event: ?*const fn () void = null,
 
     const ProcessHooks = struct {
-        name_change: ?win32.HANDLE,
-        destroy: ?win32.HANDLE,
-        minimize: ?win32.HANDLE,
+        name_change: ?win32.HWINEVENTHOOK,
+        destroy: ?win32.HWINEVENTHOOK,
+        minimize: ?win32.HWINEVENTHOOK,
 
         fn unhook(self: ProcessHooks) void {
             if (self.name_change) |hook| _ = win32.UnhookWinEvent(hook);
@@ -559,7 +559,7 @@ fn trackIfMatching(scan: *const Scan, hwnd: win32.HWND) void {
     scout.updateWindowTitle(hwnd);
 }
 
-fn nameChangeCallback(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn nameChangeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     // The main window only, not child controls.
     if (id_object != 0) return;
 
@@ -569,7 +569,7 @@ fn nameChangeCallback(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, id_obje
     scout.reportEvent();
 }
 
-fn minimizeCallback(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn minimizeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     // The main window only, not child controls.
     if (id_object != 0) return;
 
@@ -579,7 +579,7 @@ fn minimizeCallback(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, id_object
     scout.reportEvent();
 }
 
-fn windowDestroyCallback(_: win32.HANDLE, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     // The main window only, not child controls.
     if (id_object != 0) return;
 
