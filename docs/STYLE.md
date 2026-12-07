@@ -52,7 +52,7 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 
 - **Deviation: constants.** Upstream Zig uses `snake_case` for constants. This codebase uses `SCREAMING_SNAKE` for module-level values (numbers, strings, IDs) so they stand out from locals. Keep it consistent; don't mix. Local `const` inside a function stays `snake_case`.
 - **Deviation: style values.** `dialog/knots/style.zig`'s `Style` values and theme are named like what they style (`pub const section: Style`), not `SCREAMING_SNAKE`. The plain numbers and colours there still are (`CONTROL_HEIGHT`, `BORDER`).
-- **Deviation: camelCase fields.** Only allowed where a struct mirrors an external schema it's read or written as: Win32 struct definitions in `platform/win32.zig`, or a JSON file parsed straight into a struct (`clients/auto_colors.zig`'s `File`). Config types aren't one: `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
+- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
 - **Deviation: Win32 message parameters.** Parameters carrying a Win32 message or hook's raw values keep their Win32 names, `wParam`, `lParam` and `nCode`, wherever they're passed on (window procedures, hook and enum callbacks, and helpers they hand them to). Never `lparam` or `code`. Other parameters of those callbacks follow the normal rules (`hwnd`, `msg`, `id_object`).
 - **Import aliases** use the file stem (`lines`, `wire`, `scout`). Add `_mod` only when the bare stem would clash with a field, local, parameter, capture, or declaration in that file (`config_mod`, because `config` is a common field name). Don't add `_mod` pre-emptively. The one exception is `platform/virtual_keys.zig`, imported as `vk` after the Win32 term (`VK_*`).
 - **Allocators**: `allocator` for a general allocator, `arena` when the caller is expected to pass an arena and the callee never frees. Not `alloc` or `gpa`.
@@ -197,7 +197,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 
 - [ ] One-line `//!` header
 - [ ] Imports ordered; `_mod` only where there's a clash; `slog` declared if the file logs
-- [ ] Constants `SCREAMING_SNAKE`, globals `g_`, fields and enum tags `snake_case` (unless mirroring Win32 or a JSON file read straight into a struct)
+- [ ] Constants `SCREAMING_SNAKE`, globals `g_`, fields and enum tags `snake_case` (unless mirroring Win32 or another program's JSON)
 - [ ] No comment that restates code; every `///` states a contract
 - [ ] Every comment is one sentence and still true of the code as it stands
 - [ ] No comment refers to code that no longer exists, and no doc comment sits on the wrong declaration

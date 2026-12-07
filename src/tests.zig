@@ -18,6 +18,7 @@ test {
     _ = @import("chatlog/routing.zig");
     _ = @import("chatlog/tail_math.zig");
     _ = @import("chatlog/utf16.zig");
+    _ = @import("clients/auto_colors.zig");
     _ = @import("clients/exclusions.zig");
     _ = @import("clients/roster.zig");
     _ = @import("clients/scout.zig");

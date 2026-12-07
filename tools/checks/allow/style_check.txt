@@ -66,8 +66,6 @@ message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window
 # Built from the Button enum above it, so it can't sit with the constants.
 
 # §2 deviation, fields mirroring a saved file's JSON keys, which existing files already use.
-field-case clients/auto_colors.zig systemColors:  # data/colors.json's key
-field-case clients/auto_colors.zig characterColors:  # data/colors.json's key
 
 # http_client.Session.fetch logs its own failures, so its callers may stop without logging again.
 bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure

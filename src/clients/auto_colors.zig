@@ -22,8 +22,12 @@ pub const AutoColorStore = struct {
     is_file_unreadable: bool = false,
 
     const File = struct {
-        systemColors: []const Entry = &.{},
-        characterColors: []const Entry = &.{},
+        /// Borrows from the parsed file, or from the colours being saved.
+        system_colors: []const Entry = &.{},
+        /// Borrows from the parsed file, or from the colours being saved.
+        character_colors: []const Entry = &.{},
+
+        pub const Wire = wire.Wire(File);
     };
 
     const Entry = struct {
@@ -127,15 +131,20 @@ pub const AutoColorStore = struct {
         };
         defer self.allocator.free(content);
 
-        const parsed = wire.parse(File, self.allocator, content) catch |err| {
+        const parsed = wire.parse(File.Wire, self.allocator, content) catch |err| {
             slog.warn("Failed to parse '{s}', so it isn't saved over: {}", .{ AUTO_COLORS_FILE, err });
             self.is_file_unreadable = true;
             return;
         };
         defer parsed.deinit();
+        const file = wire.fromWire(File, parsed.value, self.allocator) catch |err| {
+            slog.warn("Failed to read the colours in '{s}', so it isn't saved over: {}", .{ AUTO_COLORS_FILE, err });
+            self.is_file_unreadable = true;
+            return;
+        };
 
-        self.loadEntries(&self.system, parsed.value.systemColors);
-        self.loadEntries(&self.character, parsed.value.characterColors);
+        self.loadEntries(&self.system, file.system_colors);
+        self.loadEntries(&self.character, file.character_colors);
     }
 
     fn loadEntries(self: *AutoColorStore, store: *color_mod.AutoColors, entries: []const Entry) void {
@@ -164,17 +173,17 @@ pub const AutoColorStore = struct {
         defer arena.deinit();
 
         const file: File = .{
-            .systemColors = entriesToWire(arena.allocator(), &self.system) catch |err| {
+            .system_colors = entriesToWire(arena.allocator(), &self.system) catch |err| {
                 slog.warn("Failed to save system colors: {}", .{err});
                 return;
             },
-            .characterColors = entriesToWire(arena.allocator(), &self.character) catch |err| {
+            .character_colors = entriesToWire(arena.allocator(), &self.character) catch |err| {
                 slog.warn("Failed to save character colors: {}", .{err});
                 return;
             },
         };
 
-        const json = std.json.Stringify.valueAlloc(self.allocator, file, .{ .whitespace = .indent_2 }) catch |err| {
+        const json = std.json.Stringify.valueAlloc(self.allocator, wire.toWire(File, file), .{ .whitespace = .indent_2 }) catch |err| {
             slog.warn("Failed to serialize auto colors: {}", .{err});
             return;
         };
@@ -191,3 +200,20 @@ pub const AutoColorStore = struct {
         return saved;
     }
 };
+
+const testing = std.testing;
+
+test "the colours file keeps its camelCase keys and hex colours" {
+    const entries = [_]AutoColorStore.Entry{.{ .name = "Jita", .color = .{ .value = 0xFF102030 } }};
+    const json = try std.json.Stringify.valueAlloc(testing.allocator, wire.toWire(AutoColorStore.File, .{ .system_colors = &entries }), .{});
+    defer testing.allocator.free(json);
+    try testing.expectEqualStrings("{\"systemColors\":[{\"name\":\"Jita\",\"color\":\"0xFF102030\"}],\"characterColors\":[]}", json);
+}
+
+test "a colours file saved before the rename still loads" {
+    const parsed = try wire.parse(AutoColorStore.File.Wire, testing.allocator, "{\"systemColors\":[{\"name\":\"Jita\",\"color\":\"0xFF102030\"}],\"characterColors\":[{\"name\":\"Pilot\",\"color\":\"0xFF405060\"}]}");
+    defer parsed.deinit();
+    const file = try wire.fromWire(AutoColorStore.File, parsed.value, testing.allocator);
+    try testing.expectEqualStrings("Jita", file.system_colors[0].name);
+    try testing.expectEqual(@as(u32, 0xFF405060), file.character_colors[0].color.value);
+}
