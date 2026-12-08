@@ -45,6 +45,24 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Updates**: One-click updates from GitHub, with optional Auto-Update
 - **No Telemetry**: I don't need to know you're using the app, that's insane
 
+## Performance
+
+How much CPU each preview tool uses with 20 EVE clients open and log reading (system names, alerts) turned on. Lower is better.
+
+| Tool | Idle | Chat and combat logs updating | Switching clients | Memory |
+|---|---|---|---|---|
+| **EVE-Maj Preview** | **0.53** | **1.07** | **1.91** | **11 MB** |
+| EVE-APM Preview 0.9.9 | 0.88 | 2.53 | 4.21 | 14 MB |
+| EVE-X-Preview 1.7.0.8 | 14.02 | 14.28 | 16.66 | 18 MB |
+| EVE-IW-Preview 0.20.22 | 13.45 | 29.95 | 25.05 | 121 MB |
+| EVE-O Preview 10.1.0.34 | 18.25 | 17.14 | 36.33 | 148 MB |
+| Nicotine 0.6.0 (doesn't read logs) | 23.63 | 23.68 | 24.96 | 65 MB |
+| EVE-MultiPreview 3.1.15 | 8.25 | 60.56 | 46.94 | 146 MB |
+
+CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 1.07 is about 0.1% of one core.
+
+Measured in a virtual machine running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. The raw data, including runs with log reading off, is in [docs/benchmarks](docs/benchmarks/README.md).
+
 ## Installation
 
 Download the latest release, either:
