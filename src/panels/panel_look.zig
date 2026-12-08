@@ -21,6 +21,8 @@ pub const Visibility = struct {
     had_characters: bool = false,
     /// When EVE lost focus, in ms since boot; null while it has it.
     focus_lost_ms: ?u64 = null,
+    /// Set by dismiss(): hidden, with its setting left on, until force() or release().
+    is_dismissed: bool = false,
 
     pub const Conditions = struct {
         hides_without_characters: bool,
@@ -31,6 +33,7 @@ pub const Visibility = struct {
     };
 
     pub fn allows(self: Visibility, conditions: Conditions) bool {
+        if (self.is_dismissed) return false;
         if (conditions.hides_without_characters and !conditions.any_character_logged_in and !self.is_forced_visible) return false;
         if (!conditions.hides_without_focus or self.is_focus_forced) return true;
         const lost_ms = self.focus_lost_ms orelse return true;
@@ -52,11 +55,19 @@ pub const Visibility = struct {
     pub fn force(self: *Visibility) void {
         self.is_forced_visible = true;
         self.is_focus_forced = true;
+        self.is_dismissed = false;
     }
 
     pub fn release(self: *Visibility) void {
         self.is_forced_visible = false;
         self.is_focus_forced = false;
+        self.is_dismissed = false;
+    }
+
+    /// The close button, tray toggle or hotkey hid the panel for this session.
+    pub fn dismiss(self: *Visibility) void {
+        self.release();
+        self.is_dismissed = true;
     }
 
     /// Per tick.
@@ -183,6 +194,14 @@ test "forcing a panel keeps it up until EVE next has focus, then auto-hide resum
     visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = true }, 9100);
     visibility.note(lost, 9200);
     try testing.expect(!visibility.allows(focusHideAt(9800)));
+}
+
+test "a dismissed panel stays hidden whatever the conditions, until forced" {
+    var visibility: Visibility = .{};
+    visibility.dismiss();
+    try testing.expect(!visibility.allows(.{ .hides_without_characters = false, .any_character_logged_in = true }));
+    visibility.force();
+    try testing.expect(visibility.allows(.{ .hides_without_characters = false, .any_character_logged_in = true }));
 }
 
 test "allowsFor reads the auto-hide settings of a panel's section" {

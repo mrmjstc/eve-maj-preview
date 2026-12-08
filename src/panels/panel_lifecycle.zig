@@ -1,4 +1,4 @@
-//! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off; main thread only.
+//! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off, or hides the Map; main thread only.
 const win32 = @import("../platform/win32.zig");
 const config_mod = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
@@ -22,6 +22,11 @@ pub fn sync(panel: anytype, context: panel_host.Context) void {
 /// Turns a visible panel off, else on and past its auto-hide; `panel` as for sync, with a `setShown` method too.
 pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) void {
     if (is_visible) return close(panel, context.store);
+    show(panel, context);
+}
+
+/// Turns the panel's `show` setting on and shows it past its auto-hide; `panel` as for toggle.
+pub fn show(panel: anytype, context: panel_host.Context) void {
     panel.setShown(context.store, true);
     panel.visibility.force();
     sync(panel, context);

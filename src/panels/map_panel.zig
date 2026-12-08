@@ -111,9 +111,17 @@ pub const MapPanel = struct {
         self.redraw();
     }
 
-    /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
+    /// Keyed on isVisible(), not the window: a visible map is dismissed, and a hidden one is forced on past its auto-hide.
     pub fn toggle(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
+        if (self.isVisible(&context.store.live, any_character_logged_in)) return self.dismiss();
+        panel_lifecycle.show(self, context);
+        self.redraw();
+    }
+
+    /// Hides the window until the tray or a hotkey shows it, or the app restarts.
+    fn dismiss(self: *MapPanel) void {
+        self.visibility.dismiss();
+        if (self.window) |*window| self.hideWindow(window);
     }
 
     /// Matches the window to map_panel.show, its position and regions, for a change made in the config dialog or by a new profile.
@@ -352,9 +360,7 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
     }
     switch (msg) {
         win32.WM_CLOSE => {
-            const map_panel = owner orelse return 0;
-            const window = if (map_panel.window) |*open| open else return 0;
-            panel_lifecycle.close(map_panel, window.store);
+            if (owner) |map_panel| map_panel.dismiss();
             return 0;
         },
         else => {},

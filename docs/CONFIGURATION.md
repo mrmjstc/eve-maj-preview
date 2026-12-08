@@ -440,7 +440,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, turns this off. |
+| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, hides it until shown again or the app restarts, leaving this on. |
 | `x`, `y` | int | `330`, `60` | screen | |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
