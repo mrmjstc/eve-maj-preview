@@ -6,9 +6,11 @@ const config_mod = @import("config.zig");
 const update = @import("update.zig");
 const app_mod = @import("app.zig");
 const knots_host = @import("dialog/knots/host.zig");
+const hotkey_groups = @import("dialog/knots/tabs/hotkey_groups.zig");
 const scout = @import("clients/scout.zig");
 const url = @import("protocol/url.zig");
 const messages = @import("messages.zig");
+const lang = @import("lang/lang.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
@@ -25,10 +27,11 @@ const IDM_CLOSE_ALL_CLIENTS = 1008;
 const IDM_TOGGLE_NOTIFICATION_HISTORY = 1009;
 const IDM_CLEAR_NOTIFICATION_HISTORY = 1010;
 const IDM_TOGGLE_TRAVEL_MODE = 1011;
-const IDM_RESTORE_SAVED_POSITIONS = 1012;
+const IDM_MOVE_TO_SAVED_POSITIONS = 1012;
 const IDM_TOGGLE_ALERT_MUTE = 1013;
 const IDM_TOGGLE_MAP_PANEL = 1014;
 const IDM_TOGGLE_INTEL_PANEL = 1015;
+const IDM_MINIMIZE_ALL_CLIENTS = 1016;
 const IDM_PROFILE_BASE = 2000;
 const IDM_CLOSE_GROUP_BASE = 3000;
 const IDM_MINIMIZE_GROUP_BASE = 4000;
@@ -42,19 +45,23 @@ const MAX_GROUP_ITEMS = 1000;
 /// How often a missing icon is added again, in case Explorer's TaskbarCreated never arrives.
 const RETRY_INTERVAL_MS: u64 = 5000;
 
+/// Long enough for any release's version; the About tab uses the same size.
+const VERSION_TEXT_MAX = 64;
+
 /// The items that run a global action, as a hotkey or protocol link would; the rest the tray handles itself.
 const MENU_ACTIONS = [_]MenuAction{
     .{ .id = IDM_TOGGLE_DRAGGING, .action = .toggle_dragging },
     .{ .id = IDM_TOGGLE_AUTO_MINIMIZE, .action = .toggle_auto_minimize },
     .{ .id = IDM_TOGGLE_TRAVEL_MODE, .action = .toggle_travel_mode },
     .{ .id = IDM_TOGGLE_VISIBILITY, .action = .toggle_visibility },
-    .{ .id = IDM_RESTORE_SAVED_POSITIONS, .action = .move_to_saved_positions },
+    .{ .id = IDM_MOVE_TO_SAVED_POSITIONS, .action = .move_to_saved_positions },
     .{ .id = IDM_TOGGLE_NOTIFICATION_HISTORY, .action = .toggle_notification_history },
     .{ .id = IDM_CLEAR_NOTIFICATION_HISTORY, .action = .clear_notification_history },
     .{ .id = IDM_TOGGLE_MAP_PANEL, .action = .toggle_map_panel },
     .{ .id = IDM_TOGGLE_INTEL_PANEL, .action = .toggle_intel_panel },
     .{ .id = IDM_TOGGLE_ALERT_MUTE, .action = .toggle_alert_mute },
     .{ .id = IDM_SUSPEND_HOTKEYS, .action = .suspend_hotkeys },
+    .{ .id = IDM_MINIMIZE_ALL_CLIENTS, .action = .minimize_all },
     .{ .id = IDM_CLOSE_ALL_CLIENTS, .action = .close_all },
 };
 /// The items handleMenuCommand runs itself, which no menu action may take.
@@ -82,6 +89,11 @@ const MenuAction = struct {
 const GroupCommand = struct {
     group_index: usize,
     action: url.GroupAction,
+};
+
+const ItemState = struct {
+    is_checked: bool = false,
+    is_enabled: bool = true,
 };
 
 pub const Icon = struct {
@@ -214,54 +226,59 @@ pub const Icon = struct {
             return;
         };
         defer _ = win32.DestroyMenu(menu);
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena.deinit();
 
-        // Destroyed along with `menu`.
-        const profile_menu = win32.CreatePopupMenu() orelse {
-            slog.err("Failed to create profile submenu", .{});
-            return;
-        };
-        self.appendProfiles(app.io, profile_menu, config.profile_name);
+        // The update item goes first, where it's easy to see and far from Close All Clients.
+        appendUpdate(menu, app.io, arena.allocator());
 
-        _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(profile_menu), "Load Profile");
-        _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_OPEN_CONFIG, "Open Configuration...");
-        _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
-
-        const thumbnail_set = app.rebuilt.thumbnail_set;
-        appendChecked(menu, config.interaction.enable_dragging, IDM_TOGGLE_DRAGGING, "Enable Dragging");
-        appendChecked(menu, app.persistent.auto_minimizer.isEnabled(config), IDM_TOGGLE_AUTO_MINIMIZE, "Enable Auto-Minimize");
-        appendChecked(menu, config.travel.enabled, IDM_TOGGLE_TRAVEL_MODE, "Enable Travel Mode");
-        if (config.display.view_mode == .nothing) {
-            _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
+        appendItem(menu, IDM_OPEN_CONFIG, lang.text("Open EVE-Maj Preview Settings"), .{});
+        // Shows Settings in bold, since double-clicking the icon opens it.
+        _ = win32.SetMenuDefaultItem(menu, IDM_OPEN_CONFIG, win32.FALSE);
+        if (win32.CreatePopupMenu()) |profile_menu| {
+            self.appendProfiles(app.io, profile_menu, config.profile_name);
+            appendSubmenu(menu, profile_menu, lang.text("Load Profile"));
         } else {
-            appendChecked(menu, if (thumbnail_set) |p| p.thumbnailsShown() else false, IDM_TOGGLE_VISIBILITY, "Show Thumbnails");
+            slog.err("Failed to create profile submenu", .{});
         }
-        _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_RESTORE_SAVED_POSITIONS, "Restore Saved Positions");
-        _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
+        appendSeparator(menu);
 
-        appendChecked(menu, app.persistent.history_panel.isVisible(config, scout.anyCharacterLoggedIn(app.scout.getWindows())), IDM_TOGGLE_NOTIFICATION_HISTORY, "Show Alert History");
-        _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_CLEAR_NOTIFICATION_HISTORY, "Clear Alert History");
-        appendChecked(menu, app.persistent.map_panel.isVisible(config, scout.anyCharacterLoggedIn(app.scout.getWindows())), IDM_TOGGLE_MAP_PANEL, "Show Map");
-        appendChecked(menu, app.isIntelPanelVisible(), IDM_TOGGLE_INTEL_PANEL, "Show Intel Panel");
-        appendChecked(menu, app.persistent.notifications.alert_effects.is_muted, IDM_TOGGLE_ALERT_MUTE, "Mute Audio Alerts");
-        _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
+        const view_mode = config.display.view_mode;
+        const any_character_logged_in = scout.anyCharacterLoggedIn(app.scout.getWindows());
+        const are_thumbnails_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnailsShown() else false;
+        // Client List view has no thumbnails, so there the visibility toggle shows and hides the list.
+        const visibility_label = if (view_mode == .client_list) lang.text("Show Client List") else lang.text("Show Thumbnails");
+        if (view_mode != .nothing) appendItem(menu, IDM_TOGGLE_VISIBILITY, visibility_label, .{ .is_checked = are_thumbnails_shown });
+        appendItem(menu, IDM_TOGGLE_MAP_PANEL, lang.text("Show Map"), .{ .is_checked = app.persistent.map_panel.isVisible(config, any_character_logged_in) });
+        appendItem(menu, IDM_TOGGLE_INTEL_PANEL, lang.text("Show Intel Panel"), .{ .is_checked = app.isIntelPanelVisible() });
+        appendItem(menu, IDM_TOGGLE_NOTIFICATION_HISTORY, lang.text("Show Alert History"), .{ .is_checked = app.persistent.history_panel.isVisible(config, any_character_logged_in) });
+        appendItem(menu, IDM_CLEAR_NOTIFICATION_HISTORY, lang.text("Clear Alert History"), .{});
+        appendSeparator(menu);
+
+        // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.
+        if (view_mode.showsThumbnails() and !config.interaction.click_through) {
+            appendItem(menu, IDM_TOGGLE_DRAGGING, lang.text("Enable Dragging"), .{ .is_checked = config.interaction.enable_dragging });
+        }
+        appendItem(menu, IDM_TOGGLE_AUTO_MINIMIZE, lang.text("Enable Auto-Minimize"), .{ .is_checked = app.persistent.auto_minimizer.isEnabled(config) });
+        appendItem(menu, IDM_TOGGLE_TRAVEL_MODE, lang.text("Enable Travel Mode"), .{ .is_checked = config.travel.enabled });
+        appendSeparator(menu);
 
         if (app.rebuilt.hotkey_manager) |manager| {
-            appendChecked(menu, manager.areHotkeysSuspended(), IDM_SUSPEND_HOTKEYS, "Suspend Hotkeys");
-            _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
+            appendItem(menu, IDM_SUSPEND_HOTKEYS, lang.text("Suspend Hotkeys"), .{ .is_checked = manager.areHotkeysSuspended() });
         }
+        appendItem(menu, IDM_TOGGLE_ALERT_MUTE, lang.text("Mute Audio Alerts"), .{ .is_checked = app.persistent.notifications.alert_effects.is_muted });
+        appendSeparator(menu);
 
-        if (update.g_update_status.isAvailable(app.io)) {
-            _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_UPDATE, "Update Available!");
-            _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
-        }
-
-        _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_CLOSE_ALL_CLIENTS, "Close All Clients");
+        // Ordered from least to most destructive, ending with Close All Clients.
+        appendItem(menu, IDM_MOVE_TO_SAVED_POSITIONS, lang.text("Move Windows to Saved Positions"), .{});
+        appendItem(menu, IDM_MINIMIZE_ALL_CLIENTS, lang.text("Minimize All Clients"), .{});
         // The saved groups, which a group command runs against, as from a hotkey or link.
         const saved_groups = app.store.saved.hotkey_groups.items;
-        self.appendGroupMenu(menu, saved_groups, IDM_MINIMIZE_GROUP_BASE, "Minimize Group");
-        self.appendGroupMenu(menu, saved_groups, IDM_CLOSE_GROUP_BASE, "Close Group");
-        _ = win32.AppendMenuA(menu, win32.MF_SEPARATOR, 0, null);
-        _ = win32.AppendMenuA(menu, win32.MF_STRING, IDM_EXIT, "Exit");
+        appendGroupMenu(menu, arena.allocator(), saved_groups, IDM_MINIMIZE_GROUP_BASE, lang.text("Minimize Group"));
+        appendGroupMenu(menu, arena.allocator(), saved_groups, IDM_CLOSE_GROUP_BASE, lang.text("Close Group"));
+        appendItem(menu, IDM_CLOSE_ALL_CLIENTS, lang.text("Close All Clients"), .{});
+        appendSeparator(menu);
+        appendItem(menu, IDM_EXIT, lang.text("Exit"), .{});
 
         // Without this the menu stays open when clicking elsewhere.
         _ = focus_grant.setForegroundWindow(self.hwnd);
@@ -277,41 +294,13 @@ pub const Icon = struct {
         };
 
         if (self.profiles.items.len == 0) {
-            _ = win32.AppendMenuA(profile_menu, win32.MF_STRING, 0, "(No profiles found)");
+            appendItem(profile_menu, 0, lang.text("(No profiles found)"), .{ .is_enabled = false });
             return;
         }
         const shown = self.profiles.items[0..@min(self.profiles.items.len, MAX_PROFILE_ITEMS)];
         for (shown, 0..) |profile, i| {
-            const terminated_profile = self.allocator.dupeSentinel(u8, profile, 0) catch |err| {
-                slog.warn("Failed to copy profile name '{s}' for tray menu: {}", .{ profile, err });
-                continue;
-            };
-            defer self.allocator.free(terminated_profile);
-            appendChecked(profile_menu, std.mem.eql(u8, profile, current_profile), IDM_PROFILE_BASE + i, terminated_profile);
+            appendItem(profile_menu, IDM_PROFILE_BASE + i, config_mod.profileDisplayName(profile), .{ .is_checked = std.mem.eql(u8, profile, current_profile) });
         }
-    }
-
-    /// Each item's ID is `id_base` plus its group index.
-    fn appendGroupMenu(self: *const Icon, menu: win32.HMENU, groups: []const config_mod.HotkeyGroup, id_base: usize, label: [*:0]const u8) void {
-        if (groups.len == 0) {
-            _ = win32.AppendMenuA(menu, win32.MF_STRING | win32.MF_GRAYED, 0, label);
-            return;
-        }
-        // Destroyed along with `menu`.
-        const group_menu = win32.CreatePopupMenu() orelse {
-            slog.err("Failed to create the '{s}' submenu", .{std.mem.span(label)});
-            return;
-        };
-        for (groups[0..@min(groups.len, MAX_GROUP_ITEMS)], 0..) |*group, i| {
-            var name_buf: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
-            const terminated_name = self.allocator.dupeSentinel(u8, group.displayName(&name_buf, i), 0) catch |err| {
-                slog.warn("Failed to copy group name '{s}' for tray menu: {}", .{ group.name, err });
-                continue;
-            };
-            defer self.allocator.free(terminated_name);
-            _ = win32.AppendMenuA(group_menu, win32.MF_STRING, id_base + i, terminated_name);
-        }
-        _ = win32.AppendMenuA(menu, win32.MF_POPUP, @intFromPtr(group_menu), label);
     }
 
     pub fn handleMenuCommand(self: *const Icon, command_id: u16, app: *App) void {
@@ -371,8 +360,49 @@ fn groupCommand(command_id: u16) ?GroupCommand {
     return null;
 }
 
-fn appendChecked(menu: win32.HMENU, is_checked: bool, id: usize, label: [*:0]const u8) void {
-    var flags: u32 = win32.MF_STRING;
-    if (is_checked) flags |= win32.MF_CHECKED;
-    _ = win32.AppendMenuA(menu, flags, id, label);
+/// Adds the update item, naming the new version, but only while an update is waiting.
+fn appendUpdate(menu: win32.HMENU, io: std.Io, arena: std.mem.Allocator) void {
+    var version_buffer: [VERSION_TEXT_MAX]u8 = undefined;
+    const version = update.g_update_status.terminatedVersion(io, &version_buffer) orelse return;
+    const label = lang.format(arena, "Update to {version}\u{2026}", .{ .version = version }) catch |err| {
+        slog.warn("Failed to word the tray's update item: {}", .{err});
+        return;
+    };
+    appendItem(menu, IDM_UPDATE, label, .{});
+    appendSeparator(menu);
+}
+
+/// Each group's item ID is `id_base` plus its index.
+fn appendGroupMenu(menu: win32.HMENU, arena: std.mem.Allocator, groups: []const config_mod.HotkeyGroup, id_base: usize, label: []const u8) void {
+    const group_menu = win32.CreatePopupMenu() orelse {
+        slog.err("Failed to create the '{s}' submenu", .{label});
+        return;
+    };
+    if (groups.len == 0) appendItem(group_menu, 0, lang.text("(No groups found)"), .{ .is_enabled = false });
+    for (groups[0..@min(groups.len, MAX_GROUP_ITEMS)], 0..) |group, i| {
+        const name = if (group.name.len > 0) group.name else lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = i + 1 }) catch |err| {
+            slog.warn("Failed to name unnamed group {d} for the tray menu: {}", .{ i + 1, err });
+            continue;
+        };
+        appendItem(group_menu, id_base + i, name, .{});
+    }
+    appendSubmenu(menu, group_menu, label);
+}
+
+fn appendItem(menu: win32.HMENU, id: usize, text: []const u8, state: ItemState) void {
+    var flags: win32.UINT = win32.MF_STRING;
+    if (state.is_checked) flags |= win32.MF_CHECKED;
+    if (!state.is_enabled) flags |= win32.MF_GRAYED;
+    if (!win32.appendMenuText(menu, flags, id, text)) slog.warn("Failed to add '{s}' to the tray menu", .{text});
+}
+
+/// Takes ownership of `submenu`: `menu` destroys it, or this does if it can't be added.
+fn appendSubmenu(menu: win32.HMENU, submenu: win32.HMENU, text: []const u8) void {
+    if (win32.appendMenuText(menu, win32.MF_POPUP, @intFromPtr(submenu), text)) return;
+    slog.warn("Failed to add the '{s}' submenu to the tray menu", .{text});
+    _ = win32.DestroyMenu(submenu);
+}
+
+fn appendSeparator(menu: win32.HMENU) void {
+    _ = win32.AppendMenuW(menu, win32.MF_SEPARATOR, 0, null);
 }

@@ -998,7 +998,7 @@
   "Imported into new profile '{name}'": "Импортировано в новый профиль '{name}'",
   "Imported into profile '{name}'": "Импортировано в профиль '{name}'",
   "Reset profile '{name}' to defaults (kept as a backup)": "Профиль '{name}' сброшен к значениям по умолчанию (сохранена резервная копия)",
-  "EVE-Maj Preview Configuration": "Конфигурация EVE-Maj Preview",
+  "EVE-Maj Preview Settings": "Настройки EVE-Maj Preview",
   "Select Settings File": "Выберите файл настроек",
   "Select Sound File": "Выберите звуковой файл",
   "Failed to fetch prices from ESI.": "Не удалось получить цены из ESI.",
@@ -1264,5 +1264,17 @@
   "7 Days": "7 дней",
   "30 Days": "30 дней",
   "Minimize": "Свернуть",
-  "Maximize": "Развернуть"
+  "Maximize": "Развернуть",
+  "Update to {version}…": "Обновить до {version}…",
+  "Open EVE-Maj Preview Settings": "Открыть настройки EVE-Maj Preview",
+  "Load Profile": "Загрузить профиль",
+  "(No profiles found)": "(Профили не найдены)",
+  "(No groups found)": "(Группы не найдены)",
+  "Show Thumbnails": "Показывать миниатюры",
+  "Show Client List": "Показывать список клиентов",
+  "Show Map": "Показывать карту",
+  "Show Intel Panel": "Показывать панель разведки",
+  "Show Alert History": "Показывать историю оповещений",
+  "Suspend Hotkeys": "Приостановить горячие клавиши",
+  "Exit": "Выход"
 }

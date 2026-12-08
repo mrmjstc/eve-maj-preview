@@ -42,7 +42,7 @@ const Session = session_mod.Session;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-const WINDOW_TITLE = "EVE-Maj Preview Configuration";
+const WINDOW_TITLE = "EVE-Maj Preview Settings";
 /// In logical pixels, like designWidth's; knots has no zoom yet.
 const DESIGN_HEIGHT = 990;
 const DEFAULT_POSITION: win32.POINT = .{ .x = 20, .y = 20 };
@@ -333,9 +333,9 @@ pub const Host = struct {
             return true;
         }
         const message = if (self.session.isDirty())
-            "The configuration window closed after repeated errors, and its unsaved changes were lost. The log has the details."
+            "The settings window closed after repeated errors, and its unsaved changes were lost. The log has the details."
         else
-            "The configuration window closed after repeated errors. The log has the details.";
+            "The settings window closed after repeated errors. The log has the details.";
         _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
         return false;
     }
@@ -382,7 +382,7 @@ pub const Host = struct {
             }) catch |err| {
                 self.removePlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
-                _ = win32.MessageBoxA(null, "The configuration window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+                _ = win32.MessageBoxA(null, "The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
                 return;
             },
         };

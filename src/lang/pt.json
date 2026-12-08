@@ -998,7 +998,7 @@
   "Imported into new profile '{name}'": "Importado para o novo perfil '{name}'",
   "Imported into profile '{name}'": "Importado para o perfil '{name}'",
   "Reset profile '{name}' to defaults (kept as a backup)": "Perfil '{name}' redefinido para o padrão (mantido como backup)",
-  "EVE-Maj Preview Configuration": "Configuração do EVE-Maj Preview",
+  "EVE-Maj Preview Settings": "Configurações do EVE-Maj Preview",
   "Select Settings File": "Selecionar Arquivo de Configurações",
   "Select Sound File": "Selecionar Arquivo de Som",
   "Failed to fetch prices from ESI.": "Falha ao buscar preços da ESI.",
@@ -1264,5 +1264,17 @@
   "7 Days": "7 dias",
   "30 Days": "30 dias",
   "Minimize": "Minimizar",
-  "Maximize": "Maximizar"
+  "Maximize": "Maximizar",
+  "Update to {version}…": "Atualizar para {version}…",
+  "Open EVE-Maj Preview Settings": "Abrir as configurações do EVE-Maj Preview",
+  "Load Profile": "Carregar Perfil",
+  "(No profiles found)": "(Nenhum perfil encontrado)",
+  "(No groups found)": "(Nenhum grupo encontrado)",
+  "Show Thumbnails": "Mostrar Miniaturas",
+  "Show Client List": "Mostrar Lista de Clientes",
+  "Show Map": "Mostrar Mapa",
+  "Show Intel Panel": "Mostrar Painel de intel",
+  "Show Alert History": "Mostrar Histórico de Alertas",
+  "Suspend Hotkeys": "Suspender Atalhos",
+  "Exit": "Sair"
 }

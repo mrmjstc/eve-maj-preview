@@ -74,6 +74,7 @@ Add a comment only when it explains why something is done, a non-obvious invaria
 
 - Never restate what the code does. No comments on obvious control flow, assignments, calls, or straightforward logic.
 - Keep comments terse: one short sentence or less, judged by what it says, not its punctuation. No comment blocks, section headers (`// ==== Helpers ====`), or narrating the implementation.
+- Short isn't cryptic. Write a plain sentence that reads right the first time: give it a subject and a verb, name what "it" or "that" means, and don't drop the words that connect the clauses. If a comment only fits by reading like a riddle, cut what it says rather than how it says it: `// Shown at the top, so it isn't mistaken for Close All Clients` rather than `// Top: seen, away from Close All`.
 - Two clauses may share a sentence with `;`. A comment that needs a third is carrying too much: shrink the signature, or move each fact onto the field it belongs to.
 - Don't add comments just because you changed nearby code. Remove or fix redundant or inaccurate comments in code you touch.
 - Judge a comment against the whole file and its callers, not the lines around it: what it claims may have changed further down, or a caller may already do what it describes.

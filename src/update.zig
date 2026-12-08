@@ -43,15 +43,6 @@ pub const Status = struct {
         self.freeLocked();
     }
 
-    pub fn isAvailable(self: *Status, io: std.Io) bool {
-        self.mutex.lock(io) catch |err| {
-            slog.warn("Failed to lock update status mutex: {}", .{err});
-            return false;
-        };
-        defer self.mutex.unlock(io);
-        return self.found != null;
-    }
-
     /// Null if no update is available or the version doesn't fit in `buf`.
     pub fn terminatedVersion(self: *Status, io: std.Io, buf: []u8) ?[:0]const u8 {
         self.mutex.lock(io) catch |err| {

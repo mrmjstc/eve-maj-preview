@@ -670,7 +670,10 @@ pub const App = struct {
 
     fn toggleIntelPanel(self: *App) void {
         const presence = self.panelPresence();
-        self.persistent.intel_panel.toggle(self.panelContext(), presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
+        const is_map_shown = self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in);
+        self.persistent.intel_panel.toggle(self.panelContext(), presence, is_map_shown);
+        // An attached Intel Panel is drawn inside the map, so turning it on has to show the map as well.
+        if (self.store.live.intel_panel.attached and !is_map_shown) self.toggleMapPanel();
     }
 
     pub fn isIntelPanelVisible(self: *const App) bool {

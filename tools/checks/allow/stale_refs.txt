@@ -46,3 +46,5 @@ device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
 was_maximized  # named to explain why no such state is kept
+# The app's command line.
+p  # the -p short form of --profile

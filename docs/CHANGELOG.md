@@ -26,8 +26,9 @@
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
 - Profile switches and view-mode changes are much faster
 - Log alerts and system changes show about twice as fast
-- Configuration window redesigned: own title bar, settings regrouped by area, and one look shared with the panels and map
+- Settings window (formerly Configuration) redesigned: own title bar, settings regrouped by area, and one look shared with the panels and map
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
+- Tray menu regrouped and translated, with Minimize All Clients and the waiting update's version; Restore Saved Positions is now Move Windows to Saved Positions
 - Client List rates have their own switches and show their units
 - Notifications are now called alerts
 - Log Monitoring is shared by every profile
@@ -52,6 +53,7 @@
 - Client List: Client 2 sorts before Client 10, and the list keeps its own position instead of moving the thumbnails
 - Auto-move still corrects a client that was loading during a profile switch
 - A newly opened client no longer leaves auto-hidden thumbnails hidden
+- Tray menu: Show Intel Panel shows a hidden map, items that can't work are hidden, group names keep accents and `&`, and profiles show without `.json`
 
 ## [1.0.9] - 2026-10-29
 

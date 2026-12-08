@@ -998,7 +998,7 @@
   "Imported into new profile '{name}'": "Zaimportowano do nowego profilu '{name}'",
   "Imported into profile '{name}'": "Zaimportowano do profilu '{name}'",
   "Reset profile '{name}' to defaults (kept as a backup)": "Zresetowano profil '{name}' do domyślnych (zachowano kopię zapasową)",
-  "EVE-Maj Preview Configuration": "Konfiguracja EVE-Maj Preview",
+  "EVE-Maj Preview Settings": "Ustawienia EVE-Maj Preview",
   "Select Settings File": "Wybierz plik ustawień",
   "Select Sound File": "Wybierz plik dźwiękowy",
   "Failed to fetch prices from ESI.": "Nie udało się pobrać cen z ESI.",
@@ -1264,5 +1264,17 @@
   "7 Days": "7 dni",
   "30 Days": "30 dni",
   "Minimize": "Minimalizuj",
-  "Maximize": "Maksymalizuj"
+  "Maximize": "Maksymalizuj",
+  "Update to {version}…": "Aktualizuj do {version}…",
+  "Open EVE-Maj Preview Settings": "Otwórz ustawienia EVE-Maj Preview",
+  "Load Profile": "Wczytaj profil",
+  "(No profiles found)": "(Nie znaleziono profili)",
+  "(No groups found)": "(Nie znaleziono grup)",
+  "Show Thumbnails": "Pokaż miniatury",
+  "Show Client List": "Pokaż listę klientów",
+  "Show Map": "Pokaż mapę",
+  "Show Intel Panel": "Pokaż panel intelu",
+  "Show Alert History": "Pokaż historię alertów",
+  "Suspend Hotkeys": "Wstrzymaj skróty",
+  "Exit": "Zakończ"
 }

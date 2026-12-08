@@ -694,12 +694,13 @@ pub extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv
 pub extern "kernel32" fn SetFileAttributesW(lpFileName: [*:0]const u16, dwFileAttributes: DWORD) callconv(.c) BOOL;
 
 pub extern "user32" fn CreatePopupMenu() callconv(.c) ?HMENU;
-pub extern "user32" fn AppendMenuA(
+pub extern "user32" fn AppendMenuW(
     hMenu: HMENU,
     uFlags: UINT,
     uIDNewItem: usize,
-    lpNewItem: ?LPCSTR,
+    lpNewItem: ?[*:0]const u16,
 ) callconv(.c) BOOL;
+pub extern "user32" fn SetMenuDefaultItem(hMenu: HMENU, uItem: UINT, fByPos: UINT) callconv(.c) BOOL;
 pub extern "user32" fn TrackPopupMenu(
     hMenu: HMENU,
     uFlags: UINT,
@@ -1522,6 +1523,30 @@ pub fn setClipboardText(text: []const u8) bool {
         return false;
     }
     return true;
+}
+
+/// The longest menu item text appendMenuText takes, in UTF-16 units.
+pub const MENU_TEXT_MAX_UNITS = 256;
+
+/// Adds an item showing UTF-8 `text` exactly, `&` as a plain character; false if `text` is invalid or too long, or Windows refuses it.
+pub fn appendMenuText(menu: HMENU, flags: UINT, id: usize, text: []const u8) bool {
+    const unit_count = std.unicode.calcUtf16LeLen(text) catch return false;
+    if (unit_count > MENU_TEXT_MAX_UNITS) return false;
+    var units: [MENU_TEXT_MAX_UNITS]u16 = undefined;
+    _ = std.unicode.utf8ToUtf16Le(&units, text) catch return false;
+
+    var escaped: [MENU_TEXT_MAX_UNITS * 2:0]u16 = undefined;
+    var length: usize = 0;
+    for (units[0..unit_count]) |unit| {
+        if (unit == '&') {
+            escaped[length] = '&';
+            length += 1;
+        }
+        escaped[length] = unit;
+        length += 1;
+    }
+    escaped[length] = 0;
+    return toBool(AppendMenuW(menu, flags, id, escaped[0..length :0]));
 }
 
 pub const GUID = extern struct {
