@@ -1104,8 +1104,8 @@ pub const icon_button_danger_text: Style = icon_button.with(.{
 pub const icon_button_disabled_text: Style = icon_button_disabled.with(.{ .font_size = .{ .px = 15 } });
 pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
-/// A roster beside its details outside a filling tab, both fitting their content; only the roster is inset, as the details' rows inset themselves.
-pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, ROW_INSET) };
+/// A roster beside its details outside a filling tab, both fitting their content; the roster sits as far from the card's side as from its top.
+pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, section.padding.?.top() - section.padding.?.left()) };
 /// A master-detail filling the rest of its section, for a tab that fills the window.
 pub const master_detail_fill: Style = master_detail.with(.{ .height = .grow() });
 /// A little over the height a space with Behavior and Order By needs, so picking another space doesn't resize the card.
