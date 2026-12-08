@@ -1112,7 +1112,7 @@
   "Enable Intel Panel": "Включить панель разведки",
   "Lists reports at any distance.": "Показывает сообщения на любом расстоянии.",
   "Enable Map": "Включить карту",
-  "A map of one region at a time, with its gates, security and who's there. Hover a system for its details.": "Карта одного региона: его врата, уровень безопасности и кто там находится. Наведите курсор на систему, чтобы увидеть подробности.",
+  "A map of one or more regions, with their gates, security and who's there. Hover a system for its details.": "Карта одного или нескольких регионов: их врата, уровень безопасности и кто там находится. Наведите курсор на систему, чтобы увидеть подробности.",
   "Pick a region with its Regions button, or click a gate leading out of the map.": "Выберите регион кнопкой Regions или нажмите на врата, ведущие за пределы карты.",
   "The panel's size and font. A bigger panel fits more system names.": "Размер и шрифт панели. На большей панели помещается больше названий систем.",
   "Names that don't fit show when you hover their system.": "Названия, которые не поместились, появляются при наведении на систему.",

@@ -1112,7 +1112,7 @@
   "Enable Intel Panel": "Activar panel de intel",
   "Lists reports at any distance.": "Muestra informes a cualquier distancia.",
   "Enable Map": "Activar mapa",
-  "A map of one region at a time, with its gates, security and who's there. Hover a system for its details.": "Un mapa de una región a la vez, con sus portales, su seguridad y quién está allí. Pasa el ratón sobre un sistema para ver sus detalles.",
+  "A map of one or more regions, with their gates, security and who's there. Hover a system for its details.": "Un mapa de una o varias regiones, con sus portales, su seguridad y quién está allí. Pasa el ratón sobre un sistema para ver sus detalles.",
   "Pick a region with its Regions button, or click a gate leading out of the map.": "Elige una región con el botón Regions, o haz clic en un portal que salga del mapa.",
   "The panel's size and font. A bigger panel fits more system names.": "El tamaño y la fuente del panel. Un panel más grande muestra más nombres de sistemas.",
   "Names that don't fit show when you hover their system.": "Los nombres que no caben aparecen al pasar el ratón sobre su sistema.",

@@ -1112,7 +1112,7 @@
   "Enable Intel Panel": "Enable Intel Panel",
   "Lists reports at any distance.": "Lists reports at any distance.",
   "Enable Map": "Enable Map",
-  "A map of one region at a time, with its gates, security and who's there. Hover a system for its details.": "A map of one region at a time, with its gates, security and who's there. Hover a system for its details.",
+  "A map of one or more regions, with their gates, security and who's there. Hover a system for its details.": "A map of one or more regions, with their gates, security and who's there. Hover a system for its details.",
   "Pick a region with its Regions button, or click a gate leading out of the map.": "Pick a region with its Regions button, or click a gate leading out of the map.",
   "The panel's size and font. A bigger panel fits more system names.": "The panel's size and font. A bigger panel fits more system names.",
   "Names that don't fit show when you hover their system.": "Names that don't fit show when you hover their system.",

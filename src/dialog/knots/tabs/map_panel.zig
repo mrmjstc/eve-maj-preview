@@ -19,7 +19,7 @@ const slog = log.Scoped("dialog_knots");
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("map_panel");
 
-    const section = try window.widgets.openSection(context, "Map", "A map of one region at a time, with its gates, security and who's there. Hover a system for its details.", &style.section);
+    const section = try window.widgets.openSection(context, "Map", "A map of one or more regions, with their gates, security and who's there. Hover a system for its details.", &style.section);
     try window.bind.toggle(context, ref, "show", "Enable Map");
     try window.widgets.hintText(context, .src(@src()), "Pick a region with its Regions button, or click a gate leading out of the map.");
     try section.close(context);

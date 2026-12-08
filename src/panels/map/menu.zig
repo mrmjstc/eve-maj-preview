@@ -259,8 +259,7 @@ pub const RegionMenu = struct {
     pub fn fill(self: *const RegionMenu, buffer: *[MAX_ROWS]PopupRow) []const PopupRow {
         buffer[0] = .{
             .text = .print("{s}", .{universe.regionName(self.region)}),
-            .color = list_look.MUTED,
-            .role = .heading,
+            .role = .title,
             .has_rule_below = true,
         };
         for (buffer[1..ROW_COUNT], system_links.SITES) |*row, site| row.* = .{
@@ -743,13 +742,15 @@ test "the avoid row tells a system named on the list from one inside an avoided 
     try testing.expectEqualStrings("Avoided in The Forge", avoidLabel(.in_area, "The Forge").slice());
 }
 
-test "the region menu's rows past its heading open each site" {
+test "the region menu's rows past its heading open each site, under a title like the system menu's" {
     const menu: RegionMenu = .{ .region = .fromInt(0), .anchor = .{ .x = 0, .y = 0 } };
     try testing.expectEqual(null, menu.siteAt(0));
     try testing.expectEqual(system_links.SITES[0], menu.siteAt(1));
     try testing.expectEqual(null, menu.siteAt(RegionMenu.ROW_COUNT));
     var buffer: [MAX_ROWS]PopupRow = undefined;
-    try testing.expectEqualStrings("Open in Dotlan", menu.fill(&buffer)[1].text.slice());
+    const rows = menu.fill(&buffer);
+    try testing.expectEqual(headingRow(universe.findSystem("Jita").?).role, rows[0].role);
+    try testing.expectEqualStrings("Open in Dotlan", rows[1].text.slice());
     try testing.expectEqual(null, menu.litRow(0));
 }
 
