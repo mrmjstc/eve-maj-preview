@@ -1,16 +1,20 @@
 //! The configuration window's Map & Intel tab: its size, look, when it shows, its live figures, Eve Stars and the Intel Panel; main thread only.
 const ui = @import("ui");
+const win32 = @import("../../../platform/win32.zig");
 const config = @import("../../../config.zig");
+const evestars = @import("../../../map/evestars.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
+const log = @import("../../../log.zig");
 
 const IntelRef = session.Ref(config.IntelPanel);
 const MapRef = session.Ref(config.MapPanel);
 const Window = window_mod.Window;
+const slog = log.Scoped("dialog_knots");
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("map_panel");
@@ -32,7 +36,10 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     const section = try window.widgets.openSection(context, "Eve Stars", "Plans routes and sets destinations in your game clients through evestars.net.", &style.section);
     const global = window.session.global();
     const enable = try window.widgets.openGroup(context, .src(@src()), is_shown);
-    try window.bind.toggle(context, global, "evestars_enabled", "Enable Eve Stars");
+    var is_enabled: bool = global.get("evestars_enabled");
+    const clicked = try window.widgets.switchRowWithLink(context, .src(@src()), "Enable Eve Stars", "Learn more", &is_enabled);
+    if (clicked.is_flipped) global.set("evestars_enabled", is_enabled);
+    if (clicked.is_link_clicked and !win32.shellOpenUrl(evestars.SITE_URL)) slog.warn("Failed to open '{s}' in the browser", .{evestars.SITE_URL});
     try window.widgets.hintText(context, .src(@src()), "Applies to every profile.");
     try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map to set it as a group's or character's destination.");
     try enable.close(context);
