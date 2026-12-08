@@ -71,13 +71,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     } else if (!window.session.global().ptr.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .log_monitoring);
     }
-    const section = try window.widgets.openSection(context, "Game Events", "How each game event alerts you. Pick an event on the left to edit it.", &style.fill_section);
+    const section = try window.widgets.openSection(context, "Game Events", "How each game event alerts you. Pick an event on the left to edit it.", &style.card_columns);
     const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
-    const master_detail = Rect{ .key = .src(@src()), .style = &style.master_detail_fill };
-    _ = try master_detail.open(context);
+    const columns = Rect{ .key = .src(@src()), .style = &style.card_columns };
+    _ = try columns.open(context);
     try typeRoster(window, context);
     try typeDetail(window, context, window.kept.event_alerts.selected);
-    try master_detail.close(context);
+    try columns.close(context);
     try options.close(context);
     try section.close(context);
 }
@@ -85,9 +85,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 /// Call it for one type per frame: its keys are the same for every type, so a second call would clash.
 pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target, sound_index: usize) !void {
     try customText(window, context, ref, notification_type);
-    try window.widgets.separator(context, .str("knots.events.separator.text"));
 
-    const behavior = try window.widgets.openFieldGroup(context, .str("knots.events.behavior"), "Behavior");
+    const behavior = try window.widgets.openSubsection(context, .str("knots.events.behavior"), "Behavior", "When the alert holds back, and whether it's read aloud.");
     try window.bind.toggle(context, ref, "suppress_when_focused", "Suppress While Focused");
     try window.widgets.hintText(context, .src(@src()), "No alert while you're on that character; Alert History still lists it.");
     try window.bind.toggle(context, ref, "suppress_when_clicked", "Suppress After Click");
@@ -97,9 +96,8 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.bind.toggle(context, ref, "tts_enabled", "Speak Aloud (TTS)");
     try window.widgets.hintText(context, .src(@src()), "Reads the alert out loud. Voice settings are on the Alert Options tab.");
     try behavior.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.behavior"));
 
-    const border = try window.widgets.openFieldGroup(context, .str("knots.events.border"), "Border");
+    const border = try window.widgets.openSubsection(context, .str("knots.events.border"), "Border", "How the alert marks its thumbnail.");
     try window.bind.toggle(context, ref, "show_border", "Show Border");
     try window.widgets.hintText(context, .src(@src()), "Marks the thumbnail with a colored border during the alert.");
     // A hidden border has no colour to set and nothing to flash.
@@ -111,8 +109,6 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
     try border.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.border"));
-
     try sound(window, context, ref, sound_target, sound_index);
 }
 
@@ -128,7 +124,7 @@ pub fn testAlert(window: *Window, notification_type: notification.Kind, alert: c
     };
 }
 
-/// The short name keeps the roster narrow; the detail header uses the full one.
+/// The short name keeps the roster narrow; the details' heading uses the full one.
 fn typeShortLabel(notification_type: notification.Kind) []const u8 {
     return lang.text(englishShortLabel(notification_type));
 }
@@ -156,29 +152,22 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
 
 fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notification.Kind) !void {
     const ref = typeRef(window, @backingInt(notification_type));
-    const stack = try window.widgets.openScrollPane(context, .str("knots.events.detail"), style.detail_scroll);
-    const previous_rows = window.widgets.useDetailRows();
-    defer window.widgets.restoreRows(previous_rows);
-
-    const header = try window.widgets.openDetailHeader(context, .src(@src()), null);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = typeLabel(notification_type), .style = &style.roster_name_selected });
+    const stack = try window.widgets.openScrollPane(context, .str("knots.events.detail"), style.subsection_scroll);
+    const event = try window.widgets.openSubsection(context, .str("knots.events.event"), englishLabel(notification_type), "");
     var is_enabled: bool = ref.get("enabled");
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("\u{25B6} Test"), .disabled = !is_enabled, .style = &style.plain_button })).clicked) {
-        testAlert(window, notification_type, ref.ptr.*);
-    }
-    try header.close(context);
-    if (try window.widgets.switchRow(context, ui.Key.str("knots.events.enabled").indexed(ref.index), "Enabled", &is_enabled)) ref.set("enabled", is_enabled);
+    const enabled = try window.widgets.switchRowWithButton(context, ui.Key.str("knots.events.enabled").indexed(ref.index), "Enabled", "\u{25B6} Test", is_enabled, &is_enabled);
+    if (enabled.is_flipped) ref.set("enabled", is_enabled);
+    if (enabled.is_action_clicked) testAlert(window, notification_type, ref.ptr.*);
     try window.widgets.hintText(context, .src(@src()), "When off, this event never alerts.");
-    try window.widgets.separator(context, .str("knots.events.separator.enabled"));
+    try event.close(context);
 
-    const rest = try window.widgets.openGroup(context, .src(@src()), is_enabled);
-    const timing = try window.widgets.openFieldGroup(context, .str("knots.events.timing"), "Timing");
+    const rest = try window.widgets.openSubsectionGroup(context, .src(@src()), is_enabled);
+    const timing = try window.widgets.openSubsection(context, .str("knots.events.timing"), "Timing", "How long the alert shows, and how soon it can show again.");
     try window.bind.number(context, ref, "duration_ms", "Duration", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long the alert shows; 0 keeps it until dismissed.");
     try window.bind.number(context, ref, "throttle_ms", "Cooldown", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "Repeats within this time don't alert; Alert History still lists them.");
     try timing.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.timing"));
     try trigger(window, context, notification_type);
 
     try alertSettings(window, context, ref, notification_type, .sound_file, ref.index);
@@ -199,7 +188,7 @@ fn trigger(window: *Window, context: *ui.Frame, notification_type: notification.
 
 fn travelTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("travel");
-    const group = try window.widgets.openFieldGroup(context, .str("knots.events.travel"), "Travel Mode");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.travel"), "Travel Mode", "");
     try window.bind.toggle(context, ref, "enabled", "Enable Travel Mode");
     try window.widgets.hintText(context, .src(@src()), "Watches for characters left behind on a jump. Also on a hotkey and in the tray menu.");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
@@ -219,29 +208,22 @@ fn travelTrigger(window: *Window, context: *ui.Frame) !void {
     }
     try options.close(context);
     try group.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.travel"));
 }
 
 fn miningIdleTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
-    const group = try window.widgets.openFieldGroup(context, .str("knots.events.mining_idle"), "Detection");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.mining_idle"), "Detection", "");
     try window.bind.number(context, ref, "idle_alert_window_seconds", "Idle Time", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle, while another keeps mining, before the alert.");
     try group.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.mining_idle"));
 }
 
 fn miningStoppedTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
-    const group = try window.widgets.openFieldGroup(context, .str("knots.events.mining_stopped"), "Detection");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.mining_stopped"), "Detection", "");
     try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long without mining before the alert.");
     try group.close(context);
-    try window.widgets.separator(context, .str("knots.events.separator.mining_stopped"));
-}
-
-fn typeLabel(notification_type: notification.Kind) []const u8 {
-    return lang.text(englishLabel(notification_type));
 }
 
 /// In English, capitalised like the sidebar's headings; boxedText translates it.
@@ -363,6 +345,8 @@ fn englishStateLabel(state: notification.State) []const u8 {
 
 /// Grouped under category headings; each row's dot is filled while its event is enabled.
 fn typeRoster(window: *Window, context: *ui.Frame) !void {
+    const card = Rect{ .key = .src(@src()), .style = &style.roster_card };
+    _ = try card.open(context);
     const roster = Rect{ .key = .src(@src()), .style = try rosterStyle(context) };
     _ = try roster.open(context);
     const rows = try window.widgets.openScrollPane(context, .str("knots.events.rows"), style.roster_scroll);
@@ -381,6 +365,7 @@ fn typeRoster(window: *Window, context: *ui.Frame) !void {
     }
     try rows.close(context);
     try roster.close(context);
+    try card.close(context);
 }
 
 /// Widened so names' longest words don't break beside a dot and marker.
@@ -395,7 +380,7 @@ fn rosterStyle(context: *ui.Frame) !*const ui.Style {
     const row_gap = comptime style.roster_row.gap.?;
     const around = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + style.EVENT_DOT_SIZE + 2 * row_gap + style.ROSTER_MARKER_SIZE;
     const width = std.math.clamp(@ceil(widest + around), style.ROSTER_WIDTH, style.ROSTER_MAX_WIDTH);
-    return widgets.withWidth(context, &style.roster, width);
+    return widgets.withWidth(context, &style.roster_in_card, width);
 }
 
 fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8) !void {
@@ -413,7 +398,7 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
 fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const primary_sample = notification.sample(notification_type);
     const alt_state = notification.altState(notification_type);
-    const group = try window.widgets.openFieldGroup(context, .str("knots.events.text"), "Custom Text");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
     try window.bind.toggle(context, ref, "show_text", "Show Text");
     try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
     try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_state != null);
@@ -550,7 +535,7 @@ fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime fi
 }
 
 fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: pickers.Target, sound_index: usize) !void {
-    const group = try window.widgets.openFieldGroup(context, .str("knots.events.sound"), "Sound");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.sound"), "Sound", "A sound of your own, played with the alert.");
     try window.bind.toggle(context, ref, "sound_enabled", "Play Custom Sound");
     try window.widgets.hintText(context, .src(@src()), "Plays a sound file of your choice with the alert.");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("sound_enabled"));

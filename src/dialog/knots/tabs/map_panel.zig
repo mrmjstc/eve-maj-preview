@@ -39,7 +39,7 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     var is_enabled: bool = global.get("evestars_enabled");
     const clicked = try window.widgets.switchRowWithLink(context, .src(@src()), "Enable Eve Stars", "Learn more", &is_enabled);
     if (clicked.is_flipped) global.set("evestars_enabled", is_enabled);
-    if (clicked.is_link_clicked and !win32.shellOpenUrl(evestars.SITE_URL)) slog.warn("Failed to open '{s}' in the browser", .{evestars.SITE_URL});
+    if (clicked.is_action_clicked and !win32.shellOpenUrl(evestars.SITE_URL)) slog.warn("Failed to open '{s}' in the browser", .{evestars.SITE_URL});
     try window.widgets.hintText(context, .src(@src()), "Applies to every profile.");
     try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map to set it as a group's or character's destination.");
     try enable.close(context);

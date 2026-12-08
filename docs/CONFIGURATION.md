@@ -524,7 +524,7 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `enabled` | bool | `true` | | |
 | `groups` | string[] | `[]` | | Hotkey group names held. |
 | `holdsLoginScreen` | bool | `false` | | Marks the Login Screen space. |
-| `holdsUnassigned` | bool | `false` | | Marks the Unassigned Characters space. |
+| `holdsUnassigned` | bool | `false` | | Marks the Unassigned space. |
 | `takesUnassigned` | bool | `false` | | Append unassigned characters after its own. |
 | `takesLoginScreen` | bool | `false` | | Append login-screen clients last. |
 | `x`, `y` | int? | `null` | screen | |
@@ -536,10 +536,10 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `limitToThumbnailSize` | bool | `false` | | Cap cells at `thumbnail.width`/`height` (DPI-scaled). |
 
 Rules:
-- Every profile has one Login Screen and one Unassigned Characters space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
+- Every profile has one Login Screen and one Unassigned space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
 - A space places thumbnails only when enabled with `x`, `y`, `width` and `height` all set.
 - A character goes to the first enabled space holding any of its groups.
-- Characters no space holds go to Unassigned Characters if usable, else the first space with `takesUnassigned`, else are placed by hand.
+- Characters no space holds go to the Unassigned space if usable, else the first space with `takesUnassigned`, else are placed by hand.
 - Login-screen clients go to Login Screen if usable, else the first space with `takesLoginScreen`, else are placed by hand.
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.

@@ -87,7 +87,7 @@ pub fn loginScreenSpaceIn(items: []const ThumbnailSpace) ?usize {
     return firstActiveWith(items, "holds_login_screen") orelse firstActiveWith(items, "takes_login_screen");
 }
 
-/// The Unassigned Characters space if active, else the first active space taking unheld characters; null when placed by hand.
+/// The Unassigned space if active, else the first active space taking unheld characters; null when placed by hand.
 pub fn unassignedSpaceIn(items: []const ThumbnailSpace) ?usize {
     return firstActiveWith(items, "holds_unassigned") orelse firstActiveWith(items, "takes_unassigned");
 }
@@ -233,8 +233,8 @@ test "login-screen clients go to the first active space taking them" {
     try testing.expectEqual(null, spaceFor(&config, "Pilot"));
 }
 
-test "an active Unassigned Characters space wins over spaces taking unassigned characters" {
-    var spaces = [_]ThumbnailSpace{ testSpace("Fleet", &.{}), testSpace("Unassigned Characters", &.{}) };
+test "an active Unassigned space wins over spaces taking unassigned characters" {
+    var spaces = [_]ThumbnailSpace{ testSpace("Fleet", &.{}), testSpace("Unassigned", &.{}) };
     spaces[0].takes_unassigned = true;
     spaces[1].holds_unassigned = true;
     const config = testConfig(&.{}, &spaces);

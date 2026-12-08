@@ -6,7 +6,7 @@ const ranges_mod = @import("ranges.zig");
 const strings = @import("../util/strings.zig");
 
 pub const LOGIN_SCREEN_NAME = "Login Screen";
-const UNASSIGNED_NAME = "Unassigned Characters";
+const UNASSIGNED_NAME = "Unassigned";
 
 pub const ThumbnailSpace = struct {
     name: []const u8 = "",
@@ -15,9 +15,9 @@ pub const ThumbnailSpace = struct {
     groups: std.ArrayList([]const u8) = .empty,
     /// Marks the Login Screen space, which holds clients still at the login screen.
     holds_login_screen: bool = false,
-    /// Marks the Unassigned Characters space, which holds characters no other active space holds.
+    /// Marks the Unassigned space, which holds characters no other active space holds.
     holds_unassigned: bool = false,
-    /// Takes characters no space holds, after its own; the first such space wins, unless Unassigned Characters is active.
+    /// Takes characters no space holds, after its own; the first such space wins, unless the Unassigned space is active.
     takes_unassigned: bool = false,
     /// Login-screen clients fill in last, in the first space with this on, unless the Login Screen space is active.
     takes_login_screen: bool = false,
@@ -47,6 +47,13 @@ pub const ThumbnailSpace = struct {
         return strings.indexOfString(self.groups.items, group_name);
     }
 
+    /// The English name of a special space, which it shows whatever name it was saved with; null for the rest.
+    pub fn specialName(self: *const ThumbnailSpace) ?[]const u8 {
+        if (self.holds_login_screen) return LOGIN_SCREEN_NAME;
+        if (self.holds_unassigned) return UNASSIGNED_NAME;
+        return null;
+    }
+
     pub fn validate(self: *ThumbnailSpace) void {
         ranges_mod.clamp(ThumbnailSpace, self);
     }
@@ -54,7 +61,7 @@ pub const ThumbnailSpace = struct {
     pub const Wire = wire.Wire(ThumbnailSpace);
 };
 
-/// Adds the Login Screen and Unassigned Characters spaces, off, when missing, so every profile has both.
+/// Adds the Login Screen and Unassigned spaces, off, when missing, so every profile has both.
 pub fn ensureSpecialSpaces(allocator: std.mem.Allocator, list: *std.ArrayList(ThumbnailSpace)) !void {
     if (!hasSpace(list.items, "holds_login_screen")) {
         const name = try allocator.dupe(u8, LOGIN_SCREEN_NAME);
@@ -68,7 +75,7 @@ pub fn ensureSpecialSpaces(allocator: std.mem.Allocator, list: *std.ArrayList(Th
     }
 }
 
-/// Login Screen, then Unassigned Characters, then the rest in their order.
+/// Login Screen, then Unassigned, then the rest in their order.
 pub fn keepSpecialSpacesFirst(list: []ThumbnailSpace) void {
     var front: usize = 0;
     inline for (.{ "holds_login_screen", "holds_unassigned" }) |mark| {
@@ -109,7 +116,7 @@ fn indexOfSpace(items: []const ThumbnailSpace, comptime mark: []const u8) ?usize
 
 const testing = std.testing;
 
-test "a list missing the special spaces gets Login Screen first and Unassigned Characters second, both off" {
+test "a list missing the special spaces gets Login Screen first and Unassigned second, both off" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     var list: std.ArrayList(ThumbnailSpace) = .empty;
@@ -121,9 +128,15 @@ test "a list missing the special spaces gets Login Screen first and Unassigned C
     try testing.expect(list.items[1].holds_unassigned and !list.items[1].enabled);
     try testing.expectEqualStrings(UNASSIGNED_NAME, list.items[1].name);
     try testing.expectEqualStrings("Miners", list.items[2].name);
+    try testing.expectEqual(null, list.items[2].specialName());
 
     try ensureSpecialSpaces(arena.allocator(), &list);
     try testing.expectEqual(3, list.items.len);
+}
+
+test "a special space saved under an old name shows its current one" {
+    const space: ThumbnailSpace = .{ .name = "Unassigned Characters", .holds_unassigned = true };
+    try testing.expectEqualStrings(UNASSIGNED_NAME, space.specialName().?);
 }
 
 test "special spaces move to the top with the other spaces kept in order" {

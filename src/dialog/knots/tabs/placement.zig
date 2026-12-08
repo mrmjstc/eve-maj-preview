@@ -112,7 +112,7 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
         try manual_section.close(context);
     }
     if (shows_spaces) {
-        const spaces_section = try window.widgets.openSection(context, "Thumbnail Spaces", "Screen areas that arrange hotkey groups. Drag to reorder; the higher one wins.", &style.section);
+        const spaces_section = try window.widgets.openSection(context, "Thumbnail Spaces", "Screen areas that arrange hotkey groups. Drag to reorder; the higher one wins.", &style.card_columns_fit);
         try spacesMode(window, context);
         try spaces_section.close(context);
     }
@@ -193,22 +193,21 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
 
 fn spacesMode(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const master_detail = Rect{ .key = .src(@src()), .style = &style.spaces_master_detail };
-    _ = try master_detail.open(context);
     try roster(window, context, profile);
     // As tall as the selected space's settings, so none scroll out of sight; the tab scrolls instead.
-    const stack = Rect{ .key = .src(@src()), .style = &style.detail_fit };
+    const stack = Rect{ .key = .src(@src()), .style = &style.subsection_column };
     _ = try stack.open(context);
     try selectedDetail(window, context, profile);
     try stack.close(context);
-    try master_detail.close(context);
 }
 
 fn selectedDetail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     if (selectedIndex(window, profile.ptr.thumbnail_spaces.items)) |index| {
         try detail(window, context, profile, index);
     } else {
+        const empty = try window.widgets.openSubsection(context, .str("knots.space.empty"), "", "");
         try window.widgets.paragraph(context, .src(@src()), "Add a space, then draw its region and pick the hotkey groups whose thumbnails fill it.");
+        try empty.close(context);
     }
 }
 
@@ -225,7 +224,7 @@ fn selectedIndex(window: *Window, items: []const config.ThumbnailSpace) ?usize {
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const items = profile.ptr.thumbnail_spaces.items;
     // Stretched to the details beside it, Add Space at the bottom.
-    const list = try window.widgets.openRoster(context, .str("knots.space.roster"), &style.roster, true);
+    const list = try window.widgets.openCardRoster(context, .str("knots.space.roster"), true);
     if (items.len == 0) {
         try widgets.boxedText(context, .src(@src()), "No spaces yet.", &style.roster_empty, &style.roster_empty_text);
     }
@@ -250,18 +249,17 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 }
 
 fn spaceName(window: *Window, context: *ui.Frame, space: *const config.ThumbnailSpace, index: usize) ![]const u8 {
-    if (isBuiltIn(space)) return lang.text(space.name);
+    if (space.specialName()) |special| return lang.text(special);
     const name = try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name");
     return if (name.len > 0) name else lang.text("Unnamed Space");
 }
 
-/// Always listed and never renamed, so their saved English names show translated.
 fn isBuiltIn(space: *const config.ThumbnailSpace) bool {
-    return space.holds_login_screen or space.holds_unassigned;
+    return space.specialName() != null;
 }
 
 fn shownName(space: *const config.ThumbnailSpace) []const u8 {
-    if (isBuiltIn(space)) return lang.text(space.name);
+    if (space.specialName()) |special| return lang.text(special);
     return if (space.name.len > 0) space.name else lang.text("Unnamed Space");
 }
 
@@ -288,7 +286,7 @@ fn spaceRow(window: *Window, context: *ui.Frame, space: *const config.ThumbnailS
     try row.close(context, name, style.SPACE_DOT_SIZE, badge);
 }
 
-/// Login Screen and Unassigned Characters stay at the top, as config load puts them (see config/spaces.zig).
+/// Login Screen and Unassigned stay at the top, as config load puts them (see config/spaces.zig).
 fn fixedCount(items: []const config.ThumbnailSpace) usize {
     var count: usize = 0;
     while (count < items.len and isBuiltIn(&items[count])) count += 1;
@@ -300,52 +298,39 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     const id = space.get("id");
     const is_login_screen = space.get("holds_login_screen");
     const is_unassigned = space.get("holds_unassigned");
-    // The Login Screen and Unassigned Characters spaces are always in the list, so they can't be renamed or removed.
+    // The Login Screen and Unassigned spaces are always in the list, so they can't be renamed or removed.
     const is_special = isBuiltIn(space.ptr);
-    const previous_rows = window.widgets.useDetailRows();
-    defer window.widgets.restoreRows(previous_rows);
-    const header = try window.widgets.openDetailHeader(context, .src(@src()), "Name");
-    var removed = false;
+    const identity = try window.widgets.openSubsection(context, .str("knots.space.identity"), "", "");
     if (is_special) {
-        const name = Rect{ .key = .src(@src()), .style = &style.space_fixed_name };
-        _ = try name.open(context);
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(space.get("name")), .style = &style.space_fixed_name_text });
-        try name.close(context);
+        const row = try window.widgets.openBinding(context, .src(@src()), "Name");
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shownName(space.ptr), .style = &style.space_fixed_name_text });
         const tag = Rect{ .key = .src(@src()), .style = &style.outline_tag };
         _ = try tag.open(context);
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Built-in"), .style = &style.hint_plain });
         try tag.close(context);
-    } else {
-        try window.bind.textBox(context, space, "name", "e.g., Miners");
-        removed = try window.widgets.removeButton(context, ui.Key.str("knots.space.remove").indexed(id));
-    }
-    try header.close(context);
-    if (removed) {
+        try row.close(context);
+    } else if (try window.bind.textWithRemove(context, space, "name", "Name", "e.g., Miners")) {
+        try identity.close(context);
         const items = profile.ptr.thumbnail_spaces.items;
         window.kept.placement.selected_id = if (index + 1 < items.len) items[index + 1].id else if (index > 0) items[index - 1].id else 0;
         profile.remove("thumbnail_spaces", index);
         return;
     }
-
     var is_enabled: bool = space.get("enabled");
     if (try window.widgets.switchRow(context, ui.Key.str("knots.space.enabled").indexed(id), "Enabled", &is_enabled)) space.set("enabled", is_enabled);
     try window.widgets.hintText(context, .src(@src()), "When off, its characters go to the next space that holds them, or are placed by hand.");
-    try window.widgets.separator(context, .str("knots.space.separator.enabled"));
+    try identity.close(context);
 
-    const settings = try window.widgets.openGroup(context, .src(@src()), is_enabled);
-    const area = try window.widgets.openFieldGroup(context, .str("knots.space.region"), "Region");
+    const settings = try window.widgets.openSubsectionGroup(context, .src(@src()), is_enabled);
+    const area = try window.widgets.openSubsection(context, .str("knots.space.region"), "Region", "The area of the screen this space fills.");
     try regionRow(window, context, id);
     try window.widgets.hintText(context, .src(@src()), "Draw marks out an area on screen; Edit moves or resizes it.");
     try area.close(context);
-    try window.widgets.separator(context, .str("knots.space.separator.region"));
 
     const items = profile.ptr.thumbnail_spaces.items;
-    const held = try window.widgets.openFieldGroup(context, .str("knots.space.holds"), "Holds");
+    const held = try window.widgets.openSubsection(context, .str("knots.space.holds"), "Holds", "Whose thumbnails go in this space.");
     if (is_special) {
-        // A settings row rather than a paragraph, so the text lines up with the Holds label.
-        const row = try window.widgets.openRow(context, .src(@src()));
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(if (is_login_screen) "Clients still at the login screen." else "Characters no other active space holds."), .style = &style.hint });
-        try row.close(context);
+        try window.widgets.paragraph(context, .src(@src()), if (is_login_screen) "Clients still at the login screen." else "Characters no other active space holds.");
         const kind: Destination = if (is_login_screen) .login_screen else .unassigned;
         const winner = kind.spaceIn(items);
         if (winner != index) try destination(context, items, winner, kind);
@@ -359,10 +344,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     const shows_unassigned = !is_unassigned and (!is_login_screen or space.get("takes_unassigned")) and showsTake(items, space.ptr, .unassigned);
     const shows_login_screen = !is_login_screen and showsTake(items, space.ptr, .login_screen);
     if (shows_unassigned or shows_login_screen) {
-        try window.widgets.separator(context, .str("knots.space.separator.holds"));
-        const behavior = try window.widgets.openFieldGroup(context, .str("knots.space.behavior"), "Behavior");
+        const behavior = try window.widgets.openSubsection(context, .str("knots.space.behavior"), "Behavior", "Who else this space takes in.");
         if (shows_unassigned) {
-            try window.bind.toggle(context, space, "takes_unassigned", "Move Unassigned Characters to the End");
+            try window.bind.toggle(context, space, "takes_unassigned", "Move Unassigned to the End");
             try window.widgets.hintText(context, .src(@src()), "Characters not in any space go here, after its own.");
         }
         if (shows_login_screen) {
@@ -371,9 +355,8 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         }
         try behavior.close(context);
     }
-    try window.widgets.separator(context, .str("knots.space.separator.behavior"));
 
-    const layout = try window.widgets.openFieldGroup(context, .str("knots.space.layout"), "Layout");
+    const layout = try window.widgets.openSubsection(context, .str("knots.space.layout"), "Layout", "How thumbnails are arranged inside this space.");
     try window.bind.choice(context, space, "direction", "Fill Order");
     try window.widgets.hintText(context, .src(@src()), "Which way thumbnails fill the space.");
     if (!is_login_screen) {

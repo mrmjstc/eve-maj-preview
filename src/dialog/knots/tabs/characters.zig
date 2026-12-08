@@ -121,9 +121,7 @@ fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const characters = profile.ptr.characters.items;
-    const card = Rect{ .key = .src(@src()), .style = &style.roster_card };
-    _ = try card.open(context);
-    const list = try window.widgets.openRoster(context, .str("knots.characters.roster"), &style.roster_in_card, true);
+    const list = try window.widgets.openCardRoster(context, .str("knots.characters.roster"), true);
     const logged_in_names = try positions.openClients(window.session, context.arena());
     var order = widgets.ReorderList.begin(&window.widgets, context, ROW_KEY, characters.len, 0);
     for (characters, 0..) |*character, index| {
@@ -135,7 +133,6 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
         try characterRow(window, context, &characters[lifted], lifted, logged_in_names, lifted_style);
     }
     const action = try list.close(context, .{ .add_label = "Add Character", .has_open_clients = true });
-    try card.close(context);
 
     if (window.widgets.reorderFinish(context, ROW_KEY, characters.len)) |moved| {
         profile.move("characters", moved.from, moved.before);
@@ -164,13 +161,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const character = profile.item("characters", index);
 
     const identity = try window.widgets.openSubsection(context, .str("knots.character.identity"), "", "");
-    const name_row = try window.widgets.openBinding(context, .str("knots.character.name"), "Character Name");
-    const name_controls = Rect{ .key = .src(@src()), .style = &style.text_input_with_button };
-    _ = try name_controls.open(context);
-    try window.bind.textBox(context, character, "name", "Character Name");
-    const removed = try window.widgets.removeButton(context, ui.Key.str("knots.character.remove").indexed(index));
-    try name_controls.close(context);
-    try name_row.close(context);
+    const removed = try window.bind.textWithRemove(context, character, "name", "Character Name", "Character Name");
     const name_box = bind.boxKey(character, "name");
     const taken = try characterNames(context.arena(), profile.ptr.characters.items);
     if (try window.suggest.openClients(window.session, context, name_box, window.bind.typedText(name_box), taken)) |picked| character.set("name", picked);

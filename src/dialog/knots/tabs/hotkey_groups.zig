@@ -45,9 +45,9 @@ pub const Kept = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Hotkey Groups", "Characters to cycle through with hotkeys. List them here or assign them live.", &style.fill_section);
     const profile = window.session.profile();
     const group_count = profile.ptr.hotkey_groups.items.len;
+    const section = try window.widgets.openSection(context, "Hotkey Groups", "Characters to cycle through with hotkeys. List them here or assign them live.", if (group_count == 0) &style.fill_section else &style.card_columns);
     if (group_count == 0) {
         const state = try window.widgets.openEmptyState(context, .str("knots.groups.empty"), "No hotkey groups yet", "A group gives a set of characters their own cycle hotkeys.");
         if (try widgets.glyphButton(context, .str("knots.groups.empty.add"), .add, "Add Group", &style.add_button, false)) {
@@ -58,15 +58,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         return;
     }
     window.kept.hotkey_groups.selected.clamp(group_count);
-    const master_detail = Rect{ .key = .src(@src()), .style = &style.master_detail_fill };
-    _ = try master_detail.open(context);
     try roster(window, context, profile);
-    // Pinned, so only the members scroll.
-    const stack = Rect{ .key = .str("knots.groups.detail"), .style = &style.detail_fill };
-    _ = try stack.open(context);
     try detail(window, context, profile, window.kept.hotkey_groups.selected.index);
-    try stack.close(context);
-    try master_detail.close(context);
     try section.close(context);
 
     // Its own card, so it doesn't read as a setting of the selected group.
@@ -83,7 +76,7 @@ fn groupName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const groups = profile.ptr.hotkey_groups.items;
-    const list = try window.widgets.openRoster(context, .str("knots.groups.roster"), &style.roster, true);
+    const list = try window.widgets.openCardRoster(context, .str("knots.groups.roster"), true);
     var order = widgets.ReorderList.begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
     for (groups, 0..) |*group, index| {
         try window.widgets.reorderRow(context, GROUP_ROW_KEY, index);
@@ -104,17 +97,15 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
     const group = profile.item("hotkey_groups", index);
-    const previous_rows = window.widgets.useDetailRows();
-    defer window.widgets.restoreRows(previous_rows);
+    const stack = try window.widgets.openScrollPane(context, .str("knots.groups.detail"), style.subsection_scroll);
 
-    const header = try window.widgets.openDetailHeader(context, .src(@src()), "Group Name");
+    const identity = try window.widgets.openSubsection(context, .str("knots.groups.identity"), "", "");
     const name_before = try context.arena().dupe(u8, group.get("name"));
-    try window.bind.textBox(context, group, "name", try lang.format(context.arena(), UNNAMED_GROUP_FORMAT, .{ .n = index + 1 }));
-    const removed = try window.widgets.removeButton(context, ui.Key.str("knots.groups.remove").indexed(index));
-    try header.close(context);
+    const removed = try window.bind.textWithRemove(context, group, "name", "Group Name", try lang.format(context.arena(), UNNAMED_GROUP_FORMAT, .{ .n = index + 1 }));
     carryToSpaces(profile, name_before, group.get("name"));
+    try identity.close(context);
 
-    const keys = try window.widgets.openFieldGroup(context, .str("knots.groups.keys"), "Hotkeys");
+    const keys = try window.widgets.openSubsection(context, .str("knots.groups.keys"), "Hotkeys", "Keys that act on this group's characters.");
     inline for (.{
         .{ "backward_key", "Cycle Backward", "Switches to the previous character in this group." },
         .{ "forward_key", "Cycle Forward", "Switches to the next character in this group." },
@@ -128,9 +119,8 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         try window.widgets.hintText(context, .str("knots.groups.key.hint:" ++ key[0]), key[2]);
     }
     try keys.close(context);
-    try window.widgets.separator(context, .str("knots.groups.separator.keys"));
 
-    const behavior = try window.widgets.openFieldGroup(context, .str("knots.groups.behavior"), "Behavior");
+    const behavior = try window.widgets.openSubsection(context, .str("knots.groups.behavior"), "Behavior", "How the group cycles, and how it shows on thumbnails.");
     try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
     try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
     try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
@@ -140,9 +130,8 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
     try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
     try behavior.close(context);
-    try window.widgets.separator(context, .str("knots.groups.separator.behavior"));
 
-    const characters = try window.widgets.openFillFieldGroup(context, .str("knots.groups.characters"), "Characters");
+    const characters = try window.widgets.openSubsection(context, .str("knots.groups.characters"), "Characters", "The characters this group cycles through, in order.");
     // Temporary members are assigned while the app runs, so there's no list to edit.
     const has_member_list = !group.get("temporary_membership");
     if (has_member_list) {
@@ -150,8 +139,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     } else {
         try window.widgets.paragraph(context, .src(@src()), "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.");
     }
-    try characters.close(context);
     if (has_member_list) try addMemberRow(window, context, group);
+    try characters.close(context);
+    try stack.close(context);
 
     if (removed) {
         const name = try context.arena().dupe(u8, group.get("name"));
@@ -190,7 +180,7 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
 }
 
 fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
-    const list = try window.widgets.openScrollPane(context, MEMBERS_KEY, style.members_scroll);
+    const list = try window.widgets.openScrollPane(context, MEMBERS_KEY, style.members_fit);
     const names = group.ptr.characters.items;
     if (names.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with the refresh button.");
@@ -210,7 +200,6 @@ fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     if (window.widgets.reorderFinish(context, MEMBER_ROW_KEY, names.len)) |moved| group.move("characters", moved.from, moved.before);
 }
 
-/// Under the Characters group rather than in it, so the name box has the pane's full width.
 fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     const add_row = Rect{ .key = .src(@src()), .style = &style.member_add_row };
     _ = try add_row.open(context);

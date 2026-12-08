@@ -67,7 +67,7 @@ fn protocolLinks(window: *Window, context: *ui.Frame) !void {
     var is_registering: bool = global.get("auto_register_protocol");
     const clicked = try window.widgets.switchRowWithLink(context, .src(@src()), "Auto-Register Protocol Handler", "Learn more", &is_registering);
     if (clicked.is_flipped) global.set("auto_register_protocol", is_registering);
-    if (clicked.is_link_clicked and !win32.shellOpenUrl(PROTOCOL_DOCS_URL)) slog.warn("Failed to open '{s}' in the browser", .{PROTOCOL_DOCS_URL});
+    if (clicked.is_action_clicked and !win32.shellOpenUrl(PROTOCOL_DOCS_URL)) slog.warn("Failed to open '{s}' in the browser", .{PROTOCOL_DOCS_URL});
     try window.widgets.hintText(context, .src(@src()), "Lets links in other apps control EVE-Maj Preview.");
     const links = global.child("protocol_links");
     try window.bind.toggle(context, links, "allow_close_all", "Allow Links to Close All Clients");

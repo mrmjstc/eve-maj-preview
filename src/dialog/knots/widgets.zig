@@ -102,6 +102,8 @@ pub const Group = struct {
     key: ui.Key,
     rect: Rect,
     is_enabled: bool,
+    /// Laid over the group while it's disabled, sized to it here.
+    veil: *const ui.Style = &style.group_veil,
 
     pub fn close(self: Group, context: *ui.Frame) !void {
         if (!self.is_enabled) {
@@ -112,7 +114,7 @@ pub const Group = struct {
                 return;
             };
             const veil = try context.arena().create(ui.Style);
-            veil.* = style.group_veil.with(.{
+            veil.* = self.veil.with(.{
                 .width = .fixed(measured.box.w()),
                 .height = .fixed(measured.box.h()),
             });
@@ -148,7 +150,10 @@ pub const Row = struct {
     }
 };
 
-pub const LinkedSwitch = struct { is_flipped: bool, is_link_clicked: bool };
+pub const LinkedSwitch = struct { is_flipped: bool, is_action_clicked: bool };
+
+/// What a switch row shows before its switch, its text already translated.
+const SwitchAction = union(enum) { none, link: []const u8, button: struct { label: []const u8, is_enabled: bool } };
 
 /// What openSection returns; the caller closes it.
 pub const Section = struct {
@@ -225,6 +230,8 @@ pub const Roster = struct {
     key: ui.Key,
     frame: Rect,
     rows: ScrollPane,
+    /// openCardRoster's card around the frame.
+    card: ?Rect = null,
 
     /// The column holding the rows inside their scroll pane, for ReorderList.liftedStyle.
     pub fn rowsKey(self: Roster) ui.Key {
@@ -247,6 +254,7 @@ pub const Roster = struct {
         if (footer.has_open_clients and try self.widgets.addOpenClientsButton(context, self.key.indexed(4), &style.icon_button)) action = .add_open_clients;
         try bar.close(context);
         try self.frame.close(context);
+        if (self.card) |card| try card.close(context);
         // Added rows go last.
         if (action != .none) self.widgets.scrollToEnd(context, self.paneKey());
         return action;
@@ -522,11 +530,6 @@ pub const Widgets = struct {
         return self.openAnyFieldGroup(context, key, label, &style.field_group, &style.field_group_column);
     }
 
-    /// openFieldGroup taking the rest of its pane's height, e.g. for a list that scrolls inside it.
-    pub fn openFillFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-        return self.openAnyFieldGroup(context, key, label, &style.field_group_fill, &style.field_group_column_fill);
-    }
-
     /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
     pub fn separator(self: *Widgets, context: *ui.Frame, key: ui.Key) !void {
         self.open.last_labelled_row = null;
@@ -564,6 +567,15 @@ pub const Widgets = struct {
         _ = try frame.open(context);
         const rows = try self.openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
         return .{ .widgets = self, .key = key, .frame = frame, .rows = rows };
+    }
+
+    /// openRoster in a card of its own, beside a column of subsections.
+    pub fn openCardRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, is_filling: bool) !Roster {
+        const card = Rect{ .key = key.indexed(5), .style = &style.roster_card };
+        _ = try card.open(context);
+        var list = try self.openRoster(context, key, &style.roster_in_card, is_filling);
+        list.card = card;
+        return list;
     }
 
     /// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
@@ -910,6 +922,14 @@ pub const Widgets = struct {
         return openAnyGroup(context, key, &style.group, is_enabled);
     }
 
+    /// openGroup around a run of subsections, spaced like them and veiled in the background's colour between their cards.
+    pub fn openSubsectionGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+        self.open.last_labelled_row = null;
+        var group = try openAnyGroup(context, key, &style.subsection_group, is_enabled);
+        group.veil = &style.group_veil_background;
+        return group;
+    }
+
     /// Like openGroup, filling the rest of a filling tab's section.
     pub fn openFillGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
         self.open.last_labelled_row = null;
@@ -1043,12 +1063,17 @@ pub const Widgets = struct {
 
     /// A click anywhere on the row flips the switch; returns whether it flipped.
     pub fn switchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
-        return (try self.linkedSwitchRow(context, key, label, null, is_checked)).is_flipped;
+        return (try self.linkedSwitchRow(context, key, label, .none, is_checked)).is_flipped;
     }
 
     /// switchRow with a link before the switch, since a hint's tooltip can't hold one.
     pub fn switchRowWithLink(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: []const u8, is_checked: *bool) !LinkedSwitch {
-        return self.linkedSwitchRow(context, key, label, link_label, is_checked);
+        return self.linkedSwitchRow(context, key, label, .{ .link = lang.text(link_label) }, is_checked);
+    }
+
+    /// switchRow with a button before the switch, e.g. an alert's Test, greyed while `is_button_enabled` is false.
+    pub fn switchRowWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, button_label: []const u8, is_button_enabled: bool, is_checked: *bool) !LinkedSwitch {
+        return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
     fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope) !Section {
@@ -1093,15 +1118,19 @@ pub const Widgets = struct {
         return .{ .widgets = self, .block = block, .card = card };
     }
 
-    fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: ?[]const u8, is_checked: *bool) !LinkedSwitch {
+    fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, action: SwitchAction, is_checked: *bool) !LinkedSwitch {
         const row = try self.openBinding(context, key, label);
         try context.e(Rect{ .key = key.indexed(3), .style = &style.spacer });
-        const is_link_clicked = if (link_label) |text| try link(context, key.indexed(5), lang.text(text)) else false;
+        const is_action_clicked = switch (action) {
+            .none => false,
+            .link => |text| try link(context, key.indexed(5), text),
+            .button => |button| (try context.interact(Button{ .key = key.indexed(5), .label = button.label, .disabled = !button.is_enabled, .style = &style.plain_button })).clicked,
+        };
         const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
         try row.close(context);
-        if (is_flipped or is_link_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_link_clicked = is_link_clicked };
+        if (is_flipped or is_action_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_action_clicked = is_action_clicked };
         is_checked.* = !is_checked.*;
-        return .{ .is_flipped = true, .is_link_clicked = false };
+        return .{ .is_flipped = true, .is_action_clicked = false };
     }
 
     /// One of segmented's buttons; returns whether it was clicked.

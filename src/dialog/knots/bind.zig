@@ -9,6 +9,7 @@ const labels = @import("labels.zig");
 const lang = @import("../../lang/lang.zig");
 const log = @import("../../log.zig");
 
+const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
 const ColorPicker = ui.component.ColorPicker;
@@ -195,6 +196,19 @@ pub const Bind = struct {
         const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
         try self.styledTextBox(context, ref, field, placeholder, box_style);
         try row.close(context);
+    }
+
+    /// A list item's name with its Remove button, together as wide as `text`'s box; returns whether Remove was confirmed.
+    pub fn textWithRemove(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8) !bool {
+        const key = fieldKey(ref, field);
+        const row = try self.widgets.openBinding(context, key, label);
+        const controls = Rect{ .key = key.indexed(7), .style = &style.text_input_with_button };
+        _ = try controls.open(context);
+        try self.textBox(context, ref, field, placeholder);
+        const is_removed = try self.widgets.removeButton(context, key.indexed(8));
+        try controls.close(context);
+        try row.close(context);
+        return is_removed;
     }
 
     /// Just the box, for a row with more in it, e.g. a Browse button.
@@ -622,11 +636,11 @@ pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
 }
 
 /// A number input and its unit in one box, outlined while `input_key` has focus; the caller adds both and closes it.
-fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit: []const u8, number_room: f32) !ui.component.Rect {
+fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit: []const u8, number_room: f32) !Rect {
     const is_focused = context.ui().focused(input_key.hash());
     const unit_width = try widgets_mod.textWidth(context, shown_unit, &style.muted_text);
     const width = @max(style.NUMBER_WIDTH, @ceil(number_room + unit_width));
-    const field_rect = ui.component.Rect{ .key = key, .style = try widgets_mod.withWidth(context, if (is_focused) &style.unit_field_focused else &style.unit_field, width) };
+    const field_rect = Rect{ .key = key, .style = try widgets_mod.withWidth(context, if (is_focused) &style.unit_field_focused else &style.unit_field, width) };
     _ = try field_rect.open(context);
     return field_rect;
 }

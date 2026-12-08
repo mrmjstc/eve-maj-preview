@@ -298,12 +298,6 @@ pub const drag_handle: Style = .{
 pub const DRAG_GRIP_SIZE = 12;
 pub const drag_grip: Style = .{ .width = .fixed(DRAG_GRIP_SIZE), .height = .fixed(DRAG_GRIP_SIZE) };
 
-/// A master-detail list's details: unboxed, since the section around it is already a card.
-pub const detail_scroll: ScrollPane = .{
-    .pane = &detail_scroll_pane,
-    .scrolling = &detail_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
-    .content = &.{ .width = .grow(), .direction = .column, .gap = 8 },
-};
 const detail_scroll_pane: Style = .{
     .width = .grow(),
     .height = .grow(),
@@ -323,10 +317,6 @@ pub const field_group_label: Style = .{ .padding = .init(6, 0, 0, ROW_INSET) };
 /// Short of detail_label by its rows' inset, so a group's row labels line up with plain detail rows' controls.
 pub const field_group_label_text: Style = detail_label.with(.{ .width = .fixed(DETAIL_LABEL_WIDTH - ROW_INSET) });
 pub const field_group_column: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
-pub const field_group_fill: Style = field_group.with(.{ .height = .grow() });
-pub const field_group_column_fill: Style = field_group_column.with(.{ .height = .grow() });
-/// A master-detail pane's details that fill it without scrolling, so a list inside them can scroll alone.
-pub const detail_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = 8 };
 
 pub const detail_header: Style = .{
     .width = .grow(),
@@ -894,6 +884,10 @@ pub const group_veil: Style = .{
     .background = .{ .color = .{ .value = .{ PANEL.value[0], PANEL.value[1], PANEL.value[2], GROUP_VEIL_ALPHA } } },
     .radius = .none,
 };
+/// group_veil over subsections, whose gaps show the tab's background rather than a card.
+pub const group_veil_background: Style = group_veil.with(.{
+    .background = .{ .color = .{ .value = .{ BG.value[0], BG.value[1], BG.value[2], GROUP_VEIL_ALPHA } } },
+});
 
 /// A remove button waiting for its second click.
 pub const confirm_button: Style = plain_button.with(.{
@@ -1055,8 +1049,6 @@ pub const bench_inspector: Style = .{
 /// A thumbnail space's colour in the roster; the roster sets its colour.
 pub const SPACE_DOT_SIZE = 10;
 pub const space_dot: Style = .{ .width = .fixed(SPACE_DOT_SIZE), .height = .fixed(SPACE_DOT_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
-/// As tall as a text box, so the header doesn't jump between spaces.
-pub const space_fixed_name: Style = .{ .width = .grow(), .height = .fixed(CONTROL_HEIGHT), .direction = .row, .@"align" = .center, .padding = .xy(8, 0) };
 pub const space_fixed_name_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Marks a built-in space, or a section shared by every profile; a radius of half its height makes it a pill.
 pub const outline_tag: Style = .{
@@ -1111,8 +1103,6 @@ pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CO
 
 /// A roster beside its details outside a filling tab, both fitting their content; the roster sits as far from the card's side as from its top.
 pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, section.padding.?.top() - section.padding.?.left()) };
-/// A master-detail filling the rest of its section, for a tab that fills the window.
-pub const master_detail_fill: Style = master_detail.with(.{ .height = .grow() });
 /// A section's card made bare, holding its own carded list beside a column of carded subsections.
 pub const card_columns: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = CONTENT_MARGIN };
 /// A roster card beside card_columns' subsections; with roster's padding, its rows sit as far in as a section's.
@@ -1123,10 +1113,14 @@ pub const roster_in_card: Style = roster.with(.{ .background = .transparent });
 pub const subsection_scroll: ScrollPane = .{
     .pane = &detail_scroll_pane,
     .scrolling = &detail_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
-    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP },
+    .content = &subsection_column,
 };
-/// A little over the height a space with Behavior and Order By needs, so picking another space doesn't resize the card.
-pub const spaces_master_detail: Style = master_detail.with(.{ .height = .{ .kind = .fit, .min = 420 } });
+/// Subsections down a detail pane that grows to fit them, for a section in a scrolling tab.
+pub const subsection_column: Style = .{ .width = .grow(), .direction = .column, .gap = SECTION_GAP };
+/// card_columns in a scrolling tab, as tall as its subsections.
+pub const card_columns_fit: Style = card_columns.with(.{ .height = .fit() });
+/// widgets.openSubsectionGroup's column, spaced like subsection_scroll.
+pub const subsection_group: Style = group.with(.{ .gap = SECTION_GAP });
 /// A roster in a scrolling tab whose rows scroll inside it, so adding one doesn't push it off the bottom.
 pub const roster_fixed: Style = roster.with(.{ .height = .fixed(220) });
 pub const detail_fit: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
@@ -1199,7 +1193,7 @@ pub const chip_row: Style = .{ .width = .grow(), .direction = .row, .justify = .
 /// As wide as a custom text box and its clear button, so the chips start under the box.
 pub const chip_box: Style = .{ .width = .fixed(CHIP_BOX_WIDTH), .direction = .row, .gap = 4 };
 pub const CHIP_BOX_WIDTH = CUSTOM_TEXT_WIDTH + binding_row.gap.? + CONTROL_HEIGHT;
-/// A short text box at a field group row's right edge, beside a short label, e.g. a notification's custom text.
+/// A short text box at an aligned row's right edge, beside a short label, e.g. a notification's custom text.
 pub const custom_text_input: Style = text_input.with(.{ .width = .fixed(CUSTOM_TEXT_WIDTH) });
 const CUSTOM_TEXT_WIDTH = 190;
 pub const placeholder_chip: Style = plain_button.with(.{ .height = .fixed(22), .padding = .xy(6, 0), .font_size = .xs });
@@ -1272,13 +1266,8 @@ pub const add_button: Style = plain_button.with(.{ .gap = 6 });
 pub const roster_add: Style = add_button.with(.{ .width = .grow(), .justify = .center });
 /// A group's members, each a draggable row.
 pub const members_list: Style = .{ .width = .grow(), .direction = .column, .gap = 4 };
-/// The members scrolling on their own, under the group's pinned settings.
-pub const members_scroll: ScrollPane = .{
-    .pane = &members_scroll_pane,
-    .scrolling = &members_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
-    .content = &members_list,
-};
-const members_scroll_pane: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .overflow = .scroll_y };
+/// The members at their full height, scrolling with the rest of the group's details.
+pub const members_fit: ScrollPane = .{ .pane = &members_list, .scrolling = &members_list, .content = &members_list };
 /// Inset like a settings row, so its controls end where the rows' above do.
 pub const member_row: Style = .{
     .width = .grow(),
