@@ -56,6 +56,31 @@ pub fn toPremultipliedBgra(pixels: []u8) void {
     }
 }
 
+/// Straight RGBA `width` wide, sides even, at half size as straight 0xAARRGGBB; colours weigh by alpha, so clear pixels don't darken edges.
+pub fn halvedArgb(pixels: []const u8, width: u32, out: []u32) void {
+    const height = pixels.len / 4 / width;
+    const out_width = width / 2;
+    std.debug.assert(width % 2 == 0 and height % 2 == 0 and out.len == out_width * (height / 2));
+    for (out, 0..) |*pixel, index| {
+        const x = index % out_width * 2;
+        const y = index / out_width * 2;
+        var alpha_sum: u32 = 0;
+        var colour_sums: [3]u32 = @splat(0);
+        for ([_][2]usize{ .{ 0, 0 }, .{ 1, 0 }, .{ 0, 1 }, .{ 1, 1 } }) |step| {
+            const source = pixels[((y + step[1]) * width + x + step[0]) * 4 ..][0..4];
+            alpha_sum += source[3];
+            for (&colour_sums, source[0..3]) |*sum, channel| sum.* += @as(u32, channel) * source[3];
+        }
+        if (alpha_sum == 0) {
+            pixel.* = 0;
+            continue;
+        }
+        var argb: u32 = (alpha_sum + 2) / 4 << 24;
+        for (colour_sums, [_]u5{ 16, 8, 0 }) |sum, shift| argb |= (sum + alpha_sum / 2) / alpha_sum << shift;
+        pixel.* = argb;
+    }
+}
+
 fn premultiply(channel: u8, alpha: u8) u8 {
     return @intCast((@as(u16, channel) * alpha + 127) / 255);
 }
@@ -123,6 +148,23 @@ test "toPremultipliedBgra scales colours by a partial alpha" {
     var pixels = [_]u8{ 200, 100, 0, 128 };
     toPremultipliedBgra(&pixels);
     try testing.expectEqualSlices(u8, &.{ 0, 50, 100, 128 }, &pixels);
+}
+
+test "halvedArgb averages a block's alpha and keeps the colour of its opaque pixels" {
+    const pixels = [_]u8{ 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 255 };
+    var out: [1]u32 = undefined;
+    halvedArgb(&pixels, 2, &out);
+    try testing.expectEqual(0x80FF0000, out[0]);
+}
+
+test "halvedArgb averages opaque colours and clears a clear block" {
+    const pixels = [_]u8{
+        0,   0,   0,   255, 200, 100, 40, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+        200, 100, 40,  255, 0,   0,   0,  255, 0, 0, 0, 0, 0, 0, 0, 0,
+    };
+    var out: [2]u32 = undefined;
+    halvedArgb(&pixels, 4, &out);
+    try testing.expectEqualSlices(u32, &.{ 0xFF643214, 0 }, &out);
 }
 
 test "toPremultipliedBgra clears the colour of a transparent pixel" {

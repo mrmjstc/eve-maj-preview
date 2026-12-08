@@ -338,7 +338,9 @@ pub const MapState = struct {
 
 const testing = std.testing;
 
-const TEST_AREAS: look.Areas = .init(800, 600, 30, false);
+/// A panel with no title bar, its body at the corner.
+const TEST_BOUNDS: layout_mod.Box = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };
+const TEST_AREAS: look.Areas = .init(TEST_BOUNDS, 30, false);
 
 fn forgeState() MapState {
     var state: MapState = .{ .regions = .one(universe.systemInfo(universe.findSystem("Jita").?).region) };
@@ -388,7 +390,7 @@ test "while a popup is open the map takes no hover, though the search box still 
 
 test "the Intel card's header and rows take the hover, and the rest of it keeps a click off the map" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     const card: look.IntelCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -409,7 +411,7 @@ test "the Intel card's header and rows take the hover, and the rest of it keeps 
 
 test "the side card's tabs take the hover before its header, and the Kills tab's rows are kill rows" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     var card: look.IntelCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -430,7 +432,7 @@ test "the side card's tabs take the hover before its header, and the Kills tab's
 
 test "the route card's header and rows take the hover, before the Intel card under it" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     const card: look.ListCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),
@@ -450,7 +452,7 @@ test "the route card's header and rows take the hover, before the Intel card und
 
 test "the Pinned card's header and rows take the hover, and a row finds its system past the scroll" {
     var state = forgeState();
-    const areas: look.Areas = .init(800, 600, 30, true);
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
     const card: look.ListCard = .init(areas, .{
         .top = areas.intelTop(),
         .header_height = look.intelHeaderHeight(areas.card_height),

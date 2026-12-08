@@ -23,6 +23,7 @@ const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
 const panel_look = @import("../panel_look.zig");
+const title_bar_mod = @import("../title_bar.zig");
 const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
@@ -48,6 +49,7 @@ const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
 const SystemIndex = universe.SystemIndex;
+const TitleBar = title_bar_mod.TitleBar;
 const slog = log.Scoped("map_panel");
 
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
@@ -108,8 +110,9 @@ pub const MapPanelWindow = struct {
     is_pumping: bool = false,
     /// The panel's ripple timer is running.
     is_rippling: bool = false,
-    /// The title bar's text, to set it only when it changes.
-    title_hash: u64 = 0,
+    title_bar: TitleBar,
+    /// The title bar's text, as the taskbar shows it too.
+    title: FixedText = .{},
     /// One refresh of the screen the window is on; a moving map draws no more often, as the screen can't show it.
     frame_interval_us: u64,
     /// When the last frame started drawing.
@@ -122,6 +125,7 @@ pub const MapPanelWindow = struct {
         return .{
             .panel = panel,
             .label_sprites = .init(context.allocator),
+            .title_bar = .init(),
             .store = context.store,
             .config = &context.store.live,
             .state = .{ .regions = regionsFromSettings(map_settings) },
@@ -142,6 +146,7 @@ pub const MapPanelWindow = struct {
         self.ui_semibold_font.deinit(self.panel.allocator);
         self.ui_small_semibold_font.deinit(self.panel.allocator);
         self.ui_heading_font.deinit(self.panel.allocator);
+        self.title_bar.deinit(self.panel.allocator);
         self.panel.deinit();
     }
 
@@ -443,7 +448,8 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
-        return .init(self.panel.width, self.panel.height, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
+        const bounds: Box = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = self.panel.width, .bottom = self.panel.height };
+        return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
     /// A new pin's or kill's ripple is playing in a shown region, or a ping's, which wants frames faster than the tick.
@@ -537,6 +543,7 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
+        self.title_bar.hash(&hasher, self.panel.hwnd);
         hasher.update(std.mem.asBytes(&scene.destinations.revision));
         hasher.update(std.mem.asBytes(&scene.traffic.revision));
         if (scene.stats) |stats| {
@@ -812,6 +819,7 @@ pub const MapPanelWindow = struct {
         try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
         try self.ui_small_semibold_font.ensure(self.panel.allocator, "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
         try self.ui_heading_font.ensure(self.panel.allocator, "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
+        try self.title_bar.ensureFont(self.panel.allocator);
 
         self.updateMarks(scene);
         self.followActive();
@@ -871,6 +879,8 @@ pub const MapPanelWindow = struct {
         panel_chrome.startRecording(self.panel.hwnd);
         defer panel_chrome.stopRecording();
         painter.draw(self.panel.allocator, bitmap, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
+        // Last, over any name the map lets overhang its top.
+        self.title_bar.draw(bitmap, self.panel.hwnd, self.title.slice());
 
         self.panel.present(map_settings.opacity, signature);
     }
@@ -895,14 +905,12 @@ pub const MapPanelWindow = struct {
             .print("{s} - {d} systems - Stats {s}", .{ regions.slice(), system_count, panel_look.relativeTime(&age_buffer, now_ms -| stats.fetched_ms) })
         else
             .print("{s} - {d} systems", .{ regions.slice(), system_count });
+        if (std.mem.eql(u8, text.slice(), self.title.slice())) return;
+        self.title = text;
         var title_buffer: [panel_chrome.MAX_TEXT_LENGTH:0]u8 = undefined;
         @memcpy(title_buffer[0..text.length], text.slice());
         title_buffer[text.length] = 0;
-        const title = title_buffer[0..text.length :0];
-        const title_hash = std.hash.Wyhash.hash(0, title);
-        if (title_hash == self.title_hash) return;
-        self.title_hash = title_hash;
-        _ = win32.SetWindowTextA(self.panel.hwnd, title);
+        _ = win32.SetWindowTextA(self.panel.hwnd, title_buffer[0..text.length :0]);
     }
 };
 

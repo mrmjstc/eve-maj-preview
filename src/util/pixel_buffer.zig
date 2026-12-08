@@ -376,6 +376,14 @@ pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, w
     }
 }
 
+/// `pixels` is straight 0xAARRGGBB in rows `width` wide, its corner at `left` and `top`; clipped to the canvas.
+pub fn blendImage(canvas: Canvas, left: i32, top: i32, pixels: []const u32, width: i32) void {
+    for (pixels, 0..) |pixel, index| {
+        const offset: i32 = @intCast(index);
+        blendPixel(canvas, left + @mod(offset, width), top + @divTrunc(offset, width), pixel, 1);
+    }
+}
+
 /// As GDI blends grayscale text, clipped to the canvas; leaves alpha alone.
 /// `light`: coverage from 0 to 255 in rows `width` wide, starting at `left`,`top`, for channels where `rgb` is at least the pixel's.
 /// `dark`: the same for channels where `rgb` is darker, as GDI covers dark text by another curve.
@@ -503,6 +511,13 @@ test "fillCoverage paints by coverage and clips what falls off the canvas" {
     try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFFFFFFF }, &buffer);
     fillCoverage(canvas, 2, 1, &.{ 0, 255 }, 2, 0xFFFF0000);
     try testing.expectEqual(0xFFFFFFFF, buffer[5]);
+}
+
+test "blendImage blends each pixel by its own alpha and clips what falls off the canvas" {
+    var buffer: [2 * 2]u32 = @splat(0xFF000000);
+    const canvas: Canvas = .{ .pixels = &buffer, .width = 2, .height = 2 };
+    blendImage(canvas, 1, 0, &.{ 0xFFFFFFFF, 0xFFFF0000, 0x80FFFFFF, 0x00FFFFFF }, 2);
+    try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF808080 }, &buffer);
 }
 
 test "fillGdiCoverage takes light coverage where the colour is brighter than what's under, dark where it's darker" {

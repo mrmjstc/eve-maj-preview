@@ -263,7 +263,7 @@ pub const MapControl = enum { zoom_in, zoom_out, fit, always_on_top };
 
 /// Where the panel's parts sit, in its client area.
 pub const Areas = struct {
-    /// The whole client area.
+    /// The client area below the title bar.
     body: Box,
     /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the Intel card floats over it.
     map: Box,
@@ -273,8 +273,9 @@ pub const Areas = struct {
     /// As wide as the search box, which it sits under; 0 while the Intel card isn't shown.
     intel_width: i32,
 
-    pub fn init(width: i32, height: i32, card_height: i32, has_intel_card: bool) Areas {
-        const body: Box = .{ .left = 0, .top = 0, .right = width, .bottom = @max(0, height) };
+    /// `bounds` is what the panel draws in; an upside-down one is taken as empty.
+    pub fn init(bounds: Box, card_height: i32, has_intel_card: bool) Areas {
+        const body: Box = .{ .left = bounds.left, .top = bounds.top, .right = bounds.right, .bottom = @max(bounds.top, bounds.bottom) };
         const search_box = searchBox(body, card_height);
         const intel_width = if (has_intel_card) body.right - CARD_MARGIN - search_box.left else 0;
         // About as tall as the title card.
@@ -1090,6 +1091,11 @@ const testing = std.testing;
 
 const TEST_AREA: Box = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
+/// A panel with no title bar, its body at the corner.
+fn sized(width: i32, height: i32) Box {
+    return .{ .left = 0, .top = 0, .right = width, .bottom = height };
+}
+
 fn testChromeText(title_width: i32) ChromeText {
     return .{ .title_width = title_width, .title_height = 20, .metric_widths = @splat(40), .toggle_widths = @splat(50) };
 }
@@ -1109,12 +1115,21 @@ test "a rise in NPC kills is warm, a fall cool, and none quiet" {
 }
 
 test "the search box spans the side column top right, and narrows with the map" {
-    const wide: Areas = .init(800, 600, 22, false);
+    const wide: Areas = .init(sized(800, 600), 22, false);
     try testing.expectEqual(SIDE_COLUMN_WIDTH, wide.search_box.right - wide.search_box.left);
     try testing.expectEqual(wide.mapControlBox(.fit).right, wide.search_box.right);
     try testing.expectEqual(wide.body.top + CARD_MARGIN, wide.search_box.top);
-    const narrow: Areas = .init(300, 200, 22, false);
+    const narrow: Areas = .init(sized(300, 200), 22, false);
     try testing.expectEqual(100, narrow.search_box.right - narrow.search_box.left);
+}
+
+test "a body below a title bar moves the search box and the map's top down, and keeps its bottom" {
+    const top = palette.TITLE_BAR_HEIGHT;
+    const flush: Areas = .init(sized(800, 600), 22, false);
+    const below: Areas = .init(.{ .left = 0, .top = top, .right = 800, .bottom = 600 }, 22, false);
+    try testing.expectEqual(flush.search_box.top + top, below.search_box.top);
+    try testing.expectEqual(flush.map.top + top, below.map.top);
+    try testing.expectEqual(flush.map.bottom, below.map.bottom);
 }
 
 test "at the smallest window the cards keep clear of each other and the controls" {
@@ -1122,7 +1137,7 @@ test "at the smallest window the cards keep clear of each other and the controls
     const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 22, 18 }, .toggle_widths = .{ 44, 37 } };
     const width = panels.MapPanel.MIN_WIDTH;
     const height = panels.MapPanel.MIN_HEIGHT;
-    const areas: Areas = .init(width, height, palette.CONTROL_HEIGHT, true);
+    const areas: Areas = .init(.{ .left = 0, .top = palette.TITLE_BAR_HEIGHT, .right = width, .bottom = height }, palette.CONTROL_HEIGHT, true);
     const chrome: Chrome = .init(areas, text);
     const zoom = areas.zoomStack();
     try testing.expect(chrome.toggle_bar.right <= zoom.left - CARD_GAP);
@@ -1138,22 +1153,22 @@ test "at the smallest window the cards keep clear of each other and the controls
     try testing.expect(chrome.title.right <= areas.search_box.left - CARD_GAP);
 }
 
-test "the map's body fills the panel, and the map keeps clear of the top and bottom cards" {
-    const areas: Areas = .init(800, 600, 22, false);
+test "the map's body is the bounds it's given, and the map keeps clear of the top and bottom cards" {
+    const areas: Areas = .init(sized(800, 600), 22, false);
     try testing.expectEqual(Box{ .left = 0, .top = 0, .right = 800, .bottom = 600 }, areas.body);
     try testing.expect(areas.map.top >= areas.search_box.bottom);
     try testing.expect(areas.map.bottom <= areas.body.bottom - CARD_MARGIN - 2 * areas.card_height - CARD_GAP);
 }
 
 test "the map stays centred across the panel while the Intel card shows" {
-    const areas: Areas = .init(800, 600, 22, true);
+    const areas: Areas = .init(sized(800, 600), 22, true);
     try testing.expectEqual(areas.map.left - areas.body.left, areas.body.right - areas.map.right);
-    try testing.expectEqual(Areas.init(800, 600, 22, false).map, areas.map);
+    try testing.expectEqual(Areas.init(sized(800, 600), 22, false).map, areas.map);
 }
 
 test "the Intel card spans the search box" {
     for ([_]i32{ 300, 800, 1200 }) |width| {
-        const areas: Areas = .init(width, 600, 22, true);
+        const areas: Areas = .init(sized(width, 600), 22, true);
         const card: IntelCard = .init(areas, .{
             .top = areas.intelTop(),
             .header_height = intelHeaderHeight(areas.card_height),
@@ -1167,11 +1182,11 @@ test "the Intel card spans the search box" {
 
 test "the Intel card fits what it can above the map controls, between two and six rows" {
     const row_height = intelRowHeight(14);
-    const tall: Areas = .init(800, 1200, 22, true);
+    const tall: Areas = .init(sized(800, 1200), 22, true);
     try testing.expectEqual(MAX_INTEL_ROWS, IntelCard.capacity(tall.intelTop(), tall.sideBottom(), intelHeaderHeight(tall.card_height), row_height));
-    const short: Areas = .init(800, 240, 22, true);
+    const short: Areas = .init(sized(800, 240), 22, true);
     try testing.expectEqual(MIN_INTEL_ROWS, IntelCard.capacity(short.intelTop(), short.sideBottom(), intelHeaderHeight(short.card_height), row_height));
-    const fitting: Areas = .init(800, 600, 22, true);
+    const fitting: Areas = .init(sized(800, 600), 22, true);
     const capacity = IntelCard.capacity(fitting.intelTop(), fitting.sideBottom(), intelHeaderHeight(fitting.card_height), row_height);
     const card: IntelCard = .init(fitting, .{
         .top = fitting.intelTop(),
@@ -1183,7 +1198,7 @@ test "the Intel card fits what it can above the map controls, between two and si
 }
 
 test "a list card fits rows down to its bottom, and an empty one keeps a row to say so" {
-    const areas: Areas = .init(800, 600, 22, true);
+    const areas: Areas = .init(sized(800, 600), 22, true);
     const card: ListCard = .init(areas, .{ .top = 300, .header_height = 26, .row_height = 20, .row_count = 40 }, 500);
     try testing.expectEqual(8, card.visible_count);
     try testing.expectEqual(8, card.row_count);
@@ -1194,7 +1209,7 @@ test "a list card fits rows down to its bottom, and an empty one keeps a row to 
 }
 
 test "a collapsed Intel card is its header alone, and an empty one keeps a row to say so" {
-    const areas: Areas = .init(800, 600, 22, true);
+    const areas: Areas = .init(sized(800, 600), 22, true);
     const header_height = intelHeaderHeight(areas.card_height);
     const collapsed: IntelCard = .init(areas, .{
         .top = areas.intelTop(),
@@ -1221,13 +1236,13 @@ test "scrolling a list card stays inside the list" {
 }
 
 test "a panel shorter than its cards keeps empty areas rather than inverted ones" {
-    const areas: Areas = .init(400, 20, 22, false);
+    const areas: Areas = .init(sized(400, 20), 22, false);
     try testing.expectEqual(20, areas.body.bottom);
     try testing.expectEqual(areas.map.top, areas.map.bottom);
 }
 
 test "the metric bar is centred along the bottom, and each segment finds its metric" {
-    const areas: Areas = .init(1000, 700, 22, false);
+    const areas: Areas = .init(sized(1000, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(areas.body.bottom - CARD_MARGIN, chrome.metric_bar.bottom);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
@@ -1240,7 +1255,7 @@ test "the metric bar is centred along the bottom, and each segment finds its met
 }
 
 test "the span bar hangs off the centred metric bar's right, and showing it moves neither bar" {
-    const areas: Areas = .init(1000, 700, 22, false);
+    const areas: Areas = .init(sized(1000, 700), 22, false);
     var text = testChromeText(80);
     text.span_widths = @splat(24);
     text.shows_spans = true;
@@ -1259,13 +1274,13 @@ test "the span bar hangs off the centred metric bar's right, and showing it move
 }
 
 test "the title card stops short of the search box" {
-    const areas: Areas = .init(700, 700, 22, false);
+    const areas: Areas = .init(sized(700, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(2000));
     try testing.expectEqual(areas.search_box.left - CARD_GAP, chrome.title.right);
 }
 
 test "the toggle bar sits on the metric bar clear of the zoom controls, with Follow past its divider" {
-    const areas: Areas = .init(560, 700, 22, false);
+    const areas: Areas = .init(sized(560, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
     try testing.expectEqual(Box{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
@@ -1277,17 +1292,17 @@ test "the toggle bar sits on the metric bar clear of the zoom controls, with Fol
 }
 
 test "the bottom bars are centred with room to spare, and keep to the left together without it" {
-    const wide: Areas = .init(1000, 700, 22, false);
+    const wide: Areas = .init(sized(1000, 700), 22, false);
     const centred: Chrome = .init(wide, testChromeText(80));
     try testing.expect(@abs(wide.body.right - centred.toggle_bar.right - centred.toggle_bar.left) <= 1);
     try testing.expect(@abs(wide.body.right - centred.metric_bar.right - centred.metric_bar.left) <= 1);
-    const narrow: Chrome = .init(.init(300, 700, 22, false), testChromeText(80));
+    const narrow: Chrome = .init(.init(sized(300, 700), 22, false), testChromeText(80));
     try testing.expectEqual(CARD_MARGIN, narrow.toggle_bar.left);
     try testing.expectEqual(CARD_MARGIN, narrow.metric_bar.left);
 }
 
 test "the bottom bars keep to the left until centring both clears the legends" {
-    const areas: Areas = .init(1000, 700, 22, false);
+    const areas: Areas = .init(sized(1000, 700), 22, false);
     var text = testChromeText(80);
     text.legend_width = 200;
     try testing.expect(Chrome.init(areas, text).metric_bar.left >= CARD_MARGIN + text.legend_width + CARD_GAP);
@@ -1315,7 +1330,7 @@ test "names move out only as far as a marker grows" {
 }
 
 test "the zoom controls stack bottom right, the pin alone above them, and each finds itself" {
-    const areas: Areas = .init(800, 600, 22, false);
+    const areas: Areas = .init(sized(800, 600), 22, false);
     for (std.enums.values(MapControl)) |control| {
         const box = areas.mapControlBox(control);
         try testing.expect(areas.body.contains(box));
@@ -1376,7 +1391,7 @@ test "a new pin's ripple spreads and fades once, then is gone" {
 }
 
 test "a ping under the side cards pans left of them, and one in the clear stays put" {
-    const areas: Areas = .init(800, 600, 30, true);
+    const areas: Areas = .init(sized(800, 600), 30, true);
     const card: Box = .{ .left = areas.search_box.left, .top = areas.intelTop(), .right = areas.body.right - CARD_MARGIN, .bottom = 400 };
     const covered = [_]Box{card};
     try testing.expectEqual(null, revealedView(.{}, areas, &covered, 200, 300));

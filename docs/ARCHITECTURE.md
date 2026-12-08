@@ -292,7 +292,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 ### Panels and shared chrome
 
 - `platform/gdi_overlay.zig`: DIB-backed layered windows, text helpers, `HintBox`. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, alpha fix-up).
-- `platform/panel_window.zig` (`PanelWindow`): shared by the client list and the History, Intel and Map panels. The first three are borderless layered overlays presented through `UpdateLayeredWindow`; `initNative` makes the Map Panel a normal titled window painted on `WM_PAINT`.
+- `platform/panel_window.zig` (`PanelWindow`): shared by the client list and the History, Intel and Map panels. The first three are borderless layered overlays presented through `UpdateLayeredWindow`; `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`); `title_bar.zig` draws a title bar there to match the configuration window's, and hit-tests it for Windows.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.

@@ -31,7 +31,7 @@ pub const TEXT_SECONDARY = color_convert.fromArgb(palette.TEXT_SECONDARY);
 pub const MUTED = color_convert.fromArgb(palette.MUTED);
 /// Hints and intros: lighter than MUTED so small text stays readable, still a step under labels.
 pub const HINT_TEXT = color_convert.fromArgb(palette.HINT_TEXT);
-pub const DESTRUCTIVE = color("#d3673f");
+pub const DESTRUCTIVE = color_convert.fromArgb(palette.DESTRUCTIVE);
 pub const DESTRUCTIVE_FILL = color("#ad4527");
 pub const DESTRUCTIVE_FILL_HOVER = color("#bb4f30");
 pub const WHITE = color("#ffffff");
@@ -97,6 +97,8 @@ comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
     std.debug.assert(SMALL_RADIUS == palette.SMALL_RADIUS);
+    std.debug.assert(HEADER_HEIGHT == palette.TITLE_BAR_HEIGHT);
+    std.debug.assert(CAPTION_BUTTON_WIDTH == palette.CAPTION_BUTTON_WIDTH);
 }
 /// How far a section's text and controls sit in from its card's sides.
 const SECTION_EDGE = 12;
@@ -631,9 +633,10 @@ pub const header: Style = .{
     .border_width = .edges(0, 0, 1, 0),
     .border_color = .{ .color = DIVIDER },
 };
+const CAPTION_BUTTON_WIDTH = 46;
 /// Minimize and maximize, as wide as Windows' own.
 pub const caption_button: Style = .{
-    .width = .fixed(46),
+    .width = .fixed(CAPTION_BUTTON_WIDTH),
     .height = .grow(),
     .padding = .all(0),
     .background = .transparent,

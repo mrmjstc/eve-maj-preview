@@ -13,6 +13,10 @@ pub const SMALL_RADIUS: usize = 3;
 pub const WINDOW_RADIUS: usize = 8;
 /// From a panel's sides to its rows' text, as the dialog's sections inset theirs.
 pub const PADDING_X: i32 = 12;
+/// The configuration window's and the Map Panel's title bar.
+pub const TITLE_BAR_HEIGHT: i32 = 44;
+/// A title bar's minimize, maximize and close, as wide as Windows' own.
+pub const CAPTION_BUTTON_WIDTH: i32 = 46;
 /// A menu's width, and the room inside its border round its rows.
 pub const MENU_WIDTH: i32 = 260;
 pub const MENU_PADDING: i32 = 6;
@@ -47,6 +51,8 @@ pub const TEXT_SECONDARY: u32 = 0xFFC4C0B6;
 pub const MUTED: u32 = 0xFF96948F;
 pub const HINT_TEXT: u32 = 0xFFAEACA7;
 pub const ERROR: u32 = 0xFFE05A4E;
+/// Actions that remove something, and a hovered close button.
+pub const DESTRUCTIVE: u32 = 0xFFD3673F;
 /// Data and warnings; yellower than the default accent's amber, so neither reads as a control.
 pub const CAUTION: u32 = 0xFFE1C747;
 /// Behind error text.

@@ -52,6 +52,8 @@ pub const WM_CLOSE = 0x0010;
 pub const WM_ENDSESSION = 0x0016;
 pub const WM_ERASEBKGND = 0x0014;
 pub const WM_NCHITTEST = 0x0084;
+/// lParam is an NCCALCSIZE_PARAMS when wParam is TRUE.
+pub const WM_NCCALCSIZE = 0x0083;
 pub const WM_NCLBUTTONDOWN = 0x00A1;
 /// wParam is the WM_NCHITTEST result under the cursor; sent without CS_DBLCLKS.
 pub const WM_NCLBUTTONDBLCLK = 0x00A3;
@@ -75,6 +77,7 @@ pub const WM_XBUTTONDOWN = 0x020B;
 pub const WM_XBUTTONUP = 0x020C;
 pub const WM_CAPTURECHANGED = 0x0215;
 pub const WM_MOUSELEAVE = 0x02A3;
+pub const WM_NCMOUSELEAVE = 0x02A2;
 pub const WM_NCMOUSEMOVE = 0x00A0;
 pub const WM_NCXBUTTONDBLCLK = 0x00AD;
 pub const WM_KEYLAST = 0x0109;
@@ -84,11 +87,20 @@ pub const WM_SETCURSOR = 0x0020;
 /// WM_NCHITTEST results; WM_SETCURSOR carries one in its lParam's low word.
 pub const HTCLIENT: LRESULT = 1;
 pub const HTCAPTION: LRESULT = 2;
+/// Windows 11 opens Snap Layouts over it.
+pub const HTMAXBUTTON: LRESULT = 9;
+pub const HTTOP: LRESULT = 12;
+pub const HTTOPLEFT: LRESULT = 13;
+pub const HTTOPRIGHT: LRESULT = 14;
 pub const WM_ENTERSIZEMOVE = 0x0231;
 pub const WM_EXITSIZEMOVE = 0x0232;
 pub const WM_SYSCOMMAND = 0x0112;
 /// WM_SYSCOMMAND's move, in wParam's top bits; the low four carry how it was asked for.
 pub const SC_MOVE = 0xF010;
+pub const SC_MINIMIZE = 0xF020;
+pub const SC_MAXIMIZE = 0xF030;
+pub const SC_CLOSE = 0xF060;
+pub const SC_RESTORE = 0xF120;
 pub const WM_SETICON = 0x0080;
 pub const ICON_SMALL = 0;
 pub const ICON_BIG = 1;
@@ -169,6 +181,8 @@ pub const POINT = extern struct {
 };
 
 pub const TME_LEAVE = 0x00000002;
+/// With TME_LEAVE, for WM_NCMOUSELEAVE instead.
+pub const TME_NONCLIENT = 0x00000010;
 pub const TRACKMOUSEEVENT = extern struct {
     cbSize: DWORD,
     dwFlags: DWORD,
@@ -292,6 +306,12 @@ pub const MINMAXINFO = extern struct {
     ptMaxPosition: POINT,
     ptMinTrackSize: POINT,
     ptMaxTrackSize: POINT,
+};
+
+/// WM_NCCALCSIZE's lParam; rgrc[0] is the window's new rect in, and its client area out.
+pub const NCCALCSIZE_PARAMS = extern struct {
+    rgrc: [3]RECT,
+    lppos: ?*anyopaque,
 };
 
 pub const WNDPROC = *const fn (HWND, UINT, WPARAM, LPARAM) callconv(.c) LRESULT;
@@ -585,6 +605,7 @@ pub extern "user32" fn ScreenToClient(hWnd: HWND, lpPoint: *POINT) callconv(.c) 
 pub extern "user32" fn TrackMouseEvent(lpEventTrack: *TRACKMOUSEEVENT) callconv(.c) BOOL;
 pub extern "user32" fn GetParent(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetSystemMetrics(nIndex: c_int) callconv(.c) c_int;
+pub extern "user32" fn GetSystemMetricsForDpi(nIndex: c_int, dpi: UINT) callconv(.c) c_int;
 pub extern "user32" fn GetAsyncKeyState(vKey: c_int) callconv(.c) c_short;
 pub extern "user32" fn MapVirtualKeyW(uCode: UINT, uMapType: UINT) callconv(.c) UINT;
 pub extern "user32" fn VkKeyScanW(ch: u16) callconv(.c) c_short;
@@ -720,6 +741,8 @@ pub const SM_XVIRTUALSCREEN = 76;
 pub const SM_YVIRTUALSCREEN = 77;
 pub const SM_CXVIRTUALSCREEN = 78;
 pub const SM_CYVIRTUALSCREEN = 79;
+pub const SM_CYSIZEFRAME = 33;
+pub const SM_CXPADDEDBORDER = 92;
 
 pub const NIM_ADD = 0x00000000;
 pub const NIM_MODIFY = 0x00000001;
@@ -1862,6 +1885,12 @@ pub fn deferRaiseTopmost(hdwp: HDWP, hwnd: HWND) ?HDWP {
 /// Asks for one WM_MOUSELEAVE when the cursor next leaves `hwnd`; false if it couldn't be armed.
 pub fn trackMouseLeave(hwnd: HWND) bool {
     var event: TRACKMOUSEEVENT = .{ .cbSize = @sizeOf(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE, .hwndTrack = hwnd, .dwHoverTime = 0 };
+    return toBool(TrackMouseEvent(&event));
+}
+
+/// Like trackMouseLeave, for one WM_NCMOUSELEAVE when the cursor leaves `hwnd`'s frame.
+pub fn trackFrameMouseLeave(hwnd: HWND) bool {
+    var event: TRACKMOUSEEVENT = .{ .cbSize = @sizeOf(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE | TME_NONCLIENT, .hwndTrack = hwnd, .dwHoverTime = 0 };
     return toBool(TrackMouseEvent(&event));
 }
 

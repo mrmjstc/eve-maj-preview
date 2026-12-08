@@ -23,6 +23,7 @@ const intel_mod = @import("../map/intel.zig");
 const zkill = @import("../map/zkill.zig");
 const zkill_feed = @import("../map/zkill_feed.zig");
 const drag = @import("drag.zig");
+const title_bar = @import("title_bar.zig");
 const log = @import("../log.zig");
 
 const Destinations = destinations_mod.Destinations;
@@ -271,7 +272,10 @@ pub const MapPanel = struct {
         window.hide();
     }
 
+    /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
     fn redrawAfterInput(self: *MapPanel) void {
+        const window = if (self.window) |*w| w else return;
+        if (!win32.isWindowVisible(window.panel.hwnd)) return;
         self.redraw();
     }
 
@@ -322,10 +326,25 @@ fn setTimerRunning(hwnd: win32.HWND, is_running: *bool, id: usize, interval_ms: 
     return is_running.*;
 }
 
+/// Nothing until the window is attached.
+fn titleBarOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) title_bar.Outcome {
+    const map_panel = owner orelse return .{};
+    const window = if (map_panel.window) |*open| open else return .{};
+    return window.title_bar.handleMessage(hwnd, msg, wParam, lParam);
+}
+
 fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    if (msg == win32.WM_NCCALCSIZE) return panel_window.calcClientArea(hwnd, wParam, lParam);
     // Messages sent while the window is created come before it's attached.
     const owner = panel_window.ownerOf(MapPanel, hwnd);
-    // The frame's edges and title bar are Windows' own to hit test.
+    const bar_outcome = titleBarOutcome(owner, hwnd, msg, wParam, lParam);
+    if (bar_outcome.result) |result| {
+        if (bar_outcome.needs_redraw) {
+            if (owner) |map_panel| map_panel.redrawAfterInput();
+        }
+        return result;
+    }
+    // The title bar hit-tests the frame.
     if (msg != win32.WM_NCHITTEST) {
         const thumbnail_set = if (owner) |map_panel| map_panel.host.thumbnail_set() else null;
         const panel_drag = if (owner) |map_panel| &map_panel.panel_drag else null;
@@ -361,12 +380,14 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
                 PUMP_TIMER_ID => map_panel.pump(window.panel.allocator),
                 else => {},
             }
-            // One already queued when hideWindow stopped the timers mustn't re-show the panel.
-            if (win32.isWindowVisible(hwnd)) map_panel.redrawAfterInput();
+            map_panel.redrawAfterInput();
         },
         else => {
-            const response = input.handleMessage(window, map_panel.inputContext(), msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            map_panel.respond(response);
+            const response = input.handleMessage(window, map_panel.inputContext(), msg, wParam, lParam) orelse {
+                if (bar_outcome.needs_redraw) map_panel.redrawAfterInput();
+                return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+            };
+            map_panel.respond(if (bar_outcome.needs_redraw and response == .none) .redraw else response);
         },
     }
     return 0;
