@@ -230,6 +230,11 @@ pub const MapPanel = struct {
         return @as(i64, @max(1, self.kill_lifetime_min)) * std.time.s_per_min;
     }
 
+    /// route_avoid_zone1 to 5, nearest the capital first.
+    pub fn avoidedZones(self: *const MapPanel) [5]bool {
+        return .{ self.route_avoid_zone1, self.route_avoid_zone2, self.route_avoid_zone3, self.route_avoid_zone4, self.route_avoid_zone5 };
+    }
+
     pub const Wire = wire.Wire(MapPanel);
 };
 

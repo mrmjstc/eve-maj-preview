@@ -25,21 +25,27 @@ const Targets = evestars.Targets;
 const ROUTE_HEADING_ROW = 0;
 const PREFERENCE_ROW = 1;
 const ANSIBLEX_ROW = 2;
-const WAYPOINTS_ROW = 3;
-const SEND_HEADING_ROW = 4;
-const ALL_ROW = 5;
+const ZONES_ROW = 3;
+const WAYPOINTS_ROW = 4;
+const SEND_HEADING_ROW = 5;
+const ALL_ROW = 6;
 pub const MAX_ROWS = ALL_ROW + 1 + evestars.MAX_TARGETS;
 const ROWS = [_]Row{ .heading, .set_destination, .show_route, .open_site, .jump_range, .pin_system, .avoid_system, .copy_name };
 /// With Eve Stars off or no token, nothing can be sent.
 const ROWS_WITHOUT_EVE_STARS = [_]Row{ .heading, .open_site, .jump_range, .pin_system, .copy_name };
+/// Each Ansiblex zone's distance from the alliance's capital, zone 1 first.
+const ZONE_DISTANCES = [evestars.ANSIBLEX_ZONE_COUNT][]const u8{ "<5 ly", "5–10 ly", "10–15 ly", "15–20 ly", "20+ ly" };
 
 const Row = enum { heading, set_destination, show_route, open_site, jump_range, pin_system, avoid_system, copy_name };
 
 /// A menu row's submenu.
 pub const Branch = enum { destination, sites, jump_range };
 
-/// One of the menu's lists: its own rows, a row's submenu, or the characters beside "Individual".
-pub const Level = union(enum) { main, branch: Branch, characters };
+/// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Zones".
+pub const Nested = enum { characters, zones };
+
+/// One of the menu's lists: its own rows, a row's submenu, or the list beside one of the submenu's rows.
+pub const Level = union(enum) { main, branch: Branch, nested: Nested };
 
 /// What the rows show and do, besides the menu itself.
 pub const Context = struct {
@@ -58,6 +64,8 @@ pub const Context = struct {
     avoided_area: []const u8 = "",
     preference: RoutePreference = .shorter,
     uses_ansiblex: bool = false,
+    /// Nearest the capital first.
+    avoids_zone: [evestars.ANSIBLEX_ZONE_COUNT]bool = @splat(false),
     sets_every_waypoint: bool = false,
 };
 
@@ -73,6 +81,8 @@ pub const Action = union(enum) {
     show_range: ?jump_range.Ship,
     cycle_preference,
     toggle_ansiblex,
+    /// Into ZONE_DISTANCES.
+    toggle_zone: usize,
     toggle_waypoints,
     send_to_all,
     /// Into Targets.slice().
@@ -81,7 +91,7 @@ pub const Action = union(enum) {
     /// The route's settings change in place, leaving the menu open for the send.
     pub fn closesMenu(self: Action) bool {
         return switch (self) {
-            .none, .cycle_preference, .toggle_ansiblex, .toggle_waypoints => false,
+            .none, .cycle_preference, .toggle_ansiblex, .toggle_zone, .toggle_waypoints => false,
             .show_route, .toggle_pin, .avoid_system, .copy_name, .open_site, .show_range, .send_to_all, .send => true,
         };
     }
@@ -93,8 +103,8 @@ pub const Menu = struct {
     anchor: win32.POINT,
     /// Null while no submenu is open.
     branch: ?Branch = null,
-    /// The characters are open beside the destination submenu's "Individual".
-    shows_characters: bool = false,
+    /// Null while no list is open beside the destination submenu.
+    nested: ?Nested = null,
 
     /// Opens the submenu of the row at `row_index`; the heading leaves what's open alone.
     pub fn followRow(self: *Menu, has_eve_stars: bool, row_index: usize) void {
@@ -105,24 +115,29 @@ pub const Menu = struct {
             .set_destination => self.branch = .destination,
             .open_site => {
                 self.branch = .sites;
-                self.shows_characters = false;
+                self.nested = null;
             },
             .jump_range => {
                 self.branch = .jump_range;
-                self.shows_characters = false;
+                self.nested = null;
             },
             .show_route, .pin_system, .avoid_system, .copy_name => {
                 self.branch = null;
-                self.shows_characters = false;
+                self.nested = null;
             },
         }
     }
 
-    /// Opens the characters for "Individual", and closes them for any other row.
-    pub fn followSubmenuRow(self: *Menu, targets: *const Targets, row_index: usize) void {
+    /// Opens the characters for "Individual" and the zones for "Avoid Zones", while Ansiblex gates are on; any other row closes them.
+    pub fn followSubmenuRow(self: *Menu, context: Context, row_index: usize) void {
         const branch = self.branch orelse return;
         if (branch != .destination) return;
-        self.shows_characters = row_index == individualRow(targets);
+        self.nested = if (row_index == individualRow(context.targets))
+            .characters
+        else if (row_index == ZONES_ROW and context.uses_ansiblex)
+            .zones
+        else
+            null;
     }
 
     pub fn pressRow(self: *Menu, has_eve_stars: bool, row_index: usize) Action {
@@ -140,7 +155,7 @@ pub const Menu = struct {
 
     /// A row past a list that has since shrunk asks for nothing.
     pub fn pressSubmenuRow(self: *Menu, context: Context, row_index: usize) Action {
-        self.followSubmenuRow(context.targets, row_index);
+        self.followSubmenuRow(context, row_index);
         const branch = self.branch orelse return .none;
         return switch (branch) {
             .destination => destinationAction(context.targets, row_index),
@@ -149,6 +164,24 @@ pub const Menu = struct {
                 if (row_index >= rangeRowCount(context.has_reach)) return .none;
                 return .{ .show_range = if (row_index < jump_range.SHIPS.len) jump_range.SHIPS[row_index] else null };
             },
+        };
+    }
+
+    /// A row past a list that has since shrunk asks for nothing.
+    pub fn pressNestedRow(self: *const Menu, targets: *const Targets, row_index: usize) Action {
+        const nested = self.nested orelse return .none;
+        return switch (nested) {
+            .characters => pressCharacterRow(targets, row_index),
+            .zones => if (row_index < ZONE_DISTANCES.len) .{ .toggle_zone = row_index } else .none,
+        };
+    }
+
+    /// The submenu row the open nested list hangs off; null once the list it needs has gone.
+    pub fn nestedParentRow(self: *const Menu, targets: *const Targets) ?usize {
+        const nested = self.nested orelse return null;
+        return switch (nested) {
+            .characters => individualRow(targets),
+            .zones => ZONES_ROW,
         };
     }
 
@@ -168,9 +201,9 @@ pub const Menu = struct {
         return branchRowIndex(has_eve_stars, branch);
     }
 
-    /// An open "Individual" stays lit while the cursor is among its characters; "All" isn't lit with no one to send to.
+    /// The row an open nested list hangs off stays lit while the cursor is in that list; "All" isn't lit with no one to send to.
     pub fn litSubmenuRow(self: *const Menu, targets: *const Targets, branch: Branch, hovered_index: ?usize) ?usize {
-        const index = hovered_index orelse return if (self.shows_characters) individualRow(targets) else null;
+        const index = hovered_index orelse return self.nestedParentRow(targets);
         if (branch == .destination and index == ALL_ROW and targets.count == 0) return null;
         return index;
     }
@@ -180,14 +213,17 @@ pub const Menu = struct {
         hasher.update(std.mem.asBytes(&self.anchor.x));
         hasher.update(std.mem.asBytes(&self.anchor.y));
         if (self.branch) |branch| hasher.update(std.mem.asBytes(&branch));
-        hasher.update(std.mem.asBytes(&self.shows_characters));
+        if (self.nested) |nested| hasher.update(std.mem.asBytes(&nested));
     }
 
     fn rowAt(self: *const Menu, context: Context, level: Level, index: usize) PopupRow {
         return switch (level) {
             .main => self.mainRow(context, index),
             .branch => |branch| branchRow(context, branch, index),
-            .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index]),
+            .nested => |nested| switch (nested) {
+                .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index]),
+                .zones => .{ .text = .print("Zone {d}", .{index + 1}), .value = .print("{s}", .{ZONE_DISTANCES[index]}), .is_checked = context.avoids_zone[index] },
+            },
         };
     }
 
@@ -282,19 +318,6 @@ pub fn branchRowIndex(has_eve_stars: bool, branch: Branch) usize {
     return std.mem.findScalar(Row, shownRows(has_eve_stars), row) orelse 0;
 }
 
-/// A character listed beside "Individual"; one past the list asks for nothing.
-pub fn pressCharacterRow(targets: *const Targets, row_index: usize) Action {
-    const group_count = targets.groupCount();
-    if (row_index >= targets.count - group_count) return .none;
-    return .{ .send = group_count + row_index };
-}
-
-/// Null with no characters to list.
-pub fn individualRow(targets: *const Targets) ?usize {
-    const group_count = targets.groupCount();
-    return if (targets.count > group_count) ALL_ROW + 1 + group_count else null;
-}
-
 /// What a click moves `preference` on to, round in the game's order.
 pub fn nextPreference(preference: RoutePreference) RoutePreference {
     return switch (preference) {
@@ -302,6 +325,19 @@ pub fn nextPreference(preference: RoutePreference) RoutePreference {
         .safer => .less_secure,
         .less_secure => .shorter,
     };
+}
+
+/// A character listed beside "Individual"; one past the list asks for nothing.
+fn pressCharacterRow(targets: *const Targets, row_index: usize) Action {
+    const group_count = targets.groupCount();
+    if (row_index >= targets.count - group_count) return .none;
+    return .{ .send = group_count + row_index };
+}
+
+/// Null with no characters to list.
+fn individualRow(targets: *const Targets) ?usize {
+    const group_count = targets.groupCount();
+    return if (targets.count > group_count) ALL_ROW + 1 + group_count else null;
 }
 
 fn rowCount(context: Context, level: Level) usize {
@@ -312,7 +348,10 @@ fn rowCount(context: Context, level: Level) usize {
             .sites => system_links.SITES.len,
             .jump_range => rangeRowCount(context.has_reach),
         },
-        .characters => context.targets.count - context.targets.groupCount(),
+        .nested => |nested| switch (nested) {
+            .characters => context.targets.count - context.targets.groupCount(),
+            .zones => ZONE_DISTANCES.len,
+        },
     };
 }
 
@@ -322,7 +361,7 @@ fn shownRows(has_eve_stars: bool) []const Row {
 
 fn destinationAction(targets: *const Targets, row_index: usize) Action {
     switch (row_index) {
-        ROUTE_HEADING_ROW, SEND_HEADING_ROW => return .none,
+        ROUTE_HEADING_ROW, ZONES_ROW, SEND_HEADING_ROW => return .none,
         PREFERENCE_ROW => return .cycle_preference,
         ANSIBLEX_ROW => return .toggle_ansiblex,
         WAYPOINTS_ROW => return .toggle_waypoints,
@@ -354,6 +393,7 @@ fn branchRow(context: Context, branch: Branch, index: usize) PopupRow {
         ROUTE_HEADING_ROW => return sectionRow("ROUTE"),
         PREFERENCE_ROW => return preferenceRow(context.preference),
         ANSIBLEX_ROW => return .{ .text = .print("Use Ansiblex Gates", .{}), .is_checked = context.uses_ansiblex },
+        ZONES_ROW => return zonesRow(context.avoids_zone, context.uses_ansiblex),
         WAYPOINTS_ROW => return .{
             .text = .print("Every System as Waypoint", .{}),
             .is_checked = context.sets_every_waypoint,
@@ -447,6 +487,23 @@ fn preferenceRow(preference: RoutePreference) PopupRow {
     };
 }
 
+/// The zones avoided as the value; muted, with no list to open, while Ansiblex gates are off.
+fn zonesRow(avoids_zone: [ZONE_DISTANCES.len]bool, uses_ansiblex: bool) PopupRow {
+    var row: PopupRow = .{ .text = .print("Avoid Zones", .{}), .has_submenu = uses_ansiblex };
+    if (!uses_ansiblex) row.color = list_look.MUTED;
+    var buffer: [fixed_text.MAX_LENGTH]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    var separator: []const u8 = "";
+    for (avoids_zone, 1..) |is_avoided, zone| {
+        if (!is_avoided) continue;
+        // Every zone together is far shorter than the buffer.
+        writer.print("{s}{d}", .{ separator, zone }) catch unreachable;
+        separator = ", ";
+    }
+    row.value = .print("{s}", .{if (writer.end == 0) "None" else writer.buffered()});
+    return row;
+}
+
 fn siteRow(site: system_links.Site) PopupRow {
     return .{ .text = .print("{s}", .{system_links.siteName(site)}), .glyph = siteGlyph(site) };
 }
@@ -532,12 +589,12 @@ test "the destination submenu sends to all, then each group, and Individual open
     try testing.expectEqual(Action.send_to_all, menu.pressSubmenuRow(context, ALL_ROW));
     try testing.expectEqual(Action{ .send = 0 }, menu.pressSubmenuRow(context, ALL_ROW + 1));
     try testing.expectEqual(Action{ .send = 1 }, menu.pressSubmenuRow(context, ALL_ROW + 2));
-    try testing.expect(!menu.shows_characters);
+    try testing.expectEqual(null, menu.nested);
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW + 3));
-    try testing.expect(menu.shows_characters);
+    try testing.expectEqual(.characters, menu.nested);
     try testing.expectEqual(ALL_ROW + 4, rowCount(context, .{ .branch = .destination }));
-    try testing.expectEqual(Action{ .send = 3 }, pressCharacterRow(&targets, 1));
-    try testing.expectEqual(Action.none, pressCharacterRow(&targets, 2));
+    try testing.expectEqual(Action{ .send = 3 }, menu.pressNestedRow(&targets, 1));
+    try testing.expectEqual(Action.none, menu.pressNestedRow(&targets, 2));
 }
 
 test "without groups every character is listed straight under All" {
@@ -552,12 +609,19 @@ test "the route's settings change in place, leaving the menu open for the send" 
     const context: Context = .{ .has_eve_stars = true, .targets = &targets };
     var menu = testMenu();
     menu.branch = .destination;
-    const settings = [_]Action{ .cycle_preference, .toggle_ansiblex, .toggle_waypoints };
-    for (settings, PREFERENCE_ROW..) |expected, row_index| {
+    const settings = [_]struct { usize, Action }{
+        .{ PREFERENCE_ROW, .cycle_preference },
+        .{ ANSIBLEX_ROW, .toggle_ansiblex },
+        .{ ZONES_ROW, .none },
+        .{ WAYPOINTS_ROW, .toggle_waypoints },
+    };
+    for (settings) |setting| {
+        const row_index, const expected = setting;
         const action = menu.pressSubmenuRow(context, row_index);
         try testing.expectEqual(expected, action);
         try testing.expect(!action.closesMenu());
     }
+    try testing.expect(!(Action{ .toggle_zone = 0 }).closesMenu());
     try testing.expect(menu.pressSubmenuRow(context, ALL_ROW).closesMenu());
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ROUTE_HEADING_ROW));
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SEND_HEADING_ROW));
@@ -605,9 +669,39 @@ test "an open submenu's row stays lit, and an open Individual stays lit among it
     try testing.expectEqual(3, menu.litRow(true, null));
     try testing.expectEqual(4, menu.litRow(true, 4));
     menu.followRow(true, 1);
-    menu.followSubmenuRow(&targets, ALL_ROW + 2);
-    try testing.expect(menu.shows_characters);
+    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ALL_ROW + 2);
+    try testing.expectEqual(.characters, menu.nested);
     try testing.expectEqual(individualRow(&targets), menu.litSubmenuRow(&targets, .destination, null));
+}
+
+test "Avoid Zones opens its zones only while Ansiblex gates are on, and each toggles its own" {
+    const targets: Targets = .{};
+    var menu = testMenu();
+    menu.branch = .destination;
+    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ZONES_ROW);
+    try testing.expectEqual(null, menu.nested);
+    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
+    menu.followSubmenuRow(context, ZONES_ROW);
+    try testing.expectEqual(.zones, menu.nested);
+    try testing.expectEqual(ZONES_ROW, menu.litSubmenuRow(&targets, .destination, null));
+    try testing.expectEqual(Action{ .toggle_zone = 4 }, menu.pressNestedRow(&targets, 4));
+    try testing.expectEqual(Action.none, menu.pressNestedRow(&targets, ZONE_DISTANCES.len));
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const zones = menu.fill(context, .{ .nested = .zones }, &buffer);
+    try testing.expectEqual(ZONE_DISTANCES.len, zones.len);
+    try testing.expectEqualStrings("Zone 1", zones[0].text.slice());
+    try testing.expectEqualStrings("<5 ly", zones[0].value.slice());
+    try testing.expect(zones[0].is_checked and !zones[1].is_checked);
+    menu.followSubmenuRow(context, WAYPOINTS_ROW);
+    try testing.expectEqual(null, menu.nested);
+}
+
+test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex gates off" {
+    try testing.expectEqualStrings("1, 5", zonesRow(.{ true, false, false, false, true }, true).value.slice());
+    try testing.expectEqualStrings("None", zonesRow(@splat(false), true).value.slice());
+    const off = zonesRow(@splat(false), false);
+    try testing.expectEqual(list_look.MUTED, off.color);
+    try testing.expect(!off.has_submenu);
 }
 
 test "a target's row says why it may not get the route, and a group's gives its size" {

@@ -378,6 +378,21 @@ pub const Bind = struct {
         try row.close(context);
     }
 
+    /// Several bool settings as one row of buttons, each on or off by itself; `option_labels` names each of `fields` in order.
+    pub fn toggleSegments(self: *Bind, context: *ui.Frame, ref: anytype, comptime fields: []const []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
+        comptime std.debug.assert(option_labels.len == fields.len);
+        const key = fieldKey(ref, fields[0]);
+        const row = try self.widgets.openBinding(context, key, label);
+        var selected: [fields.len]bool = undefined;
+        inline for (fields, 0..) |field, index| selected[index] = ref.get(field);
+        if (try self.widgets.toggleSegments(context, key.indexed(2), option_labels, &selected)) |clicked| {
+            inline for (fields, 0..) |field, index| {
+                if (index == clicked) ref.set(field, !selected[index]);
+            }
+        }
+        try row.close(context);
+    }
+
     /// Just the dropdown, for a row or grid of several.
     pub fn choiceBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         try self.dropdown(context, ref, field, false);

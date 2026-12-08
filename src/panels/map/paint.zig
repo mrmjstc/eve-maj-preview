@@ -1110,7 +1110,7 @@ pub const Painter = struct {
             .row_height = if (is_searching) popup_look.rowHeightForBox(search_box.bottom - search_box.top) else null,
         };
         var submenu_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        var character_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
+        var nested_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
         if (self.menu) |open| {
             const menu = open.menu;
             const context = open.context;
@@ -1119,10 +1119,10 @@ pub const Painter = struct {
                 .parent_index = menu_mod.branchRowIndex(context.has_eve_stars, branch),
                 .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
             };
-            if (menu.shows_characters) {
-                // The list can lose its last character while they're open.
-                if (menu_mod.individualRow(context.targets)) |parent_index| options.nested = .{
-                    .rows = menu.fill(context, .characters, &character_rows),
+            if (menu.nested) |nested| {
+                // The characters can lose their last one while they're open.
+                if (menu.nestedParentRow(context.targets)) |parent_index| options.nested = .{
+                    .rows = menu.fill(context, .{ .nested = nested }, &nested_rows),
                     .parent_index = parent_index,
                     .lit_row = self.state.hoveredRow(.nested_row),
                 };

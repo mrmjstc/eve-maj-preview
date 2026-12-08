@@ -188,7 +188,7 @@ fn settings(window: *Window, context: *ui.Frame, ref: HistoryRef, part: Part) !v
             try window.bind.toggle(context, ref, "show_general", "General");
             try window.widgets.paragraph(context, .src(@src()), "The categories the panel lists; clicking a chip on the panel switches its category too.");
         },
-        .timestamp => try window.widgets.paragraph(context, .src(@src()), "Shows times like \"5m ago\" instead of a fixed clock time."),
+        .timestamp => try window.widgets.paragraph(context, .src(@src()), "Shows how long ago each row came in, like \"5m ago\"."),
         .merged => {
             try window.bind.number(context, ref, "merge_window_sec", "Merge Window", .{ .unit = "s" });
             try window.widgets.hintText(context, .src(@src()), "Repeats this close together share a row with a count; click it to expand.");

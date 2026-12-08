@@ -100,7 +100,7 @@ pub const MapPanelWindow = struct {
     is_tracking_mouse: bool = false,
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
     intel_history: ?*const history.NotificationHistory,
-    /// See MapPanel.global.
+    /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
     global: ?*const config_mod.Global,
     /// What had the keyboard before the search, to hand it back.
     search_return_hwnd: ?win32.HWND = null,
@@ -495,6 +495,7 @@ pub const MapPanelWindow = struct {
             .avoided_area = if (avoidance == .in_area) destinations.avoid.areaName(system) orelse "" else "",
             .preference = map_settings.route_preference,
             .uses_ansiblex = map_settings.route_ansiblex,
+            .avoids_zone = map_settings.avoidedZones(),
             .sets_every_waypoint = map_settings.route_every_waypoint,
         };
     }

@@ -133,7 +133,7 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
     }
     if (window.state.menu) |*menu| {
         if (window.state.hoveredRow(.popup_row)) |row| menu.followRow(window.hasEveStars(), row);
-        if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(&context.destinations.targets, row);
+        if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(window.menuContext(context.destinations, menu.system), row);
         followMenu(window);
     }
     return true;
@@ -245,7 +245,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .map_control => |control| pressMapControl(window, control),
         .popup_row => |row| pressPopupRow(window, context, row),
         .submenu_row => |row| pressSubmenuRow(window, context, row),
-        .nested_row => |row| pressCharacterRow(window, context, row),
+        .nested_row => |row| pressNestedRow(window, context, row),
         .search_box => pressSearchBox(window, context, x),
         .title => if (window.state.is_picking_region) {
             window.state.is_picking_region = false;
@@ -453,7 +453,7 @@ fn openRegionMenu(window: *MapPanelWindow, region: universe.RegionIndex, x: i32,
 fn followMenu(window: *MapPanelWindow) void {
     const menu = window.state.menu orelse return;
     if (menu.branch == null) window.state.popup.submenu = null;
-    if (!menu.shows_characters) window.state.popup.nested = null;
+    if (menu.nested == null) window.state.popup.nested = null;
 }
 
 fn pressPopupRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
@@ -492,9 +492,9 @@ fn pressSubmenuRow(window: *MapPanelWindow, context: Context, row_index: usize) 
     runMenuAction(window, context, action);
 }
 
-fn pressCharacterRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
-    if (window.state.menu == null) return;
-    runMenuAction(window, context, menu_mod.pressCharacterRow(&context.destinations.targets, row_index));
+fn pressNestedRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
+    const menu = window.state.menu orelse return;
+    runMenuAction(window, context, menu.pressNestedRow(&context.destinations.targets, row_index));
 }
 
 fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Action) void {
@@ -513,6 +513,7 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
         .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
         .cycle_preference => window.store.update(.{ .map_panel = .{ .route_preference = menu_mod.nextPreference(map_settings.route_preference) } }),
         .toggle_ansiblex => window.store.update(.{ .map_panel = .{ .route_ansiblex = !map_settings.route_ansiblex } }),
+        .toggle_zone => |zone| toggleZone(window, zone),
         .toggle_waypoints => window.store.update(.{ .map_panel = .{ .route_every_waypoint = !map_settings.route_every_waypoint } }),
         .send_to_all => {
             const options = routeOptions(window.config);
@@ -522,6 +523,19 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
             const options = routeOptions(window.config);
             destinations.send(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
         },
+    }
+}
+
+/// `zone` counts from 0, nearest the capital.
+fn toggleZone(window: *MapPanelWindow, zone: usize) void {
+    const map_settings = &window.config.map_panel;
+    switch (zone) {
+        0 => window.store.update(.{ .map_panel = .{ .route_avoid_zone1 = !map_settings.route_avoid_zone1 } }),
+        1 => window.store.update(.{ .map_panel = .{ .route_avoid_zone2 = !map_settings.route_avoid_zone2 } }),
+        2 => window.store.update(.{ .map_panel = .{ .route_avoid_zone3 = !map_settings.route_avoid_zone3 } }),
+        3 => window.store.update(.{ .map_panel = .{ .route_avoid_zone4 = !map_settings.route_avoid_zone4 } }),
+        4 => window.store.update(.{ .map_panel = .{ .route_avoid_zone5 = !map_settings.route_avoid_zone5 } }),
+        else => {},
     }
 }
 
@@ -592,7 +606,7 @@ fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
         .preference = map_settings.route_preference,
         .uses_ansiblex = map_settings.route_ansiblex,
         .sets_every_waypoint = map_settings.route_every_waypoint,
-        .avoids_zone = .{ map_settings.route_avoid_zone1, map_settings.route_avoid_zone2, map_settings.route_avoid_zone3, map_settings.route_avoid_zone4, map_settings.route_avoid_zone5 },
+        .avoids_zone = map_settings.avoidedZones(),
     };
 }
 

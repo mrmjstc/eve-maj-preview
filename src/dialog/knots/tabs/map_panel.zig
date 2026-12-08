@@ -34,27 +34,25 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     const enable = try window.widgets.openGroup(context, .src(@src()), is_shown);
     try window.bind.toggle(context, global, "evestars_enabled", "Enable Eve Stars");
     try window.widgets.hintText(context, .src(@src()), "Applies to every profile.");
+    try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map to set it as a group's or character's destination.");
     try enable.close(context);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown and global.get("evestars_enabled"));
     try window.bind.text(context, global, "evestars_token", "API Token", "evestars_...");
     try window.widgets.hintText(context, .src(@src()), "Make one on the Eve Stars site, under Pilot then API. It's kept on this PC, outside your profiles.");
-    try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map to set it as a group's or character's destination.");
+    try window.bind.toggle(context, ref, "show_ansiblex", "Show Ansiblex Gates");
+    try window.widgets.hintText(context, .src(@src()), "Draws the gates your Eve Stars characters can jump, as dashed arcs. A read-only token is enough.");
     try window.bind.segmented(context, ref, "route_preference", "Route Preference", &.{ "Shorter", "Safer", "Less Secure" });
     try window.widgets.hintText(context, .src(@src()), "Keep this the same as the game's autopilot setting, or a client may route differently between waypoints.");
+    try window.widgets.hintText(context, .src(@src()), "Routes avoid your Eve Stars account's saved list. Right-click a system on the map and pick Avoid System to add or remove it, or edit the list in Eve Stars' Settings.");
     try window.bind.toggle(context, ref, "route_ansiblex", "Use Ansiblex Gates");
     try window.widgets.hintText(context, .src(@src()), "Routes through your Eve Stars account's gates. Keep the game's Ansiblex setting the same.");
+    const zones = try window.widgets.openGroup(context, .src(@src()), ref.get("route_ansiblex"));
+    try window.bind.toggleSegments(context, ref, &.{ "route_avoid_zone1", "route_avoid_zone2", "route_avoid_zone3", "route_avoid_zone4", "route_avoid_zone5" }, "Avoid Zones", &.{ "1", "2", "3", "4", "5" });
+    try window.widgets.hintText(context, .src(@src()), "Skips gates landing in these zones: zone 1 is within 5 ly of their alliance's capital, and each next zone 5 ly further out.");
+    try zones.close(context);
     try window.bind.toggle(context, ref, "route_every_waypoint", "Set Every System as a Waypoint");
     try window.widgets.hintText(context, .src(@src()), "Flies the planned route whatever the game's autopilot settings. Uses more of each character's ESI limit and takes a little longer.");
     try window.widgets.hintText(context, .src(@src()), "These can also be changed from the map's right-click menu.");
-    const zones = try window.widgets.openGroup(context, .src(@src()), ref.get("route_ansiblex"));
-    try window.bind.toggle(context, ref, "route_avoid_zone1", "Avoid Zone 1 (within 5 ly)");
-    try window.bind.toggle(context, ref, "route_avoid_zone2", "Avoid Zone 2 (5 to 10 ly)");
-    try window.bind.toggle(context, ref, "route_avoid_zone3", "Avoid Zone 3 (10 to 15 ly)");
-    try window.bind.toggle(context, ref, "route_avoid_zone4", "Avoid Zone 4 (15 to 20 ly)");
-    try window.bind.toggle(context, ref, "route_avoid_zone5", "Avoid Zone 5 (over 20 ly)");
-    try window.widgets.hintText(context, .src(@src()), "Stops routes taking gates that land this far from their alliance's capital.");
-    try zones.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Routes avoid your Eve Stars account's saved list. Right-click a system on the map and pick Avoid System to add or remove it, or edit the list in Eve Stars' Settings.");
     try options.close(context);
     try section.close(context);
 }
@@ -69,7 +67,7 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
     try window.bind.toggle(context, ref, "color_system_names", "Color System Names");
     try window.widgets.hintText(context, .src(@src()), "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.");
     try window.bind.toggle(context, ref, "show_timestamp", "Show Timestamps");
-    try window.widgets.hintText(context, .src(@src()), "Shows times like \"5m ago\" instead of a fixed clock time.");
+    try window.widgets.hintText(context, .src(@src()), "Shows how long ago each row came in, like \"5m ago\".");
     try window.bind.toggle(context, ref, "merge_enabled", "Merge Repeats");
     const merge = try window.widgets.openGroup(context, .src(@src()), ref.get("merge_enabled"));
     try window.bind.number(context, ref, "merge_window_sec", "Merge Window", .{ .unit = "s" });
@@ -124,11 +122,6 @@ fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.bind.toggle(context, ref, "show_wormholes", "Show Thera and Turnur");
     try window.widgets.hintText(context, .src(@src()), "Marks each system with a wormhole to Thera or Turnur, from EVE-Scout's player reports. Hover the mark for its signatures.");
     try live_stats.close(context);
-    // Beside the other layers, though only Eve Stars knows the gates.
-    const ansiblex = try window.widgets.openGroup(context, .src(@src()), window.session.global().get("evestars_enabled"));
-    try window.bind.toggle(context, ref, "show_ansiblex", "Show Ansiblex Gates");
-    try window.widgets.hintText(context, .src(@src()), "Draws the gates your Eve Stars characters can jump, as dashed arcs. A read-only token is enough.");
-    try ansiblex.close(context);
     try window.bind.toggle(context, ref, "show_kills", "Show zKillboard Kills");
     try window.widgets.hintText(context, .src(@src()), "Follows zKillboard's live feed while the map shows: each kill ripples out and leaves a fading mark, and the Intel card's zKillboard tab lists those on the map.");
     const kills = try window.widgets.openGroup(context, .src(@src()), ref.get("show_kills"));

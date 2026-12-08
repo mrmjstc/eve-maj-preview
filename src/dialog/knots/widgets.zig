@@ -755,15 +755,21 @@ pub const Widgets = struct {
         _ = try group.open(context);
         var clicked_index: ?usize = null;
         for (options, 0..) |option, index| {
-            const shown = lang.text(option);
-            self.search.captureText(shown);
             const is_selected = index == selected;
-            if ((try context.interact(Button{
-                .key = key.indexed(index + 1),
-                .label = shown,
-                .style = if (is_selected) &style.segment_selected else &style.segment,
-                .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
-            })).clicked and !is_selected) clicked_index = index;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected) and !is_selected) clicked_index = index;
+        }
+        try group.close(context);
+        return clicked_index;
+    }
+
+    /// segmented with each option on or off by itself; returns the index clicked, to flip.
+    pub fn toggleSegments(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: []const bool) !?usize {
+        std.debug.assert(options.len == selected.len);
+        const group = Rect{ .key = key, .style = &style.segmented };
+        _ = try group.open(context);
+        var clicked_index: ?usize = null;
+        for (options, selected, 0..) |option, is_selected, index| {
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected)) clicked_index = index;
         }
         try group.close(context);
         return clicked_index;
@@ -1059,6 +1065,18 @@ pub const Widgets = struct {
         if (is_flipped or is_link_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_link_clicked = is_link_clicked };
         is_checked.* = !is_checked.*;
         return .{ .is_flipped = true, .is_link_clicked = false };
+    }
+
+    /// One of segmented's buttons; returns whether it was clicked.
+    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool) !bool {
+        const shown = lang.text(option);
+        self.search.captureText(shown);
+        return (try context.interact(Button{
+            .key = key,
+            .label = shown,
+            .style = if (is_selected) &style.segment_selected else &style.segment,
+            .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
+        })).clicked;
     }
 
     /// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
