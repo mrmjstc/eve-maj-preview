@@ -352,6 +352,8 @@ pub const text_input: Style = .{
 /// A text box's or dropdown's width in an aligned row, fixed so a growing label can't squeeze it.
 const ALIGNED_CONTROL_WIDTH = 230;
 pub const text_input_aligned: Style = text_input.with(.{ .width = .fixed(ALIGNED_CONTROL_WIDTH) });
+/// A text box and the button after it, as wide as text_input_aligned so its left edge lines up with the boxes under it.
+pub const text_input_with_button: Style = .{ .width = .fixed(ALIGNED_CONTROL_WIDTH), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Wider than text_input_aligned, since a folder path is the longest value a row holds.
 pub const path_input: Style = text_input.with(.{ .width = .fixed(320) });
 /// A row label's tooltip: wider than knots' 260, and on PANEL like every menu and tooltip, set here since `.elevated` darkens inside a popover.
@@ -1111,6 +1113,18 @@ pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CO
 pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, section.padding.?.top() - section.padding.?.left()) };
 /// A master-detail filling the rest of its section, for a tab that fills the window.
 pub const master_detail_fill: Style = master_detail.with(.{ .height = .grow() });
+/// A section's card made bare, holding its own carded list beside a column of carded subsections.
+pub const card_columns: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = CONTENT_MARGIN };
+/// A roster card beside card_columns' subsections; with roster's padding, its rows sit as far in as a section's.
+pub const roster_card: Style = section.with(.{ .width = .fit(), .height = .grow(), .padding = .all(4) });
+/// A roster alone in roster_card, which already sets it apart, so it needs no well.
+pub const roster_in_card: Style = roster.with(.{ .background = .transparent });
+/// Subsections down a detail pane, spaced like a tab's sections.
+pub const subsection_scroll: ScrollPane = .{
+    .pane = &detail_scroll_pane,
+    .scrolling = &detail_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP },
+};
 /// A little over the height a space with Behavior and Order By needs, so picking another space doesn't resize the card.
 pub const spaces_master_detail: Style = master_detail.with(.{ .height = .{ .kind = .fit, .min = 420 } });
 /// A roster in a scrolling tab whose rows scroll inside it, so adding one doesn't push it off the bottom.

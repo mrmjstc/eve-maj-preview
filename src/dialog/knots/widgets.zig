@@ -165,6 +165,20 @@ pub const Section = struct {
     }
 };
 
+/// What openSubsection returns; closing it leaves the section it's in open.
+pub const Subsection = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    block: Rect,
+    card: Rect,
+
+    pub fn close(self: Subsection, context: *ui.Frame) !void {
+        self.widgets.open.last_labelled_row = null;
+        try self.card.close(context);
+        try self.block.close(context);
+    }
+};
+
 /// What openScrollPane returns; closing it closes the pane and its content column.
 pub const ScrollPane = struct {
     pane: Rect,
@@ -603,6 +617,29 @@ pub const Widgets = struct {
             try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = try self.detailLabelStyle(context, shown) });
         }
         return header;
+    }
+
+    /// A card under its own heading inside an open section, found by that section's search; an empty `title` leaves it bare.
+    pub fn openSubsection(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !Subsection {
+        const block = Rect{ .key = key, .style = &style.section_block };
+        _ = try block.open(context);
+        if (title.len > 0) {
+            const intro = Rect{ .key = key.indexed(1), .style = &style.section_intro };
+            _ = try intro.open(context);
+            const shown_title = lang.text(title);
+            self.search.captureText(shown_title);
+            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_title, .style = &style.heading });
+            if (hint.len > 0) {
+                self.search.captureText(lang.text(hint));
+                try boxedText(context, key.indexed(3), hint, &style.section_hint_box, &style.hint);
+            }
+            try intro.close(context);
+        }
+        const card = Rect{ .key = key.indexed(4), .style = &style.section };
+        _ = try card.open(context);
+        self.open.section_row_count = 0;
+        self.open.last_labelled_row = null;
+        return .{ .widgets = self, .block = block, .card = card };
     }
 
     /// Puts row labels left and controls at the right edge; returns the previous setting, for putting back.

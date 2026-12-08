@@ -29,6 +29,7 @@
 - Settings window (formerly Configuration) redesigned: own title bar, settings regrouped by area, and one look shared with the panels and map
 - Client List, History and Intel panels redesigned, with collapsible headers and a ⋯ settings menu
 - Tray menu regrouped and translated, with Minimize All Clients and the waiting update's version; Restore Saved Positions is now Move Windows to Saved Positions
+- Characters tab: each character's settings split into headed sections
 - Client List rates have their own switches and show their units
 - Notifications are now called alerts
 - Log Monitoring is shared by every profile

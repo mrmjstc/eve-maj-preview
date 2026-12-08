@@ -37,15 +37,21 @@ const POSITION_MARKER_SIZE = 6;
 /// The thumbnail's name colour is saved without alpha, which a swatch reads as transparent.
 const OPAQUE = 0xFF000000;
 
-const FLAGS = [_]Flag{
-    .{ .field = "exclude_from_minimize", .label = "Exclude from Auto-Minimize", .hint = "This client is never minimized automatically." },
-    .{ .field = "exclude_from_close_all", .label = "Exclude from Close All", .hint = "The Close All hotkey leaves this client open." },
-    .{ .field = "exclude_from_auto_move", .label = "Exclude from Auto-Move", .hint = "Its window is never moved to its saved position." },
-    .{ .field = "exclude_from_chat_alerts", .label = "Exclude from Chat Alerts", .hint = "This client never receives chat alerts." },
-    .{ .field = "exclude_from_cpu_priority", .label = "Exclude from CPU Priority", .hint = "CPU Priority never lowers this client or puts it in efficiency mode." },
+const THUMBNAIL_FLAGS = [_]Flag{
     .{ .field = "hide_thumbnail", .label = "Hide Thumbnail", .hint = "Its row in the client list still shows." },
     .{ .field = "hide_from_client_list", .label = "Hide from Client List", .hint = "Its thumbnail still shows." },
+};
+const POSITION_FLAGS = [_]Flag{
+    .{ .field = "exclude_from_auto_move", .label = "Exclude from Auto-Move", .hint = "Its window is never moved to its saved position." },
+};
+const EXCLUSION_FLAGS = [_]Flag{
+    .{ .field = "exclude_from_minimize", .label = "Exclude from Auto-Minimize", .hint = "This client is never minimized automatically." },
+    .{ .field = "exclude_from_close_all", .label = "Exclude from Close All", .hint = "The Close All hotkey leaves this client open." },
+    .{ .field = "exclude_from_cpu_priority", .label = "Exclude from CPU Priority", .hint = "CPU Priority never lowers this client or puts it in efficiency mode." },
+};
+const ALERT_FLAGS = [_]Flag{
     .{ .field = "notifications_muted", .label = "Mute Alerts", .hint = "No alerts for this character at all." },
+    .{ .field = "exclude_from_chat_alerts", .label = "Exclude from Chat Alerts", .hint = "This client never receives chat alerts." },
 };
 
 const Flag = struct { field: []const u8, label: []const u8, hint: []const u8 };
@@ -56,25 +62,22 @@ pub const Kept = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
+    const profile = window.session.profile();
+    const character_count = profile.ptr.characters.items.len;
     const section = try window.widgets.openSection(
         context,
         "Character List",
         "Settings for each character. Characters are added when they log in.",
-        &style.fill_section,
+        if (character_count == 0) &style.fill_section else &style.card_columns,
     );
-    const profile = window.session.profile();
-    const character_count = profile.ptr.characters.items.len;
     if (character_count == 0) {
         try emptyState(window, context, profile);
         try section.close(context);
         return;
     }
     window.kept.characters.selected.clamp(character_count);
-    const master_detail = Rect{ .key = .src(@src()), .style = &style.master_detail_fill };
-    _ = try master_detail.open(context);
     try roster(window, context, profile);
     try detail(window, context, profile);
-    try master_detail.close(context);
     try section.close(context);
 }
 
@@ -118,7 +121,9 @@ fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const characters = profile.ptr.characters.items;
-    const list = try window.widgets.openRoster(context, .str("knots.characters.roster"), &style.roster, true);
+    const card = Rect{ .key = .src(@src()), .style = &style.roster_card };
+    _ = try card.open(context);
+    const list = try window.widgets.openRoster(context, .str("knots.characters.roster"), &style.roster_in_card, true);
     const logged_in_names = try positions.openClients(window.session, context.arena());
     var order = widgets.ReorderList.begin(&window.widgets, context, ROW_KEY, characters.len, 0);
     for (characters, 0..) |*character, index| {
@@ -130,6 +135,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
         try characterRow(window, context, &characters[lifted], lifted, logged_in_names, lifted_style);
     }
     const action = try list.close(context, .{ .add_label = "Add Character", .has_open_clients = true });
+    try card.close(context);
 
     if (window.widgets.reorderFinish(context, ROW_KEY, characters.len)) |moved| {
         profile.move("characters", moved.from, moved.before);
@@ -153,56 +159,60 @@ fn characterNames(arena: std.mem.Allocator, characters: []const config.Character
 }
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const stack = try window.widgets.openScrollPane(context, .str("knots.character.detail"), style.detail_scroll);
+    const stack = try window.widgets.openScrollPane(context, .str("knots.character.detail"), style.subsection_scroll);
     const index = window.kept.characters.selected.index;
     const character = profile.item("characters", index);
-    const previous_rows = window.widgets.useDetailRows();
-    defer window.widgets.restoreRows(previous_rows);
 
-    const header = try window.widgets.openDetailHeader(context, .src(@src()), "Character Name");
+    const identity = try window.widgets.openSubsection(context, .str("knots.character.identity"), "", "");
+    const name_row = try window.widgets.openBinding(context, .str("knots.character.name"), "Character Name");
+    const name_controls = Rect{ .key = .src(@src()), .style = &style.text_input_with_button };
+    _ = try name_controls.open(context);
     try window.bind.textBox(context, character, "name", "Character Name");
     const removed = try window.widgets.removeButton(context, ui.Key.str("knots.character.remove").indexed(index));
-    try header.close(context);
+    try name_controls.close(context);
+    try name_row.close(context);
     const name_box = bind.boxKey(character, "name");
     const taken = try characterNames(context.arena(), profile.ptr.characters.items);
     if (try window.suggest.openClients(window.session, context, name_box, window.bind.typedText(name_box), taken)) |picked| character.set("name", picked);
-
     try window.bind.text(context, character, "display_name", "Display Name", "Same as character name");
     try window.widgets.hintText(context, .str("knots.character.display.hint"), "Shown on the thumbnail and spoken aloud. Clients are still matched by Character Name.");
-    try window.widgets.separator(context, .str("knots.character.separator.display"));
-
     const hotkey_row = try window.widgets.openBinding(context, .str("knots.character.hotkey"), "Direct Hotkey");
     try window.hotkey.field(context, character, "hotkey");
     try hotkey_row.close(context);
     try window.widgets.hintText(context, .str("knots.character.hotkey.hint"), "Brings this character's client to the front.");
-    try window.widgets.separator(context, .str("knots.character.separator.identity"));
+    try identity.close(context);
 
+    const appearance = try window.widgets.openSubsection(context, .str("knots.character.appearance"), "Appearance", "Overrides the Appearance tab for this character.");
     try thumbnailSize(window, context, character);
     try window.widgets.hintText(context, .str("knots.character.size.hint"), "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
-    try window.widgets.separator(context, .str("knots.character.separator.size"));
-
     try opacity(window, context, character);
     try window.widgets.hintText(context, .str("knots.character.opacity.hint"), "Matches the Appearance tab until you move this slider.");
     try preview(window, context, character);
-    try window.widgets.separator(context, .str("knots.character.separator.thumbnail"));
+    try toggles(window, context, character, &THUMBNAIL_FLAGS);
+    try appearance.close(context);
 
     try colors(window, context, character);
-    try window.widgets.separator(context, .str("knots.character.separator.colors"));
-
-    const behavior = try window.widgets.openFieldGroup(context, .str("knots.character.behavior"), "Behavior");
-    inline for (FLAGS) |flag| {
-        try window.bind.toggle(context, character, flag.field, flag.label);
-        try window.widgets.hintText(context, .str("knots.character.flag.hint:" ++ flag.field), flag.hint);
-    }
-    try behavior.close(context);
-    try window.widgets.separator(context, .str("knots.character.separator.behavior"));
-
     try windowPosition(window, context, character);
+
+    const exclusions = try window.widgets.openSubsection(context, .str("knots.character.exclusions"), "Exclusions", "Leave this client out of actions that apply to every client.");
+    try toggles(window, context, character, &EXCLUSION_FLAGS);
+    try exclusions.close(context);
+
+    const alerts = try window.widgets.openSubsection(context, .str("knots.character.alerts"), "Alerts", "Silence this character's alerts.");
+    try toggles(window, context, character, &ALERT_FLAGS);
+    try alerts.close(context);
     try stack.close(context);
 
     if (removed) {
         profile.remove("characters", index);
         window.kept.characters.selected.afterRemove(index, profile.ptr.characters.items.len);
+    }
+}
+
+fn toggles(window: *Window, context: *ui.Frame, character: CharacterRef, comptime flags: []const Flag) !void {
+    inline for (flags) |flag| {
+        try window.bind.toggle(context, character, flag.field, flag.label);
+        try window.widgets.hintText(context, .str("knots.character.flag.hint:" ++ flag.field), flag.hint);
     }
 }
 
@@ -250,9 +260,6 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const choice = character.get("preview");
     const is_blank = !choice.showsLive(inherited.show_live_preview);
     const choices = comptime std.enums.values(@TypeOf(choice));
-    // Aligned, so the swatch is the bare one the Colors group uses and the row sits at the right edge.
-    const was_aligned = window.widgets.useAlignedRows(true);
-    defer _ = window.widgets.useAlignedRows(was_aligned);
     const row = try window.widgets.openBinding(context, ui.Key.str("knots.character.preview").indexed(character.index), "Thumbnail Preview");
     const current = std.mem.findScalar(@TypeOf(choice), choices, choice) orelse 0;
     if (try window.widgets.segmented(context, ui.Key.str("knots.character.preview.options").indexed(character.index), &.{ "Default", "Live", "Blank" }, current)) |picked| {
@@ -278,7 +285,7 @@ fn blankFallback(window: *Window, character: CharacterRef) u32 {
 }
 
 fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
-    const group = try window.widgets.openFieldGroup(context, .str("knots.character.colors"), "Colors");
+    const group = try window.widgets.openSubsection(context, .str("knots.character.colors"), "Colors", "Reset a color to go back to the Appearance tab's.");
     const inherited = &window.session.profile().ptr.thumbnail;
     const borders = character.get("border_colors") orelse config.CharacterBorderColors{};
     var next = borders;
@@ -288,14 +295,12 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
             .set => |argb| argb,
         };
     }
-    try window.widgets.hintText(context, .str("knots.character.active.hint"), "Reset uses the Appearance tab's color.");
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.inactive").indexed(character.index), "Inactive Border Color", borders.inactive_border_color, inherited.inactive_border_color)) |change| {
         next.inactive_border_color = switch (change) {
             .cleared => null,
             .set => |argb| argb,
         };
     }
-    try window.widgets.hintText(context, .str("knots.character.inactive.hint"), "Reset uses the Appearance tab's color.");
     if (!std.meta.eql(next, borders)) character.set("border_colors", if (next.active_border_color == null and next.inactive_border_color == null) null else next);
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("name_color"), inherited.character_name_text.color | OPAQUE)) |change| {
         character.set("name_color", switch (change) {
@@ -309,7 +314,8 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
 
 /// Saved at once for the running profile, like a drag; Save Position needs the character's client open.
 fn windowPosition(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
-    const row = try window.widgets.openBinding(context, .str("knots.character.window_position"), "Window Position");
+    const group = try window.widgets.openSubsection(context, .str("knots.character.window_position"), "Window Position", "Where this client's window is moved when it opens.");
+    const row = try window.widgets.openBinding(context, .str("knots.character.saved_position"), "Saved Position");
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     const saved = character.get("window_position");
     const shown = if (saved) |position| try context.arena().print("{d}, {d}", .{ position.x, position.y }) else lang.text("Not set");
@@ -333,8 +339,10 @@ fn windowPosition(window: *Window, context: *ui.Frame, character: CharacterRef) 
         }
     }
     try row.close(context);
-    try positionMap(context, character);
     try window.widgets.hintText(context, .str("knots.character.window_position.hint"), "This character's client must be open to save its position.");
+    try positionMap(context, character);
+    try toggles(window, context, character, &POSITION_FLAGS);
+    try group.close(context);
 }
 
 /// Every monitor with the saved window on it, or a marker at its top-left when it was saved without a size.
