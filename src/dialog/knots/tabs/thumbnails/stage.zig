@@ -4,6 +4,7 @@ const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
+const laser_glyphs = @import("../../../../activity/laser_glyphs.zig");
 const session = @import("../../session.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
@@ -202,8 +203,14 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
         .foreground = foreground,
     };
-    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = chip.sample, .style = text_style });
+    const content = if (look.shows_prefix) try std.mem.concat(arena, u8, &.{ chip.prefix orelse "", chip.sample }) else chip.sample;
+    const line_style = try arena.create(ui.Style);
+    line_style.* = .{ .direction = .row, .@"align" = .center, .gap = panel_preview.scaled(scale, laser_glyphs.TEXT_GAP) };
+    const line = Rect{ .key = widgets.partKey(key, .line), .style = line_style };
+    _ = try line.open(context);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = content, .style = text_style });
     if (look.shows_lasers) try panel_preview.laserGlyphs(context, widgets.partKey(key, .lasers), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
+    try line.close(context);
     // Hover, light and selection draw the accent outline instead.
     if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, widgets.partKey(key, .outline), chip_size, padding);
     try button.close(context);

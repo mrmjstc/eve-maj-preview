@@ -825,11 +825,11 @@ fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const c
         list_look.writeStat(&writer, reading);
         const reading_text = writer.buffered();
         const text_width = panel_chrome.textWidth(dc, reading_text);
-        const lasers_width = if (reading.fitted_laser_count == 0) 0 else list_look.LASER_GAP + laser_size.width(reading.fitted_laser_count);
+        const lasers_width = if (reading.fitted_laser_count == 0) 0 else laser_glyphs.TEXT_GAP + laser_size.width(reading.fitted_laser_count);
         if (x + text_width + lasers_width > right) return;
         const color = list_look.statColor(list_settings, reading.stat);
         panel_chrome.drawLine(dc, reading_text, x, y, color);
-        if (reading.fitted_laser_count > 0) drawLasers(canvas, dc, laser_size, reading, x + text_width + list_look.LASER_GAP, y, color);
+        if (reading.fitted_laser_count > 0) drawLasers(canvas, dc, laser_size, reading, x + text_width + laser_glyphs.TEXT_GAP, y, color);
         x += text_width + lasers_width + list_look.STAT_GAP;
     }
 }

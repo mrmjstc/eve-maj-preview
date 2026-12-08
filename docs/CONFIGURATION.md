@@ -218,7 +218,7 @@ The thumbnails' mining rate text; what's measured, and the rates' units, are in 
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `showIskRate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
-| `showLasers` | bool | `true` | | Last line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
+| `showLasers` | bool | `true` | | After the m³ rate, on its line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
 | `showPrefix` | bool | `true` | | `M:` |
 | `color` | colour | `0xFF7E98E7` | | |
 | `style` | text style | `BottomRight` | | |

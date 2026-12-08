@@ -30,8 +30,6 @@ pub const SLOT_GAP: i32 = 8;
 pub const SECURITY_GAP: i32 = 5;
 /// Between the readings on a row's stats line.
 pub const STAT_GAP: i32 = 8;
-/// Between a mining rate and its lasers.
-pub const LASER_GAP: i32 = 4;
 /// A name keeps this much room however long the right-hand slot's text.
 pub const MIN_NAME_WIDTH: i32 = 60;
 /// Between a row's name and its stats line.

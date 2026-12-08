@@ -93,7 +93,8 @@ pub const CHIPS = [_]Chip{
     },
     .{
         .label = "Incoming DPS",
-        .sample = "IN: 412",
+        .sample = "412",
+        .prefix = "IN: ",
         .section = .combat_incoming,
         .tracking_section = .combat,
         .show_field = "shown",
@@ -117,7 +118,8 @@ pub const CHIPS = [_]Chip{
     },
     .{
         .label = "Outgoing DPS",
-        .sample = "OUT: 980",
+        .sample = "980",
+        .prefix = "OUT: ",
         .section = .combat_outgoing,
         .tracking_section = .combat,
         .show_field = "shown",
@@ -134,7 +136,8 @@ pub const CHIPS = [_]Chip{
     },
     .{
         .label = "Mining Rate",
-        .sample = "M: 1,284 m3/hr",
+        .sample = "1,284 m3/hr",
+        .prefix = "M: ",
         .section = .mining_text,
         .tracking_section = .mining,
         .show_field = "shown",
@@ -154,7 +157,8 @@ pub const CHIPS = [_]Chip{
     },
     .{
         .label = "Bounty Rate",
-        .sample = "ISK: 38.2m ISK/hr",
+        .sample = "38.2m ISK/hr",
+        .prefix = "ISK: ",
         .section = .bounty_text,
         .tracking_section = .bounty,
         .show_field = "shown",
@@ -247,6 +251,8 @@ pub const Chip = struct {
     label: []const u8,
     /// What the stage draws for it.
     sample: []const u8,
+    /// Put before `sample` while the section's show_prefix is on.
+    prefix: ?[]const u8 = null,
     section: Section,
     /// Where show_field and the text colour are kept, when not in `section`.
     switch_section: ?Section = null,
@@ -261,7 +267,7 @@ pub const Chip = struct {
     unique_field: ?[]const u8 = null,
     /// A toggle whose later rows wait on it.
     sub_gate_field: ?[]const u8 = null,
-    /// A toggle that adds a line of sample lasers under the sample.
+    /// A toggle that adds sample lasers after the sample.
     lasers_field: ?[]const u8 = null,
     /// What its settings say while Log Monitoring is off; null for a text the logs don't drive.
     chatlog_notice: ?[]const u8 = null,
@@ -279,6 +285,7 @@ pub const Look = struct {
     background_color: u32,
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
+    shows_prefix: bool,
     shows_lasers: bool,
 };
 
@@ -318,6 +325,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
         .color = if (is_unique) style.UNIQUE_SAMPLE else switch_ref.get("color"),
         .background_color = style_ref.get("bg_color"),
         .off_switch = off_switch,
+        .shows_prefix = if (chip.prefix != null) ref.get("show_prefix") else false,
         .shows_lasers = if (chip.lasers_field) |field| ref.get(field) else false,
     };
 }

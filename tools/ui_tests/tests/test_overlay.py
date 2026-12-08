@@ -257,7 +257,7 @@ def test_the_mining_text_ends_with_a_circle_per_laser(session):
     session.use({"thumbnail": {"miningText": {"shown": True, "showIskRate": False, "showLasers": True}}})
     logs = session.start_logged_client(ALPHA)
     mine_two_lasers(logs)
-    texts = wait_for("Alpha's lasers under the mining rate", lambda: (lambda drawn: drawn if drawn[-1:] == [TWO_LASERS] else None)(
+    texts = wait_for("Alpha's lasers beside the mining rate", lambda: (lambda drawn: drawn if drawn[-1:] == [TWO_LASERS] else None)(
         [t["text"] for t in session.drawn_texts(ALPHA, "mining")]), timeout_s=8.0, details=lambda: session.drawn_texts(ALPHA, "mining"))
     check(len(texts) == 2, f"mining reads {texts}, expected the rate then the lasers")
 

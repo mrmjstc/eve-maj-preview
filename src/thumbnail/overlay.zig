@@ -189,7 +189,7 @@ pub const RenderCache = struct {
     }
 };
 
-/// The mining lasers' line of a stack.
+/// The mining lasers, after a stack's first text.
 const LaserLine = struct {
     lasers: laser_glyphs.Lasers,
     size: laser_glyphs.Size,
@@ -278,43 +278,51 @@ const Layout = struct {
         });
     }
 
-    /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line; `laser_line` goes last, as tall as the first text.
+    /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line.
+    /// `laser_line`: drawn after the first text, on its row, and added last.
     fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
-        var names: [MAX_STACK_LINES][]const u8 = undefined;
-        for (texts, 0..) |text, i| {
-            dimensions[i] = self.measure(font, text);
-            names[i] = text;
-        }
-        var line_count = texts.len;
-        if (laser_line) |line| {
-            const text_height = if (texts.len > 0) dimensions[0].height else self.measure(font, line.name).height;
-            dimensions[line_count] = .{ .width = @intCast(line.size.width(line.lasers.fitted_count) + draw.TEXT_PADDING_X * 2), .height = text_height };
-            names[line_count] = line.name;
-            line_count += 1;
-        }
+        for (texts, 0..) |text, i| dimensions[i] = self.measure(font, text);
+        const first_text_width = if (texts.len > 0) dimensions[0].width else 0;
+        const lasers_width: usize = if (laser_line) |line| @intCast(laser_glyphs.TEXT_GAP + line.size.width(line.lasers.fitted_count)) else 0;
+        if (texts.len > 0) dimensions[0].width += lasers_width;
+
         var block: TextDimensions = .{ .width = 0, .height = 0 };
-        for (dimensions[0..line_count]) |line_dimensions| {
+        for (dimensions[0..texts.len]) |line_dimensions| {
             block.width = @max(block.width, line_dimensions.width);
             block.height += line_dimensions.height;
         }
         const origin = self.position(placement.anchor, block, placement.offset_x, placement.offset_y);
         const horizontal_align = draw.horizontalAlignOf(placement.anchor);
         var y = origin.y;
-        for (names[0..line_count], dimensions[0..line_count], 0..) |name, line_dimensions, i| {
+        for (texts, dimensions[0..texts.len]) |text, line_dimensions| {
             self.add(.{
                 .element = placement.element,
                 .font = font,
-                .text = name,
+                .text = text,
                 .render_origin = .{ .x = draw.alignedLineX(origin.x, block.width, line_dimensions.width, horizontal_align), .y = y },
                 .background_origin = .{ .x = origin.x, .y = y },
                 .background_dimensions = .{ .width = block.width, .height = line_dimensions.height },
                 .color = placement.color,
                 .bg_color = placement.bg_color,
-                .lasers = if (i == texts.len) laser_line else null,
             });
             y += @as(i32, @intCast(line_dimensions.height));
         }
+        const line = laser_line orelse return;
+        if (texts.len == 0) return;
+        // Its box, which the state file records, is only the first row's part past the text.
+        const text_right = draw.alignedLineX(origin.x, block.width, dimensions[0].width, horizontal_align) + @as(i32, @intCast(first_text_width));
+        self.add(.{
+            .element = placement.element,
+            .font = font,
+            .text = line.name,
+            .render_origin = .{ .x = text_right - draw.TEXT_PADDING_X * 2 + laser_glyphs.TEXT_GAP, .y = origin.y },
+            .background_origin = .{ .x = text_right, .y = origin.y },
+            .background_dimensions = .{ .width = lasers_width, .height = dimensions[0].height },
+            .color = placement.color,
+            .bg_color = placement.bg_color,
+            .lasers = line,
+        });
     }
 };
 

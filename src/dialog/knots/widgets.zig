@@ -59,7 +59,7 @@ pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
-pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped };
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
 
 /// What a notice's button opens, named here since the tabs can't reach form's Tab.
 pub const NoticeTarget = enum { notifications, log_monitoring };

@@ -9,6 +9,9 @@ const MIN_DIAMETER: i32 = 5;
 const RING_SHARE: f32 = 0.16;
 const MIN_RING_THICKNESS: f32 = 1.25;
 
+/// Between the glyphs and the text before them.
+pub const TEXT_GAP: i32 = 4;
+
 pub const Lasers = struct {
     active_count: u8,
     fitted_count: u8,

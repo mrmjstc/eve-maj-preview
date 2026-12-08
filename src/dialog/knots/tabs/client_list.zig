@@ -5,6 +5,7 @@ const config = @import("../../../config.zig");
 const types = @import("../../../config/types.zig");
 const color_mod = @import("../../../util/color.zig");
 const list_look = @import("../../../panels/list_look.zig");
+const laser_glyphs = @import("../../../activity/laser_glyphs.zig");
 const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
 const panel_menu_look = @import("../../../panels/panel_menu_look.zig");
@@ -522,7 +523,7 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
             try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, text_style, label.is_shown, look);
             continue;
         }
-        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(list_look.LASER_GAP) }, list_look.PANEL, .ofStat(stat), label.is_shown);
+        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(laser_glyphs.TEXT_GAP) }, list_look.PANEL, .ofStat(stat), label.is_shown);
         try context.e(Text{ .selectable = false, .key = key.indexed(index), .content = label.text, .style = text_style });
         try panel_preview.laserGlyphs(context, key.indexed(index).indexed(1), panel_preview.SAMPLE_LASERS, look.small_font_size, look.scale, color_convert.solid(label.color), opacity);
         try part.close(context);
