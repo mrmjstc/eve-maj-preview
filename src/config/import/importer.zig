@@ -14,12 +14,16 @@ const Value = std.json.Value;
 const Draft = draft_mod.Draft;
 
 pub const Text = draft_mod.Text;
+pub const Section = draft_mod.Section;
 
 /// The byte-order mark EVE-X Preview writes.
 const UTF8_BOM = "\xEF\xBB\xBF";
 
 pub const Built = struct {
+    /// On the profile.
     ops: []const patch.Op,
+    /// On the global settings: Log Monitoring, which every profile shares.
+    global_ops: []const patch.Op,
     notes: []const Text,
     /// See Draft.skipped.
     skipped: []const []const u8,
@@ -32,42 +36,43 @@ const Source = union(enum) {
     apm: eve_apm.Ini,
 };
 
-/// `{format, profiles, sourceProfile, defaultName, sections}`, with `format` null for a file that isn't recognised.
-pub fn analyze(json_writer: *std.json.Stringify, arena: std.mem.Allocator, text: []const u8, file_name: []const u8, source_profile: ?[]const u8) !void {
+/// The file formats analyze recognises.
+pub const Format = std.meta.Tag(Source);
+
+/// What a settings file offers to import; borrows from analyze's `arena` and `text`.
+pub const Analysis = struct {
+    format: Format,
+    /// EVE-X Preview's profiles, to choose the one imported; empty for the other formats.
+    profile_names: []const []const u8 = &.{},
+    /// The EVE-X Preview profile the sections are from; null for the other formats.
+    source_profile: ?[]const u8 = null,
+    default_name: []const u8,
+    sections: []const Section,
+};
+
+/// Null for a file that isn't recognised.
+pub fn analyze(arena: std.mem.Allocator, text: []const u8, file_name: []const u8, source_profile: ?[]const u8) !?Analysis {
     var draft: Draft = .init(arena);
-    try json_writer.beginObject();
-    const source = try detect(arena, text) orelse {
-        try json_writer.objectField("format");
-        try json_writer.write(null);
-        return json_writer.endObject();
-    };
+    const source = try detect(arena, text) orelse return null;
 
-    try json_writer.objectField("format");
-    try json_writer.write(@tagName(source));
-
-    const stem = std.Io.Dir.path.stem(file_name);
-    var name_source = stem;
-    const sections = switch (source) {
+    var analysis: Analysis = .{ .format = source, .default_name = "", .sections = &.{} };
+    var name_source = std.Io.Dir.path.stem(file_name);
+    analysis.sections = switch (source) {
         .maj => |root| try own.sections(&draft, root),
         .eveo => |root| try eve_o.sections(&draft, root),
         .apm => |*ini| try eve_apm.sections(&draft, ini),
         .evex => |root| blk: {
             const profile = evexProfile(root, source_profile) orelse "";
-            try json_writer.objectField("profiles");
-            try json_writer.write(try eve_x.profileNames(arena, root));
-            try json_writer.objectField("sourceProfile");
-            try json_writer.write(profile);
+            analysis.profile_names = try eve_x.profileNames(arena, root);
+            analysis.source_profile = profile;
             name_source = profile;
             break :blk try eve_x.sections(&draft, root, profile);
         },
     };
 
     const default_name = try values.profileName(arena, name_source, profiles.MAX_NAME_LENGTH);
-    try json_writer.objectField("defaultName");
-    try json_writer.write(if (default_name.len > 0) default_name else "Imported");
-    try json_writer.objectField("sections");
-    try json_writer.write(sections);
-    try json_writer.endObject();
+    analysis.default_name = if (default_name.len > 0) default_name else "Imported";
+    return analysis;
 }
 
 /// `cycle_group_name` names EVE-O Preview's unnamed groups ("Cycle Group {n}").
@@ -82,7 +87,13 @@ pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]cons
     }
     // Imported positions come from a different setup, so ghost outlines of them would only clutter drags.
     if (chosen.len > 0) try draft.setBool("snapping.showGhostPositionBorders", false);
-    return .{ .ops = try draft_mod.toOps(arena, &draft, doc), .notes = draft.notes.items, .skipped = draft.skipped.items };
+    const chatlog = draft.root.fetchOrderedRemove("chatlog");
+    return .{
+        .ops = try draft_mod.toOps(arena, &draft, doc),
+        .global_ops = if (chatlog) |entry| try draft_mod.sectionOps(arena, config.Global, entry.key, entry.value) else &.{},
+        .notes = draft.notes.items,
+        .skipped = draft.skipped.items,
+    };
 }
 
 fn detect(arena: std.mem.Allocator, raw_text: []const u8) !?Source {
@@ -109,4 +120,56 @@ fn evexProfile(root: Value, requested: ?[]const u8) ?[]const u8 {
         if (values.objectAt(values.objectAt(root, "_Profiles"), name) != null) return name;
     }
     return eve_x.defaultProfile(root);
+}
+
+const testing = std.testing;
+
+test "detect tells each format apart and skips EVE-X's byte-order mark" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expect((try detect(arena, "{\"app\":\"" ++ config.PROFILE_FORMAT_IDENTIFIER ++ "\"}")).? == .maj);
+    try testing.expect((try detect(arena, UTF8_BOM ++ "{\"_Profiles\":{\"Default\":{}}}")).? == .evex);
+    try testing.expect((try detect(arena, "{\"FlatLayout\":{}}")).? == .eveo);
+    try testing.expect((try detect(arena, "[ui]\nhighlightColor=#FF0000\n")).? == .apm);
+}
+
+test "detect rejects JSON of no known tool and text with no INI sections" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expect(try detect(arena, "{\"something\":1}") == null);
+    try testing.expect(try detect(arena, "[1, 2, 3]") == null);
+    try testing.expect(try detect(arena, "just some text") == null);
+    try testing.expect(try detect(arena, "") == null);
+}
+
+test "evexProfile takes the requested profile only when the file has it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const root = try std.json.parseFromSliceLeaky(Value, arena_state.allocator(), "{\"_Profiles\":{\"Default\":{},\"Mining\":{}}}", .{});
+    try testing.expectEqualStrings("Mining", evexProfile(root, "Mining").?);
+    try testing.expectEqualStrings("Default", evexProfile(root, "Deleted").?);
+    try testing.expectEqualStrings("Default", evexProfile(root, null).?);
+}
+
+test "analyze lists an EVE-X file's profiles and names the import after the one chosen" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const analysis = (try analyze(arena_state.allocator(), "{\"_Profiles\":{\"Default\":{},\"Mining\":{}}}", "settings.json", "Mining")) orelse return error.TestExpectedAnalysis;
+    try testing.expectEqual(Format.evex, analysis.format);
+    try testing.expectEqual(2, analysis.profile_names.len);
+    try testing.expectEqualStrings("Mining", analysis.source_profile.?);
+    try testing.expectEqualStrings("Mining", analysis.default_name);
+    try testing.expect(analysis.sections.len > 0);
+}
+
+test "analyze names another format's import after the file and finds nothing in an unknown one" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const analysis = (try analyze(arena_state.allocator(), "{\"FlatLayout\":{}}", "My Setup.json", null)) orelse return error.TestExpectedAnalysis;
+    try testing.expectEqual(Format.eveo, analysis.format);
+    try testing.expectEqual(null, analysis.source_profile);
+    try testing.expectEqualStrings("My Setup", analysis.default_name);
+    try testing.expectEqual(null, try analyze(arena_state.allocator(), "{\"unknown\":true}", "x.json", null));
 }

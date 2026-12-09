@@ -3,9 +3,11 @@ const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
 const glyphs = @import("glyphs.zig");
-const search = @import("search.zig");
+const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
+const reorder_math = @import("reorder_math.zig");
 const lang = @import("../../lang/lang.zig");
+const log = @import("../../log.zig");
 
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
@@ -17,22 +19,18 @@ const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const Tooltip = ui.component.Tooltip;
 const Dialog = ui.component.Dialog;
+const slog = log.Scoped("dialog_knots");
 
 /// Most row tooltips a frame holds; past this a row's hint is dropped.
 const MAX_ROW_HINTS = 128;
 /// A row's tooltip around its label is keyed as the row's own key indexed by this.
 const ROW_TOOLTIP_INDEX = 12;
-/// Dialog keys its panel as its own key indexed by this.
-const DIALOG_PANEL_INDEX = 2;
-/// Kept between a popover and the window's edges.
+/// Kept between a menu and the window's edges.
 const POPOVER_MARGIN: f32 = 8;
-const POPOVER_GAP: f32 = 8;
-/// Between a menu and the button it drops from.
+/// Between a menu and the button it opens from.
 const MENU_GAP: f32 = 4;
 /// accentChoices keys each preset as its own key indexed past this, clear of its other parts.
 const ACCENT_PRESET_INDEX = 10;
-/// Until the popover has been laid out once.
-const POPOVER_HEIGHT_GUESS: f32 = 480;
 /// Movement under this is a click, not a drag; matches knots' own click slop (press_drag_threshold_sq).
 pub const DRAG_THRESHOLD = 8;
 /// How long a confirm button waits for its second click.
@@ -41,25 +39,46 @@ const CONFIRM_TIMEOUT_MS = 2000;
 const ROW_DIVIDER_INDEX = 10;
 /// openWrappingBinding's controls are keyed as the row's own key indexed by this.
 const ROW_CONTROLS_INDEX = 13;
-/// Scroll panes that can wait to scroll to their end at once, e.g. a roster and the tab it's on.
+/// How many scroll panes can be waiting to scroll to their end at once, e.g. a roster and the tab it's on.
 const MAX_PENDING_SCROLLS = 4;
 /// Past any pane's height; layout clamps a scroll offset to the content, so this lands at its end.
 const SCROLL_TO_END: f32 = 1e9;
+/// Most sections the sidebar lists under the open tab; a tab's later ones go unlisted.
+const MAX_SECTION_LINKS = 16;
+/// How long a heading jumped to from the sidebar stays in the accent colour.
+const SECTION_FLASH_HOLD_MS = 500;
+/// How long it then takes to fade back to its own colour.
+const SECTION_FLASH_FADE_MS = 500;
 /// A dropdown's widest; longer names are clipped rather than stretching the row.
 const SELECT_MAX_WIDTH: f32 = 300;
 /// rowSelect's floor, so a section's dropdowns line up.
 const SELECT_MIN_WIDTH: f32 = 170;
 /// Space between a dropdown's longest option and its arrow.
 const SELECT_ARROW_GAP: f32 = 12;
+/// The index partKey puts between a component's key and its part's, above any index knots uses for its components' own parts.
+const PART_NAMESPACE = std.math.maxInt(u32);
 
-/// The open tab's scrolling content, which form draws each tab in.
+/// The open tab's content, scrolling or filling, which form draws each tab in.
 pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 
 /// A laid-out element's rectangle, in window coordinates.
 pub const Box = @FieldType(ui.State.Measured, "box");
 
-/// What a notice's button opens, named here since the tabs can't reach form's Tab.
-pub const NoticeTarget = enum { notifications, log_monitoring };
+/// What the dialog draws inside a knots component, keyed by partKey.
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
+
+/// A tab a notice's button or a link opens, named here since the tabs can't reach form's Tab.
+pub const TabTarget = enum { notifications, log_monitoring, characters };
+
+/// Whose settings a section holds.
+pub const SectionScope = enum { profile, all_profiles };
+
+/// A segmented control at the right of a section's heading, e.g. a filter for the whole tab.
+pub const HeadingPicker = struct {
+    /// Borrows the caller's; segmented translates them.
+    options: []const []const u8,
+    selected: usize,
+};
 
 const BindingRow = struct {
     /// Last frame's width inside the row's insets.
@@ -86,7 +105,7 @@ const RowHints = struct {
     }
 
     fn find(self: *const RowHints, row: u64) ?[]const u8 {
-        const index = std.mem.indexOfScalar(u64, self.rows[0..self.count], row) orelse return null;
+        const index = std.mem.findScalar(u64, self.rows[0..self.count], row) orelse return null;
         return self.contents[index];
     }
 };
@@ -96,6 +115,8 @@ pub const Group = struct {
     key: ui.Key,
     rect: Rect,
     is_enabled: bool,
+    /// Laid over the group while it's disabled, sized to it here.
+    veil: *const ui.Style = &style.group_veil,
 
     pub fn close(self: Group, context: *ui.Frame) !void {
         if (!self.is_enabled) {
@@ -106,7 +127,7 @@ pub const Group = struct {
                 return;
             };
             const veil = try context.arena().create(ui.Style);
-            veil.* = style.group_veil.with(.{
+            veil.* = self.veil.with(.{
                 .width = .fixed(measured.box.w()),
                 .height = .fixed(measured.box.h()),
             });
@@ -119,6 +140,8 @@ pub const Group = struct {
 
 /// A settings row is lit while hovered; closing it ends the row.
 pub const Row = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
     rect: Rect,
     /// Holds the divider above the row, so the row's highlight doesn't take in the gap.
     divider: ?Rect,
@@ -128,25 +151,49 @@ pub const Row = struct {
     controls: ?Rect = null,
 
     pub fn close(self: Row, context: *ui.Frame) !void {
-        g_is_row_lit = false;
-        g_is_row_click_pending = false;
-        g_binding_row = null;
+        const open = &self.widgets.open;
+        open.row_depth -|= 1;
+        open.is_row_lit = false;
+        open.is_row_click_pending = false;
+        open.binding_row = null;
+        open.row_label = null;
         if (self.controls) |controls| try controls.close(context);
         try self.rect.close(context);
         if (self.divider) |divider| try divider.close(context);
     }
 };
 
-pub const LinkedSwitch = struct { is_flipped: bool, is_link_clicked: bool };
+pub const LinkedSwitch = struct { is_flipped: bool, is_action_clicked: bool };
+
+/// What a switch row shows before its switch, its text already translated.
+const SwitchAction = union(enum) { none, link: []const u8, button: struct { label: []const u8, is_enabled: bool } };
 
 /// What openSection returns; the caller closes it.
 pub const Section = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    block: Rect,
+    card: Rect,
+    /// The option clicked in its HeadingPicker this frame.
+    picked: ?usize = null,
+
+    pub fn close(self: Section, context: *ui.Frame) !void {
+        self.widgets.open.section = null;
+        self.widgets.open.last_labelled_row = null;
+        try self.card.close(context);
+        try self.block.close(context);
+    }
+};
+
+/// What openSubsection returns; closing it leaves the section it's in open.
+pub const Subsection = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
     block: Rect,
     card: Rect,
 
-    pub fn close(self: Section, context: *ui.Frame) !void {
-        g_open_section = null;
-        g_last_labelled_row = null;
+    pub fn close(self: Subsection, context: *ui.Frame) !void {
+        self.widgets.open.last_labelled_row = null;
         try self.card.close(context);
         try self.block.close(context);
     }
@@ -176,14 +223,16 @@ pub const EmptyState = struct {
 
 /// What openFieldGroup returns; closing it puts back the row settings it replaced.
 pub const FieldGroup = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
     row: Rect,
     column: Rect,
     was_aligned: bool,
     was_in_field_group: bool,
 
     pub fn close(self: FieldGroup, context: *ui.Frame) !void {
-        g_is_aligned = self.was_aligned;
-        g_is_in_field_group = self.was_in_field_group;
+        self.widgets.modes.is_aligned = self.was_aligned;
+        self.widgets.modes.is_in_field_group = self.was_in_field_group;
         try self.column.close(context);
         try self.row.close(context);
     }
@@ -191,9 +240,13 @@ pub const FieldGroup = struct {
 
 /// What openRoster returns: the caller draws its rows, then close draws the footer.
 pub const Roster = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
     key: ui.Key,
     frame: Rect,
     rows: ScrollPane,
+    /// openCardRoster's card around the frame.
+    card: ?Rect = null,
 
     /// The column holding the rows inside their scroll pane, for ReorderList.liftedStyle.
     pub fn rowsKey(self: Roster) ui.Key {
@@ -207,17 +260,18 @@ pub const Roster = struct {
     /// Closes the rows, then draws the footer every master list shares; returns which of its buttons was clicked.
     pub fn close(self: Roster, context: *ui.Frame, footer: RosterFooter) !RosterAction {
         try self.rows.close(context);
-        try fitRoster(context, footer);
+        try self.widgets.fitRoster(context, footer);
         const bar = Rect{ .key = self.key.indexed(2), .style = &style.roster_footer };
         _ = try bar.open(context);
         var action: RosterAction = .none;
-        search.captureText(lang.text(footer.add_label));
+        self.widgets.search.captureText(lang.text(footer.add_label));
         if (try glyphButton(context, self.key.indexed(3), .add, footer.add_label, &style.roster_add, footer.is_add_disabled)) action = .add;
-        if (footer.has_open_clients and try addOpenClientsButton(context, self.key.indexed(4), &style.icon_button)) action = .add_open_clients;
+        if (footer.has_open_clients and try self.widgets.addOpenClientsButton(context, self.key.indexed(4), &style.icon_button)) action = .add_open_clients;
         try bar.close(context);
         try self.frame.close(context);
+        if (self.card) |card| try card.close(context);
         // Added rows go last.
-        if (action != .none) scrollToEnd(context, self.paneKey());
+        if (action != .none) self.widgets.scrollToEnd(context, self.paneKey());
         return action;
     }
 };
@@ -235,10 +289,19 @@ pub const RosterAction = enum { none, add, add_open_clients };
 pub const RowSettings = struct { is_aligned: bool, label_style: *const ui.Style };
 
 /// Shown faded rather than hidden, so a preview's text that's turned off can still be clicked to turn it back on.
-pub const TextOptions = struct { is_grown: bool = false, is_shown: bool = true };
+pub const TextOptions = struct {
+    is_grown: bool = false,
+    is_shown: bool = true,
+    is_bold: bool = false,
+    /// Overrides is_shown's, e.g. for a preview part's text, which the part's own opacity doesn't reach.
+    opacity: ?f32 = null,
+};
 
 /// What an optional colour row changed to.
 pub const ColorChange = union(enum) { cleared, set: u32 };
+
+/// A slider's ends, and the step it moves by.
+pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 
 /// A finished drag: item `from` now goes before what was item `before`.
 pub const Move = struct { from: usize, before: usize };
@@ -258,15 +321,17 @@ const Lifted = struct {
 
 /// A reorderable list's drawing order: call next for each row, then end, then draw the row end returns last, with liftedStyle.
 pub const ReorderList = struct {
+    /// Borrows the Widgets that began it.
+    widgets: *Widgets,
     lifted: ?Lifted,
     /// Rows before this can't be moved, so the gap never opens among them.
     first_slot: usize,
     slot: usize = 0,
 
-    pub fn begin(context: *ui.Frame, base: ui.Key, count: usize, first_slot: usize) ReorderList {
-        const lifted = reorderLifted(context, base);
+    pub fn begin(widgets: *Widgets, context: *ui.Frame, base: ui.Key, count: usize, first_slot: usize) ReorderList {
+        const lifted = widgets.reorderLifted(context, base);
         const is_valid = if (lifted) |row| row.from < count else false;
-        return .{ .lifted = if (is_valid) lifted else null, .first_slot = first_slot };
+        return .{ .widgets = widgets, .lifted = if (is_valid) lifted else null, .first_slot = first_slot };
     }
 
     /// Whether to draw row `index` in its place; false for the lifted row, which is drawn after end.
@@ -298,51 +363,89 @@ pub const ReorderList = struct {
 
     fn gapIfDue(self: *const ReorderList, context: *ui.Frame, lifted: Lifted) !void {
         if (self.slot != @max(lifted.slot, self.first_slot)) return;
-        if (g_reorder) |*drag| drag.drawn_slot = self.slot;
+        if (self.widgets.pending.reorder) |*drag| drag.drawn_slot = self.slot;
         const gap_style = try context.arena().create(ui.Style);
         gap_style.* = style.reorder_gap.with(.{ .height = .fixed(lifted.row_height) });
         try context.e(Rect{ .key = .src(@src()), .style = gap_style });
     }
 };
 
-/// Set by useAlignedRows: rows put their label left and their control at the right edge.
-var g_is_aligned: bool = false;
-/// Set by useCompactRows: half the space around row dividers and between a group's rows.
-var g_is_compact: bool = false;
-/// Set by useDetailRows: the label column of unaligned rows.
-var g_label_style: *const ui.Style = &style.label;
-/// Set by openFieldGroup: its rows go undivided, with softer labels.
-var g_is_in_field_group: bool = false;
-/// Set by useUndividedRows: rows that belong with the one above go without a divider.
-var g_is_undivided: bool = false;
-/// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
-var g_section_row_count: usize = 0;
-/// This frame's row hints, registered after their rows are drawn.
-var g_row_hints: RowHints = .{};
-/// Last frame's row hints, which this frame's rows show as tooltips on their labels.
-var g_row_hints_before: RowHints = .{};
-/// For a hintText straight after; null after anything else a hint could be about.
-var g_last_labelled_row: ?ui.Key = null;
-var g_open_section: ?u64 = null;
-/// Whether the settings row being drawn is lit; see isRowLit.
-var g_is_row_lit: bool = false;
-/// The settings row being drawn had its label clicked, and no control in it has taken the click yet; see takeRowClick.
-var g_is_row_click_pending: bool = false;
-/// The open binding row, for controlsRoom; null outside one.
-var g_binding_row: ?BindingRow = null;
-var g_confirm_key: ?u64 = null;
-var g_confirm_until_ms: i64 = 0;
-/// Scroll panes that just had something added at their end, to scroll there when next opened; searched linearly, since there are only a few.
-var g_scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined;
-var g_scroll_to_end_count: usize = 0;
-/// Fits last frame's longest label word, so a long translated word doesn't break.
-var g_detail_column: f32 = style.DETAIL_LABEL_WIDTH;
-/// What this frame's labels need, taking over at the next beginFrame.
-var g_detail_column_next: f32 = style.DETAIL_LABEL_WIDTH;
-/// Every master list's width this frame: wide enough for last frame's widest footer and row names.
-var g_roster_width: f32 = style.ROSTER_WIDTH;
-var g_roster_width_next: f32 = style.ROSTER_WIDTH;
-var g_reorder: ?struct {
+/// How the rows drawn next look, set by the use*Rows calls and openFieldGroup, each of which the caller puts back.
+const Modes = struct {
+    /// Set by useAlignedRows: rows put their label left and their control at the right edge.
+    is_aligned: bool = false,
+    /// Set by useDetailRows: the label column of unaligned rows.
+    label_style: *const ui.Style = &style.label,
+    /// Set by openFieldGroup: its rows go undivided, with softer labels.
+    is_in_field_group: bool = false,
+    /// Set by useUndividedRows: rows that belong with the one above go without a divider.
+    is_undivided: bool = false,
+};
+
+/// A section heading in the open tab, which the sidebar lists to jump to.
+pub const SectionLink = struct {
+    /// The section's key hash, whose measured box says where it sits.
+    id: u64,
+    /// English, translated when drawn; borrows the caller's string literal.
+    title: []const u8,
+};
+
+/// The open tab's sections, in the order they're drawn.
+const SectionLinks = struct {
+    links: [MAX_SECTION_LINKS]SectionLink = undefined,
+    count: usize = 0,
+
+    fn add(self: *SectionLinks, section: SectionLink) void {
+        if (self.count == MAX_SECTION_LINKS) return;
+        self.links[self.count] = section;
+        self.count += 1;
+    }
+};
+
+/// What the frame being drawn has open.
+const Open = struct {
+    /// Set by openFillingTab, whose content leaves its right margin to each section and notice.
+    is_in_filling_tab: bool = false,
+    section: ?u64 = null,
+    /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
+    section_row_count: usize = 0,
+    /// For a hintText straight after; null after anything else a hint could be about.
+    last_labelled_row: ?ui.Key = null,
+    /// Settings rows opened and not yet closed; never above 1, since the fields below hold one row's state.
+    row_depth: usize = 0,
+    /// Whether the settings row being drawn is lit; see isRowLit.
+    is_row_lit: bool = false,
+    /// The settings row being drawn had its label clicked, and no control in it has taken the click yet; see takeRowClick.
+    is_row_click_pending: bool = false,
+    /// The open binding row, for controlsRoom; null outside one.
+    binding_row: ?BindingRow = null,
+    /// The settings row's shown label, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
+    row_label: ?[]const u8 = null,
+    /// Set by listSections: sections opened from here on are recorded for the sidebar.
+    is_listing_sections: bool = false,
+};
+
+/// Measured by one frame for the next, which beginFrame hands over.
+const Carried = struct {
+    /// This frame's row hints, registered after their rows are drawn.
+    row_hints: RowHints = .{},
+    /// Last frame's row hints, which this frame's rows show as tooltips on their labels.
+    row_hints_before: RowHints = .{},
+    /// Fits last frame's longest label word, so a long translated word doesn't break.
+    detail_column: f32 = style.DETAIL_LABEL_WIDTH,
+    /// What this frame's labels need, taking over at the next beginFrame.
+    detail_column_next: f32 = style.DETAIL_LABEL_WIDTH,
+    /// Every master list's width this frame: wide enough for last frame's widest footer and row names.
+    roster_width: f32 = style.ROSTER_WIDTH,
+    roster_width_next: f32 = style.ROSTER_WIDTH,
+    /// This frame's listed sections, recorded while is_listing_sections.
+    sections: SectionLinks = .{},
+    /// Last frame's, which the sidebar lists, since it's drawn before the tab.
+    sections_before: SectionLinks = .{},
+};
+
+/// A row being dragged to a new place in its list.
+const Reorder = struct {
     list: u64,
     from: usize,
     start_y: f64,
@@ -355,162 +458,1026 @@ var g_reorder: ?struct {
     /// The gap's slot in the layout the measured boxes come from, a frame behind.
     measured_slot: usize,
     has_moved: bool = false,
-} = null;
-/// Set by a notice's button; see takeNoticeTarget.
-var g_notice_target: ?NoticeTarget = null;
+};
 
-pub fn beginFrame() void {
-    g_row_hints_before = g_row_hints;
-    g_row_hints = .{};
-    g_last_labelled_row = null;
-    g_detail_column = g_detail_column_next;
-    g_detail_column_next = style.DETAIL_LABEL_WIDTH;
-    g_roster_width = g_roster_width_next;
-    g_roster_width_next = style.ROSTER_WIDTH;
+/// Clicks and drags that carry on over frames until they're used up or the window closes.
+const Pending = struct {
+    confirm_key: ?u64 = null,
+    confirm_until_ms: i64 = 0,
+    /// Scroll panes that just had something added at their end, to scroll there when next opened; searched linearly, since there are only a few.
+    scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined,
+    scroll_to_end_count: usize = 0,
+    reorder: ?Reorder = null,
+    /// Set by requestTab; see takeTabTarget.
+    tab_target: ?TabTarget = null,
+    /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
+    flash_section: ?u64 = null,
+    flash_start_ms: i64 = 0,
+};
+
+pub const Widgets = struct {
+    /// Reset as each frame begins, so a frame that failed partway can't leave a mode set.
+    modes: Modes = .{},
+    /// Reset as each frame begins, like modes.
+    open: Open = .{},
+    carried: Carried = .{},
+    pending: Pending = .{},
+    /// Logged once per opening of the window, since a frame draws many times a second.
+    has_reported_misuse: bool = false,
+    /// Borrows the window's; widgets add their text to its index.
+    search: *search_mod.Search,
+
+    pub fn beginFrame(self: *Widgets) void {
+        self.modes = .{};
+        self.open = .{};
+        // Copied first: the literal is built in self.carried itself, so its defaults could land before these reads.
+        const previous = self.carried;
+        self.carried = .{
+            .row_hints_before = previous.row_hints,
+            .detail_column = previous.detail_column_next,
+            .roster_width = previous.roster_width_next,
+            .sections_before = previous.sections,
+        };
+    }
+
+    /// The sections opened from here on this frame are listed in the sidebar on the next.
+    pub fn listSections(self: *Widgets) void {
+        self.open.is_listing_sections = true;
+    }
+
+    /// Last frame's listed sections; borrows from self until the next beginFrame.
+    pub fn sectionLinks(self: *const Widgets) []const SectionLink {
+        return self.carried.sections_before.links[0..self.carried.sections_before.count];
+    }
+
+    /// After the frame has drawn: logs a mode a caller didn't put back, or a section or row it didn't close.
+    pub fn endFrame(self: *Widgets) void {
+        if (!std.meta.eql(self.modes, Modes{})) self.reportMisuse("a row mode wasn't put back");
+        if (self.open.section != null) self.reportMisuse("a section wasn't closed");
+        if (self.open.row_depth > 0) self.reportMisuse("a settings row wasn't closed");
+    }
+
+    /// The content of a tab that fills it itself; the caller closes it.
+    pub fn openFillingTab(self: *Widgets, context: *ui.Frame, key: ui.Key) !Rect {
+        self.open.is_in_filling_tab = true;
+        const fill = Rect{ .key = key, .style = &style.content_fill };
+        _ = try fill.open(context);
+        return fill;
+    }
+
+    /// A card under its heading and intro hint; the caller closes it.
+    pub fn openSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
+        return self.openScopedSection(context, title, title, hint, section_style, .profile, null);
+    }
+
+    /// openSection keyed by `name` rather than its title, for a title two sections on one tab share.
+    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
+        return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
+    }
+
+    /// openSection for settings every profile shares, tagged so beside its heading.
+    pub fn openSharedSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
+        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles, null);
+    }
+
+    /// openSection or openSharedSection, by `scope`, with `picker` beside its heading when it has one.
+    pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
+        return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
+    }
+
+    /// A label-then-controls row; the caller adds the controls and closes it.
+    pub fn openBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        const row = try self.openSettingsRow(context, key, if (self.modes.is_aligned) &style.aligned_row else &style.binding_row, .settings);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        const label_style = try self.rowLabelStyle(context, shown);
+        const room = measuredBox(context.ui(), key).w() - 2 * style.ROW_INSET;
+        self.open.binding_row = if (room > 0) .{ .room = room, .label = shown, .label_style = label_style } else null;
+        try self.rowLabel(context, key, key.indexed(1), shown, label_style);
+        return row;
+    }
+
+    /// openBinding whose controls drop under the label when they don't fit beside it; aligned rows only, elsewhere it's openBinding.
+    pub fn openWrappingBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        if (!self.modes.is_aligned) return self.openBinding(context, key, label);
+        const ui_state = context.ui();
+        const controls_key = key.indexed(ROW_CONTROLS_INDEX);
+        // Unmeasured, the controls stay beside the label for a frame, then move if they don't fit.
+        if (ui_state.state.get(.measured, controls_key.hash()) == null) context.requestRedraw();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, controls_key.hash());
+        const shown = lang.text(label);
+        const label_style = try self.alignedLabelStyle(context, shown);
+        // The controls fit their content on either line, so last frame's width can't flip the choice back.
+        const controls_width = measuredBox(ui_state, controls_key).w();
+        const room = measuredBox(ui_state, key).w() - 2 * style.ROW_INSET;
+        const label_width = if (label_style.width) |width| width.min else 0;
+        const wraps = controls_width > 0 and room > 0 and label_width + style.aligned_row.gap.? + controls_width > room;
+        var row = try self.openSettingsRow(context, key, if (wraps) &style.aligned_row_wrapped else &style.aligned_row, .settings);
+        // Wrapped, the controls have the row to themselves.
+        self.open.binding_row = if (room > 0) .{ .room = room, .label = if (wraps) null else shown, .label_style = label_style } else null;
+        self.search.captureText(shown);
+        try self.rowLabel(context, key, key.indexed(1), shown, label_style);
+        const controls = Rect{ .key = controls_key, .style = &style.row_controls };
+        _ = try controls.open(context);
+        row.controls = controls;
+        return row;
+    }
+
+    /// openBinding for a slider; in a field group its label only fits its text, leaving the spare width to the slider.
+    pub fn openSliderBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        if (!self.modes.is_in_field_group) return self.openBinding(context, key, label);
+        const row = try self.openSettingsRow(context, key, &style.aligned_row, .settings);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        const fitted = try context.arena().create(ui.Style);
+        fitted.* = style.label_aligned_grouped.with(.{ .width = .fixed(@ceil(try textWidth(context, shown, &style.label_aligned_grouped))) });
+        try self.rowLabel(context, key, key.indexed(1), shown, fitted);
+        return row;
+    }
+
+    /// A label beside a column of aligned rows without dividers, e.g. a set of switches; the caller closes it.
+    pub fn openFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
+        return self.openAnyFieldGroup(context, key, label, &style.field_group, &style.field_group_column);
+    }
+
+    /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
+    pub fn separator(self: *Widgets, context: *ui.Frame, key: ui.Key) !void {
+        self.open.last_labelled_row = null;
+        try context.e(Rect{ .key = key, .style = &style.separator });
+    }
+
+    /// A master-detail pane's rows: a narrow label column, controls straight after; returns what it replaced, for restoreRows.
+    pub fn useDetailRows(self: *Widgets) RowSettings {
+        const previous: RowSettings = .{ .is_aligned = self.modes.is_aligned, .label_style = self.modes.label_style };
+        self.modes.is_aligned = false;
+        self.modes.label_style = &style.detail_label;
+        return previous;
+    }
+
+    pub fn restoreRows(self: *Widgets, previous: RowSettings) void {
+        self.modes.is_aligned = previous.is_aligned;
+        self.modes.label_style = previous.label_style;
+    }
+
+    /// From the next frame, so `name` stays on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none), up to style.ROSTER_MAX_WIDTH.
+    pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: []const u8) !void {
+        const frame_padding = comptime style.roster.padding.?;
+        const row_padding = comptime style.roster_row.padding.?;
+        const gap = comptime style.roster_row.gap.?;
+        const name_width = try textWidth(context, name, &style.roster_name_selected);
+        var needed = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
+        if (lead > 0) needed += lead + gap;
+        if (badge.len > 0) needed += gap + try textWidth(context, badge, &style.roster_badge);
+        self.widenRosters(context, needed);
+    }
+
+    /// A master list whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
+    pub fn openRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, frame_style: *const ui.Style, is_filling: bool) !Roster {
+        const frame = Rect{ .key = key, .style = try withWidth(context, frame_style, self.carried.roster_width) };
+        _ = try frame.open(context);
+        const rows = try self.openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
+        return .{ .widgets = self, .key = key, .frame = frame, .rows = rows };
+    }
+
+    /// openRoster in a card of its own, beside a column of subsections.
+    pub fn openCardRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, is_filling: bool) !Roster {
+        const card = Rect{ .key = key.indexed(5), .style = &style.roster_card };
+        _ = try card.open(context);
+        var list = try self.openRoster(context, key, &style.roster_in_card, is_filling);
+        list.card = card;
+        return list;
+    }
+
+    /// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
+    pub fn openEmptyState(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, message: []const u8) !EmptyState {
+        const state = Rect{ .key = key, .style = &style.empty_state };
+        _ = try state.open(context);
+        const shown_title = lang.text(title);
+        const shown_message = lang.text(message);
+        self.search.captureText(shown_title);
+        self.search.captureText(shown_message);
+        try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown_title, .style = &style.heading });
+        try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_message, .style = &style.muted_text });
+        const actions = Rect{ .key = key.indexed(3), .style = &style.empty_state_actions };
+        _ = try actions.open(context);
+        return .{ .state = state, .actions = actions };
+    }
+
+    /// One row in place of an empty master list and its details: what the list is for, then its add button; returns whether that was clicked.
+    pub fn emptyListRow(self: *Widgets, context: *ui.Frame, key: ui.Key, message: []const u8, add_label: []const u8) !bool {
+        const row = Rect{ .key = key, .style = &style.list_row };
+        _ = try row.open(context);
+        const shown = lang.text(message);
+        self.search.captureText(shown);
+        self.search.captureText(lang.text(add_label));
+        try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = &style.empty_list_text });
+        const is_clicked = try glyphButton(context, key.indexed(2), .add, add_label, &style.add_button, false);
+        try row.close(context);
+        return is_clicked;
+    }
+
+    /// The group icon that adds every open EVE client; a tooltip names it, since the icon alone doesn't.
+    pub fn addOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
+        const label = lang.text("Add Open Clients");
+        self.search.captureText(label);
+        const tip = Tooltip{ .key = key, .content = label };
+        _ = try tip.open(context);
+        const button_key = partKey(key, .wrapped);
+        const is_clicked = try glyphButton(context, button_key, .group, "", button_style, false);
+        try context.ui().setAccessibilityName(button_key.hash(), label);
+        try tip.close(context);
+        return is_clicked;
+    }
+
+    /// A detail pane's top row, whose rule replaces the next row's divider, led by `label` in the detail rows' label column; the caller closes it.
+    pub fn openDetailHeader(self: *Widgets, context: *ui.Frame, key: ui.Key, label: ?[]const u8) !Rect {
+        const header = Rect{ .key = key, .style = &style.detail_header };
+        _ = try header.open(context);
+        self.open.section_row_count = 0;
+        if (label) |text| {
+            const shown = lang.text(text);
+            try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = try self.detailLabelStyle(context, shown) });
+        }
+        return header;
+    }
+
+    /// A card under its own heading inside an open section, found by that section's search; an empty `title` leaves it bare.
+    pub fn openSubsection(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !Subsection {
+        const block = Rect{ .key = key, .style = &style.section_block };
+        _ = try block.open(context);
+        if (title.len > 0) {
+            const intro = Rect{ .key = key.indexed(1), .style = &style.section_intro };
+            _ = try intro.open(context);
+            const shown_title = lang.text(title);
+            self.search.captureText(shown_title);
+            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_title, .style = &style.heading });
+            if (hint.len > 0) {
+                self.search.captureText(lang.text(hint));
+                try boxedText(context, key.indexed(3), hint, &style.section_hint_box, &style.hint);
+            }
+            try intro.close(context);
+        }
+        const card = Rect{ .key = key.indexed(4), .style = &style.section };
+        _ = try card.open(context);
+        self.open.section_row_count = 0;
+        self.open.last_labelled_row = null;
+        return .{ .widgets = self, .block = block, .card = card };
+    }
+
+    /// Puts row labels left and controls at the right edge; returns the previous setting, for putting back.
+    pub fn useAlignedRows(self: *Widgets, is_aligned: bool) bool {
+        const previous = self.modes.is_aligned;
+        self.modes.is_aligned = is_aligned;
+        return previous;
+    }
+
+    pub fn isAligned(self: *const Widgets) bool {
+        return self.modes.is_aligned;
+    }
+
+    /// Drops the dividers above the rows drawn next, e.g. a hotkey's own switches under it; returns the previous setting, for putting back.
+    pub fn useUndividedRows(self: *Widgets, is_undivided: bool) bool {
+        const previous = self.modes.is_undivided;
+        self.modes.is_undivided = is_undivided;
+        return previous;
+    }
+
+    /// Leaves the next row without a divider above it, e.g. at the top of a pane with no heading.
+    pub fn restartRows(self: *Widgets) void {
+        self.open.section_row_count = 0;
+    }
+
+    /// Whether the settings row being drawn is under the mouse, for controls that show more of themselves while it is.
+    pub fn isRowLit(self: *const Widgets) bool {
+        return self.open.is_row_lit;
+    }
+
+    /// Names the controls drawn next as nameControl does in a row, e.g. a switch beside a heading; returns the previous name, for putting back.
+    pub fn useControlName(self: *Widgets, name: ?[]const u8) ?[]const u8 {
+        const previous = self.open.row_label;
+        self.open.row_label = name;
+        return previous;
+    }
+
+    /// Gives the control keyed `key`, once drawn, the settings row's label as its name, for screen readers and UI tests.
+    pub fn nameControl(self: *const Widgets, context: *ui.Frame, key: ui.Key) !void {
+        const name = self.open.row_label orelse return;
+        try context.ui().setAccessibilityName(key.hash(), name);
+    }
+
+    /// nameControl for a colour swatch, which knots leaves out of the accessibility tree: a button with its colour as the value.
+    pub fn nameColor(self: *const Widgets, context: *ui.Frame, key: ui.Key, argb: u32) !void {
+        const name = self.open.row_label orelse return;
+        try describeColor(context, key, name, argb, null);
+    }
+
+    /// nameControl for a dropdown, which knots names by its choice: `choice` moves to its value.
+    pub fn nameSelect(self: *const Widgets, context: *ui.Frame, key: ui.Key, choice: []const u8) !void {
+        const name = self.open.row_label orelse return;
+        const ui_state = context.ui();
+        const is_open = if (ui_state.state.get(.select_input, key.hash())) |state| state.open else false;
+        try ui_state.setAccessibility(key.hash(), .{ .role = .select, .name = name, .state = .{ .expanded = is_open, .value_text = choice } });
+    }
+
+    /// True once per label click on the settings row being drawn, for the first control in it that acts on one, e.g. by taking focus.
+    pub fn takeRowClick(self: *Widgets) bool {
+        defer self.open.is_row_click_pending = false;
+        return self.open.is_row_click_pending;
+    }
+
+    /// The width laid over a hotkey box in these rows, like slider's track; null keeps it growing.
+    pub fn hotkeyWidth(self: *const Widgets) ?*const ui.Style {
+        if (self.modes.is_in_field_group) return &style.hotkey_width_grouped;
+        if (self.modes.is_aligned) return &style.hotkey_width_aligned;
+        return null;
+    }
+
+    /// The width the open binding row's controls have beside its label on one line, or under it once wrapped; null outside one or before it's measured.
+    pub fn controlsRoom(self: *const Widgets, context: *ui.Frame) !?f32 {
+        const row = self.open.binding_row orelse return null;
+        const label = row.label orelse return row.room;
+        return row.room - try labelWidth(context, label, row.label_style) - style.aligned_row.gap.?;
+    }
+
+    /// The caller's own cells, spaced and divided like aligned rows; the caller closes it.
+    pub fn openRow(self: *Widgets, context: *ui.Frame, key: ui.Key) !Row {
+        return self.openSettingsRow(context, key, &style.aligned_row, .settings);
+    }
+
+    /// openRow for a modal, flush with its text and buttons; the caller closes it.
+    pub fn openModalFieldRow(self: *Widgets, context: *ui.Frame, key: ui.Key) !Row {
+        return self.openSettingsRow(context, key, &style.aligned_row, .modal);
+    }
+
+    /// Scrolls the pane keyed `key`, e.g. TAB_CONTENT_KEY, to its end from the next frame, once what was added there is drawn.
+    pub fn scrollToEnd(self: *Widgets, context: *ui.Frame, key: ui.Key) void {
+        const id = key.hash();
+        context.requestRedraw();
+        if (std.mem.findScalar(u64, self.pending.scroll_to_end[0..self.pending.scroll_to_end_count], id) != null) return;
+        if (self.pending.scroll_to_end_count == MAX_PENDING_SCROLLS) return;
+        self.pending.scroll_to_end[self.pending.scroll_to_end_count] = id;
+        self.pending.scroll_to_end_count += 1;
+    }
+
+    /// Scrolls the open tab so section `id` sits where its first section does, and flashes its heading; a section not yet measured only flashes.
+    pub fn scrollTabToSection(self: *Widgets, context: *ui.Frame, id: u64) !void {
+        const ui_state = context.ui();
+        self.pending.flash_section = id;
+        self.pending.flash_start_ms = ui_state.input.now_ms;
+        context.requestRedraw();
+        const section = ui_state.state.get(.measured, id) orelse return;
+        const pane = measuredBox(ui_state, TAB_CONTENT_KEY);
+        const content = measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1));
+        const top_padding = comptime style.content_scroll.content.padding.?.top();
+        const offset = std.math.clamp(section.box.y() - content.y() - top_padding, 0, @max(0, content.h() - pane.h()));
+        (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, TAB_CONTENT_KEY.hash())).offset = .{ 0, offset };
+    }
+
+    /// Keeps a scrollbar gutter only while scrolling, so rows otherwise reach the edge.
+    pub fn openScrollPane(self: *Widgets, context: *ui.Frame, key: ui.Key, styles: style.ScrollPane) !ScrollPane {
+        const content_key = key.indexed(1);
+        const ui_state = context.ui();
+        if (std.mem.findScalar(u64, self.pending.scroll_to_end[0..self.pending.scroll_to_end_count], key.hash())) |index| {
+            self.pending.scroll_to_end_count -= 1;
+            self.pending.scroll_to_end[index] = self.pending.scroll_to_end[self.pending.scroll_to_end_count];
+            (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, key.hash())).offset = .{ 0, SCROLL_TO_END };
+        }
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, content_key.hash());
+        // Measured last frame; the content column fits its rows, so it outgrows the pane once the pane scrolls.
+        const is_scrolling = blk: {
+            const pane = ui_state.state.get(.measured, key.hash()) orelse break :blk false;
+            const content = ui_state.state.get(.measured, content_key.hash()) orelse break :blk false;
+            break :blk content.height > pane.height;
+        };
+        if (ui_state.state.get(.measured, key.hash())) |pane| {
+            if (pane.height == 0) context.requestRedraw();
+        }
+        const pane = Rect{ .key = key, .style = if (is_scrolling) styles.scrolling else styles.pane };
+        _ = try pane.open(context);
+        const content = Rect{ .key = content_key, .style = styles.content };
+        _ = try content.open(context);
+        return .{ .pane = pane, .content = content };
+    }
+
+    /// A scrolling middle for openModal's `modal_key` prompt, short enough that `footer`, its last row, stays in the window.
+    pub fn openModalScroll(self: *Widgets, context: *ui.Frame, modal_key: ui.Key, key: ui.Key, footer: ui.Key) !ScrollPane {
+        const ui_state = context.ui();
+        const heading_key = partKey(modal_key, .heading);
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, heading_key.hash());
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, footer.hash());
+        // Measured last frame: the heading and footer keep their heights however tall the pane gets.
+        const heading = measuredBox(ui_state, heading_key);
+        const pane = measuredBox(ui_state, key);
+        const last = measuredBox(ui_state, footer);
+        if (last.h() == 0) context.requestRedraw();
+        const window_height: f32 = @floatFromInt(context.input().logical_extent.height);
+        const above = pane.y() - heading.y();
+        const below = last.y() + last.h() - (pane.y() + pane.h());
+        const max_height = @max(0, window_height - style.MODAL_CHROME_HEIGHT - above - below);
+        return self.openScrollPane(context, key, .{
+            .pane = try withMaxHeight(context, style.modal_scroll.pane, max_height),
+            .scrolling = try withMaxHeight(context, style.modal_scroll.scrolling, max_height),
+            .content = style.modal_scroll.content,
+        });
+    }
+
+    /// Returns the index clicked, unless it's `selected`.
+    pub fn segmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
+        const group = Rect{ .key = key, .style = &style.segmented };
+        _ = try group.open(context);
+        var clicked_index: ?usize = null;
+        for (options, 0..) |option, index| {
+            const is_selected = index == selected;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected) and !is_selected) clicked_index = index;
+        }
+        try group.close(context);
+        return clicked_index;
+    }
+
+    /// segmented with each option on or off by itself; returns the index clicked, to flip.
+    pub fn toggleSegments(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: []const bool) !?usize {
+        std.debug.assert(options.len == selected.len);
+        const group = Rect{ .key = key, .style = &style.segmented };
+        _ = try group.open(context);
+        var clicked_index: ?usize = null;
+        for (options, selected, 0..) |option, is_selected, index| {
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected)) clicked_index = index;
+        }
+        try group.close(context);
+        return clicked_index;
+    }
+
+    /// `label` left, the caller's controls right; the caller closes it.
+    pub fn openModalRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        const row = try self.openModalFieldRow(context, key);
+        try self.rowLabel(context, key, key.indexed(1), lang.text(label), &style.label_aligned);
+        return row;
+    }
+
+    /// Unset inherits `fallback`, shown struck through; Reset unsets it.
+    pub fn optionalColor(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, current: ?u32, fallback: u32) !?ColorChange {
+        const row = try self.openBinding(context, key, label);
+        const change = try self.optionalColorBox(context, key, current, fallback);
+        try row.close(context);
+        return change;
+    }
+
+    /// Just optionalColor's picker, for a row with more in it.
+    pub fn optionalColorBox(self: *const Widgets, context: *ui.Frame, key: ui.Key, current: ?u32, fallback: u32) !?ColorChange {
+        var change: ?ColorChange = null;
+        var value = color_convert.fromArgb(current orelse fallback);
+        var is_reset = false;
+        if ((try context.interact(ColorPicker{
+            .key = key.indexed(3),
+            .value = &value,
+            .style = if (self.modes.is_aligned) &style.color_picker_swatch else &style.color_picker,
+            .parts = colorParts(self.modes.is_aligned),
+            .show_hex = !self.modes.is_aligned,
+            .show_alpha = false,
+            .is_unset = current == null,
+            .reset = &is_reset,
+        })).changed) change = .{ .set = color_convert.toArgb(value) };
+        try self.nameColor(context, key.indexed(3), current orelse fallback);
+        if (is_reset) change = .cleared;
+        return change;
+    }
+
+    /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on it starts dragging it.
+    pub fn reorderRow(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize) !void {
+        try self.reorderRowByHandle(context, base, index, base.indexed(index));
+    }
+
+    /// Only a press on `handle` starts the drag, for rows whose controls take the press.
+    pub fn reorderRowByHandle(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, handle: ui.Key) !void {
+        const ui_state = context.ui();
+        const id = base.indexed(index).hash();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
+        if (ui_state.leftPressed(handle.hash(), .within)) {
+            const box = measuredBox(ui_state, base.indexed(index));
+            const mouse_y = ui_state.input.mouse_pos[1];
+            self.pending.reorder = .{
+                .list = base.hash(),
+                .from = index,
+                .start_y = mouse_y,
+                .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(),
+                .row_height = box.h(),
+                .insert = index,
+                .drawn_slot = index,
+                .measured_slot = index,
+            };
+        }
+    }
+
+    /// Call once the rows are drawn: follows the drag, and returns the move once it's dropped somewhere new.
+    pub fn reorderFinish(self: *Widgets, context: *ui.Frame, base: ui.Key, count: usize) ?Move {
+        const drag = if (self.pending.reorder) |*active| active else return null;
+        if (drag.list != base.hash()) return null;
+        const ui_state = context.ui();
+        const mouse_y = ui_state.input.mouse_pos[1];
+        if (ui_state.input.mouseButton(.left).down) {
+            if (@abs(mouse_y - drag.start_y) > DRAG_THRESHOLD) drag.has_moved = true;
+            if (drag.has_moved) {
+                ui_state.requestCursor(.move);
+                const place: reorder_math.Drag = .{
+                    .from = drag.from,
+                    .measured_slot = drag.measured_slot,
+                    .top = @as(f32, @floatCast(mouse_y)) - drag.grab_y,
+                    .row_height = drag.row_height,
+                };
+                if (rowMiddles(context, base, count)) |middles| {
+                    drag.insert = reorder_math.insertIndex(middles, place);
+                } else |err| slog.err("Failed to follow a dragged row: {}", .{err});
+                context.requestRedraw();
+            }
+            drag.measured_slot = drag.drawn_slot;
+            return null;
+        }
+        const finished = drag.*;
+        self.pending.reorder = null;
+        context.requestRedraw();
+        if (!finished.has_moved or !reorder_math.isMove(finished.from, finished.insert)) return null;
+        return .{ .from = finished.from, .before = finished.insert };
+    }
+
+    /// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
+    pub fn openGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+        self.open.last_labelled_row = null;
+        return openAnyGroup(context, key, &style.group, is_enabled);
+    }
+
+    /// openGroup around a run of subsections, spaced like them and veiled in the background's colour between their cards.
+    pub fn openSubsectionGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+        self.open.last_labelled_row = null;
+        var group = try openAnyGroup(context, key, &style.subsection_group, is_enabled);
+        group.veil = &style.group_veil_background;
+        return group;
+    }
+
+    /// Like openGroup, filling the rest of a filling tab's section.
+    pub fn openFillGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+        self.open.last_labelled_row = null;
+        return openAnyGroup(context, key, &style.group_fill, is_enabled);
+    }
+
+    /// The first click arms it and shows `confirm_label`; a second within two seconds returns true.
+    pub fn confirmButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, confirm_label: []const u8, button_style: *const ui.Style, armed_style: *const ui.Style) !bool {
+        const id = key.hash();
+        const now = context.ui().input.now_ms;
+        if (self.pending.confirm_key == id and now >= self.pending.confirm_until_ms) self.pending.confirm_key = null;
+        const is_armed = self.pending.confirm_key == id;
+        // Nothing else redraws the window when the wait runs out.
+        if (is_armed) context.requestRedraw();
+        const is_clicked = (try context.interact(Button{
+            .key = key,
+            .label = lang.text(if (is_armed) confirm_label else label),
+            .style = if (is_armed) armed_style else button_style,
+        })).clicked;
+        if (!is_clicked) return false;
+        if (is_armed) {
+            self.pending.confirm_key = null;
+            return true;
+        }
+        self.pending.confirm_key = id;
+        self.pending.confirm_until_ms = now + CONFIRM_TIMEOUT_MS;
+        // This frame already drew the unarmed label.
+        context.requestRedraw();
+        return false;
+    }
+
+    /// A list item's Remove button, which asks for a second click.
+    pub fn removeButton(self: *Widgets, context: *ui.Frame, key: ui.Key) !bool {
+        return self.confirmButton(context, key, "Remove", "Confirm", &style.plain_button, &style.confirm_button);
+    }
+
+    /// Text in the hint style that always shows, inset to start where rows' labels do.
+    pub fn paragraph(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+        self.open.last_labelled_row = null;
+        self.search.captureText(lang.text(content));
+        try boxedText(context, key, content, &style.hint_box, &style.hint);
+    }
+
+    /// On the previous row's label, else a paragraph; `content` must outlive the frame.
+    pub fn hintText(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+        const row = self.open.last_labelled_row orelse return self.paragraph(context, key, content);
+        self.search.captureText(lang.text(content));
+        const row_id = row.hash();
+        if (!self.carried.row_hints.append(row_id, content)) return;
+        // Registered after its row was drawn, so the tooltip shows from the next frame.
+        if (self.carried.row_hints_before.find(row_id) == null) context.requestRedraw();
+    }
+
+    /// A warning above a tab's sections, e.g. that it needs another setting turned on.
+    pub fn notice(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+        self.open.last_labelled_row = null;
+        try boxedText(context, key, content, &style.notice, &style.notice_text);
+    }
+
+    /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
+    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: TabTarget) !void {
+        self.open.last_labelled_row = null;
+        const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
+        if (self.open.is_in_filling_tab) _ = try inset.open(context);
+        const box = Rect{ .key = key, .style = &style.notice_with_button };
+        _ = try box.open(context);
+        try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(content), .style = &style.notice_text });
+        const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
+        try box.close(context);
+        if (self.open.is_in_filling_tab) try inset.close(context);
+        if (is_clicked) self.requestTab(context, target);
+    }
+
+    /// Opens `target`'s tab once this frame's tab is drawn.
+    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: TabTarget) void {
+        self.pending.tab_target = target;
+        context.requestRedraw();
+    }
+
+    /// The tab requestTab asked for since the last call, for form to open once the tab is drawn.
+    pub fn takeTabTarget(self: *Widgets) ?TabTarget {
+        defer self.pending.tab_target = null;
+        return self.pending.tab_target;
+    }
+
+    pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+        self.search.captureText(lang.text(content));
+        try boxedText(context, key, content, &style.subheading_box, &style.subheading);
+        self.open.section_row_count = 0;
+        self.open.last_labelled_row = null;
+    }
+
+    /// Returns whether the user moved it this frame.
+    pub fn slider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange) !bool {
+        const track_style = if (self.modes.is_in_field_group) &style.slider_box_grouped else if (self.modes.is_aligned) &style.slider_box_aligned else &style.slider_box;
+        return self.sizedSlider(context, key, value, range, track_style);
+    }
+
+    /// slider with its own track width, e.g. to leave room for more controls in its row.
+    pub fn sizedSlider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange, track_style: *const ui.Style) !bool {
+        const track = Rect{ .key = key, .style = track_style };
+        _ = try track.open(context);
+        const response = try context.interact(SliderInput{
+            .key = key.indexed(1),
+            .value = value,
+            .min = range.min,
+            .max = range.max,
+            .steps = range.step,
+            .parts = .{ .track = &style.slider_track, .fill = &style.slider_fill, .thumb = &style.slider_thumb },
+        });
+        try self.nameControl(context, key.indexed(1));
+        try track.close(context);
+        return response.changed;
+    }
+
+    /// Returns whether the user toggled it this frame.
+    pub fn checkbox(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        if (!self.modes.is_aligned) return (try context.interact(Checkbox{
+            .key = key,
+            .checked = is_checked,
+            .label = shown,
+            .style = &style.checkbox,
+            .parts = .{ .box = &style.checkbox_box, .label = &style.checkbox_label },
+        })).changed;
+        if (shown.len == 0) return self.toggleSwitch(context, key, is_checked);
+
+        const row = try self.openRow(context, key.indexed(9));
+        try self.rowLabel(context, key.indexed(9), key.indexed(8), shown, try self.alignedLabelStyle(context, shown));
+        const is_flipped = try self.toggleSwitch(context, key, is_checked);
+        try row.close(context);
+        if (is_flipped) return true;
+        if (!row.is_clicked) return false;
+        is_checked.* = !is_checked.*;
+        return true;
+    }
+
+    /// A click anywhere on the row flips the switch; returns whether it flipped.
+    pub fn switchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
+        return (try self.linkedSwitchRow(context, key, label, .none, is_checked)).is_flipped;
+    }
+
+    /// switchRow with a link before the switch, since a hint's tooltip can't hold one.
+    pub fn switchRowWithLink(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: []const u8, is_checked: *bool) !LinkedSwitch {
+        return self.linkedSwitchRow(context, key, label, .{ .link = lang.text(link_label) }, is_checked);
+    }
+
+    /// switchRow with a button before the switch, e.g. an alert's Test, greyed while `is_button_enabled` is false.
+    pub fn switchRowWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, button_label: []const u8, is_button_enabled: bool, is_checked: *bool) !LinkedSwitch {
+        return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
+    }
+
+    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
+        const key: ui.Key = .str("knots.section:" ++ name);
+        const id = key.hash();
+        const ui_state = context.ui();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
+        const shown_title = lang.text(title);
+        self.search.captureSection(id);
+        self.search.captureText(shown_title);
+        self.search.captureText(lang.text(hint));
+        // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
+        const is_hidden = !self.search.sectionMatches(id);
+        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = title });
+        // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
+        const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
+        const is_inset = self.open.is_in_filling_tab and !is_edge_columns;
+        const block_style = try context.arena().create(ui.Style);
+        block_style.* = style.section_block.with(.{ .height = section_style.height, .padding = if (is_inset) style.fill_tab_inset.padding else null });
+        const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else block_style };
+        _ = try block.open(context);
+
+        const intro = Rect{ .key = .str("knots.intro:" ++ name), .style = if (is_edge_columns) &style.section_intro_inset else &style.section_intro };
+        _ = try intro.open(context);
+        const title_row = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
+        _ = try title_row.open(context);
+        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, id) });
+        switch (scope) {
+            .profile => {},
+            .all_profiles => {
+                const tag = Rect{ .key = .str("knots.scope:" ++ name), .style = &style.outline_tag };
+                _ = try tag.open(context);
+                try context.e(Text{ .selectable = false, .key = .str("knots.scope_text:" ++ name), .content = lang.text("All Profiles"), .style = &style.hint_plain });
+                try tag.close(context);
+            },
+        }
+        var picked: ?usize = null;
+        if (picker) |shown_picker| {
+            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
+            // Held to the heading's height and hanging over it, so the picker doesn't push the heading away from its hint.
+            const title_key: ui.Key = .str("knots.title:" ++ name);
+            _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, title_key.hash());
+            const title_height = measuredBox(ui_state, title_key).h();
+            if (title_height == 0) context.requestRedraw();
+            const holder_style = try context.arena().create(ui.Style);
+            holder_style.* = style.heading_picker_holder.with(.{ .height = if (title_height > 0) .fixed(title_height) else .fit() });
+            const holder = Rect{ .key = .str("knots.title_picker_holder:" ++ name), .style = holder_style };
+            _ = try holder.open(context);
+            picked = try self.segmented(context, .str("knots.title_picker:" ++ name), shown_picker.options, shown_picker.selected);
+            try holder.close(context);
+        }
+        try title_row.close(context);
+        if (hint.len > 0) try boxedText(context, .str("knots.hint:" ++ name), hint, &style.section_hint_box, &style.hint);
+        try intro.close(context);
+
+        const card = Rect{ .key = .str("knots.card:" ++ name), .style = section_style };
+        _ = try card.open(context);
+        self.open.section = id;
+        self.open.section_row_count = 0;
+        self.open.last_labelled_row = null;
+        return .{ .widgets = self, .block = block, .card = card, .picked = picked };
+    }
+
+    /// style.heading, or while section `id` flashes, the accent fading back to its colour.
+    fn headingStyle(self: *Widgets, context: *ui.Frame, id: u64) !*const ui.Style {
+        if (self.pending.flash_section != id) return &style.heading;
+        const elapsed = context.ui().input.now_ms - self.pending.flash_start_ms;
+        if (elapsed >= SECTION_FLASH_HOLD_MS + SECTION_FLASH_FADE_MS) {
+            self.pending.flash_section = null;
+            return &style.heading;
+        }
+        // Nothing else redraws the window while the colour fades.
+        context.requestRedraw();
+        const fade_fraction: f32 = @as(f32, @floatFromInt(@max(0, elapsed - SECTION_FLASH_HOLD_MS))) / SECTION_FLASH_FADE_MS;
+        const accent = context.ui().theme.primary;
+        const own = style.heading.foreground.?.color;
+        var color: ui.Color = undefined;
+        for (&color.value, accent.value, own.value) |*channel, from, to| channel.* = std.math.lerp(from, to, fade_fraction);
+        const flashing = try context.arena().create(ui.Style);
+        flashing.* = style.heading.with(.{ .foreground = .{ .color = color } });
+        return flashing;
+    }
+
+    fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, action: SwitchAction, is_checked: *bool) !LinkedSwitch {
+        const row = try self.openBinding(context, key, label);
+        try context.e(Rect{ .key = key.indexed(3), .style = &style.spacer });
+        const is_action_clicked = switch (action) {
+            .none => false,
+            .link => |text| try link(context, key.indexed(5), text),
+            .button => |button| (try context.interact(Button{ .key = key.indexed(5), .label = button.label, .disabled = !button.is_enabled, .style = &style.plain_button })).clicked,
+        };
+        const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
+        try row.close(context);
+        if (is_flipped or is_action_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_action_clicked = is_action_clicked };
+        is_checked.* = !is_checked.*;
+        return .{ .is_flipped = true, .is_action_clicked = false };
+    }
+
+    /// One of segmented's buttons; returns whether it was clicked.
+    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool) !bool {
+        const shown = lang.text(option);
+        self.search.captureText(shown);
+        return (try context.interact(Button{
+            .key = key,
+            .label = shown,
+            .style = if (is_selected) &style.segment_selected else &style.segment,
+            .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
+        })).clicked;
+    }
+
+    /// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
+    fn toggleSwitch(self: *const Widgets, context: *ui.Frame, key: ui.Key, is_checked: *bool) !bool {
+        // knots never animates layout, so the knob is pushed along by a spacer whose width is eased here.
+        const position = context.ui().anim(key.hash(), "knob", if (is_checked.*) 1 else 0, .{ .duration_ms = style.SWITCH_ANIMATION_MS });
+        const spacer = try context.arena().create(ui.Style);
+        spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
+        const button = Button{ .key = key, .style = &style.switch_track };
+        const response = try button.openResponse(context);
+        try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = self.open.row_label orelse "", .state = .{ .checked = is_checked.* } });
+        try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });
+        try context.e(Rect{ .key = partKey(key, .knob), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
+        try button.close(context);
+        if (!response.clicked) return false;
+        is_checked.* = !is_checked.*;
+        context.requestRedraw();
+        return true;
+    }
+
+    fn reorderLifted(self: *const Widgets, context: *ui.Frame, base: ui.Key) ?Lifted {
+        const drag = self.pending.reorder orelse return null;
+        if (drag.list != base.hash() or !drag.has_moved) return null;
+        const mouse_y: f32 = @floatCast(context.ui().input.mouse_pos[1]);
+        return .{
+            .from = drag.from,
+            .slot = reorder_math.landingIndex(drag.from, drag.insert),
+            .top = mouse_y - drag.grab_y,
+            .row_height = drag.row_height,
+        };
+    }
+
+    fn openAnyFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, row_style: *const ui.Style, column_style: *const ui.Style) !FieldGroup {
+        // Among aligned rows it's divided and labelled like a row; detail panes divide their groups and share their label column themselves.
+        const is_among_rows = self.modes.is_aligned;
+        if (is_among_rows and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
+        self.open.last_labelled_row = null;
+        const row = Rect{ .key = key, .style = row_style };
+        _ = try row.open(context);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        // The group's label sits a row's inset in, so its column is that much narrower.
+        const label_width = if (is_among_rows) style.LABEL_WIDTH else blk: {
+            try self.fitDetailColumn(context, shown, style.ROW_INSET);
+            break :blk self.carried.detail_column;
+        };
+        const label_style = try withWidth(context, &style.field_group_label_text, label_width - style.ROW_INSET);
+        try boxedText(context, key.indexed(1), label, &style.field_group_label, label_style);
+        const column = Rect{ .key = key.indexed(2), .style = column_style };
+        _ = try column.open(context);
+        const group: FieldGroup = .{ .widgets = self, .row = row, .column = column, .was_aligned = self.modes.is_aligned, .was_in_field_group = self.modes.is_in_field_group };
+        self.modes.is_aligned = true;
+        self.modes.is_in_field_group = true;
+        return group;
+    }
+
+    /// Inside a tooltip when last frame gave the row a hint.
+    fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, label_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
+        self.open.last_labelled_row = row_key;
+        self.open.row_label = shown;
+        const label = Text{ .selectable = false, .key = label_key, .content = shown, .style = label_style };
+        const hint = self.carried.row_hints_before.find(row_key.hash()) orelse return context.e(label);
+        // Sized like the label, so a label that grows still pushes the row's controls to its end.
+        const trigger = try context.arena().create(ui.Style);
+        trigger.* = .{ .width = label_style.width };
+        const tip = Tooltip{ .key = row_key.indexed(ROW_TOOLTIP_INDEX), .content = lang.text(hint), .style = trigger, .align_start = true, .parts = .{ .popup = &style.row_tooltip } };
+        // A disabled row still explains itself, so its label takes hover though the rest of the row is inert.
+        const ui_state = context.ui();
+        const inert_depth = ui_state.inert_depth;
+        ui_state.inert_depth = 0;
+        _ = try tip.open(context);
+        ui_state.inert_depth = inert_depth;
+        try context.e(label);
+        try tip.close(context);
+    }
+
+    /// Against the controls when aligned, else in the label column, which a detail pane widens.
+    fn rowLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
+        if (self.modes.is_aligned) return self.alignedLabelStyle(context, shown);
+        if (self.modes.label_style == &style.detail_label) return self.detailLabelStyle(context, shown);
+        return self.modes.label_style;
+    }
+
+    /// In the label column every detail row shares, widened to fit `shown`.
+    fn detailLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
+        try self.fitDetailColumn(context, shown, 0);
+        return withWidth(context, &style.detail_label, self.carried.detail_column);
+    }
+
+    /// Widens the detail label column, from the next frame, to `shown`'s longest word plus `inset`.
+    fn fitDetailColumn(self: *Widgets, context: *ui.Frame, shown: []const u8, inset: f32) !void {
+        var widest: f32 = 0;
+        var words = std.mem.tokenizeScalar(u8, shown, ' ');
+        while (words.next()) |word| widest = @max(widest, try textWidth(context, word, &style.detail_label));
+        const needed = @min(@ceil(widest) + inset, style.DETAIL_LABEL_MAX_WIDTH);
+        self.carried.detail_column_next = @max(self.carried.detail_column_next, needed);
+        if (needed > self.carried.detail_column) context.requestRedraw();
+    }
+
+    /// Widens every master list, from the next frame, to fit `footer`'s buttons.
+    fn fitRoster(self: *Widgets, context: *ui.Frame, footer: RosterFooter) !void {
+        const add_padding = comptime style.roster_add.padding.?;
+        const frame_padding = comptime style.roster.padding.?;
+        const button_border = 2;
+        const label_width = try textWidth(context, lang.text(footer.add_label), &style.button_text);
+        var needed = frame_padding.left() + add_padding.left() + glyphs.TAB_SIZE + style.roster_add.gap.? + label_width + add_padding.right() + button_border + frame_padding.right();
+        if (footer.has_open_clients) needed += style.roster_footer.gap.? + style.CONTROL_HEIGHT;
+        self.widenRosters(context, needed);
+    }
+
+    /// Every master list takes this frame's widest `needed` from the next frame, up to style.ROSTER_MAX_WIDTH.
+    fn widenRosters(self: *Widgets, context: *ui.Frame, needed: f32) void {
+        const width = @min(@ceil(needed), style.ROSTER_MAX_WIDTH);
+        self.carried.roster_width_next = @max(self.carried.roster_width_next, width);
+        if (width > self.carried.roster_width) context.requestRedraw();
+    }
+
+    /// Grows against the row's controls but never below `shown`'s longest word, so a crowded row wraps its label between words rather than inside one.
+    fn alignedLabelStyle(self: *const Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
+        const base = if (self.modes.is_in_field_group) &style.label_aligned_grouped else &style.label_aligned;
+        var widest: f32 = 0;
+        var words = std.mem.tokenizeScalar(u8, shown, ' ');
+        while (words.next()) |word| widest = @max(widest, try textWidth(context, word, base));
+        const fitted = try context.arena().create(ui.Style);
+        fitted.* = base.with(.{ .width = .{ .kind = .grow, .min = @ceil(widest) } });
+        return fitted;
+    }
+
+    fn reportMisuse(self: *Widgets, problem: []const u8) void {
+        if (self.has_reported_misuse) return;
+        self.has_reported_misuse = true;
+        slog.err("Failed to keep the configuration window's layout in order: {s}", .{problem});
+    }
+
+    /// Counts the row: the section's first has no divider above it.
+    fn nextRowHasDivider(self: *Widgets) bool {
+        defer self.open.section_row_count += 1;
+        return !self.modes.is_in_field_group and !self.modes.is_undivided and self.open.section != null and self.open.section_row_count > 0;
+    }
+
+    /// A settings row is lit anywhere in last frame's box, since knots only hovers the innermost element.
+    fn openSettingsRow(self: *Widgets, context: *ui.Frame, key: ui.Key, row_style: *const ui.Style, look: RowLook) !Row {
+        if (self.open.row_depth > 0) self.reportMisuse("a settings row was opened inside another");
+        self.open.row_depth += 1;
+        const divider: ?Rect = if (self.modes.is_aligned and self.nextRowHasDivider()) Rect{ .key = key.indexed(ROW_DIVIDER_INDEX), .style = &style.row_divider } else null;
+        if (divider) |rect| _ = try rect.open(context);
+
+        // A row without a label leaves nothing for a hint after it to sit on.
+        self.open.last_labelled_row = null;
+        const ui_state = context.ui();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+        // Rows in a disabled group are inert, so they don't light up or take label clicks.
+        const is_live = ui_state.inert_depth == 0 and ui_state.acceptsInput(key.hash());
+        const mouse = ui_state.input.mouse_pos;
+        const is_lit = is_live and measuredBox(ui_state, key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
+        self.open.is_row_lit = is_lit;
+        const lit_style = try context.arena().create(ui.Style);
+        lit_style.* = switch (look) {
+            .settings => row_style.with(.{
+                .padding = .xy(style.ROW_INSET, 0),
+                .radius = .sm,
+                .background = if (is_lit) .{ .color = style.ROW_HOVER } else .transparent,
+            }),
+            .modal => row_style.*,
+        };
+        // Interactive, so the cursor moving onto another row redraws, and a click on the label lands on the row.
+        _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = lit_style }, .{}, .{ .interactive = true });
+        const is_clicked = is_live and (ui_state.leftClicked(key.hash(), .exact) or ui_state.leftClicked(key.indexed(ROW_TOOLTIP_INDEX).hash(), .exact));
+        self.open.is_row_click_pending = is_clicked;
+        // The control that takes the click changes after it has drawn, e.g. a dropdown opening.
+        if (is_clicked) context.requestRedraw();
+        return .{ .widgets = self, .rect = .{ .key = key, .style = lit_style }, .divider = divider, .is_clicked = is_clicked };
+    }
+};
+
+/// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
+pub fn partKey(key: ui.Key, part: Part) ui.Key {
+    return key.indexed(PART_NAMESPACE).indexed(@backingInt(part));
 }
 
-/// Once the window has closed.
-pub fn reset() void {
-    g_row_hints = .{};
-    g_row_hints_before = .{};
-    g_last_labelled_row = null;
-    g_open_section = null;
-    g_is_row_lit = false;
-    g_is_row_click_pending = false;
-    g_binding_row = null;
-    g_is_undivided = false;
-    g_confirm_key = null;
-    g_scroll_to_end_count = 0;
-    g_detail_column = style.DETAIL_LABEL_WIDTH;
-    g_detail_column_next = style.DETAIL_LABEL_WIDTH;
-    g_roster_width = style.ROSTER_WIDTH;
-    g_roster_width_next = style.ROSTER_WIDTH;
-    g_reorder = null;
-    g_notice_target = null;
+/// Opened with `title` as its heading, the rest of the dialog dimmed and blurred behind it; the caller fills and closes it.
+pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, title: []const u8) !Dialog {
+    const dialog: Dialog = .{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
+    _ = try dialog.open(context);
+    try context.e(Text{ .selectable = false, .key = partKey(key, .heading), .content = title, .style = &style.heading });
+    return dialog;
 }
 
-/// A card under its heading and intro hint; the caller closes it.
-pub fn openSection(context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-    const key: ui.Key = .str("knots.section:" ++ title);
-    const id = key.hash();
-    const ui_state = context.ui();
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
-    const shown_title = lang.text(title);
-    search.captureSection(id);
-    search.captureText(shown_title);
-    search.captureText(lang.text(hint));
-    // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
-    const is_hidden = !search.sectionMatches(id);
-    const block_style = try context.arena().create(ui.Style);
-    block_style.* = style.section_block.with(.{ .height = section_style.height });
-    const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else block_style };
-    _ = try block.open(context);
-
-    const intro = Rect{ .key = .str("knots.intro:" ++ title), .style = &style.section_intro };
-    _ = try intro.open(context);
-    try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ title), .content = shown_title, .style = &style.heading });
-    if (hint.len > 0) try boxedText(context, .str("knots.hint:" ++ title), hint, &style.section_hint_box, &style.hint);
-    try intro.close(context);
-
-    const card = Rect{ .key = .str("knots.card:" ++ title), .style = section_style };
-    _ = try card.open(context);
-    g_open_section = id;
-    g_section_row_count = 0;
-    g_last_labelled_row = null;
-    return .{ .block = block, .card = card };
-}
-
-/// A label-then-controls row; the caller adds the controls and closes it.
-pub fn openBinding(context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-    const row = try openSettingsRow(context, key, if (g_is_aligned) &style.aligned_row else &style.binding_row, .settings);
-    const shown = lang.text(label);
-    search.captureText(shown);
-    const label_style = try rowLabelStyle(context, shown);
-    const room = measuredBox(context.ui(), key).w() - 2 * style.ROW_INSET;
-    g_binding_row = if (room > 0) .{ .room = room, .label = shown, .label_style = label_style } else null;
-    try rowLabel(context, key, key.indexed(1), shown, label_style);
-    return row;
-}
-
-/// openBinding whose controls drop under the label when they don't fit beside it; aligned rows only, elsewhere it's openBinding.
-pub fn openWrappingBinding(context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-    if (!g_is_aligned) return openBinding(context, key, label);
-    const ui_state = context.ui();
-    const controls_key = key.indexed(ROW_CONTROLS_INDEX);
-    // Unmeasured, the controls stay beside the label for a frame, then move if they don't fit.
-    if (ui_state.state.get(.measured, controls_key.hash()) == null) context.requestRedraw();
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, controls_key.hash());
-    const shown = lang.text(label);
-    const label_style = try alignedLabelStyle(context, shown);
-    // The controls fit their content on either line, so last frame's width can't flip the choice back.
-    const controls_width = measuredBox(ui_state, controls_key).w();
-    const room = measuredBox(ui_state, key).w() - 2 * style.ROW_INSET;
-    const label_width = if (label_style.width) |width| width.min else 0;
-    const wraps = controls_width > 0 and room > 0 and label_width + style.aligned_row.gap.? + controls_width > room;
-    var row = try openSettingsRow(context, key, if (wraps) &style.aligned_row_wrapped else &style.aligned_row, .settings);
-    // Wrapped, the controls have the row to themselves.
-    g_binding_row = if (room > 0) .{ .room = room, .label = if (wraps) null else shown, .label_style = label_style } else null;
-    search.captureText(shown);
-    try rowLabel(context, key, key.indexed(1), shown, label_style);
-    const controls = Rect{ .key = controls_key, .style = &style.row_controls };
-    _ = try controls.open(context);
-    row.controls = controls;
-    return row;
-}
-
-/// openBinding for a slider; in a field group its label only fits its text, leaving the spare width to the slider.
-pub fn openSliderBinding(context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-    if (!g_is_in_field_group) return openBinding(context, key, label);
-    const row = try openSettingsRow(context, key, &style.aligned_row, .settings);
-    const shown = lang.text(label);
-    search.captureText(shown);
-    const fitted = try context.arena().create(ui.Style);
-    fitted.* = style.label_aligned_grouped.with(.{ .width = .fixed(@ceil(try textWidth(context, shown, &style.label_aligned_grouped))) });
-    try rowLabel(context, key, key.indexed(1), shown, fitted);
-    return row;
-}
-
-/// The rest of the dialog dims and blurs behind it; the caller opens and closes it.
-pub fn modal(key: ui.Key, is_open: *bool, panel_style: *const ui.Style) Dialog {
-    return .{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
-}
-
-/// On whichever side of `anchor` has room; in closeResponse, `.backdrop` is a click outside.
-pub fn openPopover(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box) !Dialog {
-    const ui_state = context.ui();
+/// Rising from `anchor`'s top edge, aligned to its left edge, or its right where there's no room; the caller fills and closes it.
+pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, width: f32) !Dialog {
     const extent = context.input().logical_extent;
-    const viewport = [2]f32{ @floatFromInt(extent.width), @floatFromInt(extent.height) };
-    const panel_key = key.indexed(DIALOG_PANEL_INDEX);
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, panel_key.hash());
-    const panel_box = measuredBox(ui_state, panel_key);
-    const panel_size = [2]f32{ style.POPOVER_WIDTH, if (panel_box.h() > 0) panel_box.h() else POPOVER_HEIGHT_GUESS };
-
-    const right_of_anchor = anchor.x() + anchor.w() + POPOVER_GAP;
-    const x = if (right_of_anchor + panel_size[0] + POPOVER_MARGIN <= viewport[0])
-        right_of_anchor
-    else
-        @max(POPOVER_MARGIN, anchor.x() - POPOVER_GAP - panel_size[0]);
-    const y = std.math.clamp(anchor.y(), POPOVER_MARGIN, @max(POPOVER_MARGIN, viewport[1] - panel_size[1] - POPOVER_MARGIN));
-    return openPlaced(context, key, is_open, &style.popover, .{ x, y });
-}
-
-/// Aligned to `anchor`'s left edge, or its right where there's no room; the caller fills and closes it.
-pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box) !Dialog {
-    const viewport_width: f32 = @floatFromInt(context.input().logical_extent.width);
-    const max_x = @max(POPOVER_MARGIN, viewport_width - style.MENU_WIDTH - POPOVER_MARGIN);
-    const left_aligned = anchor.x();
-    const x = std.math.clamp(if (left_aligned <= max_x) left_aligned else anchor.x() + anchor.w() - style.MENU_WIDTH, POPOVER_MARGIN, max_x);
-    return openPlaced(context, key, is_open, &style.menu, .{ x, anchor.y() + anchor.h() + MENU_GAP });
-}
-
-/// A popover's heading beside its close button; returns whether close was clicked.
-pub fn popoverTitle(context: *ui.Frame, key: ui.Key, title: []const u8) !bool {
-    const row = Rect{ .key = key, .style = &style.popover_title };
-    _ = try row.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(title), .style = &style.heading });
-    const is_close_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = "\u{00D7}", .style = &style.popover_close })).clicked;
-    try row.close(context);
-    return is_close_clicked;
+    const max_x = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.width)) - width - POPOVER_MARGIN);
+    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - width, POPOVER_MARGIN, max_x);
+    const bottom = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.height)) - anchor.y() + MENU_GAP);
+    // The backdrop's padding is how far the panel sits from the window's bottom-left corner.
+    const backdrop = try context.arena().create(ui.Style);
+    backdrop.* = .{
+        .@"align" = .end,
+        .justify = .start,
+        .padding = .init(POPOVER_MARGIN, POPOVER_MARGIN, bottom, x),
+        .background = .transparent,
+    };
+    const dialog = Dialog{ .is_open = is_open, .key = key, .style = try withWidth(context, &style.menu, width), .parts = .{ .backdrop = backdrop } };
+    _ = try dialog.open(context);
+    return dialog;
 }
 
 /// Zero until `key` has been laid out with a measured state.
@@ -519,49 +1486,43 @@ pub fn measuredBox(ui_state: *ui.UI, key: ui.Key) Box {
     return measured.box;
 }
 
+/// Over the open element's edge, `size` big; `padding` is the element's, which absolute children start inside.
+pub fn dashedOutline(context: *ui.Frame, key: ui.Key, size: [2]f32, padding: [2]f32) !void {
+    const arena = context.arena();
+    const color = style.MUTED.value;
+    const dash = style.CHIP_DASH_LENGTH;
+    // Knots borders can't be dashed, so the dashes are drawn.
+    var commands: std.ArrayList(Canvas.DrawCmd) = .empty;
+    var x: f32 = 0;
+    while (x < size[0]) : (x += dash * 2) {
+        const length = @min(dash, size[0] - x);
+        try commands.append(arena, .{ .fill_rect = .{ .x = x, .y = 0, .w = length, .h = 1, .color = color } });
+        try commands.append(arena, .{ .fill_rect = .{ .x = x, .y = size[1] - 1, .w = length, .h = 1, .color = color } });
+    }
+    var y: f32 = 0;
+    while (y < size[1]) : (y += dash * 2) {
+        const length = @min(dash, size[1] - y);
+        try commands.append(arena, .{ .fill_rect = .{ .x = 0, .y = y, .w = 1, .h = length, .color = color } });
+        try commands.append(arena, .{ .fill_rect = .{ .x = size[0] - 1, .y = y, .w = 1, .h = length, .color = color } });
+    }
+    const outline_style = try arena.create(ui.Style);
+    outline_style.* = .{ .position = .absolute, .offset = .{ -padding[0], -padding[1] }, .width = .fixed(size[0]), .height = .fixed(size[1]) };
+    try context.e(Canvas{ .key = key, .commands = commands.items, .style = outline_style });
+}
+
 /// style.select as wide as the longest of `labels`, with SelectInput's padding, arrow and border around it.
 pub fn fittedSelect(context: *ui.Frame, labels: []const []const u8) !*const ui.Style {
-    return selectStyle(context, labels, 0);
+    return selectStyle(context, labels, 0, SELECT_MAX_WIDTH);
+}
+
+/// fittedSelect no wider than `max_width`, cutting a longer label short, e.g. a font beside its size and weight.
+pub fn cappedSelect(context: *ui.Frame, labels: []const []const u8, max_width: f32) !*const ui.Style {
+    return selectStyle(context, labels, 0, max_width);
 }
 
 /// fittedSelect for a row's only control, at least SELECT_MIN_WIDTH so a section's dropdowns line up.
 pub fn rowSelect(context: *ui.Frame, labels: []const []const u8) !*const ui.Style {
-    return selectStyle(context, labels, SELECT_MIN_WIDTH);
-}
-
-/// A label beside a column of aligned rows without dividers, e.g. a set of switches; the caller closes it.
-pub fn openFieldGroup(context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-    return openAnyFieldGroup(context, key, label, &style.field_group, &style.field_group_column);
-}
-
-/// openFieldGroup taking the rest of its pane's height, e.g. for a list that scrolls inside it.
-pub fn openFillFieldGroup(context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-    return openAnyFieldGroup(context, key, label, &style.field_group_fill, &style.field_group_column_fill);
-}
-
-/// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
-pub fn separator(context: *ui.Frame, key: ui.Key) !void {
-    g_last_labelled_row = null;
-    try context.e(Rect{ .key = key, .style = &style.separator });
-}
-
-/// A master-detail pane's rows: a narrow label column, controls straight after; returns what it replaced, for restoreRows.
-pub fn useDetailRows() RowSettings {
-    const previous: RowSettings = .{ .is_aligned = g_is_aligned, .label_style = g_label_style };
-    g_is_aligned = false;
-    g_label_style = &style.detail_label;
-    return previous;
-}
-
-pub fn restoreRows(previous: RowSettings) void {
-    g_is_aligned = previous.is_aligned;
-    g_label_style = previous.label_style;
-}
-
-/// A detail pane's own label, e.g. a name box's, in the label column every detail row shares.
-pub fn detailLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
-    try fitDetailColumn(context, shown, 0);
-    return withWidth(context, &style.detail_label, g_detail_column);
+    return selectStyle(context, labels, SELECT_MIN_WIDTH, SELECT_MAX_WIDTH);
 }
 
 /// How wide `text` draws in `text_style`'s font and size, in the window's logical pixels.
@@ -569,21 +1530,23 @@ pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Sty
     const ui_state = context.ui();
     // Unset, text takes the theme's base size, as knots' own style resolution does.
     const font_size = if (text_style.font_size) |size| size.resolve(&ui_state.theme) else ui_state.theme.font_size[1];
-    const face = try ui_state.font.getFace(text_style.font);
-    const scale = ui_state.content_scale;
-    return (try face.measure(text, font_size * scale)).width / scale;
+    const layout = try ui_state.textLayout(text, font_size, text_style.font, 0);
+    return layout.width / ui_state.content_scale;
 }
 
-/// From the next frame, so `name` stays on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none), up to style.ROSTER_MAX_WIDTH.
-pub fn fitRosterRow(context: *ui.Frame, name: []const u8, lead: f32, badge: []const u8) !void {
-    const frame_padding = comptime style.roster.padding.?;
-    const row_padding = comptime style.roster_row.padding.?;
-    const gap = comptime style.roster_row.gap.?;
-    const name_width = try textWidth(context, name, &style.roster_name_selected);
-    var needed = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
-    if (lead > 0) needed += lead + gap;
-    if (badge.len > 0) needed += gap + try textWidth(context, badge, &style.roster_badge);
-    widenRosters(context, needed);
+/// Ends in "..." to fit `max_width`, as knots only clips; `text` itself if it fits or the width's unknown, else in the frame's arena.
+pub fn fittedText(context: *ui.Frame, text: []const u8, text_style: *const ui.Style, max_width: f32) ![]const u8 {
+    if (max_width <= 0 or try textWidth(context, text, text_style) <= max_width) return text;
+    const ellipsis = "...";
+    var end = text.len;
+    while (end > 0) {
+        end -= 1;
+        // Back to the start of a UTF-8 character, so none is cut in half.
+        while (end > 0 and text[end] & 0xC0 == 0x80) end -= 1;
+        const candidate = try context.arena().print("{s}{s}", .{ std.mem.trimEnd(u8, text[0..end], " "), ellipsis });
+        if (try textWidth(context, candidate, text_style) <= max_width) return candidate;
+    }
+    return ellipsis;
 }
 
 /// `base` at a fixed `width`, made in the frame's arena.
@@ -593,19 +1556,11 @@ pub fn withWidth(context: *ui.Frame, base: *const ui.Style, width: f32) !*const 
     return sized;
 }
 
-/// A master list whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
-pub fn openRoster(context: *ui.Frame, key: ui.Key, frame_style: *const ui.Style, is_filling: bool) !Roster {
-    const frame = Rect{ .key = key, .style = try withWidth(context, frame_style, g_roster_width) };
-    _ = try frame.open(context);
-    const rows = try openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
-    return .{ .key = key, .frame = frame, .rows = rows };
-}
-
 /// A search box with a button to clear it, e.g. the header's settings search; `query` is owned by the caller.
 pub fn searchBox(context: *ui.Frame, key: ui.Key, query: *std.ArrayList(u8), placeholder: []const u8) !void {
     const row = Rect{ .key = key, .style = &style.search_row };
     _ = try row.open(context);
-    try context.e(TextInput{ .key = key.indexed(1), .buf = query, .style = &style.text_input, .placeholder = lang.text(placeholder) });
+    try context.e(TextInput{ .key = key.indexed(1), .buf = query, .allocator = context.ui().allocator, .style = &style.text_input, .placeholder = lang.text(placeholder) });
     if (query.items.len > 0) {
         if ((try context.interact(Button{ .key = key.indexed(2), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) {
             query.clearRetainingCapacity();
@@ -615,113 +1570,11 @@ pub fn searchBox(context: *ui.Frame, key: ui.Key, query: *std.ArrayList(u8), pla
     try row.close(context);
 }
 
-/// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
-pub fn openEmptyState(context: *ui.Frame, key: ui.Key, title: []const u8, message: []const u8) !EmptyState {
-    const state = Rect{ .key = key, .style = &style.empty_state };
-    _ = try state.open(context);
-    const shown_title = lang.text(title);
-    const shown_message = lang.text(message);
-    search.captureText(shown_title);
-    search.captureText(shown_message);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown_title, .style = &style.heading });
-    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_message, .style = &style.muted_text });
-    const actions = Rect{ .key = key.indexed(3), .style = &style.empty_state_actions };
-    _ = try actions.open(context);
-    return .{ .state = state, .actions = actions };
-}
-
-/// One row in place of an empty master list and its details: what the list is for, then its add button; returns whether that was clicked.
-pub fn emptyListRow(context: *ui.Frame, key: ui.Key, message: []const u8, add_label: []const u8) !bool {
-    const row = Rect{ .key = key, .style = &style.list_row };
-    _ = try row.open(context);
-    const shown = lang.text(message);
-    search.captureText(shown);
-    search.captureText(lang.text(add_label));
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = &style.empty_list_text });
-    const is_clicked = try glyphButton(context, key.indexed(2), .add, add_label, &style.add_button, false);
-    try row.close(context);
-    return is_clicked;
-}
-
-/// The refresh icon that adds every open EVE client; a tooltip names it, since the icon alone doesn't.
-pub fn addOpenClientsButton(context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
-    const label = lang.text("Add Open Clients");
-    search.captureText(label);
-    const tip = Tooltip{ .key = key, .content = label };
-    _ = try tip.open(context);
-    const is_clicked = try glyphButton(context, key.indexed(3), .refresh, "", button_style, false);
-    try tip.close(context);
-    return is_clicked;
-}
-
 /// A master list's row, showing the hand cursor while hovered; the caller closes it.
 pub fn openRosterRow(context: *ui.Frame, row: Button) !Button.Response {
     const response = try row.openResponse(context);
     if (response.hovered) context.ui().requestCursor(.pointer);
     return response;
-}
-
-/// A detail pane's top row, whose rule replaces the next row's divider; the caller closes it.
-pub fn openDetailHeader(context: *ui.Frame, key: ui.Key) !Rect {
-    const header = Rect{ .key = key, .style = &style.detail_header };
-    _ = try header.open(context);
-    g_section_row_count = 0;
-    return header;
-}
-
-/// Puts row labels left and controls at the right edge; returns the previous setting, for putting back.
-pub fn useAlignedRows(is_aligned: bool) bool {
-    const previous = g_is_aligned;
-    g_is_aligned = is_aligned;
-    return previous;
-}
-
-pub fn isAligned() bool {
-    return g_is_aligned;
-}
-
-/// Halves the space between rows, matching a popover's tighter gap; returns the previous setting, for putting back.
-pub fn useCompactRows(is_compact: bool) bool {
-    const previous = g_is_compact;
-    g_is_compact = is_compact;
-    return previous;
-}
-
-/// Drops the dividers above the rows drawn next, e.g. a hotkey's own switches under it; returns the previous setting, for putting back.
-pub fn useUndividedRows(is_undivided: bool) bool {
-    const previous = g_is_undivided;
-    g_is_undivided = is_undivided;
-    return previous;
-}
-
-/// Whether the settings row being drawn is under the mouse, for controls that show more of themselves while it is.
-pub fn isRowLit() bool {
-    return g_is_row_lit;
-}
-
-/// True once per label click on the settings row being drawn, for the first control in it that acts on one, e.g. by taking focus.
-pub fn takeRowClick() bool {
-    defer g_is_row_click_pending = false;
-    return g_is_row_click_pending;
-}
-
-/// The width laid over a hotkey box in these rows, like slider's track; null keeps it growing.
-pub fn hotkeyWidth() ?*const ui.Style {
-    if (g_is_in_field_group) return &style.hotkey_width_grouped;
-    if (g_is_aligned) return &style.hotkey_width_aligned;
-    return null;
-}
-
-/// The width the open binding row's controls have beside its label on one line, or under it once wrapped; null outside one or before it's measured.
-pub fn controlsRoom(context: *ui.Frame) !?f32 {
-    const row = g_binding_row orelse return null;
-    const label = row.label orelse return row.room;
-    return row.room - try labelWidth(context, label, row.label_style) - style.aligned_row.gap.?;
-}
-
-/// The caller's own cells, spaced and divided like aligned rows; the caller closes it.
-pub fn openRow(context: *ui.Frame, key: ui.Key) !Row {
-    return openSettingsRow(context, key, &style.aligned_row, .settings);
 }
 
 /// Focuses the text input `key` with its `text_length` bytes selected, so typing replaces them; call before drawing it, once as its modal opens.
@@ -730,77 +1583,7 @@ pub fn focusTextInput(context: *ui.Frame, key: ui.Key, text_length: usize) !void
     const id = key.hash();
     ui_state.state.focused = id;
     const edit_state = try ui_state.state.getOrCreate(.text_input, ui_state.allocator, id);
-    edit_state.sel_anchor = 0;
-    edit_state.cursor = @intCast(text_length);
-}
-
-/// openRow for a modal, flush with its text and buttons; the caller closes it.
-pub fn openModalFieldRow(context: *ui.Frame, key: ui.Key) !Row {
-    return openSettingsRow(context, key, &style.aligned_row, .modal);
-}
-
-/// Scrolls the pane keyed `key`, e.g. TAB_CONTENT_KEY, to its end from the next frame, once what was added there is drawn.
-pub fn scrollToEnd(context: *ui.Frame, key: ui.Key) void {
-    const id = key.hash();
-    context.requestRedraw();
-    if (std.mem.indexOfScalar(u64, g_scroll_to_end[0..g_scroll_to_end_count], id) != null) return;
-    if (g_scroll_to_end_count == MAX_PENDING_SCROLLS) return;
-    g_scroll_to_end[g_scroll_to_end_count] = id;
-    g_scroll_to_end_count += 1;
-}
-
-/// Keeps a scrollbar gutter only while scrolling, so rows otherwise reach the edge.
-pub fn openScrollPane(context: *ui.Frame, key: ui.Key, styles: style.ScrollPane) !ScrollPane {
-    const content_key = key.indexed(1);
-    const ui_state = context.ui();
-    if (std.mem.indexOfScalar(u64, g_scroll_to_end[0..g_scroll_to_end_count], key.hash())) |index| {
-        g_scroll_to_end_count -= 1;
-        g_scroll_to_end[index] = g_scroll_to_end[g_scroll_to_end_count];
-        (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, key.hash())).offset = .{ 0, SCROLL_TO_END };
-    }
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, content_key.hash());
-    // Measured last frame; the content column fits its rows, so it outgrows the pane once the pane scrolls.
-    const is_scrolling = blk: {
-        const pane = ui_state.state.get(.measured, key.hash()) orelse break :blk false;
-        const content = ui_state.state.get(.measured, content_key.hash()) orelse break :blk false;
-        break :blk content.height > pane.height;
-    };
-    if (ui_state.state.get(.measured, key.hash())) |pane| {
-        if (pane.height == 0) context.requestRedraw();
-    }
-    const pane = Rect{ .key = key, .style = if (is_scrolling) styles.scrolling else styles.pane };
-    _ = try pane.open(context);
-    const content = Rect{ .key = content_key, .style = styles.content };
-    _ = try content.open(context);
-    return .{ .pane = pane, .content = content };
-}
-
-/// Returns the index clicked, unless it's `selected`.
-pub fn segmented(context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
-    const group = Rect{ .key = key, .style = &style.segmented };
-    _ = try group.open(context);
-    var clicked_index: ?usize = null;
-    for (options, 0..) |option, index| {
-        const shown = lang.text(option);
-        search.captureText(shown);
-        const is_selected = index == selected;
-        if ((try context.interact(Button{
-            .key = key.indexed(index + 1),
-            .label = shown,
-            .style = if (is_selected) &style.segment_selected else &style.segment,
-            .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
-        })).clicked and !is_selected) clicked_index = index;
-    }
-    try group.close(context);
-    return clicked_index;
-}
-
-/// `label` left, the caller's controls right; the caller closes it.
-pub fn openModalRow(context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-    const row = try openModalFieldRow(context, key);
-    try rowLabel(context, key, key.indexed(1), lang.text(label), &style.label_aligned);
-    return row;
+    edit_state.selection = .{ .anchor = 0, .caret = @intCast(text_length) };
 }
 
 /// style.ACCENT_PRESETS and a rainbow picker; `is_custom` rings the picker even when `color` matches a preset.
@@ -815,7 +1598,9 @@ pub fn accentChoices(context: *ui.Frame, key: ui.Key, color: *ui.Color, is_custo
         _ = try ring.open(context);
         const swatch_style = try context.arena().create(ui.Style);
         swatch_style.* = style.accent_preset.with(.{ .background = color_convert.solid(accent) });
-        if ((try context.interact(Button{ .key = preset_key.indexed(1), .style = swatch_style })).clicked) {
+        const is_clicked = (try context.interact(Button{ .key = preset_key.indexed(1), .style = swatch_style })).clicked;
+        try describeColor(context, preset_key.indexed(1), lang.text("Accent Color"), accent, is_chosen);
+        if (is_clicked) {
             color.* = color_convert.fromArgb(accent);
             is_custom.* = false;
             context.requestRedraw();
@@ -836,6 +1621,7 @@ pub fn accentChoices(context: *ui.Frame, key: ui.Key, color: *ui.Color, is_custo
         .show_alpha = false,
         .show_rainbow = true,
     });
+    try describeColor(context, picker_key, lang.text("Any other color"), color_convert.toArgb(color.*), chosen_preset == null);
     try tip.close(context);
     try custom_ring.close(context);
     try row.close(context);
@@ -861,127 +1647,21 @@ pub fn colorParts(is_aligned: bool) ColorPicker.Parts {
     };
 }
 
-/// Unset inherits `fallback`, shown struck through; Reset unsets it.
-pub fn optionalColor(context: *ui.Frame, key: ui.Key, label: []const u8, current: ?u32, fallback: u32) !?ColorChange {
-    const row = try openBinding(context, key, label);
-    var change: ?ColorChange = null;
-    var value = color_convert.fromArgb(current orelse fallback);
-    var is_reset = false;
-    if ((try context.interact(ColorPicker{
-        .key = key.indexed(3),
-        .value = &value,
-        .style = if (g_is_aligned) &style.color_picker_swatch else &style.color_picker,
-        .parts = colorParts(g_is_aligned),
-        .show_hex = !g_is_aligned,
-        .show_alpha = false,
-        .is_unset = current == null,
-        .reset = &is_reset,
-    })).changed) change = .{ .set = color_convert.toArgb(value) };
-    if (is_reset) change = .cleared;
-    try row.close(context);
-    return change;
-}
-
-/// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on it starts dragging it.
-pub fn reorderRow(context: *ui.Frame, base: ui.Key, index: usize) !void {
-    try reorderRowByHandle(context, base, index, base.indexed(index));
-}
-
-/// Only a press on `handle` starts the drag, for rows whose controls take the press.
-pub fn reorderRowByHandle(context: *ui.Frame, base: ui.Key, index: usize, handle: ui.Key) !void {
-    const ui_state = context.ui();
-    const id = base.indexed(index).hash();
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
-    if (ui_state.leftPressed(handle.hash(), .within)) {
-        const box = measuredBox(ui_state, base.indexed(index));
-        const mouse_y = ui_state.input.mouse_pos[1];
-        g_reorder = .{ .list = base.hash(), .from = index, .start_y = mouse_y, .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(), .row_height = box.h(), .insert = index, .drawn_slot = index, .measured_slot = index };
-    }
-}
-
-/// Call once the rows are drawn: follows the drag, and returns the move once it's dropped somewhere new.
-pub fn reorderFinish(context: *ui.Frame, base: ui.Key, count: usize) ?Move {
-    const drag = if (g_reorder) |*active| active else return null;
-    if (drag.list != base.hash()) return null;
-    const ui_state = context.ui();
-    const mouse_y = ui_state.input.mouse_pos[1];
-    if (ui_state.input.mouseButton(.left).down) {
-        if (@abs(mouse_y - drag.start_y) > DRAG_THRESHOLD) drag.has_moved = true;
-        if (drag.has_moved) {
-            ui_state.requestCursor(.move);
-            // Rows above the gap swap at the lifted row's top and rows below at its bottom, so each swap falls halfway, wherever the row was grabbed.
-            const top = @as(f32, @floatCast(mouse_y)) - drag.grab_y;
-            var slot: usize = 0;
-            var other_index: usize = 0;
-            for (0..count) |index| {
-                if (index == drag.from) continue;
-                const is_above_gap = other_index < drag.measured_slot;
-                other_index += 1;
-                const measured = ui_state.state.get(.measured, base.indexed(index).hash()) orelse continue;
-                const edge = if (is_above_gap) top else top + drag.row_height;
-                if (edge > measured.box.y() + measured.box.h() / 2) slot += 1;
-            }
-            drag.insert = if (slot >= drag.from) slot + 1 else slot;
-            context.requestRedraw();
-        }
-        drag.measured_slot = drag.drawn_slot;
-        return null;
-    }
-    const finished = drag.*;
-    g_reorder = null;
-    context.requestRedraw();
-    if (!finished.has_moved or finished.insert == finished.from or finished.insert == finished.from + 1) return null;
-    return .{ .from = finished.from, .before = finished.insert };
-}
-
-/// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
-pub fn openGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-    return openAnyGroup(context, key, if (g_is_compact) &style.group_compact else &style.group, is_enabled);
-}
-
-/// Like openGroup, filling the rest of a filling tab's section.
-pub fn openFillGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-    return openAnyGroup(context, key, &style.group_fill, is_enabled);
-}
-
 /// Like openGroup, for controls side by side inside one row.
 pub fn openInlineGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
     return openAnyGroup(context, key, &style.group_inline, is_enabled);
 }
 
-/// The first click arms it and shows `confirm_label`; a second within two seconds returns true.
-pub fn confirmButton(context: *ui.Frame, key: ui.Key, label: []const u8, confirm_label: []const u8, button_style: *const ui.Style, armed_style: *const ui.Style) !bool {
-    const id = key.hash();
-    const now = context.ui().input.now_ms;
-    if (g_confirm_key == id and now >= g_confirm_until_ms) g_confirm_key = null;
-    const is_armed = g_confirm_key == id;
-    // Nothing else redraws the window when the wait runs out.
-    if (is_armed) context.requestRedraw();
-    const is_clicked = (try context.interact(Button{
-        .key = key,
-        .label = lang.text(if (is_armed) confirm_label else label),
-        .style = if (is_armed) armed_style else button_style,
-    })).clicked;
-    if (!is_clicked) return false;
-    if (is_armed) {
-        g_confirm_key = null;
-        return true;
-    }
-    g_confirm_key = id;
-    g_confirm_until_ms = now + CONFIRM_TIMEOUT_MS;
-    // This frame already drew the unarmed label.
-    context.requestRedraw();
-    return false;
-}
-
 /// A grip that a row is dragged by, for reorderRowByHandle.
 pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
     const handle = Button{ .key = key, .style = &style.drag_handle };
-    if ((try handle.openResponse(context)).hovered) context.ui().requestCursor(.move);
-    const glyph_key = key.indexed(1);
+    const response = try handle.openResponse(context);
+    try context.ui().setAccessibilityName(response.id, lang.text("Move"));
+    if (response.hovered) context.ui().requestCursor(.move);
+    const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, try glyphs.snapOffset(context, glyph_key), style.MUTED.value),
+        .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, style.MUTED.value),
         .style = &style.drag_grip,
     });
     try handle.close(context);
@@ -989,57 +1669,19 @@ pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
 
 /// A button whose label starts with a drawn glyph, for symbols Geist lacks.
 pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool) !bool {
-    const button = Button{ .key = key, .disabled = is_disabled, .style = if (is_disabled) try disabledLook(context, button_style) else button_style };
-    const response = try button.openResponse(context);
-    const color = if (is_disabled) style.MUTED else style.TEXT;
-    const glyph_key = key.indexed(1);
-    try context.e(Canvas{
-        .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), color.value),
-        .style = &style.tab_glyph,
-    });
-    if (label.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = lang.text(label), .style = if (is_disabled) &style.muted_text else &style.button_text });
-    try button.close(context);
-    return response.clicked and !is_disabled;
+    return tintedGlyphButton(context, key, glyph, label, button_style, is_disabled, if (is_disabled) style.MUTED else style.TEXT);
 }
 
-/// Text in the hint style that always shows, inset to start where rows' labels do.
-pub fn paragraph(context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-    search.captureText(lang.text(content));
-    try boxedText(context, key, content, &style.hint_box, &style.hint);
+/// An icon button drawn borderless and muted until `is_lit`, e.g. while its row is hovered, so a column of them doesn't crowd what's beside them.
+pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, is_lit: bool) !bool {
+    return tintedGlyphButton(context, key, glyph, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
 }
 
-/// On the previous row's label, else a paragraph; `content` must outlive the frame.
-pub fn hintText(context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-    const row = g_last_labelled_row orelse return paragraph(context, key, content);
-    search.captureText(lang.text(content));
-    const row_id = row.hash();
-    if (!g_row_hints.append(row_id, content)) return;
-    // Registered after its row was drawn, so the tooltip shows from the next frame.
-    if (g_row_hints_before.find(row_id) == null) context.requestRedraw();
-}
-
-/// A warning above a tab's sections, e.g. that it needs another setting turned on.
-pub fn notice(context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-    try boxedText(context, key, content, &style.notice, &style.notice_text);
-}
-
-/// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
-pub fn noticeWithButton(context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: NoticeTarget) !void {
-    const box = Rect{ .key = key, .style = &style.notice_with_button };
-    _ = try box.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(content), .style = &style.notice_text });
-    const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
-    try box.close(context);
-    if (!is_clicked) return;
-    g_notice_target = target;
-    context.requestRedraw();
-}
-
-/// The tab a notice's button asked for since the last call, for form to open once the tab is drawn.
-pub fn takeNoticeTarget() ?NoticeTarget {
-    defer g_notice_target = null;
-    return g_notice_target;
+/// Accent text with a hand cursor on hover; true when clicked.
+pub fn link(context: *ui.Frame, key: ui.Key, label: []const u8) !bool {
+    const response = try context.interact(Button{ .key = key, .label = label, .style = &style.link });
+    if (response.hovered) context.ui().requestCursor(.pointer);
+    return response.clicked;
 }
 
 /// knots lays out a Text without padding, border or background, so they go on a surrounding Rect.
@@ -1050,121 +1692,33 @@ pub fn boxedText(context: *ui.Frame, key: ui.Key, content: []const u8, box_style
     try box.close(context);
 }
 
-pub fn subheading(context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-    search.captureText(lang.text(content));
-    try boxedText(context, key, content, &style.subheading_box, &style.subheading);
-    g_section_row_count = 0;
-    g_last_labelled_row = null;
-}
-
-/// Returns whether the user moved it this frame.
-pub fn slider(context: *ui.Frame, key: ui.Key, value: *f32, min: f32, max: f32, steps: f32) !bool {
-    const track_style = if (g_is_in_field_group) &style.slider_box_grouped else if (g_is_aligned) &style.slider_box_aligned else &style.slider_box;
-    return sizedSlider(context, key, value, min, max, steps, track_style);
-}
-
-/// slider with its own track width, e.g. to leave room for more controls in its row.
-pub fn sizedSlider(context: *ui.Frame, key: ui.Key, value: *f32, min: f32, max: f32, steps: f32, track_style: *const ui.Style) !bool {
-    const track = Rect{ .key = key, .style = track_style };
-    _ = try track.open(context);
-    const response = try context.interact(SliderInput{
-        .key = key.indexed(1),
-        .value = value,
-        .min = min,
-        .max = max,
-        .steps = steps,
-        .parts = .{ .track = &style.slider_track, .fill = &style.slider_fill, .thumb = &style.slider_thumb },
-    });
-    try track.close(context);
-    return response.changed;
-}
-
-/// Returns whether the user toggled it this frame.
-pub fn checkbox(context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
-    const shown = lang.text(label);
-    search.captureText(shown);
-    if (!g_is_aligned) return (try context.interact(Checkbox{
-        .key = key,
-        .checked = is_checked,
-        .label = shown,
-        .style = &style.checkbox,
-        .parts = .{ .box = &style.checkbox_box, .label = &style.checkbox_label },
-    })).changed;
-    if (shown.len == 0) return toggleSwitch(context, key, is_checked);
-
-    const row = try openRow(context, key.indexed(9));
-    try rowLabel(context, key.indexed(9), key.indexed(8), shown, try alignedLabelStyle(context, shown));
-    const is_flipped = try toggleSwitch(context, key, is_checked);
-    try row.close(context);
-    if (is_flipped) return true;
-    if (!row.is_clicked) return false;
-    is_checked.* = !is_checked.*;
-    return true;
-}
-
-/// A click anywhere on the row flips the switch; returns whether it flipped.
-pub fn switchRow(context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
-    return (try linkedSwitchRow(context, key, label, null, is_checked)).is_flipped;
-}
-
-/// switchRow with a link before the switch, since a hint's tooltip can't hold one.
-pub fn switchRowWithLink(context: *ui.Frame, key: ui.Key, label: []const u8, link_label: []const u8, is_checked: *bool) !LinkedSwitch {
-    return linkedSwitchRow(context, key, label, link_label, is_checked);
-}
-
 /// A preview's text at `size` px in `color`, made in `arena`.
 pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextOptions) !*const ui.Style {
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .foreground = color_convert.solid(color),
+        .font = if (options.is_bold) style.FONT_SEMIBOLD else null,
         .font_size = .{ .px = size },
-        .opacity = if (options.is_shown) 1 else style.OFF_TEXT_OPACITY,
+        .opacity = options.opacity orelse if (options.is_shown) 1 else style.OFF_TEXT_OPACITY,
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;
 }
 
-fn linkedSwitchRow(context: *ui.Frame, key: ui.Key, label: []const u8, link_label: ?[]const u8, is_checked: *bool) !LinkedSwitch {
-    const row = try openBinding(context, key, label);
-    try context.e(Rect{ .key = key.indexed(3), .style = &style.spacer });
-    const is_link_clicked = if (link_label) |text| (try context.interact(Button{ .key = key.indexed(5), .label = lang.text(text), .style = &style.link })).clicked else false;
-    const is_flipped = try toggleSwitch(context, key.indexed(4), is_checked);
-    try row.close(context);
-    if (is_flipped or is_link_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_link_clicked = is_link_clicked };
-    is_checked.* = !is_checked.*;
-    return .{ .is_flipped = true, .is_link_clicked = false };
-}
-
-/// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
-fn toggleSwitch(context: *ui.Frame, key: ui.Key, is_checked: *bool) !bool {
-    // knots never animates layout, so the knob is pushed along by a spacer whose width is eased here.
-    const position = context.ui().anim(key.hash(), "knob", if (is_checked.*) 1 else 0, .{ .duration_ms = style.SWITCH_ANIMATION_MS });
-    const spacer = try context.arena().create(ui.Style);
-    spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
-    const button = Button{ .key = key, .style = if (is_checked.*) &style.switch_on else &style.switch_off };
+fn tintedGlyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool, color: ui.Color) !bool {
+    const button = Button{ .key = key, .disabled = is_disabled, .style = if (is_disabled) try disabledLook(context, button_style) else button_style };
     const response = try button.openResponse(context);
-    try context.e(Rect{ .key = key.indexed(2), .style = spacer });
-    try context.e(Rect{ .key = key.indexed(1), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
+    const shown = lang.text(label);
+    if (shown.len > 0) try context.ui().setAccessibilityName(response.id, shown);
+    const glyph_key = partKey(key, .glyph);
+    try context.e(Canvas{
+        .key = glyph_key,
+        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, color.value),
+        .style = &style.tab_glyph,
+    });
+    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
     try button.close(context);
-    if (!response.clicked) return false;
-    is_checked.* = !is_checked.*;
-    context.requestRedraw();
-    return true;
-}
-
-/// A Dialog with its panel's top-left corner at `corner`, over a backdrop that doesn't dim.
-fn openPlaced(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, corner: [2]f32) !Dialog {
-    // The backdrop's padding is how far the panel sits from the window's top-left corner.
-    const backdrop = try context.arena().create(ui.Style);
-    backdrop.* = .{
-        .@"align" = .start,
-        .justify = .start,
-        .padding = .init(corner[1], POPOVER_MARGIN, POPOVER_MARGIN, corner[0]),
-        .background = .transparent,
-    };
-    const dialog = Dialog{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = backdrop } };
-    _ = try dialog.open(context);
-    return dialog;
+    return response.clicked and !is_disabled;
 }
 
 /// Which of style.ACCENT_PRESETS `argb` is, alpha aside since the window draws the accent opaque.
@@ -1175,7 +1729,25 @@ fn presetIndex(argb: u32) ?usize {
     return null;
 }
 
-fn selectStyle(context: *ui.Frame, labels: []const []const u8, min_width: f32) !*const ui.Style {
+/// `base` fitting its content up to `max_height`, made in the frame's arena.
+fn withMaxHeight(context: *ui.Frame, base: *const ui.Style, max_height: f32) !*const ui.Style {
+    const sized = try context.arena().create(ui.Style);
+    sized.* = base.with(.{ .height = .{ .kind = .fit, .max = max_height } });
+    return sized;
+}
+
+/// A swatch named `name` with its colour's hex as the value; `is_chosen` makes it one of a set of radio buttons.
+fn describeColor(context: *ui.Frame, key: ui.Key, name: []const u8, argb: u32, is_chosen: ?bool) !void {
+    var hex_buffer: [7]u8 = undefined;
+    const hex = std.mem.print(&hex_buffer, "#{X:0>6}", .{argb & 0x00FFFFFF}) catch unreachable;
+    try context.ui().setAccessibility(key.hash(), .{
+        .role = if (is_chosen == null) .button else .radio,
+        .name = name,
+        .state = .{ .checked = is_chosen, .value_text = hex },
+    });
+}
+
+fn selectStyle(context: *ui.Frame, labels: []const []const u8, min_width: f32, max_width: f32) !*const ui.Style {
     const ui_state = context.ui();
     const font_size = (style.select.font_size orelse .sm).resolve(&ui_state.theme);
     var widest: f32 = 0;
@@ -1186,7 +1758,7 @@ fn selectStyle(context: *ui.Frame, labels: []const []const u8, min_width: f32) !
     const border = 2;
     const width = padding.left() + widest + SELECT_ARROW_GAP + arrow + padding.right() + border;
     const fitted = try context.arena().create(ui.Style);
-    fitted.* = style.select.with(.{ .width = .fixed(std.math.clamp(@ceil(width), min_width, SELECT_MAX_WIDTH)), .overflow = .hidden });
+    fitted.* = style.select.with(.{ .width = .fixed(std.math.clamp(@ceil(width), min_width, max_width)), .overflow = .hidden });
     return fitted;
 }
 
@@ -1197,35 +1769,18 @@ fn disabledLook(context: *ui.Frame, button_style: *const ui.Style) !*const ui.St
     return look;
 }
 
-fn reorderLifted(context: *ui.Frame, base: ui.Key) ?Lifted {
-    const drag = g_reorder orelse return null;
-    if (drag.list != base.hash() or !drag.has_moved) return null;
-    const mouse_y: f32 = @floatCast(context.ui().input.mouse_pos[1]);
-    return .{ .from = drag.from, .slot = if (drag.insert > drag.from) drag.insert - 1 else drag.insert, .top = mouse_y - drag.grab_y, .row_height = drag.row_height };
-}
-
-fn openAnyFieldGroup(context: *ui.Frame, key: ui.Key, label: []const u8, row_style: *const ui.Style, column_style: *const ui.Style) !FieldGroup {
-    // Among aligned rows it's divided off like one and takes a row's label width; detail panes divide their groups themselves and share their narrow label column.
-    const is_among_rows = g_is_aligned;
-    if (is_among_rows and nextRowHasDivider()) try separator(context, key.indexed(3));
-    g_last_labelled_row = null;
-    const row = Rect{ .key = key, .style = row_style };
-    _ = try row.open(context);
-    const shown = lang.text(label);
-    search.captureText(shown);
-    // The group's label sits a row's inset in, so its column is that much narrower.
-    const label_width = if (is_among_rows) style.LABEL_WIDTH else blk: {
-        try fitDetailColumn(context, shown, style.ROW_INSET);
-        break :blk g_detail_column;
-    };
-    const label_style = try withWidth(context, &style.field_group_label_text, label_width - style.ROW_INSET);
-    try boxedText(context, key.indexed(1), label, &style.field_group_label, label_style);
-    const column = Rect{ .key = key.indexed(2), .style = column_style };
-    _ = try column.open(context);
-    const group: FieldGroup = .{ .row = row, .column = column, .was_aligned = g_is_aligned, .was_in_field_group = g_is_in_field_group };
-    g_is_aligned = true;
-    g_is_in_field_group = true;
-    return group;
+/// Each row's measured middle in window pixels, null for one not measured yet; lives as long as the frame.
+fn rowMiddles(context: *ui.Frame, base: ui.Key, count: usize) ![]const ?f32 {
+    const middles = try context.arena().alloc(?f32, count);
+    const ui_state = context.ui();
+    for (middles, 0..) |*middle, index| {
+        const measured = ui_state.state.get(.measured, base.indexed(index).hash()) orelse {
+            middle.* = null;
+            continue;
+        };
+        middle.* = measured.box.y() + measured.box.h() / 2;
+    }
+    return middles;
 }
 
 fn openAnyGroup(context: *ui.Frame, key: ui.Key, group_style: *const ui.Style, is_enabled: bool) !Group {
@@ -1237,110 +1792,10 @@ fn openAnyGroup(context: *ui.Frame, key: ui.Key, group_style: *const ui.Style, i
     return .{ .key = key, .rect = rect, .is_enabled = is_enabled };
 }
 
-/// Inside a tooltip when last frame gave the row a hint.
-fn rowLabel(context: *ui.Frame, row_key: ui.Key, label_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
-    g_last_labelled_row = row_key;
-    const label = Text{ .selectable = false, .key = label_key, .content = shown, .style = label_style };
-    const hint = g_row_hints_before.find(row_key.hash()) orelse return context.e(label);
-    // Sized like the label, so a label that grows still pushes the row's controls to its end.
-    const trigger = try context.arena().create(ui.Style);
-    trigger.* = .{ .width = label_style.width };
-    const tip = Tooltip{ .key = row_key.indexed(ROW_TOOLTIP_INDEX), .content = lang.text(hint), .style = trigger, .align_start = true, .parts = .{ .popup = &style.row_tooltip } };
-    // A disabled row still explains itself, so its label takes hover though the rest of the row is inert.
-    const ui_state = context.ui();
-    const inert_depth = ui_state.inert_depth;
-    ui_state.inert_depth = 0;
-    _ = try tip.open(context);
-    ui_state.inert_depth = inert_depth;
-    try context.e(label);
-    try tip.close(context);
-}
-
-/// A label column's width, else `shown` on one line.
+/// The label column's fixed width if it has one, else the width of `shown` on one line.
 fn labelWidth(context: *ui.Frame, shown: []const u8, label_style: *const ui.Style) !f32 {
     if (label_style.width) |width| {
         if (width.kind == .fixed) return width.value;
     }
     return textWidth(context, shown, label_style);
-}
-
-/// Against the controls when aligned, else in the label column, which a detail pane widens.
-fn rowLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
-    if (g_is_aligned) return alignedLabelStyle(context, shown);
-    if (g_label_style == &style.detail_label) return detailLabelStyle(context, shown);
-    return g_label_style;
-}
-
-/// Widens the detail label column, from the next frame, to `shown`'s longest word plus `inset`.
-fn fitDetailColumn(context: *ui.Frame, shown: []const u8, inset: f32) !void {
-    var widest: f32 = 0;
-    var words = std.mem.tokenizeScalar(u8, shown, ' ');
-    while (words.next()) |word| widest = @max(widest, try textWidth(context, word, &style.detail_label));
-    const needed = @min(@ceil(widest) + inset, style.DETAIL_LABEL_MAX_WIDTH);
-    g_detail_column_next = @max(g_detail_column_next, needed);
-    if (needed > g_detail_column) context.requestRedraw();
-}
-
-/// Widens every master list, from the next frame, to fit `footer`'s buttons.
-fn fitRoster(context: *ui.Frame, footer: RosterFooter) !void {
-    const add_padding = comptime style.roster_add.padding.?;
-    const frame_padding = comptime style.roster.padding.?;
-    const button_border = 2;
-    const label_width = try textWidth(context, lang.text(footer.add_label), &style.button_text);
-    var needed = frame_padding.left() + add_padding.left() + glyphs.TAB_SIZE + style.roster_add.gap.? + label_width + add_padding.right() + button_border + frame_padding.right();
-    if (footer.has_open_clients) needed += style.roster_footer.gap.? + style.CONTROL_HEIGHT;
-    widenRosters(context, needed);
-}
-
-/// Every master list takes this frame's widest `needed` from the next frame, up to style.ROSTER_MAX_WIDTH.
-fn widenRosters(context: *ui.Frame, needed: f32) void {
-    const width = @min(@ceil(needed), style.ROSTER_MAX_WIDTH);
-    g_roster_width_next = @max(g_roster_width_next, width);
-    if (width > g_roster_width) context.requestRedraw();
-}
-
-/// Grows against the row's controls but never below `shown`'s longest word, so a crowded row wraps its label between words rather than inside one.
-fn alignedLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
-    const base = if (g_is_in_field_group) &style.label_aligned_grouped else &style.label_aligned;
-    var widest: f32 = 0;
-    var words = std.mem.tokenizeScalar(u8, shown, ' ');
-    while (words.next()) |word| widest = @max(widest, try textWidth(context, word, base));
-    const fitted = try context.arena().create(ui.Style);
-    fitted.* = base.with(.{ .width = .{ .kind = .grow, .min = @ceil(widest) } });
-    return fitted;
-}
-
-/// Counts the row: the section's first has no divider above it.
-fn nextRowHasDivider() bool {
-    defer g_section_row_count += 1;
-    return !g_is_in_field_group and !g_is_undivided and g_open_section != null and g_section_row_count > 0;
-}
-
-/// A settings row is lit anywhere in last frame's box, since knots only hovers the innermost element.
-fn openSettingsRow(context: *ui.Frame, key: ui.Key, row_style: *const ui.Style, look: RowLook) !Row {
-    const divider_style = if (g_is_compact) &style.row_divider_compact else &style.row_divider;
-    const divider: ?Rect = if (g_is_aligned and nextRowHasDivider()) Rect{ .key = key.indexed(ROW_DIVIDER_INDEX), .style = divider_style } else null;
-    if (divider) |rect| _ = try rect.open(context);
-
-    // A row without a label leaves nothing for a hint after it to sit on.
-    g_last_labelled_row = null;
-    const ui_state = context.ui();
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-    // Rows in a disabled group are inert, so they don't light up or take label clicks.
-    const is_live = ui_state.inert_depth == 0 and ui_state.acceptsInput(key.hash());
-    const mouse = ui_state.input.mouse_pos;
-    const is_lit = is_live and measuredBox(ui_state, key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
-    g_is_row_lit = is_lit;
-    const lit_style = try context.arena().create(ui.Style);
-    lit_style.* = switch (look) {
-        .settings => row_style.with(.{ .padding = .xy(style.ROW_INSET, 0), .radius = .sm, .background = if (is_lit) .{ .color = style.ROW_HOVER } else .transparent }),
-        .modal => row_style.*,
-    };
-    // Interactive, so the cursor moving onto another row redraws, and a click on the label lands on the row.
-    _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = lit_style }, .{}, .{ .interactive = true });
-    const is_clicked = is_live and (ui_state.leftClicked(key.hash(), .exact) or ui_state.leftClicked(key.indexed(ROW_TOOLTIP_INDEX).hash(), .exact));
-    g_is_row_click_pending = is_clicked;
-    // The control that takes the click changes after it has drawn, e.g. a dropdown opening.
-    if (is_clicked) context.requestRedraw();
-    return .{ .rect = .{ .key = key, .style = lit_style }, .divider = divider, .is_clicked = is_clicked };
 }

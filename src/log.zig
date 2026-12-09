@@ -13,14 +13,19 @@ pub const MINIDUMP_FILE_NAME = LOG_DIR ++ "/eve-maj-crash.dmp";
 const MAX_LOG_FILE_BYTES: u64 = 20 * 1024 * 1024;
 
 const TRUNCATED_MARKER = "...[truncated]\n";
+/// A held line's level byte and two-byte length, before the line itself.
+const HELD_HEADER_SIZE = 3;
 
-pub const LogLevel = enum(u8) {
+pub const Level = enum(u8) {
     debug,
     info,
     warn,
     err,
 
-    fn asString(self: LogLevel) []const u8 {
+    /// Saved in the global settings as these lowercase names.
+    pub const saves_tags_verbatim = true;
+
+    fn asString(self: Level) []const u8 {
         return switch (self) {
             .debug => "DEBUG",
             .info => "INFO",
@@ -31,25 +36,37 @@ pub const LogLevel = enum(u8) {
 };
 
 /// Set by the main thread, read by every logging thread.
-var g_level: std.atomic.Value(LogLevel) = .init(.err);
+var g_level: std.atomic.Value(Level) = .init(.err);
+/// Until the first setLevel, lines below err are held rather than filtered, since the level they'd be judged by isn't known yet.
+var g_is_level_set: std.atomic.Value(bool) = .init(false);
 /// Main thread writes it under g_log_mutex; printing before AllocConsole would cache a dead stderr handle.
 var g_is_console_shown = false;
 /// The console is hidden rather than freed, since a reallocated one would get a handle the cached one doesn't match.
 var g_has_console = false;
 
+/// Set once by setIo before any thread logs, then only read.
 var g_io: std.Io = undefined;
 /// Guards the file and buffers below, which every logging thread writes.
 var g_log_mutex: std.Io.Mutex = .init;
 var g_log_file: ?std.Io.File = null;
 /// Buffers debug/info lines, so the frequent debug-level scan tick costs a memcpy rather than a write syscall.
 var g_log_buf: [16 * 1024]u8 = undefined;
-var g_log_buf_len: usize = 0;
+var g_log_buf_length: usize = 0;
 /// The console's copy of the lines, written out together by flushConsole: each console write costs far more than a file write.
 var g_console_buf: [16 * 1024]u8 = undefined;
-var g_console_buf_len: usize = 0;
+var g_console_buf_length: usize = 0;
+/// Lines logged before the first setLevel, each after its HELD_HEADER_SIZE header; guarded by g_log_mutex.
+var g_held_buf: [16 * 1024]u8 = undefined;
+var g_held_length: usize = 0;
+/// Held lines that didn't fit; guarded by g_log_mutex.
+var g_held_dropped_count: usize = 0;
 
-pub fn setLevel(level: LogLevel) void {
+/// The first call writes out the lines held until then that `level` lets through.
+pub fn setLevel(level: Level) void {
     g_level.store(level, .monotonic);
+    if (g_is_level_set.swap(true, .acq_rel)) return;
+    const dropped_count = releaseHeld(level);
+    if (dropped_count > 0) slog.warn("Failed to keep {d} line(s) logged before the log level was set: the startup buffer was full", .{dropped_count});
 }
 
 /// Must be called once before any logging happens.
@@ -106,12 +123,12 @@ pub fn deinitFile() void {
 }
 
 /// Retries tryLock briefly rather than locking, so a crash inside the logger can't deadlock.
-pub fn writeCrashLine(comptime fmt: []const u8, args: anytype) void {
+pub fn writeCrashLine(comptime text_format: []const u8, args: anytype) void {
     const lock_retries = 20;
-    var attempt: u32 = 0;
+    var attempt_count: u32 = 0;
     while (!g_log_mutex.tryLock()) {
-        attempt += 1;
-        if (attempt >= lock_retries) return;
+        attempt_count += 1;
+        if (attempt_count >= lock_retries) return;
         std.Io.sleep(g_io, .fromMilliseconds(1), .awake) catch {};
     }
     defer g_log_mutex.unlock(g_io);
@@ -120,34 +137,45 @@ pub fn writeCrashLine(comptime fmt: []const u8, args: anytype) void {
     flushConsoleLocked();
     var timestamp_buf: [23]u8 = undefined;
     var line_buf: [512]u8 = undefined;
-    appendLocked(formatLine(&line_buf, "[{s}][CRASH] " ++ fmt ++ "\n", .{formatTimestamp(&timestamp_buf)} ++ args));
+    appendLocked(formatLine(&line_buf, "[{s}][CRASH] " ++ text_format ++ "\n", .{formatTimestamp(&timestamp_buf)} ++ args));
 }
 
 pub fn Scoped(comptime scope: []const u8) type {
     return struct {
-        inline fn logImpl(comptime level: LogLevel, comptime fmt: []const u8, args: anytype) void {
+        fn logImpl(comptime level: Level, comptime text_format: []const u8, args: anytype) void {
             if (shouldLog(level)) {
                 var timestamp_buf: [23]u8 = undefined;
-                writeLine(level, formatTimestamp(&timestamp_buf), scope, fmt, args);
+                writeLine(level, formatTimestamp(&timestamp_buf), scope, text_format, args);
             }
         }
 
-        pub inline fn debug(comptime fmt: []const u8, args: anytype) void {
-            logImpl(.debug, fmt, args);
+        pub fn debug(comptime text_format: []const u8, args: anytype) void {
+            logImpl(.debug, text_format, args);
         }
 
-        pub inline fn info(comptime fmt: []const u8, args: anytype) void {
-            logImpl(.info, fmt, args);
+        pub fn info(comptime text_format: []const u8, args: anytype) void {
+            logImpl(.info, text_format, args);
         }
 
-        pub inline fn warn(comptime fmt: []const u8, args: anytype) void {
-            logImpl(.warn, fmt, args);
+        pub fn warn(comptime text_format: []const u8, args: anytype) void {
+            logImpl(.warn, text_format, args);
         }
 
-        pub inline fn err(comptime fmt: []const u8, args: anytype) void {
-            logImpl(.err, fmt, args);
+        pub fn err(comptime text_format: []const u8, args: anytype) void {
+            logImpl(.err, text_format, args);
         }
     };
+}
+
+/// The roots' `std_options.logFn`, so std's and dependencies' std.log lines reach the log file too, under their std.log scope.
+pub fn stdLogFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), comptime text_format: []const u8, args: anytype) void {
+    const log_level: Level = comptime switch (level) {
+        .debug => .debug,
+        .info => .info,
+        .warn => .warn,
+        .err => .err,
+    };
+    Scoped(@tagName(scope)).logImpl(log_level, text_format, args);
 }
 
 /// A click in a QuickEdit console starts a selection that blocks every console write until it ends, freezing whichever thread logs next.
@@ -176,16 +204,16 @@ fn consoleCtrlHandler(ctrl_type: win32.DWORD) callconv(.c) win32.BOOL {
 }
 
 /// Opened lazily, so a session that never logs never touches disk; caller holds g_log_mutex.
-fn ensureFileOpen() bool {
-    if (g_log_file != null) return true;
+fn logFile() ?std.Io.File {
+    if (g_log_file) |file| return file;
     const cwd = std.Io.Dir.cwd();
     cwd.createDir(g_io, LOG_DIR, .default_dir) catch |err| switch (err) {
         error.PathAlreadyExists => {},
-        else => return false,
+        else => return null,
     };
     // On Windows, length() fails without read access.
-    g_log_file = cwd.createFile(g_io, LOG_FILE_NAME, .{ .read = true, .truncate = false }) catch return false;
-    return true;
+    g_log_file = cwd.createFile(g_io, LOG_FILE_NAME, .{ .read = true, .truncate = false }) catch return null;
+    return g_log_file;
 }
 
 /// Main thread only; on hiding, writes out what the console has buffered first.
@@ -196,10 +224,30 @@ fn setConsoleShown(is_shown: bool) void {
     g_is_console_shown = is_shown;
 }
 
-fn shouldLog(level: LogLevel) bool {
+fn shouldLog(level: Level) bool {
     // Tests never call setIo, so a write would go through an undefined Io.
     if (builtin.is_test) return false;
-    return @backingInt(level) >= @backingInt(g_level.load(.monotonic));
+    return !g_is_level_set.load(.monotonic) or @backingInt(level) >= @backingInt(g_level.load(.monotonic));
+}
+
+/// Returns how many lines didn't fit while held.
+fn releaseHeld(level: Level) usize {
+    if (builtin.is_test) return 0;
+    g_log_mutex.lock(g_io) catch return 0;
+    defer g_log_mutex.unlock(g_io);
+    var index: usize = 0;
+    while (index < g_held_length) {
+        const line_level: Level = @fromBackingInt(g_held_buf[index]);
+        const line_length = std.mem.readInt(u16, g_held_buf[index + 1 ..][0..2], .little);
+        const line = g_held_buf[index + HELD_HEADER_SIZE ..][0..line_length];
+        index += HELD_HEADER_SIZE + line_length;
+        if (@backingInt(line_level) >= @backingInt(level)) bufferLocked(line);
+    }
+    g_held_length = 0;
+    flushLocked();
+    const dropped_count = g_held_dropped_count;
+    g_held_dropped_count = 0;
+    return dropped_count;
 }
 
 fn formatTimestamp(buf: *[23]u8) []const u8 {
@@ -211,16 +259,16 @@ fn formatTimestamp(buf: *[23]u8) []const u8 {
 }
 
 /// Keeps what fits of an overlong line, marked as cut, rather than losing it.
-fn formatLine(buf: []u8, comptime fmt: []const u8, args: anytype) []const u8 {
+fn formatLine(buf: []u8, comptime text_format: []const u8, args: anytype) []const u8 {
     var writer: std.Io.Writer = .fixed(buf);
-    writer.print(fmt, args) catch {
+    writer.print(text_format, args) catch {
         @memcpy(buf[buf.len - TRUNCATED_MARKER.len ..], TRUNCATED_MARKER);
         return buf;
     };
     return writer.buffered();
 }
 
-/// Rotates to .old, replacing any previous one; if another program holds the log open, keeps appending and tries again next flush; caller holds g_log_mutex.
+/// Caller holds g_log_mutex; replaces any .old, and while another program holds the log open, keeps appending and tries again next flush.
 fn rotate() void {
     if (g_log_file) |f| f.close(g_io);
     g_log_file = null;
@@ -234,51 +282,72 @@ fn rotate() void {
     g_log_file = cwd.createFile(g_io, LOG_FILE_NAME, .{ .read = true, .truncate = renamed }) catch null;
 }
 
-/// Rotates first if the file is full; the end is read, not tracked, since a second instance may have appended; caller holds g_log_mutex.
+/// Caller holds g_log_mutex; rotates first if the file is full, reading its end rather than tracking it, since a second instance may have appended.
 fn appendLocked(bytes: []const u8) void {
-    if (!ensureFileOpen()) return;
-    var end = g_log_file.?.length(g_io) catch return;
+    var file = logFile() orelse return;
+    var end = file.length(g_io) catch return;
     if (end >= MAX_LOG_FILE_BYTES) {
         rotate();
-        const file = g_log_file orelse return;
+        file = g_log_file orelse return;
         end = file.length(g_io) catch return;
     }
-    g_log_file.?.writePositionalAll(g_io, bytes, end) catch return;
+    file.writePositionalAll(g_io, bytes, end) catch return;
 }
 
 /// Caller holds g_log_mutex.
 fn flushLocked() void {
-    if (g_log_buf_len == 0) return;
-    defer g_log_buf_len = 0;
-    appendLocked(g_log_buf[0..g_log_buf_len]);
+    if (g_log_buf_length == 0) return;
+    defer g_log_buf_length = 0;
+    appendLocked(g_log_buf[0..g_log_buf_length]);
+}
+
+/// Caller holds g_log_mutex.
+fn bufferLocked(line: []const u8) void {
+    if (line.len > g_log_buf.len - g_log_buf_length) flushLocked();
+    @memcpy(g_log_buf[g_log_buf_length..][0..line.len], line);
+    g_log_buf_length += line.len;
+}
+
+/// Caller holds g_log_mutex.
+fn holdLocked(level: Level, line: []const u8) void {
+    if (HELD_HEADER_SIZE + line.len > g_held_buf.len - g_held_length) {
+        g_held_dropped_count += 1;
+        return;
+    }
+    g_held_buf[g_held_length] = @backingInt(level);
+    std.mem.writeInt(u16, g_held_buf[g_held_length + 1 ..][0..2], @intCast(line.len), .little);
+    @memcpy(g_held_buf[g_held_length + HELD_HEADER_SIZE ..][0..line.len], line);
+    g_held_length += HELD_HEADER_SIZE + line.len;
 }
 
 /// Caller holds g_log_mutex.
 fn flushConsoleLocked() void {
-    if (g_console_buf_len == 0) return;
-    defer g_console_buf_len = 0;
-    if (g_is_console_shown) std.debug.print("{s}", .{g_console_buf[0..g_console_buf_len]});
+    if (g_console_buf_length == 0) return;
+    defer g_console_buf_length = 0;
+    if (g_is_console_shown) std.debug.print("{s}", .{g_console_buf[0..g_console_buf_length]});
 }
 
 /// Buffers the line for the file, and the console while it's shown; warnings and errors flush at once, so they survive a crash right after.
-inline fn writeLine(comptime level: LogLevel, timestamp: []const u8, comptime scope: []const u8, comptime fmt: []const u8, args: anytype) void {
+fn writeLine(comptime level: Level, timestamp: []const u8, comptime scope: []const u8, comptime text_format: []const u8, args: anytype) void {
     g_log_mutex.lock(g_io) catch return;
     defer g_log_mutex.unlock(g_io);
 
     var line_buf: [2048]u8 = undefined;
-    const line = formatLine(&line_buf, "[{s}][{s}][{s}] " ++ fmt ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
+    const line = formatLine(&line_buf, "[{s}][{s}][{s}] " ++ text_format ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
 
-    if (line.len > g_log_buf.len - g_log_buf_len) flushLocked();
-    @memcpy(g_log_buf[g_log_buf_len..][0..line.len], line);
-    g_log_buf_len += line.len;
+    // An error passes any level, so it's written at once, in case startup crashes before the level is set.
+    if (comptime level != .err) {
+        if (!g_is_level_set.load(.monotonic)) return holdLocked(level, line);
+    }
+    bufferLocked(line);
 
     if (g_is_console_shown) {
-        if (line.len > g_console_buf.len - g_console_buf_len) flushConsoleLocked();
-        @memcpy(g_console_buf[g_console_buf_len..][0..line.len], line);
-        g_console_buf_len += line.len;
+        if (line.len > g_console_buf.len - g_console_buf_length) flushConsoleLocked();
+        @memcpy(g_console_buf[g_console_buf_length..][0..line.len], line);
+        g_console_buf_length += line.len;
     }
 
-    if (comptime @backingInt(level) >= @backingInt(LogLevel.warn)) {
+    if (comptime @backingInt(level) >= @backingInt(Level.warn)) {
         flushLocked();
         flushConsoleLocked();
     }

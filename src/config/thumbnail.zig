@@ -2,14 +2,175 @@
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
-const notifications_mod = @import("notifications.zig");
-
-const NotificationConfig = notifications_mod.NotificationConfig;
+const activity = @import("activity.zig");
+const connections = @import("../map/connections.zig");
+const color_mod = @import("../util/color.zig");
 
 const BORDER_WIDTH = .{ 1, 50 };
+/// How much of the border colour a blank_dims_border fill keeps over black.
+const BLANK_BORDER_PERCENT = 25;
+const TEXT_BG_COLOR = 0xE6000000;
+
+/// Where a text sits until it's moved, which differs from text to text.
+pub const TextPlacement = struct {
+    position: types.TextPosition,
+    offset_x: i32 = 0,
+    offset_y: i32 = 0,
+};
+
+/// The character's name; a character's own name_color wins over every colour here.
+pub const CharacterNameText = struct {
+    shown: bool = true,
+    color: u32 = 0xFFFFFF,
+    uses_unique_colors: bool = false,
+    style: TextStyle(.{ .position = .top_left }) = .{},
+
+    pub fn validate(self: *CharacterNameText) void {
+        ranges_mod.clamp(CharacterNameText, self);
+    }
+
+    pub const Wire = wire.Wire(CharacterNameText);
+};
+
+/// The system the character is in, or a map of the systems around it.
+pub const SystemNameText = struct {
+    shown: bool = false,
+    color: u32 = 0xFFFFFF,
+    uses_unique_colors: bool = false,
+    style: TextStyle(.{ .position = .bottom_left }) = .{},
+    /// Replaces the name with a map of the systems a few gates out.
+    show_connections: bool = false,
+    connection_jumps: u8 = 1,
+    connection_map_width: i32 = 180,
+    connection_map_height: i32 = 140,
+    show_connection_intel: bool = true,
+
+    pub const ranges = .{
+        .connection_jumps = .{ 1, connections.MAX_JUMPS },
+        .connection_map_width = .{ 80, ranges_mod.MAX_WINDOW_WIDTH },
+        .connection_map_height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
+    };
+
+    pub fn validate(self: *SystemNameText) void {
+        ranges_mod.clamp(SystemNameText, self);
+    }
+
+    pub const Wire = wire.Wire(SystemNameText);
+};
+
+/// The names of the badge-enabled hotkey groups the character is in.
+pub const QuickGroupBadgeText = struct {
+    shown: bool = false,
+    color: u32 = 0xFF44FF44,
+    style: TextStyle(.{ .position = .right_center }) = .{},
+
+    pub fn validate(self: *QuickGroupBadgeText) void {
+        ranges_mod.clamp(QuickGroupBadgeText, self);
+    }
+
+    pub const Wire = wire.Wire(QuickGroupBadgeText);
+};
+
+/// How long the character has been logged in.
+pub const SessionTimerText = struct {
+    shown: bool = false,
+    color: u32 = 0xFFFFFF,
+    style: TextStyle(.{ .position = .right_center, .offset_y = -24 }) = .{},
+
+    pub fn validate(self: *SessionTimerText) void {
+        ranges_mod.clamp(SessionTimerText, self);
+    }
+
+    pub const Wire = wire.Wire(SessionTimerText);
+};
+
+/// Where and how a thumbnail draws its alerts; what they say and their colour are notifications'.
+pub const AlertText = struct {
+    style: TextStyle(.{ .position = .center }) = .{},
+
+    pub fn validate(self: *AlertText) void {
+        ranges_mod.clamp(AlertText, self);
+    }
+
+    pub const Wire = wire.Wire(AlertText);
+};
+
+/// The incoming and outgoing DPS texts; combat holds what the tracker measures.
+pub const CombatText = struct {
+    shown: bool = false,
+    incoming: DpsText(activity.INCOMING_COLOR, .{ .position = .top_center }) = .{},
+    outgoing: DpsText(activity.OUTGOING_COLOR, .{ .position = .top_center, .offset_y = 24 }) = .{},
+
+    pub fn validate(self: *CombatText) void {
+        ranges_mod.clamp(CombatText, self);
+    }
+
+    pub const Wire = wire.Wire(CombatText);
+};
+
+/// The mining rate text; mining holds what the tracker measures and the rates' units.
+pub const MiningText = struct {
+    shown: bool = false,
+    /// A second line, priced from the ore table.
+    show_isk_rate: bool = true,
+    /// A last line with a circle per fitted laser, filled while it cycles.
+    show_lasers: bool = true,
+    show_prefix: bool = true,
+    color: u32 = activity.MINING_COLOR,
+    style: TextStyle(.{ .position = .bottom_right }) = .{},
+
+    pub fn validate(self: *MiningText) void {
+        ranges_mod.clamp(MiningText, self);
+    }
+
+    pub const Wire = wire.Wire(MiningText);
+};
+
+/// The bounty rate text; bounty holds what the tracker measures and the rate's unit.
+pub const BountyText = struct {
+    shown: bool = false,
+    show_prefix: bool = true,
+    color: u32 = activity.BOUNTY_COLOR,
+    style: TextStyle(.{ .position = .top_right }) = .{},
+
+    pub fn validate(self: *BountyText) void {
+        ranges_mod.clamp(BountyText, self);
+    }
+
+    pub const Wire = wire.Wire(BountyText);
+};
+
+/// The CPU, RAM and VRAM text; resources holds how often they're sampled.
+pub const ResourcesText = struct {
+    shown: bool = false,
+    show_cpu: bool = true,
+    show_ram: bool = true,
+    show_vram: bool = true,
+    color: u32 = 0xFFFFFFFF,
+    style: TextStyle(.{ .position = .left_center }) = .{},
+
+    pub fn validate(self: *ResourcesText) void {
+        ranges_mod.clamp(ResourcesText, self);
+    }
+
+    pub const Wire = wire.Wire(ResourcesText);
+};
+
+/// The ping text; ping holds how often clients are pinged.
+pub const PingText = struct {
+    shown: bool = false,
+    color: u32 = 0xFFFFFFFF,
+    style: TextStyle(.{ .position = .right_center, .offset_y = 24 }) = .{},
+
+    pub fn validate(self: *PingText) void {
+        ranges_mod.clamp(PingText, self);
+    }
+
+    pub const Wire = wire.Wire(PingText);
+};
 
 /// Decided live by ThumbnailWindow.effectiveRenderState, never saved.
-pub const ThumbnailState = enum {
+pub const State = enum {
     inactive,
     active,
     alert,
@@ -17,95 +178,82 @@ pub const ThumbnailState = enum {
     dragging,
 };
 
-pub const StateVisualConfig = struct {
-    borderWidth: ?u8 = null,
-    borderColor: ?u32 = null,
-    borderStyle: ?types.BorderStyle = null,
-    textColor: ?u32 = null,
-    textBgColor: ?u32 = null,
-    showBorder: ?bool = null,
-    showThumbnail: ?bool = null,
+pub const StateVisual = struct {
+    border_width: ?u8 = null,
+    border_color: ?u32 = null,
+    border_style: ?types.BorderStyle = null,
+    text_color: ?u32 = null,
+    text_bg_color: ?u32 = null,
+    show_border: ?bool = null,
+    show_thumbnail: ?bool = null,
 
     pub const ranges = .{
-        .borderWidth = BORDER_WIDTH,
+        .border_width = BORDER_WIDTH,
     };
 
-    pub fn validate(self: *StateVisualConfig) void {
-        ranges_mod.clamp(StateVisualConfig, self);
+    pub fn validate(self: *StateVisual) void {
+        ranges_mod.clamp(StateVisual, self);
     }
 
-    pub const Wire = wire.Wire(StateVisualConfig);
+    pub const Wire = wire.Wire(StateVisual);
 };
 
-pub const ThumbnailConfig = struct {
+pub const Thumbnail = struct {
     width: i32 = 282,
     height: i32 = 158,
 
-    showBorderWhenFocused: bool = true,
-    borderWidth: u8 = 2,
-    borderColor: u32 = 0xFFD9A441,
-    borderStyle: types.BorderStyle = .Solid,
-    showBorderWhenInactive: bool = false,
-    inactiveBorderWidth: u8 = 2,
-    inactiveBorderColor: u32 = 0xFF606060,
-    inactiveBorderStyle: types.BorderStyle = .Solid,
-    showText: bool = true,
-    showCharacterName: bool = true,
-    showSystemName: bool = false,
-    characterNameColor: u32 = 0xFFFFFF,
-    characterNameBgColor: u32 = 0xE6000000,
-    useUniqueCharacterNameColors: bool = false,
-    useUniqueCharacterBorderColors: bool = false,
-    characterNameFontName: []const u8 = "Segoe UI",
-    characterNameFontSize: i32 = 12,
-    characterNameFontWeight: types.FontWeight = .Regular,
-    useUniqueSystemColors: bool = false,
-    systemNameColor: u32 = 0xFFFFFF,
-    systemNameBgColor: u32 = 0xE6000000,
-    characterNamePosition: types.TextPosition = .TopLeft,
-    characterNameOffsetX: i32 = 0,
-    characterNameOffsetY: i32 = 0,
-    systemNamePosition: types.TextPosition = .BottomLeft,
-    systemNameOffsetX: i32 = 0,
-    systemNameOffsetY: i32 = 0,
-    systemNameFontName: []const u8 = "Segoe UI",
-    systemNameFontSize: i32 = 12,
-    systemNameFontWeight: types.FontWeight = .Regular,
-    showQuickGroupBadge: bool = true,
-    quickGroupBadgeColor: u32 = 0xFF44FF44,
-    quickGroupBadgeBgColor: u32 = 0xE6000000,
-    quickGroupBadgePosition: types.TextPosition = .RightCenter,
-    quickGroupBadgeOffsetX: i32 = 0,
-    quickGroupBadgeOffsetY: i32 = 0,
-    quickGroupBadgeFontName: []const u8 = "Segoe UI",
-    quickGroupBadgeFontSize: i32 = 12,
-    quickGroupBadgeFontWeight: types.FontWeight = .Regular,
-    showSessionTimer: bool = false,
-    sessionTimerColor: u32 = 0xFFFFFF,
-    sessionTimerBgColor: u32 = 0xE6000000,
-    sessionTimerPosition: types.TextPosition = .RightCenter,
-    sessionTimerOffsetX: i32 = 0,
-    sessionTimerOffsetY: i32 = -24,
-    sessionTimerFontName: []const u8 = "Segoe UI",
-    sessionTimerFontSize: i32 = 12,
-    sessionTimerFontWeight: types.FontWeight = .Regular,
-    exclusionOverlayStyle: types.ExclusionOverlayStyle = .X,
-    exclusionOverlayColor: u32 = 0x33A62222,
-    notifications: NotificationConfig = .{},
-    thumbnailOpacity: u8 = 255,
-    applyOpacityToOverlayTexts: bool = true,
-    activeThumbnailHidden: bool = false,
-    hideWhenNoEveFocus: bool = false,
-    hideDebounceMs: u32 = 500,
+    /// Off skips the DWM preview, leaving a blankFill under the overlay.
+    show_live_preview: bool = true,
+    blank_thumbnail_color: u32 = 0xFF000000,
+    /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
+    blank_dims_border: bool = false,
 
-    /// Only `active` leaves showThumbnail null, meaning "use activeThumbnailHidden".
-    active: StateVisualConfig = .{ .showThumbnail = null },
-    inactive: StateVisualConfig = .{ .showThumbnail = true },
-    alert: StateVisualConfig = .{ .showThumbnail = true },
-    minimized: StateVisualConfig = .{ .showThumbnail = true },
-    dragging: StateVisualConfig = .{ .showThumbnail = true },
+    show_border_when_focused: bool = true,
+    border_width: u8 = 2,
+    /// Null follows accent_color, see Config.focusedBorderColor.
+    border_color: ?u32 = null,
+    border_style: types.BorderStyle = .solid,
+    show_border_when_inactive: bool = false,
+    inactive_border_width: u8 = 2,
+    inactive_border_color: u32 = 0xFF606060,
+    inactive_border_style: types.BorderStyle = .solid,
+    /// Every overlay text's master switch.
+    show_text: bool = true,
+    use_unique_character_border_colors: bool = false,
+    exclusion_overlay_style: types.ExclusionOverlayStyle = .x,
+    exclusion_overlay_color: u32 = 0x33A62222,
+    check_mark_overlay_style: types.CheckMarkOverlayStyle = .check,
+    check_mark_overlay_color: u32 = 0x332EB84D,
+    character_name_text: CharacterNameText = .{},
+    system_name_text: SystemNameText = .{},
+    quick_group_badge_text: QuickGroupBadgeText = .{},
+    session_timer_text: SessionTimerText = .{},
+    alert_text: AlertText = .{},
+    combat_text: CombatText = .{},
+    mining_text: MiningText = .{},
+    bounty_text: BountyText = .{},
+    resources_text: ResourcesText = .{},
+    ping_text: PingText = .{},
+    thumbnail_opacity: u8 = 255,
+    apply_opacity_to_overlay_texts: bool = true,
+    active_thumbnail_hidden: bool = false,
+    hide_when_no_eve_focus: bool = false,
+    hide_debounce_ms: u32 = 500,
 
-    pub fn getStateConfig(self: *const ThumbnailConfig, state: ThumbnailState) StateVisualConfig {
+    /// Only `active` leaves show_thumbnail null, meaning "use active_thumbnail_hidden".
+    active: StateVisual = .{ .show_thumbnail = null },
+    inactive: StateVisual = .{ .show_thumbnail = true },
+    alert: StateVisual = .{ .show_thumbnail = true },
+    minimized: StateVisual = .{ .show_thumbnail = true },
+    dragging: StateVisual = .{ .show_thumbnail = true },
+
+    /// A blank thumbnail's fill when its character has no colour of its own.
+    pub fn blankFill(self: *const Thumbnail, active_border_color: u32) u32 {
+        if (!self.blank_dims_border) return self.blank_thumbnail_color;
+        return color_mod.mix(active_border_color, 0xFF000000, BLANK_BORDER_PERCENT);
+    }
+
+    pub fn stateVisual(self: *const Thumbnail, state: State) StateVisual {
         return switch (state) {
             .active => self.active,
             .inactive => self.inactive,
@@ -121,27 +269,63 @@ pub const ThumbnailConfig = struct {
     pub const ranges = .{
         .width = WIDTH,
         .height = HEIGHT,
-        .borderWidth = BORDER_WIDTH,
-        .inactiveBorderWidth = BORDER_WIDTH,
-        .characterNameFontSize = ranges_mod.FONT_SIZE,
-        .systemNameFontSize = ranges_mod.FONT_SIZE,
-        .quickGroupBadgeFontSize = ranges_mod.FONT_SIZE,
-        .sessionTimerFontSize = ranges_mod.FONT_SIZE,
-        .thumbnailOpacity = ranges_mod.OPACITY,
-        .characterNameOffsetX = ranges_mod.TEXT_OFFSET,
-        .characterNameOffsetY = ranges_mod.TEXT_OFFSET,
-        .systemNameOffsetX = ranges_mod.TEXT_OFFSET,
-        .systemNameOffsetY = ranges_mod.TEXT_OFFSET,
-        .quickGroupBadgeOffsetX = ranges_mod.TEXT_OFFSET,
-        .quickGroupBadgeOffsetY = ranges_mod.TEXT_OFFSET,
-        .sessionTimerOffsetX = ranges_mod.TEXT_OFFSET,
-        .sessionTimerOffsetY = ranges_mod.TEXT_OFFSET,
-        .hideDebounceMs = .{ 0, 5000 },
+        .border_width = BORDER_WIDTH,
+        .inactive_border_width = BORDER_WIDTH,
+        .thumbnail_opacity = ranges_mod.OPACITY,
+        .hide_debounce_ms = .{ 0, 5000 },
     };
 
-    pub fn validate(self: *ThumbnailConfig) void {
-        ranges_mod.clamp(ThumbnailConfig, self);
+    pub fn validate(self: *Thumbnail) void {
+        ranges_mod.clamp(Thumbnail, self);
     }
 
-    pub const Wire = wire.Wire(ThumbnailConfig);
+    pub const Wire = wire.Wire(Thumbnail);
 };
+
+/// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.
+pub fn TextStyle(comptime placement: TextPlacement) type {
+    return struct {
+        position: types.TextPosition = placement.position,
+        offset_x: i32 = placement.offset_x,
+        offset_y: i32 = placement.offset_y,
+        font_name: []const u8 = types.DEFAULT_FONT,
+        font_size: i32 = types.DEFAULT_FONT_SIZE,
+        font_weight: types.FontWeight = .regular,
+        bg_color: u32 = TEXT_BG_COLOR,
+        /// Rounds the background's corners, but not those touching the thumbnail's sides.
+        bg_corner_radius: u8 = 4,
+
+        const Self = @This();
+
+        pub const ranges = .{
+            .offset_x = ranges_mod.TEXT_OFFSET,
+            .offset_y = ranges_mod.TEXT_OFFSET,
+            .font_size = ranges_mod.FONT_SIZE,
+            .bg_corner_radius = .{ 0, 50 },
+        };
+
+        pub fn validate(self: *Self) void {
+            ranges_mod.clamp(Self, self);
+        }
+
+        pub const Wire = wire.Wire(Self);
+    };
+}
+
+/// One of the DPS texts, generated per colour and placement as TextStyle is.
+pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) type {
+    return struct {
+        shown: bool = true,
+        show_prefix: bool = true,
+        color: u32 = default_color,
+        style: TextStyle(placement) = .{},
+
+        const Self = @This();
+
+        pub fn validate(self: *Self) void {
+            ranges_mod.clamp(Self, self);
+        }
+
+        pub const Wire = wire.Wire(Self);
+    };
+}

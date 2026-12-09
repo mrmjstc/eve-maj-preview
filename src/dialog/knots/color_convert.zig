@@ -33,10 +33,10 @@ test "an ARGB colour survives the round trip through a linear colour" {
 
 test "solid makes a translucent colour opaque" {
     const input = solid(0x40D9A441);
-    try std.testing.expectEqual(@as(u32, 0xFFD9A441), toArgb(input.color));
+    try std.testing.expectEqual(0xFFD9A441, toArgb(input.color));
 }
 
 test "out-of-range channels clamp to the byte range" {
     const color: Color = .{ .value = .{ 2, -1, 0, 1.5 } };
-    try std.testing.expectEqual(@as(u32, 0xFFFF0000), toArgb(color));
+    try std.testing.expectEqual(0xFFFF0000, toArgb(color));
 }

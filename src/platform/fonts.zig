@@ -1,4 +1,4 @@
-//! The bundled fonts and the weight/style choice every font setting uses.
+//! The bundled fonts, the weight/style choice every font setting uses, and the GDI fonts made from them.
 const win32 = @import("win32.zig");
 const log = @import("../log.zig");
 
@@ -22,24 +22,54 @@ const BUNDLED_FONTS = [_]BundledFont{
 
 const BundledFont = struct { name: []const u8, data: []const u8 };
 
-/// Tag names are saved in profiles.
+/// Saved in profiles by its tags' wire.jsonTag names.
 pub const FontWeight = enum {
-    Regular,
-    Bold,
-    Italic,
-    BoldItalic,
+    regular,
+    bold,
+    italic,
+    bold_italic,
 
     pub fn toWin32Weight(self: FontWeight) i32 {
         return switch (self) {
-            .Regular, .Italic => win32.FW_NORMAL,
-            .Bold, .BoldItalic => win32.FW_BOLD,
+            .regular, .italic => win32.FW_NORMAL,
+            .bold, .bold_italic => win32.FW_BOLD,
         };
     }
 
     pub fn isItalic(self: FontWeight) bool {
-        return self == .Italic or self == .BoldItalic;
+        return self == .italic or self == .bold_italic;
+    }
+
+    /// The same, in bold.
+    pub fn bolded(self: FontWeight) FontWeight {
+        return switch (self) {
+            .regular, .bold => .bold,
+            .italic, .bold_italic => .bold_italic,
+        };
     }
 };
+
+/// Smoothed in greyscale like the dialog's text, as ClearType fringes light text on dark or see-through pixels.
+/// `height_px`: the character height, leaving out internal leading, as a font setting's size means.
+/// `weight`: a Win32 FW_ value.
+pub fn create(name: [:0]const u8, height_px: i32, weight: i32, is_italic: bool) ?win32.HFONT {
+    return win32.CreateFontA(
+        -height_px,
+        0,
+        0,
+        0,
+        weight,
+        if (is_italic) 1 else 0,
+        0,
+        0,
+        win32.DEFAULT_CHARSET,
+        win32.OUT_DEFAULT_PRECIS,
+        win32.CLIP_DEFAULT_PRECIS,
+        win32.ANTIALIASED_QUALITY,
+        win32.DEFAULT_PITCH,
+        name.ptr,
+    );
+}
 
 /// Registers the bundled fonts for this process only, since not every Windows install ships them; fonts are released when the process exits.
 pub fn loadBundled() void {

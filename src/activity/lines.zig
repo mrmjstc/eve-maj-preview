@@ -23,11 +23,13 @@ const Entity = struct { name: []const u8, char: u8 };
 /// Holds the name by value, since parseMiningLine's buffer is stack-local.
 pub const ParsedMiningEvent = struct {
     amount: u32,
+    /// A critical success's extra, logged with a normal yield rather than by a laser of its own.
+    is_critical: bool = false,
     name_buf: [64]u8 = undefined,
-    name_len: u8 = 0,
+    name_length: u8 = 0,
 
     pub fn name(self: *const ParsedMiningEvent) []const u8 {
-        return self.name_buf[0..self.name_len];
+        return self.name_buf[0..self.name_length];
     }
 };
 
@@ -96,25 +98,25 @@ pub fn parseBountyLine(line: []const u8) ?f32 {
 
     // u64, as a single payout can pass u32's 4.3 billion.
     var amount: u64 = 0;
-    var found_digit = false;
+    var has_digit = false;
     var i: usize = 0;
     while (i < stripped.len) {
         const byte = stripped[i];
         if (std.ascii.isDigit(byte)) {
             amount = appendDigit(u64, amount, byte) orelse return null;
-            found_digit = true;
+            has_digit = true;
             i += 1;
-        } else if (found_digit) {
-            const separator_len = thousandsSeparatorLen(stripped[i..]);
-            if (separator_len == 0) break;
-            i += separator_len;
+        } else if (has_digit) {
+            const separator_length = thousandsSeparatorLen(stripped[i..]);
+            if (separator_length == 0) break;
+            i += separator_length;
         } else if (byte == ' ' or byte == '\t') {
             i += 1;
         } else {
             return null;
         }
     }
-    if (!found_digit or amount == 0) return null;
+    if (!has_digit or amount == 0) return null;
     return @floatFromInt(amount);
 }
 
@@ -136,9 +138,8 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
 
     // A critical yield says "an additional".
     const additional_keyword = "an additional ";
-    if (std.mem.startsWith(u8, cursor, additional_keyword)) {
-        cursor = cursor[additional_keyword.len..];
-    }
+    const is_critical = std.mem.startsWith(u8, cursor, additional_keyword);
+    if (is_critical) cursor = cursor[additional_keyword.len..];
 
     const leading = parseLeadingAmount(cursor) orelse return null;
 
@@ -150,36 +151,36 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
     const ore_name = std.mem.trim(u8, name_start[0..name_end], " \t");
     if (ore_name.len == 0) return null;
 
-    var result: ParsedMiningEvent = .{ .amount = leading.amount };
+    var result: ParsedMiningEvent = .{ .amount = leading.amount, .is_critical = is_critical };
     if (ore_name.len > result.name_buf.len) return null;
     @memcpy(result.name_buf[0..ore_name.len], ore_name);
-    result.name_len = @intCast(ore_name.len);
+    result.name_length = @intCast(ore_name.len);
     return result;
 }
 
 /// Drops tags and decodes entities in one pass, so a decoded "<ALLY>" isn't then taken for a tag; truncated to `out_buf`'s length.
 pub fn stripHtml(html: []const u8, out_buf: []u8) []const u8 {
-    var out_len: usize = 0;
-    var in_tag = false;
+    var out_length: usize = 0;
+    var is_in_tag = false;
     var i: usize = 0;
-    while (i < html.len and out_len < out_buf.len) : (i += 1) {
+    while (i < html.len and out_length < out_buf.len) : (i += 1) {
         const byte = html[i];
         switch (byte) {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            else => if (!in_tag) {
-                out_buf[out_len] = byte;
+            '<' => is_in_tag = true,
+            '>' => is_in_tag = false,
+            else => if (!is_in_tag) {
+                out_buf[out_length] = byte;
                 if (byte == '&') {
                     if (decodeEntity(html[i..])) |entity| {
-                        out_buf[out_len] = entity.char;
-                        i += entity.len - 1;
+                        out_buf[out_length] = entity.char;
+                        i += entity.length - 1;
                     }
                 }
-                out_len += 1;
+                out_length += 1;
             },
         }
     }
-    return out_buf[0..out_len];
+    return out_buf[0..out_length];
 }
 
 /// The whole number after leading spaces and tabs, and where its digits end; null for none, zero or one too large for u32.
@@ -207,9 +208,9 @@ fn thousandsSeparatorLen(text: []const u8) usize {
     return 0;
 }
 
-fn decodeEntity(text: []const u8) ?struct { char: u8, len: usize } {
+fn decodeEntity(text: []const u8) ?struct { char: u8, length: usize } {
     for (ENTITIES) |entity| {
-        if (std.mem.startsWith(u8, text, entity.name)) return .{ .char = entity.char, .len = entity.name.len };
+        if (std.mem.startsWith(u8, text, entity.name)) return .{ .char = entity.char, .length = entity.name.len };
     }
     return null;
 }
@@ -224,19 +225,19 @@ const testing = std.testing;
 
 test "parseCombatLine reads incoming and outgoing damage and the weapon" {
     const incoming = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) 484 from Gist Seraphim - Heavy Missile - Hits").?;
-    try testing.expectEqual(@as(u32, 484), incoming.amount);
+    try testing.expectEqual(484, incoming.amount);
     try testing.expect(incoming.is_incoming);
     try testing.expectEqualStrings("Heavy Missile", incoming.weapon);
 
     const outgoing = parseCombatLine("[ 2026.09.17 19:28:07 ] (combat) 312 to Gist Seraphim - Hammerhead II - Smashes").?;
-    try testing.expectEqual(@as(u32, 312), outgoing.amount);
+    try testing.expectEqual(312, outgoing.amount);
     try testing.expect(!outgoing.is_incoming);
     try testing.expectEqualStrings("Hammerhead II", outgoing.weapon);
 }
 
 test "parseCombatLine counts a miss against you as incoming with no damage" {
     const miss = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Gist Seraphim misses you completely - Heavy Missile").?;
-    try testing.expectEqual(@as(u32, 0), miss.amount);
+    try testing.expectEqual(0, miss.amount);
     try testing.expect(miss.is_incoming);
     try testing.expectEqualStrings("Heavy Missile", miss.weapon);
 
@@ -262,27 +263,29 @@ test "parseCombatLine skips an amount too large for u32 instead of wrapping" {
 }
 
 test "parseBountyLine reads comma-separated ISK, including payouts past u32" {
-    try testing.expectEqual(@as(f32, 120272), parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 5_000_000_000), parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>5,000,000,000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(120272, parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(5_000_000_000, parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>5,000,000,000 ISK</b> added to next bounty payout").?);
     try testing.expect(parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) <b>0 ISK</b> added to next bounty payout") == null);
     try testing.expect(parseBountyLine("[ 2026.09.17 19:28:07 ] (bounty) Bounty payout pending") == null);
 }
 
 test "parseBountyLine reads space, no-break and narrow no-break space separators" {
-    try testing.expectEqual(@as(f32, 258_300), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>258 300 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 3_000_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>3\u{00A0}000\u{00A0}000 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 1_200_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>1\u{202F}200\u{202F}000 ISK</b> added to next bounty payout").?);
-    try testing.expectEqual(@as(f32, 1_000), parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b> 1,000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(258_300, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>258 300 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(3_000_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>3\u{00A0}000\u{00A0}000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(1_200_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b>1\u{202F}200\u{202F}000 ISK</b> added to next bounty payout").?);
+    try testing.expectEqual(1_000, parseBountyLine("[ 2026.10.05 16:00:00 ] (bounty) <b> 1,000 ISK</b> added to next bounty payout").?);
 }
 
 test "parseMiningLine reads normal and critical yields but not residue" {
     const normal = parseMiningLine("[ 2026.08.09 23:45:29 ] (mining) <color=0x77ffffff>You mined <b>1</b> units of Dark Glitter").?;
-    try testing.expectEqual(@as(u32, 1), normal.amount);
+    try testing.expectEqual(1, normal.amount);
     try testing.expectEqualStrings("Dark Glitter", normal.name());
+    try testing.expect(!normal.is_critical);
 
     const critical = parseMiningLine("[ 2026.08.09 23:45:30 ] (mining) You mined an additional <b>52</b> units of Veldspar.").?;
-    try testing.expectEqual(@as(u32, 52), critical.amount);
+    try testing.expectEqual(52, critical.amount);
     try testing.expectEqualStrings("Veldspar", critical.name());
+    try testing.expect(critical.is_critical);
 
     try testing.expect(parseMiningLine("[ 2026.08.09 23:45:31 ] (mining) 12 units of Veldspar depleted from asteroid as residue") == null);
     try testing.expect(parseMiningLine("[ 2026.08.09 23:45:31 ] (mining) You mined <b>5</b> units of ") == null);

@@ -255,9 +255,9 @@ fn modifierWord(word: []const u8) ?u32 {
 const testing = std.testing;
 
 test "rgbColor reads #, 0x and bare hex as an opaque colour" {
-    try testing.expectEqual(@as(u32, 0xFF1A2B3C), rgbColor("#1A2B3C").?);
-    try testing.expectEqual(@as(u32, 0xFF1A2B3C), rgbColor("0x1a2b3c").?);
-    try testing.expectEqual(@as(u32, 0xFF1A2B3C), rgbColor(" 1A2B3C ").?);
+    try testing.expectEqual(0xFF1A2B3C, rgbColor("#1A2B3C").?);
+    try testing.expectEqual(0xFF1A2B3C, rgbColor("0x1a2b3c").?);
+    try testing.expectEqual(0xFF1A2B3C, rgbColor(" 1A2B3C ").?);
     try testing.expect(rgbColor("#1A2B3") == null);
     try testing.expect(rgbColor("#1A2B3C4D") == null);
     try testing.expect(rgbColor("#GGGGGG") == null);
@@ -265,32 +265,32 @@ test "rgbColor reads #, 0x and bare hex as an opaque colour" {
 }
 
 test "parseIntLoose reads a leading signed integer and ignores the rest" {
-    try testing.expectEqual(@as(i64, 42), parseIntLoose(" 42px").?);
-    try testing.expectEqual(@as(i64, -7), parseIntLoose("-7").?);
-    try testing.expectEqual(@as(i64, 3), parseIntLoose("+3").?);
+    try testing.expectEqual(42, parseIntLoose(" 42px").?);
+    try testing.expectEqual(-7, parseIntLoose("-7").?);
+    try testing.expectEqual(3, parseIntLoose("+3").?);
     try testing.expect(parseIntLoose("-") == null);
     try testing.expect(parseIntLoose("px42") == null);
     try testing.expect(parseIntLoose(null) == null);
 }
 
 test "numberValue keeps whole numbers as integers" {
-    try testing.expectEqual(@as(i64, 3), numberValue(3.0).integer);
-    try testing.expectEqual(@as(i64, -12), numberValue(-12.0).integer);
-    try testing.expectEqual(@as(f64, 2.5), numberValue(2.5).float);
+    try testing.expectEqual(3, numberValue(3.0).integer);
+    try testing.expectEqual(-12, numberValue(-12.0).integer);
+    try testing.expectEqual(2.5, numberValue(2.5).float);
 }
 
 test "withAlpha and opacityFromPercent round and clamp to a byte" {
-    try testing.expectEqual(@as(u32, 0x80123456), withAlpha(0xFF123456, 128.4));
-    try testing.expectEqual(@as(u32, 0xFF123456), withAlpha(0x00123456, 300));
-    try testing.expectEqual(@as(f64, 255), opacityFromPercent(100));
-    try testing.expectEqual(@as(f64, 102), opacityFromPercent(40));
-    try testing.expectEqual(@as(f64, 255), opacityFromPercent(150));
-    try testing.expectEqual(@as(f64, 0), opacityFromPercent(-5));
+    try testing.expectEqual(0x80123456, withAlpha(0xFF123456, 128.4));
+    try testing.expectEqual(0xFF123456, withAlpha(0x00123456, 300));
+    try testing.expectEqual(255, opacityFromPercent(100));
+    try testing.expectEqual(102, opacityFromPercent(40));
+    try testing.expectEqual(255, opacityFromPercent(150));
+    try testing.expectEqual(0, opacityFromPercent(-5));
 }
 
 test "legacyBaseKey reads letters, digits, F-keys, numpad and short names" {
-    try testing.expectEqual(@as(u32, 'A'), legacyBaseKey("a").?);
-    try testing.expectEqual(@as(u32, '7'), legacyBaseKey(" 7 ").?);
+    try testing.expectEqual('A', legacyBaseKey("a").?);
+    try testing.expectEqual('7', legacyBaseKey(" 7 ").?);
     try testing.expectEqual(vk.VK_F1, legacyBaseKey("F1").?);
     try testing.expectEqual(vk.VK_F1 + 23, legacyBaseKey("f24").?);
     try testing.expectEqual(vk.VK_NUMPAD0 + 7, legacyBaseKey("Numpad7").?);

@@ -1,6 +1,7 @@
 //! Each character's EVE character ID, learned from its log file names and cached in character_ids.json so later lookups skip reading log headers.
 const std = @import("std");
 const files = @import("../config/files.zig");
+const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("chatlog");
@@ -25,19 +26,14 @@ pub const CharacterIds = struct {
         };
         defer allocator.free(content);
 
-        const parsed = std.json.parseFromSlice(std.json.Value, allocator, content, .{}) catch |err| {
+        const parsed = std.json.parseFromSlice(std.json.ArrayHashMap([]const u8), allocator, content, .{}) catch |err| {
             slog.warn("Failed to parse '{s}': {}", .{ FILE_NAME, err });
             return ids;
         };
         defer parsed.deinit();
-        if (parsed.value != .object) {
-            slog.warn("Failed to read '{s}': not a JSON object", .{FILE_NAME});
-            return ids;
-        }
-        var it = parsed.value.object.iterator();
+        var it = parsed.value.map.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.* != .string) continue;
-            ids.putOwned(entry.key_ptr.*, entry.value_ptr.string) catch |err| {
+            ids.putOwned(entry.key_ptr.*, entry.value_ptr.*) catch |err| {
                 slog.warn("Failed to load character ID for '{s}': {}", .{ entry.key_ptr.*, err });
                 return ids;
             };
@@ -93,7 +89,7 @@ pub const CharacterIds = struct {
         };
         defer self.allocator.free(json);
         slog.info("Cached character ID: {s} -> {s}", .{ name, id });
-        try files.atomicWriteFile(self.allocator, self.io, FILE_NAME, json);
+        try atomic_file.write(self.allocator, self.io, FILE_NAME, json);
     }
 
     /// `{name: id}`.

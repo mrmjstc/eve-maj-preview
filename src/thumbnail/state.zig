@@ -2,8 +2,6 @@
 const std = @import("std");
 const thumbnail = @import("../config/thumbnail.zig");
 
-const ThumbnailState = thumbnail.ThumbnailState;
-
 /// What the focus auto-hide decides from.
 pub const FocusHide = struct {
     is_enabled: bool,
@@ -20,7 +18,7 @@ pub const RenderFacts = struct {
 
 pub const VisibilityState = enum {
     visible,
-    /// Auto-hidden via hideWhenNoEveFocus; can be auto-shown again.
+    /// Auto-hidden via hide_when_no_eve_focus; can be auto-shown again.
     hidden_automatic,
     /// Until the user toggles it back.
     hidden_manual,
@@ -37,7 +35,7 @@ pub const VisibilityState = enum {
 };
 
 /// A drag outranks an alert, which outranks focus, which outranks being minimized.
-pub fn renderState(facts: RenderFacts) ThumbnailState {
+pub fn renderState(facts: RenderFacts) thumbnail.State {
     if (facts.is_dragged) return .dragging;
     if (facts.has_alert) return .alert;
     if (facts.is_focused) return .active;
@@ -68,18 +66,43 @@ test "a thumbnail hidden by hand stays hidden whatever the focus or auto-hide" {
 }
 
 test "a dragged thumbnail draws as dragging even with an alert and focus" {
-    try testing.expectEqual(ThumbnailState.dragging, renderState(.{ .is_dragged = true, .has_alert = true, .is_focused = true, .is_minimized = true }));
+    try testing.expectEqual(thumbnail.State.dragging, renderState(.{
+        .is_dragged = true,
+        .has_alert = true,
+        .is_focused = true,
+        .is_minimized = true,
+    }));
 }
 
 test "an alert outranks focus" {
-    try testing.expectEqual(ThumbnailState.alert, renderState(.{ .is_dragged = false, .has_alert = true, .is_focused = true, .is_minimized = false }));
+    try testing.expectEqual(thumbnail.State.alert, renderState(.{
+        .is_dragged = false,
+        .has_alert = true,
+        .is_focused = true,
+        .is_minimized = false,
+    }));
 }
 
 test "a focused client draws as active even if minimized" {
-    try testing.expectEqual(ThumbnailState.active, renderState(.{ .is_dragged = false, .has_alert = false, .is_focused = true, .is_minimized = true }));
+    try testing.expectEqual(thumbnail.State.active, renderState(.{
+        .is_dragged = false,
+        .has_alert = false,
+        .is_focused = true,
+        .is_minimized = true,
+    }));
 }
 
 test "an unfocused client draws as minimized or inactive" {
-    try testing.expectEqual(ThumbnailState.minimized, renderState(.{ .is_dragged = false, .has_alert = false, .is_focused = false, .is_minimized = true }));
-    try testing.expectEqual(ThumbnailState.inactive, renderState(.{ .is_dragged = false, .has_alert = false, .is_focused = false, .is_minimized = false }));
+    try testing.expectEqual(thumbnail.State.minimized, renderState(.{
+        .is_dragged = false,
+        .has_alert = false,
+        .is_focused = false,
+        .is_minimized = true,
+    }));
+    try testing.expectEqual(thumbnail.State.inactive, renderState(.{
+        .is_dragged = false,
+        .has_alert = false,
+        .is_focused = false,
+        .is_minimized = false,
+    }));
 }

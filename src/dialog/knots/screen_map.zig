@@ -5,7 +5,6 @@ const win32 = @import("../../platform/win32.zig");
 const monitors = @import("../../layout/monitors.zig");
 const screen_math = @import("screen_math.zig");
 const style = @import("style.zig");
-const glyphs = @import("glyphs.zig");
 const widgets = @import("widgets.zig");
 const lang = @import("../../lang/lang.zig");
 
@@ -30,8 +29,6 @@ const DETAIL_LINE_HEIGHT = 13;
 pub const ScreenMap = struct {
     key: ui.Key,
     frame: screen_math.Frame,
-    /// How far to shift drawing onto whole device pixels.
-    snap: [2]f32,
     commands: std.ArrayList(DrawCmd) = .empty,
     /// Each monitor's box, primary first; borrows from the frame arena.
     screen_boxes: []const Box,
@@ -45,7 +42,6 @@ pub const ScreenMap = struct {
         var map: ScreenMap = .{
             .key = key,
             .frame = .fit(desktop, try availableWidth(context, key), MAX_HEIGHT),
-            .snap = try glyphs.snapOffset(context, key),
             .screen_boxes = &.{},
             .screen_sizes = &.{},
         };
@@ -67,10 +63,9 @@ pub const ScreenMap = struct {
         return map;
     }
 
-    /// `box` is unsnapped, as screen_math.Frame gives it.
     pub fn addBox(self: *ScreenMap, arena: std.mem.Allocator, box: Box, fill_color: [4]f32, line_color: [4]f32) !void {
-        const x = box[0] + self.snap[0];
-        const y = box[1] + self.snap[1];
+        const x = box[0];
+        const y = box[1];
         const width = box[2];
         const height = box[3];
         try self.commands.append(arena, .{ .fill_rect = .{ .x = x, .y = y, .w = width, .h = height, .color = fill_color } });
@@ -114,12 +109,12 @@ pub const ScreenMap = struct {
             try context.e(Text{
                 .selectable = false,
                 .key = label_base.indexed(screen_index).indexed(1),
-                .content = try std.fmt.allocPrint(arena, "{d}", .{screen_index + 1}),
+                .content = try arena.print("{d}", .{screen_index + 1}),
                 .style = &style.monitor_label_text,
             });
             const size = self.screen_sizes[screen_index];
             var room = box[3] - NUMBER_LINE_HEIGHT;
-            const size_text = try std.fmt.allocPrint(arena, "{d}\u{00D7}{d}", .{ size[0], size[1] });
+            const size_text = try arena.print("{d}\u{00D7}{d}", .{ size[0], size[1] });
             if (try detail(context, label_base.indexed(screen_index).indexed(2), size_text, box, &room)) {
                 if (screen_index == 0 and self.screen_boxes.len > 1) _ = try detail(context, label_base.indexed(screen_index).indexed(3), lang.text("Primary"), box, &room);
             }

@@ -6,6 +6,9 @@ const Language = types.Language;
 
 const ENGLISH = @embedFile("en.json");
 
+/// A language file: each English string to its translation.
+pub const Strings = std.json.ArrayHashMap([]const u8);
+
 /// The names between braces in a string, in order.
 const Placeholders = struct {
     rest: []const u8,
@@ -15,14 +18,14 @@ const Placeholders = struct {
     }
 
     fn next(self: *Placeholders) ?[]const u8 {
-        const open = std.mem.indexOfScalar(u8, self.rest, '{') orelse return null;
-        const close = std.mem.indexOfScalarPos(u8, self.rest, open + 1, '}') orelse return null;
+        const open = std.mem.findScalar(u8, self.rest, '{') orelse return null;
+        const close = std.mem.findScalarPos(u8, self.rest, open + 1, '}') orelse return null;
         defer self.rest = self.rest[close + 1 ..];
         return self.rest[open + 1 .. close];
     }
 
     fn contains(text: []const u8, wanted: []const u8) bool {
-        var names = Placeholders.init(text);
+        var names: Placeholders = .init(text);
         while (names.next()) |name| {
             if (std.mem.eql(u8, name, wanted)) return true;
         }
@@ -46,8 +49,8 @@ pub fn file(language: Language) []const u8 {
 /// Writes `template` with each {name} replaced by `args`' field of that name, a string, integer or error; other braces stay as they are.
 pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.Writer.Error!void {
     var rest = template;
-    while (std.mem.indexOfScalar(u8, rest, '{')) |open| {
-        const close = std.mem.indexOfScalarPos(u8, rest, open + 1, '}') orelse break;
+    while (std.mem.findScalar(u8, rest, '{')) |open| {
+        const close = std.mem.findScalarPos(u8, rest, open + 1, '}') orelse break;
         try writer.writeAll(rest[0..open]);
         if (!try writeArgument(writer, rest[open + 1 .. close], args)) try writer.writeAll(rest[open .. close + 1]);
         rest = rest[close + 1 ..];
@@ -57,11 +60,11 @@ pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.
 
 /// Whether `template`'s placeholders are the same set as `english`'s, so a translation can't lose or invent one.
 fn hasSamePlaceholders(english: []const u8, template: []const u8) bool {
-    var english_names = Placeholders.init(english);
+    var english_names: Placeholders = .init(english);
     while (english_names.next()) |name| {
         if (!Placeholders.contains(template, name)) return false;
     }
-    var names = Placeholders.init(template);
+    var names: Placeholders = .init(template);
     while (names.next()) |name| {
         if (!Placeholders.contains(english, name)) return false;
     }
@@ -97,11 +100,11 @@ fn filled(template: []const u8, args: anytype) ![]u8 {
 }
 
 /// The first key of `translated` that en.json lacks, or whose translation loses or invents a placeholder.
-fn firstBadKey(english: std.json.Value, translated: std.json.Value) ?[]const u8 {
-    var it = translated.object.iterator();
+fn firstBadKey(english: *const Strings, translated: *const Strings) ?[]const u8 {
+    var it = translated.map.iterator();
     while (it.next()) |entry| {
-        const original = english.object.get(entry.key_ptr.*) orelse return entry.key_ptr.*;
-        if (entry.value_ptr.* != .string or !hasSamePlaceholders(original.string, entry.value_ptr.string)) return entry.key_ptr.*;
+        const original = english.map.get(entry.key_ptr.*) orelse return entry.key_ptr.*;
+        if (!hasSamePlaceholders(original, entry.value_ptr.*)) return entry.key_ptr.*;
     }
     return null;
 }
@@ -131,12 +134,12 @@ test "hasSamePlaceholders catches a lost or invented placeholder" {
 }
 
 test "every translated string is an English one and keeps its placeholders" {
-    const english = try std.json.parseFromSlice(std.json.Value, testing.allocator, ENGLISH, .{});
+    const english = try std.json.parseFromSlice(Strings, testing.allocator, ENGLISH, .{});
     defer english.deinit();
     for (std.enums.values(Language)) |language| {
-        const translated = try std.json.parseFromSlice(std.json.Value, testing.allocator, file(language), .{});
+        const translated = try std.json.parseFromSlice(Strings, testing.allocator, file(language), .{});
         defer translated.deinit();
         // Compared as strings so a failure names the key.
-        try testing.expectEqualStrings("", firstBadKey(english.value, translated.value) orelse "");
+        try testing.expectEqualStrings("", firstBadKey(&english.value, &translated.value) orelse "");
     }
 }

@@ -1,432 +1,321 @@
-//! The History Panel: a draggable list of recent notifications, with category filter buttons.
+//! The History Panel: a draggable list of recent notifications, with category filter chips.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
-const panel_window = @import("../platform/panel_window.zig");
 const config_mod = @import("../config.zig");
 const list_look = @import("list_look.zig");
 const notification = @import("../notifications/notification.zig");
 const history = @import("../notifications/history.zig");
 const history_look = @import("history_look.zig");
-const app = @import("../app.zig");
-const activation = @import("../control/activation.zig");
-const drag = @import("drag.zig");
+const history_rows = @import("history_rows.zig");
+const history_window = @import("history_window.zig");
+const panel_chrome = @import("panel_chrome.zig");
+const panel_header = @import("panel_header.zig");
+const panel_look = @import("panel_look.zig");
+const panel_host = @import("panel_host.zig");
+const panel_lifecycle = @import("panel_lifecycle.zig");
+const palette = @import("../palette.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
-const PanelWindow = panel_window.PanelWindow;
 const slog = log.Scoped("history_panel");
 
-const MAX_TEXT_LENGTH: usize = 160;
+pub const Window = history_window.HistoryWindow(Content);
+pub const Links = Window.Links;
 
-/// Granularity of the timestamp text baked into the render signature, so it doesn't redraw every scan tick.
-const TIMESTAMP_BUCKET_MS: u64 = 15_000;
-
-const HISTORY_PANEL_WINDOW_CLASS = "EVE_HISTORY_PANEL_CLASS";
-
-const PanelText = struct {
-    name_font: win32.HFONT,
-    small_font: win32.HFONT,
-    name_height: i32,
-    small_height: i32,
-};
-
-/// Owns the History Panel window and when it's on-screen: display.showNotifInfoPanel creates it, hideNotifInfoPanelWhenNoCharacters auto-hides it, and the tray toggle can force it visible.
+/// Owns the History Panel window and when it shows: history_panel.show, its auto-hide settings and the tray toggle.
 pub const HistoryPanel = struct {
-    window: ?HistoryPanelWindow = null,
-    /// Set by the tray toggle: shows the panel despite hideNotifInfoPanelWhenNoCharacters until the last character logs out.
-    is_forced_visible: bool = false,
-    /// Last tick's any-character-logged-in, to catch the logout that clears is_forced_visible.
-    had_characters: bool = false,
+    window: ?Window = null,
+    visibility: panel_look.Visibility = .{},
+    /// Null until start.
+    links: ?Links = null,
 
-    pub fn init(allocator: std.mem.Allocator, store: *config_mod.ProfileStore, instance: win32.HINSTANCE) HistoryPanel {
-        if (!store.live.display.showNotifInfoPanel) return .{};
-        const window = HistoryPanelWindow.init(allocator, store, instance) catch |err| {
-            slog.err("Failed to create History Panel window: {}", .{err});
-            return .{};
-        };
-        return .{ .window = window };
+    /// Creates the window if the context's profile shows it; in place, as the window is linked to where it's stored.
+    pub fn start(self: *HistoryPanel, context: panel_host.Context, links: Links) void {
+        self.links = links;
+        panel_lifecycle.sync(self, context);
     }
 
     pub fn deinit(self: *HistoryPanel) void {
-        if (self.window) |*window| window.deinit();
-        self.window = null;
+        self.destroyWindow();
     }
 
-    /// Accounts for hideNotifInfoPanelWhenNoCharacters and the tray-toggle override.
+    /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        if (self.window == null) return false;
-        if (!config.display.hideNotifInfoPanelWhenNoCharacters) return true;
-        return any_character_logged_in or self.is_forced_visible;
+        // The menu's Hide turns show off before the window is torn down.
+        return self.window != null and config.history_panel.show and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, win32.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
-    pub fn toggle(self: *HistoryPanel, allocator: std.mem.Allocator, store: *config_mod.ProfileStore, instance: win32.HINSTANCE, any_character_logged_in: bool) void {
-        if (self.isVisible(&store.live, any_character_logged_in)) {
-            self.deinit();
-            store.update(.{ .display = .{ .showNotifInfoPanel = false } });
-            self.is_forced_visible = false;
-            return;
-        }
-        if (self.window == null) {
-            self.window = HistoryPanelWindow.init(allocator, store, instance) catch |err| {
-                slog.err("Failed to create History Panel window: {}", .{err});
-                return;
-            };
-        }
-        store.update(.{ .display = .{ .showNotifInfoPanel = true } });
-        self.is_forced_visible = true;
+    pub fn toggle(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
+        panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
     }
 
-    /// Matches the window to showNotifInfoPanel and its configured position, for a change made in the config dialog rather than by `toggle`.
-    pub fn sync(self: *HistoryPanel, allocator: std.mem.Allocator, store: *config_mod.ProfileStore, instance: win32.HINSTANCE) void {
-        const is_wanted = store.live.display.showNotifInfoPanel;
-        if (!is_wanted and self.window != null) {
-            self.deinit();
-            self.is_forced_visible = false;
-        } else if (is_wanted and self.window == null) {
-            self.window = HistoryPanelWindow.init(allocator, store, instance) catch |err| {
-                slog.err("Failed to create History Panel window: {}", .{err});
-                return;
-            };
-        }
-        if (self.window) |*window| window.panel.followPosition(store.live.display.notifInfoPanelX, store.live.display.notifInfoPanelY);
+    /// Matches the window to history_panel.show and its configured position, for a change made in the config dialog rather than by `toggle`.
+    pub fn sync(self: *HistoryPanel, context: panel_host.Context) void {
+        panel_lifecycle.sync(self, context);
+        const history_settings = &context.store.live.history_panel;
+        if (self.window) |*window| window.panel.followPosition(history_settings.x, history_settings.y);
     }
 
-    /// Per-tick: renders the panel from `notifications`, or hides it.
-    pub fn update(self: *HistoryPanel, notifications: *const history.NotificationHistory, config: *const config_mod.Config, any_character_logged_in: bool) void {
-        if (self.had_characters and !any_character_logged_in) self.is_forced_visible = false;
-        self.had_characters = any_character_logged_in;
+    /// For panel_lifecycle.
+    pub fn wantsWindow(_: *const HistoryPanel, config: *const config_mod.Config) bool {
+        return config.history_panel.show;
+    }
+
+    /// For panel_lifecycle.
+    pub fn setShown(_: *const HistoryPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
+        store.update(.{ .history_panel = .{ .show = is_shown } });
+    }
+
+    /// Per-tick: renders the panel from its history, or hides it.
+    pub fn update(self: *HistoryPanel, config: *const config_mod.Config, presence: panel_look.Presence) void {
+        self.visibility.note(presence, win32.Ticks.now().ms);
 
         const window = if (self.window) |*w| w else return;
-        if (self.isVisible(config, any_character_logged_in)) {
-            window.render(notifications) catch |err| {
+        if (self.isVisible(config, presence.any_character_logged_in)) {
+            window.render() catch |err| {
                 slog.err("Failed to render History Panel window: {}", .{err});
             };
         } else {
             window.hide();
         }
     }
+
+    /// For panel_lifecycle.
+    pub fn createWindow(self: *HistoryPanel, context: panel_host.Context) void {
+        Window.create(&self.window, context, self.links);
+    }
+
+    /// For panel_lifecycle.
+    pub fn destroyWindow(self: *HistoryPanel) void {
+        Window.destroy(&self.window);
+    }
 };
 
-/// `first`/`last` are newest-first history indices, equal unless merged.
-const HistoryRow = struct {
-    hwnd: win32.HWND,
-    count: usize,
-    first: usize,
-    last: usize,
-};
+/// The History Panel's part of its window: the chips, which rows are new, and the expanded merged row.
+const Content = struct {
+    pub const SECTION = "history_panel";
+    pub const NAME = "History Panel";
+    pub const CLASS_NAME = "EVE_HISTORY_PANEL_CLASS";
+    pub const WINDOW_TITLE = "EVE Alert History";
+    pub const HEADER_TEXT = history_look.HEADER_TEXT;
+    pub const HEADER_ACTIONS = [_]panel_header.Action{ .clear, .pin, .menu };
+    pub const SETTINGS_LABEL = "Alert History Settings\u{2026}";
+    pub const History = *history.NotificationHistory;
 
-pub const HistoryPanelWindow = struct {
-    panel: PanelWindow,
-    /// Borrowed; outlives the window.
-    store: *config_mod.ProfileStore,
-    /// Borrowed; outlives the window.
-    config: *const config_mod.Config,
-    history_rows: [history.CAPACITY]HistoryRow = undefined,
-    history_row_count: usize = 0,
+    /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.
+    row_keys: [history.CAPACITY]u64 = undefined,
+    /// From the last render, for clicks; null while the chips aren't drawn.
+    chip_layout: ?history_look.ChipLayout = null,
+    /// Entries pushed after this, in ms since boot, are new; it moves on when the cursor leaves the panel.
+    seen_ms: u64,
+    /// The expanded merged row's key from row_keys.
+    expanded_key: ?u64 = null,
 
-    pub fn init(allocator: std.mem.Allocator, store: *config_mod.ProfileStore, instance: win32.HINSTANCE) !HistoryPanelWindow {
-        const display = &store.live.display;
-        try registerWindowClass(instance);
-        const panel = try PanelWindow.init(allocator, instance, HISTORY_PANEL_WINDOW_CLASS, "EVE Notification History", .{
-            .left = display.notifInfoPanelX,
-            .top = display.notifInfoPanelY,
-            .right = display.notifInfoPanelX + display.notifInfoPanelWidth,
-            .bottom = display.notifInfoPanelY + display.notifInfoPanelHeight,
-        });
-        return .{ .panel = panel, .store = store, .config = &store.live };
+    pub fn init() Content {
+        return .{ .seen_ms = win32.Ticks.now().ms };
     }
 
-    pub fn deinit(self: *HistoryPanelWindow) void {
-        self.panel.deinit();
+    /// The category filter is history_look.build's, so every entry is kept.
+    pub fn buildRows(window: *Window, all_entries: []const history.Entry, _: *[history.CAPACITY]history.Entry) []const history.Entry {
+        const history_settings = window.section();
+        window.row_count = history_look.build(&window.rows, all_entries, @intCast(@max(1, history_settings.max_rows)), history_look.buildOptions(history_settings.merge_enabled, history_settings.merge_window_sec, history_settings));
+        for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count]) |row, *key| key.* = all_entries[row.last_index].timestamp.ms;
+        return all_entries;
     }
 
-    pub fn hide(self: *const HistoryPanelWindow) void {
-        self.panel.hide();
+    pub fn hash(window: *const Window, hasher: *std.hash.Wyhash) void {
+        hasher.update(std.mem.asBytes(&window.content.seen_ms));
+        const expanded_key = window.content.expanded_key orelse 0;
+        hasher.update(std.mem.asBytes(&expanded_key));
     }
 
-    fn saveWindowPosition(self: *const HistoryPanelWindow) void {
-        if (!self.config.display.rememberNotifInfoPanelPosition) return;
-        const top_left = self.panel.topLeft() orelse return;
-        self.store.update(.{ .display = .{ .notifInfoPanelX = top_left.x, .notifInfoPanelY = top_left.y } });
+    pub fn clear(window: *Window) void {
+        window.history.clear();
+        markSeen(window);
     }
 
-    fn messageColor(self: *const HistoryPanelWindow, notification_type: notification.NotificationType) u32 {
-        return history_look.messageColor(&self.config.thumbnail.notifications, notification_type);
-    }
-
-    fn handleFooterClick(self: *HistoryPanelWindow, x: i32) void {
-        const category = history_look.filterAt(self.panel.width, x) orelse return;
-        setCategoryEnabled(self.store, category, !history_look.isCategoryEnabled(&self.config.display, category));
-    }
-
-    fn computeRenderSignature(self: *const HistoryPanelWindow, notifications: *const history.NotificationHistory) u64 {
-        var hasher = std.hash.Wyhash.init(0);
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelWidth));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelHeight));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelOpacity));
-        hasher.update(self.config.display.notifInfoPanelFontName);
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelFontSize));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelFontWeight));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelMaxRows));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelShowTimestamp));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelShowCategoryFilters));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelMergeEnabled));
-        hasher.update(std.mem.asBytes(&self.config.display.notifInfoPanelMergeWindowSec));
-        for (history_look.CATEGORY_ORDER) |category| {
-            const is_enabled = history_look.isCategoryEnabled(&self.config.display, category);
-            hasher.update(std.mem.asBytes(&is_enabled));
-        }
-        hasher.update(std.mem.asBytes(&notifications.revision));
-
-        const shows_timestamp = self.config.display.notifInfoPanelShowTimestamp;
-        const now = win32.Ticks.now();
-
-        var entry_buf: [history.CAPACITY]history.Entry = undefined;
-        const entries = notifications.snapshot(&entry_buf);
-        for (entries) |*entry| {
-            hasher.update(entry.characterName());
-            hasher.update(entry.text());
-            hasher.update(std.mem.asBytes(&entry.is_unmerged));
-            const name_color = entry.character_color orelse list_look.NAME;
-            const message_color = self.messageColor(entry.notification_type);
-            hasher.update(std.mem.asBytes(&name_color));
-            hasher.update(std.mem.asBytes(&message_color));
-            if (shows_timestamp) {
-                const bucket = now.elapsedSince(entry.timestamp) / TIMESTAMP_BUCKET_MS;
-                hasher.update(std.mem.asBytes(&bucket));
+    /// A chip filters its category; a merged row expands or folds, and any other row goes to its client.
+    pub fn onLeftClick(window: *Window, x: i32, y: i32) void {
+        if (window.content.chip_layout) |layout| {
+            if (layout.categoryAt(x, y)) |category| {
+                setCategoryEnabled(window.store, category, !history_look.isCategoryEnabled(window.section(), category));
+                return;
             }
         }
-
-        return hasher.final();
-    }
-
-    /// Fills history_rows from `entries`, skipping filtered categories and merging repeats, up to `capacity` rows.
-    fn buildRows(self: *HistoryPanelWindow, entries: []const history.Entry, capacity: usize) void {
-        const display = &self.config.display;
-        const merge_window_ms: u64 = @as(u64, @intCast(@max(0, display.notifInfoPanelMergeWindowSec))) * std.time.ms_per_s;
-        const row_limit = @min(capacity, self.history_rows.len);
-        var shown_count: usize = 0;
-        for (entries, 0..) |*entry, i| {
-            if (!history_look.showsCategory(display, notification.notificationCategory(entry.notification_type))) continue;
-
-            if (display.notifInfoPanelMergeEnabled and shown_count > 0 and !entry.is_unmerged) {
-                const row = &self.history_rows[shown_count - 1];
-                const previous = &entries[row.last];
-                if (!previous.is_unmerged and previous.notification_type == entry.notification_type and
-                    std.mem.eql(u8, previous.text(), entry.text()) and
-                    previous.timestamp.elapsedSince(entry.timestamp) <= merge_window_ms)
-                {
-                    row.count += 1;
-                    row.last = i;
-                    continue;
-                }
-            }
-
-            if (shown_count >= row_limit) break;
-            self.history_rows[shown_count] = .{ .hwnd = entry.source_hwnd, .count = 1, .first = i, .last = i };
-            shown_count += 1;
-        }
-        self.history_row_count = shown_count;
-    }
-
-    /// Called every tick; redraws only when the render signature changed.
-    pub fn render(self: *HistoryPanelWindow, notifications: *const history.NotificationHistory) !void {
-        const display = &self.config.display;
-        try self.panel.ensureFont("History Panel", display.notifInfoPanelFontName, display.notifInfoPanelFontSize, display.notifInfoPanelFontWeight);
-        try self.panel.ensureSmallFont("History Panel small", display.notifInfoPanelFontName, list_look.smallFontSize(display.notifInfoPanelFontSize), display.notifInfoPanelFontWeight);
-
-        const signature = self.computeRenderSignature(notifications);
-        if (self.panel.isUnchanged(signature)) return;
-
-        var entry_buf: [history.CAPACITY]history.Entry = undefined;
-        const entries = notifications.snapshot(&entry_buf);
-        const sizes = history_look.metrics(display);
-        self.buildRows(entries, history_look.rowCapacity(display, sizes));
-
-        const panel_width: i32 = @max(1, display.notifInfoPanelWidth);
-        const panel_height: i32 = @max(1, display.notifInfoPanelHeight);
-        const bitmap = try self.panel.beginFrame(panel_width, panel_height);
-        const width: usize = bitmap.width;
-        const height: usize = bitmap.height;
-        const dc = bitmap.mem_dc;
-        // A large font can leave no room below the header.
-        const footer_top = @max(sizes.header_height, panel_height - sizes.footer_height);
-
-        pixel_buffer.fillRect(bitmap.canvas(), 0, 0, width, height, list_look.PANEL);
-        pixel_buffer.fillRect(bitmap.canvas(), 0, @intCast(sizes.header_height - 1), width, 1, list_look.DIVIDER);
-        if (sizes.footer_height > 0) {
-            pixel_buffer.fillRect(bitmap.canvas(), 0, @intCast(footer_top), width, 1, list_look.DIVIDER);
-            for (history_look.CATEGORY_ORDER, 0..) |category, index| {
-                if (!history_look.isCategoryEnabled(display, category)) continue;
-                const span = history_look.filterSpan(panel_width, index);
-                pixel_buffer.fillRoundedRect(bitmap.canvas(), @intCast(span.left), @intCast(footer_top + history_look.FILTER_GAP), @intCast(span.right - span.left), @intCast(sizes.header_height), history_look.FILTER_RADIUS, history_look.FILTER_ON);
-            }
-        }
-
-        if (self.panel.font.handle) |name_font| {
-            if (self.panel.small_font.handle) |small_font| {
-                const old_font = win32.SelectObject(dc, small_font);
-                // A font still selected into the DC can't be deleted when the settings change.
-                defer if (old_font) |font| {
-                    _ = win32.SelectObject(dc, font);
-                };
-                const small_height = lineHeight(dc);
-                _ = win32.SelectObject(dc, name_font);
-                const text: PanelText = .{ .name_font = name_font, .small_font = small_font, .name_height = lineHeight(dc), .small_height = small_height };
-                self.drawText(dc, entries, sizes, panel_width, footer_top, text);
-            }
-        }
-
-        pixel_buffer.fixTextAlpha(bitmap.canvas());
-        pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
-        self.panel.present(display.notifInfoPanelOpacity, signature);
-    }
-
-    fn drawText(self: *const HistoryPanelWindow, dc: win32.HDC, entries: []const history.Entry, sizes: history_look.Metrics, panel_width: i32, footer_top: i32, text: PanelText) void {
-        _ = win32.SelectObject(dc, text.small_font);
-        drawLine(dc, history_look.HEADER_TEXT, list_look.PADDING_X, @divTrunc(sizes.header_height - text.small_height, 2), list_look.MUTED);
-        if (sizes.footer_height > 0) self.drawFilterLabels(dc, panel_width, footer_top + history_look.FILTER_GAP + @divTrunc(sizes.header_height - text.small_height, 2));
-
-        _ = win32.SelectObject(dc, text.name_font);
-        if (self.history_row_count == 0) {
-            const empty_text = if (entries.len == 0) "No notifications yet" else "All notifications filtered";
-            drawLine(dc, empty_text, list_look.PADDING_X, sizes.header_height + @divTrunc(sizes.row_height - text.name_height, 2), list_look.MUTED);
+        const row_index = window.rowAt(y) orelse return;
+        const history_row = window.rows[row_index];
+        if (history_row.count == 1) {
+            window.host.run(.{ .activate = history_row.hwnd });
             return;
         }
-        const now = win32.Ticks.now();
-        for (self.history_rows[0..self.history_row_count], 0..) |row, index| {
-            const row_top = sizes.header_height + @as(i32, @intCast(index)) * sizes.row_height;
-            self.drawRow(dc, entries, row, row_top, sizes.row_height, panel_width - list_look.PADDING_X, text, now);
-        }
+        const key = window.content.row_keys[row_index];
+        window.content.expanded_key = if (window.content.expanded_key == key) null else key;
+        window.redraw();
     }
 
-    fn drawRow(self: *const HistoryPanelWindow, dc: win32.HDC, entries: []const history.Entry, row: HistoryRow, row_top: i32, row_height: i32, right: i32, text: PanelText, now: win32.Ticks) void {
-        const entry = &entries[row.first];
-        const left = list_look.PADDING_X;
-        var message_right = right;
-        if (self.config.display.notifInfoPanelShowTimestamp) {
-            var time_buf: [history_look.TIME_TEXT_MAX]u8 = undefined;
-            const time_text = history_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp));
-            _ = win32.SelectObject(dc, text.small_font);
-            const time_width: i32 = @intCast(measureTextWidth(dc, time_text));
-            drawLine(dc, time_text, @max(left, right - time_width), row_top + @divTrunc(row_height - text.small_height, 2), list_look.MUTED);
-            _ = win32.SelectObject(dc, text.name_font);
-            message_right = right - time_width - history_look.TEXT_GAP;
-        }
+    pub fn onMouseMove(window: *Window, _: i32, y: i32) void {
+        const row_index = window.rowAt(y);
+        if (row_index == window.hovered_row) return;
+        window.hovered_row = row_index;
+        window.redraw();
+    }
 
-        const y = row_top + @divTrunc(row_height - text.name_height, 2);
+    pub fn onMouseLeave(window: *Window) void {
+        window.hovered_row = null;
+        markSeen(window);
+        window.redraw();
+    }
+
+    /// Every row so far stops being new.
+    fn markSeen(window: *Window) void {
+        window.content.seen_ms = win32.Ticks.now().ms;
+    }
+
+    fn isNew(window: *const Window, entries: []const history.Entry, row: history_look.Row) bool {
+        return entries[row.first_index].timestamp.ms > window.content.seen_ms;
+    }
+
+    pub fn draw(window: *Window, frame: *const panel_chrome.Frame, scene: history_window.Scene) void {
+        window.content.chip_layout = null;
+        if (window.section().collapsed) return drawSummary(window, frame.canvas, frame.dc, scene.entries, frame.summary_left, scene.summary_right);
+        var rows_top: i32 = panel_header.HEIGHT;
+        if (window.section().show_category_filters) {
+            window.content.chip_layout = drawChips(window, frame.canvas, frame.dc, scene.entries, scene.width);
+            if (window.content.chip_layout) |layout| rows_top = layout.bottom;
+        }
+        drawRows(window, frame.canvas, frame.dc, scene.entries, rows_top, scene.width, scene.height);
+    }
+
+    /// The newest row, after the title of a collapsed panel.
+    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, left: i32, right: i32) void {
+        if (window.row_count == 0) return;
+        const row = window.rows[0];
+        const entry = &entries[row.first_index];
         var count_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-        const is_merged = row.count > 1;
-        const name = if (is_merged) history_look.countText(&count_buf, row.count) else entry.characterName();
-        const name_color = if (is_merged) list_look.MUTED else entry.character_color orelse list_look.NAME;
-        const name_max = @divTrunc(@max(0, message_right - left) * history_look.NAME_MAX_PERCENT, 100);
-        const message_x = left + drawFitted(dc, name, left, y, name_color, name_max) + history_look.TEXT_GAP;
-        if (message_x >= message_right) return;
-        _ = drawFitted(dc, entry.text(), message_x, y, self.messageColor(entry.notification_type), message_right - message_x);
+        var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+        const runs = [_]panel_chrome.Run{
+            .{ .text = if (row.count > 1) history_look.mergedText(&count_buf, row.count) else entry.characterName(), .color = palette.TEXT_SECONDARY },
+            .{ .text = entry.text(), .color = palette.TEXT_SECONDARY },
+            .{ .text = panel_look.relativeTime(&time_buf, win32.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+        };
+        panel_chrome.drawSummary(canvas, dc, &window.header_fonts, left, right, &runs);
     }
 
-    /// Each filter button's label centred in it, brighter while its category shows.
-    fn drawFilterLabels(self: *const HistoryPanelWindow, dc: win32.HDC, panel_width: i32, y: i32) void {
-        for (history_look.CATEGORY_ORDER, 0..) |category, index| {
-            const span = history_look.filterSpan(panel_width, index);
-            const label = history_look.categoryLabel(category);
-            const color = if (history_look.isCategoryEnabled(&self.config.display, category)) list_look.NAME else list_look.MUTED;
-            const label_width: i32 = @intCast(measureTextWidth(dc, label));
-            const span_width = span.right - span.left;
-            if (label_width <= span_width) {
-                drawLine(dc, label, span.left + @divTrunc(span_width - label_width, 2), y, color);
-            } else {
-                _ = drawFitted(dc, label, span.left, y, color, span_width);
-            }
+    /// The category chips under the header, each counting its entries; returns where they sit, or null without the header's font.
+    fn drawChips(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, panel_width: i32) ?history_look.ChipLayout {
+        const font = window.header_fonts.small.handle orelse return null;
+        _ = win32.SelectObject(dc, font);
+        const text_height = panel_chrome.lineHeight(dc);
+        var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
+        for (entries) |*entry| {
+            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
+            counts[index] += 1;
         }
+        var count_buffers: [history_look.CATEGORY_COUNT][history_look.COUNT_TEXT_MAX]u8 = undefined;
+        var count_texts: [history_look.CATEGORY_COUNT][]const u8 = undefined;
+        var widths: [history_look.CATEGORY_COUNT]i32 = undefined;
+        for (history_look.CATEGORY_ORDER, counts, &count_buffers, &count_texts, &widths) |category, count, *count_buf, *count_text, *width| {
+            count_text.* = std.mem.print(count_buf, "{d}", .{count}) catch unreachable;
+            width.* = history_look.chipWidth(panel_chrome.textWidth(dc, history_look.categoryLabel(category)), panel_chrome.textWidth(dc, count_text.*));
+        }
+
+        const layout = history_look.layOutChips(widths, panel_width, panel_header.HEIGHT);
+        for (history_look.CATEGORY_ORDER, layout.boxes, count_texts) |category, chip, count_text| {
+            const is_on = history_look.isCategoryEnabled(window.section(), category);
+            const fill = if (is_on) palette.PANEL else list_look.PANEL;
+            const label_color = if (is_on) palette.TEXT else palette.MUTED;
+            pixel_buffer.fillRoundedBox(canvas, chip, history_look.CHIP_RADIUS, if (is_on) palette.BORDER else palette.DIVIDER);
+            pixel_buffer.fillRoundedBox(canvas, chip.inset(1), history_look.CHIP_RADIUS - 1, fill);
+            const dot_x = chip.left + history_look.CHIP_PADDING_X + history_look.CHIP_DOT_RADIUS;
+            pixel_buffer.fillCircle(canvas, dot_x, chip.top + @divTrunc(history_look.CHIP_HEIGHT, 2), @floatFromInt(history_look.CHIP_DOT_RADIUS), if (is_on) history_look.categoryColor(category) else palette.BORDER);
+            const text_y = chip.top + @divTrunc(history_look.CHIP_HEIGHT - text_height, 2);
+            const label_x = dot_x + history_look.CHIP_DOT_RADIUS + history_look.CHIP_TEXT_GAP;
+            const label = history_look.categoryLabel(category);
+            panel_chrome.drawLine(dc, label, label_x, text_y, label_color);
+            panel_chrome.drawLine(dc, count_text, label_x + panel_chrome.textWidth(dc, label) + history_look.CHIP_TEXT_GAP, text_y, history_look.chipCountColor(label_color, fill));
+        }
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
+        return layout;
+    }
+
+    /// From `top` down, as many as fit, with "Earlier" between the new rows and the rest; records where each landed.
+    fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
+        const history_settings = window.section();
+        const text = historyText(window, dc) orelse return;
+        const line_height = history_look.metrics(history_settings).row_height;
+        const bottom = panel_height - list_look.BOTTOM_PADDING;
+        var y = top + history_look.ROWS_PADDING_TOP;
+        if (window.row_count == 0) {
+            _ = win32.SelectObject(dc, text.message_font);
+            panel_chrome.drawLine(dc, if (entries.len == 0) "No alerts yet" else "All alerts filtered", history_look.PADDING_X, y + @divTrunc(line_height - text.name_height, 2), list_look.MUTED);
+            return;
+        }
+
+        const now = win32.Ticks.now();
+        const names_width = panel_width - 2 * history_look.PADDING_X - history_look.TILE_SIZE - history_look.TILE_GAP;
+        var follows_new = false;
+        for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count], 0..) |row, key, index| {
+            const is_new = isNew(window, entries, row);
+            if (follows_new and !is_new) {
+                if (y + history_look.EARLIER_HEIGHT > bottom) return;
+                if (window.header_fonts.small.handle) |font| history_rows.drawEarlier(canvas, dc, font, y, panel_width);
+                y += history_look.EARLIER_HEIGHT;
+            }
+            follows_new = is_new;
+
+            var names: history_look.Names = undefined;
+            var place: history_rows.HistoryPlace = .{
+                .box = undefined,
+                .line_height = line_height,
+                .is_new = is_new,
+                .is_hovered = window.hovered_row == index,
+                .shows_timestamp = history_settings.show_timestamp,
+            };
+            if (row.count > 1) {
+                names = history_look.mergedNames(entries, row);
+                place.names = &names;
+                if (window.content.expanded_key == key) {
+                    _ = win32.SelectObject(dc, text.small_font);
+                    place.name_lines = history_rows.wrapNames(dc, names.text(), names_width);
+                }
+            }
+            const name_line_count = if (place.name_lines) |name_lines| name_lines.count else 0;
+            const height = history_rows.historyRowHeight(line_height, text.small_height, name_line_count);
+            if (y + height > bottom) return;
+            place.box = .{ .left = 0, .top = y, .right = panel_width, .bottom = y + height };
+            history_rows.drawHistoryRow(canvas, dc, text, entries, row, &window.config.notifications, place, now);
+            window.row_spans[index] = .{ y, y + height };
+            window.drawn_count = index + 1;
+            y += height;
+        }
+    }
+
+    /// Null if a font couldn't be created; a missing bold font falls back to the regular one.
+    fn historyText(window: *const Window, dc: win32.HDC) ?history_rows.HistoryText {
+        const message_font = window.panel.font.handle orelse return null;
+        const small_font = window.panel.small_font.handle orelse return null;
+        const name_font = window.bold_font.handle orelse message_font;
+        _ = win32.SelectObject(dc, small_font);
+        const small_height = panel_chrome.lineHeight(dc);
+        _ = win32.SelectObject(dc, name_font);
+        return .{
+            .name_font = name_font,
+            .message_font = message_font,
+            .small_font = small_font,
+            .name_height = panel_chrome.lineHeight(dc),
+            .small_height = small_height,
+        };
     }
 };
 
-var g_is_class_registered: bool = false;
-
-fn setCategoryEnabled(store: *config_mod.ProfileStore, category: notification.NotificationCategory, is_enabled: bool) void {
+fn setCategoryEnabled(store: *config_mod.ProfileStore, category: notification.Category, is_enabled: bool) void {
     switch (category) {
-        .Fleet => store.update(.{ .display = .{ .notifInfoPanelShowFleet = is_enabled } }),
-        .Mining => store.update(.{ .display = .{ .notifInfoPanelShowMining = is_enabled } }),
-        .Combat => store.update(.{ .display = .{ .notifInfoPanelShowCombat = is_enabled } }),
-        .Navigation => store.update(.{ .display = .{ .notifInfoPanelShowNavigation = is_enabled } }),
-        .General => store.update(.{ .display = .{ .notifInfoPanelShowGeneral = is_enabled } }),
+        .fleet => store.update(.{ .history_panel = .{ .show_fleet = is_enabled } }),
+        .mining => store.update(.{ .history_panel = .{ .show_mining = is_enabled } }),
+        .combat => store.update(.{ .history_panel = .{ .show_combat = is_enabled } }),
+        .navigation => store.update(.{ .history_panel = .{ .show_navigation = is_enabled } }),
+        .chat => store.update(.{ .history_panel = .{ .show_chat = is_enabled } }),
+        .general => store.update(.{ .history_panel = .{ .show_general = is_enabled } }),
     }
-}
-
-fn registerWindowClass(instance: win32.HINSTANCE) !void {
-    if (g_is_class_registered) return;
-
-    try gdi_overlay.registerWindowClass(instance, historyPanelWindowProc, HISTORY_PANEL_WINDOW_CLASS, null);
-
-    g_is_class_registered = true;
-}
-
-fn historyWindow() ?*HistoryPanelWindow {
-    const running = app.g_app orelse return null;
-    return if (running.notifications.panel.window) |*window| window else null;
-}
-
-fn historyPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    // The notification center only holds the panel once its window exists, so creation's messages go without a header.
-    const header_height = if (historyWindow()) |window| history_look.metrics(&window.config.display).header_height else 0;
-    if (drag.handleMessage(app.currentThumbnailSet(), hwnd, msg, lParam, header_height)) |result| return result;
-    switch (msg) {
-        win32.WM_ENTERSIZEMOVE => {
-            drag.beginPanelDrag(hwnd);
-            // No single character owns this panel, so every saved position shows as a ghost.
-            if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.ghost_overlay.show(thumbnail_set.instance, &thumbnail_set.renderer.font_cache, thumbnail_set.config, "");
-            return 0;
-        },
-        win32.WM_EXITSIZEMOVE => {
-            if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.ghost_overlay.hide();
-            if (historyWindow()) |window| window.saveWindowPosition();
-            return 0;
-        },
-        win32.WM_LBUTTONDOWN => {
-            const running = app.g_app orelse return 0;
-            const window = historyWindow() orelse return 0;
-            const sizes = history_look.metrics(&window.config.display);
-            const y = win32.lparamY(lParam);
-            if (y < sizes.header_height) return 0;
-            if (sizes.footer_height > 0 and y >= window.panel.height - sizes.footer_height) {
-                window.handleFooterClick(win32.lparamX(lParam));
-                return 0;
-            }
-
-            const row_index: usize = @intCast(@divTrunc(y - sizes.header_height, sizes.row_height));
-            if (row_index >= window.history_row_count) return 0;
-            const history_row = window.history_rows[row_index];
-            if (history_row.count > 1) {
-                running.notifications.history.unmergeRange(history_row.first, history_row.last);
-            } else {
-                activation.activate(running, history_row.hwnd);
-            }
-            return 0;
-        },
-        else => return win32.DefWindowProcA(hwnd, msg, wParam, lParam),
-    }
-}
-
-/// Ignores `color`'s alpha byte.
-fn drawLine(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawText(MAX_TEXT_LENGTH, dc, x, y, text, color & 0x00FF_FFFF);
-}
-
-/// Cut short with "..." to fit `max_width` pixels; returns the width drawn.
-fn drawFitted(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
-    var out: [MAX_TEXT_LENGTH:0]u8 = undefined;
-    const fitted = gdi_overlay.truncateTextToFit(MAX_TEXT_LENGTH, dc, &out, text, @intCast(@max(0, max_width)));
-    drawLine(dc, fitted, x, y, color);
-    return @intCast(measureTextWidth(dc, fitted));
-}
-
-fn lineHeight(dc: win32.HDC) i32 {
-    return gdi_overlay.measureTextSize(MAX_TEXT_LENGTH, dc, "Ag").cy;
-}
-
-fn measureTextWidth(dc: win32.HDC, text: []const u8) usize {
-    return gdi_overlay.measureTextWidth(MAX_TEXT_LENGTH, dc, text);
 }

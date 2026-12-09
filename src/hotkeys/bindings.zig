@@ -2,7 +2,7 @@
 const std = @import("std");
 const url = @import("../protocol/url.zig");
 
-// ID bands: 0 group cycle (2 per combo), 1000 global, 2000 character, 3000 profile, 4000 group assign, 5000 app, 6000 URL, 7000 group close, 8000 group minimize.
+// Bands 1000 IDs apart; a group cycle combo takes two.
 pub const HOTKEY_ID_CYCLE_GROUP_BASE: c_int = 0;
 
 /// IDs in the group cycle band, before it runs into the global band.
@@ -25,48 +25,55 @@ pub const HOTKEY_ID_CLOSE_GROUP_BASE: c_int = 7000;
 pub const HOTKEY_ID_MINIMIZE_GROUP_BASE: c_int = 8000;
 
 pub const GLOBAL_BINDINGS = [_]GlobalBinding{
-    .{ .action = .minimize_all, .protocol = .minimize_all, .field = "hotkeyMinimizeAll", .description = "minimize all clients" },
-    .{ .action = .close_all, .protocol = .close_all, .field = "hotkeyCloseAll", .description = "close all clients" },
-    .{ .action = .toggle_visibility, .protocol = .toggle_visibility, .field = "hotkeyToggleVisibility", .description = "toggle thumbnails visibility" },
-    .{ .action = .next_profile, .protocol = .next_profile, .field = "hotkeyNextProfile", .is_global_setting = true, .description = "cycle to next profile" },
-    .{ .action = .previous_profile, .protocol = .previous_profile, .field = "hotkeyPreviousProfile", .is_global_setting = true, .description = "cycle to previous profile" },
-    .{ .action = .toggle_exclusion, .protocol = .toggle_exclusion, .field = "hotkeyToggleExclusion", .description = "toggle character exclusion from cycling" },
-    .{ .action = .next_excluded, .protocol = .next_excluded, .field = "hotkeyNextExcluded", .description = "cycle to next excluded character" },
-    .{ .action = .previous_excluded, .protocol = .previous_excluded, .field = "hotkeyPreviousExcluded", .description = "cycle to previous excluded character" },
+    .{ .action = .minimize_all, .protocol = .minimize_all, .field = "hotkey_minimize_all", .description = "minimize all clients" },
+    .{ .action = .close_all, .protocol = .close_all, .field = "hotkey_close_all", .description = "close all clients" },
+    .{ .action = .toggle_visibility, .protocol = .toggle_visibility, .field = "hotkey_toggle_visibility", .description = "toggle thumbnails visibility" },
+    .{ .action = .next_profile, .protocol = .next_profile, .field = "hotkey_next_profile", .is_global_setting = true, .description = "cycle to next profile" },
+    .{ .action = .previous_profile, .protocol = .previous_profile, .field = "hotkey_previous_profile", .is_global_setting = true, .description = "cycle to previous profile" },
+    .{ .action = .toggle_exclusion, .protocol = .toggle_exclusion, .field = "hotkey_toggle_exclusion", .description = "toggle character exclusion from cycling" },
+    .{ .action = .next_excluded, .protocol = .next_excluded, .field = "hotkey_next_excluded", .description = "cycle to next excluded character" },
+    .{ .action = .previous_excluded, .protocol = .previous_excluded, .field = "hotkey_previous_excluded", .description = "cycle to previous excluded character" },
     SUSPEND_BINDING,
-    .{ .action = .toggle_auto_minimize, .protocol = .toggle_auto_minimize, .field = "hotkeyToggleAutoMinimize", .description = "toggle auto-minimize mode" },
-    .{ .action = .toggle_alert_mute, .protocol = .toggle_alert_mute, .field = "hotkeyToggleAlertMute", .description = "mute/unmute TTS and sound alerts" },
-    .{ .action = .cycle_notified, .protocol = .cycle_notified, .field = "hotkeyCycleNotified", .description = "cycle to most recently notified character" },
-    .{ .action = .previous_notified, .protocol = .previous_notified, .field = "hotkeyPreviousNotified", .description = "cycle backward through notified characters" },
-    .{ .action = .next_all_clients, .protocol = .next_all_clients, .field = "hotkeyCycleAllClientsForward", .is_global_setting = true, .description = "cycle forward through all logged-in clients" },
-    .{ .action = .previous_all_clients, .protocol = .previous_all_clients, .field = "hotkeyCycleAllClientsBackward", .is_global_setting = true, .description = "cycle backward through all logged-in clients" },
-    .{ .action = .next_not_logged_in, .protocol = .next_not_logged_in, .field = "hotkeyCycleNotLoggedInForward", .is_global_setting = true, .description = "cycle forward through not-logged-in clients" },
-    .{ .action = .previous_not_logged_in, .protocol = .previous_not_logged_in, .field = "hotkeyCycleNotLoggedInBackward", .is_global_setting = true, .description = "cycle backward through not-logged-in clients" },
-    .{ .action = .move_to_saved_positions, .protocol = .move_to_saved_positions, .field = "hotkeyMoveToSavedPositions", .description = "move all clients to saved positions" },
-    .{ .action = .return_to_last_app, .protocol = .return_to_last_app, .field = "hotkeyReturnToLastApp", .is_global_setting = true, .description = "return focus to the last non-EVE app" },
-    .{ .action = .next_app, .protocol = .next_app, .field = "hotkeyCycleAppsForward", .is_global_setting = true, .description = "cycle forward through the app hotkeys' running apps" },
-    .{ .action = .previous_app, .protocol = .previous_app, .field = "hotkeyCycleAppsBackward", .is_global_setting = true, .description = "cycle backward through the app hotkeys' running apps" },
-    .{ .action = .exit_app, .protocol = .exit_app, .field = "hotkeyExitApp", .description = "exit the application" },
-    .{ .action = .close_active, .protocol = .close_active, .field = "hotkeyCloseActive", .description = "close the focused client" },
-    .{ .action = .toggle_dragging, .protocol = .toggle_dragging, .field = "hotkeyToggleDragging", .description = "toggle thumbnail dragging" },
-    .{ .action = .toggle_travel_mode, .protocol = .toggle_travel_mode, .field = "hotkeyToggleTravelMode", .description = "toggle travel mode" },
-    .{ .action = .toggle_notification_history, .protocol = .toggle_notification_history, .field = "hotkeyToggleNotificationHistory", .description = "show/hide the notification history" },
-    .{ .action = .clear_notification_history, .protocol = .clear_notification_history, .field = "hotkeyClearNotificationHistory", .description = "clear the notification history" },
+    .{ .action = .toggle_auto_minimize, .protocol = .toggle_auto_minimize, .field = "hotkey_toggle_auto_minimize", .description = "toggle auto-minimize mode" },
+    .{ .action = .toggle_alert_mute, .protocol = .toggle_alert_mute, .field = "hotkey_toggle_alert_mute", .description = "mute/unmute TTS and sound alerts" },
+    .{ .action = .cycle_notified, .protocol = .cycle_notified, .field = "hotkey_cycle_notified", .description = "cycle to most recently notified character" },
+    .{ .action = .previous_notified, .protocol = .previous_notified, .field = "hotkey_previous_notified", .description = "cycle backward through notified characters" },
+    .{ .action = .next_all_clients, .protocol = .next_all_clients, .field = "hotkey_cycle_all_clients_forward", .is_global_setting = true, .description = "cycle forward through all logged-in clients" },
+    .{ .action = .previous_all_clients, .protocol = .previous_all_clients, .field = "hotkey_cycle_all_clients_backward", .is_global_setting = true, .description = "cycle backward through all logged-in clients" },
+    .{ .action = .next_not_logged_in, .protocol = .next_not_logged_in, .field = "hotkey_cycle_not_logged_in_forward", .is_global_setting = true, .description = "cycle forward through not-logged-in clients" },
+    .{ .action = .previous_not_logged_in, .protocol = .previous_not_logged_in, .field = "hotkey_cycle_not_logged_in_backward", .is_global_setting = true, .description = "cycle backward through not-logged-in clients" },
+    .{ .action = .move_to_saved_positions, .protocol = .move_to_saved_positions, .field = "hotkey_move_to_saved_positions", .description = "move all clients to saved positions" },
+    .{ .action = .return_to_last_app, .protocol = .return_to_last_app, .field = "hotkey_return_to_last_app", .is_global_setting = true, .description = "return focus to the last non-EVE app" },
+    .{ .action = .next_app, .protocol = .next_app, .field = "hotkey_cycle_apps_forward", .is_global_setting = true, .description = "cycle forward through the app hotkeys' running apps" },
+    .{ .action = .previous_app, .protocol = .previous_app, .field = "hotkey_cycle_apps_backward", .is_global_setting = true, .description = "cycle backward through the app hotkeys' running apps" },
+    .{ .action = .exit_app, .protocol = .exit_app, .field = "hotkey_exit_app", .description = "exit the application" },
+    .{ .action = .close_active, .protocol = .close_active, .field = "hotkey_close_active", .description = "close the focused client" },
+    .{ .action = .toggle_dragging, .protocol = .toggle_dragging, .field = "hotkey_toggle_dragging", .description = "toggle thumbnail dragging" },
+    .{ .action = .toggle_travel_mode, .protocol = .toggle_travel_mode, .field = "hotkey_toggle_travel_mode", .description = "toggle travel mode" },
+    .{ .action = .toggle_notification_history, .protocol = .toggle_notification_history, .field = "hotkey_toggle_notification_history", .description = "show/hide the notification history" },
+    .{ .action = .clear_notification_history, .protocol = .clear_notification_history, .field = "hotkey_clear_notification_history", .description = "clear the notification history" },
+    .{ .action = .toggle_map_panel, .protocol = .toggle_map_panel, .field = "hotkey_toggle_map_panel", .description = "show/hide the map panel" },
+    .{ .action = .toggle_intel_panel, .protocol = .toggle_intel_panel, .field = "hotkey_toggle_intel_panel", .description = "show/hide the intel panel" },
 };
 
 /// Also re-registered on its own while hotkeys are suspended, so it can resume them.
-pub const SUSPEND_BINDING = GlobalBinding{ .action = .suspend_hotkeys, .protocol = .suspend_hotkeys, .field = "hotkeySuspend", .description = "suspend/resume all hotkeys" };
+pub const SUSPEND_BINDING: GlobalBinding = .{
+    .action = .suspend_hotkeys,
+    .protocol = .suspend_hotkeys,
+    .field = "hotkey_suspend",
+    .description = "suspend/resume all hotkeys",
+};
 
 /// Characters sharing one per-character hotkey.
 pub const CharacterGroup = struct {
-    /// Owned; HotkeyManager.unregisterAll frees it.
+    /// Borrows from the registered plan.Plan.
     character_indices: []const usize,
     current_index: ?usize = null,
 };
 
 /// Hotkey groups sharing one cycle combo, cycled as one list.
 pub const GroupChain = struct {
-    /// In hotkeyGroups order; owned, HotkeyManager.unregisterAll frees it.
+    /// In hotkey_groups order; borrows from the registered plan.Plan, or from the caller for one run outside a press.
     group_indices: []const usize,
     is_forward: bool,
 };
@@ -113,6 +120,8 @@ pub const HotkeyAction = union(enum) {
     toggle_travel_mode: void,
     toggle_notification_history: void,
     clear_notification_history: void,
+    toggle_map_panel: void,
+    toggle_intel_panel: void,
     activate_app: struct {
         app_index: usize,
     },
@@ -127,7 +136,7 @@ pub const ActionTag = std.meta.Tag(HotkeyAction);
 pub const GlobalBinding = struct {
     action: ActionTag,
     protocol: url.GlobalAction,
-    /// Name of the KeyList field, on GlobalConfig when `is_global_setting`, else on the profile's Config.hotkeys.
+    /// Name of the KeyList field, on Global when `is_global_setting`, else on the profile's Config.hotkeys.
     field: []const u8,
     is_global_setting: bool = false,
     description: []const u8,
@@ -156,11 +165,11 @@ pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
 
 comptime {
     for (std.enums.values(url.GlobalAction)) |tag| {
-        var matches: usize = 0;
+        var match_count: usize = 0;
         for (GLOBAL_BINDINGS) |binding| {
-            if (binding.protocol == tag) matches += 1;
+            if (binding.protocol == tag) match_count += 1;
         }
-        if (matches != 1) @compileError("url.GlobalAction." ++ @tagName(tag) ++ " must map to exactly one global binding");
+        if (match_count != 1) @compileError("url.GlobalAction." ++ @tagName(tag) ++ " must map to exactly one global binding");
     }
 }
 
@@ -180,6 +189,6 @@ test "global hotkey IDs stay inside their band" {
 }
 
 test "bandId offsets from the band's base" {
-    try testing.expectEqual(@as(c_int, 3002), bandId(HOTKEY_ID_PROFILE_SWITCH_BASE, 2));
+    try testing.expectEqual(3002, bandId(HOTKEY_ID_PROFILE_SWITCH_BASE, 2));
     try testing.expectEqual(HOTKEY_ID_CYCLE_GROUP_BASE, bandId(HOTKEY_ID_CYCLE_GROUP_BASE, 0));
 }

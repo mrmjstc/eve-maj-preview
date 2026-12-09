@@ -1,18 +1,19 @@
-//! Changes to cycle exclusions and hotkey-group membership.
+//! Changes to cycle exclusions, check marks and hotkey-group membership.
 const win32 = @import("../platform/win32.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
 const config = @import("../config.zig");
-const manager_mod = @import("manager.zig");
+const set = @import("../thumbnail/set.zig");
+const commands_mod = @import("commands.zig");
 const log = @import("../log.zig");
 
-const HotkeyManager = manager_mod.HotkeyManager;
+const Commands = commands_mod.Commands;
+const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("hotkeys");
 
-pub fn toggleThumbnailExclusion(manager: *HotkeyManager, source_hwnd: win32.HWND) void {
-    const thumbnail_set = manager.app.thumbnail_set orelse return;
-    const thumbnail = thumbnail_set.getThumbnailBySourceHwnd(source_hwnd) orelse return;
-    const character_name = thumbnail.character_name;
+pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void {
+    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+    const character_name = client.character_name;
 
     // Exclusions are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
     if (scout.isGenericCharacterName(character_name)) {
@@ -20,53 +21,71 @@ pub fn toggleThumbnailExclusion(manager: *HotkeyManager, source_hwnd: win32.HWND
         return;
     }
 
-    _ = manager.exclusions.toggle(character_name) catch |err| {
+    const is_excluded = commands.exclusions.toggle(character_name) catch |err| {
         slog.err("Failed to toggle exclusion for '{s}': {}", .{ character_name, err });
         return;
     };
     // The excluded list's order changed, so its cycle position no longer means anything.
-    manager.cycle.excluded_index = null;
-    thumbnail_set.refreshExclusion(thumbnail);
+    commands.cycle.excluded_index = null;
+    commands.roster.bumpByName(character_name);
 
-    if (thumbnail.is_excluded_from_cycle and manager.live().exclusion.autoMinimizeExcluded) {
-        animation.showClient(manager.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
+    if (is_excluded and commands.live().exclusion.auto_minimize_excluded) {
+        animation.showClient(commands.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
     }
 
-    thumbnail_set.notify(source_hwnd, .{ .notification_type = .CycleExclusion, .state = if (thumbnail.is_excluded_from_cycle) .excluded else .included });
-
-    thumbnail_set.renderThumbnail(thumbnail) catch |err| {
-        slog.err("Failed to render thumbnail after exclusion toggle: {}", .{err});
-    };
+    commands.notifier.notify(source_hwnd, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
 
     slog.info("Toggled cycle exclusion for {s}: {s}", .{
         character_name,
-        if (thumbnail.is_excluded_from_cycle) "Excluded" else "Included",
+        if (is_excluded) "Excluded" else "Included",
     });
 }
 
-pub fn clearLoggedOutExclusion(manager: *HotkeyManager, character_name: []const u8) void {
-    if (!manager.exclusions.remove(character_name)) return;
-    manager.cycle.excluded_index = null;
+pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []const u8) void {
+    if (!commands.exclusions.remove(character_name)) return;
+    commands.cycle.excluded_index = null;
     slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
 }
 
+pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void {
+    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+    const character_name = client.character_name;
+
+    // Check marks are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
+    if (scout.isGenericCharacterName(character_name)) {
+        slog.debug("Ignoring check mark toggle for a login-screen client", .{});
+        return;
+    }
+
+    const is_checked = commands.check_marks.toggle(character_name) catch |err| {
+        slog.err("Failed to toggle check mark for '{s}': {}", .{ character_name, err });
+        return;
+    };
+    commands.roster.bumpByName(character_name);
+    slog.info("Toggled check mark for {s}: {s}", .{ character_name, if (is_checked) "Checked" else "Unchecked" });
+}
+
+pub fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
+    if (!commands.check_marks.remove(character_name)) return;
+    slog.info("Cleared check mark for {s} on logout", .{character_name});
+}
+
 /// No-op if nothing's hovered.
-pub fn assignHoveredToGroup(manager: *HotkeyManager, group_index: usize) void {
-    if (group_index >= manager.config.hotkeyGroups.items.len) {
+pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *ThumbnailSet, group_index: usize) void {
+    if (group_index >= commands.config.hotkey_groups.items.len) {
         slog.err("Failed to assign to group: index {} is out of range", .{group_index});
         return;
     }
 
-    const thumbnail_set = manager.app.thumbnail_set orelse return;
     const thumbnail = thumbnail_set.thumbnailUnderCursor() orelse {
         slog.debug("Group {} assign pressed but no thumbnail is under the cursor", .{group_index});
         return;
     };
 
-    const group = &manager.config.hotkeyGroups.items[group_index];
+    const group = &commands.config.hotkey_groups.items[group_index];
     const character_name = thumbnail.character_name;
 
-    const added = manager.store.toggleGroupMember(group_index, character_name) catch |err| {
+    const added = commands.store.toggleGroupMember(group_index, character_name) catch |err| {
         slog.err("Failed to toggle '{s}' in group {} '{s}': {}", .{ character_name, group_index, group.name, err });
         return;
     };
@@ -77,7 +96,7 @@ pub fn assignHoveredToGroup(manager: *HotkeyManager, group_index: usize) void {
     }
 
     // The old index may now point at a shifted member.
-    manager.cycle.group_cursors[group_index] = null;
+    if (group_index < commands.cycle.group_cursors.items.len) commands.cycle.group_cursors.items[group_index] = null;
 
     // Before the reflow, so the reflow's render already has the new label.
     thumbnail_set.refreshGroupBadge(thumbnail);
@@ -87,7 +106,11 @@ pub fn assignHoveredToGroup(manager: *HotkeyManager, group_index: usize) void {
         slog.err("Failed to render thumbnail after group assignment: {}", .{err});
     };
 
-    var group_label_buf: [config.HotkeyGroupConfig.DISPLAY_NAME_SIZE]u8 = undefined;
+    var group_label_buf: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_label = group.displayName(&group_label_buf, group_index);
-    thumbnail_set.notify(thumbnail.source_hwnd, .{ .notification_type = .GroupMembership, .state = if (added) .added else .removed, .target = group_label });
+    commands.notifier.notify(thumbnail.source_hwnd, .{
+        .notification_type = .group_membership,
+        .state = if (added) .added else .removed,
+        .target = group_label,
+    });
 }

@@ -1,10 +1,10 @@
 const gpu = @import("std").spirv;
 
-const Vec4f = @import("common.zig").Vec4f;
-const Vec2f = @import("common.zig").Vec2f;
-const uniform = @import("common.zig").uniform;
-const input = @import("common.zig").input;
-const output = @import("common.zig").output;
+const Vec4f = @import("spirv").Vec4f;
+const Vec2f = @import("spirv").Vec2f;
+const uniform = @import("spirv").uniform;
+const input = @import("spirv").input;
+const output = @import("spirv").output;
 
 const Viewport = extern struct { size: Vec2f };
 
@@ -55,7 +55,8 @@ export fn main() callconv(.spirv_vertex) void {
         out_half_size.* = in_size.* * @as(Vec2f, @splat(0.5));
         out_uv.* = in_size.* * (corner - @as(Vec2f, @splat(0.5)));
     } else {
-        out_half_size.* = .{ 0.0, 0.0 };
+        // EVE-Maj patch: an image's half size, which its rounded corners need.
+        out_half_size.* = in_size.* * @as(Vec2f, @splat(0.5));
         out_uv.* = in_uv0.* + (in_uv1.* - in_uv0.*) * corner;
     }
 }

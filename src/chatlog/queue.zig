@@ -1,6 +1,7 @@
 //! What the main thread and the chatlog worker send each other.
 const std = @import("std");
 const notification_mod = @import("../notifications/notification.zig");
+const universe = @import("../map/universe.zig");
 
 /// Main thread to worker; each name is owned by the command.
 pub const Command = union(enum) {
@@ -45,17 +46,37 @@ pub const SessionStart = struct {
     }
 };
 
+/// Worker to main thread: a system named in an intel channel, for the map and Intel Panel.
+pub const IntelSighting = struct {
+    system: universe.SystemIndex,
+    /// The whole message; owned, freed in deinit.
+    message: []const u8,
+    /// The message calls this system clear, rather than reporting something in it.
+    is_clear: bool,
+    /// It goes on the map; a rule's exclusions keep a line in the Intel Panel but off the map.
+    is_pinned: bool,
+    /// The first system its message names, so the Intel Panel lists the message once.
+    is_message_first: bool,
+
+    pub fn deinit(self: *IntelSighting, allocator: std.mem.Allocator) void {
+        allocator.free(self.message);
+    }
+};
+
 /// Worker to main thread, which renders the text from per-type config.
 pub const NotificationEvent = struct {
     /// Owned; freed in deinit.
     character_name: []const u8,
-    /// Its source and target are owned copies, freed in deinit.
+    /// Its source, target, channel, message and jumps are owned copies, freed in deinit.
     notification: notification_mod.Notification,
 
     pub fn deinit(self: *NotificationEvent, allocator: std.mem.Allocator) void {
         allocator.free(self.character_name);
         if (self.notification.source) |s| allocator.free(s);
         if (self.notification.target) |t| allocator.free(t);
+        if (self.notification.channel) |channel| allocator.free(channel);
+        if (self.notification.message) |message| allocator.free(message);
+        if (self.notification.jumps) |jumps| allocator.free(jumps);
     }
 };
 
@@ -67,6 +88,8 @@ pub fn Queue(comptime T: type) type {
         items: std.ArrayList(T) = .empty,
         allocator: std.mem.Allocator,
         io: std.Io,
+        /// Borrowed; set after each push, for a queue only one thread pushes to.
+        pushed: ?*bool = null,
 
         const Self = @This();
 
@@ -84,9 +107,12 @@ pub fn Queue(comptime T: type) type {
         pub fn push(self: *Self, item: T) !void {
             var owned = item;
             errdefer owned.deinit(self.allocator);
-            try self.mutex.lock(self.io);
-            defer self.mutex.unlock(self.io);
-            try self.items.append(self.allocator, owned);
+            {
+                try self.mutex.lock(self.io);
+                defer self.mutex.unlock(self.io);
+                try self.items.append(self.allocator, owned);
+            }
+            if (self.pushed) |flag| flag.* = true;
         }
 
         /// Moves everything queued into `out`, which then owns it.
@@ -118,16 +144,25 @@ test "drain moves everything queued, in order, and empties the queue" {
     }
     try queue.drain(&out);
 
-    try testing.expectEqual(@as(usize, 2), out.items.len);
+    try testing.expectEqual(2, out.items.len);
     try testing.expectEqualStrings("Alpha", out.items[0].character_name);
     try testing.expectEqualStrings("Bravo", out.items[1].character_name);
-    try testing.expectEqual(@as(usize, 0), queue.items.items.len);
+    try testing.expectEqual(0, queue.items.items.len);
 }
 
 test "deinit frees what is still queued" {
     var queue: Queue(SessionStart) = .init(testing.allocator, testing.io);
     defer queue.deinit();
     try queue.push(try sessionStart(testing.allocator, "Alpha"));
+}
+
+test "push sets the pushed flag" {
+    var pushed = false;
+    var queue: Queue(SessionStart) = .init(testing.allocator, testing.io);
+    queue.pushed = &pushed;
+    defer queue.deinit();
+    try queue.push(try sessionStart(testing.allocator, "Alpha"));
+    try testing.expect(pushed);
 }
 
 test "push frees the item when it can't be queued" {

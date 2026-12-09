@@ -1,0 +1,62 @@
+//! Settings the panels' tabs share, which every panel's section names alike and lists in one order; main thread only.
+const ui = @import("ui");
+const style = @import("../style.zig");
+const window_mod = @import("../window.zig");
+
+const Window = window_mod.Window;
+
+/// Keeps the panels' rows apart, as the search's index draws every tab in one frame.
+pub const Panel = enum { list, history, map, intel };
+
+pub const VisibilityOptions = struct {
+    /// False dims the rows, while the panel itself is off.
+    is_shown: bool = true,
+    /// False leaves out the hiding rows, e.g. for the list beside thumbnails, which hides with them.
+    has_auto_hide: bool = true,
+};
+
+/// `ref` is a session.Ref to one panel's settings section, e.g. `profile().child("map_panel")`.
+pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, options: VisibilityOptions) !void {
+    // Named by panel, as the Appearance tab shows the list's beside the thumbnails' own Visibility.
+    const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", "Where the panel opens, how see-through it is, and when it hides.", &style.section);
+    const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.visibility").indexed(@backingInt(panel)), options.is_shown);
+    try visibilityRows(window, context, ref, panel, options.has_auto_hide);
+    try group.close(context);
+    try section.close(context);
+}
+
+/// The visibility rows every panel shares, in one order, skipping any `ref`'s section lacks; for a panel sharing a section with others.
+pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, has_auto_hide: bool) !void {
+    const index = @backingInt(panel);
+    try window.bind.toggle(context, ref, "remember_position", "Remember Position");
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.remember.hint").indexed(index), "Opens the panel where you last left it.");
+    if (comptime @hasField(SettingsOf(@TypeOf(ref)), "lock_position")) {
+        try window.bind.toggle(context, ref, "lock_position", "Lock Position");
+        try window.widgets.hintText(context, ui.Key.str("knots.panel.lock.hint").indexed(index), "Its header no longer drags the panel.");
+    }
+    try window.bind.toggle(context, ref, "always_on_top", "Always on Top");
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.on_top.hint").indexed(index), "Keeps the panel above other windows, game clients included.");
+    try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.opacity.hint").indexed(index), "Lower lets you see through the panel.");
+    if (has_auto_hide) try autoHide(window, context, ref, panel);
+}
+
+/// When the panel hides by itself; `ref` as for visibility.
+fn autoHide(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
+    const index = @backingInt(panel);
+    if (comptime @hasField(SettingsOf(@TypeOf(ref)), "hide_when_no_characters")) {
+        try window.bind.toggle(context, ref, "hide_when_no_characters", "Hide When No Characters Are Logged In");
+        try window.widgets.hintText(context, ui.Key.str("knots.panel.characters.hint").indexed(index), "The panel comes back when a character logs in.");
+    }
+    try window.bind.toggle(context, ref, "hide_when_no_eve_focus", "Hide When No EVE Focus");
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.focus.hint").indexed(index), "The panel comes back when you return to EVE.");
+    const delay = try window.widgets.openGroup(context, ui.Key.str("knots.panel.delay").indexed(index), ref.get("hide_when_no_eve_focus"));
+    try window.bind.number(context, ref, "hide_debounce_ms", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.delay.hint").indexed(index), "Waits this long, so quick switches don't flicker.");
+    try delay.close(context);
+}
+
+/// The settings struct a session.Ref points into.
+fn SettingsOf(comptime Ref: type) type {
+    return @typeInfo(@FieldType(Ref, "ptr")).pointer.child;
+}
