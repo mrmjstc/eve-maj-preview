@@ -3,7 +3,11 @@
 
 # EVE-Maj Preview
 
-[![CI](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=CI)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/mrmjstc/eve-maj-preview/total)](https://github.com/mrmjstc/eve-maj-preview/releases)
+[![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
+[![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
 ![EVE-Maj Preview screenshot](http://i.mjst.cc/gzdXkLNPTb.png)
 ![EVE-Maj Preview thumbnails](http://i.mjst.cc/BGIojpNJon.gif)
