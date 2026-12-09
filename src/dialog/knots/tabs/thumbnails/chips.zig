@@ -1,4 +1,4 @@
-//! The texts a thumbnail can show, as placed on the Text Overlays preview: which settings each one reads, and its switch and settings under the preview; main thread only.
+//! The texts a thumbnail can show, as placed on the Text Overlays preview: which settings each one reads, and its switch and settings beside the parts list; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
@@ -12,6 +12,7 @@ const window_mod = @import("../../window.zig");
 
 const Window = window_mod.Window;
 
+/// Every text ends with these, so they sit in one place whichever text is selected.
 const STYLE_ROWS = [_]Row{ .sync, .font, .background };
 const WINDOW_HINT = "The rate is averaged over this time.";
 const UPDATE_INTERVAL: Row = .{ .number = .{ .field = "update_interval_ms", .label = "Update Interval", .unit = "s", .shows_seconds = true, .hint = "How often the number changes.", .tracks = true } };
@@ -28,7 +29,6 @@ pub const CHIPS = [_]Chip{
         .show_field = "shown",
         .unique_field = "uses_unique_colors",
         .rows = &([_]Row{
-            .sync,
             .{
                 .toggle = .{
                     .field = "uses_unique_colors",
@@ -37,9 +37,7 @@ pub const CHIPS = [_]Chip{
                     .hint = "Each character's name gets its own color.",
                 },
             },
-            .font,
-            .background,
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "System Name",
@@ -50,7 +48,6 @@ pub const CHIPS = [_]Chip{
         .sub_gate_field = "show_connections",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
-            .sync,
             .{
                 .toggle = .{
                     .field = "uses_unique_colors",
@@ -59,14 +56,12 @@ pub const CHIPS = [_]Chip{
                     .hint = "Each system gets its own color; System Colors overrides it.",
                 },
             },
-            .font,
-            .background,
             .{ .toggle = .{ .field = "show_connections", .label = "Show Connections", .hint = "Replaces the name with a small map of the system and those a few gates out." } },
             .{ .number = .{ .field = "connection_jumps", .label = "Connection Jumps", .unit = "jumps", .singular_unit = "jump", .hint = "How many gates out the map reaches; it stops at the region's edge." } },
             .{ .number = .{ .field = "connection_map_width", .label = "Map Width", .unit = "px", .hint = "Names that don't fit are left out, so a bigger map shows more." } },
             .{ .number = .{ .field = "connection_map_height", .label = "Map Height", .unit = "px" } },
             .{ .toggle = .{ .field = "show_connection_intel", .label = "Mark Systems With Intel", .hint = "Circles systems named in intel channels, like the map. Needs an intel rule." } },
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Group Badge",
@@ -104,7 +99,6 @@ pub const CHIPS = [_]Chip{
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "shown", .label = "Enable Combat Overlays", .section = .combat_text, .hint = "Turns on both incoming and outgoing damage." } },
             .{ .toggle = .{ .field = "show_prefix", .label = "Show IN: Prefix", .hint = "Puts IN: before the number so it's easy to tell apart." } },
-        } ++ STYLE_ROWS ++ [_]Row{
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{ .text = .{
@@ -114,7 +108,7 @@ pub const CHIPS = [_]Chip{
                 .hint = "Weapon names to ignore, separated by commas. Stops only the Taking Damage alert; the damage still counts.",
                 .tracks = true,
             } },
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Outgoing DPS",
@@ -129,10 +123,9 @@ pub const CHIPS = [_]Chip{
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "shown", .label = "Enable Combat Overlays", .section = .combat_text, .hint = "Turns on both incoming and outgoing damage." } },
             .{ .toggle = .{ .field = "show_prefix", .label = "Show OUT: Prefix", .hint = "Puts OUT: before the number so it's easy to tell apart." } },
-        } ++ STYLE_ROWS ++ [_]Row{
             RATE_WINDOW,
             UPDATE_INTERVAL,
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Mining Rate",
@@ -147,13 +140,12 @@ pub const CHIPS = [_]Chip{
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show M: Prefix", .hint = "Puts M: before the rate so it's easy to tell apart." } },
             .{ .toggle = .{ .field = "show_lasers", .label = "Show Lasers", .hint = "A circle per fitted laser, filled while it cycles." } },
-        } ++ STYLE_ROWS ++ [_]Row{
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{ .segmented = .{ .field = "m3_rate_unit", .label = "m3 Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows m3 mined per minute or per hour.", .tracks = true } },
             .{ .toggle = .{ .field = "show_isk_rate", .label = "Show ISK Rate", .hint = "Uses the Mining tab's ore prices; fetch or enter them first." } },
             .{ .segmented = .{ .field = "isk_rate_unit", .label = "ISK Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows ISK earned per minute or per hour.", .tracks = true } },
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Bounty Rate",
@@ -165,7 +157,6 @@ pub const CHIPS = [_]Chip{
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show ISK: Prefix", .hint = "Puts ISK: before the rate so it's easy to tell apart." } },
-        } ++ STYLE_ROWS ++ [_]Row{
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{
@@ -177,7 +168,7 @@ pub const CHIPS = [_]Chip{
                     .tracks = true,
                 },
             },
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Resource Usage",
@@ -189,9 +180,8 @@ pub const CHIPS = [_]Chip{
             .{ .toggle = .{ .field = "show_cpu", .label = "Show CPU %", .hint = "Just that client's share, not the whole PC's." } },
             .{ .toggle = .{ .field = "show_ram", .label = "Show RAM", .hint = "Just that client's memory, not the whole PC's." } },
             .{ .toggle = .{ .field = "show_vram", .label = "Show VRAM", .hint = "Just that client's video memory, not the whole graphics card's." } },
-        } ++ STYLE_ROWS ++ [_]Row{
             UPDATE_INTERVAL,
-        }),
+        } ++ STYLE_ROWS),
     },
     .{
         .label = "Ping",
@@ -199,9 +189,9 @@ pub const CHIPS = [_]Chip{
         .section = .ping_text,
         .tracking_section = .ping,
         .show_field = "shown",
-        .rows = &(STYLE_ROWS ++ [_]Row{
+        .rows = &([_]Row{
             UPDATE_INTERVAL,
-        }),
+        } ++ STYLE_ROWS),
     },
 };
 
@@ -265,7 +255,7 @@ pub const Chip = struct {
     /// A master switch, e.g. combat_text's `shown`, which has to be on too.
     enabled_field: ?[]const u8 = null,
     unique_field: ?[]const u8 = null,
-    /// A toggle whose later rows wait on it.
+    /// A toggle whose later rows, up to STYLE_ROWS, wait on it.
     sub_gate_field: ?[]const u8 = null,
     /// A toggle that adds sample lasers after the sample.
     lasers_field: ?[]const u8 = null,
@@ -297,6 +287,13 @@ pub const Kept = struct {
 
 comptime {
     std.debug.assert(CHIPS.len == std.enums.values(Part).len);
+    for (CHIPS) |chip| {
+        const tail = chip.rows[chip.rows.len - STYLE_ROWS.len ..];
+        for (tail, STYLE_ROWS) |row, style_row| {
+            const Tag = @typeInfo(Row).@"union".tag_type.?;
+            if (@as(Tag, row) != @as(Tag, style_row)) @compileError(chip.label ++ " doesn't end with STYLE_ROWS");
+        }
+    }
 }
 
 pub fn look(window: *Window, comptime chip: Chip) Look {
@@ -381,7 +378,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     const background_before = style_ref.get("bg_color");
 
     var is_color_disabled = false;
-    // Every row after the chip's sub-gate waits on it.
+    // The rows after the chip's sub-gate wait on it, up to the style rows.
     var gate: ?widgets.Group = null;
     inline for (chip.rows) |row| {
         switch (row) {
@@ -410,6 +407,9 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
                 if (text.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ text.field), hint);
             },
             .sync => {
+                // The style rows apply whether or not the sub-gate is on.
+                if (gate) |group| try group.close(context);
+                gate = null;
                 if (try window.widgets.checkbox(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
                     if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, index);
                 }
