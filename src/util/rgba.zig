@@ -159,8 +159,8 @@ test "halvedArgb averages a block's alpha and keeps the colour of its opaque pix
 
 test "halvedArgb averages opaque colours and clears a clear block" {
     const pixels = [_]u8{
-        0,   0,   0,   255, 200, 100, 40, 255, 0, 0, 0, 0, 0, 0, 0, 0,
-        200, 100, 40,  255, 0,   0,   0,  255, 0, 0, 0, 0, 0, 0, 0, 0,
+        0,   0,   0,  255, 200, 100, 40, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+        200, 100, 40, 255, 0,   0,   0,  255, 0, 0, 0, 0, 0, 0, 0, 0,
     };
     var out: [2]u32 = undefined;
     halvedArgb(&pixels, 4, &out);
