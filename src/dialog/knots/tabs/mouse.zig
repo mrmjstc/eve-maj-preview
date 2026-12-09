@@ -60,11 +60,11 @@ fn exclusion(window: *Window, context: *ui.Frame) !void {
 
 fn exclusionOverlay(window: *Window, context: *ui.Frame) !void {
     const thumbnail = window.session.profile().child("thumbnail");
-    try window.bind.choice(context, thumbnail, "exclusion_overlay_style", "Overlay Style");
+    try window.bind.choice(context, thumbnail, "exclusion_overlay_style", "Mark Style");
     try window.widgets.hintText(context, .src(@src()), "How excluded thumbnails are marked.");
-    try window.bind.rgb(context, thumbnail, "exclusion_overlay_color", "Overlay Color");
+    try window.bind.rgb(context, thumbnail, "exclusion_overlay_color", "Mark Color");
     try window.widgets.hintText(context, .src(@src()), "The tint laid over excluded thumbnails.");
-    try window.bind.alphaSlider(context, thumbnail, "exclusion_overlay_color", "Overlay Opacity");
+    try window.bind.alphaSlider(context, thumbnail, "exclusion_overlay_color", "Mark Opacity");
     try window.widgets.hintText(context, .src(@src()), "How strongly excluded thumbnails are tinted.");
 }
 
@@ -81,10 +81,10 @@ fn checkMark(window: *Window, context: *ui.Frame) !void {
 
 fn checkMarkOverlay(window: *Window, context: *ui.Frame) !void {
     const thumbnail = window.session.profile().child("thumbnail");
-    try window.bind.choice(context, thumbnail, "check_mark_overlay_style", "Check Mark Style");
+    try window.bind.choice(context, thumbnail, "check_mark_overlay_style", "Mark Style");
     try window.widgets.hintText(context, .src(@src()), "How checked thumbnails are marked.");
-    try window.bind.rgb(context, thumbnail, "check_mark_overlay_color", "Check Mark Color");
+    try window.bind.rgb(context, thumbnail, "check_mark_overlay_color", "Mark Color");
     try window.widgets.hintText(context, .src(@src()), "The color the check is drawn in.");
-    try window.bind.alphaSlider(context, thumbnail, "check_mark_overlay_color", "Check Mark Opacity");
+    try window.bind.alphaSlider(context, thumbnail, "check_mark_overlay_color", "Mark Opacity");
     try window.widgets.hintText(context, .src(@src()), "How solid the check is drawn.");
 }
