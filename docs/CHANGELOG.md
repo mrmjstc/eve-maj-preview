@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.10] - 2026-12-09
 
 ### Added
 - Intel Map: region and New Eden map with live intel, characters, Sov, incursions, storms, jump ranges, routes, pinned systems and search
