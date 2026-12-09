@@ -43,6 +43,7 @@
 - Mining Idle is now Laser Idle: fires when a laser sits idle while another keeps mining
 - Eve Stars: token stored encrypted, and avoided systems come from your Eve Stars saved list
 - Systems, Travel Mode jumps and activity readings survive a profile switch
+- Group badges and the Compressed and Docking game events are off by default
 
 ### Fixed
 - Placement: Unassigned and Login Screen show which space takes their characters instead of a No region warning

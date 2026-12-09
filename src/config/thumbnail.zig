@@ -60,7 +60,7 @@ pub const SystemNameText = struct {
 
 /// The names of the badge-enabled hotkey groups the character is in.
 pub const QuickGroupBadgeText = struct {
-    shown: bool = true,
+    shown: bool = false,
     color: u32 = 0xFF44FF44,
     style: TextStyle(.{ .position = .right_center }) = .{},
 

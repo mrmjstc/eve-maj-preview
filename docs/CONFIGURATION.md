@@ -171,7 +171,7 @@ Names of the character's hotkey groups that have `showBadge` (unnamed groups sho
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `shown` | bool | `true` | | |
+| `shown` | bool | `false` | | |
 | `color` | colour | `0xFF44FF44` | | |
 | `style` | text style | `RightCenter` | | |
 
@@ -280,7 +280,7 @@ A key left out takes that type's own default.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `enabled` | bool | `true` | | |
+| `enabled` | bool | `true`; `false` for `MiningCompression` and `Docking` | | |
 | `showText` | bool | `true` | | Show the text on thumbnails and the client list. Off keeps the border, sound, speech and history entry. |
 | `durationMs` | int | `10000`; `3000` for user-action types | 0–60000 | |
 | `throttleMs` | int | `10000`; `60000` for `TakingDamage`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |

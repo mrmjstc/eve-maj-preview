@@ -42,6 +42,7 @@ pub const Alert = struct {
     fn defaultFor(notification_type: notification.Kind) Alert {
         if (notification.isUserAction(notification_type)) return .{ .duration_ms = 3000, .throttle_ms = 0 };
         if (notification_type == .taking_damage) return .{ .throttle_ms = TAKING_DAMAGE_THROTTLE_MS };
+        if (notification_type == .mining_compression or notification_type == .docking) return .{ .enabled = false };
         return if (notification.notificationCategory(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
     }
 
@@ -265,14 +266,15 @@ test "unknown alert types are skipped and a non-object leaves every default" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    var unknown = try parseTestConfigs(arena, "{\"RemovedType\":{\"enabled\":false},\"Docking\":{\"enabled\":false}}");
+    var unknown = try parseTestConfigs(arena, "{\"RemovedType\":{\"enabled\":false},\"Decloak\":{\"enabled\":false}}");
     defer unknown.deinit(testing.allocator);
-    try testing.expect(!unknown.get(.docking).enabled);
+    try testing.expect(!unknown.get(.decloak).enabled);
     try testing.expect(unknown.get(.fleet_invite).enabled);
     var not_object = try parseTestConfigs(arena, "[]");
     defer not_object.deinit(testing.allocator);
     try testing.expectEqual(3000, not_object.get(.profile_switch).duration_ms);
-    try testing.expect(not_object.get(.docking).enabled);
+    try testing.expect(not_object.get(.decloak).enabled);
+    try testing.expect(!not_object.get(.docking).enabled);
 }
 
 test "toWire then fromWire keeps every type's settings" {
