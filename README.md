@@ -9,8 +9,8 @@
 [![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
 [![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
-![EVE-Maj Preview screenshot](http://i.mjst.cc/gzdXkLNPTb.png)
-![EVE-Maj Preview thumbnails](http://i.mjst.cc/BGIojpNJon.gif)
+![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
+![EVE-Maj Preview thumbnails](http://i.mjst.cc/IAfbC0m7wR.gif)
 
 A *very* lightweight Windows tool for displaying DWM-based thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
