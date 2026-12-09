@@ -120,8 +120,14 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try matching.close(context);
 
     const timing = try window.widgets.openSubsection(context, .str("knots.chat_alerts.timing"), "Timing", "How long the alert shows, and how soon it can show again.");
-    try window.bind.number(context, alert, "duration_ms", "Duration", .{ .shows_seconds = true, .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "How long the alert shows; 0 keeps it until dismissed.");
+    // Keyed like Game Events' own Duration, which the search's index draws in the same frame, so only its words go in.
+    if (window.search.needsIndex()) {
+        window.search.captureText(lang.text("Duration"));
+        window.search.captureText(lang.text("How long the alert shows; 0 keeps it until dismissed."));
+    } else {
+        try window.bind.number(context, alert, "duration_ms", "Duration", .{ .shows_seconds = true, .unit = "s" });
+        try window.widgets.hintText(context, .src(@src()), "How long the alert shows; 0 keeps it until dismissed.");
+    }
     try window.bind.number(context, entry, "cooldown_ms", "Cooldown", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "The same system or keyword stays quiet for this long.");
     try timing.close(context);
