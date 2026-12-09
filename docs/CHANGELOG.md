@@ -23,6 +23,7 @@
 - About: Report a bug and Request a feature links
 - Hotkeys tab: show only the hotkeys that are set
 - Alert Options: Test Voice reads a sample alert with the current speech settings
+- Settings sidebar: jump to any section of the open tab
 - Rounded text overlay backgrounds, square where they touch the thumbnail's edges
 
 ### Changed

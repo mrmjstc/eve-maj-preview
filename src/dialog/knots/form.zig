@@ -51,6 +51,8 @@ const Offered = struct {
 /// One window's, reset as each opens.
 pub const State = struct {
     is_close_prompt_open: bool = false,
+    /// The tab whose sections widgets listed last frame, which the sidebar lists under it.
+    listed_tab: ?Tab = null,
 };
 
 /// Kept from one opening of the window to the next.
@@ -106,13 +108,20 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     } else {
         scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, style.content_scroll);
     }
+    window.form.listed_tab = null;
     if (window.search.needsIndex()) {
         try indexTabs(window, context, offered);
     } else {
         if (window.search.isActive() and !window.search.tabHasMatches(window.kept.form.tab)) {
             if (window.search.firstMatchingTab()) |first| selectTab(window, context, first);
         }
-        try showTab(window, context, window.kept.form.tab);
+        const tab = window.kept.form.tab;
+        // A tab that fills the content area doesn't scroll to its sections.
+        if (!tab.fills()) {
+            window.widgets.listSections();
+            window.form.listed_tab = tab;
+        }
+        try showTab(window, context, tab);
     }
     if (scroll) |pane| try pane.close(context);
     if (fill) |content| try content.close(context);
@@ -201,6 +210,7 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
             });
         }
         try tabItem(window, context, tab);
+        if (tab == window.kept.form.tab and window.form.listed_tab == tab) try sectionLinks(window, context);
     }
     try tabs.close(context);
     const foot = Rect{ .key = .src(@src()), .style = &style.sidebar_foot };
@@ -255,6 +265,26 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
     });
     try item.close(context);
     if (response.clicked and !is_active) selectTab(window, context, tab);
+}
+
+/// Under the open tab, its sections to jump to; one section has nothing to jump between.
+fn sectionLinks(window: *Window, context: *ui.Frame) !void {
+    const links = window.widgets.sectionLinks();
+    if (links.len < 2) return;
+    for (links, 0..) |link, index| {
+        const item = Button{ .key = ui.Key.str("knots.tab.section").indexed(index), .style = &style.tab_section };
+        const response = try item.openResponse(context);
+        const shown = lang.text(link.title);
+        try context.ui().setAccessibilityName(response.id, shown);
+        try context.e(Text{
+            .selectable = false,
+            .key = ui.Key.str("knots.tab.section.label").indexed(index),
+            .content = shown,
+            .style = if (response.hovered) &style.tab_section_label_lit else &style.tab_section_label,
+        });
+        try item.close(context);
+        if (response.clicked) try window.widgets.scrollTabToSection(context, link.id);
+    }
 }
 
 /// The new tab starts at its top.

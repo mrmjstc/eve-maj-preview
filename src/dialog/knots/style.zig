@@ -194,6 +194,20 @@ pub const tab_category_text: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs,
 pub const tab_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT_SECONDARY } };
 pub const tab_label_lit: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
 pub const tab_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fixed(glyphs.TAB_SIZE) };
+/// A section of the open tab listed under it, its text lined up with the tab's label.
+pub const tab_section: Style = .{
+    .width = .grow(),
+    .justify = .start,
+    .padding = .init(3, 12, 3, tab_item.padding.?.left() + glyphs.TAB_SIZE + tab_item.gap.?),
+    .background = .transparent,
+    .radius = .md,
+    // Clips a heading too long for the sidebar, which is sized to the tab names alone.
+    .overflow = .hidden,
+    .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
+    .active = &.{ .state_layer = 0 },
+};
+pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = MUTED } };
+pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
 
 /// Pads the column's top and bottom, not the pane's, so the pane's height compares straight against it.
 pub const content_scroll: ScrollPane = .{

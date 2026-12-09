@@ -43,6 +43,12 @@ const ROW_CONTROLS_INDEX = 13;
 const MAX_PENDING_SCROLLS = 4;
 /// Past any pane's height; layout clamps a scroll offset to the content, so this lands at its end.
 const SCROLL_TO_END: f32 = 1e9;
+/// Most sections the sidebar lists under the open tab; a tab's later ones go unlisted.
+const MAX_SECTION_LINKS = 16;
+/// How long a heading jumped to from the sidebar stays in the accent colour.
+const SECTION_FLASH_HOLD_MS = 500;
+/// How long it then takes to fade back to its own colour.
+const SECTION_FLASH_FADE_MS = 500;
 /// A dropdown's widest; longer names are clipped rather than stretching the row.
 const SELECT_MAX_WIDTH: f32 = 300;
 /// rowSelect's floor, so a section's dropdowns line up.
@@ -376,6 +382,26 @@ const Modes = struct {
     is_undivided: bool = false,
 };
 
+/// A section heading in the open tab, which the sidebar lists to jump to.
+pub const SectionLink = struct {
+    /// The section's key hash, whose measured box says where it sits.
+    id: u64,
+    /// English, translated when drawn; borrows the caller's string literal.
+    title: []const u8,
+};
+
+/// The open tab's sections, in the order they're drawn.
+const SectionLinks = struct {
+    links: [MAX_SECTION_LINKS]SectionLink = undefined,
+    count: usize = 0,
+
+    fn add(self: *SectionLinks, section: SectionLink) void {
+        if (self.count == MAX_SECTION_LINKS) return;
+        self.links[self.count] = section;
+        self.count += 1;
+    }
+};
+
 /// What the frame being drawn has open.
 const Open = struct {
     /// Set by openFillingTab, whose content leaves its right margin to each section and notice.
@@ -395,6 +421,8 @@ const Open = struct {
     binding_row: ?BindingRow = null,
     /// The settings row's shown label, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
     row_label: ?[]const u8 = null,
+    /// Set by listSections: sections opened from here on are recorded for the sidebar.
+    is_listing_sections: bool = false,
 };
 
 /// Measured by one frame for the next, which beginFrame hands over.
@@ -410,6 +438,10 @@ const Carried = struct {
     /// Every master list's width this frame: wide enough for last frame's widest footer and row names.
     roster_width: f32 = style.ROSTER_WIDTH,
     roster_width_next: f32 = style.ROSTER_WIDTH,
+    /// This frame's listed sections, recorded while is_listing_sections.
+    sections: SectionLinks = .{},
+    /// Last frame's, which the sidebar lists, since it's drawn before the tab.
+    sections_before: SectionLinks = .{},
 };
 
 /// A row being dragged to a new place in its list.
@@ -438,6 +470,9 @@ const Pending = struct {
     reorder: ?Reorder = null,
     /// Set by requestTab; see takeTabTarget.
     tab_target: ?TabTarget = null,
+    /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
+    flash_section: ?u64 = null,
+    flash_start_ms: i64 = 0,
 };
 
 pub const Widgets = struct {
@@ -461,7 +496,18 @@ pub const Widgets = struct {
             .row_hints_before = previous.row_hints,
             .detail_column = previous.detail_column_next,
             .roster_width = previous.roster_width_next,
+            .sections_before = previous.sections,
         };
+    }
+
+    /// The sections opened from here on this frame are listed in the sidebar on the next.
+    pub fn listSections(self: *Widgets) void {
+        self.open.is_listing_sections = true;
+    }
+
+    /// Last frame's listed sections; borrows from self until the next beginFrame.
+    pub fn sectionLinks(self: *const Widgets) []const SectionLink {
+        return self.carried.sections_before.links[0..self.carried.sections_before.count];
     }
 
     /// After the frame has drawn: logs a mode a caller didn't put back, or a section or row it didn't close.
@@ -771,6 +817,20 @@ pub const Widgets = struct {
         if (self.pending.scroll_to_end_count == MAX_PENDING_SCROLLS) return;
         self.pending.scroll_to_end[self.pending.scroll_to_end_count] = id;
         self.pending.scroll_to_end_count += 1;
+    }
+
+    /// Scrolls the open tab so section `id` sits where its first section does, and flashes its heading; a section not yet measured only flashes.
+    pub fn scrollTabToSection(self: *Widgets, context: *ui.Frame, id: u64) !void {
+        const ui_state = context.ui();
+        self.pending.flash_section = id;
+        self.pending.flash_start_ms = ui_state.input.now_ms;
+        context.requestRedraw();
+        const section = ui_state.state.get(.measured, id) orelse return;
+        const pane = measuredBox(ui_state, TAB_CONTENT_KEY);
+        const content = measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1));
+        const top_padding = comptime style.content_scroll.content.padding.?.top();
+        const offset = std.math.clamp(section.box.y() - content.y() - top_padding, 0, @max(0, content.h() - pane.h()));
+        (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, TAB_CONTENT_KEY.hash())).offset = .{ 0, offset };
     }
 
     /// Keeps a scrollbar gutter only while scrolling, so rows otherwise reach the edge.
@@ -1118,6 +1178,7 @@ pub const Widgets = struct {
         self.search.captureText(lang.text(hint));
         // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
         const is_hidden = !self.search.sectionMatches(id);
+        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = title });
         // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
         const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
         const is_inset = self.open.is_in_filling_tab and !is_edge_columns;
@@ -1130,7 +1191,7 @@ pub const Widgets = struct {
         _ = try intro.open(context);
         const title_row = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
         _ = try title_row.open(context);
-        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = &style.heading });
+        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, id) });
         switch (scope) {
             .profile => {},
             .all_profiles => {
@@ -1165,6 +1226,26 @@ pub const Widgets = struct {
         self.open.section_row_count = 0;
         self.open.last_labelled_row = null;
         return .{ .widgets = self, .block = block, .card = card, .picked = picked };
+    }
+
+    /// style.heading, or while section `id` flashes, the accent fading back to its colour.
+    fn headingStyle(self: *Widgets, context: *ui.Frame, id: u64) !*const ui.Style {
+        if (self.pending.flash_section != id) return &style.heading;
+        const elapsed = context.ui().input.now_ms - self.pending.flash_start_ms;
+        if (elapsed >= SECTION_FLASH_HOLD_MS + SECTION_FLASH_FADE_MS) {
+            self.pending.flash_section = null;
+            return &style.heading;
+        }
+        // Nothing else redraws the window while the colour fades.
+        context.requestRedraw();
+        const fade_fraction: f32 = @as(f32, @floatFromInt(@max(0, elapsed - SECTION_FLASH_HOLD_MS))) / SECTION_FLASH_FADE_MS;
+        const accent = context.ui().theme.primary;
+        const own = style.heading.foreground.?.color;
+        var color: ui.Color = undefined;
+        for (&color.value, accent.value, own.value) |*channel, from, to| channel.* = std.math.lerp(from, to, fade_fraction);
+        const flashing = try context.arena().create(ui.Style);
+        flashing.* = style.heading.with(.{ .foreground = .{ .color = color } });
+        return flashing;
     }
 
     fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, action: SwitchAction, is_checked: *bool) !LinkedSwitch {
