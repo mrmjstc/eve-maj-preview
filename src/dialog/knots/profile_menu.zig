@@ -291,7 +291,7 @@ fn selectChevron(arena: std.mem.Allocator, points_up: bool) ![]const Canvas.Draw
 fn glyph(context: *ui.Frame, key: ui.Key, which: glyphs.Glyph, tint: Color) !void {
     try context.e(Canvas{
         .key = key,
-        .commands = try glyphs.commands(context.arena(), which, glyphs.ICON_SIZE, try glyphs.snapOffset(context, key), tint.value),
+        .commands = try glyphs.commands(context.arena(), which, glyphs.ICON_SIZE, tint.value),
         .style = &style.menu_glyph,
     });
 }

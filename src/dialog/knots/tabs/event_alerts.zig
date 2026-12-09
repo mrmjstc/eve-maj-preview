@@ -104,7 +104,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     const border_options = try window.widgets.openGroup(context, .src(@src()), ref.get("show_border"));
     try window.bind.toggle(context, ref, "flash_border", "Flash Border");
     try window.widgets.hintText(context, .src(@src()), "Makes the border blink.");
-    const defaults = config.Thumbnail{};
+    const defaults: config.Thumbnail = .{};
     try window.bind.optionalColor(context, ref, "border_color", "Border Color", defaults.inactive_border_color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
@@ -389,7 +389,7 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
     const glyph_key = widgets.partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), glyph, style.ROSTER_MARKER_SIZE, try glyphs.snapOffset(context, glyph_key), style.MUTED.value),
+        .commands = try glyphs.commands(context.arena(), glyph, style.ROSTER_MARKER_SIZE, style.MUTED.value),
         .style = &style.roster_marker,
     });
     try tooltip.close(context);

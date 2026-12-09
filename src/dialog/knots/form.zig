@@ -245,7 +245,7 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
     const glyph_key = ui.Key.str("knots.tab.glyph").indexed(index);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), tint.value),
+        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, tint.value),
         .style = &style.tab_glyph,
     });
     try context.e(Text{

@@ -76,7 +76,7 @@ fn captionButton(context: *ui.Frame, which: CaptionButton, glyph: glyphs.Glyph, 
     const glyph_key = widgets.partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), glyph, glyphs.ICON_SIZE, try glyphs.snapOffset(context, glyph_key), tint.value),
+        .commands = try glyphs.commands(context.arena(), glyph, glyphs.ICON_SIZE, tint.value),
         .style = &style.caption_glyph,
     });
     try button.close(context);

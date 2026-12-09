@@ -268,7 +268,7 @@ fn tabItem(context: *ui.Frame, controls: *Controls, tab: Tab) !void {
     const glyph_key = ui.Key.str("sim.tab.glyph").indexed(index);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), tint.value),
+        .commands = try glyphs.commands(context.arena(), tab.glyph(), glyphs.TAB_SIZE, tint.value),
         .style = &style.tab_glyph,
     });
     try context.e(Text{
@@ -349,7 +349,7 @@ fn clientRow(context: *ui.Frame, fleet: *const Fleet, client: *fleet_mod.Client,
         const glyph_key = widgets_mod.partKey(key, .glyph);
         try context.e(Canvas{
             .key = glyph_key,
-            .commands = try glyphs.commands(context.arena(), .check, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), context.ui().theme.primary.value),
+            .commands = try glyphs.commands(context.arena(), .check, glyphs.TAB_SIZE, context.ui().theme.primary.value),
             .style = &style.tab_glyph,
         });
     }

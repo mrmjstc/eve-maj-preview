@@ -315,7 +315,7 @@ pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, size: i3
     const side: f32 = @floatFromInt(size);
     const glyph_style = try arena.create(ui.Style);
     glyph_style.* = .{ .width = .fixed(side), .height = .fixed(side) };
-    try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, try glyphs.snapOffset(context, key), color_convert.fromArgb(argb).value), .style = glyph_style });
+    try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, color_convert.fromArgb(argb).value), .style = glyph_style });
 }
 
 /// Mining's lasers as the panels and thumbnails draw them beside text `font_size` real pixels tall, at `scale`.
@@ -358,7 +358,7 @@ fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const 
     glyph_style.* = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
     try context.e(Canvas{
         .key = key.indexed(1),
-        .commands = try glyphs.commands(arena, .chevron_down, glyphs.ICON_SIZE, try glyphs.snapOffset(context, key.indexed(1)), color_convert.fromArgb(palette.MUTED).value),
+        .commands = try glyphs.commands(arena, .chevron_down, glyphs.ICON_SIZE, color_convert.fromArgb(palette.MUTED).value),
         .style = glyph_style,
     });
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, palette.TEXT, scaled(scale, palette.FONT_SIZE), .{ .is_bold = true }) });
@@ -381,7 +381,7 @@ fn stageTools(context: *ui.Frame, key: ui.Key, scale: f32, shows_off: *bool) !vo
     const glyph_key = key.indexed(3);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(arena, .eye, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), (if (shows_off.*) style.TEXT else style.MUTED).value),
+        .commands = try glyphs.commands(arena, .eye, glyphs.TAB_SIZE, (if (shows_off.*) style.TEXT else style.MUTED).value),
         .style = &style.bench_eye_glyph,
     });
     try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = label });

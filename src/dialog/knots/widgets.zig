@@ -1531,7 +1531,7 @@ pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
     const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, try glyphs.snapOffset(context, glyph_key), style.MUTED.value),
+        .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, style.MUTED.value),
         .style = &style.drag_grip,
     });
     try handle.close(context);
@@ -1547,7 +1547,7 @@ pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: 
     const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, try glyphs.snapOffset(context, glyph_key), color.value),
+        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, color.value),
         .style = &style.tab_glyph,
     });
     if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
