@@ -15,11 +15,80 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
+const Text = ui.component.Text;
 const KeyList = key_list.KeyList;
 const Window = window_mod.Window;
 
 const DOTLAN_URL = "https://evemaps.dotlan.net/";
 const ADASHBOARD_URL = "https://adashboard.info/intel";
+
+const CLIENT_CYCLING_ROWS = [_]Row{
+    .{ .pair = .{ .previous = "hotkey_cycle_all_clients_backward", .next = "hotkey_cycle_all_clients_forward", .hint = "Every logged-in client, in Characters tab order." } },
+    .{ .pair = .{ .previous = "hotkey_cycle_not_logged_in_backward", .next = "hotkey_cycle_not_logged_in_forward", .hint = "Clients at the login screen, oldest logout first." } },
+};
+const SPECIAL_CYCLING_ROWS = [_]Row{
+    .{ .pair = .{ .previous = "hotkey_previous_excluded", .next = "hotkey_next_excluded", .hint = "Steps through only the characters you've excluded." } },
+    .{ .pair = .{ .previous = "hotkey_previous_notified", .next = "hotkey_cycle_notified", .hint = "Characters with a recent alert. Set how recent on the Alert Options tab." } },
+    .{ .binding = .{ .field = "hotkey_toggle_exclusion", .hint = "Acts on the EVE window you're in, not the thumbnail under the mouse." } },
+};
+/// Close All comes first, with its own switches under it, so it's drawn apart from these.
+const CLOSE_ALL_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_close_all", .hint = "Closes every EVE client, except those set below." } },
+};
+const WINDOW_ACTION_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_close_active", .hint = "Closes the EVE client you're in." } },
+    .{ .binding = .{ .field = "hotkey_minimize_all", .hint = "Minimizes every EVE client at once." } },
+    .{ .binding = .{ .field = "hotkey_toggle_visibility", .hint = "Hides or shows all thumbnails." } },
+    .{ .binding = .{ .field = "hotkey_toggle_auto_minimize", .hint = "Lasts until restart; it isn't saved." } },
+    .{ .binding = .{ .field = "hotkey_move_to_saved_positions", .hint = "Uses the window positions saved on the Characters tab." } },
+};
+const MODE_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_toggle_dragging", .hint = "Lets you move thumbnails with the mouse." } },
+    .{ .binding = .{ .field = "hotkey_toggle_travel_mode", .hint = "Alerts you when a character is left behind on a jump." } },
+};
+const PANEL_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_toggle_notification_history", .hint = "Shows or hides the alert history." } },
+    .{ .binding = .{ .field = "hotkey_clear_notification_history", .hint = "Empties the alert history." } },
+    .{ .binding = .{ .field = "hotkey_toggle_map_panel", .hint = "Shows or hides the map." } },
+    .{ .binding = .{ .field = "hotkey_toggle_intel_panel", .hint = "Shows or hides the intel panel." } },
+};
+const SUSPEND_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_suspend", .hint = "This hotkey keeps working while the others are off." } },
+    .{ .binding = .{ .field = "hotkey_toggle_alert_mute", .hint = "Mutes spoken and sound alerts until restart. Also in the tray menu." } },
+    .{ .binding = .{ .field = "hotkey_exit_app", .hint = "Closes EVE-Maj Preview; your EVE clients stay open." } },
+};
+const PROFILE_ROWS = [_]Row{
+    .{ .pair = .{ .previous = "hotkey_previous_profile", .next = "hotkey_next_profile", .hint = "Loads the previous or next profile." } },
+};
+const OUTSIDE_ROWS = [_]Row{
+    .{ .pair = .{ .previous = "hotkey_cycle_apps_backward", .next = "hotkey_cycle_apps_forward", .hint = "Steps through the running apps below, in order." } },
+    .{ .binding = .{ .field = "hotkey_return_to_last_app", .hint = "Jumps back to the app you used before EVE." } },
+};
+
+/// A fixed hotkey setting's row, or a backward and forward pair's two, with the hint each shows.
+const Row = union(enum) {
+    binding: struct { field: []const u8, hint: []const u8 },
+    pair: struct { previous: []const u8, next: []const u8, hint: []const u8 },
+};
+
+/// How many keys each section has set, for the filter's count and which sections it leaves out.
+const BoundCounts = struct {
+    client_cycling: usize,
+    special_cycling: usize,
+    window_actions: usize,
+    modes: usize,
+    panels: usize,
+    suspend_exit: usize,
+    profile_switching: usize,
+    outside: usize,
+    apps: usize,
+    urls: usize,
+
+    fn total(self: BoundCounts) usize {
+        return self.client_cycling + self.special_cycling + self.window_actions + self.modes + self.panels +
+            self.suspend_exit + self.profile_switching + self.outside + self.apps + self.urls;
+    }
+};
 
 /// Stands in for a session.Ref for one profile's switch hotkey, which is only saved while it's bound.
 const ProfileSwitch = struct {
@@ -96,6 +165,8 @@ pub const State = struct {
     picker: ?window_picker.Picker = null,
     /// The URL hotkey Add URL Hotkey just added, kept while blank until its box has had focus.
     fresh_url_index: ?usize = null,
+    /// Only rows with a key set are drawn, and sections without any are left out.
+    is_bound_only: bool = false,
 
     pub fn deinit(self: *State) void {
         window_picker.close(&self.picker);
@@ -105,106 +176,171 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile_hotkeys = window.session.profile().child("hotkeys");
     const global = window.session.global();
-
-    const system = try window.widgets.openSection(context, "Hotkey System", "Controls how the hotkeys below are registered and triggered.", &style.section);
-    try window.bind.toggle(context, profile_hotkeys, "require_eve_focus", "Require EVE Focus");
-    try window.widgets.hintText(context, .src(@src()), "Stops hotkeys clashing with other apps.");
-    try window.bind.toggle(context, profile_hotkeys, "allow_hotkey_auto_repeat", "Repeat Hotkey While Held");
-    try window.widgets.hintText(context, .src(@src()), "When off, holding a key fires it once.");
-    try window.bind.toggle(context, profile_hotkeys, "exact_hotkey_modifiers", "Match Modifiers Exactly");
-    try window.widgets.hintText(context, .src(@src()), "A hotkey on 1 won't fire on Alt+1, so Alt+1 still reaches the game.");
-    try system.close(context);
-
-    const clients = try window.widgets.openSharedSection(context, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", &style.section);
-    try window.bind.toggle(context, global, "cycle_all_clients_respect_exclusions", "Skip Excluded Characters");
-    try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
-    try pair(window, context, global, "hotkey_cycle_all_clients_backward", "hotkey_cycle_all_clients_forward", "Every logged-in client, in Characters tab order.");
-    try pair(window, context, global, "hotkey_cycle_not_logged_in_backward", "hotkey_cycle_not_logged_in_forward", "Clients at the login screen, oldest logout first.");
-    try clients.close(context);
-
-    const cycling = try window.widgets.openSection(context, "Special Cycling", "Step through the excluded characters, or the ones that recently notified.", &style.section);
-    try pair(window, context, profile_hotkeys, "hotkey_previous_excluded", "hotkey_next_excluded", "Steps through only the characters you've excluded.");
-    try pair(window, context, profile_hotkeys, "hotkey_previous_notified", "hotkey_cycle_notified", "Characters with a recent alert. Set how recent on the Alert Options tab.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_exclusion");
-    try window.widgets.hintText(context, .src(@src()), "Acts on the EVE window you're in, not the thumbnail under the mouse.");
-    try cycling.close(context);
-
-    const actions = try window.widgets.openSection(context, "Window Actions", "Close or minimize clients, hide thumbnails, or restore saved positions.", &style.section);
-    try binding(window, context, profile_hotkeys, "hotkey_close_all");
-    try window.widgets.hintText(context, .src(@src()), "Closes every EVE client, except those set below.");
-    const close_all = window.session.profile().child("close_all");
-    {
-        // Its own switches, so they read as part of its row.
-        const was_undivided = window.widgets.useUndividedRows(true);
-        defer _ = window.widgets.useUndividedRows(was_undivided);
-        try window.bind.toggle(context, close_all, "exclude_cycle_excluded_clients", "Skip Excluded Characters");
-        try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
-        try window.bind.toggle(context, close_all, "exclude_login_screen_clients", "Skip Logged-Out Clients");
-        try window.widgets.hintText(context, .src(@src()), "Leaves clients at the login screen running.");
+    const counts: BoundCounts = .{
+        .client_cycling = boundCount(global, &CLIENT_CYCLING_ROWS),
+        .special_cycling = boundCount(profile_hotkeys, &SPECIAL_CYCLING_ROWS),
+        .window_actions = boundCount(profile_hotkeys, &CLOSE_ALL_ROWS) + boundCount(profile_hotkeys, &WINDOW_ACTION_ROWS),
+        .modes = boundCount(profile_hotkeys, &MODE_ROWS),
+        .panels = boundCount(profile_hotkeys, &PANEL_ROWS),
+        .suspend_exit = boundCount(profile_hotkeys, &SUSPEND_ROWS),
+        .profile_switching = boundCount(global, &PROFILE_ROWS) + boundProfileSwitches(window),
+        .outside = boundCount(global, &OUTSIDE_ROWS),
+        .apps = boundEntries(global.ptr.app_hotkeys.items),
+        .urls = boundEntries(global.ptr.url_hotkeys.items),
+    };
+    try filterRow(window, context, counts.total());
+    const is_bound_only = window.hotkeys.is_bound_only;
+    if (is_bound_only and counts.total() == 0) {
+        try window.widgets.paragraph(context, .src(@src()), "No hotkeys are set yet. Choose All to set one.");
+        return;
     }
-    try binding(window, context, profile_hotkeys, "hotkey_close_active");
-    try window.widgets.hintText(context, .src(@src()), "Closes the EVE client you're in.");
-    try binding(window, context, profile_hotkeys, "hotkey_minimize_all");
-    try window.widgets.hintText(context, .src(@src()), "Minimizes every EVE client at once.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_visibility");
-    try window.widgets.hintText(context, .src(@src()), "Hides or shows all thumbnails.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_auto_minimize");
-    try window.widgets.hintText(context, .src(@src()), "Lasts until restart; it isn't saved.");
-    try binding(window, context, profile_hotkeys, "hotkey_move_to_saved_positions");
-    try window.widgets.hintText(context, .src(@src()), "Uses the window positions saved on the Characters tab.");
-    try actions.close(context);
 
-    const modes = try window.widgets.openSection(context, "Modes", "Turn thumbnail dragging or Travel Mode on and off. Also in the tray menu.", &style.section);
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_dragging");
-    try window.widgets.hintText(context, .src(@src()), "Lets you move thumbnails with the mouse.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_travel_mode");
-    try window.widgets.hintText(context, .src(@src()), "Alerts you when a character is left behind on a jump.");
-    try modes.close(context);
+    if (!is_bound_only) {
+        const system = try window.widgets.openSection(context, "Hotkey System", "Controls how the hotkeys below are registered and triggered.", &style.section);
+        try window.bind.toggle(context, profile_hotkeys, "require_eve_focus", "Require EVE Focus");
+        try window.widgets.hintText(context, .src(@src()), "Stops hotkeys clashing with other apps.");
+        try window.bind.toggle(context, profile_hotkeys, "allow_hotkey_auto_repeat", "Repeat Hotkey While Held");
+        try window.widgets.hintText(context, .src(@src()), "When off, holding a key fires it once.");
+        try window.bind.toggle(context, profile_hotkeys, "exact_hotkey_modifiers", "Match Modifiers Exactly");
+        try window.widgets.hintText(context, .src(@src()), "A hotkey on 1 won't fire on Alt+1, so Alt+1 still reaches the game.");
+        try system.close(context);
+    }
 
-    const panels = try window.widgets.openSection(context, "Panels", "Show or hide the panels, or clear the alert history. Also in the tray menu.", &style.section);
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_notification_history");
-    try window.widgets.hintText(context, .src(@src()), "Shows or hides the alert history.");
-    try binding(window, context, profile_hotkeys, "hotkey_clear_notification_history");
-    try window.widgets.hintText(context, .src(@src()), "Empties the alert history.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_map_panel");
-    try window.widgets.hintText(context, .src(@src()), "Shows or hides the map.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_intel_panel");
-    try window.widgets.hintText(context, .src(@src()), "Shows or hides the intel panel.");
-    try panels.close(context);
+    if (!is_bound_only or counts.client_cycling > 0) {
+        const clients = try window.widgets.openSharedSection(context, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", &style.section);
+        if (!is_bound_only) {
+            try window.bind.toggle(context, global, "cycle_all_clients_respect_exclusions", "Skip Excluded Characters");
+            try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
+        }
+        try rows(window, context, global, &CLIENT_CYCLING_ROWS);
+        try clients.close(context);
+    }
 
-    const suspend_exit = try window.widgets.openSection(context, "Suspend, Mute and Exit", "Pause hotkeys or audio alerts, or close EVE-Maj Preview.", &style.section);
-    try binding(window, context, profile_hotkeys, "hotkey_suspend");
-    try window.widgets.hintText(context, .src(@src()), "This hotkey keeps working while the others are off.");
-    try binding(window, context, profile_hotkeys, "hotkey_toggle_alert_mute");
-    try window.widgets.hintText(context, .src(@src()), "Mutes spoken and sound alerts until restart. Also in the tray menu.");
-    try binding(window, context, profile_hotkeys, "hotkey_exit_app");
-    try window.widgets.hintText(context, .src(@src()), "Closes EVE-Maj Preview; your EVE clients stay open.");
-    try suspend_exit.close(context);
+    if (!is_bound_only or counts.special_cycling > 0) {
+        const cycling = try window.widgets.openSection(context, "Special Cycling", "Step through the excluded characters, or the ones that recently notified.", &style.section);
+        try rows(window, context, profile_hotkeys, &SPECIAL_CYCLING_ROWS);
+        try cycling.close(context);
+    }
 
-    const profile_section = try window.widgets.openSharedSection(context, "Profiles", "Cycle through profiles, or switch straight to one.", &style.section);
-    try pair(window, context, global, "hotkey_previous_profile", "hotkey_next_profile", "Loads the previous or next profile.");
-    try profileSwitchRows(window, context);
-    try profile_section.close(context);
+    if (!is_bound_only or counts.window_actions > 0) {
+        const actions = try window.widgets.openSection(context, "Window Actions", "Close or minimize clients, hide thumbnails, or restore saved positions.", &style.section);
+        try rows(window, context, profile_hotkeys, &CLOSE_ALL_ROWS);
+        if (!is_bound_only or isSet(profile_hotkeys, "hotkey_close_all")) try closeAllSwitches(window, context);
+        try rows(window, context, profile_hotkeys, &WINDOW_ACTION_ROWS);
+        try actions.close(context);
+    }
 
-    const outside = try window.widgets.openSharedSection(context, "Outside EVE", "Jump to the last app you used, a running app, or a URL in your browser.", &style.section);
-    try pair(window, context, global, "hotkey_cycle_apps_backward", "hotkey_cycle_apps_forward", "Steps through the running apps below, in order.");
-    try binding(window, context, global, "hotkey_return_to_last_app");
-    try window.widgets.hintText(context, .src(@src()), "Jumps back to the app you used before EVE.");
-    try window.widgets.separator(context, .str("knots.hotkeys.separator.last_app"));
-    try window.widgets.subheading(context, .src(@src()), "App Hotkeys");
-    try appHotkeys(window, context);
-    try window.widgets.subheading(context, .src(@src()), "URL Hotkeys");
-    try urlHotkeys(window, context);
-    try outside.close(context);
+    if (!is_bound_only or counts.modes > 0) {
+        const modes = try window.widgets.openSection(context, "Modes", "Turn thumbnail dragging or Travel Mode on and off. Also in the tray menu.", &style.section);
+        try rows(window, context, profile_hotkeys, &MODE_ROWS);
+        try modes.close(context);
+    }
+
+    if (!is_bound_only or counts.panels > 0) {
+        const panels = try window.widgets.openSection(context, "Panels", "Show or hide the panels, or clear the alert history. Also in the tray menu.", &style.section);
+        try rows(window, context, profile_hotkeys, &PANEL_ROWS);
+        try panels.close(context);
+    }
+
+    if (!is_bound_only or counts.suspend_exit > 0) {
+        const suspend_exit = try window.widgets.openSection(context, "Suspend, Mute and Exit", "Pause hotkeys or audio alerts, or close EVE-Maj Preview.", &style.section);
+        try rows(window, context, profile_hotkeys, &SUSPEND_ROWS);
+        try suspend_exit.close(context);
+    }
+
+    if (!is_bound_only or counts.profile_switching > 0) {
+        const profile_section = try window.widgets.openSharedSection(context, "Profiles", "Cycle through profiles, or switch straight to one.", &style.section);
+        try rows(window, context, global, &PROFILE_ROWS);
+        try profileSwitchRows(window, context);
+        try profile_section.close(context);
+    }
+
+    if (!is_bound_only or counts.outside + counts.apps + counts.urls > 0) {
+        const outside = try window.widgets.openSharedSection(context, "Outside EVE", "Jump to the last app you used, a running app, or a URL in your browser.", &style.section);
+        try rows(window, context, global, &OUTSIDE_ROWS);
+        if (!is_bound_only) try window.widgets.separator(context, .str("knots.hotkeys.separator.last_app"));
+        if (!is_bound_only or counts.apps > 0) {
+            try window.widgets.subheading(context, .src(@src()), "App Hotkeys");
+            try appHotkeys(window, context);
+        }
+        if (!is_bound_only or counts.urls > 0) {
+            try window.widgets.subheading(context, .src(@src()), "URL Hotkeys");
+            try urlHotkeys(window, context);
+        }
+        try outside.close(context);
+    }
 }
 
-/// `ref` has session.Ref's get and set for `field`.
-fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+/// All or only what's set, at the top of the tab.
+fn filterRow(window: *Window, context: *ui.Frame, bound_count: usize) !void {
+    const row = Rect{ .key = .src(@src()), .style = &style.button_row_end };
+    _ = try row.open(context);
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Show"), .style = &style.muted_text });
+    const bound_label = try lang.format(context.arena(), "Bound ({n})", .{ .n = bound_count });
+    if (try window.widgets.segmented(context, .src(@src()), &.{ "All", bound_label }, @intFromBool(window.hotkeys.is_bound_only))) |picked| {
+        window.hotkeys.is_bound_only = picked == 1;
+        context.requestRedraw();
+    }
+    try row.close(context);
+}
+
+/// Close All's own switches, undivided so they read as part of its row.
+fn closeAllSwitches(window: *Window, context: *ui.Frame) !void {
+    const close_all = window.session.profile().child("close_all");
+    const was_undivided = window.widgets.useUndividedRows(true);
+    defer _ = window.widgets.useUndividedRows(was_undivided);
+    try window.bind.toggle(context, close_all, "exclude_cycle_excluded_clients", "Skip Excluded Characters");
+    try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
+    try window.bind.toggle(context, close_all, "exclude_login_screen_clients", "Skip Logged-Out Clients");
+    try window.widgets.hintText(context, .src(@src()), "Leaves clients at the login screen running.");
+}
+
+/// `ref` has session.Ref's get and set for every field in `table`.
+fn rows(window: *Window, context: *ui.Frame, ref: anytype, comptime table: []const Row) !void {
+    inline for (table) |row| switch (row) {
+        .binding => |entry| try binding(window, context, ref, entry.field, entry.hint),
+        .pair => |entry| try pair(window, context, ref, entry.previous, entry.next, entry.hint),
+    };
+}
+
+/// Each half of a pair counts once; `ref` has session.Ref's get for every field in `table`.
+fn boundCount(ref: anytype, comptime table: []const Row) usize {
+    var count: usize = 0;
+    inline for (table) |row| switch (row) {
+        .binding => |entry| count += @intFromBool(isSet(ref, entry.field)),
+        .pair => |entry| count += @as(usize, @intFromBool(isSet(ref, entry.previous))) + @intFromBool(isSet(ref, entry.next)),
+    };
+    return count;
+}
+
+/// `ref` has session.Ref's get for `field`, a KeyList.
+fn isSet(ref: anytype, comptime field: []const u8) bool {
+    return !ref.get(field).isEmpty();
+}
+
+/// The listed profiles with a switch hotkey; an entry for a profile that's gone isn't shown, so it isn't counted.
+fn boundProfileSwitches(window: *Window) usize {
+    var count: usize = 0;
+    for (profiles.list(window), 0..) |name, index| count += @intFromBool(isSet(ProfileSwitch{ .window = window, .index = index, .target = name }, "hotkey"));
+    return count;
+}
+
+/// How many of `entries`, app or URL hotkeys each with a `hotkey` KeyList, have a key set.
+fn boundEntries(entries: anytype) usize {
+    var count: usize = 0;
+    for (entries) |entry| count += @intFromBool(!entry.hotkey.isEmpty());
+    return count;
+}
+
+/// Its row and `hint`, left out while only bound hotkeys show and it has no key; `ref` has session.Ref's get and set for `field`.
+fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime hint: []const u8) !void {
+    if (window.hotkeys.is_bound_only and !isSet(ref, field)) return;
     const label = comptime labels.hotkeyLabel(field);
     comptime std.debug.assert(label.half == .none);
     const row = try window.widgets.openWrappingBinding(context, .str("knots.hotkeys.binding:" ++ field), label.text);
     try window.hotkey.field(context, ref, field);
     try row.close(context);
+    try window.widgets.hintText(context, .str("knots.hotkeys.binding.hint:" ++ field), hint);
 }
 
 /// Backward and forward, one row each, under the pair's name, like Hotkey Groups' keys, both explained by `hint`.
@@ -212,21 +348,27 @@ fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []
 fn pair(window: *Window, context: *ui.Frame, ref: anytype, comptime previous: []const u8, comptime next: []const u8, comptime hint: []const u8) !void {
     const label = comptime labels.hotkeyLabel(previous);
     comptime std.debug.assert(label.half == .back and labels.hotkeyLabel(next).half == .forward and std.mem.eql(u8, label.text, labels.hotkeyLabel(next).text));
+    const is_bound_only = window.hotkeys.is_bound_only;
+    if (is_bound_only and !isSet(ref, previous) and !isSet(ref, next)) return;
     const group = try window.widgets.openFieldGroup(context, .str("knots.hotkeys.pair:" ++ previous), label.text);
     inline for (.{ .{ previous, "Cycle Backward" }, .{ next, "Cycle Forward" } }) |half| {
-        const row = try window.widgets.openWrappingBinding(context, .str("knots.hotkeys.half:" ++ half[0]), half[1]);
-        try window.hotkey.field(context, ref, half[0]);
-        try row.close(context);
-        try window.widgets.hintText(context, .str("knots.hotkeys.half.hint:" ++ half[0]), hint);
+        if (!is_bound_only or isSet(ref, half[0])) {
+            const row = try window.widgets.openWrappingBinding(context, .str("knots.hotkeys.half:" ++ half[0]), half[1]);
+            try window.hotkey.field(context, ref, half[0]);
+            try row.close(context);
+            try window.widgets.hintText(context, .str("knots.hotkeys.half.hint:" ++ half[0]), hint);
+        }
     }
     try group.close(context);
 }
 
 fn profileSwitchRows(window: *Window, context: *ui.Frame) !void {
     for (profiles.list(window), 0..) |name, index| {
+        const switch_hotkey: ProfileSwitch = .{ .window = window, .index = index, .target = name };
+        if (window.hotkeys.is_bound_only and !isSet(switch_hotkey, "hotkey")) continue;
         const label = try lang.format(context.arena(), "Switch to: {name}", .{ .name = profiles.displayName(name) });
         const row = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.hotkeys.profile").indexed(index), label);
-        try window.hotkey.field(context, ProfileSwitch{ .window = window, .index = index, .target = name }, "hotkey");
+        try window.hotkey.field(context, switch_hotkey, "hotkey");
         try row.close(context);
         try window.widgets.hintText(context, ui.Key.str("knots.hotkeys.profile.hint").indexed(index), "Loads this profile.");
     }
@@ -238,6 +380,7 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
     var index: usize = 0;
     while (index < global.ptr.app_hotkeys.items.len) : (index += 1) {
         const entry = global.item("app_hotkeys", index);
+        if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.app").indexed(index), .style = &style.list_row };
         _ = try row.open(context);
         try window.bind.textBox(context, entry, "executable_name", "e.g., Discord.exe");
@@ -251,7 +394,7 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
             break;
         }
     }
-    try draftAppRow(window, context, global.ptr.app_hotkeys.items.len);
+    if (!window.hotkeys.is_bound_only) try draftAppRow(window, context, global.ptr.app_hotkeys.items.len);
 }
 
 /// Keeps the list from looking empty; typing, binding or picking into it adds the entry.
@@ -288,6 +431,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     var index: usize = 0;
     while (index < global.ptr.url_hotkeys.items.len) : (index += 1) {
         const entry = global.item("url_hotkeys", index);
+        if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.url").indexed(index), .style = &style.list_row };
         _ = try row.open(context);
         try window.bind.textBox(context, entry, "url", "https://example.com");
@@ -307,6 +451,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
             break;
         }
     }
+    if (window.hotkeys.is_bound_only) return;
     // The presets wait, filled in, until they're bound, so they're offered without being saved.
     const count = global.ptr.url_hotkeys.items.len;
     if (!hasUrlHotkey(window, isDotlan)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.dotlan"), count, DOTLAN_URL);

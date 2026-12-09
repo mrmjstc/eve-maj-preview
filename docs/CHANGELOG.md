@@ -22,6 +22,7 @@
 - What's New: shows what changed the first time settings open after an update
 - About: Report a bug and Request a feature links
 - Settings search in the title bar
+- Hotkeys tab: show only the hotkeys that are set
 
 ### Changed
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
