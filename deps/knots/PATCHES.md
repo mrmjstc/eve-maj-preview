@@ -61,6 +61,12 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 
 - `nextBreak` allows half a pixel past the wrap width, so text in a box sized to its own measured width (e.g. a tooltip) doesn't wrap its last word on float rounding.
 
+## `src/ui/component/Image.zig`, `src/ui/decoration.zig`, `src/ui/Context.zig`, `src/gpu/backend/vulkan/shaders/ui_primitives_instance_vertex.zig`, `src/gpu/backend/vulkan/shaders/ui_primitives_fragment.zig`
+
+**Upstream:** worth offering once the WebGPU shader matches; upstream ignores an image's `radius`.
+
+- An image's style `radius` rounds its corners: the decoration carries it, and the Vulkan fragment shader masks image instances with the rounded-box SDF a rect's fill uses, placed by the image's 0-to-1 UV. An image with no radius draws as before. The WebGPU shader, which the app doesn't use, still draws images square.
+
 ## `build.zig.zon`, `lib/*/build.zig.zon`
 
 **Upstream:** local.
