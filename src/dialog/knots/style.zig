@@ -1068,22 +1068,22 @@ pub const outline_tag: Style = .{
 /// A space's Holds grid of hotkey group pills; the dialog sets its rows.
 pub const group_chip_grid: Style = .{ .width = .grow(), .direction = .grid, .gap = 6 };
 pub const GROUP_CHIP_HEIGHT = 26;
-/// A hotkey group's pill; the held ones are filled with the accent.
+/// A hotkey group's pill; a held one is outlined in the accent rather than filled, so it doesn't weigh like a selected button.
 pub const group_chip: Style = .{
     .justify = .center,
     .@"align" = .center,
     .padding = .xy(8, 0),
     .overflow = .hidden,
-    .background = .{ .color = SURFACE },
+    .background = .transparent,
     .border_width = .all(1),
-    .border_color = .{ .color = BORDER_STRONG },
+    .border_color = .{ .color = BORDER },
     .radius = .{ .fixed = GROUP_CHIP_HEIGHT / 2 },
     .hover = &.{ .border_color = .accent, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
-pub const group_chip_held: Style = group_chip.with(.{ .background = .accent, .border_color = .accent });
-pub const group_chip_label: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
-pub const group_chip_label_held: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = INK_DARK } };
+pub const group_chip_held: Style = group_chip.with(.{ .background = .{ .color = SURFACE_ALT }, .border_color = .accent });
+pub const group_chip_label: Style = .{ .foreground = .{ .color = MUTED } };
+pub const group_chip_label_held: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
 
 /// Wraps an overlay text's chip in its tooltip; the stage sets its place.
 pub const overlay_text_trigger: Style = .{ .position = .absolute };
