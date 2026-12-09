@@ -55,6 +55,12 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 - A `scroll_x_bare` box clips its children at its left and right padding, so a text input's long line stops short of the border.
 - Rectangles, images, canvases and range knobs are drawn with their edges and border widths rounded to whole device pixels (`snapToPixel`), so a box laid out on a half pixel, e.g. centred in a row, doesn't smear its 1px border over two pixels.
 
+## `src/text/TextSystem.zig`
+
+**Upstream:** worth offering; a bug fix.
+
+- `nextBreak` allows half a pixel past the wrap width, so text in a box sized to its own measured width (e.g. a tooltip) doesn't wrap its last word on float rounding.
+
 ## `build.zig.zon`, `lib/*/build.zig.zon`
 
 **Upstream:** local.
