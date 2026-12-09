@@ -53,6 +53,14 @@ pub const Notifier = struct {
         try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, type_config);
     }
 
+    /// The dialog's Test Voice: a sample alert spoken with `settings`' voice, which may not be saved yet; ignores the mute.
+    pub fn testVoice(self: *const Notifier, settings: *const config_mod.Notifications) void {
+        var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
+        const text = notification_mod.text(notification_mod.sample(.fleet_invite), .{}, notification_mod.SAMPLE_CHARACTER, &text_buf);
+        const spoken_name: ?[]const u8 = if (settings.tts_speak_character_name) notification_mod.SAMPLE_CHARACTER else null;
+        self.alert_effects.playUnmuted(settings, .{ .tts_enabled = true }, text, spoken_name, false);
+    }
+
     fn context(self: *const Notifier) dispatch.Context {
         return .{
             .allocator = self.allocator,

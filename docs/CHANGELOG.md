@@ -23,6 +23,7 @@
 - About: Report a bug and Request a feature links
 - Settings search in the title bar
 - Hotkeys tab: show only the hotkeys that are set
+- Alert Options: Test Voice reads a sample alert with the current speech settings
 
 ### Changed
 - Hotkey Groups: members show their portrait, and a name missing from the Character List is flagged

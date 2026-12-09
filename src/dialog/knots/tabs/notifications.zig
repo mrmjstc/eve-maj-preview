@@ -5,10 +5,14 @@ const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
+const log = @import("../../../log.zig");
 
+const Button = ui.component.Button;
 const NotificationRef = session.Ref(config.Notifications);
 const Window = window_mod.Window;
+const slog = log.Scoped("dialog_knots");
 
 /// TTS Speed's steps as SAPI rates, -10 to 10, where every 10 steps speaks three times as fast.
 const SPEEDS = [_]Speed{
@@ -63,8 +67,20 @@ fn speech(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "Slow is about 20% slower than Normal, and Fast about 25% faster.");
     try window.bind.number(context, ref, "tts_max_waiting", "Max Alerts Waiting to Speak", .{ .unit = "alerts", .singular_unit = "alert" });
     try window.widgets.hintText(context, .src(@src()), "Past this, the oldest waiting alert is skipped so new ones aren't delayed.");
+    const test_row = try window.widgets.openBinding(context, .src(@src()), "Test Voice");
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("\u{25B6} Test"), .style = &style.plain_button })).clicked) testVoice(window);
+    try test_row.close(context);
+    try window.widgets.hintText(context, .src(@src()), "Speaks a sample alert with the settings above, saved or not.");
     try options.close(context);
     try section.close(context);
+}
+
+fn testVoice(window: *Window) void {
+    const notifier = window.session.notifier() orelse {
+        slog.warn("Failed to test the voice: the app isn't running", .{});
+        return;
+    };
+    notifier.testVoice(&window.session.profile().ptr.notifications);
 }
 
 /// Named steps rather than the raw rate; a rate saved between steps shows the nearest one until another is picked.

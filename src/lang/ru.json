@@ -763,6 +763,8 @@
   "{saved} of {total} characters": "{saved} из {total} персонажей",
   "{saved} of {total} character": "{saved} из {total} персонажа",
   "Not in Character List": "Нет в списке персонажей",
+  "Test Voice": "Проверить голос",
+  "Speaks a sample alert with the settings above, saved or not.": "Озвучивает пример оповещения с настройками выше, сохранёнными или нет.",
   "Taskbar": "Панель задач",
   "Whether the Windows taskbar stays over a client.": "Остаётся ли панель задач Windows поверх клиента.",
   "Hide Taskbar Over Clients": "Скрывать панель задач над клиентами",

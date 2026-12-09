@@ -763,6 +763,8 @@
   "{saved} of {total} characters": "{saved} sur {total} personnages",
   "{saved} of {total} character": "{saved} sur {total} personnage",
   "Not in Character List": "Absent de la liste des personnages",
+  "Test Voice": "Tester la voix",
+  "Speaks a sample alert with the settings above, saved or not.": "Lit une alerte d'exemple avec les réglages ci-dessus, enregistrés ou non.",
   "Taskbar": "Barre des tâches",
   "Whether the Windows taskbar stays over a client.": "Si la barre des tâches de Windows reste au-dessus d'un client.",
   "Hide Taskbar Over Clients": "Masquer la barre des tâches sur les clients",
