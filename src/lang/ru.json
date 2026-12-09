@@ -986,7 +986,6 @@
   "Sections to import": "Разделы для импорта",
   "All": "Все",
   "Bound ({n})": "Назначенные ({n})",
-  "Show": "Показать",
   "No hotkeys are set yet. Choose All to set one.": "Горячие клавиши ещё не назначены. Выберите «Все», чтобы назначить.",
   "Settings Imported": "Настройки импортированы",
   "{n} section(s) imported into '{name}' and saved.": "Импортировано разделов: {n} в '{name}', изменения сохранены.",

@@ -15,7 +15,6 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Text = ui.component.Text;
 const KeyList = key_list.KeyList;
 const Window = window_mod.Window;
 
@@ -188,15 +187,18 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         .apps = boundEntries(global.ptr.app_hotkeys.items),
         .urls = boundEntries(global.ptr.url_hotkeys.items),
     };
-    try filterRow(window, context, counts.total());
     const is_bound_only = window.hotkeys.is_bound_only;
+    const filter_options = [_][]const u8{ "All", try lang.format(context.arena(), "Bound ({n})", .{ .n = counts.total() }) };
+    const shown_filter: widgets.HeadingPicker = .{ .options = &filter_options, .selected = @intFromBool(is_bound_only) };
+    var filter: ?widgets.HeadingPicker = shown_filter;
     if (is_bound_only and counts.total() == 0) {
+        try filterRow(window, context, shown_filter);
         try window.widgets.paragraph(context, .src(@src()), "No hotkeys are set yet. Choose All to set one.");
         return;
     }
 
     if (!is_bound_only) {
-        const system = try window.widgets.openSection(context, "Hotkey System", "Controls how the hotkeys below are registered and triggered.", &style.section);
+        const system = try openSection(window, context, &filter, "Hotkey System", "Controls how the hotkeys below are registered and triggered.", .profile);
         try window.bind.toggle(context, profile_hotkeys, "require_eve_focus", "Require EVE Focus");
         try window.widgets.hintText(context, .src(@src()), "Stops hotkeys clashing with other apps.");
         try window.bind.toggle(context, profile_hotkeys, "allow_hotkey_auto_repeat", "Repeat Hotkey While Held");
@@ -207,7 +209,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
 
     if (!is_bound_only or counts.client_cycling > 0) {
-        const clients = try window.widgets.openSharedSection(context, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", &style.section);
+        const clients = try openSection(window, context, &filter, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", .all_profiles);
         if (!is_bound_only) {
             try window.bind.toggle(context, global, "cycle_all_clients_respect_exclusions", "Skip Excluded Characters");
             try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
@@ -217,13 +219,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
 
     if (!is_bound_only or counts.special_cycling > 0) {
-        const cycling = try window.widgets.openSection(context, "Special Cycling", "Step through the excluded characters, or the ones that recently notified.", &style.section);
+        const cycling = try openSection(window, context, &filter, "Special Cycling", "Step through the excluded characters, or the ones that recently notified.", .profile);
         try rows(window, context, profile_hotkeys, &SPECIAL_CYCLING_ROWS);
         try cycling.close(context);
     }
 
     if (!is_bound_only or counts.window_actions > 0) {
-        const actions = try window.widgets.openSection(context, "Window Actions", "Close or minimize clients, hide thumbnails, or restore saved positions.", &style.section);
+        const actions = try openSection(window, context, &filter, "Window Actions", "Close or minimize clients, hide thumbnails, or restore saved positions.", .profile);
         try rows(window, context, profile_hotkeys, &CLOSE_ALL_ROWS);
         if (!is_bound_only or isSet(profile_hotkeys, "hotkey_close_all")) try closeAllSwitches(window, context);
         try rows(window, context, profile_hotkeys, &WINDOW_ACTION_ROWS);
@@ -231,32 +233,32 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
 
     if (!is_bound_only or counts.modes > 0) {
-        const modes = try window.widgets.openSection(context, "Modes", "Turn thumbnail dragging or Travel Mode on and off. Also in the tray menu.", &style.section);
+        const modes = try openSection(window, context, &filter, "Modes", "Turn thumbnail dragging or Travel Mode on and off. Also in the tray menu.", .profile);
         try rows(window, context, profile_hotkeys, &MODE_ROWS);
         try modes.close(context);
     }
 
     if (!is_bound_only or counts.panels > 0) {
-        const panels = try window.widgets.openSection(context, "Panels", "Show or hide the panels, or clear the alert history. Also in the tray menu.", &style.section);
+        const panels = try openSection(window, context, &filter, "Panels", "Show or hide the panels, or clear the alert history. Also in the tray menu.", .profile);
         try rows(window, context, profile_hotkeys, &PANEL_ROWS);
         try panels.close(context);
     }
 
     if (!is_bound_only or counts.suspend_exit > 0) {
-        const suspend_exit = try window.widgets.openSection(context, "Suspend, Mute and Exit", "Pause hotkeys or audio alerts, or close EVE-Maj Preview.", &style.section);
+        const suspend_exit = try openSection(window, context, &filter, "Suspend, Mute and Exit", "Pause hotkeys or audio alerts, or close EVE-Maj Preview.", .profile);
         try rows(window, context, profile_hotkeys, &SUSPEND_ROWS);
         try suspend_exit.close(context);
     }
 
     if (!is_bound_only or counts.profile_switching > 0) {
-        const profile_section = try window.widgets.openSharedSection(context, "Profiles", "Cycle through profiles, or switch straight to one.", &style.section);
+        const profile_section = try openSection(window, context, &filter, "Profiles", "Cycle through profiles, or switch straight to one.", .all_profiles);
         try rows(window, context, global, &PROFILE_ROWS);
         try profileSwitchRows(window, context);
         try profile_section.close(context);
     }
 
     if (!is_bound_only or counts.outside + counts.apps + counts.urls > 0) {
-        const outside = try window.widgets.openSharedSection(context, "Outside EVE", "Jump to the last app you used, a running app, or a URL in your browser.", &style.section);
+        const outside = try openSection(window, context, &filter, "Outside EVE", "Jump to the last app you used, a running app, or a URL in your browser.", .all_profiles);
         try rows(window, context, global, &OUTSIDE_ROWS);
         if (!is_bound_only) try window.widgets.separator(context, .str("knots.hotkeys.separator.last_app"));
         if (!is_bound_only or counts.apps > 0) {
@@ -271,17 +273,25 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
 }
 
-/// All or only what's set, at the top of the tab.
-fn filterRow(window: *Window, context: *ui.Frame, bound_count: usize) !void {
+/// Puts `filter` on this section's heading and clears it, so only the first section shown carries it.
+fn openSection(window: *Window, context: *ui.Frame, filter: *?widgets.HeadingPicker, comptime title: []const u8, comptime hint: []const u8, scope: widgets.SectionScope) !widgets.Section {
+    const section = try window.widgets.openPickerSection(context, title, hint, &style.section, scope, filter.*);
+    filter.* = null;
+    if (section.picked) |picked| pickFilter(window, context, picked);
+    return section;
+}
+
+/// The filter on its own row, for when there's no section to carry it.
+fn filterRow(window: *Window, context: *ui.Frame, filter: widgets.HeadingPicker) !void {
     const row = Rect{ .key = .src(@src()), .style = &style.button_row_end };
     _ = try row.open(context);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Show"), .style = &style.muted_text });
-    const bound_label = try lang.format(context.arena(), "Bound ({n})", .{ .n = bound_count });
-    if (try window.widgets.segmented(context, .src(@src()), &.{ "All", bound_label }, @intFromBool(window.hotkeys.is_bound_only))) |picked| {
-        window.hotkeys.is_bound_only = picked == 1;
-        context.requestRedraw();
-    }
+    if (try window.widgets.segmented(context, .src(@src()), filter.options, filter.selected)) |picked| pickFilter(window, context, picked);
     try row.close(context);
+}
+
+fn pickFilter(window: *Window, context: *ui.Frame, picked: usize) void {
+    window.hotkeys.is_bound_only = picked == 1;
+    context.requestRedraw();
 }
 
 /// Close All's own switches, undivided so they read as part of its row.

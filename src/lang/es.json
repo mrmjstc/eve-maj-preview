@@ -986,7 +986,6 @@
   "Sections to import": "Secciones a importar",
   "All": "Todo",
   "Bound ({n})": "Asignados ({n})",
-  "Show": "Mostrar",
   "No hotkeys are set yet. Choose All to set one.": "Aún no hay atajos asignados. Elige «Todo» para asignar uno.",
   "Settings Imported": "Configuración importada",
   "{n} section(s) imported into '{name}' and saved.": "{n} sección(es) importada(s) en '{name}' y guardada(s).",

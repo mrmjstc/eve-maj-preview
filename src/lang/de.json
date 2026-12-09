@@ -986,7 +986,6 @@
   "Sections to import": "Zu importierende Abschnitte",
   "All": "Alle",
   "Bound ({n})": "Belegt ({n})",
-  "Show": "Anzeigen",
   "No hotkeys are set yet. Choose All to set one.": "Noch keine Hotkeys belegt. Wähle „Alle“, um einen festzulegen.",
   "Settings Imported": "Einstellungen importiert",
   "{n} section(s) imported into '{name}' and saved.": "{n} Bereich(e) in '{name}' importiert und gespeichert.",

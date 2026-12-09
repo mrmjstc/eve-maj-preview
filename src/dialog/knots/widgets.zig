@@ -65,7 +65,14 @@ pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob,
 pub const TabTarget = enum { notifications, log_monitoring, characters };
 
 /// Whose settings a section holds.
-const SectionScope = enum { profile, all_profiles };
+pub const SectionScope = enum { profile, all_profiles };
+
+/// A segmented control at the right of a section's heading, e.g. a filter for the whole tab.
+pub const HeadingPicker = struct {
+    /// Borrows the caller's; segmented translates them.
+    options: []const []const u8,
+    selected: usize,
+};
 
 const BindingRow = struct {
     /// Last frame's width inside the row's insets.
@@ -161,6 +168,8 @@ pub const Section = struct {
     widgets: *Widgets,
     block: Rect,
     card: Rect,
+    /// The option clicked in its HeadingPicker this frame.
+    picked: ?usize = null,
 
     pub fn close(self: Section, context: *ui.Frame) !void {
         self.widgets.open.section = null;
@@ -472,17 +481,22 @@ pub const Widgets = struct {
 
     /// A card under its heading and intro hint; the caller closes it.
     pub fn openSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .profile);
+        return self.openScopedSection(context, title, title, hint, section_style, .profile, null);
     }
 
     /// openSection keyed by `name` rather than its title, for a title two sections on one tab share.
     pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, name, title, hint, section_style, .profile);
+        return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
     }
 
     /// openSection for settings every profile shares, tagged so beside its heading.
     pub fn openSharedSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles);
+        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles, null);
+    }
+
+    /// openSection or openSharedSection, by `scope`, with `picker` beside its heading when it has one.
+    pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
+        return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
     }
 
     /// A label-then-controls row; the caller adds the controls and closes it.
@@ -1093,7 +1107,7 @@ pub const Widgets = struct {
         return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
-    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope) !Section {
+    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
         const key: ui.Key = .str("knots.section:" ++ name);
         const id = key.hash();
         const ui_state = context.ui();
@@ -1114,19 +1128,34 @@ pub const Widgets = struct {
 
         const intro = Rect{ .key = .str("knots.intro:" ++ name), .style = if (is_edge_columns) &style.section_intro_inset else &style.section_intro };
         _ = try intro.open(context);
+        const title_row = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
+        _ = try title_row.open(context);
+        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = &style.heading });
         switch (scope) {
-            .profile => try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = &style.heading }),
+            .profile => {},
             .all_profiles => {
-                const title_row = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
-                _ = try title_row.open(context);
-                try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = &style.heading });
                 const tag = Rect{ .key = .str("knots.scope:" ++ name), .style = &style.outline_tag };
                 _ = try tag.open(context);
                 try context.e(Text{ .selectable = false, .key = .str("knots.scope_text:" ++ name), .content = lang.text("All Profiles"), .style = &style.hint_plain });
                 try tag.close(context);
-                try title_row.close(context);
             },
         }
+        var picked: ?usize = null;
+        if (picker) |shown_picker| {
+            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
+            // Held to the heading's height and hanging over it, so the picker doesn't push the heading away from its hint.
+            const title_key: ui.Key = .str("knots.title:" ++ name);
+            _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, title_key.hash());
+            const title_height = measuredBox(ui_state, title_key).h();
+            if (title_height == 0) context.requestRedraw();
+            const holder_style = try context.arena().create(ui.Style);
+            holder_style.* = style.heading_picker_holder.with(.{ .height = if (title_height > 0) .fixed(title_height) else .fit() });
+            const holder = Rect{ .key = .str("knots.title_picker_holder:" ++ name), .style = holder_style };
+            _ = try holder.open(context);
+            picked = try self.segmented(context, .str("knots.title_picker:" ++ name), shown_picker.options, shown_picker.selected);
+            try holder.close(context);
+        }
+        try title_row.close(context);
         if (hint.len > 0) try boxedText(context, .str("knots.hint:" ++ name), hint, &style.section_hint_box, &style.hint);
         try intro.close(context);
 
@@ -1135,7 +1164,7 @@ pub const Widgets = struct {
         self.open.section = id;
         self.open.section_row_count = 0;
         self.open.last_labelled_row = null;
-        return .{ .widgets = self, .block = block, .card = card };
+        return .{ .widgets = self, .block = block, .card = card, .picked = picked };
     }
 
     fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, action: SwitchAction, is_checked: *bool) !LinkedSwitch {

@@ -133,8 +133,10 @@ pub const fill_section: Style = section.with(.{ .height = .grow() });
 pub const section_block: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// The heading and description over the card, flush with its edge.
 pub const section_intro: Style = .{ .width = .grow(), .direction = .column, .gap = 2 };
-/// A heading with the All Profiles tag after it.
-pub const section_title_row: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
+/// A heading, then any All Profiles tag, then any picker at the right.
+pub const section_title_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
+/// Around a heading's picker; widgets gives it the heading's height, which the picker overhangs.
+pub const heading_picker_holder: Style = .{ .direction = .column, .justify = .center, .overflow = .visible };
 
 /// The sidebar's width in English; form.zig widens it for a longer translation's labels.
 pub const SIDEBAR_WIDTH = 184;
