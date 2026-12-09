@@ -14,6 +14,8 @@ const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
 const ColorPicker = ui.component.ColorPicker;
 const SelectInput = ui.component.SelectInput;
+const Button = ui.component.Button;
+const Tooltip = ui.component.Tooltip;
 const slog = log.Scoped("dialog_knots");
 
 /// Leaves room on the font's row for its size and weight.
@@ -115,7 +117,7 @@ pub const Display = enum {
     percent_of_255,
 };
 
-/// What an optional number box was left holding when it lost focus.
+/// What an optional number control changed: nothing, unset, or a new value.
 pub const Typed = union(enum) { unchanged, cleared, value: f64 };
 
 pub const Bind = struct {
@@ -307,7 +309,7 @@ pub const Bind = struct {
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
         const row = try self.widgets.openSliderBinding(context, key, label);
-        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null)) |value| {
+        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null, &style.unit_field_input)) |value| {
             ref.set(field, numberFrom(F, value));
         }
         try row.close(context);
@@ -368,9 +370,19 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// A 0-255 value's slider and %, in a row the caller opened with `key`; returns the new value if either changed it.
-    pub fn percentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: u8, min: f32, max: f32) !?u8 {
-        return self.percentSliderSized(context, key, value, min, max, null);
+    /// An override's 0-255 slider and %, in `key`'s row: unset shows `inherited` grayed; × unsets it, with `reset_tip` as its tooltip.
+    pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
+        const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
+        var typed: Typed = .unchanged;
+        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = @round(changed) };
+        const tip = Tooltip{ .key = key.indexed(7), .content = lang.text(reset_tip) };
+        _ = try tip.open(context);
+        const reset_key = widgets_mod.partKey(key, .wrapped);
+        const reset = Button{ .key = reset_key, .label = "\u{00D7}", .disabled = value == null, .style = if (value == null) &style.icon_button_disabled_text else &style.icon_button_danger_text };
+        if ((try context.interact(reset)).clicked and value != null) typed = .cleared;
+        try context.ui().setAccessibilityName(reset_key.hash(), lang.text(reset_tip));
+        try tip.close(context);
+        return typed;
     }
 
     /// An enum setting, offered by its tags spelled as words ("TopLeft" reads "Top Left").
@@ -505,18 +517,18 @@ pub const Bind = struct {
     }
 
     /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur, using `key` indices 4 to 6.
-    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8) !?f64 {
+    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
         const box_key = key.indexed(4);
         const field_rect = try openUnitField(context, key.indexed(6), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
-        const typed = try self.valueBox(context, box_key, value, &style.unit_field_input);
+        const typed = try self.valueBox(context, box_key, value, box_style);
         if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
     }
 
-    /// percentSlider with its own track width, or null for the row's usual one.
+    /// A 0-255 value's slider and %, `track_style` wide or the row's usual width when null; returns the new value if either changed it.
     fn percentSliderSized(self: *Bind, context: *ui.Frame, key: ui.Key, value: u8, min: f32, max: f32, track_style: ?*const ui.Style) !?u8 {
-        const changed = try self.sliderControls(context, key, @floatFromInt(value), .{ .min = min, .max = max }, .percent_of_255, track_style) orelse return null;
+        const changed = try self.sliderControls(context, key, @floatFromInt(value), .{ .min = min, .max = max }, .percent_of_255, track_style, &style.unit_field_input) orelse return null;
         return @intFromFloat(@round(changed));
     }
 
@@ -550,8 +562,8 @@ pub const Bind = struct {
         }
     }
 
-    /// The box takes `display`'s units, in the caller's row; returns the new value if either changed it.
-    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style) !?f64 {
+    /// The box takes `display`'s units and `box_style`'s look, in the caller's row; returns the new value if either changed it.
+    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style, box_style: *const ui.Style) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
         const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(2), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(2), &slider_value, range);
@@ -564,7 +576,7 @@ pub const Bind = struct {
             .value => "",
             .percent, .percent_of_255 => "%",
         };
-        const value_typed = try self.unitValueBox(context, key, shown, unit) orelse return changed;
+        const value_typed = try self.unitValueBox(context, key, shown, unit, box_style) orelse return changed;
         const raw: f64 = switch (display) {
             .value, .percent => value_typed,
             .percent_of_255 => value_typed / 100.0 * 255.0,

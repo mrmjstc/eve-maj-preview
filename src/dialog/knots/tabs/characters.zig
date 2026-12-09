@@ -177,7 +177,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try thumbnailSize(window, context, character);
     try window.widgets.hintText(context, .str("knots.character.size.hint"), "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
     try opacity(window, context, character);
-    try window.widgets.hintText(context, .str("knots.character.opacity.hint"), "Matches the Appearance tab until you move this slider.");
+    try window.widgets.hintText(context, .str("knots.character.opacity.hint"), "Grayed while it follows the Appearance tab; moving the slider gives this character its own.");
     try preview(window, context, character);
     try toggles(window, context, character, &THUMBNAIL_FLAGS);
     try appearance.close(context);
@@ -239,8 +239,11 @@ fn opacity(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const inherited = window.session.profile().ptr.thumbnail.thumbnail_opacity;
     const key = ui.Key.str("knots.character.opacity").indexed(character.index);
     const row = try window.widgets.openBinding(context, key, "Opacity");
-    if (try window.bind.percentSlider(context, key, character.get("opacity") orelse inherited, ranges.OPACITY[0], ranges.OPACITY[1])) |value| {
-        character.set("opacity", value);
+    const range: widgets.SliderRange = .{ .min = ranges.OPACITY[0], .max = ranges.OPACITY[1] };
+    switch (try window.bind.optionalPercentSlider(context, key, character.get("opacity"), inherited, range, "Use the Appearance tab's opacity")) {
+        .unchanged => {},
+        .cleared => character.set("opacity", null),
+        .value => |value| character.set("opacity", @as(u8, @intFromFloat(value))),
     }
     try row.close(context);
 }
