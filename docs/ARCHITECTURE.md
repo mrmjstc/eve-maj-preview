@@ -45,7 +45,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 |---|---|---|
 | `profiles/<name>.json` | Per-profile `Config` | `config/profiles.zig` |
 | `profiles/global.settings.json` | Cross-profile `config.Global` | `config/global.zig` |
-| `profiles/backup/` | Profiles deleted, reset, imported over, unreadable, or backed up from the Backups tab (`<unix time>_<name>`) | `config/profiles.zig` |
+| `profiles/backup/` | Profiles deleted, reset, imported over, unreadable, or backed up from the profile menu (`<unix time>_<name>`) | `config/profiles.zig` |
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |

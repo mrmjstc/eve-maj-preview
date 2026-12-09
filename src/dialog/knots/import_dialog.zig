@@ -25,10 +25,10 @@ const FILE_HINT = "Select an old EVE-X Preview (.json), EVE-O Preview (.json), o
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const NEW_NAME_KEY: ui.Key = .str("knots.import.new_name");
 
-/// An EVE-Maj profile's sections under one of the sidebar's headings.
+/// An EVE-Maj profile's sections under one heading.
 const Group = struct { label: []const u8, ids: []const []const u8 };
 
-/// EVE-Maj profile sections grouped like the sidebar's tabs, by Config field name; a section left out lands in "Other".
+/// EVE-Maj profile sections grouped by area, by Config field name; a section left out lands in "Other".
 const MAJ_GROUPS = [_]Group{
     .{ .label = "Clients", .ids = &.{ "characters", "hotkeyGroups", "autoMinimize", "autoMovePosition", "timer", "windowFilters" } },
     .{ .label = "Display", .ids = &.{ "display", "thumbnail", "systemColors", "thumbnailSpaces", "snapping", "panelSnapping", "mining", "combat", "bounty", "resources", "ping" } },
@@ -339,7 +339,7 @@ fn summaryView(window: *Window, context: *ui.Frame, summary: Summary) !void {
         .name = profiles.displayName(window.session.profile().ptr.profile_name),
     });
     const message = if (summary.has_backup)
-        try arena_allocator.print("{s} {s}", .{ saved, lang.text("Your previous settings were backed up; restore them from the Backups tab if needed.") })
+        try arena_allocator.print("{s} {s}", .{ saved, lang.text("Your previous settings were backed up; Restore From Backup in the profile menu brings them back.") })
     else
         saved;
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = message, .style = &style.modal_text });

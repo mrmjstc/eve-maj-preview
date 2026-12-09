@@ -18,7 +18,7 @@ const profiles = @import("profiles.zig");
 const status = @import("status.zig");
 const lang = @import("../../lang/lang.zig");
 const about = @import("tabs/about.zig");
-const backups = @import("tabs/backups.zig");
+const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
@@ -131,6 +131,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     });
 
     try profile_menu.popups(window, context);
+    try backups.show(window, context);
     try import_dialog.show(window, context);
     try whats_new.show(window, context);
     // After What's New, so an update found since opens over it.
@@ -150,7 +151,6 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
     defer _ = window.widgets.useAlignedRows(was_aligned);
     switch (tab) {
         .about => try about.show(window, context),
-        .backups => try backups.show(window, context),
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
         .map_panel => try map_panel.show(window, context),

@@ -26,6 +26,7 @@
 - Alert Options: Test Voice reads a sample alert with the current speech settings
 
 ### Changed
+- Backups: Back Up and Restore From Backup are in the profile menu, replacing the Backups tab
 - Hotkey Groups: members show their portrait, and a name missing from the Character List is flagged
 - Appearance: the thumbnail preview stays in view while the settings under it scroll
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory

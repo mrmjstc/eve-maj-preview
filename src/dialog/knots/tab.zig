@@ -38,7 +38,6 @@ pub const Tab = enum {
     chat_alerts,
     notification_history,
     general,
-    backups,
     about,
 
     pub fn label(self: Tab) []const u8 {
@@ -59,7 +58,6 @@ pub const Tab = enum {
             .general => "General",
             .performance => "Performance",
             .about => "About",
-            .backups => "Backups",
         };
     }
 
@@ -69,7 +67,7 @@ pub const Tab = enum {
             .appearance, .placement, .mining, .map_panel => .display,
             .hotkeys, .hotkey_groups, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
-            .about, .backups, .general => .app,
+            .about, .general => .app,
         };
     }
 
@@ -91,14 +89,13 @@ pub const Tab = enum {
             .general => .gear,
             .performance => .bolt,
             .about => .info,
-            .backups => .reset,
         };
     }
 
     pub fn isAdvanced(self: Tab) bool {
         return switch (self) {
             .mining => true,
-            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about, .backups => false,
+            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about => false,
         };
     }
 
@@ -106,7 +103,7 @@ pub const Tab = enum {
     pub fn fills(self: Tab) bool {
         return switch (self) {
             .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about, .backups => false,
+            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about => false,
         };
     }
 

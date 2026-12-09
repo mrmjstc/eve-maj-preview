@@ -9,6 +9,7 @@ const widgets = @import("widgets.zig");
 const strings = @import("../../util/strings.zig");
 const color_convert = @import("color_convert.zig");
 const import_dialog = @import("import_dialog.zig");
+const backups = @import("backups.zig");
 const glyphs = @import("glyphs.zig");
 const lang = @import("../../lang/lang.zig");
 const window_mod = @import("window.zig");
@@ -37,6 +38,8 @@ const MenuItem = enum {
     duplicate,
     rename,
     import,
+    back_up,
+    restore,
     reset,
     delete,
 
@@ -46,6 +49,8 @@ const MenuItem = enum {
             .duplicate => .copy,
             .rename => .pencil,
             .import => .import,
+            .back_up => .layers,
+            .restore => .clock,
             .reset => .reset,
             .delete => .delete,
         };
@@ -108,7 +113,7 @@ pub fn popups(window: *Window, context: *ui.Frame) !void {
     try confirmPrompt(window, context);
 }
 
-/// From the Backups tab: names the profile `backup` (a backup file name) is restored as, starting from `display_name`.
+/// From Restore From Backup: names the profile `backup` (a backup file name) is restored as, starting from `display_name`.
 pub fn openRestorePrompt(window: *Window, backup: []const u8, display_name: []const u8) void {
     window.profile_menu.clearRestore(window.allocator);
     window.profile_menu.restore_backup = window.allocator.dupe(u8, backup) catch |err| {
@@ -158,6 +163,8 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
         .duplicate = try lang.format(arena, "Duplicate '{name}'", .{ .name = name }),
         .rename = try lang.format(arena, "Rename '{name}'", .{ .name = name }),
         .import = lang.text("Import Settings"),
+        .back_up = try lang.format(arena, "Back Up '{name}'", .{ .name = name }),
+        .restore = lang.text("Restore From Backup"),
         .reset = try lang.format(arena, "Reset '{name}' to Defaults", .{ .name = name }),
         .delete = try lang.format(arena, "Delete '{name}'", .{ .name = name }),
     });
@@ -185,6 +192,14 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
         openNamePrompt(window, .rename, name, running.accent_color);
     }
     if (try menuItem(window, context, .import, labels.get(.import), false)) import_dialog.open(window);
+    try divider(context, .src(@src()));
+    // A backup copies the profile's file, which holds only what was saved.
+    if (window.session.isDirty()) {
+        try unavailableMenuItem(window, context, .back_up, labels.get(.back_up), "Save first: a backup holds only saved settings.");
+    } else if (try menuItem(window, context, .back_up, labels.get(.back_up), false)) {
+        profiles.request(window, .back_up, running.profile_name, null);
+    }
+    if (try menuItem(window, context, .restore, labels.get(.restore), false)) backups.open(window);
     try divider(context, .src(@src()));
     if (try menuItem(window, context, .reset, labels.get(.reset), false)) openConfirm(window, .reset);
     if (is_default) {
@@ -470,8 +485,8 @@ fn confirmPrompt(window: *Window, context: *ui.Frame) !void {
         .selectable = false,
         .key = .src(@src()),
         .content = switch (confirm) {
-            .delete => try lang.format(context.arena(), "'{name}' is moved to a backup, which the Backups tab can restore.", .{ .name = profiles.displayName(name) }),
-            .reset => try lang.format(context.arena(), "Every setting in '{name}' goes back to its default. A backup is kept, which the Backups tab can restore.", .{ .name = profiles.displayName(name) }),
+            .delete => try lang.format(context.arena(), "'{name}' is moved to a backup, which Restore From Backup in this menu brings back.", .{ .name = profiles.displayName(name) }),
+            .reset => try lang.format(context.arena(), "Every setting in '{name}' goes back to its default. A backup is kept, which Restore From Backup in this menu brings back.", .{ .name = profiles.displayName(name) }),
         },
         .style = &style.modal_text,
     });
