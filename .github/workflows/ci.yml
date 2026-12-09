@@ -6,7 +6,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # setup-zig saves its cache even from a cancelled run, and a half-restored one breaks every later build.
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
