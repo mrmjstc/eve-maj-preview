@@ -34,6 +34,17 @@ pub fn isWakingMessage(msg: win32.UINT) bool {
     };
 }
 
+/// The cursor moving, entering or leaving, as opposed to a click or key.
+pub fn isPointerMove(msg: win32.UINT) bool {
+    return switch (msg) {
+        win32.WM_NCMOUSEMOVE,
+        win32.WM_MOUSEMOVE,
+        win32.WM_MOUSEHOVER...win32.WM_MOUSELEAVE,
+        => true,
+        else => false,
+    };
+}
+
 const testing = std.testing;
 
 const FAST_MS = 50;
@@ -57,4 +68,12 @@ test "input and app messages wake the tick, but timers and paints don't" {
     try testing.expect(!isWakingMessage(win32.WM_TIMER));
     try testing.expect(!isWakingMessage(win32.WM_PAINT));
     try testing.expect(!isWakingMessage(win32.WM_APP_LAST + 1));
+}
+
+test "moves and hovers are pointer moves, but clicks and keys aren't" {
+    try testing.expect(isPointerMove(win32.WM_MOUSEMOVE));
+    try testing.expect(isPointerMove(win32.WM_NCMOUSEMOVE));
+    try testing.expect(isPointerMove(win32.WM_MOUSELEAVE));
+    try testing.expect(!isPointerMove(win32.WM_LBUTTONDOWN));
+    try testing.expect(!isPointerMove(win32.WM_KEYDOWN));
 }

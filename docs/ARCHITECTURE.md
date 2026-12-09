@@ -163,7 +163,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 ## The tick (`App.tick`)
 
 Driven by `WM_TIMER` at `timer.scan_interval_ms` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
-- **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
+- **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop (`App.wakeForMessage`), though not the cursor moving over the Client List or the History, Intel or Map panels. With no clients open, waking alone doesn't speed it up. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
 - **What keeps it fast (`App.isBusy`):** the dialog, the state file (the end-to-end tests wait on it), a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.
 
 Work that runs less often than every tick (every 2 s, every 15 min, ...) is timed by `util/schedule.zig`. Each interval is measured from the start of the tick that ran it, and the work runs on whichever tick lands nearest the due time rather than the first one past it. Timer ticks often arrive a few ms early, which would otherwise push the work back a whole tick.

@@ -779,6 +779,31 @@ pub const App = struct {
         }
     }
 
+    /// Before the message loop dispatches `msg`.
+    pub fn wakeForMessage(self: *App, msg: *const win32.MSG) void {
+        if (!tick_pace.isWakingMessage(msg.message)) return;
+        // The panels follow the cursor in their own window procedures, unlike thumbnails, whose hover zoom waits on the tick.
+        if (tick_pace.isPointerMove(msg.message) and self.isPanelWindow(msg.hwnd)) return;
+        self.wake();
+    }
+
+    fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
+        const target = hwnd orelse return false;
+        if (self.rebuilt.list_window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.history_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.intel_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        if (self.persistent.map_panel.window) |*window| {
+            if (window.panel.hwnd == target) return true;
+        }
+        return false;
+    }
+
     /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
     fn isBusy(self: *const App, now: win32.Ticks) bool {
         // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
