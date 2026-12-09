@@ -765,6 +765,7 @@
   "Go to Characters": "Ir para Personagens",
   "{saved} of {total} characters": "{saved} de {total} personagens",
   "{saved} of {total} character": "{saved} de {total} personagem",
+  "Not in Character List": "Fora da lista de personagens",
   "Taskbar": "Barra de Tarefas",
   "Whether the Windows taskbar stays over a client.": "Se a barra de tarefas do Windows fica por cima de um cliente.",
   "Hide Taskbar Over Clients": "Ocultar a Barra de Tarefas sobre os Clientes",

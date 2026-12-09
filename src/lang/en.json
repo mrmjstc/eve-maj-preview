@@ -765,6 +765,7 @@
   "Go to Characters": "Go to Characters",
   "{saved} of {total} characters": "{saved} of {total} characters",
   "{saved} of {total} character": "{saved} of {total} character",
+  "Not in Character List": "Not in Character List",
   "Taskbar": "Taskbar",
   "Whether the Windows taskbar stays over a client.": "Whether the Windows taskbar stays over a client.",
   "Hide Taskbar Over Clients": "Hide Taskbar Over Clients",

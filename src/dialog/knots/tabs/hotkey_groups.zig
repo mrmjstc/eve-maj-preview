@@ -16,6 +16,7 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
+const Text = ui.component.Text;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const ProfileRef = session.Ref(config.Config);
@@ -26,6 +27,7 @@ const GROUP_ROW_KEY: ui.Key = .str("knots.groups.row");
 const MEMBER_ROW_KEY: ui.Key = .str("knots.groups.member");
 const MEMBERS_KEY: ui.Key = .str("knots.groups.members");
 const ADD_MEMBER_KEY: ui.Key = .str("knots.groups.add_member");
+const MEMBER_PORTRAIT_KEY: ui.Key = .str("knots.groups.member.portrait");
 /// An unnamed group's name wherever the dialog shows it; English, for lang.format with `.n` counting from 1.
 pub const UNNAMED_GROUP_FORMAT = "Hotkey Group {n}";
 
@@ -227,14 +229,28 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     const row = Rect{ .key = MEMBER_ROW_KEY.indexed(member_index), .style = row_style };
     _ = try row.open(context);
     try widgets.dragHandle(context, memberHandleKey(member_index));
+    const name = group.ptr.characters.items[member_index];
+    try memberPortrait(window, context, name, member_index);
     const name_key = ui.Key.str("knots.groups.member.name").indexed(member_index);
-    if (try window.bind.stringBox(context, name_key, group.ptr.characters.items[member_index], "Character Name", &style.text_input)) |typed| {
+    if (try window.bind.stringBox(context, name_key, name, "Character Name", &style.text_input)) |typed| {
         group.setStringAt("characters", member_index, typed);
+    }
+    // A typo matches no character, so the group would quietly skip it.
+    if (name.len > 0 and window.session.profile().ptr.findCharacterConst(name) == null) {
+        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.groups.member.unknown").indexed(member_index), .content = lang.text("Not in Character List"), .style = &style.roster_badge_warning });
     }
     const is_removed = (try context.interact(Button{ .key = ui.Key.str("knots.groups.member.remove").indexed(member_index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked;
     try row.close(context);
     if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.ptr.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
     return is_removed;
+}
+
+/// The character's portrait, or the default one for a name with none yet.
+fn memberPortrait(window: *Window, context: *ui.Frame, name: []const u8, member_index: usize) !void {
+    const key = MEMBER_PORTRAIT_KEY.indexed(member_index);
+    const portrait = window.host.portraits.image(context.arena(), key, name, &style.roster_portrait) orelse
+        window.images.image(.default_portrait, key.indexed(1), &style.roster_portrait);
+    if (portrait) |image| try context.e(image);
 }
 
 fn memberHandleKey(member_index: usize) ui.Key {

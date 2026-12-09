@@ -25,6 +25,7 @@
 - Hotkeys tab: show only the hotkeys that are set
 
 ### Changed
+- Hotkey Groups: members show their portrait, and a name missing from the Character List is flagged
 - Appearance: the thumbnail preview stays in view while the settings under it scroll
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
 - Profile switches and view-mode changes are much faster

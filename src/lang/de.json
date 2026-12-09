@@ -765,6 +765,7 @@
   "Go to Characters": "Zu Charaktere",
   "{saved} of {total} characters": "{saved} von {total} Charakteren",
   "{saved} of {total} character": "{saved} von {total} Charakter",
+  "Not in Character List": "Nicht in der Charakterliste",
   "Taskbar": "Taskleiste",
   "Whether the Windows taskbar stays over a client.": "Ob die Windows-Taskleiste über einem Client bleibt.",
   "Hide Taskbar Over Clients": "Taskleiste über Clients ausblenden",
