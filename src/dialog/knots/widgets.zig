@@ -1155,7 +1155,7 @@ pub const Widgets = struct {
         const position = context.ui().anim(key.hash(), "knob", if (is_checked.*) 1 else 0, .{ .duration_ms = style.SWITCH_ANIMATION_MS });
         const spacer = try context.arena().create(ui.Style);
         spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
-        const button = Button{ .key = key, .style = if (is_checked.*) &style.switch_on else &style.switch_off };
+        const button = Button{ .key = key, .style = &style.switch_track };
         const response = try button.openResponse(context);
         try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = self.open.row_label orelse "", .state = .{ .checked = is_checked.* } });
         try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });

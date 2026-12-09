@@ -9,7 +9,7 @@ const glyphs = @import("glyphs.zig");
 const Color = ui.Color;
 const Style = ui.Style;
 
-// The colours the GDI panels share come from palette, so the two can't drift apart.
+// These and the theme come from palette, so the dialog and the GDI panels can't drift apart.
 /// The window's frame (sidebar, header, footer, title bar): the darkest layer.
 pub const CHROME = color_convert.fromArgb(palette.CHROME);
 /// The content area behind the cards.
@@ -32,54 +32,57 @@ pub const MUTED = color_convert.fromArgb(palette.MUTED);
 /// Hints and intros: lighter than MUTED so small text stays readable, still a step under labels.
 pub const HINT_TEXT = color_convert.fromArgb(palette.HINT_TEXT);
 pub const DESTRUCTIVE = color_convert.fromArgb(palette.DESTRUCTIVE);
-pub const DESTRUCTIVE_FILL = color("#ad4527");
-pub const DESTRUCTIVE_FILL_HOVER = color("#bb4f30");
-pub const WHITE = color("#ffffff");
+pub const DESTRUCTIVE_FILL = color_convert.fromArgb(palette.DESTRUCTIVE_FILL);
+pub const DESTRUCTIVE_FILL_HOVER = color_convert.fromArgb(palette.DESTRUCTIVE_FILL_HOVER);
+pub const WHITE = color_convert.fromArgb(palette.WHITE);
 /// Text on the accent: dark on a light accent, light on a dark one.
-pub const INK_DARK = color("#1a1408");
-pub const INK_LIGHT = color("#f5f0e6");
-pub const SUCCESS = color("#5ec98f");
+pub const INK_DARK = color_convert.fromArgb(palette.INK_DARK);
+pub const INK_LIGHT = color_convert.fromArgb(palette.INK_LIGHT);
+pub const SUCCESS = color_convert.fromArgb(palette.SUCCESS);
 pub const ERROR = color_convert.fromArgb(palette.ERROR);
 /// Behind a hotkey whose combo conflicts.
 pub const ERROR_TINT = color_convert.fromArgb(palette.ERROR_TINT);
 /// Warnings, yellower than the default accent so they never read as a control.
 pub const CAUTION = color_convert.fromArgb(palette.CAUTION);
-pub const PURPLE = color("#a988d1");
-pub const SKY = color("#7fb3d9");
+pub const PURPLE = color_convert.fromArgb(palette.PURPLE);
+pub const SKY = color_convert.fromArgb(palette.SKY);
 
-pub const theme = ui.Theme.parse(.{
-    .primary = .{ .hex = "#d9a441" },
-    .secondary = .{ .hex = "#a988d1" },
-    .success = .{ .hex = "#5ec98f" },
-    .info = .{ .hex = "#7fb3d9" },
-    .warning = .{ .hex = "#e1c747" },
-    .@"error" = .{ .hex = "#e05a4e" },
-    .on_primary = .{ .hex = "#1a1408" },
-    .on_secondary = .{ .hex = "#1a1408" },
-    .on_success = .{ .hex = "#1a1408" },
-    .on_info = .{ .hex = "#1a1408" },
-    .on_warning = .{ .hex = "#1a1408" },
-    .on_error = .{ .hex = "#ffffff" },
-    .bg = .{ .hex = "#111214" },
-    .elevated = .{ .hex = "#1e1f22" },
-    .muted = .{ .hex = "#2a2b2e" },
-    // The accent's hover shade; form.applyAccent sets both from the profile's accent_color.
-    .accented = .{ .hex = "#e8b75f" },
-    .inverted = .{ .hex = "#111214" },
-    .text = .{ .hex = "#e8e6e1" },
-    .highlighted = .{ .hex = "#e8e6e1" },
-    .toned = .{ .hex = "#6b6e75" },
-    .dimmed = .{ .hex = "#96948f" },
-    .radius = RADIUS,
-    // Smallest first: labels, body text (the default, `sm`), headings, then two larger steps.
-    .font_size = .{ 11, 12, 14, 16, 20 },
-    .scrollbar_thickness = SCROLLBAR_THICKNESS,
-    .scrollbar_min_thumb = 24,
-    .scrollbar_track_color = .{ .hex = "#111214" },
-    .scrollbar_thumb_color = .{ .hex = "#414245" },
-    .scrollbar_thumb_hover_color = .{ .hex = "#6b6e75" },
-    .scrollbar_corner_radius = SCROLLBAR_THICKNESS / 2,
-});
+pub const theme: ui.Theme = blk: {
+    var result = ui.Theme.parse(.{
+        .radius = RADIUS,
+        // Smallest first: labels, body text (the default, `sm`), headings, then two larger steps.
+        .font_size = .{ 11, 12, 14, 16, 20 },
+        .scrollbar_thickness = SCROLLBAR_THICKNESS,
+        .scrollbar_min_thumb = 24,
+        .scrollbar_corner_radius = SCROLLBAR_THICKNESS / 2,
+    });
+    // form.applyAccent replaces primary, accented and on_primary with the profile's accent.
+    result.primary = color_convert.fromArgb(palette.ACCENT);
+    result.accented = color_convert.fromArgb(palette.ACCENT_HOVER);
+    result.secondary = PURPLE;
+    result.success = SUCCESS;
+    result.info = SKY;
+    result.warning = CAUTION;
+    result.@"error" = ERROR;
+    result.on_primary = INK_DARK;
+    result.on_secondary = INK_DARK;
+    result.on_success = INK_DARK;
+    result.on_info = INK_DARK;
+    result.on_warning = INK_DARK;
+    result.on_error = WHITE;
+    result.bg = BG;
+    result.elevated = PANEL;
+    result.muted = SURFACE;
+    result.inverted = BG;
+    result.text = TEXT;
+    result.highlighted = TEXT;
+    result.toned = BORDER_STRONG;
+    result.dimmed = MUTED;
+    result.scrollbar_track_color = BG;
+    result.scrollbar_thumb_color = BORDER;
+    result.scrollbar_thumb_hover_color = BORDER_STRONG;
+    break :blk result;
+};
 
 pub const FONT_REGULAR = "regular";
 pub const FONT_SEMIBOLD = "semibold";
@@ -429,8 +432,8 @@ pub const binding_row: Style = .{ .width = .grow(), .direction = .row, .@"align"
 pub const ROW_INSET = 6;
 const ROW_DIVIDER_SPACE = 8;
 
-/// widgets.toggleSwitch's track; the switch slides its knob across by SWITCH_TRAVEL itself.
-pub const switch_off: Style = .{
+/// widgets.toggleSwitch's track, the same on or off: only its knob takes the accent, so a column of on switches stays quiet.
+pub const switch_track: Style = .{
     .width = .fixed(SWITCH_WIDTH),
     .height = .fixed(SWITCH_HEIGHT),
     .padding = .all(SWITCH_INSET),
@@ -443,18 +446,14 @@ pub const switch_off: Style = .{
     .active = &.{ .state_layer = 0 },
     .transition = .{ .duration_ms = SWITCH_ANIMATION_MS },
 };
-pub const switch_on: Style = switch_off.with(.{
-    .background = .accent,
-    .border_color = .accent,
-});
 pub const switch_knob_off: Style = .{
     .width = .fixed(SWITCH_KNOB),
     .height = .fixed(SWITCH_KNOB),
-    .background = .{ .color = TEXT_SECONDARY },
+    .background = .{ .color = MUTED },
     .radius = .{ .fixed = SWITCH_KNOB / 2 },
     .transition = .{ .duration_ms = SWITCH_ANIMATION_MS },
 };
-pub const switch_knob_on: Style = switch_knob_off.with(.{ .background = .{ .color = INK_DARK } });
+pub const switch_knob_on: Style = switch_knob_off.with(.{ .background = .accent });
 pub const SWITCH_ANIMATION_MS = 200;
 pub const SWITCH_TRAVEL = SWITCH_WIDTH - 2 * SWITCH_INSET - SWITCH_KNOB;
 const SWITCH_WIDTH = 30;
@@ -1445,8 +1444,4 @@ fn keycapsSized(comptime size: KeycapSize) Keycaps {
         .@"or" = dim_text,
         .size = size,
     };
-}
-
-fn color(comptime hex: []const u8) Color {
-    return comptime (Color.hex(hex) catch @compileError("Invalid colour literal '" ++ hex ++ "'"));
 }
