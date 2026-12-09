@@ -21,6 +21,7 @@
 - Update Now installs new versions in one click; optional Auto-Update installs them at startup, and a Dev channel offers test builds
 - What's New: shows what changed the first time settings open after an update
 - About: Report a bug and Request a feature links
+- Settings search in the title bar
 
 ### Changed
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
