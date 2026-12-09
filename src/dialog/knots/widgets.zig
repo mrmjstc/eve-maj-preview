@@ -61,8 +61,8 @@ pub const Box = @FieldType(ui.State.Measured, "box");
 /// What the dialog draws inside a knots component, keyed by partKey.
 pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
 
-/// What a notice's button opens, named here since the tabs can't reach form's Tab.
-pub const NoticeTarget = enum { notifications, log_monitoring };
+/// A tab a notice's button or a link opens, named here since the tabs can't reach form's Tab.
+pub const TabTarget = enum { notifications, log_monitoring, characters };
 
 /// Whose settings a section holds.
 const SectionScope = enum { profile, all_profiles };
@@ -425,8 +425,8 @@ const Pending = struct {
     scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined,
     scroll_to_end_count: usize = 0,
     reorder: ?Reorder = null,
-    /// Set by a notice's button; see takeNoticeTarget.
-    notice_target: ?NoticeTarget = null,
+    /// Set by requestTab; see takeTabTarget.
+    tab_target: ?TabTarget = null,
 };
 
 pub const Widgets = struct {
@@ -990,22 +990,26 @@ pub const Widgets = struct {
     }
 
     /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
-    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: NoticeTarget) !void {
+    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: TabTarget) !void {
         self.open.last_labelled_row = null;
         const box = Rect{ .key = key, .style = &style.notice_with_button };
         _ = try box.open(context);
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(content), .style = &style.notice_text });
         const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
         try box.close(context);
-        if (!is_clicked) return;
-        self.pending.notice_target = target;
+        if (is_clicked) self.requestTab(context, target);
+    }
+
+    /// Opens `target`'s tab once this frame's tab is drawn.
+    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: TabTarget) void {
+        self.pending.tab_target = target;
         context.requestRedraw();
     }
 
-    /// The tab a notice's button asked for since the last call, for form to open once the tab is drawn.
-    pub fn takeNoticeTarget(self: *Widgets) ?NoticeTarget {
-        defer self.pending.notice_target = null;
-        return self.pending.notice_target;
+    /// The tab requestTab asked for since the last call, for form to open once the tab is drawn.
+    pub fn takeTabTarget(self: *Widgets) ?TabTarget {
+        defer self.pending.tab_target = null;
+        return self.pending.tab_target;
     }
 
     pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {

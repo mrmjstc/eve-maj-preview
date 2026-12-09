@@ -121,12 +121,33 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     try set_all.close(context);
     try window.widgets.hintText(context, .src(@src()), "Copies that window's position to every character.");
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
-    const clear_style = try widgets.withWidth(context, &style.paired_danger_button, paired_width);
-    const confirm_style = try widgets.withWidth(context, &style.paired_confirm_button, paired_width);
-    if (try window.widgets.confirmButton(context, .src(@src()), "Clear All", "Confirm", clear_style, confirm_style)) clearAll(window);
+    const saved_count = savedPositionCount(window);
+    try savedCount(window, context, saved_count);
+    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestTab(context, .characters);
+    if (saved_count == 0) {
+        _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Clear All"), .disabled = true, .style = try widgets.withWidth(context, &style.paired_disabled_button, paired_width) });
+    } else {
+        const clear_style = try widgets.withWidth(context, &style.paired_danger_button, paired_width);
+        const confirm_style = try widgets.withWidth(context, &style.paired_confirm_button, paired_width);
+        if (try window.widgets.confirmButton(context, .src(@src()), "Clear All", "Confirm", clear_style, confirm_style)) clearAll(window);
+    }
     try clear_all.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Clear All removes every character's saved window position.");
+    try window.widgets.hintText(context, .src(@src()), "Each character's position is saved on the Characters tab. Clear All removes them all.");
     try section.close(context);
+}
+
+/// `saved_count` out of the profile's characters, e.g. "4 of 30 characters".
+fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
+    const total = window.session.profile().ptr.characters.items.len;
+    const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
+    const shown = try lang.format(context.arena(), format, .{ .saved = saved_count, .total = total });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
+}
+
+fn savedPositionCount(window: *Window) usize {
+    var count: usize = 0;
+    for (window.session.profile().ptr.characters.items) |character| count += @intFromBool(character.window_position != null);
+    return count;
 }
 
 /// Copy to All, Clear All and Confirm share the widest label's width, at least style.PAIRED_BUTTON_WIDTH.

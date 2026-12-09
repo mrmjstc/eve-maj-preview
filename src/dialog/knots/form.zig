@@ -121,9 +121,10 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try footer(window, context);
     try main.close(context);
     try body.close(context);
-    if (window.widgets.takeNoticeTarget()) |target| selectTab(window, context, switch (target) {
+    if (window.widgets.takeTabTarget()) |target| selectTab(window, context, switch (target) {
         .notifications => .notifications,
         .log_monitoring => .general,
+        .characters => .characters,
     });
 
     try profile_menu.popups(window, context);
