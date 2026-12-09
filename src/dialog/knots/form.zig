@@ -104,10 +104,10 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     _ = try main.open(context);
     // Outside the scroll pane, so the preview stays in sight while the sections it shows scroll by.
     if (window.kept.form.tab == .appearance and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
-    const fill = Rect{ .key = widgets.TAB_CONTENT_KEY, .style = &style.content_fill };
+    var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
     if (window.kept.form.tab.fills()) {
-        _ = try fill.open(context);
+        fill = try window.widgets.openFillingTab(context, widgets.TAB_CONTENT_KEY);
     } else {
         scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, style.content_scroll);
     }
@@ -119,7 +119,8 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         }
         try showTab(window, context, window.kept.form.tab);
     }
-    if (scroll) |pane| try pane.close(context) else try fill.close(context);
+    if (scroll) |pane| try pane.close(context);
+    if (fill) |content| try content.close(context);
     try footer(window, context);
     try main.close(context);
     try body.close(context);

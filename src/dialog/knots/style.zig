@@ -206,8 +206,12 @@ const content_scroll_pane: Style = .{
     .padding = .xy(CONTENT_MARGIN, 0),
     .overflow = .scroll_y,
 };
-/// The tab's content when the tab fills it itself.
-pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .all(CONTENT_MARGIN) };
+/// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where content_scroll's is.
+pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(CONTENT_MARGIN, 0, CONTENT_MARGIN, CONTENT_MARGIN) };
+/// What content_fill's other sections and notices keep in from its right edge, as card_columns' detail pane does itself.
+pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, CONTENT_MARGIN, 0, 0) };
+/// card_columns' heading in content_fill, kept in like fill_tab_inset.
+pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab_inset.padding });
 
 /// Fits Characters' Add Character and Add Open Clients buttons in English; widgets widens it for longer translations.
 pub const ROSTER_WIDTH = 170;
@@ -301,10 +305,12 @@ pub const drag_handle: Style = .{
 pub const DRAG_GRIP_SIZE = 12;
 pub const drag_grip: Style = .{ .width = .fixed(DRAG_GRIP_SIZE), .height = .fixed(DRAG_GRIP_SIZE) };
 
+/// Reaches content_fill's right edge; its padding is the tab's margin, which the scrollbar draws over as it does content_scroll's.
 const detail_scroll_pane: Style = .{
     .width = .grow(),
     .height = .grow(),
     .direction = .column,
+    .padding = .init(0, CONTENT_MARGIN, 0, 0),
     .overflow = .scroll_y,
 };
 
@@ -1119,7 +1125,7 @@ pub const roster_in_card: Style = roster.with(.{ .background = .transparent });
 /// Subsections down a detail pane, spaced like a tab's sections.
 pub const subsection_scroll: ScrollPane = .{
     .pane = &detail_scroll_pane,
-    .scrolling = &detail_scroll_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .scrolling = &detail_scroll_pane,
     .content = &subsection_column,
 };
 /// Subsections down a detail pane that grows to fit them, for a section in a scrolling tab.

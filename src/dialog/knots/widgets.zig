@@ -52,7 +52,7 @@ const SELECT_ARROW_GAP: f32 = 12;
 /// The index partKey puts between a component's key and its part's, above any index knots uses for its components' own parts.
 const PART_NAMESPACE = std.math.maxInt(u32);
 
-/// The open tab's scrolling content, which form draws each tab in.
+/// The open tab's content, scrolling or filling, which form draws each tab in.
 pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 
 /// A laid-out element's rectangle, in window coordinates.
@@ -369,6 +369,8 @@ const Modes = struct {
 
 /// What the frame being drawn has open.
 const Open = struct {
+    /// Set by openFillingTab, whose content leaves its right margin to each section and notice.
+    is_in_filling_tab: bool = false,
     section: ?u64 = null,
     /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
@@ -458,6 +460,14 @@ pub const Widgets = struct {
         if (!std.meta.eql(self.modes, Modes{})) self.reportMisuse("a row mode wasn't put back");
         if (self.open.section != null) self.reportMisuse("a section wasn't closed");
         if (self.open.row_depth > 0) self.reportMisuse("a settings row wasn't closed");
+    }
+
+    /// The content of a tab that fills it itself; the caller closes it.
+    pub fn openFillingTab(self: *Widgets, context: *ui.Frame, key: ui.Key) !Rect {
+        self.open.is_in_filling_tab = true;
+        const fill = Rect{ .key = key, .style = &style.content_fill };
+        _ = try fill.open(context);
+        return fill;
     }
 
     /// A card under its heading and intro hint; the caller closes it.
@@ -992,11 +1002,14 @@ pub const Widgets = struct {
     /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
     pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: TabTarget) !void {
         self.open.last_labelled_row = null;
+        const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
+        if (self.open.is_in_filling_tab) _ = try inset.open(context);
         const box = Rect{ .key = key, .style = &style.notice_with_button };
         _ = try box.open(context);
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(content), .style = &style.notice_text });
         const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
         try box.close(context);
+        if (self.open.is_in_filling_tab) try inset.close(context);
         if (is_clicked) self.requestTab(context, target);
     }
 
@@ -1091,12 +1104,15 @@ pub const Widgets = struct {
         self.search.captureText(lang.text(hint));
         // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
         const is_hidden = !self.search.sectionMatches(id);
+        // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
+        const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
+        const is_inset = self.open.is_in_filling_tab and !is_edge_columns;
         const block_style = try context.arena().create(ui.Style);
-        block_style.* = style.section_block.with(.{ .height = section_style.height });
+        block_style.* = style.section_block.with(.{ .height = section_style.height, .padding = if (is_inset) style.fill_tab_inset.padding else null });
         const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else block_style };
         _ = try block.open(context);
 
-        const intro = Rect{ .key = .str("knots.intro:" ++ name), .style = &style.section_intro };
+        const intro = Rect{ .key = .str("knots.intro:" ++ name), .style = if (is_edge_columns) &style.section_intro_inset else &style.section_intro };
         _ = try intro.open(context);
         switch (scope) {
             .profile => try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = &style.heading }),
