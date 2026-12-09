@@ -6,15 +6,11 @@ const ranges = @import("../../../config/ranges.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const hotkey = @import("../hotkey.zig");
-const images = @import("../images.zig");
-const portraits = @import("../portraits.zig");
 const positions = @import("../positions.zig");
 const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
 const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
-const suggest = @import("../suggest.zig");
-const status = @import("../status.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -98,7 +94,7 @@ fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Ch
     if (row.is_picked) window.kept.characters.selected.index = index;
     const portrait_box = Rect{ .key = ui.Key.str("knots.roster.portrait_box").indexed(index), .style = &style.roster_portrait_box };
     _ = try portrait_box.open(context);
-    const portrait = window.host.portraits.image(arena, PORTRAIT_KEY, character.name, &style.roster_portrait) orelse
+    const portrait = window.host.portraits.image(arena, PORTRAIT_KEY.indexed(index), character.name, &style.roster_portrait) orelse
         window.images.image(.default_portrait, ui.Key.str("knots.roster.portrait_default").indexed(index), &style.roster_portrait);
     if (portrait) |image| try context.e(image);
     if (positions.isListed(logged_in_names, character.name)) try context.e(Rect{ .key = ui.Key.str("knots.roster.online").indexed(index), .style = &style.roster_online_ring });
