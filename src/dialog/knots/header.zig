@@ -1,4 +1,4 @@
-//! The configuration window's title bar: the brand it's dragged by, the settings search and the window's own buttons; main thread only.
+//! The configuration window's title bar: the brand it's dragged by, the window's own buttons, and the settings search, hidden for now; main thread only.
 const ui = @import("ui");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
@@ -27,7 +27,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try ui_state.markHitRegion(bar_id, .caption);
     try brand(window, context);
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    try searchBox(window, context);
+    // The settings search is hidden for now; searchBox draws it here.
     try captionButtons(window, context);
     ui_state.endInputScope(bar_id);
     try bar.close(context);

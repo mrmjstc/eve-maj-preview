@@ -21,7 +21,6 @@
 - Update Now installs new versions in one click; optional Auto-Update installs them at startup, and a Dev channel offers test builds
 - What's New: shows what changed the first time settings open after an update
 - About: Report a bug and Request a feature links
-- Settings search in the title bar
 - Hotkeys tab: show only the hotkeys that are set
 - Alert Options: Test Voice reads a sample alert with the current speech settings
 
