@@ -174,6 +174,7 @@ pub const Recorder = struct {
         // A click on the row's label does what the + does.
         if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.len < key_list.MAX_KEYS) self.startRecording(context, id, null);
 
+        const is_row_lit = self.widgets.isRowLit();
         const width = self.widgets.hotkeyWidth();
         // knots offsets an end-justified row before growing its children, so the typing box, which grows in a detail pane, keeps a start-justified row.
         const row_style = if (width != null) &style.hotkey_row_fit else if (self.manualEditFor(id) != null) &style.hotkey_row_typing else &style.hotkey_row;
@@ -184,7 +185,7 @@ pub const Recorder = struct {
             try self.manualBox(context, edit, ref, field_name, key, width);
         } else {
             var removed: ?usize = null;
-            const shows_remove = self.widgets.isRowLit() or hasComboFocus(context, key, current.len);
+            const shows_remove = is_row_lit or hasComboFocus(context, key, current.len);
             for (current.slice(), 0..) |combo, index| {
                 if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
                 const combo_key = key.indexed(COMBO_KEY_BASE + index);
@@ -204,7 +205,7 @@ pub const Recorder = struct {
             }
             // The same + throughout, so the row doesn't change under the pointer; a second click cancels.
             if (current.len < key_list.MAX_KEYS) {
-                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY)) {
+                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
                     if (self.isRecordingField(id)) self.cancelRecording(context) else self.startRecording(context, id, null);
                 }
             }
@@ -218,7 +219,11 @@ pub const Recorder = struct {
         }
         if (self.session.global().get("advanced_mode")) {
             const is_editing = self.manualEditFor(id) != null;
-            if (try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", if (is_editing) &style.hotkey_edit_on else &style.icon_button, false)) {
+            const is_clicked = if (is_editing)
+                try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", &style.hotkey_edit_on, false)
+            else
+                try widgets_mod.quietIconButton(context, key.indexed(4), .pencil, is_row_lit);
+            if (is_clicked) {
                 if (is_editing) self.commitManual(ref, field_name) else try self.startManual(id, current);
                 // The row was drawn before the click switched it, so the box or the keys show from the next frame.
                 context.requestRedraw();
@@ -320,13 +325,13 @@ pub const Recorder = struct {
         try label.close(context);
     }
 
-    /// Records a hotkey's first combo or another one; `tip_text` names which, since the + alone doesn't.
-    fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8) !bool {
+    /// Records a hotkey's first combo or another, which `tip_text` names; quiet until `is_lit`.
+    fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8, is_lit: bool) !bool {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };
         _ = try tip.open(context);
         const button_key = widgets_mod.partKey(key, .wrapped);
-        const is_clicked = try widgets_mod.glyphButton(context, button_key, .add, "", &style.icon_button, false);
+        const is_clicked = try widgets_mod.quietIconButton(context, button_key, .add, is_lit);
         try context.ui().setAccessibilityName(button_key.hash(), shown);
         // The row's label wins where there is one, since every hotkey's + has the same tooltip.
         try self.widgets.nameControl(context, button_key);

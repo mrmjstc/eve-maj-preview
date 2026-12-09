@@ -754,6 +754,8 @@ pub const accent_custom_fill: Style = .{
 
 /// A square plain button holding a drawn icon.
 pub const icon_button: Style = plain_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
+/// icon_button without its box, until its row lights it.
+pub const icon_button_quiet: Style = icon_button.with(.{ .background = .transparent, .border_color = .transparent });
 pub const icon_button_disabled: Style = disabled_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
 pub const danger_button: Style = plain_button.with(.{

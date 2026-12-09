@@ -1543,20 +1543,12 @@ pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
 
 /// A button whose label starts with a drawn glyph, for symbols Geist lacks.
 pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool) !bool {
-    const button = Button{ .key = key, .disabled = is_disabled, .style = if (is_disabled) try disabledLook(context, button_style) else button_style };
-    const response = try button.openResponse(context);
-    const shown = lang.text(label);
-    if (shown.len > 0) try context.ui().setAccessibilityName(response.id, shown);
-    const color = if (is_disabled) style.MUTED else style.TEXT;
-    const glyph_key = partKey(key, .glyph);
-    try context.e(Canvas{
-        .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, color.value),
-        .style = &style.tab_glyph,
-    });
-    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
-    try button.close(context);
-    return response.clicked and !is_disabled;
+    return tintedGlyphButton(context, key, glyph, label, button_style, is_disabled, if (is_disabled) style.MUTED else style.TEXT);
+}
+
+/// An icon button drawn borderless and muted until `is_lit`, e.g. while its row is hovered, so a column of them doesn't crowd what's beside them.
+pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, is_lit: bool) !bool {
+    return tintedGlyphButton(context, key, glyph, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
 }
 
 /// Accent text with a hand cursor on hover; true when clicked.
@@ -1585,6 +1577,22 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;
+}
+
+fn tintedGlyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool, color: ui.Color) !bool {
+    const button = Button{ .key = key, .disabled = is_disabled, .style = if (is_disabled) try disabledLook(context, button_style) else button_style };
+    const response = try button.openResponse(context);
+    const shown = lang.text(label);
+    if (shown.len > 0) try context.ui().setAccessibilityName(response.id, shown);
+    const glyph_key = partKey(key, .glyph);
+    try context.e(Canvas{
+        .key = glyph_key,
+        .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, color.value),
+        .style = &style.tab_glyph,
+    });
+    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
+    try button.close(context);
+    return response.clicked and !is_disabled;
 }
 
 /// Which of style.ACCENT_PRESETS `argb` is, alpha aside since the window draws the accent opaque.
