@@ -42,8 +42,8 @@ fn system(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, ref, "enabled", "Enable Alerts");
     // Its placement and font are edited from its text on the Appearance tab's thumbnail preview.
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
-    try window.bind.number(context, ref, "suppress_click_duration_ms", "Quiet After Click", .{ .shows_seconds = true, .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "No alerts for a character this long after you click it.");
+    try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long Suppress After Click, on each game event, holds back alerts for a character you click.");
     try window.bind.number(context, ref, "notified_cycle_retention_seconds", "Keep in Notified Cycle For", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long after an alert a character stays in Notified Characters cycling.");
     try options.close(context);

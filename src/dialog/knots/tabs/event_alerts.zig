@@ -90,7 +90,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.bind.toggle(context, ref, "suppress_when_focused", "Suppress While Focused");
     try window.widgets.hintText(context, .src(@src()), "No alert while you're on that character; Alert History still lists it.");
     try window.bind.toggle(context, ref, "suppress_when_clicked", "Suppress After Click");
-    try window.widgets.hintText(context, .src(@src()), "No alert briefly after you click that character; Alert History still lists it.");
+    try window.widgets.hintText(context, .src(@src()), "No alert for Alert Options' Suppress After Click For time after you click that character.");
     try window.bind.toggle(context, ref, "show_hidden_thumbnail", "Show Thumbnail Even If Hidden");
     try window.widgets.hintText(context, .src(@src()), "Only for as long as the alert lasts.");
     try window.bind.toggle(context, ref, "tts_enabled", "Speak Aloud (TTS)");
