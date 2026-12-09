@@ -72,11 +72,21 @@ pub const Bench = struct {
 
     /// Ends the stage, and starts the column the caller fills with Picker.partList.
     pub fn closeStage(self: *Bench, context: *ui.Frame) !void {
+        try self.endStage(context);
+        try self.openDesk(context, &style.bench_desk);
+    }
+
+    /// Ends the stage alone, for a bench whose parts list sits on another bench.
+    pub fn endStage(self: *Bench, context: *ui.Frame) !void {
         if (self.preview_row) |row| try row.close(context);
         if (self.stage) |stage| try stage.close(context);
         self.preview_row = null;
         self.stage = null;
-        const desk = Rect{ .key = self.key.indexed(6), .style = &style.bench_desk };
+    }
+
+    /// The parts list's column, which the caller fills with Picker.partList, beside the inspector to come, laid out by `desk_style`.
+    pub fn openDesk(self: *Bench, context: *ui.Frame, desk_style: *const ui.Style) !void {
+        const desk = Rect{ .key = self.key.indexed(6), .style = desk_style };
         _ = try desk.open(context);
         const part_list = Rect{ .key = self.key.indexed(1), .style = &style.part_list };
         _ = try part_list.open(context);

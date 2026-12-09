@@ -945,6 +945,8 @@ pub const bench_intro: Style = .{
 };
 /// The stage over the parts list and the selected part's settings.
 pub const bench: Style = .{ .width = .grow(), .direction = .column };
+/// The Appearance tab's preview above its scroll pane, inset like the cards under it.
+pub const pinned_preview: Style = .{ .width = .grow(), .padding = .init(CONTENT_MARGIN, CONTENT_MARGIN, 0, CONTENT_MARGIN) };
 /// The parts list beside the selected part's settings; stretched, so the rule between them runs the bench's height.
 pub const bench_desk: Style = .{
     .width = .grow(),
@@ -953,6 +955,8 @@ pub const bench_desk: Style = .{
     .border_width = .edges(1, 0, 0, 0),
     .border_color = .{ .color = CARD_BORDER },
 };
+/// bench_desk straight under bench_intro, whose own rule already divides them.
+pub const bench_desk_flush: Style = bench_desk.with(.{ .border_width = .zero });
 /// Recessed in CHROME, so every preview sits on the same ground.
 pub const bench_stage: Style = .{
     .width = .grow(),

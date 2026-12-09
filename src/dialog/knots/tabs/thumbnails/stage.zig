@@ -1,4 +1,4 @@
-//! The Text Overlays section's thumbnail preview: drawn from the edited settings at its real size on a bench, its texts dragged into place and clicked to edit under it; main thread only.
+//! The Appearance tab's thumbnail preview, pinned above its sections, its texts dragged into place and clicked to edit; and the Text Overlays parts list and settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
@@ -25,6 +25,9 @@ const measuredBox = widgets.measuredBox;
 const Window = window_mod.Window;
 
 const BENCH_KEY: ui.Key = .str("knots.stage.bench");
+const PINNED_KEY: ui.Key = .str("knots.stage.pinned");
+/// The pinned preview's tallest, so a big thumbnail shrinks rather than crowding out the settings under it.
+const MAX_STAGE_HEIGHT: f32 = 180;
 /// Within this many stage pixels a dragged chip locks flush to its anchor.
 const SNAP_DISTANCE: f32 = 5;
 const CLIENT_BACKGROUND = 0xFF2A3240;
@@ -51,16 +54,19 @@ pub const Kept = struct {
     picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name },
 };
 
-/// At the thumbnail's size, shrunk only to fit the stage, over the parts list and the selected text's settings.
-pub fn show(window: *Window, context: *ui.Frame) !void {
+/// At the thumbnail's size, shrunk to fit the strip and MAX_STAGE_HEIGHT; pinned above the Appearance tab's scrolling sections.
+pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const thumbnail = &window.session.profile().ptr.thumbnail;
     const width: f32 = @floatFromInt(@max(thumbnail.width, 1));
     const height: f32 = @floatFromInt(@max(thumbnail.height, 1));
     const arena = context.arena();
     const ui_state = context.ui();
-    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
+    _ = try card.open(context);
+    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
     const room = bench.available_width;
-    const scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
+    const width_scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
+    const scale = @min(width_scale, MAX_STAGE_HEIGHT / height);
     const stage_size = [2]f32{ @round(width * scale), @round(height * scale) };
 
     try bench.openStage(context, scale, &window.kept.stage.picker.shows_off);
@@ -91,7 +97,15 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
     try stage.close(context);
     try frame.close(context);
-    try bench.closeStage(context);
+    try bench.endStage(context);
+    try bench.close(context);
+    try card.close(context);
+}
+
+/// The parts list beside the selected text's settings, for the Text Overlays section under its switch.
+pub fn showDesk(window: *Window, context: *ui.Frame) !void {
+    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    try bench.openDesk(context, &style.bench_desk_flush);
     try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
     try bench.openInspector(context);
     inline for (chips.CHIPS, 0..) |chip, index| {
