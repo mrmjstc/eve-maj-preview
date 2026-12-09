@@ -5,6 +5,7 @@ const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
 const laser_glyphs = @import("../../../../activity/laser_glyphs.zig");
+const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
 const session = @import("../../session.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
@@ -23,6 +24,7 @@ const Tooltip = ui.component.Tooltip;
 const Box = widgets.Box;
 const measuredBox = widgets.measuredBox;
 const Window = window_mod.Window;
+const Corners = pixel_buffer.Corners;
 
 const BENCH_KEY: ui.Key = .str("knots.stage.bench");
 const PINNED_KEY: ui.Key = .str("knots.stage.pinned");
@@ -189,9 +191,11 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     const tip = Tooltip{ .key = key.indexed(2), .content = try chips.tipText(arena, look.off_switch), .style = trigger_style, .parts = .{ .popup = &style.row_tooltip } };
     _ = try tip.open(context);
     const padding = [2]f32{ draw.TEXT_PADDING_X * scale, draw.TEXT_PADDING_Y * scale };
+    const corner_radius = @min(@as(f32, @floatFromInt(look.background_corner_radius)) * scale, @min(chip_size[0], chip_size[1]) / 2);
     const chip_style = try arena.create(ui.Style);
     chip_style.* = style.overlay_text.with(.{
         .padding = .xy(padding[0], padding[1]),
+        .radius = .{ .radius = chipRadius(draw.freeCorners(f32, position, chip_size, stage_size), corner_radius) },
         .background = if (is_shown) .{ .color = color_convert.fromArgb(look.background_color) } else .{ .color = style.CHIP_OFF_FILL },
         .border_color = if (is_outlined) .accent else .{ .color = .transparent },
         .direction = .column,
@@ -229,6 +233,16 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, widgets.partKey(key, .outline), chip_size, padding);
     try button.close(context);
     try tip.close(context);
+}
+
+/// `radius` on each of `free`'s corners and none on the rest, as draw.fillTextBackground rounds a text's background.
+fn chipRadius(free: Corners, radius: f32) ui.Radius {
+    var values: [4]f32 = @splat(0);
+    // In knots' order, clockwise from the top left.
+    for ([_]pixel_buffer.Corner{ .top_left, .top_right, .bottom_right, .bottom_left }, &values) |corner, *value| {
+        if (free.contains(corner)) value.* = radius;
+    }
+    return .{ .value = values };
 }
 
 /// Where the settings put a chip, by the thumbnails' own rule with the offsets scaled.

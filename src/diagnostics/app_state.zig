@@ -150,6 +150,7 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .box = snapshotBox(drawn_text.box),
         .color = drawn_text.color,
         .bg_color = drawn_text.bg_color,
+        .bg_corner_radius = drawn_text.bg_corner_radius,
         .font = if (drawn_text.font) |*font| snapshotFont(font) else null,
     };
     return .{
@@ -169,6 +170,7 @@ fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailW
         .texts = texts,
         .notifications = if (drawn.notifications) |box| snapshotBox(box) else null,
         .notifications_bg_color = drawn.notifications_bg_color,
+        .notifications_bg_corner_radius = drawn.notifications_bg_corner_radius,
         .notification_color = drawn.notification_color,
         .connection_map = if (drawn.connection_map) |box| snapshotBox(box) else null,
     };

@@ -515,6 +515,8 @@
   "Used for names; other text is drawn a little smaller.": "Pour les noms ; le reste du texte est un peu plus petit.",
   "Background": "Arrière-plan",
   "A box behind the text, so it reads on busy scenes; 0% hides it.": "Un cadre derrière le texte, pour le lire sur des scènes chargées ; 0 % le masque.",
+  "Corner Radius": "Rayon des coins",
+  "Corners touching the thumbnail's edges stay square.": "Les coins qui touchent les bords de la miniature restent carrés.",
   "Text Overlays": "Textes superposés",
   "Drag to move, or click to edit.": "Glissez pour déplacer, ou cliquez pour modifier.",
   "Off: turn on {name}.": "Désactivé : activez {name}.",

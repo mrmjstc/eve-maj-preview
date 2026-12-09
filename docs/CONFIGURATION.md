@@ -61,7 +61,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **font size** | 6–72 |
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
-| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset, default `0`), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) and `bgColor` (colour, default `0xE6000000`). A text's table gives its own default place, which a `style` saved in part keeps. |
+| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset, default `0`), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xE6000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
 | **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.

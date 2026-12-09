@@ -292,6 +292,8 @@ pub fn TextStyle(comptime placement: TextPlacement) type {
         font_size: i32 = types.DEFAULT_FONT_SIZE,
         font_weight: types.FontWeight = .regular,
         bg_color: u32 = TEXT_BG_COLOR,
+        /// Rounds the background's corners, but not those touching the thumbnail's sides.
+        bg_corner_radius: u8 = 4,
 
         const Self = @This();
 
@@ -299,6 +301,7 @@ pub fn TextStyle(comptime placement: TextPlacement) type {
             .offset_x = ranges_mod.TEXT_OFFSET,
             .offset_y = ranges_mod.TEXT_OFFSET,
             .font_size = ranges_mod.FONT_SIZE,
+            .bg_corner_radius = .{ 0, 50 },
         };
 
         pub fn validate(self: *Self) void {

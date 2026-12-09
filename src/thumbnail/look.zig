@@ -39,6 +39,7 @@ pub const TextStyle = struct {
     offset_y: i32 = 0,
     color: u32 = 0xFFFFFF,
     bg_color: u32 = 0x80000000,
+    bg_corner_radius: i32 = 0,
 };
 
 /// All an overlay depends on except the stat config, which every config edit's cache clear covers.
@@ -73,6 +74,7 @@ pub const RenderSettings = struct {
     notifications_font_size: i32 = types.DEFAULT_FONT_SIZE,
     notifications_font_weight: types.FontWeight = .regular,
     notifications_bg_color: u32 = 0x80000000,
+    notifications_bg_corner_radius: i32 = 0,
 
     show_border: bool = true,
     border_width: u8 = 2,
@@ -220,6 +222,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .notifications_font_name = thumbnail_config.alert_text.style.font_name,
         .notifications_font_size = scalePixels(thumbnail_config.alert_text.style.font_size, dpi_scale),
         .notifications_font_weight = thumbnail_config.alert_text.style.font_weight,
+        .notifications_bg_corner_radius = scalePixels(thumbnail_config.alert_text.style.bg_corner_radius, dpi_scale),
         .show_border = border.is_shown,
         .border_width = border.width,
         .border_color = border.color,
@@ -334,6 +337,7 @@ fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisual
         .offset_y = style.offset_y,
         .color = color,
         .bg_color = resolveTextBgColor(state_config, style.bg_color, is_forced_opaque),
+        .bg_corner_radius = scalePixels(style.bg_corner_radius, dpi_scale),
     };
 }
 

@@ -57,6 +57,7 @@ NOT_TESTED = {
     "PingText.shown": "needs a client connected to a game server",
     "PingText.color": "needs a client connected to a game server",
     "PingText.style.bgColor": "needs a client connected to a game server",
+    "PingText.style.bgCornerRadius": "needs a client connected to a game server",
     "PingText.style.fontSize": "needs a client connected to a game server",
     "PingText.style.fontName": "needs a client connected to a game server",
     "PingText.style.fontWeight": "needs a client connected to a game server",

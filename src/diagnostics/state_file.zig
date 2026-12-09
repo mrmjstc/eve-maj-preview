@@ -119,6 +119,7 @@ pub const Snapshot = struct {
         /// The alert block's background; null while no alert text shows.
         notifications: ?Box,
         notifications_bg_color: u32,
+        notifications_bg_corner_radius: i32,
         /// The newest alert line's colour; 0 while no alert text shows.
         notification_color: u32,
         /// Null while the plain system name shows instead.
@@ -133,6 +134,7 @@ pub const Snapshot = struct {
         box: Box,
         color: u32,
         bg_color: u32,
+        bg_corner_radius: i32,
         /// Null if GDI couldn't say.
         font: ?Font,
     };

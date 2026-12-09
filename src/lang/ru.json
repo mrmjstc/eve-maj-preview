@@ -515,6 +515,8 @@
   "Used for names; other text is drawn a little smaller.": "Для имён; остальной текст чуть меньше.",
   "Background": "Фон",
   "A box behind the text, so it reads on busy scenes; 0% hides it.": "Подложка под текстом, чтобы он читался на пёстром фоне; 0% скрывает её.",
+  "Corner Radius": "Радиус углов",
+  "Corners touching the thumbnail's edges stay square.": "Углы у краёв миниатюры остаются прямыми.",
   "Text Overlays": "Текстовые оверлеи",
   "Drag to move, or click to edit.": "Перетащите для перемещения или кликните для изменения.",
   "Off: turn on {name}.": "Отключено: включите «{name}».",

@@ -32,6 +32,7 @@ const TextPosition = types.TextPosition;
 const TextDimensions = draw.TextDimensions;
 const TextOrigin = draw.TextOrigin;
 const FontCache = font_cache_mod.FontCache;
+const Corners = pixel_buffer.Corners;
 const scalePixels = win32.scalePixels;
 const slog = log.Scoped("overlay");
 
@@ -130,6 +131,7 @@ pub const DrawnText = struct {
     box: DrawnBox,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
     /// Null if GDI couldn't say.
     font: ?selected_font.SelectedFont,
 
@@ -145,6 +147,7 @@ pub const Drawn = struct {
     /// The alert block's background; null while no alert text shows.
     notifications: ?DrawnBox = null,
     notifications_bg_color: u32 = 0,
+    notifications_bg_corner_radius: i32 = 0,
     /// The newest alert line's colour; 0 while no alert text shows.
     notification_color: u32 = 0,
     /// Null while the plain system name shows instead.
@@ -163,6 +166,7 @@ const Placement = struct {
     offset_y: i32,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
 };
 
 pub const RenderCache = struct {
@@ -208,6 +212,9 @@ const DrawLine = struct {
     background_dimensions: TextDimensions,
     color: u32,
     bg_color: u32,
+    bg_corner_radius: i32,
+    /// The ones a stacked block's row may round; draw.fillTextBackground squares those at the overlay's sides.
+    bg_corners: Corners,
     /// Drawn as circles in place of `text`, which then only names them.
     lasers: ?LaserLine = null,
 };
@@ -275,6 +282,8 @@ const Layout = struct {
             .background_dimensions = dimensions,
             .color = placement.color,
             .bg_color = placement.bg_color,
+            .bg_corner_radius = placement.bg_corner_radius,
+            .bg_corners = .full,
         });
     }
 
@@ -295,7 +304,10 @@ const Layout = struct {
         const origin = self.position(placement.anchor, block, placement.offset_x, placement.offset_y);
         const horizontal_align = draw.horizontalAlignOf(placement.anchor);
         var y = origin.y;
-        for (texts, dimensions[0..texts.len]) |text, line_dimensions| {
+        for (texts, dimensions[0..texts.len], 0..) |text, line_dimensions, i| {
+            var corners: Corners = .empty;
+            if (i == 0) corners.setUnion(.initMany(&.{ .top_left, .top_right }));
+            if (i == texts.len - 1) corners.setUnion(.initMany(&.{ .bottom_left, .bottom_right }));
             self.add(.{
                 .element = placement.element,
                 .font = font,
@@ -305,6 +317,8 @@ const Layout = struct {
                 .background_dimensions = .{ .width = block.width, .height = line_dimensions.height },
                 .color = placement.color,
                 .bg_color = placement.bg_color,
+                .bg_corner_radius = placement.bg_corner_radius,
+                .bg_corners = corners,
             });
             y += @as(i32, @intCast(line_dimensions.height));
         }
@@ -321,6 +335,8 @@ const Layout = struct {
             .background_dimensions = .{ .width = lasers_width, .height = dimensions[0].height },
             .color = placement.color,
             .bg_color = placement.bg_color,
+            .bg_corner_radius = placement.bg_corner_radius,
+            .bg_corners = .empty,
             .lasers = line,
         });
     }
@@ -404,11 +420,13 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     const lines = layout.lines[0..layout.line_count];
     // Before the border, so it paints over them.
     for (lines) |line| {
-        draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color);
+        // Inside its row's background, which a square fill here would unround.
+        if (line.lasers != null) continue;
+        draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color, line.bg_corner_radius, line.bg_corners);
     }
     if (connection_font != null) drawConnectionMap(overlay.canvas(), &connection_map, settings);
     if (notifications) |block| {
-        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color);
+        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
     }
 
     if (settings.show_border) {
@@ -504,6 +522,7 @@ fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?Notificat
             },
             .color = line.color,
             .bg_color = line.bg_color,
+            .bg_corner_radius = line.bg_corner_radius,
             .font = gdi_overlay.realizedFont(dc, line.font),
         };
         @memcpy(entry.text_buffer[0..length], line.text[0..length]);
@@ -511,6 +530,7 @@ fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?Notificat
     if (notifications) |block| {
         drawn.notifications = .{ .left = block.origin.x, .top = block.origin.y, .width = block.dimensions.width, .height = block.dimensions.height };
         drawn.notifications_bg_color = settings.notifications_bg_color;
+        drawn.notifications_bg_corner_radius = settings.notifications_bg_corner_radius;
         drawn.notification_color = settings.notification_lines[0].color;
     }
     if (connection_area) |area| drawn.connection_map = .{
@@ -553,6 +573,7 @@ fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, e
         .offset_y = text_style.offset_y,
         .color = text_style.color,
         .bg_color = text_style.bg_color,
+        .bg_corner_radius = text_style.bg_corner_radius,
     });
 }
 
@@ -571,6 +592,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
             .offset_y = style.offset_y,
             .color = combat.incoming.color,
             .bg_color = settings.combat_incoming_bg_color,
+            .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
     const outgoing = if (combat.outgoing.shown) stats.shownOutgoing() else null;
@@ -585,6 +607,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
             .offset_y = style.offset_y,
             .color = combat.outgoing.color,
             .bg_color = settings.combat_outgoing_bg_color,
+            .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
 }
@@ -620,6 +643,7 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         .offset_y = mining.style.offset_y,
         .color = mining.color,
         .bg_color = settings.mining_bg_color,
+        .bg_corner_radius = scalePixels(mining.style.bg_corner_radius, fonts.scale),
     });
 }
 
@@ -637,6 +661,7 @@ fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         .offset_y = bounty.style.offset_y,
         .color = bounty.color,
         .bg_color = settings.bounty_bg_color,
+        .bg_corner_radius = scalePixels(bounty.style.bg_corner_radius, fonts.scale),
     });
 }
 
@@ -672,6 +697,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         .offset_y = resources.style.offset_y,
         .color = resources.color,
         .bg_color = settings.resources_bg_color,
+        .bg_corner_radius = scalePixels(resources.style.bg_corner_radius, fonts.scale),
     });
 }
 
@@ -687,6 +713,7 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
         .offset_y = ping.style.offset_y,
         .color = ping.color,
         .bg_color = settings.ping_bg_color,
+        .bg_corner_radius = scalePixels(ping.style.bg_corner_radius, fonts.scale),
     });
 }
 

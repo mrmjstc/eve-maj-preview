@@ -131,12 +131,12 @@ def show_element(session, name: str, profile: dict | None = None) -> list[dict]:
 
 
 def make_style_test(name: str, spec: Element):
-    keys = ("position", "offset_x", "offset_y", "font_size", "color", "bg_color", "font_name", "font_weight")
+    keys = ("position", "offset_x", "offset_y", "font_size", "color", "bg_color", "bg_corner_radius", "font_name", "font_weight")
 
     @covers(*(covered(spec, key) for key in keys))
     def test(session):
         styled = element_settings(spec, position="BottomRight", offset_x=-6, offset_y=-3, font_size=10,
-                                  color=hex_color(TEXT_COLOR), bg_color=hex_color(BG_COLOR), font_name="Segoe UI", font_weight="Regular")
+                                  color=hex_color(TEXT_COLOR), bg_color=hex_color(BG_COLOR), bg_corner_radius=8, font_name="Segoe UI", font_weight="Regular")
         lines = show_element(session, name, styled)
         overlay = session.overlay(ALPHA)
         box = block(lines)
@@ -144,6 +144,9 @@ def make_style_test(name: str, spec: Element):
         check((box["left"], box["top"]) == expected, f"{name} at ({box['left']}, {box['top']}), expected {expected}")
         check((lines[0]["color"], lines[0]["bg_color"]) == (TEXT_COLOR, BG_COLOR),
               f"{name} colours {lines[0]['color']:08X}/{lines[0]['bg_color']:08X}, expected {TEXT_COLOR:08X}/{BG_COLOR:08X}")
+        # 8 scales to a whole number at 100%, 125% and 150%.
+        radius = round(8 * session.thumbnails()[ALPHA].window.scale)
+        check(lines[0]["bg_corner_radius"] == radius, f"{name} corner radius {lines[0]['bg_corner_radius']}, expected {radius}")
         check_font(name, lines[0], "Segoe UI", is_bold=False, is_italic=False)
 
         restyled = show_element(session, name, merged(styled, element_settings(spec, font_size=22, font_name="Courier New", font_weight="BoldItalic")))
@@ -299,15 +302,18 @@ def raise_cargo_alert(session, profile: dict) -> dict:
     return wait_for("the alert text on Alpha's thumbnail", lambda: session.overlay(ALPHA)["notifications"] and session.overlay(ALPHA))
 
 
-@covers("AlertText.style.position", "AlertText.style.offsetX", "AlertText.style.offsetY", "AlertText.style.bgColor", "Notifications.color")
+@covers("AlertText.style.position", "AlertText.style.offsetX", "AlertText.style.offsetY", "AlertText.style.bgColor",
+        "AlertText.style.bgCornerRadius", "Notifications.color")
 def test_alert_text_sits_where_set_in_its_colours(session):
-    style = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR)}
+    style = {"position": "TopRight", "offsetX": -8, "offsetY": 6, "bgColor": hex_color(BG_COLOR), "bgCornerRadius": 8}
     overlay = raise_cargo_alert(session, merged(OWN_BG_ALPHA, {"thumbnail": {"alertText": {"style": style}}, "notifications": {"color": hex_color(GREEN)}}))
     box = overlay["notifications"]
     expected = placed("TopRight", (box["width"], box["height"]), (overlay["width"], overlay["height"]), (-8, 6))
     check((box["left"], box["top"]) == expected, f"alert text at ({box['left']}, {box['top']}), expected {expected}")
     check((overlay["notifications_bg_color"], overlay["notification_color"]) == (BG_COLOR, GREEN),
           f"alert colours {overlay['notifications_bg_color']:08X}/{overlay['notification_color']:08X}")
+    radius = round(8 * session.thumbnails()[ALPHA].window.scale)
+    check(overlay["notifications_bg_corner_radius"] == radius, f"alert corner radius {overlay['notifications_bg_corner_radius']}, expected {radius}")
 
 
 @covers("AlertText.style.fontSize", "AlertText.style.fontName", "AlertText.style.fontWeight")

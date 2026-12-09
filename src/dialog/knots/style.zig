@@ -1097,7 +1097,6 @@ pub const overlay_text_trigger: Style = .{ .position = .absolute };
 /// The stage sets its padding, background and outline from the overlay's settings.
 pub const overlay_text: Style = .{
     .border_width = .all(1),
-    .radius = .{ .fixed = 2 },
     .hover = &.{ .border_color = .accent, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };

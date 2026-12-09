@@ -4,9 +4,12 @@ const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
+const box_mod = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
+const Box = box_mod.Box;
 const Canvas = pixel_buffer.Canvas;
+const Corners = pixel_buffer.Corners;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
 
@@ -130,15 +133,32 @@ pub fn placedOrigin(comptime T: type, position: TextPosition, size: [2]T, box: [
     };
 }
 
-/// Clipped to the buffer.
-pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, text_height: usize, color: u32) void {
+/// Clipped to the buffer; of `corners`, rounds only those freeCorners leaves.
+pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, text_height: usize, color: u32, radius: i32, corners: Corners) void {
     const start_x: usize = @intCast(@max(0, x));
     const start_y: usize = @intCast(@max(0, y));
     const end_y = @min(start_y + text_height, canvas.height);
     const end_x = @min(start_x + text_width, canvas.width);
     if (end_x <= start_x or end_y <= start_y) return;
+    const box: Box = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
+    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.right - box.left, box.bottom - box.top }, .{ @intCast(canvas.width), @intCast(canvas.height) });
     // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
-    pixel_buffer.fillRect(canvas, start_x, start_y, end_x - start_x, end_y - start_y, color_mod.premultiplyAlpha(color));
+    pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);
+}
+
+/// The corners of a `size` box at `origin` whose sides beside them both stay clear of `bounds`' edges, so one flush against an edge squares off there.
+/// `T`: i32 for the thumbnails' pixels, f32 for the configuration window's scaled preview.
+pub fn freeCorners(comptime T: type, origin: [2]T, size: [2]T, bounds: [2]T) Corners {
+    const touches_left = origin[0] <= 0;
+    const touches_top = origin[1] <= 0;
+    const touches_right = origin[0] + size[0] >= bounds[0];
+    const touches_bottom = origin[1] + size[1] >= bounds[1];
+    return .init(.{
+        .top_left = !touches_left and !touches_top,
+        .top_right = !touches_right and !touches_top,
+        .bottom_left = !touches_left and !touches_bottom,
+        .bottom_right = !touches_right and !touches_bottom,
+    });
 }
 
 /// Onto an already-cleared buffer.
@@ -468,6 +488,20 @@ test "the preview's anchors match the thumbnails' at real size" {
 
 test "placedOrigin keeps something bigger than its box at the box's start" {
     try std.testing.expectEqual([2]f32{ 0, 0 }, placedOrigin(f32, .bottom_right, .{ 50, 50 }, .{ 20, 20 }, .{ 5, 5 }));
+}
+
+test "a text in a corner rounds only the corner facing into the thumbnail" {
+    try std.testing.expect(freeCorners(i32, .{ 0, 0 }, .{ 30, 10 }, .{ 100, 50 }).eql(.initOne(.bottom_right)));
+    try std.testing.expect(freeCorners(i32, .{ 70, 40 }, .{ 30, 10 }, .{ 100, 50 }).eql(.initOne(.top_left)));
+}
+
+test "a text on one side squares both corners on that side" {
+    const left_center = freeCorners(f32, .{ 0, 20 }, .{ 30, 10 }, .{ 100, 50 });
+    try std.testing.expect(left_center.eql(.init(.{ .top_right = true, .bottom_right = true })));
+}
+
+test "a text clear of every side rounds all four corners" {
+    try std.testing.expect(freeCorners(i32, .{ 5, 5 }, .{ 30, 10 }, .{ 100, 50 }).eql(.full));
 }
 
 test "alignedLineX keeps a line wider than its block at the block's start" {

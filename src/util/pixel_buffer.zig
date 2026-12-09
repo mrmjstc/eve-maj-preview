@@ -1,11 +1,17 @@
 //! Drawing rects, lines and circles in a raw 0xAARRGGBB pixel buffer, and fixing GDI text's alpha; no I/O.
 const std = @import("std");
 const box_mod = @import("box.zig");
+const color_mod = @import("color.zig");
 
 const Box = box_mod.Box;
 
 /// A Mask's steps to the pixel, which caps how deep it can tell apart at about 16 pixels.
 const MASK_DEPTH_STEPS: f32 = 16;
+
+pub const Corner = enum { top_left, top_right, bottom_left, bottom_right };
+
+/// Which of a box's corners fillCornersRounded rounds.
+pub const Corners = std.EnumSet(Corner);
 
 /// A `width` x `height` buffer of 0xAARRGGBB pixels, rows packed with no padding.
 pub const Canvas = struct {
@@ -195,32 +201,12 @@ pub fn fillBox(canvas: Canvas, box: Box, argb: u32) void {
 
 /// Corners anti-aliased as fillCircle; clipped to the canvas, keeping the corners that fall on it.
 pub fn fillRoundedBox(canvas: Canvas, box: Box, radius: usize, argb: u32) void {
-    if (box.right <= box.left or box.bottom <= box.top) return;
-    const box_width: usize = @intCast(box.right - box.left);
-    const box_height: usize = @intCast(box.bottom - box.top);
-    const corner_radius = @min(radius, @min(box_width, box_height) / 2);
-    const corner: i32 = @intCast(corner_radius);
-    const arc_radius: f32 = @floatFromInt(corner_radius);
-    for (0..box_height) |row| {
-        const y = box.top + @as(i32, @intCast(row));
-        if (y < 0) continue;
-        if (y >= canvas.height) break;
-        const from_edge = @min(row, box_height - 1 - row);
-        if (from_edge >= corner_radius) {
-            fillBox(canvas, .{ .left = box.left, .top = y, .right = box.right, .bottom = y + 1 }, argb);
-            continue;
-        }
-        fillBox(canvas, .{ .left = box.left + corner, .top = y, .right = box.right - corner, .bottom = y + 1 }, argb);
-        const offset_y = arc_radius - @as(f32, @floatFromInt(from_edge)) - 0.5;
-        for (0..corner_radius) |column| {
-            // From the corner arc's centre to this pixel's centre.
-            const offset_x = arc_radius - @as(f32, @floatFromInt(column)) - 0.5;
-            const coverage = std.math.clamp(arc_radius + 0.5 - @sqrt(offset_x * offset_x + offset_y * offset_y), 0, 1);
-            const column_offset: i32 = @intCast(column);
-            blendPixel(canvas, box.left + column_offset, y, argb, coverage);
-            blendPixel(canvas, box.right - 1 - column_offset, y, argb, coverage);
-        }
-    }
+    fillRoundedBoxWith(canvas, box, radius, .full, argb, argb);
+}
+
+/// Like fillRoundedBox, rounding only `corners`, for a translucent `argb` over a premultiplied canvas.
+pub fn fillCornersRounded(canvas: Canvas, box: Box, radius: usize, corners: Corners, argb: u32) void {
+    fillRoundedBoxWith(canvas, box, radius, corners, color_mod.premultiplyAlpha(argb), argb);
 }
 
 /// A rect starting off the canvas is moved onto its edge, not clipped.
@@ -437,6 +423,42 @@ fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
 }
 
 /// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
+/// `fill_argb`: whole pixels.
+/// `edge_argb`: blended into the arcs' partly covered pixels.
+fn fillRoundedBoxWith(canvas: Canvas, box: Box, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
+    if (box.right <= box.left or box.bottom <= box.top) return;
+    const box_width: usize = @intCast(box.right - box.left);
+    const box_height: usize = @intCast(box.bottom - box.top);
+    const corner_radius = @min(radius, @min(box_width, box_height) / 2);
+    const corner: i32 = @intCast(corner_radius);
+    const arc_radius: f32 = @floatFromInt(corner_radius);
+    for (0..box_height) |row| {
+        const y = box.top + @as(i32, @intCast(row));
+        if (y < 0) continue;
+        if (y >= canvas.height) break;
+        const from_edge = @min(row, box_height - 1 - row);
+        const is_top = row == from_edge;
+        const rounds_left = from_edge < corner_radius and corners.contains(if (is_top) .top_left else .bottom_left);
+        const rounds_right = from_edge < corner_radius and corners.contains(if (is_top) .top_right else .bottom_right);
+        fillBox(canvas, .{
+            .left = box.left + (if (rounds_left) corner else 0),
+            .top = y,
+            .right = box.right - (if (rounds_right) corner else 0),
+            .bottom = y + 1,
+        }, fill_argb);
+        if (!rounds_left and !rounds_right) continue;
+        const offset_y = arc_radius - @as(f32, @floatFromInt(from_edge)) - 0.5;
+        for (0..corner_radius) |column| {
+            // From the corner arc's centre to this pixel's centre.
+            const offset_x = arc_radius - @as(f32, @floatFromInt(column)) - 0.5;
+            const coverage = std.math.clamp(arc_radius + 0.5 - @sqrt(offset_x * offset_x + offset_y * offset_y), 0, 1);
+            const column_offset: i32 = @intCast(column);
+            if (rounds_left) blendPixel(canvas, box.left + column_offset, y, edge_argb, coverage);
+            if (rounds_right) blendPixel(canvas, box.right - 1 - column_offset, y, edge_argb, coverage);
+        }
+    }
+}
+
 fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
     if (x < 0 or y < 0) return;
     const pixel_x: usize = @intCast(x);
@@ -589,6 +611,21 @@ test "fillRoundedBox clipped at the canvas keeps the corners left on it" {
     for (0..3) |y| {
         try testing.expectEqualSlices(u32, whole[(y + 3) * 6 + 3 .. (y + 3) * 6 + 6], clipped[y * 3 .. y * 3 + 3]);
     }
+}
+
+test "fillCornersRounded rounds only the corners asked for" {
+    var buffer: [6 * 6]u32 = @splat(0);
+    fillCornersRounded(.{ .pixels = &buffer, .width = 6, .height = 6 }, .{ .left = 0, .top = 0, .right = 6, .bottom = 6 }, 3, .initOne(.bottom_right), 0xFFFFFFFF);
+    try testing.expectEqual(0xFFFFFFFF, buffer[0]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[5]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[5 * 6]);
+    try testing.expectEqual(0, buffer[5 * 6 + 5]);
+}
+
+test "fillCornersRounded fills a translucent colour premultiplied, as GDI's layered windows expect" {
+    var buffer: [4 * 4]u32 = @splat(0);
+    fillCornersRounded(.{ .pixels = &buffer, .width = 4, .height = 4 }, .{ .left = 0, .top = 0, .right = 4, .bottom = 4 }, 1, .full, 0x80FFFFFF);
+    try testing.expectEqual(0x80808080, buffer[1 * 4 + 1]);
 }
 
 test "drawRectOutline moves a rect starting off the buffer onto its edge" {

@@ -233,7 +233,7 @@ pub const Row = union(enum) {
     sync,
     /// Name, size and weight on a row, then text colour.
     font,
-    /// Opacity and colour on one row.
+    /// Opacity and colour on one row, then corner radius.
     background,
 };
 
@@ -273,6 +273,7 @@ pub const Look = struct {
     font_weight: types.FontWeight,
     color: u32,
     background_color: u32,
+    background_corner_radius: i32,
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
     shows_prefix: bool,
@@ -321,6 +322,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
         // Unique colours vary per character, so a sample stands in.
         .color = if (is_unique) style.UNIQUE_SAMPLE else switch_ref.get("color"),
         .background_color = style_ref.get("bg_color"),
+        .background_corner_radius = style_ref.get("bg_corner_radius"),
         .off_switch = off_switch,
         .shows_prefix = if (chip.prefix != null) ref.get("show_prefix") else false,
         .shows_lasers = if (chip.lasers_field) |field| ref.get(field) else false,
@@ -376,6 +378,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     const size_before = style_ref.get("font_size");
     const weight_before = style_ref.get("font_weight");
     const background_before = style_ref.get("bg_color");
+    const radius_before = style_ref.get("bg_corner_radius");
 
     var is_color_disabled = false;
     // The rows after the chip's sub-gate wait on it, up to the style rows.
@@ -429,13 +432,15 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
             .background => {
                 try window.bind.rgbAlpha(context, style_ref, "bg_color", "Background");
                 try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":background"), "A box behind the text, so it reads on busy scenes; 0% hides it.");
+                try window.bind.number(context, style_ref, "bg_corner_radius", "Corner Radius", .{ .unit = "px" });
+                try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":bg_corner_radius"), "Corners touching the thumbnail's edges stay square.");
             },
         }
     }
     if (gate) |group| try group.close(context);
 
     const is_restyled = !std.mem.eql(u8, font_before, style_ref.get("font_name")) or size_before != style_ref.get("font_size") or
-        weight_before != style_ref.get("font_weight") or background_before != style_ref.get("bg_color");
+        weight_before != style_ref.get("font_weight") or background_before != style_ref.get("bg_color") or radius_before != style_ref.get("bg_corner_radius");
     if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, index);
 }
 
@@ -508,6 +513,7 @@ fn copyStyleToOthers(window: *Window, comptime source_index: usize) void {
             to.set("font_size", from.get("font_size"));
             to.set("font_weight", from.get("font_weight"));
             to.set("bg_color", from.get("bg_color"));
+            to.set("bg_corner_radius", from.get("bg_corner_radius"));
         }
     }
 }

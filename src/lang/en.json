@@ -515,6 +515,8 @@
   "Used for names; other text is drawn a little smaller.": "Used for names; other text is drawn a little smaller.",
   "Background": "Background",
   "A box behind the text, so it reads on busy scenes; 0% hides it.": "A box behind the text, so it reads on busy scenes; 0% hides it.",
+  "Corner Radius": "Corner Radius",
+  "Corners touching the thumbnail's edges stay square.": "Corners touching the thumbnail's edges stay square.",
   "Text Overlays": "Text Overlays",
   "Drag to move, or click to edit.": "Drag to move, or click to edit.",
   "Off: turn on {name}.": "Off: turn on {name}.",
