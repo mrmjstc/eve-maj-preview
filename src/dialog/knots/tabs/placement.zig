@@ -231,13 +231,13 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const fixed_count = fixedCount(items);
     // Fixed rows don't join the drag, so nothing can be dropped above them.
     var order = widgets.ReorderList.begin(&window.widgets, context, SPACE_ROW_KEY, items.len, fixed_count);
-    for (items, 0..) |*space, index| {
+    for (0..items.len) |index| {
         if (index >= fixed_count) try window.widgets.reorderRow(context, SPACE_ROW_KEY, index);
-        if (try order.next(context, index)) try spaceRow(window, context, space, index, null);
+        if (try order.next(context, index)) try spaceRow(window, context, items, index, null);
     }
     if (try order.end(context)) |lifted| {
         const lifted_style = try order.liftedStyle(context, list.rowsKey(), roster_mod.rowStyle(items[lifted].id == window.kept.placement.selected_id));
-        try spaceRow(window, context, &items[lifted], lifted, lifted_style);
+        try spaceRow(window, context, items, lifted, lifted_style);
     }
     const is_full = items.len >= spaces.MAX_SPACES;
     const action = try list.close(context, .{ .add_label = "Add Space", .is_add_disabled = is_full });
@@ -264,8 +264,9 @@ fn shownName(space: *const config.ThumbnailSpace) []const u8 {
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
-fn spaceRow(window: *Window, context: *ui.Frame, space: *const config.ThumbnailSpace, index: usize, lifted_style: ?*const ui.Style) !void {
+fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
+    const space = &items[index];
     const row = try roster_mod.Row.open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
     if (row.is_picked) window.kept.placement.selected_id = space.id;
     const dot_style = try arena.create(ui.Style);
@@ -276,14 +277,24 @@ fn spaceRow(window: *Window, context: *ui.Frame, space: *const config.ThumbnailS
     try context.e(Rect{ .key = ui.Key.str("knots.space.dot").indexed(index), .style = dot_style });
     const name = try spaceName(window, context, space, index);
     window.search.captureText(name);
-    const has_region = spaces.rect(space) != null;
     var badge: roster_mod.Badge = .{};
     if (!space.enabled) {
         badge = .{ .text = lang.text("Off") };
-    } else if (!has_region) {
+    } else if (takerOf(items, index)) |taker| {
+        badge = .{ .text = try arena.print("\u{2192} {s}", .{shownName(&items[taker])}) };
+    } else if (spaces.rect(space) == null) {
         badge = .{ .text = lang.text("No region"), .text_style = &style.roster_badge_warning };
     }
     try row.close(context, name, style.SPACE_DOT_SIZE, badge);
+}
+
+/// The space placing built-in space `index`'s characters instead of it; null when it places them itself or nothing does.
+fn takerOf(items: []const config.ThumbnailSpace, index: usize) ?usize {
+    const space = &items[index];
+    if (!isBuiltIn(space)) return null;
+    const kind: Destination = if (space.holds_login_screen) .login_screen else .unassigned;
+    const winner = kind.spaceIn(items) orelse return null;
+    return if (winner == index) null else winner;
 }
 
 /// Login Screen and Unassigned stay at the top, as config load puts them (see config/spaces.zig).

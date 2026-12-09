@@ -43,6 +43,7 @@
 - Systems, Travel Mode jumps and activity readings survive a profile switch
 
 ### Fixed
+- Placement: Unassigned and Login Screen show which space takes their characters instead of a No region warning
 - A character's own Opacity can be reset to follow the Appearance tab, and shows grayed while it does
 - Showing a thumbnail, auto-minimize or a busy client no longer takes focus from the client you're in
 - Alt+Tab, Alt+Esc, Ctrl+Esc and non-US keys like AZERTY `<` can be bound as hotkeys
