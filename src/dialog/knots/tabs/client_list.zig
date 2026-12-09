@@ -1,4 +1,4 @@
-//! The Appearance tab's Client List sections: a preview of the panel whose parts are clicked to edit them under it, then where the panel shows; main thread only.
+//! The Appearance tab's Client List sections: the panel's preview, pinned above the tab, whose parts are clicked to edit them, then where the panel shows; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -27,6 +27,7 @@ const Window = window_mod.Window;
 const ROW_KEY: ui.Key = .str("knots.client_list.row");
 const LINE_KEY: ui.Key = .str("knots.client_list.line");
 const BENCH_KEY: ui.Key = .str("knots.client_list.bench");
+const PINNED_KEY: ui.Key = .str("knots.client_list.pinned");
 const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
 const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
 const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
@@ -44,15 +45,12 @@ const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 const SAMPLE_VALUES = [list_look.STAT_COUNT]f32{ 412, 980, 21.4, 38_200_000 };
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
-/// Two rates to a stats row, so each fits a column.
+/// As few as show every part, two to a system so grouping by system adds only two headings; two rates to a stats row, so each fits a column.
 const SAMPLES = [_]Sample{
     .{ .name = "Pilot Alpha", .state = .active, .system = "Jita", .security_tenths = 9 },
-    .{ .name = "Pilot Bravo", .state = .inactive, .system = "Perimeter", .security_tenths = 10, .is_name_part = true, .is_system_part = true },
-    .{ .name = "Pilot Delta", .state = .inactive, .right = .notification },
-    // Jita again, so grouping by system shows a group of two.
-    .{ .name = "Pilot Echo", .state = .inactive, .system = "Jita", .security_tenths = 9, .stats = &.{ .incoming_dps, .outgoing_dps } },
-    .{ .name = "Pilot Foxtrot", .state = .inactive, .system = "Tama", .security_tenths = 3, .stats = &.{ .mining_rate, .bounty_rate } },
-    .{ .name = "Pilot Charlie", .state = .excluded },
+    .{ .name = "Pilot Bravo", .state = .inactive, .system = "Jita", .security_tenths = 9, .is_name_part = true, .is_system_part = true, .stats = &.{ .incoming_dps, .outgoing_dps } },
+    .{ .name = "Pilot Delta", .state = .inactive, .right = .notification, .system = "Tama", .security_tenths = 3, .stats = &.{ .mining_rate, .bounty_rate } },
+    .{ .name = "Pilot Charlie", .state = .excluded, .system = "Tama", .security_tenths = 3 },
 };
 const NAME_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
     if (sample.is_name_part) break index;
@@ -187,9 +185,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
-    try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
-    try preview(window, context, profile, &look);
-    try bench.closeStage(context);
+    try bench.openDesk(context, &style.bench_desk_flush);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
     try bench.openInspector(context);
     // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
@@ -201,6 +197,20 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
     // Beside thumbnails, the list hides with them.
     try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails() });
+}
+
+/// The panel's preview, which form pins above the Appearance tab's scrolling sections.
+pub fn showPinned(window: *Window, context: *ui.Frame) !void {
+    const profile = window.session.profile().ptr;
+    const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
+    _ = try card.open(context);
+    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
+    const look = try lookOf(context.arena(), profile, &bench);
+    try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
+    try preview(window, context, profile, &look);
+    try bench.endStage(context);
+    try bench.close(context);
+    try card.close(context);
 }
 
 /// Every part's row in the parts list, its dot in the part's colour.

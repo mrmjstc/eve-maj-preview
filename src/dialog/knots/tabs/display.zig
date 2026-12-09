@@ -9,10 +9,12 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const client_list = @import("client_list.zig");
 const text_overlays = @import("text_overlays.zig");
+const stage = @import("thumbnails/stage.zig");
 const system_colors = @import("system_colors.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
+const Rect = ui.component.Rect;
 const ThumbnailRef = session.Ref(config.Thumbnail);
 const DisplayRef = session.Ref(config.Display);
 const Window = window_mod.Window;
@@ -57,6 +59,18 @@ pub const Kept = struct {
     /// The exact ratio the size slider last applied, reused while the size is still what it set, so rounding can't drift the shape.
     slider_shape: ?SliderShape = null,
 };
+
+/// The view mode's previews, side by side in Both, which form pins above the tab's scrolling sections.
+pub fn showPinnedPreviews(window: *Window, context: *ui.Frame) !void {
+    const view_mode = window.session.profile().ptr.display.view_mode;
+    if (!view_mode.showsThumbnails() and !view_mode.showsClientList()) return;
+    const strip = Rect{ .key = .src(@src()), .style = &style.pinned_previews };
+    _ = try strip.open(context);
+    // Shown even while texts are off, since it also previews size, border and opacity.
+    if (view_mode.showsThumbnails()) try stage.showPinned(window, context);
+    if (view_mode.showsClientList()) try client_list.showPinned(window, context);
+    try strip.close(context);
+}
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const thumbnail = window.session.profile().child("thumbnail");

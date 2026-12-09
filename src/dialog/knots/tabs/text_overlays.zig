@@ -21,13 +21,3 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try stage.showDesk(window, context);
     try section.close(context);
 }
-
-/// The thumbnail preview, which form pins above the tab's scrolling sections in Thumbnails mode.
-pub fn showPreview(window: *Window, context: *ui.Frame) !void {
-    if (!window.session.profile().ptr.display.view_mode.showsThumbnails()) return;
-    const strip = Rect{ .key = .src(@src()), .style = &style.pinned_preview };
-    _ = try strip.open(context);
-    // Shown even while texts are off, since it also previews size, border and opacity.
-    try stage.showPinned(window, context);
-    try strip.close(context);
-}

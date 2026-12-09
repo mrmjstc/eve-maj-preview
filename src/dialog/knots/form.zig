@@ -24,7 +24,6 @@ const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
 const hotkey_groups = @import("tabs/hotkey_groups.zig");
 const display = @import("tabs/display.zig");
-const text_overlays = @import("tabs/text_overlays.zig");
 const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
 const mouse = @import("tabs/mouse.zig");
@@ -104,7 +103,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
     _ = try main.open(context);
     // Outside the scroll pane, so the preview stays in sight while the sections it shows scroll by.
-    if (window.kept.form.tab == .appearance and !window.search.needsIndex()) try text_overlays.showPreview(window, context);
+    if (window.kept.form.tab == .appearance and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
     const fill = Rect{ .key = widgets.TAB_CONTENT_KEY, .style = &style.content_fill };
     var scroll: ?widgets.ScrollPane = null;
     if (window.kept.form.tab.fills()) {

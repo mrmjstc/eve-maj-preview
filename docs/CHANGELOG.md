@@ -28,7 +28,7 @@
 ### Changed
 - Backups: Back Up and Restore From Backup are in the profile menu, replacing the Backups tab
 - Hotkey Groups: members show their portrait, and a name missing from the Character List is flagged
-- Appearance: the thumbnail preview stays in view while the settings under it scroll
+- Appearance: the thumbnail and Client List previews stay in view while the settings under them scroll
 - Idle CPU use cut by about 90%, less CPU with thumbnails shown, and about 30 MB less memory
 - Profile switches and view-mode changes are much faster
 - Log alerts and system changes show about twice as fast

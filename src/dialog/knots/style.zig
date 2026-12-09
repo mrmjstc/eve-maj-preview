@@ -947,8 +947,8 @@ pub const bench_intro: Style = .{
 };
 /// The stage over the parts list and the selected part's settings.
 pub const bench: Style = .{ .width = .grow(), .direction = .column };
-/// The Appearance tab's preview above its scroll pane, inset like the cards under it.
-pub const pinned_preview: Style = .{ .width = .grow(), .padding = .init(CONTENT_MARGIN, CONTENT_MARGIN, 0, CONTENT_MARGIN) };
+/// The Appearance tab's previews above its scroll pane, side by side and inset like the cards under them.
+pub const pinned_previews: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = CONTENT_MARGIN, .padding = .init(CONTENT_MARGIN, CONTENT_MARGIN, 0, CONTENT_MARGIN) };
 /// The parts list beside the selected part's settings; stretched, so the rule between them runs the bench's height.
 pub const bench_desk: Style = .{
     .width = .grow(),
