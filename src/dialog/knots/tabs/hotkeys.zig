@@ -5,7 +5,6 @@ const global_mod = @import("../../../config/global.zig");
 const key_list = @import("../../../config/key_list.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
-const hotkey = @import("../hotkey.zig");
 const labels = @import("../labels.zig");
 const profiles = @import("../profiles.zig");
 const style = @import("../style.zig");

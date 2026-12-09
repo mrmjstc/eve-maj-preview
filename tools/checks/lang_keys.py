@@ -204,10 +204,25 @@ def spell_out(tag):
     return out
 
 
+def module_named(files, path, stem):
+    """The file `stem`.zig nearest `path`, walking up its folders, for a field like window.bind in a file that doesn't import bind."""
+    folder = os.path.dirname(path)
+    while True:
+        candidate = f"{folder}/{stem}.zig" if folder else f"{stem}.zig"
+        if candidate in files:
+            return candidate
+        if not folder:
+            return None
+        folder = os.path.dirname(folder)
+
+
 def resolve(files, call, by_name):
     """The functions a call may reach, with the offset from its argument index to their parameter index."""
-    if call.receiver and call.receiver in files[call.path].aliases:
-        target = files.get(files[call.path].aliases[call.receiver])
+    target_path = files[call.path].aliases.get(call.receiver) if call.receiver else None
+    if call.receiver and target_path is None:
+        target_path = module_named(files, call.path, call.receiver)
+    if target_path is not None:
+        target = files.get(target_path)
         named = [f for f in (target.functions if target else []) if f.name == call.name]
         # A field named like the import, e.g. window.bind, reaches the module's methods.
         return [(f, 0) for f in named if len(f.params) == len(call.args)] + \

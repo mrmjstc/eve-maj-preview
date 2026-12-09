@@ -37,7 +37,8 @@ from shared import SRC, Finding, allowlist, code_only, report, selected, src_pat
 # Names the compiler or std reaches without a reference in our code.
 STD_HOOKS = {"main", "panic", "std_options", "format", "jsonStringify", "jsonParse", "jsonParseFromValue", "hash", "eql", "_"}
 DECL = re.compile(r"^\s*(pub\s+)?((?:export|extern(?:\s+\"\w*\")?|inline|noinline|threadlocal)\s+)*(fn|const|var)\s+(\w+)\b")
-IDENT = re.compile(r"(\.?)\b([A-Za-z_]\w*)\b")
+# A range's `..` isn't member access: `0..COUNT` names COUNT.
+IDENT = re.compile(r"((?<!\.)\.)?\b([A-Za-z_]\w*)\b")
 CONTAINER_OPEN = re.compile(r"\b(struct|opaque|enum|union)\s*(\([^)]*\))?\s*$")
 
 
@@ -266,6 +267,9 @@ def check(sources, refs, string_refs, reflected):
 
             outside = [r for r in refs.get(name, []) if not (r[0] == source.path and start <= r[1] <= end) and not through_other_module(sources, r, source.path)]
             local = [r for r in outside if r[0] == source.path]
+            # `window.status` doesn't name a file-level `status`, which only a file with fields of its own can reach as a member.
+            if is_file_level and not source.has_file_fields:
+                local = [r for r in local if not r[2]]
             # Another file can only reach a pub decl through member access: mod.name, Type.name, .name.
             external = [r for r in outside if r[0] != source.path and r[2]]
             used = local + external if is_pub else local

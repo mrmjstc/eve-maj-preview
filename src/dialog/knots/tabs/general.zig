@@ -1,11 +1,7 @@
 //! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
 const ui = @import("ui");
 const win32 = @import("../../../platform/win32.zig");
-const session = @import("../session.zig");
-const bind = @import("../bind.zig");
-const host = @import("../host.zig");
 const style = @import("../style.zig");
-const widgets = @import("../widgets.zig");
 const chatlog = @import("chatlog.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");

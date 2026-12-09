@@ -10,7 +10,6 @@ const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
 const panel_menu_look = @import("../../../panels/panel_menu_look.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");

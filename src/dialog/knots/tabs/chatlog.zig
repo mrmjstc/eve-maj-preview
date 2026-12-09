@@ -2,11 +2,8 @@
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
-const host = @import("../host.zig");
 const pickers = @import("../pickers.zig");
 const style = @import("../style.zig");
-const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 

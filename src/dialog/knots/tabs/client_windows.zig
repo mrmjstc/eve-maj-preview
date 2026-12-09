@@ -1,10 +1,7 @@
 //! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const positions = @import("../positions.zig");
-const status = @import("../status.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const window_filters = @import("window_filters.zig");

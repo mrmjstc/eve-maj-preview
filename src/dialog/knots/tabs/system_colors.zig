@@ -2,7 +2,6 @@
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const color_convert = @import("../color_convert.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");

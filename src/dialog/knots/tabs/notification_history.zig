@@ -10,7 +10,6 @@ const panel_header = @import("../../../panels/panel_header.zig");
 const panel_look = @import("../../../panels/panel_look.zig");
 const color = @import("../../../util/color.zig");
 const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");

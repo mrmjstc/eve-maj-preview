@@ -1,9 +1,6 @@
 //! The Appearance tab's Text Overlays section: whether texts show, then each text's settings beside the list of texts; main thread only.
 const ui = @import("ui");
-const session = @import("../session.zig");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
-const widgets = @import("../widgets.zig");
 const stage = @import("thumbnails/stage.zig");
 const window_mod = @import("../window.zig");
 

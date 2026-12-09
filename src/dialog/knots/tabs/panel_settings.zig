@@ -1,8 +1,6 @@
 //! Settings the panels' tabs share, which every panel's section names alike and lists in one order; main thread only.
 const ui = @import("ui");
-const bind = @import("../bind.zig");
 const style = @import("../style.zig");
-const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
 const Window = window_mod.Window;
