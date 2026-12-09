@@ -399,8 +399,6 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     const primary_sample = notification.sample(notification_type);
     const alt_state = notification.altState(notification_type);
     const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
-    try window.bind.toggle(context, ref, "show_text", "Show Text");
-    try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
     try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_state != null);
     if (alt_state) |state| {
         var alt_sample = primary_sample;
@@ -416,6 +414,9 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
         alt_sample.state = state;
         try preview(context, notification_type, .custom_text_alt, ref.get("custom_text_alt"), alt_sample);
     }
+    // After the text, since speech and Alert History still use it while it's hidden.
+    try window.bind.toggle(context, ref, "show_text", "Show Text");
+    try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
     const shown_text = try window.widgets.openGroup(context, .src(@src()), ref.get("show_text"));
     try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().ptr.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
