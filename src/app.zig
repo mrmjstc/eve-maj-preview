@@ -769,6 +769,8 @@ pub const App = struct {
     /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
     pub fn wake(self: *App) void {
         self.last_wake = win32.Ticks.now();
+        // With no clients, waking alone doesn't keep the tick fast, so the next tick would only undo it.
+        if (self.persistent.roster.clients.items.len == 0) return;
         const fast_ms = self.store.saved.timer.scan_interval_ms;
         if (self.tick_interval_ms == fast_ms) return;
         const timer_hwnd = self.timer_hwnd orelse return;
