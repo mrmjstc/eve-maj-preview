@@ -241,7 +241,7 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.app").indexed(index), .style = &style.list_row };
         _ = try row.open(context);
         try window.bind.textBox(context, entry, "executable_name", "e.g., Discord.exe");
-        if (try widgets.glyphButton(context, ui.Key.str("knots.hotkeys.app.pick").indexed(index), .refresh, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
+        if (try widgets.glyphButton(context, ui.Key.str("knots.hotkeys.app.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
         try window.hotkey.field(context, entry, "hotkey");
         try row.close(context);
         try picker(window, context, entry);
@@ -261,7 +261,7 @@ fn draftAppRow(window: *Window, context: *ui.Frame, index: usize) !void {
     if (try window.bind.stringBox(context, .str("knots.hotkeys.app.draft.name"), "", "e.g., Discord.exe", &style.text_input)) |typed| {
         if (std.mem.trim(u8, typed, " ").len > 0) addAppHotkey(window, "executable_name", typed);
     }
-    if (try widgets.glyphButton(context, .str("knots.hotkeys.app.draft.pick"), .refresh, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
+    if (try widgets.glyphButton(context, .str("knots.hotkeys.app.draft.pick"), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
     try window.hotkey.field(context, DraftAppHotkey{ .window = window, .index = index }, "hotkey");
     try row.close(context);
     if (try window_picker.select(context, &window.hotkeys.picker, .str("knots.hotkeys.app.picker"), index)) |chosen| {

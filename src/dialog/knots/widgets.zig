@@ -606,14 +606,14 @@ pub const Widgets = struct {
         return is_clicked;
     }
 
-    /// The refresh icon that adds every open EVE client; a tooltip names it, since the icon alone doesn't.
+    /// The group icon that adds every open EVE client; a tooltip names it, since the icon alone doesn't.
     pub fn addOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
         const label = lang.text("Add Open Clients");
         self.search.captureText(label);
         const tip = Tooltip{ .key = key, .content = label };
         _ = try tip.open(context);
         const button_key = partKey(key, .wrapped);
-        const is_clicked = try glyphButton(context, button_key, .refresh, "", button_style, false);
+        const is_clicked = try glyphButton(context, button_key, .group, "", button_style, false);
         try context.ui().setAccessibilityName(button_key.hash(), label);
         try tip.close(context);
         return is_clicked;

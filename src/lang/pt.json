@@ -412,7 +412,7 @@
   "Shows the group's name on its characters' thumbnails.": "Mostra o nome do grupo nas miniaturas dos personagens.",
   "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.": "Os membros são atribuídos enquanto o aplicativo roda: passe o mouse sobre uma miniatura e pressione a tecla de atribuição para incluí-la ou excluí-la.",
   "Temporary": "Temporário",
-  "No characters in this group yet. Add one below, or every open client with the refresh button.": "Nenhum personagem neste grupo ainda. Adicione um abaixo, ou todos os clientes abertos com o botão de atualizar.",
+  "No characters in this group yet. Add one below, or every open client with Add Open Clients.": "Nenhum personagem neste grupo ainda. Adicione um abaixo, ou todos os clientes abertos com Adicionar Clientes Abertos.",
   "Add character name…": "Adicionar nome do personagem…",
   "Add": "Adicionar",
   "Added {n} character(s) to hotkey group": "{n} personagem(ns) adicionado(s) ao grupo de atalhos",

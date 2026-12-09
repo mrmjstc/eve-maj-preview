@@ -84,7 +84,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 /// Instead of the list and details, until there's a character.
 fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const state = try window.widgets.openEmptyState(context, .str("knots.characters.empty"), "No characters yet", "They're added on their own as their EVE clients log in.");
-    if (try widgets.glyphButton(context, .str("knots.characters.empty.open"), .refresh, "Add Open Clients", &style.add_button, false)) try populateFromClients(window, context, profile);
+    if (try widgets.glyphButton(context, .str("knots.characters.empty.open"), .group, "Add Open Clients", &style.add_button, false)) try populateFromClients(window, context, profile);
     if (try widgets.glyphButton(context, .str("knots.characters.empty.add"), .add, "Add Manually", &style.add_button, false)) {
         if (profile.append("characters", .{})) |added| window.kept.characters.selected.index = added.index;
     }

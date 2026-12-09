@@ -206,7 +206,7 @@ const content_scroll_pane: Style = .{
 /// The tab's content when the tab fills it itself.
 pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .all(CONTENT_MARGIN) };
 
-/// Fits Characters' Add Character and refresh buttons in English; widgets widens it for longer translations.
+/// Fits Characters' Add Character and Add Open Clients buttons in English; widgets widens it for longer translations.
 pub const ROSTER_WIDTH = 170;
 pub const ROSTER_MAX_WIDTH = 240;
 /// An inset well, darker than its section, rather than another bordered box.

@@ -183,7 +183,7 @@ fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     const list = try window.widgets.openScrollPane(context, MEMBERS_KEY, style.members_fit);
     const names = group.ptr.characters.items;
     if (names.len == 0) {
-        try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with the refresh button.");
+        try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with Add Open Clients.");
     }
     var order = widgets.ReorderList.begin(&window.widgets, context, MEMBER_ROW_KEY, names.len, 0);
     var removed_index: ?usize = null;
