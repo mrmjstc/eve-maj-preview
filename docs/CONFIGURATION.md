@@ -715,7 +715,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `hotkeyMinimizeAll` | keys | | Minimize all clients. |
 | `hotkeyCloseAll` | keys | | Close all clients, per [closeAll](#closeall). |
 | `hotkeyCloseActive` | keys | | Close the focused client, ignoring Close All exclusions. |
-| `hotkeyToggleVisibility` | keys | | Show/hide all thumbnails. |
+| `hotkeyToggleVisibility` | keys | | Show/hide all thumbnails and the client list. |
 | `hotkeyToggleAutoMinimize` | keys | | Toggle `autoMinimize.enabled`. |
 | `hotkeyToggleAlertMute` | keys | | Mute TTS and sounds for this session. |
 | `hotkeyToggleExclusion` | keys | | Toggle the focused client's exclusion. |

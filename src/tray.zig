@@ -246,9 +246,14 @@ pub const Icon = struct {
         const view_mode = config.display.view_mode;
         const any_character_logged_in = scout.anyCharacterLoggedIn(app.scout.getWindows());
         const are_thumbnails_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnailsShown() else false;
-        // Client List view has no thumbnails, so there the visibility toggle shows and hides the list.
-        const visibility_label = if (view_mode == .client_list) lang.text("Show Client List") else lang.text("Show Thumbnails");
-        if (view_mode != .nothing) appendItem(menu, IDM_TOGGLE_VISIBILITY, visibility_label, .{ .is_checked = are_thumbnails_shown });
+        // The client list follows the thumbnails' visibility, so the one item names whichever the view shows.
+        const visibility_label: ?[]const u8 = switch (view_mode) {
+            .thumbnails => lang.text("Show Thumbnails"),
+            .client_list => lang.text("Show Client List"),
+            .thumbnails_and_list => lang.text("Show Thumbnails and Client List"),
+            .nothing => null,
+        };
+        if (visibility_label) |label| appendItem(menu, IDM_TOGGLE_VISIBILITY, label, .{ .is_checked = are_thumbnails_shown });
         appendItem(menu, IDM_TOGGLE_MAP_PANEL, lang.text("Show Map"), .{ .is_checked = app.persistent.map_panel.isVisible(config, any_character_logged_in) });
         appendItem(menu, IDM_TOGGLE_INTEL_PANEL, lang.text("Show Intel Panel"), .{ .is_checked = app.isIntelPanelVisible() });
         appendItem(menu, IDM_TOGGLE_NOTIFICATION_HISTORY, lang.text("Show Alert History"), .{ .is_checked = app.persistent.history_panel.isVisible(config, any_character_logged_in) });

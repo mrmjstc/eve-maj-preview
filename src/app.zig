@@ -144,8 +144,8 @@ pub const App = struct {
     tray_icon: ?tray.Icon = null,
     /// Null until the dialog has started.
     dialog: ?dialog_host.DialogHooks = null,
-    pending_profile_buf: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
-    /// Borrows from pending_profile_buf.
+    pending_profile_buffer: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
+    /// Borrows from pending_profile_buffer.
     pending_profile: ?[]const u8 = null,
     last_forced_scan: win32.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
@@ -322,7 +322,7 @@ pub const App = struct {
 
     /// Deferred to the next message-loop turn, since the switch would tear down the caller; copies `profile_name`.
     pub fn requestProfileSwitch(self: *App, profile_name: []const u8) void {
-        if (profile_name.len > self.pending_profile_buf.len) {
+        if (profile_name.len > self.pending_profile_buffer.len) {
             slog.err("Failed to switch to profile '{s}': name too long", .{profile_name});
             return;
         }
@@ -330,8 +330,8 @@ pub const App = struct {
             slog.err("Failed to switch profile: the timer window isn't ready", .{});
             return;
         };
-        @memcpy(self.pending_profile_buf[0..profile_name.len], profile_name);
-        self.pending_profile = self.pending_profile_buf[0..profile_name.len];
+        @memcpy(self.pending_profile_buffer[0..profile_name.len], profile_name);
+        self.pending_profile = self.pending_profile_buffer[0..profile_name.len];
         if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_SWITCH_PROFILE, 0, 0))) {
             slog.err("Failed to switch to profile '{s}': the switch couldn't be queued", .{profile_name});
             self.pending_profile = null;
@@ -342,8 +342,8 @@ pub const App = struct {
         const pending = self.pending_profile orelse return;
         self.pending_profile = null;
         // Copied out, so a switch requested while this one runs can't overwrite the name in use.
-        var name_buf: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined;
-        const name = name_buf[0..pending.len];
+        var name_buffer: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined;
+        const name = name_buffer[0..pending.len];
         @memcpy(name, pending);
         slog.info("Switching to profile: {s}", .{name});
         self.switchProfile(name);

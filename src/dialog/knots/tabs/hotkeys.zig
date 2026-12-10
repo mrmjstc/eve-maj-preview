@@ -36,7 +36,7 @@ const CLOSE_ALL_ROWS = [_]Row{
 const WINDOW_ACTION_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_close_active", .hint = "Closes the EVE client you're in." } },
     .{ .binding = .{ .field = "hotkey_minimize_all", .hint = "Minimizes every EVE client at once." } },
-    .{ .binding = .{ .field = "hotkey_toggle_visibility", .hint = "Hides or shows all thumbnails." } },
+    .{ .binding = .{ .field = "hotkey_toggle_visibility", .hint = "Hides or shows all thumbnails and the client list." } },
     .{ .binding = .{ .field = "hotkey_toggle_auto_minimize", .hint = "Lasts until restart; it isn't saved." } },
     .{ .binding = .{ .field = "hotkey_move_to_saved_positions", .hint = "Uses the window positions saved on the Characters tab." } },
 };

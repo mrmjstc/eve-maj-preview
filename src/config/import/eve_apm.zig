@@ -153,10 +153,10 @@ fn decodeKey(arena: std.mem.Allocator, key: []const u8) ![]const u8 {
 }
 
 fn appendCodepoint(arena: std.mem.Allocator, out: *std.ArrayList(u8), codepoint: u21) !void {
-    var buf: [4]u8 = undefined;
+    var buffer: [4]u8 = undefined;
     // A lone surrogate half can't be encoded; a replacement keeps the rest of the name.
-    const encoded_length = std.unicode.utf8Encode(codepoint, &buf) catch std.unicode.utf8Encode(0xFFFD, &buf) catch unreachable;
-    try out.appendSlice(arena, buf[0..encoded_length]);
+    const encoded_length = std.unicode.utf8Encode(codepoint, &buffer) catch std.unicode.utf8Encode(0xFFFD, &buffer) catch unreachable;
+    try out.appendSlice(arena, buffer[0..encoded_length]);
 }
 
 fn unquote(raw: ?[]const u8) ?[]const u8 {
@@ -484,7 +484,7 @@ fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: [
 fn globalHotkeys(draft: *Draft, ini: *const Ini) !void {
     try actionHotkey(draft, ini, "closeAllHotkeys", "closeAllClients", "hotkeys.hotkeyCloseAll", "Close All Clients");
     try actionHotkey(draft, ini, "minimizeAllHotkeys", "minimizeAllClients", "hotkeys.hotkeyMinimizeAll", "Minimize All Clients");
-    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail Visibility");
+    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
     try actionHotkey(draft, ini, "hotkeys", "suspendHotkey", "hotkeys.hotkeySuspend", "Toggle Suspend Hotkeys");
     try draft.setBool("hotkeys.requireEveFocus", qtBool(ini.get("hotkey", "onlyWhenEVEFocused")));
     try draft.setBool("hotkeys.resetGroupIndexOnNonGroupFocus", qtBool(ini.get("hotkey", "resetGroupIndexOnNonGroupFocus")));
@@ -536,7 +536,7 @@ fn notifications(draft: *Draft, ini: *const Ini) !void {
         const event = std.mem.trim(u8, raw, " \t");
         if (event.len == 0) continue;
         const target = eventType(event) orelse {
-            try draft.note("Event type \"{evt}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "evt", .value = event }});
+            try draft.note("Event type \"{event}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "event", .value = event }});
             continue;
         };
         const base = try draft.arena.print("notifications.typeConfigs.{s}.", .{target});
