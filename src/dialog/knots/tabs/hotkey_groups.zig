@@ -12,7 +12,6 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Text = ui.component.Text;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const ProfileRef = session.Ref(config.Config);
@@ -230,10 +229,6 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     const name_key = ui.Key.str("knots.groups.member.name").indexed(member_index);
     if (try window.bind.stringBox(context, name_key, name, "Character Name", &style.text_input)) |typed| {
         group.setStringAt("characters", member_index, typed);
-    }
-    // A typo matches no character, so the group would quietly skip it.
-    if (name.len > 0 and window.session.profile().ptr.findCharacterConst(name) == null) {
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.groups.member.unknown").indexed(member_index), .content = lang.text("Not in Character List"), .style = &style.roster_badge_warning });
     }
     const is_removed = (try context.interact(Button{ .key = ui.Key.str("knots.groups.member.remove").indexed(member_index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked;
     try row.close(context);
