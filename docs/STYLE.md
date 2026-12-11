@@ -183,7 +183,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 
 ## 8. Win32
 
-- Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `tts.zig`), which may declare its own `extern`s.
+- Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
 - Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/linux/freetype.zig` and libcurl's in `platform/linux/curl.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`) and follows the rules for `win32.zig` below.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.

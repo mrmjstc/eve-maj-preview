@@ -1,8 +1,11 @@
 //! Linux's alert sounds: PulseAudio's paplay, which PipeWire also provides, decodes WAV or MP3 and plays it to its end.
 const std = @import("std");
+const child_process = @import("child_process.zig");
 
 /// paplay's full volume, a linear scale.
 const FULL_VOLUME = 65536;
+/// Far past any alert sound, so only a stuck paplay reaches it.
+const MAX_PLAY_MS = 60_000;
 
 /// Holds nothing: each sound runs paplay of its own.
 pub const SoundPlayer = struct {
@@ -14,15 +17,13 @@ pub const SoundPlayer = struct {
         _ = self;
     }
 
-    /// Blocks until paplay exits, which it does once the sound ends or the sound server refuses it.
+    /// Blocks until paplay exits, which it does once the sound ends or the sound server refuses it, or MAX_PLAY_MS passes.
     pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
         _ = self;
         _ = allocator;
         var volume_buffer: [32]u8 = undefined;
         const volume = std.mem.print(&volume_buffer, "--volume={d}", .{paplayVolume(volume_percent)}) catch unreachable;
-        var child = try std.process.spawn(io, .{ .argv = &.{ "paplay", volume, path }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
-        const term = try child.wait(io);
-        if (!term.success()) return error.PlaybackFailed;
+        try child_process.runWithin(io, &.{ "paplay", volume, path }, MAX_PLAY_MS);
     }
 };
 
