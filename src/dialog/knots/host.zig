@@ -49,6 +49,9 @@ const DESIGN_HEIGHT = 990;
 const DEFAULT_POSITION: win32.POINT = .{ .x = 20, .y = 20 };
 /// On the window itself; clears the footer's status once it has shown long enough.
 const STATUS_TIMER_ID = 1;
+const WATCH_TIMER_ID = 2;
+/// Often enough that a change made outside the window shows up promptly.
+const WATCH_INTERVAL_MS = 250;
 /// Per open, so an error every frame can't reopen the window forever.
 const MAX_REOPENS = 2;
 const REOPENED_NOTICE = "Reopened after an error. Your unsaved changes are kept.";
@@ -110,6 +113,8 @@ pub const Host = struct {
     window_language: Language = .en,
     /// A fit_language command is on its way, so another isn't posted each frame until it runs.
     is_fit_posted: bool = false,
+    /// The watch timer is running; see watch.
+    is_watching: bool = false,
     /// Update Now's, kept for the app's run since its thread can outlive the window.
     install: install_mod.Install = .{},
     /// The tray asked for the update notice, which the next frame opens.
@@ -250,6 +255,21 @@ pub const Host = struct {
         profiles.request(window, .import_new, file_name, accent);
     }
 
+    /// Redraws every WATCH_INTERVAL_MS while on, for what changes with no message to the window, e.g. setup waiting for a thumbnail to be dragged.
+    pub fn watch(self: *Host, is_on: bool) void {
+        if (self.is_watching == is_on) return;
+        const window = self.hwnd orelse return;
+        self.is_watching = is_on;
+        if (!is_on) {
+            _ = win32.KillTimer(window, WATCH_TIMER_ID);
+            return;
+        }
+        if (win32.SetTimer(window, WATCH_TIMER_ID, WATCH_INTERVAL_MS, null) == 0) {
+            slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: error {d}", .{win32.GetLastError()});
+            self.is_watching = false;
+        }
+    }
+
     /// Draws a frame soon, for a change made outside one, e.g. a region selection finishing.
     pub fn redraw(self: *const Host) void {
         const window = self.hwnd orelse return;
@@ -313,6 +333,8 @@ pub const Host = struct {
         };
         defer self.session.end();
         if (!self.session.global().get("disable_update_checks")) self.startUpdateCheck();
+        // Before the loop, so a window reopened after an error stays on its tab.
+        self.kept.form.tab = .overview;
 
         var reopen_count: u32 = 0;
         while (true) : (reopen_count += 1) {
@@ -545,6 +567,8 @@ pub const Host = struct {
     fn onClosed(self: *Host) void {
         slog.info("Knots configuration window closed", .{});
         topmost.setCeiling(null);
+        // Its timer went with the window.
+        self.is_watching = false;
         self.hwnd = null;
         self.app = null;
         self.window = null;
@@ -766,6 +790,10 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
                 STATUS_TIMER_ID => {
                     _ = win32.KillTimer(hwnd, STATUS_TIMER_ID);
                     window.status.clear();
+                    host.redraw();
+                    return 0;
+                },
+                WATCH_TIMER_ID => {
                     host.redraw();
                     return 0;
                 },

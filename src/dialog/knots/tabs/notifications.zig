@@ -28,7 +28,7 @@ const Speed = struct { label: []const u8, rate: i8 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (!window.session.global().ptr.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .log_monitoring);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     try system(window, context);
     try speech(window, context);

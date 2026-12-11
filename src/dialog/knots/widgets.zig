@@ -3,6 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
 const glyphs = @import("glyphs.zig");
+const tab = @import("tab.zig");
 const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
 const reorder_math = @import("reorder_math.zig");
@@ -66,9 +67,6 @@ pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
 pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
-
-/// A tab a notice's button or a link opens, named here since the tabs can't reach form's Tab.
-pub const TabTarget = enum { notifications, log_monitoring, characters };
 
 /// Whose settings a section holds.
 pub const SectionScope = enum { profile, all_profiles };
@@ -468,8 +466,8 @@ const Pending = struct {
     scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined,
     scroll_to_end_count: usize = 0,
     reorder: ?Reorder = null,
-    /// Set by requestTab; see takeTabTarget.
-    tab_target: ?TabTarget = null,
+    /// Set by requestTab; see takeRequestedTab.
+    requested_tab: ?tab.Tab = null,
     /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
     flash_section: ?u64 = null,
     flash_start_ms: i64 = 0,
@@ -1074,7 +1072,7 @@ pub const Widgets = struct {
     }
 
     /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
-    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: TabTarget) !void {
+    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: tab.Tab) !void {
         self.open.last_labelled_row = null;
         const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
         if (self.open.is_in_filling_tab) _ = try inset.open(context);
@@ -1088,15 +1086,15 @@ pub const Widgets = struct {
     }
 
     /// Opens `target`'s tab once this frame's tab is drawn.
-    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: TabTarget) void {
-        self.pending.tab_target = target;
+    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: tab.Tab) void {
+        self.pending.requested_tab = target;
         context.requestRedraw();
     }
 
     /// The tab requestTab asked for since the last call, for form to open once the tab is drawn.
-    pub fn takeTabTarget(self: *Widgets) ?TabTarget {
-        defer self.pending.tab_target = null;
-        return self.pending.tab_target;
+    pub fn takeRequestedTab(self: *Widgets) ?tab.Tab {
+        defer self.pending.requested_tab = null;
+        return self.pending.requested_tab;
     }
 
     pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {

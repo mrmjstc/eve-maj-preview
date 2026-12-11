@@ -1,0 +1,267 @@
+//! The configuration window's Overview tab: what's left to set up, what needs attention, the hotkey groups and which features are on; main thread only.
+const std = @import("std");
+const ui = @import("ui");
+const config = @import("../../../config.zig");
+const hotkey = @import("../hotkey.zig");
+const positions = @import("../positions.zig");
+const style = @import("../style.zig");
+const widgets = @import("../widgets.zig");
+const glyphs = @import("../glyphs.zig");
+const hotkey_groups = @import("hotkey_groups.zig");
+const setup = @import("../setup.zig");
+const tab = @import("../tab.zig");
+const lang = @import("../../../lang/lang.zig");
+const window_mod = @import("../window.zig");
+
+const Rect = ui.component.Rect;
+const Text = ui.component.Text;
+const Button = ui.component.Button;
+const Canvas = ui.component.Canvas;
+const ViewMode = @FieldType(config.Display, "view_mode");
+const Window = window_mod.Window;
+
+/// More groups are counted rather than listed, so the tab fits the window without scrolling.
+const MAX_GROUPS_SHOWN = 3;
+/// Faces after these are left out, so a big group's row doesn't wrap.
+const MAX_FACES_SHOWN = 6;
+
+const Step = struct {
+    label: []const u8,
+    /// Says what's missing while the step isn't done.
+    missing: []const u8,
+    /// Where its Set Up opens setup.
+    target: setup.Step,
+    is_done: bool,
+};
+
+/// Which of the two ways of showing clients are on, which together pick a ViewMode.
+const Shown = struct { shows_thumbnails: bool, shows_list: bool };
+
+/// A feature's on/off, as What's On flips it.
+const Feature = enum {
+    thumbnails,
+    client_list,
+    log_monitoring,
+    map,
+    intel,
+    alerts,
+    auto_minimize,
+    cpu_priority,
+
+    fn label(self: Feature) []const u8 {
+        return switch (self) {
+            .thumbnails => "Thumbnails",
+            .client_list => "Client List",
+            .log_monitoring => "Log Monitoring",
+            .map => "Map",
+            .intel => "Intel Panel",
+            .alerts => "Alerts",
+            .auto_minimize => "Auto-Minimize",
+            .cpu_priority => "CPU Priority",
+        };
+    }
+
+    fn home(self: Feature) tab.Tab {
+        return switch (self) {
+            .thumbnails, .client_list => .appearance,
+            .log_monitoring => .general,
+            .map, .intel => .map_panel,
+            .alerts => .notifications,
+            .auto_minimize => .client_windows,
+            .cpu_priority => .performance,
+        };
+    }
+};
+
+pub fn show(window: *Window, context: *ui.Frame) !void {
+    try getStarted(window, context);
+    try needsAttention(window, context);
+    try yourGroups(window, context);
+    try whatsOn(window, context);
+}
+
+/// Left out once every step is done.
+fn getStarted(window: *Window, context: *ui.Frame) !void {
+    const profile = window.session.profile().ptr;
+    const steps = [_]Step{
+        .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().ptr.chatlog.enabled },
+        .{ .label = "Make a Hotkey Group", .missing = "No group with a Cycle Forward key yet", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
+        .{ .label = "Place Your Thumbnails", .missing = "Drag one where you want it, or use Thumbnail Spaces", .target = .placement, .is_done = setup.isPlaced(profile) },
+    };
+    var done_count: usize = 0;
+    for (steps) |step| done_count += @intFromBool(step.is_done);
+    if (done_count == steps.len) return;
+
+    const section = try window.widgets.openSection(context, "Get Started", "Each step ticks itself off once it's set up.", &style.section);
+    const intro = try window.widgets.openRow(context, .src(@src()));
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("New here? Setup walks you through the basics in four steps."), .style = &style.overview_empty_text });
+    const is_setup_clicked = (try context.interact(Button{ .key = .src(@src()), .label = lang.text("Start Setup"), .style = &style.primary_button })).clicked;
+    try intro.close(context);
+    if (is_setup_clicked) setup.open(window, .welcome);
+    for (steps, 0..) |step, index| {
+        const key = ui.Key.str("knots.overview.step").indexed(index);
+        const row = try window.widgets.openRow(context, key);
+        const glyph_box = Rect{ .key = key.indexed(1), .style = &style.overview_step_box };
+        _ = try glyph_box.open(context);
+        if (step.is_done) {
+            try context.e(Canvas{ .key = key.indexed(2), .commands = try glyphs.commands(context.arena(), .check, style.OVERVIEW_STEP_SIZE, style.SUCCESS.value), .style = &style.overview_step_box });
+        } else {
+            try context.e(Rect{ .key = key.indexed(2), .style = &style.overview_step_ring });
+        }
+        try glyph_box.close(context);
+        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = lang.text(step.label), .style = &style.overview_step_label });
+        try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(if (step.is_done) "Done" else step.missing), .style = &style.overview_step_detail });
+        const is_clicked = !step.is_done and (try context.interact(Button{ .key = key.indexed(5), .label = lang.text("Set Up"), .style = &style.plain_button })).clicked;
+        try row.close(context);
+        if (is_clicked) setup.open(window, step.target);
+    }
+    try section.close(context);
+}
+
+/// Left out while nothing does.
+fn needsAttention(window: *Window, context: *ui.Frame) !void {
+    const arena = context.arena();
+    const global = window.session.global().ptr;
+    const profile = window.session.profile().ptr;
+    const conflicts = try hotkey.findConflicts(window.session, arena);
+    const is_alerts_without_logs = profile.notifications.enabled and !global.chatlog.enabled;
+    if (conflicts.len == 0 and !is_alerts_without_logs) return;
+
+    const section = try window.widgets.openSection(context, "Needs Attention", "", &style.section);
+    if (conflicts.len > 0) {
+        var key_name: std.Io.Writer.Allocating = .init(arena);
+        try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
+        var holders: std.Io.Writer.Allocating = .init(arena);
+        try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
+        const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
+        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .hotkeys);
+    }
+    if (is_alerts_without_logs) {
+        try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", .general);
+    }
+    try section.close(context);
+}
+
+fn yourGroups(window: *Window, context: *ui.Frame) !void {
+    const groups = window.session.profile().ptr.hotkey_groups.items;
+    const section = try window.widgets.openSection(context, "Your Groups", "Characters you cycle through with a key. Click one to edit it.", &style.section);
+    if (groups.len == 0) {
+        const row = try window.widgets.openRow(context, .src(@src()));
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients."), .style = &style.overview_empty_text });
+        const is_clicked = (try context.interact(Button{ .key = .src(@src()), .label = lang.text("Make a Group"), .style = &style.plain_button })).clicked;
+        try row.close(context);
+        if (is_clicked) window.widgets.requestTab(context, .hotkey_groups);
+        return section.close(context);
+    }
+    const logged_in_names = try positions.openClients(window.session, context.arena());
+    for (groups[0..@min(groups.len, MAX_GROUPS_SHOWN)], 0..) |group, index| {
+        if (try groupRow(window, context, &group, index, logged_in_names)) {
+            window.kept.hotkey_groups.selected.index = index;
+            window.widgets.requestTab(context, .hotkey_groups);
+        }
+    }
+    if (groups.len > MAX_GROUPS_SHOWN) {
+        const more = try lang.format(context.arena(), "{n} more on Hotkey Groups", .{ .n = groups.len - MAX_GROUPS_SHOWN });
+        if (try widgets.link(context, .src(@src()), more)) window.widgets.requestTab(context, .hotkey_groups);
+    }
+    try section.close(context);
+}
+
+/// Returns whether the row was clicked; `logged_in_names` borrows from positions.openClients.
+fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGroup, index: usize, logged_in_names: []const []const u8) !bool {
+    const arena = context.arena();
+    const key = ui.Key.str("knots.overview.group").indexed(index);
+    const row = try window.widgets.openRow(context, key);
+    const name = if (group.name.len > 0) group.name else try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = index + 1 });
+    const names = Rect{ .key = key.indexed(1), .style = &style.overview_group_names };
+    _ = try names.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = name, .style = &style.overview_group_name });
+    var logged_in_count: usize = 0;
+    for (group.characters.items) |member| logged_in_count += @intFromBool(positions.isListed(logged_in_names, member));
+    const count = try lang.format(arena, "{online} of {total} logged in", .{ .online = logged_in_count, .total = group.characters.items.len });
+    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = &style.overview_step_detail });
+    try names.close(context);
+
+    const faces = Rect{ .key = key.indexed(4), .style = &style.overview_faces };
+    _ = try faces.open(context);
+    const members = group.characters.items;
+    for (members[0..@min(members.len, MAX_FACES_SHOWN)], 0..) |member, member_index| {
+        const face_key = ui.Key.str("knots.overview.face").indexed(index * MAX_FACES_SHOWN + member_index);
+        const face = window.host.portraits.image(arena, face_key, member, &style.overview_face) orelse
+            window.images.image(.default_portrait, face_key.indexed(1), &style.overview_face);
+        if (face) |image| try context.e(image);
+    }
+    try faces.close(context);
+
+    if (group.forward_key.len > 0) {
+        try hotkey.showCombo(context, key.indexed(5), group.forward_key.slice()[0]);
+    } else {
+        try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = lang.text("Not set"), .style = &style.overview_step_detail });
+    }
+    try row.close(context);
+    return row.is_clicked;
+}
+
+fn whatsOn(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "What's On", "Turn a feature on or off here; its settings are on its own tab.", &style.section);
+    for (std.enums.values(Feature)) |feature| {
+        var is_on = isOn(window, feature);
+        const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
+        const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().label())});
+        const flipped = try window.widgets.switchRowWithLink(context, key, feature.label(), tab_name, &is_on);
+        if (flipped.is_flipped) setOn(window, feature, is_on);
+        if (flipped.is_action_clicked) window.widgets.requestTab(context, feature.home());
+    }
+    try section.close(context);
+}
+
+fn isOn(window: *Window, feature: Feature) bool {
+    const global = window.session.global().ptr;
+    const profile = window.session.profile().ptr;
+    const view_mode = profile.display.view_mode;
+    return switch (feature) {
+        .thumbnails => view_mode == .thumbnails or view_mode == .thumbnails_and_list,
+        .client_list => view_mode == .client_list or view_mode == .thumbnails_and_list,
+        .log_monitoring => global.chatlog.enabled,
+        .map => profile.map_panel.show,
+        .intel => profile.intel_panel.show,
+        .alerts => profile.notifications.enabled,
+        .auto_minimize => profile.auto_minimize.enabled,
+        .cpu_priority => global.cpu_priority.raise_focused_client or global.cpu_priority.lower_background_clients,
+    };
+}
+
+fn setOn(window: *Window, feature: Feature, is_on: bool) void {
+    const global = window.session.global();
+    const profile = window.session.profile();
+    switch (feature) {
+        .thumbnails => profile.child("display").set("view_mode", viewMode(.{ .shows_thumbnails = is_on, .shows_list = isOn(window, .client_list) })),
+        .client_list => profile.child("display").set("view_mode", viewMode(.{ .shows_thumbnails = isOn(window, .thumbnails), .shows_list = is_on })),
+        .log_monitoring => global.child("chatlog").set("enabled", is_on),
+        .map => profile.child("map_panel").set("show", is_on),
+        .intel => profile.child("intel_panel").set("show", is_on),
+        .alerts => profile.child("notifications").set("enabled", is_on),
+        .auto_minimize => profile.child("auto_minimize").set("enabled", is_on),
+        // On turns on both halves, as most players want; Efficiency Mode is left to the Performance tab.
+        .cpu_priority => {
+            const speed = global.child("cpu_priority");
+            speed.set("raise_focused_client", is_on);
+            speed.set("lower_background_clients", is_on);
+            if (!is_on) speed.set("background_efficiency_mode", false);
+        },
+    }
+}
+
+fn viewMode(shown: Shown) ViewMode {
+    if (shown.shows_thumbnails and shown.shows_list) return .thumbnails_and_list;
+    if (shown.shows_thumbnails) return .thumbnails;
+    if (shown.shows_list) return .client_list;
+    return .nothing;
+}
+
+fn hasCyclingGroup(profile: *const config.Config) bool {
+    for (profile.hotkey_groups.items) |group| {
+        if (group.forward_key.len > 0) return true;
+    }
+    return false;
+}

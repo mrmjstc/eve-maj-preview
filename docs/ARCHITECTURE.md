@@ -529,7 +529,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
   - A replaced string is freed one frame later, since the current frame may still be drawing it.
   - The session is dirty when the profile differs from what's saved, or when a Save that included global changes failed.
   - `save()` hands `App` the dirty flag and the global draft. `App` adopts a copy, so if the save fails, the draft still holds what the user typed.
-- `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under Clients, Display, Input, Alerts and App, with the profile button at its foot. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
+- `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under App, Clients, Display, Input and Alerts, with the profile button at its foot; the window opens on App's Overview tab each time. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
 - `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig` (drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
 - `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, and styles built on `palette.zig`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
@@ -541,6 +541,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
   - `import_dialog.zig`: the Import Settings dialog.
   - `update_notice.zig`: the Update Available prompt.
   - `whats_new.zig`: the changelog sections an update brought (`docs/CHANGELOG.md`, built in), shown the first time the window opens after it.
+  - `setup.zig`: the guided setup the Overview opens. It edits a draft of its own and writes it to the settings only on Finish.
   - `status.zig`: the footer's status line.
 - `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
 - `tools/`:

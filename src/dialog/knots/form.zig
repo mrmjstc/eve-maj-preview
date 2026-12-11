@@ -7,6 +7,7 @@ const glyphs = @import("glyphs.zig");
 const import_dialog = @import("import_dialog.zig");
 const update_notice = @import("update_notice.zig");
 const whats_new = @import("whats_new.zig");
+const setup = @import("setup.zig");
 const tab_mod = @import("tab.zig");
 const header = @import("header.zig");
 const profile_menu = @import("profile_menu.zig");
@@ -15,6 +16,7 @@ const lang = @import("../../lang/lang.zig");
 const about = @import("tabs/about.zig");
 const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
+const overview = @import("tabs/overview.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
 const hotkey_groups = @import("tabs/hotkey_groups.zig");
@@ -57,7 +59,7 @@ pub const State = struct {
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
-    tab: Tab = .about,
+    tab: Tab = .overview,
 };
 
 /// The window's close button was pressed with unsaved changes.
@@ -79,7 +81,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         .intel_panel => .map_panel,
     });
     // Turning Advanced Mode off can hide the open tab.
-    if (!offered.has(window.kept.form.tab)) selectTab(window, context, .about);
+    if (!offered.has(window.kept.form.tab)) selectTab(window, context, .overview);
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
     const root_style = try context.arena().create(ui.Style);
@@ -128,14 +130,12 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try footer(window, context);
     try main.close(context);
     try body.close(context);
-    if (window.widgets.takeTabTarget()) |target| selectTab(window, context, switch (target) {
-        .notifications => .notifications,
-        .log_monitoring => .general,
-        .characters => .characters,
-    });
+    if (window.widgets.takeRequestedTab()) |requested| selectTab(window, context, requested);
 
     try profile_menu.popups(window, context);
     try backups.show(window, context);
+    // Before Import, which its Import Settings button opens over it.
+    try setup.show(window, context);
     try import_dialog.show(window, context);
     try whats_new.show(window, context);
     // After What's New, so an update found since opens over it.
@@ -154,6 +154,7 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
     const was_aligned = window.widgets.useAlignedRows(true);
     defer _ = window.widgets.useAlignedRows(was_aligned);
     switch (tab) {
+        .overview => try overview.show(window, context),
         .about => try about.show(window, context),
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
@@ -179,6 +180,8 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
     _ = try hidden.open(context);
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
+        // Its switches repeat other tabs' settings, so searching finds them there.
+        if (tab == .overview) continue;
         window.search.beginCapture(tab);
         try showTab(window, context, tab);
     }

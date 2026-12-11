@@ -499,6 +499,14 @@ pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
     }
 }
 
+/// `combo`'s caps, read-only, e.g. a group's cycle key in the Overview.
+pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
+    const holder = Rect{ .key = key, .style = &style.keycaps.combo };
+    _ = try holder.open(context);
+    try comboCaps(context, key.indexed(1), combo, &style.keycaps, false);
+    try holder.close(context);
+}
+
 /// `settings` points to a struct whose KeyList fields are all labels.hotkeyLabel's fixed bindings.
 fn addFixedHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), settings: anytype, combo: u32) !void {
     const info = @typeInfo(@TypeOf(settings.*)).@"struct";

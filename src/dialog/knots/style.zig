@@ -291,6 +291,26 @@ pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding 
 pub const roster_empty: Style = .{ .width = .grow(), .padding = .xy(8, 6) };
 pub const roster_empty_text: Style = .{ .width = .grow(), .wrap = true, .font_size = .xs, .foreground = .{ .color = MUTED } };
 
+/// The Overview's Get Started marks: a check once a step is done, else an empty ring.
+pub const OVERVIEW_STEP_SIZE = 16;
+pub const overview_step_box: Style = .{ .width = .fixed(OVERVIEW_STEP_SIZE), .height = .fixed(OVERVIEW_STEP_SIZE), .justify = .center, .@"align" = .center };
+pub const overview_step_ring: Style = .{
+    .width = .fixed(OVERVIEW_STEP_SIZE - 2),
+    .height = .fixed(OVERVIEW_STEP_SIZE - 2),
+    .radius = .{ .fixed = (OVERVIEW_STEP_SIZE - 2) / 2 },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+};
+pub const overview_step_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_step_detail: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
+pub const overview_empty_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
+/// A group's name over its logged-in count, wide enough that the faces line up down the list.
+pub const overview_group_names: Style = .{ .width = .fixed(150), .direction = .column, .gap = 1 };
+pub const overview_group_name: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_faces: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 3 };
+const OVERVIEW_FACE_SIZE = 20;
+pub const overview_face: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height = .fixed(OVERVIEW_FACE_SIZE), .radius = .sm };
+
 pub const ROSTER_PORTRAIT_SIZE = 16;
 pub const roster_portrait: Style = .{ .width = .fixed(ROSTER_PORTRAIT_SIZE), .height = .fixed(ROSTER_PORTRAIT_SIZE), .radius = .sm };
 /// Holds a roster portrait, and roster_online_ring around it while that character is logged in.
@@ -1389,6 +1409,9 @@ const modal_scroll_pane: Style = .{ .width = .grow(), .direction = .column, .ove
 
 /// Modal text that sits on a line with something after it, e.g. a link.
 pub const modal_text_inline: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
+pub const setup_buttons: Style = .{ .direction = .row, .gap = 8 };
+pub const setup_status: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
+pub const setup_member_name: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT } };
 
 /// The styles a hotkey's combos are drawn with, in one size.
 pub const Keycaps = struct {
