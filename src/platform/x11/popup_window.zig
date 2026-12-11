@@ -8,13 +8,13 @@ const Size = live_preview.Size;
 
 pub const Position = struct { x: i32, y: i32 };
 
-/// Hidden until mapped; black until something draws into it, and reports its exposures and button presses.
+/// Hidden until mapped; black until something draws into it, and reports its exposures and the pointer's presses, moves and leaving.
 pub fn create(connection: *const Connection, position: Position, size: Size, name: [*:0]const u8) !xlib.Window {
     const screen = xlib.XDefaultScreen(connection.display);
     var attributes: xlib.XSetWindowAttributes = .{
         .background_pixel = 0,
         .override_redirect = 1,
-        .event_mask = xlib.ExposureMask | xlib.ButtonPressMask,
+        .event_mask = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask,
     };
     const width: c_uint = @intCast(@max(size.width, 1));
     const height: c_uint = @intCast(@max(size.height, 1));

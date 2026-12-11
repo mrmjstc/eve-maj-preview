@@ -259,6 +259,16 @@ pub fn sourceOf(window: OwnWindow) ?WindowId {
     return .fromInt(values[0]);
 }
 
+/// X reports every leave anyway, as the windows ask for LeaveNotify.
+pub fn trackPointerLeave(window: OwnWindow) bool {
+    _ = window;
+    return true;
+}
+
+pub fn idOf(window: OwnWindow) WindowId {
+    return .fromInt(window);
+}
+
 pub fn penFor(bitmap: *const OverlayBitmap) text.Pen {
     return .init(bitmap.canvas());
 }

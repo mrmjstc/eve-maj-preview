@@ -10,6 +10,7 @@ const activation = @import("activation.zig");
 const thumbnail_drag = @import("../drag/thumbnail.zig");
 const log = @import("../log.zig");
 
+const OwnWindow = thumbnail_windows.OwnWindow;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");
@@ -96,7 +97,8 @@ pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPara
         },
         else => {},
     }
-    return dispatch(false, hwnd, msg, wParam, lParam);
+    // The rest is handled as on the text overlay.
+    return textWindowProc(hwnd, msg, wParam, lParam);
 }
 
 /// The EVENT_OBJECT_DESTROY hook ThumbnailSet.init sets on our own process's windows.
@@ -106,12 +108,8 @@ pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWN
 }
 
 pub fn textWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    return dispatch(true, hwnd, msg, wParam, lParam);
-}
-
-fn dispatch(is_text_overlay: bool, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
     const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!handle(.fromHwnd(hwnd), event, is_text_overlay)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!handle(hwnd, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     return event.handledResult();
 }
 
@@ -169,38 +167,32 @@ fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
     }
 }
 
-fn handleLeftPress(hwnd: win32.HWND) void {
-    const source = thumbnail_windows.sourceOf(hwnd) orelse return;
-    press(.fromHwnd(hwnd), source);
+fn handleLeftPress(own: OwnWindow) void {
+    const source = thumbnail_windows.sourceOf(own) orelse return;
+    press(thumbnail_windows.idOf(own), source);
 }
 
-fn handlePointerMove(hwnd: win32.HWND) void {
+fn handlePointerMove(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    thumbnail_drag.move(thumbnail_set, hwnd);
+    thumbnail_drag.move(thumbnail_set, own);
 
-    const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return;
+    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
     if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.
-    if (!win32.trackMouseLeave(hwnd)) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});
+    if (!thumbnail_windows.trackPointerLeave(own)) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});
     thumbnail_set.showHoverZoom(thumbnail);
 }
 
-/// The input a thumbnail and its text overlay handle identically; false for an event left to the OS.
-fn handle(overlay: WindowId, event: WindowEvent, is_text_overlay: bool) bool {
-    const hwnd = overlay.toHwnd();
+/// The input a thumbnail's two windows handle identically; false for an event left to the OS.
+fn handle(own: OwnWindow, event: WindowEvent) bool {
     switch (event) {
-        .left_press => handleLeftPress(hwnd),
-        .left_release => release(overlay),
-        .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, hwnd, point),
+        .left_press => handleLeftPress(own),
+        .left_release => release(thumbnail_windows.idOf(own)),
+        .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, own, point),
         // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one releasing the capture sends.
-        .right_release, .capture_lost => {
-            // A drag started on the text overlay still saves the thumbnail's position.
-            const thumbnail_hwnd = (if (is_text_overlay) win32.linkedWindow(hwnd) else hwnd) orelse return true;
-            const thumbnail_set = app.currentThumbnailSet() orelse return true;
-            thumbnail_drag.end(thumbnail_set, hwnd, thumbnail_hwnd);
-        },
-        .pointer_move => handlePointerMove(hwnd),
+        .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
+        .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
         .set_cursor => return applyHoverCursor(),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,

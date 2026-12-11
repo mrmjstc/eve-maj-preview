@@ -1,6 +1,8 @@
 //! Right-button drag of a thumbnail and its linked text overlay; holding Ctrl moves every thumbnail together.
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
+const pointer_capture = @import("../platform/pointer_capture.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("snapping.zig");
@@ -8,37 +10,38 @@ const arrange = @import("../thumbnail/arrange.zig");
 const spaces = @import("../layout/spaces.zig");
 const log = @import("../log.zig");
 
+const OwnWindow = thumbnail_windows.OwnWindow;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
-/// `grab`: where the press landed in `hwnd`.
-pub fn start(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, grab: window_event.Point) void {
-    if (!thumbnail_set.config.interaction.enable_dragging or grabbedThumbnailIsPlaced(thumbnail_set, hwnd)) return;
+/// `grab`: where the press landed in `window`, either of a thumbnail's windows.
+pub fn start(thumbnail_set: *ThumbnailSet, window: OwnWindow, grab: window_event.Point) void {
+    if (!thumbnail_set.config.interaction.enable_dragging or grabbedThumbnailIsPlaced(thumbnail_set, window)) return;
 
     thumbnail_set.hideHoverZoom();
     thumbnail_set.drag_grab = .{
-        .grabbed = hwnd,
+        .grabbed = window,
         .offset_x = grab.x,
         .offset_y = grab.y,
     };
 
-    if (thumbnail_set.getThumbnailByWindow(hwnd)) |thumbnail| {
+    if (thumbnail_set.getThumbnailByWindow(window)) |thumbnail| {
         thumbnail.is_dragged = true;
         thumbnail_set.renderThumbnail(thumbnail) catch |err| {
             slog.err("Failed to render dragging thumbnail for '{s}': {}", .{ thumbnail.character_name, err });
         };
     }
-    thumbnail_set.showDragOverlays(hwnd);
+    thumbnail_set.showDragOverlays(window);
 
-    _ = win32.SetCapture(hwnd);
+    pointer_capture.capture(window);
 }
 
-/// Saves `thumbnail_hwnd`'s position, whichever of its two windows (`hwnd`) was grabbed.
-pub fn end(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, thumbnail_hwnd: win32.HWND) void {
-    if ((thumbnail_set.drag_grab orelse return).grabbed != hwnd) return;
+/// Saves the thumbnail's position, whichever of its two windows (`window`) was grabbed.
+pub fn end(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
+    if ((thumbnail_set.drag_grab orelse return).grabbed != window) return;
     stop(thumbnail_set);
 
-    if (thumbnail_set.getThumbnailByWindow(hwnd)) |thumbnail| {
+    if (thumbnail_set.getThumbnailByWindow(window)) |thumbnail| {
         thumbnail_set.renderThumbnail(thumbnail) catch |err| {
             slog.err("Failed to render thumbnail after drag for '{s}': {}", .{ thumbnail.character_name, err });
         };
@@ -47,21 +50,21 @@ pub fn end(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, thumbnail_hwnd: win32
     if (input_state.isCtrlDown()) {
         thumbnail_set.saveAllThumbnailPositions();
     } else {
-        thumbnail_set.saveThumbnailPosition(thumbnail_hwnd);
+        thumbnail_set.saveThumbnailPosition(window);
     }
 }
 
-pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
+pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
     const grab = thumbnail_set.drag_grab orelse return;
-    if (grab.grabbed != hwnd) return;
+    if (grab.grabbed != window) return;
 
-    const grabbed = thumbnail_set.getThumbnailByWindow(hwnd) orelse {
+    const grabbed = thumbnail_set.getThumbnailByWindow(window) orelse {
         slog.warn("The dragged thumbnail went away during the drag, canceling it", .{});
         stop(thumbnail_set);
         return;
     };
     if (!grabbed.windows.exists()) {
-        slog.warn("Window {*} became invalid during drag operation, canceling drag", .{hwnd});
+        slog.warn("A dragged thumbnail's window went away, canceling the drag", .{});
         stop(thumbnail_set);
         return;
     }
@@ -81,7 +84,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
 
     const width = win32.rectWidth(rect);
     const height = win32.rectHeight(rect);
-    const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .hwnd = hwnd };
+    const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .hwnd = window };
 
     if (!input_state.isCtrlDown()) {
         const snapped = snapping.applySnapping(thumbnail_set, unsnapped);
@@ -115,8 +118,8 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
 }
 
 /// True when the thumbnail sits in a thumbnail space, where a drop would last only until the next reflow.
-fn grabbedThumbnailIsPlaced(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) bool {
-    const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return false;
+fn grabbedThumbnailIsPlaced(thumbnail_set: *ThumbnailSet, window: OwnWindow) bool {
+    const thumbnail = thumbnail_set.getThumbnailByWindow(window) orelse return false;
     return spaces.spaceFor(thumbnail_set.config, thumbnail.character_name) != null;
 }
 
@@ -126,6 +129,6 @@ fn stop(thumbnail_set: *ThumbnailSet) void {
         if (thumbnail_set.getThumbnailByWindow(grab.grabbed)) |thumbnail| thumbnail.is_dragged = false;
     }
     thumbnail_set.drag_grab = null;
-    _ = win32.ReleaseCapture();
+    pointer_capture.release();
     thumbnail_set.hideDragOverlays();
 }

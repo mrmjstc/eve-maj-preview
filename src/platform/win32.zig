@@ -1906,21 +1906,6 @@ pub fn isWindow(hwnd: HWND) bool {
     return toBool(IsWindow(hwnd));
 }
 
-pub fn hwndToUserData(hwnd: HWND) isize {
-    return @as(isize, @bitCast(@intFromPtr(hwnd)));
-}
-
-pub fn userDataToHwnd(user_data: isize) ?HWND {
-    if (user_data == 0) return null;
-    return @ptrFromInt(@as(usize, @bitCast(user_data)));
-}
-
-/// The live window whose handle is stored in hwnd's GWLP_USERDATA, or null.
-pub fn linkedWindow(hwnd: HWND) ?HWND {
-    const linked = userDataToHwnd(GetWindowLongPtrA(hwnd, GWLP_USERDATA)) orelse return null;
-    return if (isWindow(linked)) linked else null;
-}
-
 /// GET_X_LPARAM: signed, since coordinates left of the primary monitor are negative.
 pub fn lparamX(lParam: LPARAM) i32 {
     return @as(i16, @truncate(lParam));

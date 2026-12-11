@@ -26,6 +26,9 @@ pub const XA_WINDOW: Atom = 33;
 pub const KeyPress = 2;
 pub const KeyRelease = 3;
 pub const ButtonPress = 4;
+pub const ButtonRelease = 5;
+pub const MotionNotify = 6;
+pub const LeaveNotify = 8;
 pub const Expose = 12;
 pub const DestroyNotify = 17;
 pub const UnmapNotify = 18;
@@ -42,7 +45,15 @@ pub const ControlMask: c_uint = 1 << 2;
 pub const Mod1Mask: c_uint = 1 << 3;
 pub const Mod2Mask: c_uint = 1 << 4;
 pub const Mod4Mask: c_uint = 1 << 6;
+pub const Button1 = 1;
+pub const Button3 = 3;
+pub const Button4 = 4;
+pub const Button5 = 5;
+pub const Button1Mask: c_uint = 1 << 8;
+pub const Button2Mask: c_uint = 1 << 9;
+pub const Button3Mask: c_uint = 1 << 10;
 pub const GrabModeAsync = 1;
+pub const GrabSuccess = 0;
 pub const BadAccess = 10;
 
 pub const InputOutput: c_uint = 1;
@@ -66,6 +77,9 @@ pub const XDamageNotify = 0;
 
 pub const NoEventMask: c_long = 0;
 pub const ButtonPressMask: c_long = 1 << 2;
+pub const ButtonReleaseMask: c_long = 1 << 3;
+pub const LeaveWindowMask: c_long = 1 << 5;
+pub const PointerMotionMask: c_long = 1 << 6;
 pub const ExposureMask: c_long = 1 << 15;
 pub const StructureNotifyMask: c_long = 1 << 17;
 pub const SubstructureNotifyMask: c_long = 1 << 19;
@@ -95,6 +109,42 @@ pub const XKeyEvent = extern struct {
     y_root: c_int,
     state: c_uint,
     keycode: c_uint,
+    same_screen: Bool,
+};
+
+pub const XButtonEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+    root: Window,
+    subwindow: Window,
+    time: Time,
+    x: c_int,
+    y: c_int,
+    x_root: c_int,
+    y_root: c_int,
+    state: c_uint,
+    button: c_uint,
+    same_screen: Bool,
+};
+
+pub const XMotionEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+    root: Window,
+    subwindow: Window,
+    time: Time,
+    x: c_int,
+    y: c_int,
+    x_root: c_int,
+    y_root: c_int,
+    state: c_uint,
+    is_hint: u8,
     same_screen: Bool,
 };
 
@@ -167,6 +217,8 @@ pub const XEvent = extern union {
     type: c_int,
     xany: XAnyEvent,
     xkey: XKeyEvent,
+    xbutton: XButtonEvent,
+    xmotion: XMotionEvent,
     xproperty: XPropertyEvent,
     xdestroywindow: XDestroyWindowEvent,
     xclient: XClientMessageEvent,
@@ -333,6 +385,10 @@ pub extern "X11" fn XTranslateCoordinates(display: *Display, source: Window, des
 pub extern "X11" fn XResourceManagerString(display: *Display) ?[*:0]const u8;
 pub extern "X11" fn XDisplayWidth(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XDisplayHeight(display: *Display, screen: c_int) c_int;
+pub extern "X11" fn XQueryPointer(display: *Display, window: Window, root: *Window, child: *Window, root_x: *c_int, root_y: *c_int, window_x: *c_int, window_y: *c_int, mask: *c_uint) Bool;
+pub extern "X11" fn XQueryKeymap(display: *Display, keys: *[32]u8) c_int;
+pub extern "X11" fn XGrabPointer(display: *Display, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: XID, time: Time) c_int;
+pub extern "X11" fn XUngrabPointer(display: *Display, time: Time) c_int;
 pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property: Atom) c_int;
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;

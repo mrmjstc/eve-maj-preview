@@ -1,9 +1,12 @@
 //! The Linux build's stand-in for ThumbnailSet until App runs there: a row of live thumbnails, each with its character's name and a border that marks the active one.
 const std = @import("std");
 const fonts = @import("../platform/fonts.zig");
+const input_state = @import("../platform/input_state.zig");
 const live_preview = @import("../platform/live_preview.zig");
+const pointer_capture = @import("../platform/pointer_capture.zig");
 const text = @import("../platform/text.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
 const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
@@ -17,6 +20,7 @@ const Connection = connection_mod.Connection;
 const LivePreview = live_preview.LivePreview;
 const OverlayBitmap = thumbnail_windows.OverlayBitmap;
 const Pair = thumbnail_windows.Pair;
+const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_row");
 
@@ -51,12 +55,21 @@ const Thumbnail = struct {
     }
 };
 
+/// A right-button drag in progress.
+const Drag = struct {
+    /// Whichever of the thumbnail's two windows was grabbed.
+    grabbed: xlib.Window,
+    /// Where the press landed in it.
+    offset: window_event.Point,
+};
+
 /// Main thread only.
 pub const ThumbnailRow = struct {
     allocator: std.mem.Allocator,
     connection: *const Connection,
     name_font: text.CachedFont = .{},
     thumbnails: std.ArrayList(Thumbnail) = .empty,
+    drag: ?Drag = null,
 
     pub fn init(allocator: std.mem.Allocator, connection: *const Connection) !ThumbnailRow {
         var row: ThumbnailRow = .{ .allocator = allocator, .connection = connection };
@@ -85,25 +98,50 @@ pub const ThumbnailRow = struct {
         for (self.thumbnails.items) |*thumbnail| self.drawOverlay(thumbnail, thumbnail.source == active);
     }
 
-    /// Redraws, follows and activates the clients; the main loop hands it every X event.
-    pub fn handleEvent(self: *const ThumbnailRow, event: *const xlib.XEvent) void {
+    /// Redraws, follows, drags and activates the clients; the main loop hands it every X event.
+    pub fn handleEvent(self: *ThumbnailRow, event: *const xlib.XEvent) void {
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.preview) |*preview| preview.handleEvent(event);
             const window = event.xany.window;
             if (!thumbnail.windows.owns(window)) continue;
-            switch (event.type) {
-                xlib.Expose => {
+            const decoded = WindowEvent.fromXEvent(event) orelse continue;
+            switch (decoded) {
+                .paint => {
                     if (window == thumbnail.windows.picture) {
                         if (thumbnail.preview) |*preview| preview.draw(self.connection);
                     } else if (thumbnail.bitmap) |*bitmap| thumbnail.windows.present(bitmap, 255);
                 },
-                xlib.ButtonPress => {
+                .left_press => {
                     const source = thumbnail_windows.sourceOf(window) orelse thumbnail.source;
                     window_manager.activate(self.connection, source.toInt()) catch |err| slog.err("Failed to activate '{s}': {}", .{ thumbnail.name(), err });
                 },
-                else => {},
+                .right_press => |point| {
+                    self.drag = .{ .grabbed = window, .offset = point };
+                    pointer_capture.capture(window);
+                },
+                .pointer_move => self.dragTo(thumbnail, window),
+                .right_release => self.endDrag(thumbnail, window),
+                .pointer_leave => slog.debug("The pointer left '{s}'", .{thumbnail.name()}),
+                .left_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .close_requested, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => {},
             }
         }
+    }
+
+    /// The real cursor, as the drag code reads it, not the event's point, which lags behind a moving window.
+    fn dragTo(self: *const ThumbnailRow, thumbnail: *const Thumbnail, window: xlib.Window) void {
+        const drag = self.drag orelse return;
+        if (drag.grabbed != window) return;
+        const cursor = input_state.cursorPosition() orelse return;
+        thumbnail.windows.moveTo(cursor.x - drag.offset.x, cursor.y - drag.offset.y, null);
+    }
+
+    fn endDrag(self: *ThumbnailRow, thumbnail: *const Thumbnail, window: xlib.Window) void {
+        const drag = self.drag orelse return;
+        if (drag.grabbed != window) return;
+        self.drag = null;
+        pointer_capture.release();
+        const rect = thumbnail.windows.screenRect() orelse return;
+        slog.info("Dropped '{s}' at {d},{d} with modifiers {x}", .{ thumbnail.name(), rect.left, rect.top, input_state.heldModifiers() });
     }
 
     fn add(self: *ThumbnailRow, client: scout.EveWindow, left: i32) !void {

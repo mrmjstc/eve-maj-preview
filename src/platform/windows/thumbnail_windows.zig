@@ -33,7 +33,7 @@ pub const Pair = struct {
     /// Layered, drawn by present.
     overlay: win32.HWND,
 
-    /// Both hidden until shown; the picture's userdata points at the overlay and back, for drags.
+    /// Both hidden until shown.
     pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
@@ -50,8 +50,6 @@ pub const Pair = struct {
             if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, source.toHwnd()))) return error.SetPropFailed;
             if (!win32.toBool(win32.SetPropA(overlay, SOURCE_HWND_PROP, source.toHwnd()))) return error.SetPropFailed;
         }
-        try link(picture, overlay);
-        try link(overlay, picture);
         return .{ .picture = picture, .overlay = overlay };
     }
 
@@ -253,6 +251,14 @@ pub fn sourceOf(window: OwnWindow) ?WindowId {
     return .fromHwnd(source);
 }
 
+pub fn trackPointerLeave(window: OwnWindow) bool {
+    return win32.trackMouseLeave(window);
+}
+
+pub fn idOf(window: OwnWindow) WindowId {
+    return .fromHwnd(window);
+}
+
 pub fn penFor(bitmap: *const OverlayBitmap) text_mod.Pen {
     return .init(bitmap.mem_dc);
 }
@@ -274,10 +280,4 @@ fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:
         instance,
         null,
     ) orelse error.CreateWindowFailed;
-}
-
-/// Stores `other` in `hwnd`'s userdata; only the last error tells a previous 0 from a failure.
-fn link(hwnd: win32.HWND, other: win32.HWND) !void {
-    win32.SetLastError(0);
-    if (win32.SetWindowLongPtrA(hwnd, win32.GWLP_USERDATA, win32.hwndToUserData(other)) == 0 and win32.GetLastError() != 0) return error.SetWindowLongPtrFailed;
 }

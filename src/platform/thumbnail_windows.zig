@@ -16,6 +16,10 @@ pub const penFor = impl.penFor;
 pub const registerClasses = impl.registerClasses;
 /// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
 pub const sourceOf = impl.sourceOf;
+/// Asks for one pointer_leave when the pointer next leaves `window`; false if it couldn't be armed.
+pub const trackPointerLeave = impl.trackPointerLeave;
+/// One of the app's own windows as a WindowId, for code that keys on either kind.
+pub const idOf = impl.idOf;
 
 /// One of the app's own windows, as input arrives on it: an HWND, or an X11 window.
 pub const OwnWindow = impl.OwnWindow;

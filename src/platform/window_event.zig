@@ -1,6 +1,10 @@
 //! A window's input as panels handle it, decoded from the OS's messages.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const xlib = @import("x11/xlib.zig");
+
+/// One wheel notch, as Windows counts it and X11's buttons 4 and 5 each stand for.
+const WHEEL_NOTCH = 120;
 
 /// In the window's own pixels.
 pub const Point = struct { x: i32, y: i32 };
@@ -72,6 +76,39 @@ pub const WindowEvent = union(enum) {
         };
     }
 
+    /// Null for an X event panels don't handle; wheel notches arrive as presses of buttons 4 and 5.
+    pub fn fromXEvent(event: *const xlib.XEvent) ?WindowEvent {
+        return switch (event.type) {
+            xlib.MotionNotify => .{ .pointer_move = .{ .x = event.xmotion.x, .y = event.xmotion.y } },
+            xlib.LeaveNotify => .pointer_leave,
+            xlib.ButtonPress => {
+                const button = &event.xbutton;
+                const point: Point = .{ .x = button.x, .y = button.y };
+                return switch (button.button) {
+                    xlib.Button1 => .{ .left_press = point },
+                    xlib.Button3 => .{ .right_press = point },
+                    xlib.Button4, xlib.Button5 => .{ .wheel = .{
+                        .screen = .{ .x = button.x_root, .y = button.y_root },
+                        .delta = if (button.button == xlib.Button4) WHEEL_NOTCH else -WHEEL_NOTCH,
+                    } },
+                    else => null,
+                };
+            },
+            xlib.ButtonRelease => {
+                const button = &event.xbutton;
+                const point: Point = .{ .x = button.x, .y = button.y };
+                return switch (button.button) {
+                    xlib.Button1 => .{ .left_release = point },
+                    xlib.Button3 => .{ .right_release = point },
+                    else => null,
+                };
+            },
+            xlib.Expose => .paint,
+            xlib.ConfigureNotify => .{ .resized = .{ .width = event.xconfigure.width, .height = event.xconfigure.height } },
+            else => null,
+        };
+    }
+
     /// What the window procedure returns for an event its handler took.
     pub fn handledResult(self: WindowEvent) win32.LRESULT {
         return if (self == .set_cursor) win32.TRUE else 0;
@@ -89,6 +126,18 @@ fn testLparam(x: i16, y: i16) win32.LPARAM {
     const low: u16 = @bitCast(x);
     const high: u16 = @bitCast(y);
     return @intCast(@as(u32, high) << 16 | low);
+}
+
+/// An X button event with only what fromXEvent reads set.
+fn testButtonEvent(event_type: c_int, button: c_uint, x: c_int, y: c_int) xlib.XEvent {
+    var event: xlib.XEvent = .{ .pad = @splat(0) };
+    event.xbutton.type = event_type;
+    event.xbutton.button = button;
+    event.xbutton.x = x;
+    event.xbutton.y = y;
+    event.xbutton.x_root = x + 100;
+    event.xbutton.y_root = y + 200;
+    return event;
 }
 
 test "a press decodes to its point, negative coordinates included" {
@@ -110,4 +159,16 @@ test "a wheel turn decodes its signed delta, and a minimize no size" {
 test "a cursor request decodes only over the client area" {
     try testing.expectEqual(WindowEvent.set_cursor, WindowEvent.fromMessage(win32.WM_SETCURSOR, 0, win32.HTCLIENT));
     try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_SETCURSOR, 0, win32.HTCAPTION));
+}
+
+test "X button presses and releases decode to the window's point" {
+    try testing.expectEqual(WindowEvent{ .left_press = .{ .x = 12, .y = 34 } }, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonPress, xlib.Button1, 12, 34)));
+    try testing.expectEqual(WindowEvent{ .right_release = .{ .x = 5, .y = 6 } }, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonRelease, xlib.Button3, 5, 6)));
+    try testing.expectEqual(null, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonPress, 2, 0, 0)));
+}
+
+test "X wheel buttons decode to a notch each, on the screen" {
+    try testing.expectEqual(WindowEvent{ .wheel = .{ .screen = .{ .x = 101, .y = 202 }, .delta = 120 } }, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonPress, xlib.Button4, 1, 2)));
+    try testing.expectEqual(WindowEvent{ .wheel = .{ .screen = .{ .x = 101, .y = 202 }, .delta = -120 } }, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonPress, xlib.Button5, 1, 2)));
+    try testing.expectEqual(null, WindowEvent.fromXEvent(&testButtonEvent(xlib.ButtonRelease, xlib.Button4, 1, 2)));
 }
