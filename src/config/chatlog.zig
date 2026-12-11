@@ -1,5 +1,6 @@
 //! Chat and game log monitoring settings.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
@@ -48,14 +49,14 @@ pub const Chatlog = struct {
 
     pub const Wire = wire.Wire(Chatlog);
 
-    /// Expands %VAR% in the log directories and gives them Windows separators; an empty one gets EVE's machine-dependent default.
+    /// Expands %VAR% in the log directories; on Windows, also gives them backslashes and fills an empty one with EVE's machine-dependent default.
     pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Chatlog {
         var config = try wire.fromWire(Chatlog, saved, allocator);
         errdefer wire.deinit(Chatlog, &config, allocator);
-        replaceDir(allocator, &config.chatlog_dir, try windowsDir(allocator, config.chatlog_dir));
-        replaceDir(allocator, &config.gamelog_dir, try windowsDir(allocator, config.gamelog_dir));
+        replaceDir(allocator, &config.chatlog_dir, try expandDir(allocator, config.chatlog_dir));
+        replaceDir(allocator, &config.gamelog_dir, try expandDir(allocator, config.gamelog_dir));
 
-        if (config.chatlog_dir.len == 0 or config.gamelog_dir.len == 0) {
+        if (builtin.os.tag == .windows and (config.chatlog_dir.len == 0 or config.gamelog_dir.len == 0)) {
             const documents_dir = try documentsDir(allocator);
             defer allocator.free(documents_dir);
             if (config.chatlog_dir.len == 0) replaceDir(allocator, &config.chatlog_dir, try allocator.print("{s}\\EVE\\logs\\Chatlogs", .{documents_dir}));
@@ -82,9 +83,9 @@ fn documentsDir(allocator: std.mem.Allocator) ![]u8 {
     };
 }
 
-/// Forward slashes, which older profiles saved, become backslashes; caller owns the result.
-fn windowsDir(allocator: std.mem.Allocator, dir: []const u8) ![]u8 {
+/// On Windows, forward slashes, which older profiles saved, become backslashes; caller owns the result.
+fn expandDir(allocator: std.mem.Allocator, dir: []const u8) ![]u8 {
     const expanded = try files.expandEnvironmentVariables(allocator, dir);
-    std.mem.replaceScalar(u8, expanded, '/', '\\');
+    if (builtin.os.tag == .windows) std.mem.replaceScalar(u8, expanded, '/', '\\');
     return expanded;
 }
