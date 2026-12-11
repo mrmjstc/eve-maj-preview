@@ -1,5 +1,6 @@
 //! Right-button drag of a thumbnail and its linked text overlay; holding Ctrl moves every thumbnail together.
 const win32 = @import("../platform/win32.zig");
+const topmost = @import("../platform/topmost.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("snapping.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -110,6 +111,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
         };
     }
     _ = win32.EndDeferWindowPos(hdwp);
+    topmost.restoreCeiling();
 }
 
 /// True when the thumbnail sits in a thumbnail space, where a drop would last only until the next reflow.

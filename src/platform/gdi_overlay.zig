@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
+const topmost = @import("topmost.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const selected_font = @import("../util/selected_font.zig");
 const box = @import("../util/box.zig");
@@ -180,6 +181,7 @@ pub const HintBox = struct {
 
         if (self.hwnd) |hwnd| {
             _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, x, y, width, height, win32.SWP_NOACTIVATE);
+            topmost.restoreCeiling();
         } else {
             HintBoxClass.register(instance) catch |err| {
                 slog.err("Failed to register the hint box window class: {}", .{err});

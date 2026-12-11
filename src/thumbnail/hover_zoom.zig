@@ -1,5 +1,6 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const win32 = @import("../platform/win32.zig");
+const topmost = @import("../platform/topmost.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -74,6 +75,7 @@ pub const HoverZoom = struct {
         self.source_hwnd = thumbnail.source_hwnd;
         self.rect = rect;
         _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, rect.left, rect.top, size.width, size.height, win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+        topmost.restoreCeiling();
 
         // Null before the thumbnail's first render; renderOverlay draws the text then.
         const settings = thumbnail.render_cache.settings orelse return;
@@ -144,6 +146,7 @@ pub const HoverZoom = struct {
         // Shown only once drawn, so it never flashes the previous zoom's text.
         if (!win32.isWindowVisible(windows.text_hwnd)) {
             _ = win32.SetWindowPos(windows.text_hwnd, win32.HWND_TOPMOST, self.rect.left, self.rect.top, width, height, win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+            topmost.restoreCeiling();
         }
     }
 };

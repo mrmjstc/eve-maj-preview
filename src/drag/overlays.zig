@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const topmost = @import("../platform/topmost.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
 const draw = @import("../thumbnail/draw.zig");
@@ -111,6 +112,7 @@ const GhostOverlay = struct {
 
         if (self.hwnd) |hwnd| {
             _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, bounds.left, bounds.top, width, height, win32.SWP_NOACTIVATE);
+            topmost.restoreCeiling();
         } else {
             GhostClass.register(instance) catch |err| {
                 slog.err("Failed to register the ghost overlay window class: {}", .{err});

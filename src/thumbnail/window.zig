@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const topmost = @import("../platform/topmost.zig");
 const config_mod = @import("../config.zig");
 const state = @import("state.zig");
 const overlay = @import("overlay.zig");
@@ -135,8 +136,8 @@ pub const ThumbnailWindow = struct {
         // Never activated: becoming the foreground window would take focus from the client.
         const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
         // Every render calls this, and ShowWindow is a slow kernel call even when nothing changes.
-        if (win32.isWindowVisible(self.hwnd) != is_shown) _ = win32.ShowWindow(self.hwnd, show_command);
-        if (win32.isWindowVisible(self.text_hwnd) != is_shown) _ = win32.ShowWindow(self.text_hwnd, show_command);
+        if (win32.isWindowVisible(self.hwnd) != is_shown) topmost.show(self.hwnd, show_command);
+        if (win32.isWindowVisible(self.text_hwnd) != is_shown) topmost.show(self.text_hwnd, show_command);
     }
 
     /// Keeps the text overlay above the thumbnail.
@@ -146,6 +147,7 @@ pub const ThumbnailWindow = struct {
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         _ = win32.SetWindowPos(self.text_hwnd, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE);
+        topmost.restoreCeiling();
     }
 
     /// Updates the DWM thumbnail's rect at once, since DeferWindowPos won't.
@@ -314,6 +316,7 @@ pub fn create(allocator: std.mem.Allocator, instance: win32.HINSTANCE, source_hw
 pub fn showText(handles: Handles, position: config_mod.Position, size: Size) void {
     _ = win32.SetWindowPos(handles.text_hwnd, win32.HWND_TOPMOST, position.x, position.y, size.width, size.height, win32.SWP_NOACTIVATE);
     _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOWNA);
+    topmost.restoreCeiling();
     _ = win32.UpdateWindow(handles.text_hwnd);
 }
 

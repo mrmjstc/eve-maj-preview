@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const topmost = @import("../platform/topmost.zig");
 const config_mod = @import("../config.zig");
 const history = @import("../notifications/history.zig");
 const destinations_mod = @import("map/destinations.zig");
@@ -343,6 +344,8 @@ fn titleBarOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wParam:
 
 fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     if (msg == win32.WM_NCCALCSIZE) return panel_window.calcClientArea(hwnd, wParam, lParam);
+    // Being activated lifts it over every topmost window, the settings window included.
+    if (msg == win32.WM_ACTIVATE and wParam & 0xFFFF != win32.WA_INACTIVE) topmost.restoreCeiling();
     // Messages sent while the window is created come before it's attached.
     const owner = panel_window.ownerOf(MapPanel, hwnd);
     const bar_outcome = titleBarOutcome(owner, hwnd, msg, wParam, lParam);

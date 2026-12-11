@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Settings window stays above thumbnails and panels with Always on Top on
+
 ## [1.0.10] - 2026-12-09
 
 ### Added

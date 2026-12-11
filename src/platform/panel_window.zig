@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const topmost = @import("topmost.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("panel_window");
@@ -107,6 +108,7 @@ pub const PanelWindow = struct {
         self.placed = .{ .x = x, .y = y };
         const z_order = self.zOrderOnMove();
         _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, x, y, 0, 0, z_order.flags | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        topmost.restoreCeiling();
     }
 
     /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.
@@ -124,12 +126,14 @@ pub const PanelWindow = struct {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
         _ = win32.SetWindowPos(self.hwnd, if (is_topmost) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        if (is_topmost) topmost.restoreCeiling();
     }
 
     /// Back above the other topmost windows, such as a panel that raised itself over this popup.
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        topmost.restoreCeiling();
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -181,6 +185,7 @@ pub const PanelWindow = struct {
         if (self.native == null and (width != self.width or height != self.height)) {
             const z_order = self.zOrderOnMove();
             _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, 0, 0, width, height, z_order.flags | win32.SWP_NOMOVE | win32.SWP_NOACTIVATE);
+            topmost.restoreCeiling();
             self.width = width;
             self.height = height;
         }
@@ -221,11 +226,11 @@ pub const PanelWindow = struct {
     }
 
     fn show(self: *const PanelWindow) void {
-        if (self.native == null) {
+        if (!win32.isWindowVisible(self.hwnd)) {
+            topmost.show(self.hwnd, if (self.native == null) win32.SW_SHOWNOACTIVATE else win32.SW_SHOWNA);
+        } else if (self.native == null) {
+            // Not a native panel, as doing it each frame would undo a minimize.
             _ = win32.ShowWindow(self.hwnd, win32.SW_SHOWNOACTIVATE);
-        } else if (!win32.isWindowVisible(self.hwnd)) {
-            // Only when hidden, as doing it each frame would undo a minimize.
-            _ = win32.ShowWindow(self.hwnd, win32.SW_SHOWNA);
         }
     }
 

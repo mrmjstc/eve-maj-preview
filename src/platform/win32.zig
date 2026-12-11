@@ -41,6 +41,8 @@ pub const WS_EX_NOACTIVATE = 0x08000000;
 pub const WM_DESTROY = 0x0002;
 pub const WM_MOVING = 0x0216;
 pub const WM_ACTIVATE = 0x0006;
+/// WM_ACTIVATE's low word when the window is losing activation.
+pub const WA_INACTIVE = 0;
 pub const WM_KILLFOCUS = 0x0008;
 pub const WM_SIZE = 0x0005;
 /// WM_SIZE's wParam when the window was minimized, and its size means nothing.

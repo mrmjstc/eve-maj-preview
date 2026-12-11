@@ -1,5 +1,6 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
 const win32 = @import("../platform/win32.zig");
+const topmost = @import("../platform/topmost.zig");
 const app = @import("../app.zig");
 const membership = @import("../hotkeys/membership.zig");
 const activation = @import("activation.zig");
@@ -125,6 +126,7 @@ fn raiseTextOverlay(hwnd: win32.HWND) void {
         };
     }
     _ = win32.EndDeferWindowPos(hdwp);
+    topmost.restoreCeiling();
 }
 
 fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {

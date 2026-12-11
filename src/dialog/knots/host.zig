@@ -5,6 +5,7 @@ const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
+const topmost = @import("../../platform/topmost.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const monitors = @import("../../layout/monitors.zig");
@@ -181,6 +182,8 @@ pub const Host = struct {
         const window = self.hwnd orelse return;
         const insert_after = if (is_enabled) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST;
         _ = win32.SetWindowPos(window, insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        // Thumbnails and panels raising themselves would otherwise cover it.
+        topmost.setCeiling(if (is_enabled) window else null);
     }
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
@@ -541,6 +544,7 @@ pub const Host = struct {
 
     fn onClosed(self: *Host) void {
         slog.info("Knots configuration window closed", .{});
+        topmost.setCeiling(null);
         self.hwnd = null;
         self.app = null;
         self.window = null;

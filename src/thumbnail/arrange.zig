@@ -1,5 +1,6 @@
 //! Placing, sizing and restyling the thumbnail windows from the running profile.
 const win32 = @import("../platform/win32.zig");
+const topmost = @import("../platform/topmost.zig");
 const config_mod = @import("../config.zig");
 const set = @import("set.zig");
 const window = @import("window.zig");
@@ -144,6 +145,7 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     }
     hdwp = thumbnail_set.renderer.hover_zoom.deferRaise(hdwp) orelse return;
     _ = win32.EndDeferWindowPos(hdwp);
+    topmost.restoreCeiling();
 
     if (spaces.anyActive(thumbnail_set.config)) {
         // Avoids a one-tick delay before the border catches up to the new cell size.
@@ -164,6 +166,7 @@ pub fn reassertTopmost(thumbnail_set: *ThumbnailSet) void {
     }
     hdwp = thumbnail_set.renderer.hover_zoom.deferRaise(hdwp) orelse return;
     _ = win32.EndDeferWindowPos(hdwp);
+    topmost.restoreCeiling();
 }
 
 fn spaceCells(thumbnail_set: *const ThumbnailSet) !placement.SpaceCells {
