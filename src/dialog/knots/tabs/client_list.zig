@@ -611,7 +611,9 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
     var inset = [2]f32{ 0, 0 };
     // The row's own padding already places the active row's content.
     if (part != .active) {
-        inset = .{ look.scaled(PART_PADDING), 0 };
+        // The pill's fill would cover the outline's top and bottom edges.
+        const inset_y: f32 = if (part == .notifications) panel_preview.PART_BORDER else 0;
+        inset = .{ look.scaled(PART_PADDING), inset_y };
         part_style.padding = .xy(inset[0], inset[1]);
     }
     return window.client_list.picker.openPart(context, part_style, inset, part, is_shown);
