@@ -23,6 +23,10 @@ COLOR_WINDOW  # system colour index
 CF_TEXT  # clipboard format the code avoids
 ClearType  # Windows font smoothing
 OneDrive  # where Documents can live
+# FreeType terms the Linux text code explains against.
+FreeType  # the font library the Linux build draws text with
+FT_Fixed  # FreeType's 16.16 type, the same width as FT_Pos
+FT_RENDER_MODE_LIGHT  # the render mode FT_LOAD_TARGET_LIGHT selects
 # Zig and std.
 zig  # the `zig build test` command
 breakpoint  # Zig's @breakpoint builtin

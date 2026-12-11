@@ -174,6 +174,7 @@ test {
 test {
     if (builtin.os.tag != .windows) {
         _ = @import("platform/event_loop.zig");
+        _ = @import("platform/linux/freetype_font.zig");
         _ = @import("platform/linux/proc.zig");
     }
 }

@@ -24,19 +24,19 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/win32.zig", "platform/x11/xlib.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/http_client.zig", "platform/clock.zig"}
+EXTERN_FILES = {"platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/http_client.zig", "platform/clock.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr_", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
-HEADER_FILES = {"platform/win32.zig", "platform/x11/xlib.zig"}
+HEADER_FILES = {"platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig"}
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
-SCHEMA_FILES = ("platform/win32.zig", "platform/x11/xlib.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "platform/http_client.zig")
+SCHEMA_FILES = ("platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "platform/http_client.zig")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")

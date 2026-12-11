@@ -1,0 +1,76 @@
+//! Windows with per-pixel alpha (a 32-bit ARGB visual) that the compositor blends over what's beneath: X11's layered windows, as a thumbnail's text and border use.
+const xlib = @import("xlib.zig");
+const connection_mod = @import("connection.zig");
+const popup_window = @import("popup_window.zig");
+const live_preview = @import("../live_preview.zig");
+const pixel_buffer = @import("../../util/pixel_buffer.zig");
+
+const Canvas = pixel_buffer.Canvas;
+const Connection = connection_mod.Connection;
+const Size = live_preview.Size;
+
+const ARGB_DEPTH = 32;
+
+/// Override-redirect, so the app places and stacks it.
+pub const ArgbWindow = struct {
+    window: xlib.Window,
+    colormap: xlib.Colormap,
+    gc: xlib.GC,
+
+    /// Shown and raised, clear until the first present; reports its exposures and button presses.
+    pub fn create(connection: *const Connection, position: popup_window.Position, size: Size, name: [*:0]const u8) !ArgbWindow {
+        var info: xlib.XVisualInfo = undefined;
+        if (xlib.XMatchVisualInfo(connection.display, xlib.XDefaultScreen(connection.display), ARGB_DEPTH, xlib.TrueColor, &info) == 0) return error.MissingArgbVisual;
+        const visual = info.visual orelse return error.MissingArgbVisual;
+        const colormap = xlib.XCreateColormap(connection.display, connection.root, visual, xlib.AllocNone);
+        errdefer _ = xlib.XFreeColormap(connection.display, colormap);
+        // A window of another depth than its parent needs its own colormap and border pixel, or the server refuses it.
+        var attributes: xlib.XSetWindowAttributes = .{
+            .background_pixel = 0,
+            .border_pixel = 0,
+            .colormap = colormap,
+            .override_redirect = 1,
+            .event_mask = xlib.ExposureMask | xlib.ButtonPressMask,
+        };
+        const mask = xlib.CWBackPixel | xlib.CWBorderPixel | xlib.CWColormap | xlib.CWOverrideRedirect | xlib.CWEventMask;
+        const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, dimensionOf(size.width), dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
+        if (window == xlib.None) return error.CreateWindowFailed;
+        errdefer _ = xlib.XDestroyWindow(connection.display, window);
+        const gc = xlib.XCreateGC(connection.display, window, 0, null) orelse return error.CreateGcFailed;
+        _ = xlib.XStoreName(connection.display, window, name);
+        _ = xlib.XMapRaised(connection.display, window);
+        return .{ .window = window, .colormap = colormap, .gc = gc };
+    }
+
+    pub fn destroy(self: *const ArgbWindow, connection: *const Connection) void {
+        _ = xlib.XFreeGC(connection.display, self.gc);
+        _ = xlib.XDestroyWindow(connection.display, self.window);
+        _ = xlib.XFreeColormap(connection.display, self.colormap);
+    }
+
+    /// Replaces the window's pixels with `canvas`, premultiplied as pixel_buffer draws it, from the top-left corner.
+    pub fn present(self: *const ArgbWindow, connection: *const Connection, canvas: Canvas) !void {
+        var image: xlib.XImage = .{
+            .width = @intCast(canvas.width),
+            .height = @intCast(canvas.height),
+            .format = xlib.ZPixmap,
+            .data = @ptrCast(canvas.pixels),
+            .byte_order = xlib.LSBFirst,
+            .bitmap_unit = ARGB_DEPTH,
+            .bitmap_bit_order = xlib.LSBFirst,
+            .bitmap_pad = ARGB_DEPTH,
+            .depth = ARGB_DEPTH,
+            .bytes_per_line = @intCast(canvas.width * @sizeOf(u32)),
+            .bits_per_pixel = ARGB_DEPTH,
+            .red_mask = 0x00ff0000,
+            .green_mask = 0x0000ff00,
+            .blue_mask = 0x000000ff,
+        };
+        if (xlib.XInitImage(&image) == 0) return error.InitImageFailed;
+        _ = xlib.XPutImage(connection.display, self.window, self.gc, &image, 0, 0, 0, 0, @intCast(canvas.width), @intCast(canvas.height));
+    }
+};
+
+fn dimensionOf(length: i32) c_uint {
+    return @intCast(@max(length, 1));
+}

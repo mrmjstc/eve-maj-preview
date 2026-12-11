@@ -1,28 +1,27 @@
-//! The Linux build's entry point, which so far shows the EVE clients on the X server as a row of live thumbnails, logs their changes, and cycles through them on Numpad 4 and 6.
+//! The Linux build's entry point, which so far shows the EVE clients on the X server as a row of named live thumbnails, logs their changes, and cycles through them on Numpad 4 and 6.
 const std = @import("std");
 const builtin = @import("builtin");
 const connection_mod = @import("platform/x11/connection.zig");
 const event_loop = @import("platform/event_loop.zig");
-const live_preview = @import("platform/live_preview.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const vk = @import("platform/virtual_keys.zig");
 const window_id = @import("platform/window_id.zig");
 const xlib = @import("platform/x11/xlib.zig");
-const popup_window = @import("platform/x11/popup_window.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const config_mod = @import("config.zig");
 const events = @import("events.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const scout_mod = @import("clients/scout.zig");
+const thumbnail_row = @import("linux/thumbnail_row.zig");
 const log = @import("log.zig");
 
 const AppEvent = events.AppEvent;
 const Connection = connection_mod.Connection;
 const Delivery = mailbox_mod.Delivery;
 const EventLoop = event_loop.EventLoop;
-const LivePreview = live_preview.LivePreview;
 const Scout = scout_mod.Scout;
+const ThumbnailRow = thumbnail_row.ThumbnailRow;
 const WindowFilter = config_mod.WindowFilter;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("main");
@@ -31,20 +30,10 @@ const slog = log.Scoped("main");
 pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
 
 const SCAN_INTERVAL_MS = 1000;
-const THUMBNAIL_SIZE: live_preview.Size = .{ .width = 384, .height = 216 };
-/// Between thumbnails, and between the first and the screen's corner.
-const THUMBNAIL_GAP = 8;
 
 const Cycle = enum(c_int) {
     forward = 1,
     backward = 2,
-};
-
-const Thumbnail = struct {
-    source: WindowId,
-    window: xlib.Window,
-    /// Null when the client couldn't be shown, leaving the window black.
-    preview: ?LivePreview,
 };
 
 const Runner = struct {
@@ -52,9 +41,9 @@ const Runner = struct {
     connection: *const Connection,
     scout: *Scout,
     filters: []const WindowFilter,
+    thumbnails: *ThumbnailRow,
     known_count: usize = 0,
     active: ?WindowId = null,
-    thumbnails: std.ArrayList(Thumbnail) = .empty,
     /// Set by X events while they're drained, and acted on once they all are.
     should_update: bool = false,
     has_focus_changed: bool = false,
@@ -79,68 +68,23 @@ const Runner = struct {
         log.flushConsole();
     }
 
-    fn deinit(self: *Runner) void {
-        self.clearThumbnails();
-        self.thumbnails.deinit(self.allocator);
-    }
-
     fn update(self: *Runner, should_scan: bool) void {
         var result = self.scout.update(should_scan, self.filters);
         defer result.deinit(self.allocator);
         for (result.closed_windows.items) |closed| slog.info("Client closed: '{s}'", .{closed.character_name});
         for (result.name_changes.items) |change| slog.info("Client renamed: '{s}' -> '{s}'", .{ change.old_name, change.new_name });
-        if (result.windows.len == self.known_count and result.closed_windows.items.len == 0) return;
+        if (result.windows.len == self.known_count and result.closed_windows.items.len == 0 and result.name_changes.items.len == 0) return;
         self.known_count = result.windows.len;
-        self.showThumbnails(result.windows);
+        self.thumbnails.show(result.windows, self.active);
         slog.info("{d} client(s):", .{result.windows.len});
         for (result.windows) |window| slog.info("  '{s}' window {x} pid {d}{s}", .{ window.character_name, window.window.toInt(), window.process_id, if (window.window.isMinimized()) " (minimized)" else "" });
-    }
-
-    /// Rebuilt whole, which is fine while clients come and go a few times a session.
-    fn showThumbnails(self: *Runner, windows: []const scout_mod.EveWindow) void {
-        self.clearThumbnails();
-        for (windows, 0..) |client, index| {
-            const left: i32 = @intCast(THUMBNAIL_GAP + index * (THUMBNAIL_SIZE.width + THUMBNAIL_GAP));
-            const window = popup_window.create(self.connection, .{ .x = left, .y = THUMBNAIL_GAP }, THUMBNAIL_SIZE, "EVE-Maj Preview thumbnail") catch |err| {
-                slog.err("Failed to create the thumbnail for '{s}': {}", .{ client.character_name, err });
-                continue;
-            };
-            const preview = LivePreview.start(window, client.window, THUMBNAIL_SIZE) catch |err| blk: {
-                slog.warn("Failed to show '{s}' in its thumbnail: {}", .{ client.character_name, err });
-                break :blk null;
-            };
-            self.thumbnails.append(self.allocator, .{ .source = client.window, .window = window, .preview = preview }) catch |err| {
-                slog.err("Failed to keep the thumbnail for '{s}': {}", .{ client.character_name, err });
-                if (preview) |shown| shown.stop();
-                popup_window.destroy(self.connection, window);
-            };
-        }
-    }
-
-    fn clearThumbnails(self: *Runner) void {
-        for (self.thumbnails.items) |thumbnail| {
-            if (thumbnail.preview) |preview| preview.stop();
-            popup_window.destroy(self.connection, thumbnail.window);
-        }
-        self.thumbnails.clearRetainingCapacity();
-    }
-
-    fn handleThumbnailEvent(self: *const Runner, event: *const xlib.XEvent) void {
-        for (self.thumbnails.items) |*thumbnail| {
-            if (thumbnail.preview) |*preview| preview.handleEvent(event);
-            if (event.xany.window != thumbnail.window) continue;
-            switch (event.type) {
-                xlib.Expose => if (thumbnail.preview) |*preview| preview.draw(self.connection),
-                xlib.ButtonPress => window_manager.activate(self.connection, thumbnail.source.toInt()) catch |err| slog.err("Failed to activate the client of window {x}: {}", .{ thumbnail.source.toInt(), err }),
-                else => {},
-            }
-        }
     }
 
     fn noteActive(self: *Runner) void {
         const active = WindowId.foreground();
         if (active == self.active) return;
         self.active = active;
+        self.thumbnails.drawOverlays(active);
         for (self.scout.getWindows()) |window| {
             if (window.window == active) return slog.info("Active client: '{s}'", .{window.character_name});
         }
@@ -201,8 +145,10 @@ fn mainImpl(init: std.process.Init) !void {
     defer scout.deinit();
     scout.listenForEvents(onScoutEvent);
 
-    var runner: Runner = .{ .allocator = allocator, .connection = &connection, .scout = &scout, .filters = &filters };
-    defer runner.deinit();
+    var thumbnails: ThumbnailRow = try .init(allocator, &connection);
+    defer thumbnails.deinit();
+
+    var runner: Runner = .{ .allocator = allocator, .connection = &connection, .scout = &scout, .filters = &filters, .thumbnails = &thumbnails };
     g_runner = &runner;
     defer g_runner = null;
 
@@ -229,7 +175,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     window_manager.handleEvent(event);
     grab_bindings.handleEvent(event);
     const runner = g_runner orelse return;
-    runner.handleThumbnailEvent(event);
+    runner.thumbnails.handleEvent(event);
     if (event.type != xlib.PropertyNotify) return;
     if (event.xproperty.window != runner.connection.root or event.xproperty.atom != runner.connection.atoms.net_active_window) return;
     runner.has_focus_changed = true;

@@ -13,6 +13,7 @@ pub const Pixmap = XID;
 pub const Colormap = XID;
 pub const Picture = XID;
 pub const Damage = XID;
+pub const GC = *opaque {};
 
 pub const None: XID = 0;
 pub const Success = 0;
@@ -44,6 +45,12 @@ pub const GrabModeAsync = 1;
 pub const BadAccess = 10;
 
 pub const InputOutput: c_uint = 1;
+pub const TrueColor = 4;
+pub const AllocNone = 0;
+pub const ZPixmap = 2;
+pub const LSBFirst = 0;
+pub const CWBorderPixel: c_ulong = 1 << 3;
+pub const CWColormap: c_ulong = 1 << 13;
 pub const CWBackPixel: c_ulong = 1 << 1;
 pub const CWOverrideRedirect: c_ulong = 1 << 9;
 pub const CWEventMask: c_ulong = 1 << 11;
@@ -219,6 +226,40 @@ pub const XSetWindowAttributes = extern struct {
     cursor: XID = None,
 };
 
+pub const XVisualInfo = extern struct {
+    visual: ?*Visual,
+    visualid: c_ulong,
+    screen: c_int,
+    depth: c_int,
+    class: c_int,
+    red_mask: c_ulong,
+    green_mask: c_ulong,
+    blue_mask: c_ulong,
+    colormap_size: c_int,
+    bits_per_rgb: c_int,
+};
+
+/// Filled by XInitImage; `data` stays the caller's, as nothing here calls XDestroyImage.
+pub const XImage = extern struct {
+    width: c_int,
+    height: c_int,
+    xoffset: c_int = 0,
+    format: c_int,
+    data: ?[*]u8,
+    byte_order: c_int,
+    bitmap_unit: c_int,
+    bitmap_bit_order: c_int,
+    bitmap_pad: c_int,
+    depth: c_int,
+    bytes_per_line: c_int,
+    bits_per_pixel: c_int,
+    red_mask: c_ulong,
+    green_mask: c_ulong,
+    blue_mask: c_ulong,
+    obdata: ?*anyopaque = null,
+    f: [6]?*anyopaque = @splat(null),
+};
+
 pub const XRenderPictFormat = opaque {};
 /// 16.16 fixed point.
 pub const XFixed = i32;
@@ -253,6 +294,13 @@ pub extern "X11" fn XCreateWindow(display: *Display, parent: Window, x: c_int, y
 pub extern "X11" fn XDestroyWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
 pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
+pub extern "X11" fn XMatchVisualInfo(display: *Display, screen: c_int, depth: c_int, class: c_int, info: *XVisualInfo) c_int;
+pub extern "X11" fn XCreateColormap(display: *Display, window: Window, visual: *Visual, allocate: c_int) Colormap;
+pub extern "X11" fn XFreeColormap(display: *Display, colormap: Colormap) c_int;
+pub extern "X11" fn XCreateGC(display: *Display, drawable: XID, value_mask: c_ulong, values: ?*anyopaque) ?GC;
+pub extern "X11" fn XFreeGC(display: *Display, gc: GC) c_int;
+pub extern "X11" fn XInitImage(image: *XImage) c_int;
+pub extern "X11" fn XPutImage(display: *Display, drawable: XID, gc: GC, image: *XImage, src_x: c_int, src_y: c_int, dest_x: c_int, dest_y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
