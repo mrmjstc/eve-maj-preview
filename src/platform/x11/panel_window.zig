@@ -1,10 +1,13 @@
-//! X11's panel window: an override-redirect ARGB window presented from a canvas, with a registry that routes X events and timers to the panel that owns each window.
+//! X11's panel window: an ARGB window presented from a canvas, override-redirect or the window manager's, with a registry that routes X events and timers to the panel that owns each window.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const argb_window = @import("argb_window.zig");
 const popup_window = @import("popup_window.zig");
 const thumbnail_windows = @import("thumbnail_windows.zig");
+const displays = @import("displays.zig");
+const keysyms = @import("keysyms.zig");
+const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
 const fonts = @import("../fonts.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -16,6 +19,7 @@ const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
 const Mailbox = mailbox_mod.Mailbox;
+const ResizeEdge = window_manager.ResizeEdge;
 const OverlayBitmap = thumbnail_windows.OverlayBitmap;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
@@ -26,6 +30,15 @@ const MAX_CLASSES = 8;
 /// A panel's timer IDs sit above the app's own, by the panel's registry slot, so the main loop can tell them apart.
 const TIMER_ID_BASE: usize = 1 << 20;
 const TIMERS_PER_PANEL: usize = 1 << 8;
+/// The last of a panel's timer IDs, kept back for the settle after a resize, as X11 says nothing when one ends.
+const SETTLE_TIMER_ID: usize = TIMERS_PER_PANEL - 1;
+const SETTLE_DELAY_MS = 300;
+/// How far in from a managed window's edge a press resizes it, as the window manager draws no frame there.
+const RESIZE_BORDER_PX = 6;
+/// _MOTIF_WM_HINTS' flag saying its decorations field is set, here to none.
+const MOTIF_HINTS_DECORATIONS = 1 << 1;
+/// Fits a key press's text.
+const KEY_TEXT_MAX = 16;
 
 /// X11 needs nothing to make a window with.
 pub const Instance = void;
@@ -67,13 +80,115 @@ pub const PanelWindow = struct {
     /// The last opacity shown, so it's only set again when it changes.
     opacity: u8 = 255,
     is_shown: bool = false,
+    kind: argb_window.Kind = .popup,
+    /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
+    settled: ?window_event.Size = null,
 
     /// Hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: win32.RECT, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
-        const window: ArgbWindow = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.right - rect.left, .height = rect.bottom - rect.top }, title);
+        const window: ArgbWindow = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.right - rect.left, .height = rect.bottom - rect.top }, title, .popup);
         return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
+    }
+
+    /// The window manager's window, on the taskbar, without its frame, as the panel draws its own title bar; `client_rect` is the whole window.
+    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
+        _ = instance;
+        const connection = connection_mod.current() orelse return error.MissingConnection;
+        const width = client_rect.right - client_rect.left;
+        const height = client_rect.bottom - client_rect.top;
+        const window: ArgbWindow = try .create(connection, .{ .x = client_rect.left, .y = client_rect.top }, .{ .width = width, .height = height }, title, .managed);
+        errdefer window.destroy(connection);
+        const atoms = connection.atoms;
+        // Flags, functions, decorations, input mode and status, as Motif's window managers read them; every EWMH one does too.
+        const motif_hints = [5]c_ulong{ MOTIF_HINTS_DECORATIONS, 0, 0, 0, 0 };
+        _ = xlib.XChangeProperty(connection.display, window.window, atoms.motif_wm_hints, atoms.motif_wm_hints, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&motif_hints).ptr, motif_hints.len);
+        const protocols = [_]xlib.Atom{atoms.wm_delete_window};
+        if (xlib.XSetWMProtocols(connection.display, window.window, &protocols, protocols.len) == 0) return error.SetProtocolsFailed;
+        var panel: PanelWindow = .{
+            .window = window,
+            .allocator = allocator,
+            .class_name = class_name,
+            .is_topmost = is_topmost,
+            .placed = .{ .x = client_rect.left, .y = client_rect.top },
+            .width = width,
+            .height = height,
+            .kind = .managed,
+            .settled = .{ .width = width, .height = height },
+        };
+        panel.setMinimumSize(1, 1);
+        return panel;
+    }
+
+    /// Kept to while the user resizes a managed window; also where the window manager first places it.
+    pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
+        const connection = connection_mod.current() orelse return;
+        const hints: xlib.XSizeHints = .{ .flags = xlib.PPosition | xlib.PMinSize, .x = self.placed.x, .y = self.placed.y, .min_width = width, .min_height = height };
+        xlib.XSetWMNormalHints(connection.display, self.window.window, &hints);
+    }
+
+    /// Resizes a managed window when its configured size changes; a maximized one waits until it's restored.
+    pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
+        const settled = if (self.settled) |*size| size else return;
+        if (settled.width == width and settled.height == height) return;
+        if (self.isMaximized()) return;
+        settled.* = .{ .width = width, .height = height };
+        const connection = connection_mod.current() orelse return;
+        _ = xlib.XResizeWindow(connection.display, self.window.window, @intCast(@max(width, 1)), @intCast(@max(height, 1)));
+    }
+
+    pub fn isShown(self: *const PanelWindow) bool {
+        return self.is_shown;
+    }
+
+    pub fn isMaximized(self: *const PanelWindow) bool {
+        const connection = connection_mod.current() orelse return false;
+        return window_manager.isMaximized(connection, self.window.window);
+    }
+
+    pub fn minimize(self: *const PanelWindow) void {
+        const connection = connection_mod.current() orelse return;
+        window_manager.minimize(connection, self.window.window) catch |err| slog.warn("Failed to minimize a panel: {}", .{err});
+    }
+
+    pub fn toggleMaximized(self: *const PanelWindow) void {
+        const connection = connection_mod.current() orelse return;
+        window_manager.toggleMaximized(connection, self.window.window) catch |err| slog.warn("Failed to maximize or restore a panel: {}", .{err});
+    }
+
+    /// Arrives as close_requested, once this event is handled, as the window manager's close does.
+    pub fn requestClose(self: *const PanelWindow) void {
+        const connection = connection_mod.current() orelse return;
+        var event: xlib.XEvent = .{ .xclient = .{
+            .type = xlib.ClientMessage,
+            .serial = 0,
+            .send_event = 1,
+            .display = connection.display,
+            .window = self.window.window,
+            .message_type = connection.atoms.wm_protocols,
+            .format = 32,
+            .data = .{ @intCast(connection.atoms.wm_delete_window), xlib.CurrentTime, 0, 0, 0 },
+        } };
+        if (xlib.XSendEvent(connection.display, self.window.window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close a panel", .{});
+    }
+
+    /// As the taskbar shows it.
+    pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {
+        const connection = connection_mod.current() orelse return;
+        _ = xlib.XStoreName(connection.display, self.window.window, title.ptr);
+        _ = xlib.XChangeProperty(connection.display, self.window.window, connection.atoms.net_wm_name, connection.atoms.utf8_string, 8, xlib.PropModeReplace, title.ptr, @intCast(title.len));
+    }
+
+    /// Brings a managed window forward with the keyboard, through the window manager.
+    pub fn takeKeyboard(self: *const PanelWindow) !void {
+        const connection = connection_mod.current() orelse return error.MissingConnection;
+        try window_manager.activate(connection, self.window.window);
+    }
+
+    /// For the owner's paint event, which X11's panels never send, as handleXEvent shows the frame again itself.
+    pub fn paint(self: *const PanelWindow) void {
+        self.represent();
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -170,21 +285,12 @@ pub const PanelWindow = struct {
         _ = xlib.XUnmapWindow(connection.display, self.window.window);
     }
 
-    /// Null, logged, if the window's position can't be read; an override-redirect window's geometry is already the screen's.
+    /// On the screen, as a managed window sits inside the window manager's own; null, logged, if it can't be read.
     pub fn bounds(self: *const PanelWindow) ?win32.RECT {
-        const connection = connection_mod.current() orelse return null;
-        var root: xlib.Window = undefined;
-        var x: c_int = 0;
-        var y: c_int = 0;
-        var width: c_uint = 0;
-        var height: c_uint = 0;
-        var border_width: c_uint = 0;
-        var depth: c_uint = 0;
-        if (xlib.XGetGeometry(connection.display, self.window.window, &root, &x, &y, &width, &height, &border_width, &depth) == 0) {
+        return displays.windowRect(self.window.window) orelse {
             slog.warn("Failed to read the panel's position", .{});
             return null;
-        }
-        return .{ .left = x, .top = y, .right = x + @as(i32, @intCast(width)), .bottom = y + @as(i32, @intCast(height)) };
+        };
     }
 
     /// Null, logged, if the window's position can't be read.
@@ -250,15 +356,20 @@ pub const PanelWindow = struct {
         self.window.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a panel: {}", .{err});
     }
 
+    /// A managed window stays shown while minimized, as mapping it again would restore it.
     fn show(self: *PanelWindow) void {
         if (self.is_shown) return;
         self.is_shown = true;
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMapRaised(connection.display, self.window.window);
+        switch (self.kind) {
+            .popup => _ = xlib.XMapRaised(connection.display, self.window.window),
+            .managed => _ = xlib.XMapWindow(connection.display, self.window.window),
+        }
     }
 
+    /// A managed window keeps the size its owner tracks from resized events.
     fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        if (width != self.width or height != self.height) {
+        if (self.kind == .popup and (width != self.width or height != self.height)) {
             const connection = connection_mod.current() orelse return error.MissingConnection;
             _ = xlib.XResizeWindow(connection.display, self.window.window, @intCast(@max(width, 1)), @intCast(@max(height, 1)));
             self.width = width;
@@ -310,8 +421,29 @@ pub fn setMailbox(mailbox: ?Mailbox) void {
 pub fn handleXEvent(event: *const xlib.XEvent) void {
     const slot = slotOf(event.xany.window) orelse return;
     const entry = g_entries[slot] orelse return;
+    const panel = entry.panel;
+    switch (event.type) {
+        xlib.KeyPress => return deliverKeyPress(entry, event),
+        xlib.ClientMessage => {
+            const connection = connection_mod.current() orelse return;
+            const message = &event.xclient;
+            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window) _ = entry.handler(entry.owner, .close_requested);
+            return;
+        },
+        xlib.ButtonPress => if (panel.kind == .managed and event.xbutton.button == xlib.Button1) {
+            if (resizeEdgeAt(panel, event.xbutton.x, event.xbutton.y)) |edge| return startResize(panel, edge, event.xbutton.x_root, event.xbutton.y_root);
+        },
+        else => {},
+    }
     const decoded = WindowEvent.fromXEvent(event) orelse return;
-    if (decoded == .paint) return entry.panel.represent();
+    switch (decoded) {
+        .paint => return panel.represent(),
+        .resized => |size| if (panel.kind == .managed and (size.width != panel.width or size.height != panel.height)) {
+            // A resize by hand ends without a word, so it counts as over once the size has settled.
+            panel.startTimer(SETTLE_TIMER_ID, SETTLE_DELAY_MS) catch |err| slog.debug("Failed to wait for a panel's resize to end: {}", .{err});
+        },
+        else => {},
+    }
     _ = entry.handler(entry.owner, decoded);
 }
 
@@ -325,7 +457,13 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     const slot = (id - TIMER_ID_BASE) / TIMERS_PER_PANEL;
     if (slot >= MAX_PANELS) return false;
     const entry = g_entries[slot] orelse return true;
-    _ = entry.handler(entry.owner, .{ .timer = (id - TIMER_ID_BASE) % TIMERS_PER_PANEL });
+    const panel_timer_id = (id - TIMER_ID_BASE) % TIMERS_PER_PANEL;
+    if (panel_timer_id == SETTLE_TIMER_ID) {
+        entry.panel.stopTimer(SETTLE_TIMER_ID);
+        _ = entry.handler(entry.owner, .move_ended);
+        return true;
+    }
+    _ = entry.handler(entry.owner, .{ .timer = panel_timer_id });
     return true;
 }
 
@@ -340,6 +478,37 @@ pub fn shownBounds(except: xlib.Window, buffer: []win32.RECT) []win32.RECT {
         count += 1;
     }
     return buffer[0..count];
+}
+
+/// The key, as Windows' code for it, then each character it typed, as WM_KEYDOWN and WM_CHAR come.
+fn deliverKeyPress(entry: Entry, event: *const xlib.XEvent) void {
+    var key_event = event.xkey;
+    // Unshifted, as Windows reports the key rather than what Shift makes of it.
+    const keysym: u32 = @truncate(xlib.XLookupKeysym(&key_event, 0));
+    if (keysyms.vkFor(keysym)) |code| _ = entry.handler(entry.owner, .{ .key_press = code });
+    var typed: [KEY_TEXT_MAX]u8 = undefined;
+    const length = xlib.XLookupString(&key_event, &typed, typed.len, null, null);
+    // Latin-1, which is each code unit's own value.
+    for (typed[0..@intCast(@max(length, 0))]) |byte| _ = entry.handler(entry.owner, .{ .text_input = byte });
+}
+
+/// Null away from a managed window's edges, or while it's maximized.
+fn resizeEdgeAt(panel: *const PanelWindow, x: i32, y: i32) ?ResizeEdge {
+    if (panel.isMaximized()) return null;
+    const is_left = x < RESIZE_BORDER_PX;
+    const is_right = x >= panel.width - RESIZE_BORDER_PX;
+    const is_top = y < RESIZE_BORDER_PX;
+    const is_bottom = y >= panel.height - RESIZE_BORDER_PX;
+    if (is_top) return if (is_left) .top_left else if (is_right) .top_right else .top;
+    if (is_bottom) return if (is_left) .bottom_left else if (is_right) .bottom_right else .bottom;
+    if (is_left) return .left;
+    if (is_right) return .right;
+    return null;
+}
+
+fn startResize(panel: *const PanelWindow, edge: ResizeEdge, screen_x: i32, screen_y: i32) void {
+    const connection = connection_mod.current() orelse return;
+    window_manager.startResize(connection, panel.window.window, edge, screen_x, screen_y) catch |err| slog.warn("Failed to resize a panel: {}", .{err});
 }
 
 fn classHandler(class_name: [*:0]const u8) ?Handler {

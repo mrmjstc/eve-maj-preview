@@ -11,14 +11,20 @@ const Size = live_preview.Size;
 
 const ARGB_DEPTH = 32;
 
-/// Override-redirect, so the app places and stacks it.
+pub const Kind = enum {
+    /// Override-redirect, so the app places and stacks it.
+    popup,
+    /// The window manager's, to move, stack, focus and size, without its frame; it takes the keyboard too.
+    managed,
+};
+
 pub const ArgbWindow = struct {
     window: xlib.Window,
     colormap: xlib.Colormap,
     gc: xlib.GC,
 
     /// Hidden until mapped, and clear until the first present; reports its exposures and the pointer's presses, moves and leaving.
-    pub fn create(connection: *const Connection, position: popup_window.Position, size: Size, name: [*:0]const u8) !ArgbWindow {
+    pub fn create(connection: *const Connection, position: popup_window.Position, size: Size, name: [*:0]const u8, kind: Kind) !ArgbWindow {
         var info: xlib.XVisualInfo = undefined;
         if (xlib.XMatchVisualInfo(connection.display, xlib.XDefaultScreen(connection.display), ARGB_DEPTH, xlib.TrueColor, &info) == 0) return error.MissingArgbVisual;
         const visual = info.visual orelse return error.MissingArgbVisual;
@@ -29,8 +35,11 @@ pub const ArgbWindow = struct {
             .background_pixel = 0,
             .border_pixel = 0,
             .colormap = colormap,
-            .override_redirect = 1,
-            .event_mask = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask,
+            .override_redirect = @intFromBool(kind == .popup),
+            .event_mask = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask | switch (kind) {
+                .popup => xlib.NoEventMask,
+                .managed => xlib.KeyPressMask | xlib.FocusChangeMask | xlib.StructureNotifyMask,
+            },
         };
         const mask = xlib.CWBackPixel | xlib.CWBorderPixel | xlib.CWColormap | xlib.CWOverrideRedirect | xlib.CWEventMask;
         const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, dimensionOf(size.width), dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);

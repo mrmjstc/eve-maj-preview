@@ -1,5 +1,6 @@
 //! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on a background thread, and hands each to the main thread.
 const std = @import("std");
+const builtin = @import("builtin");
 const clock = @import("../platform/clock.zig");
 const wic = @import("../platform/wic.zig");
 const http_client = @import("../platform/http_client.zig");
@@ -107,6 +108,8 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
     if (alliance_ids.len == 0) return;
     var colors = readLogoColors(allocator, io);
     if (colors.count > 0) publishColors(feed, allocator, &colors);
+    // Logos are decoded by WIC, which Linux hasn't got, so it keeps the colours already saved.
+    if (builtin.os.tag != .windows) return slog.debug("Skipped fetching alliance logos, which Linux can't decode yet", .{});
 
     // Logs its own failure.
     var session = http_client.Session.init() catch return;

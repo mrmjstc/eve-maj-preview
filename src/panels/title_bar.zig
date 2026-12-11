@@ -5,6 +5,7 @@ const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
+const double_click_mod = @import("double_click.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const palette = @import("../palette.zig");
@@ -44,6 +45,8 @@ pub const Reaction = struct {
     /// The bar took the event, so the window doesn't handle it.
     is_handled: bool = false,
     needs_redraw: bool = false,
+    /// A press on the bar's background, for the owner to drag the window by; only on X11, as Windows drags its caption itself.
+    starts_drag: bool = false,
 };
 
 pub const TitleBar = struct {
@@ -55,6 +58,8 @@ pub const TitleBar = struct {
     pressed: ?Button = null,
     /// A WM_NCMOUSELEAVE is armed, to clear the maximize button's hover.
     is_tracking_frame_leave: bool = false,
+    /// Presses on the bar's background, where a double click maximizes.
+    double_click: double_click_mod.DoubleClick = .{},
 
     pub fn init() TitleBar {
         return .{ .mark = unpackMark() };
@@ -69,8 +74,8 @@ pub const TitleBar = struct {
     }
 
     /// What a frame of the bar depends on besides its title and width.
-    pub fn hash(self: *const TitleBar, hasher: *std.hash.Wyhash, hwnd: win32.HWND) void {
-        const state = [_]u8{ buttonCode(self.hovered), buttonCode(self.pressed), @intFromBool(win32.isWindowZoomed(hwnd)) };
+    pub fn hash(self: *const TitleBar, hasher: *std.hash.Wyhash, panel: *const PanelWindow) void {
+        const state = [_]u8{ buttonCode(self.hovered), buttonCode(self.pressed), @intFromBool(panel.isMaximized()) };
         hasher.update(&state);
     }
 
@@ -103,11 +108,16 @@ pub const TitleBar = struct {
     /// The client area's input, before the window's own handling.
     pub fn handleEvent(self: *TitleBar, panel: *const PanelWindow, event: WindowEvent) Reaction {
         switch (event) {
-            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.hwnd, point)) },
+            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.width, point)) },
             // The cursor can leave the client area for the maximize button.
             .pointer_leave => return .{ .needs_redraw = !isButton(self.hovered, .maximize) and self.setHovered(null) },
             .left_press => |point| {
-                const button = buttonAt(panel.hwnd, point) orelse return .{};
+                if (point.y >= HEIGHT) return .{};
+                const button = buttonAt(panel.width, point) orelse {
+                    if (!self.double_click.isDoubleClick(point)) return .{ .is_handled = true, .starts_drag = true };
+                    panel.toggleMaximized();
+                    return .{ .is_handled = true };
+                };
                 panel.capturePointer();
                 self.pressed = button;
                 return .{ .is_handled = true, .needs_redraw = true };
@@ -116,7 +126,7 @@ pub const TitleBar = struct {
                 const button = self.pressed orelse return .{};
                 self.pressed = null;
                 panel.releasePointer();
-                if (isButton(buttonAt(panel.hwnd, point), button)) click(panel.hwnd, button);
+                if (isButton(buttonAt(panel.width, point), button)) click(panel, button);
                 return .{ .is_handled = true, .needs_redraw = true };
             },
             .capture_lost => {
@@ -129,14 +139,14 @@ pub const TitleBar = struct {
     }
 
     /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
-    pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, hwnd: win32.HWND, title: []const u8) void {
+    pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, panel: *const PanelWindow, title: []const u8) void {
         writer.flush();
         const canvas = bitmap.canvas();
         const width: i32 = @intCast(canvas.width);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, palette.DIVIDER);
         if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE);
-        const is_maximized = win32.isWindowZoomed(hwnd);
+        const is_maximized = panel.isMaximized();
         for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
 
         writer.select(self.font.handle orelse return);
@@ -179,26 +189,25 @@ fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.L
     var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(hwnd, &point);
     if (point.y >= HEIGHT) return win32.HTCLIENT;
-    const button = buttonAt(hwnd, .{ .x = point.x, .y = point.y }) orelse return win32.HTCAPTION;
+    var client: win32.RECT = undefined;
+    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTCAPTION;
+    const button = buttonAt(client.right, .{ .x = point.x, .y = point.y }) orelse return win32.HTCAPTION;
     return if (button == .maximize) win32.HTMAXBUTTON else win32.HTCLIENT;
 }
 
-/// Posted as Windows' own buttons send it, so the window acts on it once this message is done.
-fn click(hwnd: win32.HWND, button: Button) void {
-    const command: win32.WPARAM = switch (button) {
-        .minimize => win32.SC_MINIMIZE,
-        .maximize => if (win32.isWindowZoomed(hwnd)) win32.SC_RESTORE else win32.SC_MAXIMIZE,
-        .close => win32.SC_CLOSE,
-    };
-    if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to press the title bar's '{s}' button: error {d}", .{ @tagName(button), win32.GetLastError() });
+fn click(panel: *const PanelWindow, button: Button) void {
+    switch (button) {
+        .minimize => panel.minimize(),
+        .maximize => panel.toggleMaximized(),
+        .close => panel.requestClose(),
+    }
 }
 
-fn buttonAt(hwnd: win32.HWND, point: window_event.Point) ?Button {
+/// `width` is the window's client area's.
+fn buttonAt(width: i32, point: window_event.Point) ?Button {
     if (point.y < 0 or point.y >= HEIGHT) return null;
-    var client: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return null;
     for (std.enums.values(Button)) |button| {
-        if (buttonBox(client.right, button).containsPoint(point.x, point.y)) return button;
+        if (buttonBox(width, button).containsPoint(point.x, point.y)) return button;
     }
     return null;
 }

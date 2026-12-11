@@ -1,6 +1,7 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
 const std = @import("std");
 const win32 = @import("../win32.zig");
+const focus_grant = @import("../focus_grant.zig");
 const fonts = @import("../fonts.zig");
 const gdi_overlay = @import("../gdi_overlay.zig");
 const text = @import("../text.zig");
@@ -132,6 +133,43 @@ pub const PanelWindow = struct {
         native.settled = .{ .cx = width, .cy = height };
         const outer = outerSize(width, height, win32.GetDpiForWindow(self.hwnd));
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, outer.cx, outer.cy, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+    }
+
+    /// Minimized counts as shown.
+    pub fn isShown(self: *const PanelWindow) bool {
+        return win32.isWindowVisible(self.hwnd);
+    }
+
+    pub fn isMaximized(self: *const PanelWindow) bool {
+        return win32.isWindowZoomed(self.hwnd);
+    }
+
+    pub fn minimize(self: *const PanelWindow) void {
+        self.postCommand(win32.SC_MINIMIZE);
+    }
+
+    pub fn toggleMaximized(self: *const PanelWindow) void {
+        self.postCommand(if (self.isMaximized()) win32.SC_RESTORE else win32.SC_MAXIMIZE);
+    }
+
+    /// Arrives as close_requested, once this message is handled, as the frame's close button does.
+    pub fn requestClose(self: *const PanelWindow) void {
+        self.postCommand(win32.SC_CLOSE);
+    }
+
+    /// As the taskbar shows it.
+    pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {
+        _ = win32.SetWindowTextA(self.hwnd, title.ptr);
+    }
+
+    pub fn takeKeyboard(self: *const PanelWindow) !void {
+        if (!focus_grant.setForegroundWindow(self.hwnd)) return error.ForegroundRefused;
+        _ = win32.SetFocus(self.hwnd);
+    }
+
+    /// Posted as Windows' own buttons send it, so the window acts on it once the current message is done.
+    fn postCommand(self: *const PanelWindow, command: win32.WPARAM) void {
+        if (!win32.toBool(win32.PostMessageA(self.hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to send a panel window command {d}: error {d}", .{ command, win32.GetLastError() });
     }
 
     /// Only touches the window when `is_topmost` changes, so it can be called every frame.

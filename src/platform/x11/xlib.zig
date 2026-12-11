@@ -37,6 +37,7 @@ pub const MapNotify = 19;
 pub const ConfigureNotify = 22;
 pub const PropertyNotify = 28;
 pub const ClientMessage = 33;
+pub const FocusOut = 10;
 
 pub const CurrentTime: Time = 0;
 
@@ -77,11 +78,13 @@ pub const XDamageReportNonEmpty = 3;
 pub const XDamageNotify = 0;
 
 pub const NoEventMask: c_long = 0;
+pub const KeyPressMask: c_long = 1 << 0;
 pub const ButtonPressMask: c_long = 1 << 2;
 pub const ButtonReleaseMask: c_long = 1 << 3;
 pub const LeaveWindowMask: c_long = 1 << 5;
 pub const PointerMotionMask: c_long = 1 << 6;
 pub const ExposureMask: c_long = 1 << 15;
+pub const FocusChangeMask: c_long = 1 << 21;
 pub const StructureNotifyMask: c_long = 1 << 17;
 pub const SubstructureNotifyMask: c_long = 1 << 19;
 pub const SubstructureRedirectMask: c_long = 1 << 20;
@@ -213,6 +216,28 @@ pub const XClientMessageEvent = extern struct {
     format: c_int,
     data: [5]c_long,
 };
+
+/// Only the fields the app sets; the rest stay zero.
+pub const XSizeHints = extern struct {
+    flags: c_long = 0,
+    x: c_int = 0,
+    y: c_int = 0,
+    width: c_int = 0,
+    height: c_int = 0,
+    min_width: c_int = 0,
+    min_height: c_int = 0,
+    max_width: c_int = 0,
+    max_height: c_int = 0,
+    width_inc: c_int = 0,
+    height_inc: c_int = 0,
+    min_aspect: [2]c_int = .{ 0, 0 },
+    max_aspect: [2]c_int = .{ 0, 0 },
+    base_width: c_int = 0,
+    base_height: c_int = 0,
+    win_gravity: c_int = 0,
+};
+pub const PPosition: c_long = 1 << 2;
+pub const PMinSize: c_long = 1 << 4;
 
 pub const XEvent = extern union {
     type: c_int,
@@ -365,7 +390,12 @@ pub extern "X11" fn XDefaultDepth(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XCreateWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, depth: c_int, class: c_uint, visual: *Visual, value_mask: c_ulong, attributes: *XSetWindowAttributes) Window;
 pub extern "X11" fn XDestroyWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
+pub extern "X11" fn XMapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
+pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;
+pub extern "X11" fn XSetWMProtocols(display: *Display, window: Window, protocols: [*]const Atom, count: c_int) Status;
+pub extern "X11" fn XLookupKeysym(event: *XKeyEvent, index: c_int) KeySym;
+pub extern "X11" fn XLookupString(event: *XKeyEvent, buffer: [*]u8, buffer_length: c_int, keysym: ?*KeySym, compose_status: ?*anyopaque) c_int;
 pub extern "X11" fn XMatchVisualInfo(display: *Display, screen: c_int, depth: c_int, class: c_int, info: *XVisualInfo) c_int;
 pub extern "X11" fn XCreateColormap(display: *Display, window: Window, visual: *Visual, allocate: c_int) Colormap;
 pub extern "X11" fn XFreeColormap(display: *Display, colormap: Colormap) c_int;

@@ -1,11 +1,12 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
-const focus_grant = @import("../../platform/focus_grant.zig");
 const window_event = @import("../../platform/window_event.zig");
+const window_id = @import("../../platform/window_id.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
 const look = @import("look.zig");
@@ -95,8 +96,8 @@ pub fn closeSearch(window: *MapPanelWindow, context: Context, ending: SearchEndi
     context.host.run(.resume_hotkeys);
     switch (ending) {
         .keyboard_gone => {},
-        .hand_back => if (window.search_return_hwnd) |hwnd| {
-            _ = focus_grant.setForegroundWindow(hwnd);
+        .hand_back => if (window.search_return) |returned| {
+            returned.takeForeground() catch |err| slog.debug("Failed to hand the keyboard back after the map's search: {}", .{err});
         },
     }
 }
@@ -584,6 +585,10 @@ fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: Syste
 fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
     const name = universe.systemName(system);
     const now_ms = clock.Ticks.now().ms;
+    if (builtin.os.tag != .windows) {
+        destinations.showFailureText(.print("Copying isn't on Linux yet", .{}), now_ms);
+        return;
+    }
     if (win32.setClipboardText(name)) {
         destinations.showInfo(.print("Copied {s}", .{name}), now_ms);
         return;
@@ -593,6 +598,10 @@ fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
 }
 
 fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.Text) void {
+    if (builtin.os.tag != .windows) {
+        destinations.showFailureText(.print("Opening {s} isn't on Linux yet", .{system_links.siteName(site)}), clock.Ticks.now().ms);
+        return;
+    }
     if (win32.shellOpenUrl(url.slice())) return;
     slog.warn("Failed to open '{s}'", .{url.slice()});
     destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
@@ -621,10 +630,9 @@ fn openSearch(window: *MapPanelWindow, context: Context) void {
     window.state.layers_menu = null;
     window.state.popup.clear();
     window.state.search = .{};
-    window.search_return_hwnd = win32.GetForegroundWindow();
+    window.search_return = window_id.WindowId.foreground();
     context.host.run(.suspend_hotkeys);
-    if (!focus_grant.setForegroundWindow(window.panel.hwnd)) slog.warn("Failed to take the keyboard for the map's search", .{});
-    _ = win32.SetFocus(window.panel.hwnd);
+    window.panel.takeKeyboard() catch |err| slog.warn("Failed to take the keyboard for the map's search: {}", .{err});
 }
 
 /// Opens the search, or places its cursor and starts a selection once it's open.
@@ -694,12 +702,17 @@ fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
 fn copySelection(open: *const search.Search) bool {
     const selected = open.selectedText();
     if (selected.len == 0) return false;
+    if (builtin.os.tag != .windows) {
+        slog.info("Copying from the map's search isn't on Linux yet", .{});
+        return false;
+    }
     if (win32.setClipboardText(selected)) return true;
     slog.warn("Failed to copy '{s}' from the map's search to the clipboard", .{selected});
     return false;
 }
 
 fn paste(window: *const MapPanelWindow, open: *search.Search) void {
+    if (builtin.os.tag != .windows) return slog.info("Pasting into the map's search isn't on Linux yet", .{});
     const allocator = window.panel.allocator;
     const text = win32.getClipboardText(allocator) orelse {
         slog.debug("The clipboard held no text to paste into the map's search", .{});

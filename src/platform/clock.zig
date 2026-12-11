@@ -66,6 +66,14 @@ pub fn microsecondsNow() u64 {
     return @as(u64, @intCast(now.sec)) * std.time.us_per_s + @as(u64, @intCast(@divTrunc(now.nsec, std.time.ns_per_us)));
 }
 
+/// UTC; 0 if the clock can't be read, which no caller's date ever is.
+pub fn unixSecondsNow() i64 {
+    if (builtin.os.tag == .windows) return win32.unixSecondsNow();
+    var now: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.REALTIME, &now) != 0) return 0;
+    return now.sec;
+}
+
 /// Null only on Linux, when the clock or the time zone can't be read.
 pub fn localNow() ?LocalTime {
     if (builtin.os.tag == .windows) return windowsLocalNow();

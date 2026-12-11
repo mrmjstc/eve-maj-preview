@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
+const focus_grant = @import("focus_grant.zig");
 const x11_connection = @import("x11/connection.zig");
 const window_manager = @import("x11/window_manager.zig");
 
@@ -68,6 +69,16 @@ pub const WindowId = enum(usize) {
         }
         const connection = x11_connection.current() orelse return error.MissingConnection;
         try window_manager.requestClose(connection, self.toInt());
+    }
+
+    /// Brings it forward with the keyboard.
+    pub fn takeForeground(self: WindowId) !void {
+        if (builtin.os.tag == .windows) {
+            if (!focus_grant.setForegroundWindow(self.toHwnd())) return error.ForegroundRefused;
+            return;
+        }
+        const connection = x11_connection.current() orelse return error.MissingConnection;
+        try window_manager.activate(connection, self.toInt());
     }
 
     /// The window with focus, a client's or not; null when none has.

@@ -1,5 +1,6 @@
 //! The Map Panel: a schematic of one region or a few side by side, with live stats, where the clients are and chat intel, and New Eden for picking a region.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
@@ -41,17 +42,18 @@ const slog = log.Scoped("map_panel");
 const MAP_PANEL_WINDOW_CLASS = "EVE_MAP_PANEL_CLASS";
 /// While a popup or an Eve Stars call is open, or Ctrl-clicked regions wait for Ctrl's release, as the app's tick can be a second apart.
 const PUMP_TIMER_ID: usize = 1;
-const PUMP_INTERVAL_MS: win32.UINT = 100;
+const PUMP_INTERVAL_MS: u32 = 100;
 /// Re-armed by each frame a moving map skips, so where it stopped is still drawn.
 const FRAME_TIMER_ID: usize = 2;
-const FRAME_CATCH_UP_MS: win32.UINT = 50;
+const FRAME_CATCH_UP_MS: u32 = 50;
 /// While a pin's, kill's or ping's ripple plays; about the shortest a timer goes.
 const RIPPLE_TIMER_ID: usize = 3;
-const RIPPLE_FRAME_MS: win32.UINT = 16;
+const RIPPLE_FRAME_MS: u32 = 16;
 /// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
 
-const Class = gdi_overlay.WindowClass(MAP_PANEL_WINDOW_CLASS, mapPanelWindowProc);
+/// Windows' frame needs a window procedure of its own; X11's panels go through the shared one.
+const Class = if (builtin.os.tag == .windows) gdi_overlay.WindowClass(MAP_PANEL_WINDOW_CLASS, mapPanelWindowProc) else panel_window.PanelClass(MapPanel, MAP_PANEL_WINDOW_CLASS, handleOwnEvent);
 
 /// Owns the Map Panel window and its figures: map_panel.show creates the window, and the stats outlive it.
 pub const MapPanel = struct {
@@ -59,7 +61,10 @@ pub const MapPanel = struct {
     host: panel_host.Host,
     window: ?MapPanelWindow = null,
     visibility: panel_look.Visibility = .{},
+    /// Windows' move loop, which it runs for the title bar.
     panel_drag: drag.PanelDrag = .{},
+    /// X11's drag by the title bar, which the panel runs itself; null while none is held.
+    title_drag: ?drag.PointerDrag = null,
     feed: stats_feed.StatsFeed = .{},
     /// Between the stats' fetches, while a running timer shows.
     campaign_feed: campaigns_feed.CampaignsFeed = .{},
@@ -175,7 +180,7 @@ pub const MapPanel = struct {
         if (config.map_panel.live_stats) self.feed.poll(allocator, io, clock.Ticks.now());
         if (config.map_panel.show_kills) self.kill_feed.poll(allocator, clock.Ticks.now().ms);
         if (self.stats) |snapshot| {
-            if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, win32.unixSecondsNow())) self.campaign_feed.poll(allocator, clock.Ticks.now().ms);
+            if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, clock.unixSecondsNow())) self.campaign_feed.poll(allocator, clock.Ticks.now().ms);
         }
         if (window.hasEveStars()) {
             const now_ms = clock.Ticks.now().ms;
@@ -203,7 +208,7 @@ pub const MapPanel = struct {
                 self.kills.add(arrived);
             }
         }
-        self.kills.prune(win32.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
+        self.kills.prune(clock.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
         // Only the main thread starts a run, so none can start between this check and the reset.
         if (self.kill_names.count() <= zkill.MAX_NAMES or self.kill_feed.isRunning()) return;
         self.kill_names.retainUsed(allocator, &self.kills) catch |err| {
@@ -258,7 +263,7 @@ pub const MapPanel = struct {
             .pins = if (window.config.map_panel.show_intel) self.shownPins() else &NO_PINS,
             .destinations = &self.destinations,
             .traffic = &self.traffic,
-            .now_seconds = win32.unixSecondsNow(),
+            .now_seconds = clock.unixSecondsNow(),
         };
         if (window.config.map_panel.show_kills) {
             scene.kills = &self.kills;
@@ -276,18 +281,18 @@ pub const MapPanel = struct {
 
     /// Closes the popups and stops the timers, whose redraws would re-show the hidden panel.
     fn hideWindow(self: *MapPanel, window: *MapPanelWindow) void {
-        if (!win32.isWindowVisible(window.panel.hwnd)) return;
+        if (!window.panel.isShown()) return;
         input.closePopup(window, self.inputContext(), .keyboard_gone);
         setPumping(window, false);
         setRippling(window, false);
-        _ = win32.KillTimer(window.panel.hwnd, FRAME_TIMER_ID);
+        window.panel.stopTimer(FRAME_TIMER_ID);
         window.hide();
     }
 
     /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
     fn redrawAfterInput(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
-        if (!win32.isWindowVisible(window.panel.hwnd)) return;
+        if (!window.panel.isShown()) return;
         self.redraw();
     }
 
@@ -295,9 +300,10 @@ pub const MapPanel = struct {
     fn redrawPaced(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
         if (clock.microsecondsNow() -| window.last_frame_us >= window.frame_interval_us) return self.redrawAfterInput();
-        if (win32.SetTimer(window.panel.hwnd, FRAME_TIMER_ID, FRAME_CATCH_UP_MS, null) != 0) return;
-        slog.warn("Failed to start the Map Panel's frame timer, so the map draws on every move", .{});
-        self.redrawAfterInput();
+        window.panel.startTimer(FRAME_TIMER_ID, FRAME_CATCH_UP_MS) catch |err| {
+            slog.warn("Failed to start the Map Panel's frame timer, so the map draws on every move: {}", .{err});
+            self.redrawAfterInput();
+        };
     }
 
     fn respond(self: *MapPanel, response: input.Response) void {
@@ -310,7 +316,9 @@ pub const MapPanel = struct {
 
     /// False for an event left to the OS.
     fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
+        if (self.followTitleDrag(window, event)) return true;
         const bar = window.title_bar.handleEvent(&window.panel, event);
+        if (bar.starts_drag) self.startTitleDrag(window);
         if (bar.is_handled) {
             if (bar.needs_redraw) self.redrawAfterInput();
             return true;
@@ -339,6 +347,29 @@ pub const MapPanel = struct {
         return true;
     }
 
+    /// Unless the map's position is locked; on X11, where the title bar's presses reach the panel.
+    fn startTitleDrag(self: *MapPanel, window: *MapPanelWindow) void {
+        if (window.config.map_panel.lock_position) return;
+        self.title_drag = drag.PointerDrag.begin(&window.panel);
+        if (self.title_drag != null) window.panel.capturePointer();
+    }
+
+    /// Whether `event` belonged to a title bar drag under way; its release saves where the map ended up.
+    fn followTitleDrag(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
+        const dragging = if (self.title_drag) |*held| held else return false;
+        switch (event) {
+            .pointer_move => dragging.follow(self.host.thumbnail_set(), &window.panel),
+            .left_release, .capture_lost => {
+                const has_moved = dragging.has_moved;
+                self.title_drag = null;
+                window.panel.releasePointer();
+                if (has_moved) window.afterSizeMove();
+            },
+            else => return false,
+        }
+        return true;
+    }
+
     fn inputContext(self: *MapPanel) input.Context {
         return .{ .destinations = &self.destinations, .host = self.host };
     }
@@ -350,23 +381,29 @@ fn initWindow(context: panel_host.Context, intel_history: ?*const history.Notifi
 }
 
 fn setPumping(window: *MapPanelWindow, is_wanted: bool) void {
-    if (!setTimerRunning(window.panel.hwnd, &window.is_pumping, PUMP_TIMER_ID, PUMP_INTERVAL_MS, is_wanted)) slog.warn("Failed to start the Map Panel's timer, so Eve Stars' replies wait for the tick", .{});
+    setTimerRunning(&window.panel, &window.is_pumping, PUMP_TIMER_ID, PUMP_INTERVAL_MS, is_wanted) catch |err| slog.warn("Failed to start the Map Panel's timer, so Eve Stars' replies wait for the tick: {}", .{err});
 }
 
 fn setRippling(window: *MapPanelWindow, is_wanted: bool) void {
-    if (!setTimerRunning(window.panel.hwnd, &window.is_rippling, RIPPLE_TIMER_ID, RIPPLE_FRAME_MS, is_wanted)) slog.warn("Failed to start the Map Panel's ripple timer, so ripples play only on the tick", .{});
+    setTimerRunning(&window.panel, &window.is_rippling, RIPPLE_TIMER_ID, RIPPLE_FRAME_MS, is_wanted) catch |err| slog.warn("Failed to start the Map Panel's ripple timer, so ripples play only on the tick: {}", .{err});
 }
 
-/// Starts or stops timer `id`, with `is_running` tracking it; false only when it was wanted and wouldn't start.
-fn setTimerRunning(hwnd: win32.HWND, is_running: *bool, id: usize, interval_ms: win32.UINT, is_wanted: bool) bool {
-    if (is_wanted == is_running.*) return true;
+/// Starts or stops timer `id`, with `is_running` tracking it.
+fn setTimerRunning(panel: *const panel_window.PanelWindow, is_running: *bool, id: usize, interval_ms: u32, is_wanted: bool) !void {
+    if (is_wanted == is_running.*) return;
     if (!is_wanted) {
-        _ = win32.KillTimer(hwnd, id);
+        panel.stopTimer(id);
         is_running.* = false;
-        return true;
+        return;
     }
-    is_running.* = win32.SetTimer(hwnd, id, interval_ms, null) != 0;
-    return is_running.*;
+    try panel.startTimer(id, interval_ms);
+    is_running.* = true;
+}
+
+/// X11's panels' input, through PanelClass.
+fn handleOwnEvent(map_panel: *MapPanel, event: WindowEvent) bool {
+    const window = if (map_panel.window) |*open| open else return false;
+    return map_panel.handle(window, event);
 }
 
 /// Nothing until the window is attached.

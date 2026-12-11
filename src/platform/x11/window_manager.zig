@@ -1,4 +1,4 @@
-//! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized or maximized, and activating, minimizing, moving or closing one.
+//! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized or maximized, and activating, minimizing, maximizing, moving, resizing or closing one.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
@@ -15,6 +15,12 @@ const MOVE_FLAGS = NORTH_WEST_GRAVITY | (1 << 8) | (1 << 9) | (SOURCE_PAGER << 1
 const NORTH_WEST_GRAVITY = 1;
 /// _NET_WM_STATE's action to take a state off.
 const STATE_REMOVE = 0;
+const STATE_ADD = 1;
+/// The button a resize handed to the window manager follows.
+const RESIZE_BUTTON = 1;
+
+/// Which edge or corner startResize drags, as _NET_WM_MOVERESIZE numbers them.
+pub const ResizeEdge = enum(c_long) { top_left = 0, top = 1, top_right = 2, right = 3, bottom_right = 4, bottom = 5, bottom_left = 6, left = 7 };
 
 /// A minimized window activate restored, to focus once the window manager shows it; main thread only.
 var g_restoring: ?xlib.Window = null;
@@ -47,6 +53,20 @@ pub fn restore(connection: *const Connection, window: xlib.Window) !void {
     if (!isMaximized(connection, window)) return;
     const atoms = connection.atoms;
     try sendToWindowManager(connection, window, atoms.net_wm_state, .{ STATE_REMOVE, @intCast(atoms.net_wm_state_maximized_horz), @intCast(atoms.net_wm_state_maximized_vert), SOURCE_PAGER, 0 });
+}
+
+/// Maximizes it both ways, or restores it from maximized either way.
+pub fn toggleMaximized(connection: *const Connection, window: xlib.Window) !void {
+    const atoms = connection.atoms;
+    const action: c_long = if (isMaximized(connection, window)) STATE_REMOVE else STATE_ADD;
+    try sendToWindowManager(connection, window, atoms.net_wm_state, .{ action, @intCast(atoms.net_wm_state_maximized_horz), @intCast(atoms.net_wm_state_maximized_vert), SOURCE_PAGER, 0 });
+}
+
+/// Hands the window manager a resize from `edge`, under the pointer held at `x`, `y` on the screen.
+pub fn startResize(connection: *const Connection, window: xlib.Window, edge: ResizeEdge, x: i32, y: i32) !void {
+    // The window manager grabs the pointer itself, which the press's implicit grab would refuse it.
+    _ = xlib.XUngrabPointer(connection.display, xlib.CurrentTime);
+    try sendToWindowManager(connection, window, connection.atoms.net_wm_moveresize, .{ x, y, @backingInt(edge), RESIZE_BUTTON, SOURCE_PAGER });
 }
 
 /// Places the window manager's frame, not the client inside it, with its top-left corner at `x`, `y`, as Windows places a window.

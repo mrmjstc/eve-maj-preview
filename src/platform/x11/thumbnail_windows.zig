@@ -41,7 +41,7 @@ pub const Pair = struct {
         const position: popup_window.Position = .{ .x = options.x, .y = options.y };
         const picture = try popup_window.create(connection, position, options.size, title.ptr);
         errdefer popup_window.destroy(connection, picture);
-        const overlay: ArgbWindow = try .create(connection, position, options.size, title.ptr);
+        const overlay: ArgbWindow = try .create(connection, position, options.size, title.ptr, .popup);
         const pair: Pair = .{ .picture = picture, .overlay = overlay };
         if (options.source) |source| {
             const value: c_ulong = source.toInt();

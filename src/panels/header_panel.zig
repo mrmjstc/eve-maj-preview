@@ -1,21 +1,14 @@
 //! The window class and procedure shared by the panels dragged by their header strip: the client list and the History and Intel panels.
-const clock = @import("../platform/clock.zig");
-const input_state = @import("../platform/input_state.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
+const double_click_mod = @import("double_click.zig");
 const drag = @import("drag.zig");
 const panel_header = @import("panel_header.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
-const Point = window_event.Point;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("header_panel");
-
-/// How far apart a double click's two presses may land.
-const DOUBLE_CLICK_SLOP_PX = 4;
-
-const Press = struct { ms: u64, point: Point };
 
 /// What a panel's header keeps between messages; main thread only.
 pub const HeaderInput = struct {
@@ -24,8 +17,8 @@ pub const HeaderInput = struct {
     is_tracking_leave: bool = false,
     /// Set from a press on the header until its release.
     dragging: ?drag.PointerDrag = null,
-    /// The last press on the header's drag area, for spotting a double click.
-    last_press: ?Press = null,
+    /// Presses on the header's drag area.
+    double_click: double_click_mod.DoubleClick = .{},
 
     /// Returns whether the hovered part changed.
     fn hover(self: *HeaderInput, panel: *const PanelWindow, hit: ?panel_header.Hit) bool {
@@ -35,19 +28,6 @@ pub const HeaderInput = struct {
         }
         if (panel_header.sameHit(self.hovered, hit)) return false;
         self.hovered = hit;
-        return true;
-    }
-
-    /// Records a press on the drag area; whether it completes a double click with the last one.
-    fn isDoubleClick(self: *HeaderInput, point: Point) bool {
-        const now_ms = clock.Ticks.now().ms;
-        const previous = self.last_press;
-        self.last_press = .{ .ms = now_ms, .point = point };
-        const last = previous orelse return false;
-        if (now_ms -| last.ms > input_state.doubleClickMs()) return false;
-        if (@abs(point.x - last.point.x) > DOUBLE_CLICK_SLOP_PX or @abs(point.y - last.point.y) > DOUBLE_CLICK_SLOP_PX) return false;
-        // Cleared, so a third press starts a new double click rather than completing another.
-        self.last_press = null;
         return true;
     }
 
@@ -97,7 +77,7 @@ pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) ty
                         return true;
                     }
                     if (point.y < panel_header.HEIGHT and !open.isPositionLocked()) {
-                        if (header_input.isDoubleClick(point)) {
+                        if (header_input.double_click.isDoubleClick(point)) {
                             open.toggleCollapsed();
                             return true;
                         }

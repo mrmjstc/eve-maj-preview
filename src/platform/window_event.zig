@@ -104,6 +104,7 @@ pub const WindowEvent = union(enum) {
                 };
             },
             xlib.Expose => .paint,
+            xlib.FocusOut => .focus_lost,
             xlib.ConfigureNotify => .{ .resized = .{ .width = event.xconfigure.width, .height = event.xconfigure.height } },
             else => null,
         };

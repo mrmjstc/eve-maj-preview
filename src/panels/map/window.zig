@@ -1,9 +1,11 @@
 //! The Map Panel's window: its settings, the regions it shows, and drawing each frame.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
 const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
+const window_id = @import("../../platform/window_id.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
@@ -107,7 +109,7 @@ pub const MapPanelWindow = struct {
     /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
     global: ?*const config_mod.Global,
     /// What had the keyboard before the search, to hand it back.
-    search_return_hwnd: ?win32.HWND = null,
+    search_return: ?window_id.WindowId = null,
     /// The panel's pump timer is running.
     is_pumping: bool = false,
     /// The panel's ripple timer is running.
@@ -124,6 +126,8 @@ pub const MapPanelWindow = struct {
     pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
         const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
+        // Windows asks for the least size through WM_GETMINMAXINFO instead; see limitSize.
+        if (builtin.os.tag != .windows) panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
         return .{
             .panel = panel,
             .label_sprites = .init(context.allocator),
@@ -134,7 +138,7 @@ pub const MapPanelWindow = struct {
             .settled_region_ids = savedRegionIds(map_settings),
             .intel_history = intel_history,
             .global = global,
-            .frame_interval_us = frameIntervalOf(panel.hwnd),
+            .frame_interval_us = frameIntervalOf(&panel),
         };
     }
 
@@ -152,7 +156,7 @@ pub const MapPanelWindow = struct {
         self.panel.deinit();
     }
 
-    pub fn hide(self: *const MapPanelWindow) void {
+    pub fn hide(self: *MapPanelWindow) void {
         self.panel.hide();
     }
 
@@ -169,13 +173,13 @@ pub const MapPanelWindow = struct {
     pub fn afterSizeMove(self: *MapPanelWindow) void {
         self.saveWindowPlacement();
         // It may have moved to a screen with another refresh rate.
-        self.frame_interval_us = frameIntervalOf(self.panel.hwnd);
+        self.frame_interval_us = frameIntervalOf(&self.panel);
     }
 
     /// A maximized window keeps the size it restores to.
     fn saveWindowPlacement(self: *const MapPanelWindow) void {
         const map_settings = &self.config.map_panel;
-        if (win32.isWindowZoomed(self.panel.hwnd)) return;
+        if (self.panel.isMaximized()) return;
         self.store.update(.{ .map_panel = .{ .width = self.panel.width, .height = self.panel.height } });
         if (!map_settings.remember_position) return;
         const top_left = self.panel.topLeft() orelse return;
@@ -545,7 +549,7 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
-        self.title_bar.hash(&hasher, self.panel.hwnd);
+        self.title_bar.hash(&hasher, &self.panel);
         hasher.update(std.mem.asBytes(&scene.destinations.revision));
         hasher.update(std.mem.asBytes(&scene.traffic.revision));
         if (scene.stats) |stats| {
@@ -878,7 +882,7 @@ pub const MapPanelWindow = struct {
         defer panel_chrome.stopRecording();
         painter.draw(self.panel.allocator, bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.
-        self.title_bar.draw(bitmap, &writer, self.panel.hwnd, self.title.slice());
+        self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
 
         self.panel.present(map_settings.opacity, signature);
     }
@@ -908,7 +912,7 @@ pub const MapPanelWindow = struct {
         var title_buffer: [panel_chrome.MAX_TEXT_LENGTH:0]u8 = undefined;
         @memcpy(title_buffer[0..new_title.length], new_title.slice());
         title_buffer[new_title.length] = 0;
-        _ = win32.SetWindowTextA(self.panel.hwnd, title_buffer[0..new_title.length :0]);
+        self.panel.setTitle(title_buffer[0..new_title.length :0]);
     }
 };
 
@@ -985,8 +989,10 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
     return ids;
 }
 
-/// One refresh of the screen `hwnd` is on.
-fn frameIntervalOf(hwnd: win32.HWND) u64 {
+/// One refresh of the screen `panel` is on; X11's is taken as FALLBACK_REFRESH_HZ.
+fn frameIntervalOf(panel: *const PanelWindow) u64 {
+    if (builtin.os.tag != .windows) return std.time.us_per_s / FALLBACK_REFRESH_HZ;
+    const hwnd = panel.hwnd;
     const dc = win32.GetDC(hwnd) orelse {
         slog.warn("Failed to read the screen's refresh rate, so the map assumes {d} Hz", .{FALLBACK_REFRESH_HZ});
         return std.time.us_per_s / FALLBACK_REFRESH_HZ;

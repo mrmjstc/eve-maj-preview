@@ -1,4 +1,4 @@
-//! The X11 keysym for each Windows virtual-key code a hotkey can be saved with; no I/O.
+//! The X11 keysym for each Windows virtual-key code a hotkey can be saved with, and the code for a keysym a key press reports; no I/O.
 const std = @import("std");
 const vk = @import("../virtual_keys.zig");
 
@@ -73,6 +73,21 @@ pub fn forVk(vk_code: u32) ?u32 {
     return null;
 }
 
+/// The code Windows would report for the key, by the US layout as forVk; null for a keysym with none.
+pub fn vkFor(keysym: u32) ?u32 {
+    switch (keysym) {
+        'a'...'z' => return keysym - 'a' + 'A',
+        'A'...'Z', '0'...'9' => return keysym,
+        XK_KP_0...XK_KP_0 + 9 => return vk.VK_NUMPAD0 + (keysym - XK_KP_0),
+        XK_F1...XK_F1 + FUNCTION_KEY_COUNT - 1 => return vk.VK_F1 + (keysym - XK_F1),
+        else => {},
+    }
+    for (NAMED) |key| {
+        if (key.keysym == keysym) return key.vk_code;
+    }
+    return null;
+}
+
 const testing = std.testing;
 
 test "letters map to their lowercase keysym, and digits to their own" {
@@ -90,4 +105,17 @@ test "bare modifiers and mouse buttons have no keysym to grab" {
     try testing.expectEqual(null, forVk(vk.VK_SHIFT));
     try testing.expectEqual(null, forVk(vk.VK_LWIN));
     try testing.expectEqual(null, forVk(vk.VK_XBUTTON1));
+}
+
+test "a letter's keysym maps back to its capital's code, either case" {
+    try testing.expectEqual('Q', vkFor('q'));
+    try testing.expectEqual('Q', vkFor('Q'));
+}
+
+test "every named key maps back to the code it came from" {
+    for (NAMED) |key| try testing.expectEqual(key.vk_code, vkFor(key.keysym));
+}
+
+test "a keysym with no Windows code maps to none" {
+    try testing.expectEqual(null, vkFor(0xfe03));
 }

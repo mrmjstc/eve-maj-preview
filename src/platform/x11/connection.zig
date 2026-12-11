@@ -14,6 +14,7 @@ pub const Atoms = struct {
     /// How far the window manager's frame reaches past a client on each side.
     net_frame_extents: xlib.Atom,
     net_moveresize_window: xlib.Atom,
+    net_wm_moveresize: xlib.Atom,
     net_wm_name: xlib.Atom,
     net_wm_pid: xlib.Atom,
     net_wm_state: xlib.Atom,
@@ -28,6 +29,9 @@ pub const Atoms = struct {
     source_window: xlib.Atom,
     utf8_string: xlib.Atom,
     wm_name: xlib.Atom,
+    wm_protocols: xlib.Atom,
+    wm_delete_window: xlib.Atom,
+    motif_wm_hints: xlib.Atom,
 
     fn init(display: *xlib.Display) Atoms {
         return .{
@@ -36,6 +40,7 @@ pub const Atoms = struct {
             .net_close_window = xlib.XInternAtom(display, "_NET_CLOSE_WINDOW", 0),
             .net_frame_extents = xlib.XInternAtom(display, "_NET_FRAME_EXTENTS", 0),
             .net_moveresize_window = xlib.XInternAtom(display, "_NET_MOVERESIZE_WINDOW", 0),
+            .net_wm_moveresize = xlib.XInternAtom(display, "_NET_WM_MOVERESIZE", 0),
             .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
             .net_wm_pid = xlib.XInternAtom(display, "_NET_WM_PID", 0),
             .net_wm_state = xlib.XInternAtom(display, "_NET_WM_STATE", 0),
@@ -47,6 +52,9 @@ pub const Atoms = struct {
             .source_window = xlib.XInternAtom(display, "_EVE_MAJ_SOURCE_WINDOW", 0),
             .utf8_string = xlib.XInternAtom(display, "UTF8_STRING", 0),
             .wm_name = xlib.XInternAtom(display, "WM_NAME", 0),
+            .wm_protocols = xlib.XInternAtom(display, "WM_PROTOCOLS", 0),
+            .wm_delete_window = xlib.XInternAtom(display, "WM_DELETE_WINDOW", 0),
+            .motif_wm_hints = xlib.XInternAtom(display, "_MOTIF_WM_HINTS", 0),
         };
     }
 };
