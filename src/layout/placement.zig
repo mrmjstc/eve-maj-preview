@@ -43,11 +43,13 @@ const Axis = enum {
     }
 };
 
-/// Read-only view over what thumbnail placement depends on: config plus the current thumbnails' names (for counts and ranks).
+/// Read-only view over what thumbnail placement depends on: config, the current thumbnails' names (for counts and ranks) and the desktop.
 pub const Layout = struct {
     config: *const config_mod.Config,
     /// Borrowed for the pass; one per thumbnail, in the set's order.
     names: []const []const u8,
+    /// The spawn row's bounds when no monitor is configured: every monitor together, in physical pixels.
+    desktop: win32.RECT,
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
     fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
@@ -108,7 +110,7 @@ pub const Layout = struct {
         const step_x = thumbnail_width + scalePixels(display.new_thumbnail_spacing, scale);
         const step_y = thumbnail_height + scalePixels(display.new_thumbnail_spacing, scale);
 
-        const bounds = monitor_bounds orelse win32.virtualScreenRect();
+        const bounds = monitor_bounds orelse self.desktop;
 
         // start_x/start_y are monitor-relative when a monitor is configured, absolute otherwise.
         const start_x = scalePixels(display.start_x, scale) + (if (monitor_bounds != null) bounds.left else 0);
@@ -178,7 +180,7 @@ fn savePosition(config: *config_mod.Config, character_name: []const u8, x: i32, 
 }
 
 fn spawnAt(config: *const config_mod.Config, names: []const []const u8, character_name: []const u8, index: usize, bounds: win32.RECT) config_mod.Position {
-    const layout: Layout = .{ .config = config, .names = names };
+    const layout: Layout = .{ .config = config, .names = names, .desktop = bounds };
     return layout.calculateThumbnailPosition(character_name, TEST_WIDTH, TEST_HEIGHT, index, bounds, 1.0);
 }
 
@@ -186,7 +188,7 @@ test "a saved position wins over the spawn row, and isn't scaled" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "Saved", 500, 600);
-    const layout: Layout = .{ .config = &config, .names = &.{} };
+    const layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
     const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, TEST_BOUNDS, 2.0);
     try testing.expectEqual(500, position.x);
     try testing.expectEqual(600, position.y);
