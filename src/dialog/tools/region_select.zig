@@ -7,6 +7,7 @@ const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const window_event = @import("../../platform/window_event.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
@@ -15,6 +16,7 @@ const style = @import("../knots/style.zig");
 const color_convert = @import("../knots/color_convert.zig");
 const log = @import("../../log.zig");
 
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
 const WINDOW_CLASS_NAME = "EVE_REGION_SELECT_CLASS";
@@ -359,6 +361,149 @@ pub const Overlay = struct {
         return .move;
     }
 
+    /// Points are read from the cursor on the screen, as the overlay spans every monitor; false for an event left to the OS.
+    fn handleEvent(self: *Overlay, event: WindowEvent) bool {
+        switch (event) {
+            .set_cursor => {
+                if (self.session.is_edit_mode) {
+                    const point = cursorPos() orelse return true;
+                    const cursor = if (self.session.edit_handle != .none)
+                        self.cursorForHandle(self.session.edit_handle)
+                    else if (self.fieldAt(point) != null)
+                        self.ibeam_cursor
+                    else if (self.buttonAt(point) != null or self.session.pressed_button != null)
+                        self.hand_cursor
+                    else
+                        self.cursorForHandle(self.hitTestEditRect(point));
+                    _ = win32.SetCursor(cursor orelse return false);
+                    return true;
+                }
+                // A crosshair, so the whole screen reads as somewhere to drag.
+                _ = win32.SetCursor(self.cross_cursor orelse return false);
+                return true;
+            },
+            .left_press => {
+                const point = cursorPos() orelse return true;
+                if (self.session.is_edit_mode) {
+                    if (self.fieldAt(point)) |field| {
+                        if (self.session.field_focus != field) self.focusField(field);
+                        self.redraw();
+                        return true;
+                    }
+                    // Save commits a typed value in self.finish(), after the release has been matched to the button it pressed.
+                    if (self.buttonAt(point)) |button| {
+                        self.session.pressed_button = button;
+                        self.capturePointer();
+                        self.redraw();
+                        return true;
+                    }
+                    self.commitField();
+                    const handle = self.hitTestEditRect(point);
+                    if (handle == .none) {
+                        self.redraw();
+                        return true;
+                    }
+                    self.session.edit_handle = handle;
+                    self.session.edit_grab = point;
+                    self.session.edit_grab_rect = self.session.edit_rect;
+                    self.session.current = point;
+                    self.capturePointer();
+                    self.redraw();
+                    return true;
+                }
+                self.session.bounds = self.monitorBoundsAt(point);
+                self.session.ui_scale = dpiScaleAt(point);
+                self.session.anchor = self.snapPoint(point);
+                self.session.current = self.session.anchor;
+                self.session.is_dragging = true;
+                self.capturePointer();
+                self.redraw();
+                return true;
+            },
+            .pointer_move => {
+                const point = cursorPos() orelse return true;
+                if (self.session.is_edit_mode and self.session.edit_handle == .none) {
+                    const hovered = self.buttonAt(point);
+                    if (hovered != self.session.hovered_button) {
+                        self.session.hovered_button = hovered;
+                        self.redraw();
+                    }
+                    return true;
+                }
+                if (!self.session.is_dragging and self.session.edit_handle == .none) return true;
+                self.session.current = point;
+                if (self.session.is_edit_mode) self.applyEditDrag(point) else self.session.current = self.snapPoint(point);
+                self.maybeRedrawThrottled();
+                return true;
+            },
+            .left_release => {
+                if (self.session.is_edit_mode) {
+                    if (self.session.pressed_button) |pressed| {
+                        self.session.pressed_button = null;
+                        releasePointer();
+                        const is_released_on_it = if (cursorPos()) |point| self.buttonAt(point) == pressed else false;
+                        if (is_released_on_it) self.finish(pressed == .cancel) else self.redraw();
+                        return true;
+                    }
+                    if (self.session.edit_handle == .none) return true;
+                    self.session.edit_handle = .none;
+                    releasePointer();
+                    self.redraw();
+                    return true;
+                }
+                if (!self.session.is_dragging) return true;
+                // Cleared first so the capture_lost from releasing the capture doesn't read as a cancel.
+                self.session.is_dragging = false;
+                releasePointer();
+                const selection = self.normalizedSelection();
+                if (!isBigEnough(selection)) {
+                    self.finish(false);
+                    return true;
+                }
+                self.enterEditMode(selection);
+                self.redraw();
+                return true;
+            },
+            .right_press => {
+                if (self.session.is_dragging or self.session.edit_handle != .none) releasePointer();
+                self.finish(true);
+                return true;
+            },
+            .key_press => |key| {
+                if (self.session.is_edit_mode and self.handleFieldKey(key)) return true;
+                if (key == vk.VK_TAB and self.session.is_edit_mode and self.session.edit_handle == .none) {
+                    self.focusField(.width);
+                    self.redraw();
+                    return true;
+                }
+                if (key == vk.VK_ESCAPE) {
+                    if (self.session.is_dragging or self.session.edit_handle != .none) releasePointer();
+                    self.finish(true);
+                } else if (key == vk.VK_RETURN and self.session.is_edit_mode) {
+                    if (self.session.edit_handle != .none) releasePointer();
+                    self.finish(false);
+                }
+                return true;
+            },
+            .capture_lost => {
+                // Capture stolen by something else mid-drag (e.g. alt-tab): treat as a cancel so the overlay never gets stuck.
+                if (self.session.is_edit_mode) {
+                    // The edited rect stays put; only the active drag or button press ends.
+                    self.session.edit_handle = .none;
+                    self.session.pressed_button = null;
+                } else if (self.session.is_dragging) {
+                    self.finish(true);
+                }
+                return true;
+            },
+            .pointer_leave, .right_release, .wheel, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
+        }
+    }
+
+    fn capturePointer(self: *const Overlay) void {
+        if (self.hwnd) |hwnd| _ = win32.SetCapture(hwnd);
+    }
+
     fn cursorForHandle(self: *const Overlay, handle: Handle) ?win32.HCURSOR {
         return switch (handle) {
             .none => self.arrow_cursor,
@@ -521,7 +666,7 @@ pub const Overlay = struct {
     }
 
     /// Whether `key` went to the focused field.
-    fn handleFieldKey(self: *Overlay, key: win32.WPARAM) bool {
+    fn handleFieldKey(self: *Overlay, key: u32) bool {
         const field = self.session.field_focus orelse return false;
         switch (key) {
             '0'...'9', vk.VK_NUMPAD0...vk.VK_NUMPAD0 + 9 => {
@@ -782,139 +927,11 @@ fn overlayOf(hwnd: win32.HWND) ?*Overlay {
 
 fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const self = overlayOf(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    switch (msg) {
-        win32.WM_SETCURSOR => {
-            if (self.session.is_edit_mode) {
-                const point = cursorPos() orelse return 1;
-                const cursor = if (self.session.edit_handle != .none)
-                    self.cursorForHandle(self.session.edit_handle)
-                else if (self.fieldAt(point) != null)
-                    self.ibeam_cursor
-                else if (self.buttonAt(point) != null or self.session.pressed_button != null)
-                    self.hand_cursor
-                else
-                    self.cursorForHandle(self.hitTestEditRect(point));
-                _ = win32.SetCursor(cursor orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam));
-                return 1;
-            }
-            // A crosshair, so the whole screen reads as somewhere to drag.
-            _ = win32.SetCursor(self.cross_cursor orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam));
-            return 1;
-        },
-        win32.WM_LBUTTONDOWN => {
-            const point = cursorPos() orelse return 0;
-            if (self.session.is_edit_mode) {
-                if (self.fieldAt(point)) |field| {
-                    if (self.session.field_focus != field) self.focusField(field);
-                    self.redraw();
-                    return 0;
-                }
-                // Save commits a typed value in self.finish(), after the release has been matched to the button it pressed.
-                if (self.buttonAt(point)) |button| {
-                    self.session.pressed_button = button;
-                    _ = win32.SetCapture(hwnd);
-                    self.redraw();
-                    return 0;
-                }
-                self.commitField();
-                const handle = self.hitTestEditRect(point);
-                if (handle == .none) {
-                    self.redraw();
-                    return 0;
-                }
-                self.session.edit_handle = handle;
-                self.session.edit_grab = point;
-                self.session.edit_grab_rect = self.session.edit_rect;
-                self.session.current = point;
-                _ = win32.SetCapture(hwnd);
-                self.redraw();
-                return 0;
-            }
-            self.session.bounds = self.monitorBoundsAt(point);
-            self.session.ui_scale = dpiScaleAt(point);
-            self.session.anchor = self.snapPoint(point);
-            self.session.current = self.session.anchor;
-            self.session.is_dragging = true;
-            _ = win32.SetCapture(hwnd);
-            self.redraw();
-            return 0;
-        },
-        win32.WM_MOUSEMOVE => {
-            const point = cursorPos() orelse return 0;
-            if (self.session.is_edit_mode and self.session.edit_handle == .none) {
-                const hovered = self.buttonAt(point);
-                if (hovered != self.session.hovered_button) {
-                    self.session.hovered_button = hovered;
-                    self.redraw();
-                }
-                return 0;
-            }
-            if (!self.session.is_dragging and self.session.edit_handle == .none) return 0;
-            self.session.current = point;
-            if (self.session.is_edit_mode) self.applyEditDrag(point) else self.session.current = self.snapPoint(point);
-            self.maybeRedrawThrottled();
-            return 0;
-        },
-        win32.WM_LBUTTONUP => {
-            if (self.session.is_edit_mode) {
-                if (self.session.pressed_button) |pressed| {
-                    self.session.pressed_button = null;
-                    _ = win32.ReleaseCapture();
-                    const is_released_on_it = if (cursorPos()) |point| self.buttonAt(point) == pressed else false;
-                    if (is_released_on_it) self.finish(pressed == .cancel) else self.redraw();
-                    return 0;
-                }
-                if (self.session.edit_handle == .none) return 0;
-                self.session.edit_handle = .none;
-                _ = win32.ReleaseCapture();
-                self.redraw();
-                return 0;
-            }
-            if (!self.session.is_dragging) return 0;
-            // Cleared first so the WM_CAPTURECHANGED from ReleaseCapture doesn't read as a cancel.
-            self.session.is_dragging = false;
-            _ = win32.ReleaseCapture();
-            const selection = self.normalizedSelection();
-            if (!isBigEnough(selection)) {
-                self.finish(false);
-                return 0;
-            }
-            self.enterEditMode(selection);
-            self.redraw();
-            return 0;
-        },
-        win32.WM_RBUTTONDOWN => {
-            if (self.session.is_dragging or self.session.edit_handle != .none) _ = win32.ReleaseCapture();
-            self.finish(true);
-            return 0;
-        },
-        win32.WM_KEYDOWN => {
-            if (self.session.is_edit_mode and self.handleFieldKey(wParam)) return 0;
-            if (wParam == vk.VK_TAB and self.session.is_edit_mode and self.session.edit_handle == .none) {
-                self.focusField(.width);
-                self.redraw();
-                return 0;
-            }
-            if (wParam == vk.VK_ESCAPE) {
-                if (self.session.is_dragging or self.session.edit_handle != .none) _ = win32.ReleaseCapture();
-                self.finish(true);
-            } else if (wParam == vk.VK_RETURN and self.session.is_edit_mode) {
-                if (self.session.edit_handle != .none) _ = win32.ReleaseCapture();
-                self.finish(false);
-            }
-            return 0;
-        },
-        win32.WM_CAPTURECHANGED => {
-            // Capture stolen by something else mid-drag (e.g. alt-tab): treat as a cancel so the overlay never gets stuck.
-            if (self.session.is_edit_mode) {
-                // The edited rect stays put; only the active drag or button press ends.
-                self.session.edit_handle = .none;
-                self.session.pressed_button = null;
-            } else if (self.session.is_dragging) {
-                self.finish(true);
-            }
-            return 0;
-        },
-        else => return win32.DefWindowProcA(hwnd, msg, wParam, lParam),
-    }
+    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!self.handleEvent(event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return event.handledResult();
+}
+
+fn releasePointer() void {
+    _ = win32.ReleaseCapture();
 }
