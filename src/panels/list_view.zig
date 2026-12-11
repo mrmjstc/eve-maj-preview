@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const config_mod = @import("../config.zig");
@@ -9,7 +10,7 @@ const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
 const universe = @import("../map/universe.zig");
 const security = @import("../map/security.zig");
-const window = @import("../thumbnail/window.zig");
+const window_mod = @import("../thumbnail/window.zig");
 const state = @import("../thumbnail/state.zig");
 const set = @import("../thumbnail/set.zig");
 const scout = @import("../clients/scout.zig");
@@ -38,6 +39,7 @@ const Client = roster_mod.Client;
 const Roster = roster_mod.Roster;
 const ThumbnailSet = set.ThumbnailSet;
 const AutoColorStore = auto_colors_mod.AutoColorStore;
+const WindowId = window_id.WindowId;
 const Line = list_look.Line;
 const Box = box.Box;
 const slog = log.Scoped("list_view");
@@ -69,7 +71,7 @@ pub const View = struct {
     /// False once the visibility toggle or auto-hide has hidden the thumbnails.
     are_thumbnails_shown: bool = true,
     /// The client whose thumbnail is being dragged.
-    dragged_hwnd: ?win32.HWND = null,
+    dragged: ?WindowId = null,
 };
 
 /// What a row draws that comes from the profile rather than the client, worked out again only when either changes.
@@ -83,36 +85,36 @@ const Look = struct {
 };
 
 const LookKey = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     revision: u32,
 };
 
 /// Who is active and dragged at one render, which decides each row's state.
 const Focus = struct {
-    active_hwnd: ?win32.HWND,
-    dragged_hwnd: ?win32.HWND,
+    active: ?WindowId,
+    dragged: ?WindowId,
     /// Which phase a flashing alert's border is in.
     now: clock.Ticks,
 
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
-            .is_dragged = client.window.toHwnd() == self.dragged_hwnd,
+            .is_dragged = client.window == self.dragged,
             .has_alert = isAlerting(&client.notifications),
-            .is_focused = client.window.toHwnd() == self.active_hwnd,
+            .is_focused = client.window == self.active,
             .is_minimized = win32.isWindowIconic(client.window.toHwnd()),
         });
     }
 
     /// Also while alerting, which no longer tints the row.
     fn isActive(self: Focus, client: *const Client) bool {
-        return client.window.toHwnd() == self.active_hwnd and client.window.toHwnd() != self.dragged_hwnd;
+        return client.window == self.active and client.window != self.dragged;
     }
 
     /// The newest alert's border colour round the row, or null for none or a flash's off phase.
     fn alertBorder(self: Focus, client: *const Client) ?u32 {
         const newest = client.notifications.newest() orelse return null;
         if (!newest.shows_border or newest.isFlashOff(self.now)) return null;
-        if (newest.suppresses_when_focused and client.window.toHwnd() == self.active_hwnd) return null;
+        if (newest.suppresses_when_focused and client.window == self.active) return null;
         return alertColor(&client.notifications);
     }
 };
@@ -158,11 +160,11 @@ pub const ListWindow = struct {
     /// What ordering reads of each client at the last render, by the same index; borrows from the roster.
     names: std.ArrayList(list_look.RowNames) = .empty,
     /// Each row's client, for clicks between renders.
-    row_source_hwnds: std.ArrayList(win32.HWND) = .empty,
+    row_sources: std.ArrayList(WindowId) = .empty,
     /// From the last render, top to bottom; a line of rows is as tall as its tallest.
     lines: std.ArrayList(Line) = .empty,
     /// The client whose row is under the cursor.
-    hovered_source_hwnd: ?win32.HWND = null,
+    hovered_source: ?WindowId = null,
     /// The configured font in bold, for the rows' names.
     bold_font: gdi_overlay.CachedFont = .{},
     /// The small font in bold, for the rows' systems and notifications.
@@ -204,7 +206,7 @@ pub const ListWindow = struct {
         self.looks.deinit(self.panel.allocator);
         self.look_keys.deinit(self.panel.allocator);
         self.names.deinit(self.panel.allocator);
-        self.row_source_hwnds.deinit(self.panel.allocator);
+        self.row_sources.deinit(self.panel.allocator);
         self.lines.deinit(self.panel.allocator);
         self.panel.deinit();
     }
@@ -217,7 +219,7 @@ pub const ListWindow = struct {
     }
 
     /// From the last render; null over the header or an empty cell.
-    fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?win32.HWND {
+    fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?WindowId {
         const list_settings = &self.config.list_view;
         if (list_settings.collapsed) return null;
         const line = for (self.lines.items) |candidate| {
@@ -227,13 +229,13 @@ pub const ListWindow = struct {
         const column: usize = @intCast(@max(0, @divTrunc(x, list_look.metrics(list_settings).column_width)));
         if (column >= line.row_count) return null;
         const index = line.first_row_index + column;
-        if (index >= self.row_source_hwnds.items.len) return null;
-        return self.row_source_hwnds.items[index];
+        if (index >= self.row_sources.items.len) return null;
+        return self.row_sources.items[index];
     }
 
-    fn hoverRow(self: *ListWindow, source_hwnd: ?win32.HWND) void {
-        if (self.hovered_source_hwnd == source_hwnd) return;
-        self.hovered_source_hwnd = source_hwnd;
+    fn hoverRow(self: *ListWindow, source: ?WindowId) void {
+        if (self.hovered_source == source) return;
+        self.hovered_source = source;
         self.redraw();
     }
 
@@ -329,8 +331,8 @@ pub const ListWindow = struct {
                 return 0;
             },
             win32.WM_LBUTTONDOWN => {
-                const source_hwnd = self.rowSourceAt(win32.lparamX(lParam), win32.lparamY(lParam)) orelse return 0;
-                self.row_input.press(hwnd, source_hwnd);
+                const source = self.rowSourceAt(win32.lparamX(lParam), win32.lparamY(lParam)) orelse return 0;
+                self.row_input.press(hwnd, source.toHwnd());
                 return 0;
             },
             win32.WM_LBUTTONUP => {
@@ -355,7 +357,7 @@ pub const ListWindow = struct {
         const own_active_color = if (border_colors) |colors| colors.active_border_color else null;
         return .{
             .name_color = if (is_logged_in) self.auto_colors.listNameColor(config, client.character_name) else null,
-            .system_color = window.systemColor(config, self.auto_colors, client.system_name),
+            .system_color = window_mod.systemColor(config, self.auto_colors, client.system_name),
             .active_color = own_active_color orelse config.shownColors().active_color,
             .is_hidden = config.isHiddenFromClientList(client.character_name),
         };
@@ -375,8 +377,8 @@ pub const ListWindow = struct {
             .configured = self.config.characters.items,
             .groups_by_system = list_settings.group_by_system,
         });
-        try self.row_source_hwnds.resize(self.panel.allocator, self.rows.items.len);
-        for (self.rows.items, self.row_source_hwnds.items) |client_index, *hwnd| hwnd.* = clients[client_index].window.toHwnd();
+        try self.row_sources.resize(self.panel.allocator, self.rows.items.len);
+        for (self.rows.items, self.row_sources.items) |client_index, *source| source.* = clients[client_index].window;
     }
 
     /// A hash of everything that affects the rendered pixels, to skip the redraw when nothing changed.
@@ -388,8 +390,8 @@ pub const ListWindow = struct {
         panel_look.hashSettings(&hasher, list_settings.*);
         hasher.update(std.mem.asBytes(&self.config.bounty.isk_rate_unit));
         hasher.update(std.mem.asBytes(&self.config.mining.m3_rate_unit));
-        const hovered_address: usize = if (self.hovered_source_hwnd) |hovered| @intFromPtr(hovered) else 0;
-        hasher.update(std.mem.asBytes(&hovered_address));
+        const hovered_value: usize = if (self.hovered_source) |hovered| hovered.toInt() else 0;
+        hasher.update(std.mem.asBytes(&hovered_value));
         // Rows are hashed before they're sorted, so the configured order has to be hashed itself.
         if (list_settings.order == .configured_characters) {
             for (self.config.characters.items) |character| hashString(&hasher, character.name);
@@ -477,7 +479,7 @@ pub const ListWindow = struct {
         try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
-        const focus: Focus = .{ .active_hwnd = roster.activeHwnd(), .dragged_hwnd = view.dragged_hwnd, .now = clock.Ticks.now() };
+        const focus: Focus = .{ .active = roster.active, .dragged = view.dragged, .now = clock.Ticks.now() };
         const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.allocator, clients.len);
         try self.look_keys.resize(self.panel.allocator, clients.len);
@@ -486,7 +488,7 @@ pub const ListWindow = struct {
         self.rows.clearRetainingCapacity();
         var has_visible_row = false;
         for (clients, self.looks.items, self.look_keys.items, self.names.items, 0..) |*client, *look, *look_key, *row_names, i| {
-            const key: LookKey = .{ .hwnd = client.window.toHwnd(), .revision = client.revision };
+            const key: LookKey = .{ .window = client.window, .revision = client.revision };
             if (self.are_looks_stale or !std.meta.eql(look_key.*, key)) {
                 look.* = self.lookOf(client);
                 look_key.* = key;
@@ -495,7 +497,7 @@ pub const ListWindow = struct {
             if (look.is_hidden) continue;
             try self.rows.append(self.panel.allocator, i);
             // Shown for the same reasons a hidden thumbnail stays up: a revealing alert or a drag.
-            if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.window.toHwnd() == view.dragged_hwnd) has_visible_row = true;
+            if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.window == view.dragged) has_visible_row = true;
         }
         self.are_looks_stale = false;
         // Also hidden once the visibility toggle or auto-hide has hidden every client.
@@ -657,7 +659,7 @@ pub const ListWindow = struct {
 
         const background: u32 = if (is_active)
             list_look.activeTint(active_color)
-        else if (self.hovered_source_hwnd == client.window.toHwnd())
+        else if (self.hovered_source == client.window)
             list_look.ROW_HOVER
         else
             list_look.PANEL;
@@ -756,7 +758,7 @@ const PillColors = struct {
 /// The thumbnails' visibility and drag, from App's current set.
 pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
     const active_set = thumbnail_set orelse return .{};
-    return .{ .are_thumbnails_shown = active_set.thumbnailsShown(), .dragged_hwnd = if (active_set.draggedSource()) |source| source.toHwnd() else null };
+    return .{ .are_thumbnails_shown = active_set.thumbnailsShown(), .dragged = active_set.draggedSource() };
 }
 
 fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {
