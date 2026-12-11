@@ -1,6 +1,7 @@
 //! The cycle hotkeys: through a group, a shared per-character key, and the excluded, notified, all and not-logged-in clients; each returns the client to bring to the front, or null.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const scout = @import("../clients/scout.zig");
 const strings = @import("../util/strings.zig");
 const bindings = @import("bindings.zig");
@@ -176,7 +177,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?win32.HWND {
     slog.info("Cycle notified character hotkey pressed ({s})", .{directionName(is_forward)});
     const retention_ms: u64 = @as(u64, commands.live().notifications.notified_cycle_retention_seconds) * std.time.ms_per_s;
 
-    var names = commands.notified_queue.namesWithin(commands.allocator, retention_ms, win32.Ticks.now()) catch |err| {
+    var names = commands.notified_queue.namesWithin(commands.allocator, retention_ms, clock.Ticks.now()) catch |err| {
         slog.err("Failed to build notified-character list: {}", .{err});
         return null;
     };

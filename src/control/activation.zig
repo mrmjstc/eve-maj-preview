@@ -1,5 +1,6 @@
 //! Bringing an EVE client to the foreground, where every thumbnail click and cycle hotkey ends up.
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
 const app_mod = @import("../app.zig");
 const animation = @import("../clients/animation.zig");
@@ -22,7 +23,7 @@ pub fn activate(app: *App, source_hwnd: win32.HWND) void {
     }
     const was_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
 
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), source_hwnd, win32.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), source_hwnd, clock.Ticks.now());
     // A window filter's app isn't EVE, so it's never locked in front.
     const locks = app.store.live.interaction.block_focus_stealing and app.persistent.roster.isEveClient(source_hwnd);
     focus_grant.forceSetForegroundWindow(source_hwnd, .{ .locks = locks });
@@ -34,7 +35,7 @@ pub fn activate(app: *App, source_hwnd: win32.HWND) void {
     _ = focus.onClientFocused(app, source_hwnd);
 
     // After focus is reconciled above, since that decides which notifications a click dismisses.
-    app.persistent.roster.recordClick(source_hwnd, win32.Ticks.now());
+    app.persistent.roster.recordClick(source_hwnd, clock.Ticks.now());
 
     // Rendering now avoids hotkey lag; past a few, the rest wait for the timer so a rare bulk update can't block.
     const max_immediate_renders: usize = 4;

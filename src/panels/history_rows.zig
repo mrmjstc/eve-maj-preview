@@ -1,6 +1,7 @@
 //! How the History and Intel panels draw their rows, which history_look.build works out.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
 const notification = @import("../notifications/notification.zig");
@@ -76,7 +77,7 @@ pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.Notific
 
 /// What the rows' pixels depend on, for a panel's render signature.
 pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, notifications: *const notifications_mod.Notifications, shows_timestamp: bool) void {
-    const now = win32.Ticks.now();
+    const now = clock.Ticks.now();
     for (entries) |*entry| {
         hasher.update(entry.characterName());
         hasher.update(entry.text());
@@ -93,7 +94,7 @@ pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, not
 }
 
 /// The row's lead, else its system, over the rest of its message, with its distance, any merged count and its age on the first line.
-pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, area: StackedArea, now: win32.Ticks) void {
+pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, area: StackedArea, now: clock.Ticks) void {
     const entry = &entries[row.first_index];
     var message = entry.text();
     var heading: []const u8 = message;
@@ -168,7 +169,7 @@ pub fn historyRowHeight(line_height: i32, small_height: i32, name_line_count: us
 }
 
 /// Its category's glyph, who it's from, its message, a merged row's count and its age, then an expanded row's names.
-pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: win32.Ticks) void {
+pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: clock.Ticks) void {
     const entry = &entries[row.first_index];
     const row_box = place.box;
     if (place.is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);

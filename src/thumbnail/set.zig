@@ -1,6 +1,7 @@
 //! Owns the thumbnail for every tracked EVE client: keeps the set in step with Scout, shows which is focused and which are hidden, and renders them each tick.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -247,7 +248,7 @@ pub const ThumbnailSet = struct {
 
         self.reconcileThumbnailStates();
 
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.is_dragged) continue;
 

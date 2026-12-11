@@ -1,6 +1,6 @@
 //! The profile's live activity trackers, and the throttled push of their values onto the roster.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const stats_mod = @import("stats.zig");
 const roster_mod = @import("../clients/roster.zig");
@@ -27,7 +27,7 @@ const TickContext = struct {
     roster: *Roster,
     windows: []const scout.EveWindow,
     /// The tick's start.
-    now: win32.Ticks,
+    now: clock.Ticks,
     tick_interval_ms: u64,
 };
 
@@ -44,12 +44,12 @@ pub const Trackers = struct {
     resources: ?*resources_mod.ResourceTracker = null,
     /// Owned; main thread only.
     ping: ?*ping_mod.Tracker = null,
-    last_dps_update: win32.Ticks = .{},
-    last_mining_update: win32.Ticks = .{},
-    last_bounty_update: win32.Ticks = .{},
-    last_resource_update: win32.Ticks = .{},
-    last_ping_update: win32.Ticks = .{},
-    last_alert_check: win32.Ticks = .{},
+    last_dps_update: clock.Ticks = .{},
+    last_mining_update: clock.Ticks = .{},
+    last_bounty_update: clock.Ticks = .{},
+    last_resource_update: clock.Ticks = .{},
+    last_ping_update: clock.Ticks = .{},
+    last_alert_check: clock.Ticks = .{},
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Trackers {
         return .{ .allocator = allocator, .io = io };
@@ -125,7 +125,7 @@ pub const Trackers = struct {
     }
 
     /// `now` is the tick's start, so the schedule holds however long the work takes.
-    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
+    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
         const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
         if (self.combat) |t| pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
         if (self.mining) |t| {
@@ -159,7 +159,7 @@ pub const Trackers = struct {
         }
     }
 
-    fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks) void {
         const idle_ms: u64 = @as(u64, config.mining.idle_alert_window_seconds) * std.time.ms_per_s;
         const stopped_window_ms: u64 = @as(u64, config.mining.stopped_alert_window_seconds) * std.time.ms_per_s;
         for (windows) |eve_window| {
@@ -178,7 +178,7 @@ pub const Trackers = struct {
     }
 };
 
-fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, win32.Ticks) void, tracker: *T, context: TickContext, last_update: *win32.Ticks, interval_ms: u32) void {
+fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, clock.Ticks) void, tracker: *T, context: TickContext, last_update: *clock.Ticks, interval_ms: u32) void {
     if (!schedule.isDue(context.now.elapsedSince(last_update.*), interval_ms, context.tick_interval_ms)) return;
     last_update.* = context.now;
 
@@ -187,24 +187,24 @@ fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.E
     }
 }
 
-fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const dps = tracker.query(eve_window.character_name, tracker_mod.CombatWindow.computeDps, .{now}, .{ .incoming = 0.0, .outgoing = 0.0 });
     roster.updateStats(eve_window.hwnd, ActivityStats.setDps, .{ dps.incoming, dps.outgoing });
 }
 
-fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{now}, .{ .m3 = 0.0, .isk = 0.0 });
     roster.updateStats(eve_window.hwnd, ActivityStats.setMining, .{ rates.m3, rates.isk });
     const laser_counts = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.laserCounts, .{now}, .{ .active_count = 0, .fitted_count = 0 });
     roster.updateStats(eve_window.hwnd, ActivityStats.setLasers, .{ laser_counts.active_count, laser_counts.fitted_count });
 }
 
-fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: win32.Ticks) void {
+fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const isk_rate = tracker.query(eve_window.character_name, tracker_mod.BountyWindow.computeIskRate, .{now}, 0.0);
     roster.updateStats(eve_window.hwnd, ActivityStats.setBounty, .{isk_rate});
 }
 
-fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: win32.Ticks) void {
+fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: clock.Ticks) void {
     tracker.sampleAll(windows, now);
     for (windows) |eve_window| {
         const stats = tracker.getStats(eve_window.process_id);

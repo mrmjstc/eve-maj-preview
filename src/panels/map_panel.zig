@@ -1,6 +1,7 @@
 //! The Map Panel: a schematic of one region or a few side by side, with live stats, where the clients are and chat intel, and New Eden for picking a region.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const topmost = @import("../platform/topmost.zig");
@@ -102,7 +103,7 @@ pub const MapPanel = struct {
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, win32.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
     /// Selects and ripples `system`, opening its region unless that's shown, for an Intel Panel row.
@@ -143,7 +144,7 @@ pub const MapPanel = struct {
 
     /// Per tick: takes any new figures, then renders the panel or hides it.
     pub fn update(self: *MapPanel, allocator: std.mem.Allocator, io: std.Io, config: *const config_mod.Config, presence: panel_look.Presence) void {
-        self.visibility.note(presence, win32.Ticks.now().ms);
+        self.visibility.note(presence, clock.Ticks.now().ms);
 
         if (self.feed.take()) |fresh| {
             if (self.stats) |old| {
@@ -169,13 +170,13 @@ pub const MapPanel = struct {
             self.hideWindow(window);
             return;
         }
-        if (config.map_panel.live_stats) self.feed.poll(allocator, io, win32.Ticks.now());
-        if (config.map_panel.show_kills) self.kill_feed.poll(allocator, win32.Ticks.now().ms);
+        if (config.map_panel.live_stats) self.feed.poll(allocator, io, clock.Ticks.now());
+        if (config.map_panel.show_kills) self.kill_feed.poll(allocator, clock.Ticks.now().ms);
         if (self.stats) |snapshot| {
-            if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, win32.unixSecondsNow())) self.campaign_feed.poll(allocator, win32.Ticks.now().ms);
+            if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, win32.unixSecondsNow())) self.campaign_feed.poll(allocator, clock.Ticks.now().ms);
         }
         if (window.hasEveStars()) {
-            const now_ms = win32.Ticks.now().ms;
+            const now_ms = clock.Ticks.now().ms;
             self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_SHOWN_STALE_MS, now_ms);
             if (config.map_panel.show_ansiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
             self.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
@@ -190,7 +191,7 @@ pub const MapPanel = struct {
 
     /// Adds the newest run's kills and names, and drops kills past their lifetime and, past MAX_NAMES, the names they used.
     fn takeKills(self: *MapPanel, allocator: std.mem.Allocator, config: *const config_mod.Config) void {
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         if (self.kill_feed.takeBatch(now_ms)) |batch| {
             defer batch.destroy();
             batch.takeNames(&self.kill_names);
@@ -230,7 +231,7 @@ pub const MapPanel = struct {
 
     /// Per tick, and on the pump timer: takes Eve Stars' replies, keeps an open menu's list fresh and closes New Eden once Ctrl is let go.
     fn pump(self: *MapPanel, allocator: std.mem.Allocator) void {
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         self.destinations.poll(now_ms);
         self.traffic.poll(self.stats);
         const window = if (self.window) |*w| w else return;
@@ -268,7 +269,7 @@ pub const MapPanel = struct {
         window.render(scene) catch |err| {
             slog.err("Failed to render Map Panel window: {}", .{err});
         };
-        setRippling(window, window.hasRipple(scene, win32.Ticks.now().ms));
+        setRippling(window, window.hasRipple(scene, clock.Ticks.now().ms));
     }
 
     /// Closes the popups and stops the timers, whose redraws would re-show the hidden panel.

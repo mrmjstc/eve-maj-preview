@@ -1,6 +1,7 @@
 //! The recent notifications the History and Intel panels list.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
 const template = @import("template.zig");
 const universe = @import("../map/universe.zig");
@@ -29,7 +30,7 @@ pub const Entry = struct {
     character_name_length: u8 = 0,
     text_buf: [96]u8 = undefined,
     text_length: u8 = 0,
-    timestamp: win32.Ticks = .{},
+    timestamp: clock.Ticks = .{},
     /// Fixed at push time, so the panel doesn't re-resolve it every render.
     character_color: ?u32 = null,
     /// A chat rule's own text colour, which its type's settings don't hold.
@@ -58,7 +59,7 @@ pub const NewEntry = struct {
     /// Borrowed for the call; push copies it.
     text: []const u8,
     notification_type: notification.Kind,
-    timestamp: win32.Ticks,
+    timestamp: clock.Ticks,
     character_color: ?u32 = null,
     text_color: ?u32 = null,
     /// Within `text`.

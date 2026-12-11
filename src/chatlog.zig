@@ -1,6 +1,7 @@
 //! Follows each logged-in character's chatlog and gamelog on a worker thread, and hands what they say to the main thread.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
 const tracker = @import("activity/tracker.zig");
 const scout = @import("clients/scout.zig");
 const config = @import("config.zig");
@@ -103,7 +104,7 @@ pub const Monitor = struct {
 
         pub fn onLine(self: LineHandler, line: []const u8) void {
             const trimmed = std.mem.trim(u8, line, " \r\t");
-            if (trimmed.len > 0) self.monitor.interpreter.interpret(self.file, trimmed, win32.Ticks.now());
+            if (trimmed.len > 0) self.monitor.interpreter.interpret(self.file, trimmed, clock.Ticks.now());
         }
 
         pub fn onLongLine(self: LineHandler, line_length: usize) void {

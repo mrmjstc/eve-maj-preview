@@ -1,6 +1,7 @@
 //! Decides whether a notification shows on a client, and puts it there with its sound, speech, history entry and recently-notified cycle entry.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
 const roster = @import("../clients/roster.zig");
@@ -58,7 +59,7 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = notification_mod.text(notification, type_config.customText(), client.character_name, &text_buf);
     const lead = if (type_config.color_system_name) systemLead(context, notification, text, .assign) else null;
-    const now = win32.Ticks.now();
+    const now = clock.Ticks.now();
     const hold = holdFor(context, client, notification.notification_type, type_config, now);
 
     if (rules.isRecordedInHistory(hold)) record(context, client, notification, text, type_config, lead, now);
@@ -111,7 +112,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
         .character_name = client.character_name,
         .text = text,
         .notification_type = .chat_intel,
-        .timestamp = win32.Ticks.now(),
+        .timestamp = clock.Ticks.now(),
         .character_color = client.character_color,
         .lead = systemLead(context, notification, text, .known_only),
         .system = system,
@@ -126,7 +127,7 @@ pub fn notifyAll(context: Context, clients: []Client, notification: notification
     var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = notification_mod.text(notification, type_config.customText(), null, &text_buf);
 
-    const now = win32.Ticks.now();
+    const now = clock.Ticks.now();
     var has_shown_any = false;
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
@@ -146,7 +147,7 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
     var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken_buf: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken: ?[]const u8 = null;
-    const now = win32.Ticks.now();
+    const now = clock.Ticks.now();
     // A permanent (0) duration would never clear a test.
     const duration_ms = if (type_config.duration_ms == 0) TEST_PERMANENT_FALLBACK_MS else type_config.duration_ms;
 
@@ -201,7 +202,7 @@ fn alertFor(config: *const config_mod.Config, notification: notification_mod.Not
     return config.notifications.alertFor(notification.notification_type);
 }
 
-fn holdFor(context: Context, client: *const Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert, now: win32.Ticks) ?rules.Hold {
+fn holdFor(context: Context, client: *const Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert, now: clock.Ticks) ?rules.Hold {
     return rules.holdReason(&context.config.notifications, type_config, .{
         .is_muted = context.config.isNotificationMuted(client.character_name),
         .is_focused = client.hwnd == context.active_source_hwnd,
@@ -211,7 +212,7 @@ fn holdFor(context: Context, client: *const Client, notification_type: notificat
 }
 
 /// Once per alert group, so other clients' copies aren't listed again.
-fn record(context: Context, client: *const Client, notification: notification_mod.Notification, text: []const u8, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: win32.Ticks) void {
+fn record(context: Context, client: *const Client, notification: notification_mod.Notification, text: []const u8, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) void {
     // Intel belongs to the Intel Panel and the map, which list every report through listIntel.
     if (notification.notification_type == .chat_intel) return;
     if (isAlertRepeat(context.records.recorded_alert_group.*, notification.alert_group)) return;
@@ -230,7 +231,7 @@ fn record(context: Context, client: *const Client, notification: notification_mo
     });
 }
 
-fn show(context: Context, client: *Client, text: []const u8, notification_type: notification_mod.Kind, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: win32.Ticks) !void {
+fn show(context: Context, client: *Client, text: []const u8, notification_type: notification_mod.Kind, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) !void {
     client.notifications.markShown(notification_type, now);
 
     var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, type_config, now, type_config.duration_ms);

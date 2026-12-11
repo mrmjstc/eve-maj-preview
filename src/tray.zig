@@ -1,6 +1,7 @@
 //! The notification-area icon and its right-click menu.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
 const focus_grant = @import("platform/focus_grant.zig");
 const config_mod = @import("config.zig");
 const update = @import("update.zig");
@@ -105,7 +106,7 @@ pub const Icon = struct {
     profiles: std.ArrayList([]const u8) = .empty,
     /// False until the notification area takes the icon, which it can't at logon or while Explorer restarts.
     is_shown: bool = false,
-    last_show_attempt: win32.Ticks = .{},
+    last_show_attempt: clock.Ticks = .{},
     /// Explorer's TaskbarCreated message, or 0 if it couldn't be registered.
     taskbar_created_message: win32.UINT = 0,
 
@@ -173,7 +174,7 @@ pub const Icon = struct {
     }
 
     /// From the tick: adds a missing icon at most every RETRY_INTERVAL_MS.
-    pub fn retryIfMissing(self: *Icon, now: win32.Ticks) void {
+    pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
         if (self.is_shown or now.elapsedSince(self.last_show_attempt) < RETRY_INTERVAL_MS) return;
         self.show();
         if (self.is_shown) slog.info("Added the system tray icon", .{});
@@ -181,7 +182,7 @@ pub const Icon = struct {
 
     /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
     fn show(self: *Icon) void {
-        self.last_show_attempt = win32.Ticks.now();
+        self.last_show_attempt = clock.Ticks.now();
         self.is_shown = win32.toBool(win32.Shell_NotifyIconA(win32.NIM_ADD, &self.icon_data)) or
             win32.toBool(win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.icon_data));
     }

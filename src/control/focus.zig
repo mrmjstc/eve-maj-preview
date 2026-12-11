@@ -1,5 +1,6 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
 const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
 const app_mod = @import("../app.zig");
@@ -59,7 +60,7 @@ pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
     }
 
     app.persistent.roster.setActive(hwnd);
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, win32.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(hwnd)) app.persistent.auto_minimizer.recordFocus(hwnd);
     syncCycles(app, hwnd);

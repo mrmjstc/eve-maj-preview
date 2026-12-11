@@ -1,6 +1,7 @@
 //! The History Panel: a draggable list of recent notifications, with category filter chips.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const list_look = @import("list_look.zig");
 const notification = @import("../notifications/notification.zig");
@@ -42,7 +43,7 @@ pub const HistoryPanel = struct {
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
         // The menu's Hide turns show off before the window is torn down.
-        return self.window != null and config.history_panel.show and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, win32.Ticks.now().ms);
+        return self.window != null and config.history_panel.show and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
@@ -69,7 +70,7 @@ pub const HistoryPanel = struct {
 
     /// Per-tick: renders the panel from its history, or hides it.
     pub fn update(self: *HistoryPanel, config: *const config_mod.Config, presence: panel_look.Presence) void {
-        self.visibility.note(presence, win32.Ticks.now().ms);
+        self.visibility.note(presence, clock.Ticks.now().ms);
 
         const window = if (self.window) |*w| w else return;
         if (self.isVisible(config, presence.any_character_logged_in)) {
@@ -113,7 +114,7 @@ const Content = struct {
     expanded_key: ?u64 = null,
 
     pub fn init() Content {
-        return .{ .seen_ms = win32.Ticks.now().ms };
+        return .{ .seen_ms = clock.Ticks.now().ms };
     }
 
     /// The category filter is history_look.build's, so every entry is kept.
@@ -169,7 +170,7 @@ const Content = struct {
 
     /// Every row so far stops being new.
     fn markSeen(window: *Window) void {
-        window.content.seen_ms = win32.Ticks.now().ms;
+        window.content.seen_ms = clock.Ticks.now().ms;
     }
 
     fn isNew(window: *const Window, entries: []const history.Entry, row: history_look.Row) bool {
@@ -197,7 +198,7 @@ const Content = struct {
         const runs = [_]panel_chrome.Run{
             .{ .text = if (row.count > 1) history_look.mergedText(&count_buf, row.count) else entry.characterName(), .color = palette.TEXT_SECONDARY },
             .{ .text = entry.text(), .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buf, win32.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
         panel_chrome.drawSummary(canvas, dc, &window.header_fonts, left, right, &runs);
     }
@@ -252,7 +253,7 @@ const Content = struct {
             return;
         }
 
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         const names_width = panel_width - 2 * history_look.PADDING_X - history_look.TILE_SIZE - history_look.TILE_GAP;
         var follows_new = false;
         for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count], 0..) |row, key, index| {

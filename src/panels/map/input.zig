@@ -1,6 +1,7 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
+const clock = @import("../../platform/clock.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const config_mod = @import("../../config.zig");
@@ -183,7 +184,7 @@ fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) 
     const area = window.currentAreas().map;
     if (point.x < area.left or point.x >= area.right or point.y >= area.bottom) return false;
     const notches = @as(f32, @floatFromInt(win32.getWheelDelta(@truncate(wParam)))) / win32.WHEEL_DELTA;
-    const now_ms = win32.Ticks.now().ms;
+    const now_ms = clock.Ticks.now().ms;
     const rested_ms = now_ms -| window.state.last_wheel_ms;
     window.state.last_wheel_ms = now_ms;
     if (window.state.is_picking_region) {
@@ -425,7 +426,7 @@ fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex
     window.state.menu = .{ .system = system, .anchor = anchor };
     window.state.hover = .none;
     if (!window.hasEveStars()) return;
-    const now_ms = win32.Ticks.now().ms;
+    const now_ms = clock.Ticks.now().ms;
     context.destinations.refreshTargets(window.panel.allocator, window.evestarsToken(), 0, now_ms);
     context.destinations.refreshAvoid(window.panel.allocator, window.evestarsToken(), destinations_mod.AVOID_MENU_STALE_MS, now_ms);
 }
@@ -502,7 +503,7 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
     if (action.closesMenu()) closePopup(window, context, .hand_back);
     const destinations = context.destinations;
     const map_settings = &window.config.map_panel;
-    const now_ms = win32.Ticks.now().ms;
+    const now_ms = clock.Ticks.now().ms;
     switch (action) {
         .none => {},
         .show_route => planRoute(window, destinations, menu.system, now_ms),
@@ -551,7 +552,7 @@ fn planRoute(window: *const MapPanelWindow, destinations: *Destinations, system:
 
 /// Sets the route for the active client's character, who it was planned from.
 fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_index: usize) void {
-    const now_ms = win32.Ticks.now().ms;
+    const now_ms = clock.Ticks.now().ms;
     const active = window.state.marks.active() orelse {
         destinations.showFailureText(.print("Switch to a client to send it the route", .{}), now_ms);
         return;
@@ -580,7 +581,7 @@ fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: Syste
 
 fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
     const name = universe.systemName(system);
-    const now_ms = win32.Ticks.now().ms;
+    const now_ms = clock.Ticks.now().ms;
     if (win32.setClipboardText(name)) {
         destinations.showInfo(.print("Copied {s}", .{name}), now_ms);
         return;
@@ -592,7 +593,7 @@ fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
 fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.Text) void {
     if (win32.shellOpenUrl(url.slice())) return;
     slog.warn("Failed to open '{s}'", .{url.slice()});
-    destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), win32.Ticks.now().ms);
+    destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
 }
 
 /// `options` must outlive the request.

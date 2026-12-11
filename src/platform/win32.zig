@@ -1862,24 +1862,6 @@ pub fn getKnownFolderPath(allocator: std.mem.Allocator, folder_id: GUID) ![]u8 {
     return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path));
 }
 
-/// Monotonic milliseconds since boot, a type of its own so a wall-clock time can't be compared against it by mistake.
-pub const Ticks = struct {
-    ms: u64 = 0,
-
-    pub fn now() Ticks {
-        return .{ .ms = GetTickCount64() };
-    }
-
-    /// In ms; 0 if `earlier` is somehow later.
-    pub fn elapsedSince(self: Ticks, earlier: Ticks) u64 {
-        return self.ms -| earlier.ms;
-    }
-
-    pub fn isZero(self: Ticks) bool {
-        return self.ms == 0;
-    }
-};
-
 /// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.
 pub fn microsecondsNow() u64 {
     var count: i64 = 0;

@@ -637,7 +637,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see below). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
-| `platform/clock.zig` | The local time, from Windows or from libc's `localtime_r` on Linux; the log, Ultra Potato's backups and the simulator's feed are stamped with it. |
+| `platform/clock.zig` | The local time, from Windows or from libc's `localtime_r` on Linux, which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/http_client.zig` | One-shot HTTP over WinHTTP, every phase under a timeout; the feeds, ESI prices, portraits, paste upload and update checks use it. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font. |
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |

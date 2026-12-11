@@ -1,5 +1,6 @@
 //! Brings App's subsystems up at startup and rebuilds them on a reload, by running restart_plan.zig's steps.
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
@@ -87,7 +88,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             // At once, as a kept set's caches borrow from the store just freed.
             if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();
-            app.persistent.roster.restartMinimizeDelays(win32.Ticks.now());
+            app.persistent.roster.restartMinimizeDelays(clock.Ticks.now());
             // Not dumped in full as at startup: that stalled profile switches while the debug console was open.
             slog.info("Loaded new config: {s}", .{app.store.saved.profile_name});
             app.syncPanels();

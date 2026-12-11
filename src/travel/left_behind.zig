@@ -1,5 +1,5 @@
 //! The travel check that alerts characters left behind in another system when the group moves on.
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
 const stragglers = @import("stragglers.zig");
@@ -10,7 +10,7 @@ const Notifier = notifier_mod.Notifier;
 const slog = log.Scoped("left_behind");
 
 /// Flags the notifier's clients behind the group's current system by more than config.travel.window_seconds.
-pub fn check(notifier: *const Notifier, exclusions: *const Exclusions, now: win32.Ticks) void {
+pub fn check(notifier: *const Notifier, exclusions: *const Exclusions, now: clock.Ticks) void {
     const travel = &notifier.config.travel;
     if (!travel.enabled) return;
 

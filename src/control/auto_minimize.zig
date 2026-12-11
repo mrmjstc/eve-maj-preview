@@ -1,6 +1,7 @@
 //! Minimizing EVE clients left inactive, and the hotkey and tray toggle for it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const animation = @import("../clients/animation.zig");
 const roster = @import("../clients/roster.zig");
@@ -84,7 +85,7 @@ pub const AutoMinimizer = struct {
     }
 
     /// Whether a client's delay runs out within `window_ms`, or did lately enough that a retry may still be due.
-    pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source_hwnd: ?win32.HWND, now: win32.Ticks, window_ms: u64) bool {
+    pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source_hwnd: ?win32.HWND, now: clock.Ticks, window_ms: u64) bool {
         if (!self.isEnabled(config)) return false;
         const delay_ms = config.auto_minimize.delay_ms;
         for (clients) |client| {
@@ -97,7 +98,7 @@ pub const AutoMinimizer = struct {
 
     /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged_hwnd`'s client is never minimized or timed.
     pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source_hwnd: ?win32.HWND, dragged_hwnd: ?win32.HWND) void {
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
             if (client.hwnd == dragged_hwnd) continue;

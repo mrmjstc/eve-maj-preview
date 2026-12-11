@@ -1,6 +1,6 @@
 //! What the followed logs' lines mean: system changes, chat alerts, intel, game events and the activity trackers' entries.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const notification_mod = @import("../notifications/notification.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
 const tracker_mod = @import("../activity/tracker.zig");
@@ -122,7 +122,7 @@ pub const Interpreter = struct {
         }
     }
 
-    pub fn interpret(self: *Interpreter, file: *LogFile, line: []const u8, now: win32.Ticks) void {
+    pub fn interpret(self: *Interpreter, file: *LogFile, line: []const u8, now: clock.Ticks) void {
         if (line.len < MIN_LINE_LENGTH) return;
         if (line.len > lines.MAX_LINE_LENGTH) {
             warnLongLine(file, line.len);
@@ -209,7 +209,7 @@ pub const Interpreter = struct {
         if (notification.jumps) |jumps| event.notification.jumps = try self.allocator.dupe(u8, jumps);
     }
 
-    fn handleChatMessage(self: *Interpreter, file: *const LogFile, line: []const u8, now: win32.Ticks) void {
+    fn handleChatMessage(self: *Interpreter, file: *const LogFile, line: []const u8, now: clock.Ticks) void {
         const alert_rules = if (self.alert_rules) |*alert_rules| alert_rules else return;
         if (!alert_rules.followsChannel(file.channel_name)) return;
         var message = lines.parseChatMessage(line) orelse return;
@@ -248,7 +248,7 @@ pub const Interpreter = struct {
     }
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
-    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: win32.Ticks) void {
+    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: clock.Ticks) void {
         const message_key = alert_rules_mod.messageKey(message);
         // Before reading the systems, as every client's log repeats the message.
         if (self.recent_sightings.contains(message_key, now.ms)) return;
@@ -289,7 +289,7 @@ pub const Interpreter = struct {
         tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
     }
 
-    fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         // Stripped once for both uses; this is the highest-volume line type.
         var stripped_buf: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
         const stripped_text = activity_lines.stripHtml(event_text, &stripped_buf);
@@ -326,7 +326,7 @@ pub const Interpreter = struct {
     }
 
     /// A missing price counts as 0 ISK; only a missing volume drops the yield, since m3 can't be computed without it.
-    fn handleMiningEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleMiningEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         const tracker = self.mining_tracker orelse return;
         const parsed = activity_lines.parseMiningLine(event_text) orelse return;
         const global_settings = self.global_settings orelse return;
@@ -344,7 +344,7 @@ pub const Interpreter = struct {
         };
     }
 
-    fn handleBountyEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleBountyEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         const tracker = self.bounty_tracker orelse return;
         const isk = activity_lines.parseBountyLine(event_text) orelse return;
         tracker.addEntry(file.character_name, .{ isk, now }) catch |err| {
@@ -354,7 +354,7 @@ pub const Interpreter = struct {
 };
 
 const testing = std.testing;
-const NOW: win32.Ticks = .{ .ms = 1_000_000 };
+const NOW: clock.Ticks = .{ .ms = 1_000_000 };
 const FLEET_INTEL_LINE = "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi hostile gang";
 
 /// An Interpreter and the queues and set it borrows.
@@ -520,9 +520,9 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
     const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
 
     fixture.interpreter.interpret(&file, cargo_full, later);
@@ -541,7 +541,7 @@ test "a jump forgets the lasers mined with before it" {
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
@@ -563,7 +563,7 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
     try testing.expectEqual(1, window.ring.entry_count);
     try testing.expect(window.last_incoming_hit.isZero());
 
-    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
     try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);

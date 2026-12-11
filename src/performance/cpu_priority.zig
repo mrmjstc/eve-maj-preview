@@ -1,6 +1,7 @@
 //! Sets each EVE client's CPU priority and efficiency mode as the CPU Priority settings ask, and puts them back on exit.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
 const plan = @import("plan.zig");
@@ -22,7 +23,7 @@ pub const CpuPriority = struct {
     /// Kept while focus is outside EVE, so the client you'll likely return to stays at full speed.
     focused_process_id: ?win32.DWORD = null,
     /// When focus last moved to another client; background clients are slowed only SETTLE_MS after it.
-    focused_at: win32.Ticks = .{},
+    focused_at: clock.Ticks = .{},
 
     const Process = struct {
         handle: win32.HANDLE,
@@ -55,7 +56,7 @@ pub const CpuPriority = struct {
     }
 
     /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
-    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: win32.Ticks) void {
+    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: clock.Ticks) void {
         const window = for (windows) |candidate| {
             if (candidate.hwnd == hwnd) break candidate;
         } else return;
@@ -68,12 +69,12 @@ pub const CpuPriority = struct {
     }
 
     /// Focus moved lately enough that the background clients are still to be slowed.
-    pub fn isSettling(self: *const CpuPriority, now: win32.Ticks) bool {
+    pub fn isSettling(self: *const CpuPriority, now: clock.Ticks) bool {
         return now.elapsedSince(self.focused_at) < plan.SETTLE_MS;
     }
 
     /// Each tick, after the scan: every client to the speed its role wants, and processes no longer clients put back and let go.
-    pub fn update(self: *CpuPriority, settings: *const config.CpuPriority, profile: *const config.Config, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    pub fn update(self: *CpuPriority, settings: *const config.CpuPriority, profile: *const config.Config, windows: []const scout.EveWindow, now: clock.Ticks) void {
         const options = optionsOf(settings);
         if (!options.isAnyOn() and self.processes.count() == 0 and self.refused.count() == 0) return;
         self.forgetGone(windows);

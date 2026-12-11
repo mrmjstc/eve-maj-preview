@@ -63,7 +63,7 @@ pub const Action = union(enum) {
 };
 
 pub const Step = struct {
-    /// On the schedule's own clock, e.g. win32.Ticks' ms.
+    /// On the schedule's own clock, e.g. clock.Ticks' ms.
     due_ms: u64,
     /// Owned by the schedule; empty for a step that isn't about one client.
     client: []const u8,

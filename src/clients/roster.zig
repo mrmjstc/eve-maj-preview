@@ -1,6 +1,7 @@
 //! Each tracked client's record, kept in step with Scout's windows and outliving any thumbnail set; main thread only.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("auto_colors.zig");
 const scout = @import("scout.zig");
@@ -24,10 +25,10 @@ pub const Readings = struct {
     alerts: *const NotificationStack = &NO_ALERTS,
     stats: *const ActivityStats = &NO_STATS,
     /// Zero at the login screen.
-    logged_in_at: win32.Ticks = .{},
+    logged_in_at: clock.Ticks = .{},
 
     /// Null at the login screen.
-    pub fn sessionMinutes(self: Readings, now: win32.Ticks) ?u64 {
+    pub fn sessionMinutes(self: Readings, now: clock.Ticks) ?u64 {
         if (self.logged_in_at.isZero()) return null;
         return now.elapsedSince(self.logged_in_at) / std.time.ms_per_min;
     }
@@ -50,7 +51,7 @@ pub const Client = struct {
     /// Owned; Roster frees it on rename and removal.
     character_name: []const u8,
     /// Mirrors EveWindow.logged_in_at, which Scout alone writes; zero at the login screen.
-    logged_in_at: win32.Ticks,
+    logged_in_at: clock.Ticks,
     /// Owned, or empty while unknown; only Roster writes it.
     system_name: []const u8 = "",
     /// YYYYMMDD*1000000+HHMMSS of the event that set system_name; 0 if unreadable, which always applies.
@@ -59,15 +60,15 @@ pub const Client = struct {
     /// The alerts on screen, and each type's throttle; written by notifications/dispatch and Roster.
     notifications: NotificationStack = .{},
     /// When control/activation.zig last brought it forward; "suppress when clicked" counts from it.
-    last_click_time: win32.Ticks = .{},
+    last_click_time: clock.Ticks = .{},
     /// What the activity trackers last pushed; only Roster writes it.
     stats: ActivityStats = .{},
     /// Catches a minimize or restore with no focus change; refreshMinimized keeps it current.
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
-    inactive_since: win32.Ticks,
+    inactive_since: clock.Ticks,
     /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
-    minimize_requested_at: ?win32.Ticks = null,
+    minimize_requested_at: ?clock.Ticks = null,
     /// Owned; the profile's display name for the character, else a copy of character_name.
     display_name: []const u8 = "",
     /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
@@ -194,7 +195,7 @@ pub const Roster = struct {
     }
 
     /// On a profile switch, so the new profile's delay starts from now, as AutoMinimizer.reset expects.
-    pub fn restartMinimizeDelays(self: *Roster, now: win32.Ticks) void {
+    pub fn restartMinimizeDelays(self: *Roster, now: clock.Ticks) void {
         for (self.clients.items) |*client| client.inactive_since = now;
     }
 
@@ -210,14 +211,14 @@ pub const Roster = struct {
     }
 
     /// After control/activation.zig brings `hwnd` forward: dismisses the alerts a click clears.
-    pub fn recordClick(self: *Roster, hwnd: win32.HWND, now: win32.Ticks) void {
+    pub fn recordClick(self: *Roster, hwnd: win32.HWND, now: clock.Ticks) void {
         const client = self.mutableByHwnd(hwnd) orelse return;
         client.last_click_time = now;
         if (client.notifications.dismissClickSuppressed(self.allocator)) client.revision +%= 1;
     }
 
     /// Per tick; a flashing alert bumps the revision every tick, so both its phases get drawn.
-    pub fn expireAlerts(self: *Roster, now: win32.Ticks) void {
+    pub fn expireAlerts(self: *Roster, now: clock.Ticks) void {
         for (self.clients.items) |*client| {
             const expired = client.notifications.expire(self.allocator, now);
             const is_flashing = if (client.notifications.newest()) |newest| newest.isFlashing(now) else false;
@@ -226,7 +227,7 @@ pub const Roster = struct {
     }
 
     /// Whether an alert flashes or expires within `window_ms`, which only a tick draws.
-    pub fn hasAlertChangeWithin(self: *const Roster, now: win32.Ticks, window_ms: u64) bool {
+    pub fn hasAlertChangeWithin(self: *const Roster, now: clock.Ticks, window_ms: u64) bool {
         for (self.clients.items) |*client| {
             if (client.notifications.changesWithin(now, window_ms)) return true;
         }
@@ -316,7 +317,7 @@ pub const Roster = struct {
             .is_eve_client = window.is_eve_client,
             .character_name = name,
             .logged_in_at = window.logged_in_at,
-            .inactive_since = win32.Ticks.now(),
+            .inactive_since = clock.Ticks.now(),
             .last_sync = .joined,
         }) catch |err| {
             slog.err("Failed to add '{s}' to the roster: {}", .{ window.character_name, err });

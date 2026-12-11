@@ -1,6 +1,7 @@
 //! Draws the Map Panel's frame from what it shows; nothing here changes the map's state.
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
+const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
@@ -296,7 +297,7 @@ pub const Painter = struct {
             _ = panel_chrome.drawFitted(dc, history_rows.INTEL_EMPTY_TEXT, left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
             return;
         }
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         const intel_settings = &self.config.intel_panel;
         for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
             history_rows.drawStacked(dc, text, entries, row, &self.config.notifications, .{

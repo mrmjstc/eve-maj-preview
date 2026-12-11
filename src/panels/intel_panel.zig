@@ -1,6 +1,7 @@
 //! The Intel Panel's own window, for when it's detached from the Map Panel, which otherwise draws the same reports in a card.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
@@ -56,7 +57,7 @@ pub const IntelPanel = struct {
         const intel_settings = &config.intel_panel;
         if (!intel_settings.show) return false;
         if (intel_settings.attached) return is_map_shown;
-        return self.window != null and self.visibility.allowsFor(intel_settings, presence.any_character_logged_in, win32.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(intel_settings, presence.any_character_logged_in, clock.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on.
@@ -77,7 +78,7 @@ pub const IntelPanel = struct {
 
     /// Per tick: renders the window from its history, or hides it.
     pub fn update(self: *IntelPanel, config: *const config_mod.Config, presence: panel_look.Presence) void {
-        self.visibility.note(presence, win32.Ticks.now().ms);
+        self.visibility.note(presence, clock.Ticks.now().ms);
         const window = if (self.window) |*w| w else return;
         if (!self.isVisible(config, presence, false)) {
             window.hide();
@@ -224,7 +225,7 @@ const Content = struct {
             .{ .text = intel_look.pillText(&pill_buf, jumps), .color = swatch.text, .fill = swatch.fill },
             .{ .text = parts.system, .color = parts.system_color },
             .{ .text = if (parts.is_clear) intel_look.CLEAR_TEXT else parts.message, .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buf, win32.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
         panel_chrome.drawSummary(canvas, dc, &window.header_fonts, left, right, &runs);
     }
@@ -299,7 +300,7 @@ const Content = struct {
             return;
         }
 
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         for (window.rows[0..window.row_count], 0..) |row, index| {
             if (y + row_height > bottom) return;
             drawRow(window, bitmap, text, entries, row, index, .{ .left = 0, .top = y, .right = panel_width, .bottom = y + row_height }, now);
@@ -310,7 +311,7 @@ const Content = struct {
     }
 
     /// Its distance pill, system, clear tag and message, any merged count, the hovered row's buttons, then its age.
-    fn drawRow(window: *Window, bitmap: *const gdi_overlay.OverlayBitmap, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: win32.Ticks) void {
+    fn drawRow(window: *Window, bitmap: *const gdi_overlay.OverlayBitmap, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: clock.Ticks) void {
         const canvas = bitmap.canvas();
         const dc = bitmap.mem_dc;
         const entry = &entries[row.first_index];

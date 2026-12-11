@@ -1,6 +1,7 @@
 //! The running app: owns every long-lived subsystem, rebuilds them on a profile switch or Save, and runs each tick.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
 const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -147,13 +148,13 @@ pub const App = struct {
     pending_profile_buffer: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
     /// Borrows from pending_profile_buffer.
     pending_profile: ?[]const u8 = null,
-    last_forced_scan: win32.Ticks = .{},
+    last_forced_scan: clock.Ticks = .{},
     tick_interval_ms: win32.UINT = 0,
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
-    last_wake: win32.Ticks = .{},
-    last_travel_check: win32.Ticks = .{},
+    last_wake: clock.Ticks = .{},
+    last_travel_check: clock.Ticks = .{},
     /// Zero until the first tick, so that tick checks at once.
-    last_price_check: win32.Ticks = .{},
+    last_price_check: clock.Ticks = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
@@ -460,7 +461,7 @@ pub const App = struct {
 
     pub fn tick(self: *App) void {
         log.flushConsole();
-        const tick_start = win32.Ticks.now();
+        const tick_start = clock.Ticks.now();
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
         if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
@@ -484,7 +485,7 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
@@ -499,8 +500,8 @@ pub const App = struct {
     }
 
     /// After discoverWindows; the thumbnails, the client list and auto-minimize.
-    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: win32.Ticks) void {
-        self.persistent.roster.expireAlerts(win32.Ticks.now());
+    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
+        self.persistent.roster.expireAlerts(clock.Ticks.now());
         const dragged_hwnd = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSourceHwnd() else null;
         self.persistent.roster.refreshMinimized(dragged_hwnd);
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
@@ -544,7 +545,7 @@ pub const App = struct {
     }
 
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
-    fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+    fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         const presence = self.panelPresence();
         self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
         self.updateAlertPanels(presence);
@@ -574,7 +575,7 @@ pub const App = struct {
     }
 
     /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
-    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
         if (scout_mod.anyEveClient(windows)) return;
         if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
@@ -693,7 +694,7 @@ pub const App = struct {
     }
 
     fn deliverChatlogFindings(self: *App, findings: *const chatlog.Findings) void {
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         for (findings.system_updates.items) |system_update| {
             const client = self.persistent.roster.byName(system_update.character_name) orelse {
                 slog.debug("Dropped system update for '{s}': no window", .{system_update.character_name});
@@ -758,7 +759,7 @@ pub const App = struct {
     }
 
     pub fn tickIntervalFor(self: *const App, window_count: usize) win32.UINT {
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         return tick_pace.intervalFor(.{
             .has_windows = window_count > 0,
             .is_busy = self.isBusy(now),
@@ -768,7 +769,7 @@ pub const App = struct {
 
     /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
     pub fn wake(self: *App) void {
-        self.last_wake = win32.Ticks.now();
+        self.last_wake = clock.Ticks.now();
         // With no clients, waking alone doesn't keep the tick fast, so the next tick would only undo it.
         if (self.persistent.roster.clients.items.len == 0) return;
         const fast_ms = self.store.saved.timer.scan_interval_ms;
@@ -805,7 +806,7 @@ pub const App = struct {
     }
 
     /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
-    fn isBusy(self: *const App, now: win32.Ticks) bool {
+    fn isBusy(self: *const App, now: clock.Ticks) bool {
         // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
         if (self.state_report != null) return true;
         if (self.dialog) |dialog| {

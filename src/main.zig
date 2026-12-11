@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
 const gdi_overlay = @import("platform/gdi_overlay.zig");
 const fonts = @import("platform/fonts.zig");
 const focus_grant = @import("platform/focus_grant.zig");
@@ -290,7 +291,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
 
 /// Keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
 fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) PumpEnd {
-    const started = win32.Ticks.now();
+    const started = clock.Ticks.now();
     var msg: win32.MSG = undefined;
     while (true) {
         while (win32.toBool(win32.PeekMessageA(&msg, null, 0, 0, win32.PM_REMOVE))) {
@@ -300,7 +301,7 @@ fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) P
         }
         if (is_done()) return .met;
         if (timeout_ms) |limit| {
-            if (win32.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
+            if (clock.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
         }
         std.Io.sleep(io, .fromMilliseconds(PUMP_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the update: {}", .{err});

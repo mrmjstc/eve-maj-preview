@@ -1,10 +1,10 @@
 //! Per-character combat, mining and bounty rates over a sliding window.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const lasers_mod = @import("lasers.zig");
 const log = @import("../log.zig");
 
-const Ticks = win32.Ticks;
+const Ticks = clock.Ticks;
 const slog = log.Scoped("activity_tracker");
 
 /// Ring-buffer capacity per character; a window holding more events is rated over the time the newest 512 span.

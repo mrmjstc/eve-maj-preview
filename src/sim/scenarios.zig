@@ -1,6 +1,6 @@
 //! The guided tests: settings to enter first, then timed steps that say what the app should show after each.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const universe = @import("../map/universe.zig");
 const fleet_mod = @import("fleet.zig");
 const lines = @import("lines.zig");
@@ -181,7 +181,7 @@ fn startChatAlerts(fleet: *Fleet, arena: std.mem.Allocator) !void {
     }
     fleet.note(.info, "{s} is in {s}, {s} in {s}, the rest in {s}", .{ near, NEAR_SYSTEM, far, FAR_SYSTEM, OTHERS_SYSTEM });
 
-    const first_due = win32.Ticks.now().ms + CHAT_SETTLE_MS;
+    const first_due = clock.Ticks.now().ms + CHAT_SETTLE_MS;
     for (CHAT_STEPS, 0..) |step, step_index| {
         const due = first_due + @as(u64, step_index) * CHAT_INTERVAL_MS;
         const expect = try fillNames(arena, step.expect, near, far);
@@ -200,7 +200,7 @@ fn startChatAlerts(fleet: *Fleet, arena: std.mem.Allocator) !void {
 fn startSystemColors(fleet: *Fleet, index: usize) !void {
     const client = &fleet.clients.items[index];
     _ = fleet.schedule.cancel(client.name, .route);
-    const now = win32.Ticks.now().ms;
+    const now = clock.Ticks.now().ms;
     for (COLOR_STEPS, 0..) |step, step_index| {
         const due = now + @as(u64, step_index) * COLOR_INTERVAL_MS;
         try fleet.schedule.add(due, client.name, .scenario, .{ .move = .{ .system = step.system } });
@@ -237,7 +237,7 @@ fn startTravelMode(fleet: *Fleet, group: []const usize, straggler: usize) !void 
 }
 
 fn startAlertStorm(fleet: *Fleet, group: []const usize) !void {
-    const now = win32.Ticks.now().ms;
+    const now = clock.Ticks.now().ms;
     for (group) |index| {
         const name = fleet.clients.items[index].name;
         for (STORM_ALERTS, 0..) |alert, alert_index| {

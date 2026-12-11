@@ -1,6 +1,7 @@
 //! CPU, RAM and VRAM use of each EVE client's process.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const scout = @import("../clients/scout.zig");
 const log = @import("../log.zig");
 
@@ -22,7 +23,7 @@ pub const ProcessResourceStats = struct {
 
 const CpuSample = struct {
     cpu_time_ms: u64,
-    wall_time: win32.Ticks,
+    wall_time: clock.Ticks,
 };
 
 const VramQuery = struct {
@@ -81,7 +82,7 @@ pub const ResourceTracker = struct {
     }
 
     /// Too costly for every timer tick; call it on a throttled interval.
-    pub fn sampleAll(self: *ResourceTracker, windows: []const scout.EveWindow, now: win32.Ticks) void {
+    pub fn sampleAll(self: *ResourceTracker, windows: []const scout.EveWindow, now: clock.Ticks) void {
         for (windows) |eve_window| {
             if (eve_window.process_id == 0) continue;
             self.sampleCpuAndRam(eve_window.process_id, now);
@@ -94,7 +95,7 @@ pub const ResourceTracker = struct {
         self.pruneStale(windows);
     }
 
-    fn sampleCpuAndRam(self: *ResourceTracker, process_id: win32.DWORD, now: win32.Ticks) void {
+    fn sampleCpuAndRam(self: *ResourceTracker, process_id: win32.DWORD, now: clock.Ticks) void {
         // Not logged: this runs every sample, and fails only for a client that has just closed.
         const handle = win32.OpenProcess(win32.PROCESS_QUERY_LIMITED_INFORMATION, win32.FALSE, process_id) orelse return;
         defer _ = win32.CloseHandle(handle);

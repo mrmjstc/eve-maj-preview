@@ -1,6 +1,7 @@
 //! Moving clients to their saved window positions, then correcting them if EVE moves its window while it loads.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const actions = @import("actions.zig");
 const log = @import("../log.zig");
@@ -10,7 +11,7 @@ const slog = log.Scoped("auto_move");
 const PendingAutoMove = struct {
     hwnd: win32.HWND,
     target: config_mod.Position,
-    last_move: win32.Ticks,
+    last_move: clock.Ticks,
     remaining_check_count: u8,
     last_seen_position: ?win32.POINT = null,
 };
@@ -41,7 +42,7 @@ pub const Verifier = struct {
         const entry: PendingAutoMove = .{
             .hwnd = hwnd,
             .target = actions.clampOntoScreen(position),
-            .last_move = win32.Ticks.now(),
+            .last_move = clock.Ticks.now(),
             .remaining_check_count = config.auto_move_position.verify_count,
         };
         for (self.pending.items) |*existing| {
@@ -57,7 +58,7 @@ pub const Verifier = struct {
 
     /// Corrects a window once it stops moving between two polls; correcting mid-move would re-grab focus each time and make clients jump.
     pub fn verify(self: *Verifier, config: *const config_mod.Config) void {
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         var i: usize = 0;
         while (i < self.pending.items.len) {
             const entry = &self.pending.items[i];

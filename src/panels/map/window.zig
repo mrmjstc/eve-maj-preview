@@ -1,6 +1,7 @@
 //! The Map Panel's window: its settings, the regions it shows, and drawing each frame.
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
+const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const panel_window = @import("../../platform/panel_window.zig");
 const config_mod = @import("../../config.zig");
@@ -238,7 +239,7 @@ pub const MapPanelWindow = struct {
     /// selectSystem, then ripples it once so the eye finds it.
     pub fn pingSystem(self: *MapPanelWindow, system: SystemIndex) void {
         self.selectSystem(system);
-        self.state.ping = .{ .system = system, .started_ms = win32.Ticks.now().ms };
+        self.state.ping = .{ .system = system, .started_ms = clock.Ticks.now().ms };
     }
 
     fn isIntelInside(self: *const MapPanelWindow) bool {
@@ -826,7 +827,7 @@ pub const MapPanelWindow = struct {
         self.listTimers(scene);
         self.listPinned();
         self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         var entry_buffer: [history.CAPACITY]history.Entry = undefined;
         const intel_entries = self.intelEntries(&entry_buffer);
         const signature = self.computeRenderSignature(scene, now_ms, intel_entries);
@@ -977,7 +978,7 @@ fn savedRegionIds(map_settings: *const config_mod.MapPanel) [layout.MAX_REGIONS]
 }
 
 fn showDropped(destinations: *Destinations, dropped: RegionIndex) void {
-    destinations.showInfo(.print("Dropped {s}: the map shows {d} regions at most", .{ universe.regionName(dropped), layout.MAX_REGIONS }), win32.Ticks.now().ms);
+    destinations.showInfo(.print("Dropped {s}: the map shows {d} regions at most", .{ universe.regionName(dropped), layout.MAX_REGIONS }), clock.Ticks.now().ms);
 }
 
 /// Padded with 0 past the regions shown, as the settings save it.

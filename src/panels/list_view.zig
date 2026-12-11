@@ -1,6 +1,7 @@
 //! The client list: one compact panel with a row per client, in place of or beside the thumbnail windows.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const config_mod = @import("../config.zig");
@@ -91,7 +92,7 @@ const Focus = struct {
     active_hwnd: ?win32.HWND,
     dragged_hwnd: ?win32.HWND,
     /// Which phase a flashing alert's border is in.
-    now: win32.Ticks,
+    now: clock.Ticks,
 
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
@@ -476,7 +477,7 @@ pub const ListWindow = struct {
         try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
-        const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd, .now = win32.Ticks.now() };
+        const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd, .now = clock.Ticks.now() };
         const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.allocator, clients.len);
         try self.look_keys.resize(self.panel.allocator, clients.len);

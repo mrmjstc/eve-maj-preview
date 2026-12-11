@@ -1,6 +1,7 @@
 //! Finds EVE client windows and the character in each, via WinEvent hooks between periodic scans.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const log = @import("../log.zig");
 
@@ -28,7 +29,7 @@ pub const EveWindow = struct {
     /// When this window last went to the login screen, from Scout.next_logout_order; 0 while logged in.
     logged_out_order: u64 = 0,
     /// Zero at the login screen and for filter windows.
-    logged_in_at: win32.Ticks = .{},
+    logged_in_at: clock.Ticks = .{},
     /// False while logged_in_at is when the character was first seen rather than when it logged in.
     is_login_time_exact: bool = false,
 };
@@ -39,7 +40,7 @@ pub const NameChange = struct {
     old_name: []const u8,
     /// Owned; freed by UpdateResult.deinit.
     new_name: []const u8,
-    logged_in_at: win32.Ticks,
+    logged_in_at: clock.Ticks,
 };
 
 /// character_name isn't unique (several windows can report "EVE"), so hwnd travels with it.
@@ -339,7 +340,7 @@ pub const Scout = struct {
     }
 
     /// Null if `started_at_seconds` (UTC Unix) is outside the client's lifetime.
-    pub fn backdateLogin(self: *Scout, hwnd: win32.HWND, started_at_seconds: i64, now_seconds: i64) ?win32.Ticks {
+    pub fn backdateLogin(self: *Scout, hwnd: win32.HWND, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
         const index = self.indexOf(hwnd) orelse return null;
         const eve_window = &self.windows.items[index];
         if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return null;
@@ -355,7 +356,7 @@ pub const Scout = struct {
         }
 
         const session_ms: u64 = @intCast((now_seconds - started_at_seconds) * std.time.ms_per_s);
-        const backdated: win32.Ticks = .{ .ms = win32.Ticks.now().ms -| session_ms };
+        const backdated: clock.Ticks = .{ .ms = clock.Ticks.now().ms -| session_ms };
         if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return null;
 
         eve_window.logged_in_at = backdated;
@@ -445,8 +446,8 @@ fn extractCharacterName(title: []const u8) []const u8 {
     return if (name.len == 0) title else name;
 }
 
-fn loginTime(is_eve_client: bool, character_name: []const u8) win32.Ticks {
-    return if (is_eve_client and !isGenericCharacterName(character_name)) win32.Ticks.now() else .{};
+fn loginTime(is_eve_client: bool, character_name: []const u8) clock.Ticks {
+    return if (is_eve_client and !isGenericCharacterName(character_name)) clock.Ticks.now() else .{};
 }
 
 fn freeClosedWindows(allocator: std.mem.Allocator, list: *std.ArrayList(ClosedWindow)) void {

@@ -413,7 +413,7 @@ pub const Fleet = struct {
         }
         var route_buffer: [ROUTE_JUMPS][lines.MAX_SYSTEM_NAME_LENGTH]u8 = undefined;
         var from = client.system;
-        const now = win32.Ticks.now().ms;
+        const now = clock_mod.Ticks.now().ms;
         for (&route_buffer, 0..) |*buffer, step_index| {
             const system = self.randomNeighbour(from, buffer);
             from = system;
@@ -444,7 +444,7 @@ pub const Fleet = struct {
     /// Runs what's due; returns whether anything did, so the view redraws.
     pub fn tick(self: *Fleet) bool {
         var is_changed = self.poll();
-        const now = win32.Ticks.now().ms;
+        const now = clock_mod.Ticks.now().ms;
         while (self.schedule.takeDue(now)) |step| {
             defer self.schedule.free(step);
             self.runStep(step);
@@ -527,10 +527,10 @@ pub const Fleet = struct {
             client.is_exit_expected = true;
             _ = win32.PostMessageA(hwnd, win32.WM_CLOSE, 0, 0);
         }
-        const deadline = win32.Ticks.now().ms + CLOSE_WAIT_MS;
+        const deadline = clock_mod.Ticks.now().ms + CLOSE_WAIT_MS;
         for (self.clients.items) |*client| {
             const process = client.process orelse continue;
-            const remaining = deadline -| win32.Ticks.now().ms;
+            const remaining = deadline -| clock_mod.Ticks.now().ms;
             if (win32.WaitForSingleObject(process, @intCast(remaining)) != win32.WAIT_OBJECT_0) {
                 if (!win32.toBool(win32_sim.TerminateProcess(process, 0))) slog.warn("Failed to end client '{s}' on exit: error {d}", .{ client.name, win32.GetLastError() });
             }
@@ -540,7 +540,7 @@ pub const Fleet = struct {
     }
 
     fn scheduleBurst(self: *Fleet, name: []const u8, burst: Burst) !void {
-        const now = win32.Ticks.now().ms;
+        const now = clock_mod.Ticks.now().ms;
         switch (burst) {
             .mining => for (lines.MINING_REPLAY, 0..) |replayed, replay_index| {
                 try self.schedule.add(now + @as(u64, replayed.offset_seconds) * std.time.ms_per_s, name, .mining, .{ .mining = replay_index });

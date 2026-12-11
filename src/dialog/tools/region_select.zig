@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
+const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
 const vk = @import("../../platform/virtual_keys.zig");
@@ -120,7 +121,7 @@ const Session = struct {
     /// The one monitor a selection is confined to, so it can't spill into the gap between monitors of different sizes.
     bounds: win32.RECT = EMPTY_RECT,
     ui_scale: f32 = 1.0,
-    last_redraw: win32.Ticks = .{},
+    last_redraw: clock.Ticks = .{},
 
     is_dragging: bool = false,
     anchor: win32.POINT = .{ .x = 0, .y = 0 },
@@ -223,7 +224,7 @@ pub const Overlay = struct {
 
         const hwnd = self.hwnd.?;
         self.ensureBitmap(width, height);
-        self.session.last_redraw = win32.Ticks.now();
+        self.session.last_redraw = clock.Ticks.now();
         self.redraw();
 
         _ = win32.ShowWindow(hwnd, win32.SW_SHOW);
@@ -662,7 +663,7 @@ pub const Overlay = struct {
     }
 
     fn maybeRedrawThrottled(self: *Overlay) void {
-        const now = win32.Ticks.now();
+        const now = clock.Ticks.now();
         if (now.elapsedSince(self.session.last_redraw) < REDRAW_THROTTLE_MS) return;
         self.session.last_redraw = now;
         self.redraw();

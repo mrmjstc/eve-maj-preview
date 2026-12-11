@@ -1,6 +1,6 @@
 //! The notifications currently shown on a thumbnail.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
 const config = @import("../config.zig");
 
@@ -15,7 +15,7 @@ pub const ActiveNotification = struct {
     /// Owned by the NotificationStack holding it.
     text: []const u8,
     notification_type: notification.Kind,
-    start_time: win32.Ticks,
+    start_time: clock.Ticks,
     duration_ms: u32,
     suppresses_when_focused: bool,
     suppresses_when_clicked: bool,
@@ -29,7 +29,7 @@ pub const ActiveNotification = struct {
     flashes_border: bool = false,
 
     /// `owned_text` must come from the allocator later passed to the stack, which frees it on removal.
-    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, type_config: config.Alert, now: win32.Ticks, duration_ms: u32) ActiveNotification {
+    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, type_config: config.Alert, now: clock.Ticks, duration_ms: u32) ActiveNotification {
         return .{
             .text = owned_text,
             .notification_type = notification_type,
@@ -47,12 +47,12 @@ pub const ActiveNotification = struct {
         };
     }
 
-    pub fn isFlashing(self: ActiveNotification, now: win32.Ticks) bool {
+    pub fn isFlashing(self: ActiveNotification, now: clock.Ticks) bool {
         return self.shows_border and self.flashes_border and now.elapsedSince(self.start_time) < FLASH_TOTAL_MS;
     }
 
     /// Whether the border is in an off phase; false once flashing ends and the border settles steady-on.
-    pub fn isFlashOff(self: ActiveNotification, now: win32.Ticks) bool {
+    pub fn isFlashOff(self: ActiveNotification, now: clock.Ticks) bool {
         if (!self.isFlashing(now)) return false;
         return (now.elapsedSince(self.start_time) / FLASH_PHASE_MS) % 2 == 1;
     }
@@ -65,7 +65,7 @@ pub const NotificationStack = struct {
     /// Bumped on every change, so a render can tell the entries changed without reading text that may since have been freed.
     revision: u32 = 0,
     /// Suppressed attempts don't update this, so throttle_ms anchors to the last one actually displayed.
-    last_shown_by_type: std.enums.EnumArray(notification.Kind, win32.Ticks) = .initFill(.{}),
+    last_shown_by_type: std.enums.EnumArray(notification.Kind, clock.Ticks) = .initFill(.{}),
 
     pub fn items(self: *const NotificationStack) []const ActiveNotification {
         return self.entries[0..self.entry_count];
@@ -95,13 +95,13 @@ pub const NotificationStack = struct {
         return false;
     }
 
-    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.Kind, throttle_ms: u32, now: win32.Ticks) bool {
+    pub fn isThrottled(self: *const NotificationStack, notification_type: notification.Kind, throttle_ms: u32, now: clock.Ticks) bool {
         if (throttle_ms == 0) return false;
         const last = self.last_shown_by_type.get(notification_type);
         return !last.isZero() and now.elapsedSince(last) < throttle_ms;
     }
 
-    pub fn markShown(self: *NotificationStack, notification_type: notification.Kind, now: win32.Ticks) void {
+    pub fn markShown(self: *NotificationStack, notification_type: notification.Kind, now: clock.Ticks) void {
         self.last_shown_by_type.set(notification_type, now);
     }
 
@@ -142,7 +142,7 @@ pub const NotificationStack = struct {
     }
 
     /// Whether a flash or an expiry changes how it's drawn within `window_ms`.
-    pub fn changesWithin(self: *const NotificationStack, now: win32.Ticks, window_ms: u64) bool {
+    pub fn changesWithin(self: *const NotificationStack, now: clock.Ticks, window_ms: u64) bool {
         for (self.items()) |entry| {
             if (entry.isFlashing(now)) return true;
             if (entry.duration_ms > 0 and now.elapsedSince(entry.start_time) + window_ms >= entry.duration_ms) return true;
@@ -151,9 +151,9 @@ pub const NotificationStack = struct {
     }
 
     /// Returns whether anything expired; duration_ms == 0 means permanent.
-    pub fn expire(self: *NotificationStack, allocator: std.mem.Allocator, now: win32.Ticks) bool {
+    pub fn expire(self: *NotificationStack, allocator: std.mem.Allocator, now: clock.Ticks) bool {
         const Context = struct {
-            now: win32.Ticks,
+            now: clock.Ticks,
             fn shouldRemove(context: @This(), entry: ActiveNotification) bool {
                 return entry.duration_ms > 0 and context.now.elapsedSince(entry.start_time) >= entry.duration_ms;
             }

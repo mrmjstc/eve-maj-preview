@@ -1,4 +1,4 @@
-//! The local wall-clock time, on Windows and on Linux.
+//! The local wall-clock time and the monotonic tick count, on Windows and on Linux.
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
@@ -12,6 +12,28 @@ pub const LocalTime = struct {
     minute: u8,
     second: u8,
     millisecond: u16,
+};
+
+/// Monotonic milliseconds since boot, a type of its own so a wall-clock time can't be compared against it by mistake.
+pub const Ticks = struct {
+    ms: u64 = 0,
+
+    /// Zero on Linux if the clock can't be read.
+    pub fn now() Ticks {
+        if (builtin.os.tag == .windows) return .{ .ms = win32.GetTickCount64() };
+        var since_boot: std.c.timespec = undefined;
+        if (std.c.clock_gettime(.BOOTTIME, &since_boot) != 0) return .{};
+        return .{ .ms = @as(u64, @intCast(since_boot.sec)) * std.time.ms_per_s + @as(u64, @intCast(@divTrunc(since_boot.nsec, std.time.ns_per_ms))) };
+    }
+
+    /// In ms; 0 if `earlier` is somehow later.
+    pub fn elapsedSince(self: Ticks, earlier: Ticks) u64 {
+        return self.ms -| earlier.ms;
+    }
+
+    pub fn isZero(self: Ticks) bool {
+        return self.ms == 0;
+    }
 };
 
 /// libc's broken-down time, the same layout in glibc and musl.
