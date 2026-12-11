@@ -1,6 +1,7 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
 const win32 = @import("../platform/win32.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_id = @import("../platform/window_id.zig");
 const app = @import("../app.zig");
 const membership = @import("../hotkeys/membership.zig");
 const activation = @import("activation.zig");
@@ -8,6 +9,7 @@ const thumbnail_drag = @import("../drag/thumbnail.zig");
 const window = @import("../thumbnail/window.zig");
 const log = @import("../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");
 
 const ClickModifier = enum { none, shift, ctrl };
@@ -15,39 +17,39 @@ const ClickModifier = enum { none, shift, ctrl };
 /// A left press waiting for its release when clicks trigger on mouse-up; right-click drags instead.
 const ClickState = struct {
     is_pending: bool = false,
-    hwnd: ?win32.HWND = null,
-    source_hwnd: ?win32.HWND = null,
+    target: ?WindowId = null,
+    source: ?WindowId = null,
     modifier: ClickModifier = .none,
 };
 
 var g_click_state: ClickState = .{};
 
-/// A left press on `hwnd` for `source_hwnd`'s client: activates it, or with Shift or Ctrl toggles its exclusion or check mark.
-pub fn press(hwnd: win32.HWND, source_hwnd: win32.HWND) void {
+/// A left press on `target` for `source`'s client: activates it, or with Shift or Ctrl toggles its exclusion or check mark.
+pub fn press(target: WindowId, source: WindowId) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
     const modifier: ClickModifier = if (win32.isShiftPressed()) .shift else if (win32.isCtrlPressed()) .ctrl else .none;
 
     if (thumbnail_set.config.interaction.click_trigger == .mouse_down) {
-        dispatchClick(source_hwnd, modifier);
+        dispatchClick(source, modifier);
     } else {
         g_click_state = .{
             .is_pending = true,
-            .hwnd = hwnd,
-            .source_hwnd = source_hwnd,
+            .target = target,
+            .source = source,
             .modifier = modifier,
         };
     }
 }
 
-/// A left release on `hwnd`, completing a press made there while clicks trigger on mouse-up.
-pub fn release(hwnd: win32.HWND) void {
+/// A left release on `target`, completing a press made there while clicks trigger on mouse-up.
+pub fn release(target: WindowId) void {
     const click = g_click_state;
     g_click_state = .{};
 
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or !click.is_pending or click.hwnd != hwnd) return;
-    if (click.source_hwnd) |source_hwnd| dispatchClick(source_hwnd, click.modifier);
+    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or !click.is_pending or click.target != target) return;
+    if (click.source) |source| dispatchClick(source, click.modifier);
 }
 
 /// False when it's Default or fails to load, so Windows sets the class cursor.
@@ -129,44 +131,44 @@ fn raiseTextOverlay(hwnd: win32.HWND) void {
     topmost.restoreCeiling();
 }
 
-fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
+fn handleThumbnailShiftClick(running: *app.App, source: WindowId) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
     if (!thumbnail_set.config.exclusion.enable_shift_click_exclude) {
         // A plain click rather than swallowing the input.
-        activation.activate(running, .fromHwnd(source_hwnd));
+        activation.activate(running, source);
         return;
     }
 
-    membership.toggleExclusion(&running.commands(), .fromHwnd(source_hwnd));
+    membership.toggleExclusion(&running.commands(), source);
     // Now rather than on the next tick, so the exclusion shows at once.
     thumbnail_set.renderDirtyThumbnails(null);
 }
 
-fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
+fn handleThumbnailCtrlClick(running: *app.App, source: WindowId) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
     if (!thumbnail_set.config.check_mark.enable_ctrl_click_check) {
-        activation.activate(running, .fromHwnd(source_hwnd));
+        activation.activate(running, source);
         return;
     }
 
-    membership.toggleCheckMark(&running.commands(), .fromHwnd(source_hwnd));
+    membership.toggleCheckMark(&running.commands(), source);
     thumbnail_set.renderDirtyThumbnails(null);
 }
 
-fn dispatchClick(source_hwnd: win32.HWND, modifier: ClickModifier) void {
+fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
     const running = app.g_app orelse return;
     switch (modifier) {
-        .none => activation.activate(running, .fromHwnd(source_hwnd)),
-        .shift => handleThumbnailShiftClick(running, source_hwnd),
-        .ctrl => handleThumbnailCtrlClick(running, source_hwnd),
+        .none => activation.activate(running, source),
+        .shift => handleThumbnailShiftClick(running, source),
+        .ctrl => handleThumbnailCtrlClick(running, source),
     }
 }
 
 fn handleLButtonDown(hwnd: win32.HWND) void {
     const source_hwnd = window.sourceHwnd(hwnd) orelse return;
-    press(hwnd, source_hwnd);
+    press(.fromHwnd(hwnd), .fromHwnd(source_hwnd));
 }
 
 fn handleMouseMove(hwnd: win32.HWND) void {
@@ -185,7 +187,7 @@ fn handleMouseMove(hwnd: win32.HWND) void {
 fn handleSharedMessage(hwnd: win32.HWND, msg: win32.UINT, lParam: win32.LPARAM, is_text_overlay: bool) ?win32.LRESULT {
     switch (msg) {
         win32.WM_LBUTTONDOWN => handleLButtonDown(hwnd),
-        win32.WM_LBUTTONUP => release(hwnd),
+        win32.WM_LBUTTONUP => release(.fromHwnd(hwnd)),
         win32.WM_RBUTTONDOWN => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, hwnd, lParam),
         // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one ReleaseCapture sends.
         win32.WM_RBUTTONUP, win32.WM_CAPTURECHANGED => {

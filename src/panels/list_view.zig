@@ -5,6 +5,7 @@ const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
@@ -40,6 +41,7 @@ const Roster = roster_mod.Roster;
 const ThumbnailSet = set.ThumbnailSet;
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const WindowId = window_id.WindowId;
+const WindowEvent = window_event.WindowEvent;
 const Line = list_look.Line;
 const Box = box.Box;
 const slog = log.Scoped("list_view");
@@ -60,8 +62,8 @@ const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
 
 /// thumbnail_input's, passed in by App, so rows click like thumbnails without panels/ importing input code.
 pub const RowInput = struct {
-    press: *const fn (hwnd: win32.HWND, source_hwnd: win32.HWND) void,
-    release: *const fn (hwnd: win32.HWND) void,
+    press: *const fn (target: WindowId, source: WindowId) void,
+    release: *const fn (target: WindowId) void,
     /// False when Windows should set the class cursor.
     apply_hover_cursor: *const fn () bool,
 };
@@ -318,35 +320,20 @@ pub const ListWindow = struct {
         panel_section.savePosition(self.store, SETTINGS_SECTION, &self.panel);
     }
 
-    /// Null for a message left to Windows.
-    pub fn handleMessage(self: *ListWindow, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
-        _ = wParam;
-        switch (msg) {
-            win32.WM_MOUSEMOVE => {
-                self.hoverRow(self.rowSourceAt(win32.lparamX(lParam), win32.lparamY(lParam)));
-                return 0;
+    /// False for an event left to the OS.
+    pub fn handleEvent(self: *ListWindow, event: WindowEvent) bool {
+        switch (event) {
+            .pointer_move => |point| self.hoverRow(self.rowSourceAt(point.x, point.y)),
+            .pointer_leave => self.hoverRow(null),
+            .left_press => |point| {
+                const source = self.rowSourceAt(point.x, point.y) orelse return true;
+                self.row_input.press(self.panel.windowId(), source);
             },
-            win32.WM_MOUSELEAVE => {
-                self.hoverRow(null);
-                return 0;
-            },
-            win32.WM_LBUTTONDOWN => {
-                const source = self.rowSourceAt(win32.lparamX(lParam), win32.lparamY(lParam)) orelse return 0;
-                self.row_input.press(hwnd, source.toHwnd());
-                return 0;
-            },
-            win32.WM_LBUTTONUP => {
-                self.row_input.release(hwnd);
-                return 0;
-            },
-            win32.WM_SETCURSOR => {
-                // Rows only: the header is the drag handle.
-                const hit_test: win32.LRESULT = @as(u16, @truncate(@as(usize, @bitCast(lParam))));
-                if (hit_test == win32.HTCLIENT and self.row_input.apply_hover_cursor()) return 1;
-                return null;
-            },
-            else => return null,
+            .left_release => self.row_input.release(self.panel.windowId()),
+            .set_cursor => return self.row_input.apply_hover_cursor(),
+            .capture_lost, .timer, .move_ended, .caption_double_click => return false,
         }
+        return true;
     }
 
     /// Assigns a unique colour the first time a name or system needs one, as the thumbnails do.

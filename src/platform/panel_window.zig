@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const topmost = @import("topmost.zig");
+const window_id = @import("window_id.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("panel_window");
@@ -252,6 +253,10 @@ pub const PanelWindow = struct {
     pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
+    }
+
+    pub fn windowId(self: *const PanelWindow) window_id.WindowId {
+        return .fromHwnd(self.hwnd);
     }
 
     /// Asks for one pointer_leave when the pointer next leaves; false if it couldn't be armed.

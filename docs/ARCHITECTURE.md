@@ -304,7 +304,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
-  - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag, snapping, saving where they landed.
+  - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag, snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
   - `panel_section.zig`: their shared settings (keep on top, lock, opacity, folding, position), changed through `ProfileStore.updateSection`.
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
@@ -646,7 +646,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/monitor_id.zig` | `MonitorId`: a display as shared code holds it, with `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect` and `dpi`; `layout/monitors.zig` enumerates displays on top of it. |
-| `platform/window_event.zig` | `WindowEvent`: a window's input (pointer, presses, capture, timers) decoded from the OS's messages, so a panel's `handle(event)` doesn't read them; the panel menu uses it so far. |
+| `platform/window_event.zig` | `WindowEvent`: a window's input (pointer, presses, capture, timers) decoded from the OS's messages, so a panel's `handle(event)` doesn't read them; the panel menu and header panels use it so far. |
 | `platform/window_id.zig` | `WindowId`: another app's window as shared code holds it, an `HWND` on Windows and an X11 window on Linux, with what shared code asks of it (`exists`, `isMinimized`, `requestClose`, `foreground`). Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it; only Windows-specific code converts back to an `HWND`. |
 | `platform/wic.zig` | Image decoding (portraits, alliance logos). |
 | `util/` | Small shared helpers. Threads: spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`). Files: crash-safe writes (`atomic_file.zig`). Drawing: pixel buffers (`pixel_buffer.zig`, `rgba.zig`), rectangles (`box.zig`), colour math and OKLab picks (`color.zig`), and the font GDI realized (`selected_font.zig`). Text: strings, number format, UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`). Time: tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`). |

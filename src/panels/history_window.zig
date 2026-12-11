@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const history_mod = @import("../notifications/history.zig");
 const header_panel = @import("header_panel.zig");
@@ -20,6 +21,7 @@ const box = @import("../util/box.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("history_window");
 
 /// What a render hands its panel's `Content.draw`.
@@ -179,21 +181,15 @@ pub fn HistoryWindow(comptime Content: type) type {
             };
         }
 
-        pub fn onLeftClick(self: *Self, x: i32, y: i32) void {
-            if (self.section().collapsed) return;
-            Content.onLeftClick(self, x, y);
-        }
-
-        /// Null for a message left to Windows.
-        pub fn handleMessage(self: *Self, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
-            _ = hwnd;
-            _ = wParam;
-            switch (msg) {
-                win32.WM_MOUSEMOVE => Content.onMouseMove(self, win32.lparamX(lParam), win32.lparamY(lParam)),
-                win32.WM_MOUSELEAVE => Content.onMouseLeave(self),
-                else => {},
+        /// False for an event left to the OS.
+        pub fn handleEvent(self: *Self, event: WindowEvent) bool {
+            switch (event) {
+                .pointer_move => |point| Content.onMouseMove(self, point.x, point.y),
+                .pointer_leave => Content.onMouseLeave(self),
+                .left_press => |point| if (!self.section().collapsed) Content.onLeftClick(self, point.x, point.y),
+                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => return false,
             }
-            return null;
+            return true;
         }
 
         /// From the last render.

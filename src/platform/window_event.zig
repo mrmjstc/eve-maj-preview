@@ -15,6 +15,12 @@ pub const WindowEvent = union(enum) {
     capture_lost,
     /// A PanelWindow.startTimer timer with this ID fired.
     timer: usize,
+    /// The pointer is over the client area; the handler says whether it set the cursor, else the window's own is shown.
+    set_cursor,
+    /// The user finished moving or resizing the window.
+    move_ended,
+    /// A double click on the part the window is dragged by.
+    caption_double_click,
 
     /// Null for a message panels don't handle.
     pub fn fromMessage(msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?WindowEvent {
@@ -26,10 +32,22 @@ pub const WindowEvent = union(enum) {
             win32.WM_LBUTTONUP => .{ .left_release = point },
             win32.WM_CAPTURECHANGED => .capture_lost,
             win32.WM_TIMER => .{ .timer = wParam },
+            win32.WM_SETCURSOR => if (setCursorHitTest(lParam) == win32.HTCLIENT) .set_cursor else null,
+            win32.WM_EXITSIZEMOVE => .move_ended,
+            win32.WM_NCLBUTTONDBLCLK => if (wParam == @as(win32.WPARAM, @intCast(win32.HTCAPTION))) .caption_double_click else null,
             else => null,
         };
     }
+
+    /// What the window procedure returns for an event its handler took.
+    pub fn handledResult(self: WindowEvent) win32.LRESULT {
+        return if (self == .set_cursor) win32.TRUE else 0;
+    }
 };
+
+fn setCursorHitTest(lParam: win32.LPARAM) win32.LRESULT {
+    return @as(u16, @truncate(@as(usize, @bitCast(lParam))));
+}
 
 const testing = std.testing;
 
@@ -48,4 +66,9 @@ test "a press decodes to its point, negative coordinates included" {
 test "a timer decodes to its ID, and other messages to null" {
     try testing.expectEqual(WindowEvent{ .timer = 3 }, WindowEvent.fromMessage(win32.WM_TIMER, 3, 0));
     try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_PAINT, 0, 0));
+}
+
+test "a cursor request decodes only over the client area" {
+    try testing.expectEqual(WindowEvent.set_cursor, WindowEvent.fromMessage(win32.WM_SETCURSOR, 0, win32.HTCLIENT));
+    try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_SETCURSOR, 0, win32.HTCAPTION));
 }

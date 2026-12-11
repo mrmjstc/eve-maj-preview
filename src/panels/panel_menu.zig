@@ -238,8 +238,8 @@ pub const PanelMenu = struct {
         }
     }
 
-    /// The menu's input, as its window decodes it.
-    fn handle(self: *PanelMenu, event: WindowEvent) void {
+    /// The menu's input, as its window decodes it; false for an event left to the OS.
+    fn handle(self: *PanelMenu, event: WindowEvent) bool {
         switch (event) {
             .pointer_move => |point| self.onPointerMove(point.x, point.y),
             .pointer_leave => {
@@ -253,7 +253,9 @@ pub const PanelMenu = struct {
             .left_release => |point| self.onRelease(point.x),
             .capture_lost => self.onCaptureLost(),
             .timer => |id| if (id == POLL_TIMER_ID) self.poll(),
+            .set_cursor, .move_ended, .caption_double_click => return false,
         }
+        return true;
     }
 
     fn onPointerMove(self: *PanelMenu, x: i32, y: i32) void {
@@ -384,8 +386,8 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     // The menu paints its whole layered window, so there's no background to erase.
     if (msg == win32.WM_ERASEBKGND) return win32.TRUE;
     const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    menu.handle(event);
-    return 0;
+    if (!menu.handle(event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return event.handledResult();
 }
 
 fn fillLit(canvas: Canvas, row_box: Box) void {
