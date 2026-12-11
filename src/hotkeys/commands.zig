@@ -125,22 +125,18 @@ pub const Commands = struct {
                 membership.assignHoveredToGroup(self, active_set, assign.group_index);
             },
             .minimize_group => |minimize| {
-                if (builtin.os.tag != .windows) return notOnLinux("Minimize group");
                 slog.info("Minimize group hotkey pressed", .{});
                 actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
-                if (builtin.os.tag != .windows) return notOnLinux("Close group");
                 slog.info("Close group hotkey pressed", .{});
                 actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
-                if (builtin.os.tag != .windows) return notOnLinux("Minimize all");
                 slog.info("Minimize all hotkey pressed", .{});
                 actions.minimizeAllClients(self.scout.getWindows(), self.live());
             },
             .close_all => {
-                if (builtin.os.tag != .windows) return notOnLinux("Close all");
                 slog.info("Close all hotkey pressed", .{});
                 actions.closeAllClients(self.scout.getWindows(), self.live(), self.exclusions);
             },
@@ -171,7 +167,6 @@ pub const Commands = struct {
             .next_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, true)),
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
-                if (builtin.os.tag != .windows) return notOnLinux("Move to saved positions");
                 slog.info("Move to saved positions hotkey pressed", .{});
                 actions.moveAllClientsToSavedPositions(self.scout.getWindows(), self.live(), &self.notifier);
             },

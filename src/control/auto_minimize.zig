@@ -1,6 +1,5 @@
 //! Minimizing EVE clients left inactive, and the hotkey and tray toggle for it.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -145,7 +144,7 @@ pub const AutoMinimizer = struct {
             if (!client.window.exists()) continue;
 
             // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
-            animation.showClient(config, client.window.toHwnd(), win32.SW_FORCEMINIMIZE);
+            animation.minimizeClient(config, client.window);
             client.minimize_requested_at = now;
             slog.info("Auto-minimized {s} (inactive {}ms)", .{ client.character_name, facts.inactive_ms });
         }

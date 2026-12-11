@@ -1,6 +1,8 @@
-//! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized, and activating or closing one.
+//! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized or maximized, and activating, minimizing, moving or closing one.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const displays = @import("displays.zig");
+const win32 = @import("../win32.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
@@ -8,6 +10,11 @@ const slog = log.Scoped("x11");
 
 /// EWMH's source indication for a request from a pager, which window managers honour without focus-stealing checks.
 const SOURCE_PAGER = 2;
+/// _NET_MOVERESIZE_WINDOW's flags: the frame's top-left corner as the reference point, with x and y given, from a pager.
+const MOVE_FLAGS = NORTH_WEST_GRAVITY | (1 << 8) | (1 << 9) | (SOURCE_PAGER << 12);
+const NORTH_WEST_GRAVITY = 1;
+/// _NET_WM_STATE's action to take a state off.
+const STATE_REMOVE = 0;
 
 /// A minimized window activate restored, to focus once the window manager shows it; main thread only.
 var g_restoring: ?xlib.Window = null;
@@ -21,12 +28,41 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
 }
 
 pub fn isMinimized(connection: *const Connection, window: xlib.Window) bool {
-    const states = connection.property(window, connection.atoms.net_wm_state, xlib.XA_ATOM) orelse return false;
-    defer states.free();
-    for (states.longs()) |state| {
-        if (state == connection.atoms.net_wm_state_hidden) return true;
-    }
-    return false;
+    return hasState(connection, window, connection.atoms.net_wm_state_hidden);
+}
+
+/// Either way, across or down.
+pub fn isMaximized(connection: *const Connection, window: xlib.Window) bool {
+    return hasState(connection, window, connection.atoms.net_wm_state_maximized_horz) or hasState(connection, window, connection.atoms.net_wm_state_maximized_vert);
+}
+
+/// Through the ICCCM's iconify request, which every window manager takes.
+pub fn minimize(connection: *const Connection, window: xlib.Window) !void {
+    if (xlib.XIconifyWindow(connection.display, window, xlib.XDefaultScreen(connection.display)) == 0) return error.IconifyFailed;
+}
+
+/// Back from minimized, which activates it as Windows' restore does, and from maximized.
+pub fn restore(connection: *const Connection, window: xlib.Window) !void {
+    if (isMinimized(connection, window)) try activate(connection, window);
+    if (!isMaximized(connection, window)) return;
+    const atoms = connection.atoms;
+    try sendToWindowManager(connection, window, atoms.net_wm_state, .{ STATE_REMOVE, @intCast(atoms.net_wm_state_maximized_horz), @intCast(atoms.net_wm_state_maximized_vert), SOURCE_PAGER, 0 });
+}
+
+/// Places the window manager's frame, not the client inside it, with its top-left corner at `x`, `y`, as Windows places a window.
+pub fn moveTo(connection: *const Connection, window: xlib.Window, x: i32, y: i32) !void {
+    try sendToWindowManager(connection, window, connection.atoms.net_moveresize_window, .{ MOVE_FLAGS, x, y, 0, 0 });
+}
+
+/// The window manager's frame around the client, or the client alone without _NET_FRAME_EXTENTS; null if it's gone.
+pub fn frameRect(connection: *const Connection, window: xlib.Window) ?win32.RECT {
+    const client = displays.windowRect(window) orelse return null;
+    const extents = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return client;
+    defer extents.free();
+    const sides = extents.longs();
+    if (sides.len < 4) return client;
+    // Left, right, top and bottom, in that order.
+    return .{ .left = client.left - @as(i32, @intCast(sides[0])), .right = client.right + @as(i32, @intCast(sides[1])), .top = client.top - @as(i32, @intCast(sides[2])), .bottom = client.bottom + @as(i32, @intCast(sides[3])) };
 }
 
 /// Raises and focuses `window`, restoring it if it's minimized; a restored window is focused through handleEvent.
@@ -68,4 +104,13 @@ fn sendToWindowManager(connection: *const Connection, window: xlib.Window, messa
     } };
     if (xlib.XSendEvent(connection.display, connection.root, 0, xlib.SubstructureRedirectMask | xlib.SubstructureNotifyMask, &event) == 0) return error.SendEventFailed;
     connection.flush();
+}
+
+fn hasState(connection: *const Connection, window: xlib.Window, wanted: xlib.Atom) bool {
+    const states = connection.property(window, connection.atoms.net_wm_state, xlib.XA_ATOM) orelse return false;
+    defer states.free();
+    for (states.longs()) |state| {
+        if (state == wanted) return true;
+    }
+    return false;
 }

@@ -1,7 +1,11 @@
 //! Actions on EVE clients: minimizing, closing, and moving them to saved positions.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
+const window_id = @import("../platform/window_id.zig");
+const connection_mod = @import("../platform/x11/connection.zig");
+const window_manager = @import("../platform/x11/window_manager.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
 const animation = @import("animation.zig");
@@ -10,6 +14,7 @@ const notifier_mod = @import("../notifications/notifier.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("actions");
 
 /// Kept clear of the screen edges so a restored window's title bar stays grabbable.
@@ -24,7 +29,7 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
 
-        animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE);
+        animation.minimizeClient(config, eve_window.window);
         minimized_count += 1;
         slog.debug("Minimized: {s}", .{eve_window.character_name});
     }
@@ -42,7 +47,9 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     const probe: win32.POINT = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
     const monitor = monitor_id.MonitorId.nearestTo(probe) orelse return position;
     const monitor_rect = monitor.rect() orelse return position;
-    if (!win32.isOnMonitor(probe)) return clampToRect(position, monitor_rect);
+    // The nearest monitor holds the probe unless it's off every screen.
+    const is_on_monitor = probe.x >= monitor_rect.left and probe.x < monitor_rect.right and probe.y >= monitor_rect.top and probe.y < monitor_rect.bottom;
+    if (!is_on_monitor) return clampToRect(position, monitor_rect);
 
     // Windows rescales a DPI-unaware window's position when its corner lands on a monitor of another scale.
     const corner_monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y }) orelse return position;
@@ -51,14 +58,16 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
 }
 
 /// Ignores exclude_from_minimize: a new client is still at the login screen, so it has no character yet.
-pub fn minimizeNewClient(config: *const config_mod.Config, source_hwnd: win32.HWND) void {
-    animation.showClient(config, source_hwnd, win32.SW_FORCEMINIMIZE);
+pub fn minimizeNewClient(config: *const config_mod.Config, source: WindowId) void {
+    animation.minimizeClient(config, source);
     slog.info("Started a new client minimized", .{});
 }
 
 /// Restores a minimized or maximized window first.
-pub fn moveClientToPosition(config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
-    if (!win32.isWindow(hwnd)) return;
+pub fn moveClientToPosition(config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
+    if (!window.exists()) return;
+    if (builtin.os.tag != .windows) return moveOnX11(window, clampOntoScreen(position));
+    const hwnd = window.toHwnd();
 
     var placement: win32.WINDOWPLACEMENT = undefined;
     placement.length = @sizeOf(win32.WINDOWPLACEMENT);
@@ -87,7 +96,7 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
         const position = config.getCharacterWindowPosition(eve_window.character_name) orelse continue;
-        moveClientToPosition(config, eve_window.window.toHwnd(), position);
+        moveClientToPosition(config, eve_window.window, position);
         notifier.notify(eve_window.window, .{ .notification_type = .saved_position_move });
         moved_count += 1;
         slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, position.x, position.y });
@@ -154,7 +163,7 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
         if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
         if (strings.indexOfString(group.characters.items, eve_window.character_name) == null) continue;
         switch (action) {
-            .minimize => animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE),
+            .minimize => animation.minimizeClient(config, eve_window.window),
             .close => if (!closeClient(eve_window)) continue,
         }
         applied_count += 1;
@@ -179,6 +188,13 @@ pub fn closeClient(eve_window: scout.EveWindow) bool {
     };
     slog.debug("Closing: {s}", .{eve_window.character_name});
     return true;
+}
+
+/// Each step logs its own failure, and a failed restore still moves the window.
+fn moveOnX11(window: WindowId, position: config_mod.Position) void {
+    const connection = connection_mod.current() orelse return;
+    window_manager.restore(connection, window.toInt()) catch |err| slog.warn("Failed to restore window {x} before moving it: {}", .{ window.toInt(), err });
+    window_manager.moveTo(connection, window.toInt(), position.x, position.y) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
 }
 
 fn clampToRect(position: config_mod.Position, rect: win32.RECT) config_mod.Position {

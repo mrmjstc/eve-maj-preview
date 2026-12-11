@@ -1,11 +1,22 @@
 //! Minimizing and restoring EVE clients, with Windows' minimize animation off when the profile asks for No Animation.
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
+const connection_mod = @import("../platform/x11/connection.zig");
+const window_manager = @import("../platform/x11/window_manager.zig");
 const config_mod = @import("../config.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("animation");
 
-/// With No Animation, turns the Windows setting off around the call and puts the user's value back.
+/// On X11 the window manager animates it, or not, by its own settings.
+pub fn minimizeClient(config: *const config_mod.Config, window: window_id.WindowId) void {
+    if (builtin.os.tag == .windows) return showClient(config, window.toHwnd(), win32.SW_FORCEMINIMIZE);
+    const connection = connection_mod.current() orelse return;
+    window_manager.minimize(connection, window.toInt()) catch |err| slog.warn("Failed to minimize window {x}: {}", .{ window.toInt(), err });
+}
+
+/// Windows only; with No Animation, turns the Windows setting off around the call and puts the user's value back.
 pub fn showClient(config: *const config_mod.Config, hwnd: win32.HWND, show_command: c_int) void {
     switch (config.interaction.animation_style) {
         .original_animation => _ = win32.ShowWindowAsync(hwnd, show_command),

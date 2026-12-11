@@ -1,6 +1,4 @@
 //! Changes to cycle exclusions, check marks and hotkey-group membership.
-const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
 const window_id = @import("../platform/window_id.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
@@ -32,9 +30,8 @@ pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
     commands.cycle.excluded_index = null;
     commands.roster.bumpByName(character_name);
 
-    // Clients are minimized through Win32 so far.
-    if (builtin.os.tag == .windows and is_excluded and commands.live().exclusion.auto_minimize_excluded) {
-        animation.showClient(commands.live(), source.toHwnd(), win32.SW_FORCEMINIMIZE);
+    if (is_excluded and commands.live().exclusion.auto_minimize_excluded) {
+        animation.minimizeClient(commands.live(), source);
     }
 
     commands.notifier.notify(source, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });

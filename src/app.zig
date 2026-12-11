@@ -517,11 +517,9 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        if (builtin.os.tag == .windows) {
-            self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
-            self.followNewClients();
-            self.syncTaskbarMarks();
-        }
+        if (builtin.os.tag == .windows) self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
+        self.followNewClients();
+        if (builtin.os.tag == .windows) self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
         self.clearLoggedOutMarks(scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
@@ -545,8 +543,7 @@ pub const App = struct {
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
         self.renderListWindow();
-        // Clients are minimized through Win32 so far.
-        if (builtin.os.tag == .windows) self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
+        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
     }
 
     /// Delivers what the chatlog worker found since the last tick.
@@ -1010,10 +1007,8 @@ pub const App = struct {
 
     /// Every EVE client to its saved window position, as on startup or a profile switch when the settings ask.
     fn moveClientsToSavedPositions(self: *App) void {
-        // Clients are moved through Win32 so far.
-        if (builtin.os.tag != .windows) return;
         for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window.toHwnd(), eve_window.character_name);
+            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window, eve_window.character_name);
         }
     }
 
@@ -1025,10 +1020,10 @@ pub const App = struct {
             switch (client.last_sync) {
                 .none => {},
                 .joined => {
-                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window.toHwnd(), client.character_name);
-                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.window.toHwnd());
+                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name);
+                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.window);
                 },
-                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window.toHwnd(), client.character_name),
+                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name),
             }
         }
         self.persistent.auto_move.verify(live);

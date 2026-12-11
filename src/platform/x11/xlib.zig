@@ -7,6 +7,7 @@ pub const Window = XID;
 pub const Atom = XID;
 pub const Time = c_ulong;
 pub const Bool = c_int;
+pub const Status = c_int;
 pub const KeySym = XID;
 pub const KeyCode = u8;
 pub const Pixmap = XID;
@@ -385,6 +386,7 @@ pub extern "X11" fn XTranslateCoordinates(display: *Display, source: Window, des
 pub extern "X11" fn XResourceManagerString(display: *Display) ?[*:0]const u8;
 pub extern "X11" fn XDisplayWidth(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XDisplayHeight(display: *Display, screen: c_int) c_int;
+pub extern "X11" fn XIconifyWindow(display: *Display, window: Window, screen: c_int) Status;
 pub extern "X11" fn XQueryPointer(display: *Display, window: Window, root: *Window, child: *Window, root_x: *c_int, root_y: *c_int, window_x: *c_int, window_y: *c_int, mask: *c_uint) Bool;
 pub extern "X11" fn XQueryKeymap(display: *Display, keys: *[32]u8) c_int;
 pub extern "X11" fn XGrabPointer(display: *Display, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: XID, time: Time) c_int;

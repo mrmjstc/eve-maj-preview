@@ -2,14 +2,16 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const actions = @import("actions.zig");
 const log = @import("../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("auto_move");
 
 const PendingAutoMove = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     target: config_mod.Position,
     last_move: clock.Ticks,
     remaining_check_count: u8,
@@ -29,24 +31,24 @@ pub const Verifier = struct {
     }
 
     /// Callers gate on their own setting; only the per-character exclusion is checked here.
-    pub fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, hwnd: win32.HWND, character_name: []const u8) void {
+    pub fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, window: WindowId, character_name: []const u8) void {
         if (config.isExcludedFromAutoMove(character_name)) return;
         const position = config.getCharacterWindowPosition(character_name) orelse return;
-        actions.moveClientToPosition(config, hwnd, position);
-        self.queue(config, hwnd, position);
+        actions.moveClientToPosition(config, window, position);
+        self.queue(config, window, position);
         slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, position.x, position.y });
     }
 
-    pub fn queue(self: *Verifier, config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
+    pub fn queue(self: *Verifier, config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
         if (config.auto_move_position.verify_count == 0) return;
         const entry: PendingAutoMove = .{
-            .hwnd = hwnd,
+            .window = window,
             .target = actions.clampOntoScreen(position),
             .last_move = clock.Ticks.now(),
             .remaining_check_count = config.auto_move_position.verify_count,
         };
         for (self.pending.items) |*existing| {
-            if (existing.hwnd == hwnd) {
+            if (existing.window == window) {
                 existing.* = entry;
                 return;
             }
@@ -62,7 +64,7 @@ pub const Verifier = struct {
         var i: usize = 0;
         while (i < self.pending.items.len) {
             const entry = &self.pending.items[i];
-            if (!win32.isWindow(entry.hwnd)) {
+            if (!entry.window.exists()) {
                 _ = self.pending.swapRemove(i);
                 continue;
             }
@@ -72,17 +74,16 @@ pub const Verifier = struct {
             }
             entry.last_move = now;
 
-            if (win32.isWindowIconic(entry.hwnd) or win32.isWindowZoomed(entry.hwnd)) {
+            if (entry.window.isMinimized() or entry.window.isMaximized()) {
                 _ = self.pending.swapRemove(i);
                 continue;
             }
 
-            var rect: win32.RECT = undefined;
-            if (!win32.toBool(win32.GetWindowRect(entry.hwnd, &rect))) {
-                slog.warn("Failed to read the position of window {*} to verify its auto-move", .{entry.hwnd});
+            const rect = entry.window.frameRect() orelse {
+                slog.warn("Failed to read the position of window {x} to verify its auto-move", .{entry.window.toInt()});
                 _ = self.pending.swapRemove(i);
                 continue;
-            }
+            };
 
             if (rect.left == entry.target.x and rect.top == entry.target.y) {
                 _ = self.pending.swapRemove(i);
@@ -93,7 +94,7 @@ pub const Verifier = struct {
             const has_settled = if (entry.last_seen_position) |seen| seen.x == rect.left and seen.y == rect.top else false;
             if (has_settled or entry.remaining_check_count == 0) {
                 slog.info("Client drifted to ({}, {}) after auto-move, re-applying ({}, {})", .{ rect.left, rect.top, entry.target.x, entry.target.y });
-                actions.moveClientToPosition(config, entry.hwnd, entry.target);
+                actions.moveClientToPosition(config, entry.window, entry.target);
                 _ = self.pending.swapRemove(i);
                 continue;
             }

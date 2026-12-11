@@ -43,6 +43,23 @@ pub const WindowId = enum(usize) {
         return window_manager.isMinimized(connection, self.toInt());
     }
 
+    pub fn isMaximized(self: WindowId) bool {
+        if (builtin.os.tag == .windows) return win32.isWindowZoomed(self.toHwnd());
+        const connection = x11_connection.current() orelse return false;
+        return window_manager.isMaximized(connection, self.toInt());
+    }
+
+    /// Where the whole window sits on screen, frame included; null if it can't be read.
+    pub fn frameRect(self: WindowId) ?win32.RECT {
+        if (builtin.os.tag == .windows) {
+            var rect: win32.RECT = undefined;
+            if (!win32.toBool(win32.GetWindowRect(self.toHwnd(), &rect))) return null;
+            return rect;
+        }
+        const connection = x11_connection.current() orelse return null;
+        return window_manager.frameRect(connection, self.toInt());
+    }
+
     /// Asks the window's app to close it, as its close button would; the app may still refuse.
     pub fn requestClose(self: WindowId) !void {
         if (builtin.os.tag == .windows) {
