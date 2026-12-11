@@ -1,0 +1,68 @@
+//! The local wall-clock time, on Windows and on Linux.
+const std = @import("std");
+const builtin = @import("builtin");
+const win32 = @import("win32.zig");
+
+pub const LocalTime = struct {
+    year: u16,
+    /// 1 to 12.
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    millisecond: u16,
+};
+
+/// libc's broken-down time, the same layout in glibc and musl.
+const tm = extern struct {
+    tm_sec: c_int,
+    tm_min: c_int,
+    tm_hour: c_int,
+    tm_mday: c_int,
+    tm_mon: c_int,
+    tm_year: c_int,
+    tm_wday: c_int,
+    tm_yday: c_int,
+    tm_isdst: c_int,
+    tm_gmtoff: c_long,
+    tm_zone: ?[*:0]const u8,
+};
+
+extern "c" fn localtime_r(timer: *const std.c.time_t, result: *tm) ?*tm;
+
+/// Null only on Linux, when the clock or the time zone can't be read.
+pub fn localNow() ?LocalTime {
+    if (builtin.os.tag == .windows) return windowsLocalNow();
+    return libcLocalNow();
+}
+
+fn windowsLocalNow() LocalTime {
+    var system_time: win32.SYSTEMTIME = undefined;
+    win32.GetLocalTime(&system_time);
+    return .{
+        .year = system_time.wYear,
+        .month = @intCast(system_time.wMonth),
+        .day = @intCast(system_time.wDay),
+        .hour = @intCast(system_time.wHour),
+        .minute = @intCast(system_time.wMinute),
+        .second = @intCast(system_time.wSecond),
+        .millisecond = system_time.wMilliseconds,
+    };
+}
+
+fn libcLocalNow() ?LocalTime {
+    var now: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.REALTIME, &now) != 0) return null;
+    var local: tm = undefined;
+    _ = localtime_r(&now.sec, &local) orelse return null;
+    return .{
+        .year = std.math.cast(u16, local.tm_year + 1900) orelse return null,
+        .month = @intCast(local.tm_mon + 1),
+        .day = @intCast(local.tm_mday),
+        .hour = @intCast(local.tm_hour),
+        .minute = @intCast(local.tm_min),
+        .second = @intCast(local.tm_sec),
+        .millisecond = @intCast(@divTrunc(now.nsec, std.time.ns_per_ms)),
+    };
+}

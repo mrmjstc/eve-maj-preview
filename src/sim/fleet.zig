@@ -1,6 +1,7 @@
 //! The simulated EVE clients: their processes and windows, the log files they write, and the steps queued for them; main thread only.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const clock_mod = @import("../platform/clock.zig");
 const win32_sim = @import("win32_sim.zig");
 const universe = @import("../map/universe.zig");
 const client_window = @import("client_window.zig");
@@ -477,11 +478,13 @@ pub const Fleet = struct {
 
     /// Adds to the activity feed, stamped with local time.
     pub fn note(self: *Fleet, kind: journal_mod.Kind, comptime text_format: []const u8, args: anytype) void {
-        var time: win32.SYSTEMTIME = undefined;
-        win32.GetLocalTime(&time);
+        const now = clock_mod.localNow() orelse {
+            slog.warn("Failed to read the local time for the activity feed", .{});
+            return;
+        };
         var clock: journal_mod.Clock = undefined;
         // `% 100` keeps each part to two digits, so the clock always fits.
-        _ = std.mem.print(&clock, "{d:0>2}:{d:0>2}:{d:0>2}", .{ time.wHour % 100, time.wMinute % 100, time.wSecond % 100 }) catch unreachable;
+        _ = std.mem.print(&clock, "{d:0>2}:{d:0>2}:{d:0>2}", .{ now.hour % 100, now.minute % 100, now.second % 100 }) catch unreachable;
         self.journal.add(kind, clock, text_format, args);
     }
 

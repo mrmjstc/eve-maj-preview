@@ -1,6 +1,6 @@
 //! Ultra Potato Mode: forces EVE's graphics settings files to their lowest quality, and keeps dated backups of them to restore.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const clock = @import("../../platform/clock.zig");
 const settings_lock = @import("settings_lock.zig");
 const atomic_file = @import("../../util/atomic_file.zig");
 const log = @import("../../log.zig");
@@ -176,16 +176,11 @@ pub fn backUp(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool 
         slog.err("Failed to compare '{s}' with its newest backup: {}", .{ path, err });
         return err;
     }) return false;
-    var system_time: win32.SYSTEMTIME = undefined;
-    win32.GetLocalTime(&system_time);
-    const stamp: Stamp = .{
-        .year = system_time.wYear,
-        .month = @intCast(system_time.wMonth),
-        .day = @intCast(system_time.wDay),
-        .hour = @intCast(system_time.wHour),
-        .minute = @intCast(system_time.wMinute),
-        .second = @intCast(system_time.wSecond),
+    const now = clock.localNow() orelse {
+        slog.err("Failed to read the local time to date the backup of '{s}'", .{path});
+        return error.LocalTimeFailed;
     };
+    const stamp: Stamp = .{ .year = now.year, .month = now.month, .day = now.day, .hour = now.hour, .minute = now.minute, .second = now.second };
     const backup_path = allocator.print("{s}.{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}" ++ BACKUP_EXTENSION, .{ path, stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second }) catch |err| {
         slog.err("Failed to build the backup path for '{s}': {}", .{ path, err });
         return err;

@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
 
 const slog = Scoped("log");
 
@@ -251,11 +252,11 @@ fn releaseHeld(level: Level) usize {
 }
 
 fn formatTimestamp(buf: *[23]u8) []const u8 {
-    var system_time: win32.SYSTEMTIME = undefined;
-    win32.GetLocalTime(&system_time);
+    const unknown = "????-??-?? ??:??:??.???";
+    const now = clock.localNow() orelse return unknown;
     return std.mem.print(buf, "{d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}", .{
-        system_time.wYear, system_time.wMonth, system_time.wDay, system_time.wHour, system_time.wMinute, system_time.wSecond, system_time.wMilliseconds,
-    }) catch "????-??-?? ??:??:??.???";
+        now.year, now.month, now.day, now.hour, now.minute, now.second, now.millisecond,
+    }) catch unknown;
 }
 
 /// Keeps what fits of an overlong line, marked as cut, rather than losing it.

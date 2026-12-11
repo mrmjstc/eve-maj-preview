@@ -24,7 +24,7 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/http_client.zig"}
+EXTERN_FILES = {"platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/http_client.zig", "platform/clock.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr_", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs"}

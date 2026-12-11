@@ -566,7 +566,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so t
 A second exe, `eve-maj-sim` (`zig build sim`), that stands in for EVE clients so the app can be tested without the game. It reuses only leaf modules, never `App` or anything that runs the app:
 
 - the dialog's look: `dialog/knots/style.zig`, `widgets.zig` with the `search.zig` it indexes into, `glyphs.zig`, `images.zig`, `color_convert.zig`;
-- `platform/win32.zig`, `gdi_overlay.zig` and `log.zig`;
+- `platform/win32.zig`, `clock.zig`, `gdi_overlay.zig` and `log.zig`;
 - the embedded map (`map/universe.zig`);
 - the log parsers it writes for (`chatlog/lines.zig`, `notifications/gamelog_events.zig`).
 
@@ -637,6 +637,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see below). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
+| `platform/clock.zig` | The local time, from Windows or from libc's `localtime_r` on Linux; the log, Ultra Potato's backups and the simulator's feed are stamped with it. |
 | `platform/http_client.zig` | One-shot HTTP over WinHTTP, every phase under a timeout; the feeds, ESI prices, portraits, paste upload and update checks use it. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font. |
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |

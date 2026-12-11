@@ -11,6 +11,13 @@ pub fn build(b: *std.Build) void {
 
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
 
+    // Linux builds only the unit tests so far, which need knots' core and none of its window backends.
+    if (target.result.os.tag == .linux) {
+        const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
+        addTests(b, target, knots_core);
+        return;
+    }
+
     b.dependOnFileContents(b.path("VERSION"));
     const version = blk: {
         const version_file = std.Io.Dir.cwd().readFileAlloc(
@@ -143,12 +150,18 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&exe_check.step);
     check_step.dependOn(&sim_check.step);
 
+    addTests(b, target, knots);
+}
+
+fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.Dependency) void {
     // Debug whatever -Doptimize says: only Debug fills undefined memory with 0xAA, so a read of it shows up.
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/tests.zig"),
             .target = target,
             .optimize = .debug,
+            // platform/clock.zig reads the local time through libc on Linux.
+            .link_libc = target.result.os.tag == .linux,
         }),
     });
     tests.root_module.addImport("ui", knots.module("ui"));
