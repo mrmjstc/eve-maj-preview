@@ -181,7 +181,7 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
             .link_libc = true,
         }),
     });
-    for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "freetype" }) |library| exe.root_module.linkSystemLibrary(library, .{});
+    for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
     linux_step.dependOn(&install.step);

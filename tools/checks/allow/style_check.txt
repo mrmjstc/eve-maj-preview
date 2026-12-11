@@ -117,6 +117,7 @@ enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(ro
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+enum-in-int platform/monitor_id.zig return @fromBackingInt(monitor.name);  # XRandR's atom, the X11 monitor ID's one conversion, as fromHmonitor is Windows'
 namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result
 
 # The Linux entry point logs as main.zig does, since both are the app's start.

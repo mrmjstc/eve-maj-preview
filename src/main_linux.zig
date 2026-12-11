@@ -4,6 +4,8 @@ const builtin = @import("builtin");
 const connection_mod = @import("platform/x11/connection.zig");
 const event_loop = @import("platform/event_loop.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
+const monitor_id = @import("platform/monitor_id.zig");
+const win32 = @import("platform/win32.zig");
 const vk = @import("platform/virtual_keys.zig");
 const window_id = @import("platform/window_id.zig");
 const xlib = @import("platform/x11/xlib.zig");
@@ -14,6 +16,7 @@ const config_mod = @import("config.zig");
 const wire = @import("config/wire.zig");
 const events = @import("events.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
+const monitors = @import("layout/monitors.zig");
 const scout_mod = @import("clients/scout.zig");
 const thumbnail_row = @import("linux/thumbnail_row.zig");
 const log = @import("log.zig");
@@ -82,7 +85,10 @@ const Runner = struct {
         self.known_count = result.windows.len;
         self.thumbnails.show(result.windows, self.active);
         slog.info("{d} client(s):", .{result.windows.len});
-        for (result.windows) |window| slog.info("  '{s}' window {x} pid {d}{s}", .{ window.character_name, window.window.toInt(), window.process_id, if (window.window.isMinimized()) " (minimized)" else "" });
+        for (result.windows) |window| {
+            const monitor_index = monitorIndex(monitor_id.MonitorId.forWindow(window.window));
+            slog.info("  '{s}' window {x} pid {d} on monitor {?d}{s}", .{ window.character_name, window.window.toInt(), window.process_id, monitor_index, if (window.window.isMinimized()) " (minimized)" else "" });
+        }
     }
 
     fn reportFindings(self: *Runner) void {
@@ -150,6 +156,8 @@ fn mainImpl(init: std.process.Init) !void {
     defer wire.deinit(config_mod.Chatlog, &chatlog_settings, allocator);
     slog.info("Reading chatlogs from '{s}' and gamelogs from '{s}'", .{ chatlog_settings.chatlog_dir, chatlog_settings.gamelog_dir });
 
+    logMonitors();
+
     var loop: EventLoop = try .init();
     defer loop.deinit();
     const mailbox = loop.mailbox();
@@ -190,6 +198,22 @@ fn mainImpl(init: std.process.Init) !void {
         connection.drainEvents(onXEvent);
         runner.afterEvents();
     }
+}
+
+fn logMonitors() void {
+    var rects: [8]win32.RECT = undefined;
+    for (monitors.monitorRects(&rects), 0..) |rect, index| slog.info("Monitor {d}: {d},{d} {d}x{d}", .{ index, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top });
+    slog.info("DPI {d}", .{monitors.dpiForMonitor(null)});
+}
+
+/// Its place in monitorRects' order, which starts with the primary.
+fn monitorIndex(monitor: ?monitor_id.MonitorId) ?usize {
+    const rect = (monitor orelse return null).rect() orelse return null;
+    var rects: [8]win32.RECT = undefined;
+    for (monitors.monitorRects(&rects), 0..) |candidate, index| {
+        if (std.meta.eql(candidate, rect)) return index;
+    }
+    return null;
 }
 
 fn onXEvent(event: *const xlib.XEvent) void {

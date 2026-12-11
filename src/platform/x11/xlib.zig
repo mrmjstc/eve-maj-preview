@@ -1,4 +1,4 @@
-//! The Xlib, Composite, Render, Damage and XFixes declarations the app uses, mirroring their C headers.
+//! The Xlib, Composite, Render, Damage, XFixes and XRandR declarations the app uses, mirroring their C headers.
 pub const Display = opaque {};
 pub const Visual = opaque {};
 pub const Screen = opaque {};
@@ -269,6 +269,21 @@ pub const XRenderPictFormat = opaque {};
 pub const XFixed = i32;
 pub const XTransform = extern struct { matrix: [3][3]XFixed };
 
+/// Freed with the list XRRGetMonitors returned.
+pub const XRRMonitorInfo = extern struct {
+    name: Atom,
+    primary: Bool,
+    automatic: Bool,
+    noutput: c_int,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+    mwidth: c_int,
+    mheight: c_int,
+    outputs: ?*XID,
+};
+
 pub const XErrorHandler = *const fn (?*Display, *XErrorEvent) callconv(.c) c_int;
 
 pub extern "X11" fn XOpenDisplay(name: ?[*:0]const u8) ?*Display;
@@ -314,6 +329,10 @@ pub extern "X11" fn XRaiseWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XSetWindowBackground(display: *Display, window: Window, background_pixel: c_ulong) c_int;
 pub extern "X11" fn XClearArea(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, exposures: Bool) c_int;
 pub extern "X11" fn XChangeProperty(display: *Display, window: Window, property: Atom, type: Atom, format: c_int, mode: c_int, data: [*]const u8, element_count: c_int) c_int;
+pub extern "X11" fn XTranslateCoordinates(display: *Display, source: Window, destination: Window, source_x: c_int, source_y: c_int, destination_x: *c_int, destination_y: *c_int, child: *Window) Bool;
+pub extern "X11" fn XResourceManagerString(display: *Display) ?[*:0]const u8;
+pub extern "X11" fn XDisplayWidth(display: *Display, screen: c_int) c_int;
+pub extern "X11" fn XDisplayHeight(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property: Atom) c_int;
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
@@ -335,3 +354,6 @@ pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repai
 pub extern "Xfixes" fn XFixesCreateRegion(display: *Display, rectangles: ?[*]XRectangle, rectangle_count: c_int) XserverRegion;
 pub extern "Xfixes" fn XFixesDestroyRegion(display: *Display, region: XserverRegion) void;
 pub extern "Xfixes" fn XFixesSetWindowShapeRegion(display: *Display, window: Window, shape_kind: c_int, x_offset: c_int, y_offset: c_int, region: XserverRegion) void;
+
+pub extern "Xrandr" fn XRRGetMonitors(display: *Display, window: Window, get_active: Bool, monitor_count: *c_int) ?[*]XRRMonitorInfo;
+pub extern "Xrandr" fn XRRFreeMonitors(monitors: [*]XRRMonitorInfo) void;

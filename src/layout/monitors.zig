@@ -1,7 +1,9 @@
 //! Monitor bounds and DPI lookups.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
+const displays = @import("../platform/x11/displays.zig");
 const config = @import("../config.zig");
 const log = @import("../log.zig");
 
@@ -44,6 +46,13 @@ pub fn dpiForMonitor(monitor: ?MonitorId) u32 {
 
 /// Every monitor's full bounds, up to `buffer.len` of them, primary first; borrows from `buffer`.
 pub fn monitorRects(buffer: []win32.RECT) []win32.RECT {
+    if (builtin.os.tag != .windows) {
+        var found: [displays.MAX_MONITORS]displays.Monitor = undefined;
+        const monitors = displays.list(&found);
+        const count = @min(monitors.len, buffer.len);
+        for (monitors[0..count], buffer[0..count]) |monitor, *rect| rect.* = monitor.rect;
+        return buffer[0..count];
+    }
     var list: RectList = .{ .buffer = buffer };
     if (!win32.toBool(win32.EnumDisplayMonitors(null, null, rectEnumProc, win32.ptrToLparam(&list)))) {
         slog.warn("Failed to enumerate monitors", .{});
@@ -64,12 +73,7 @@ pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement
 
 /// `nearest`'s bounds, or the primary monitor's, with a null monitor, when there's none or its lookup fails.
 pub fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
-    var bounds: win32.RECT = .{
-        .left = 0,
-        .top = 0,
-        .right = win32.GetSystemMetrics(win32.SM_CXSCREEN),
-        .bottom = win32.GetSystemMetrics(win32.SM_CYSCREEN),
-    };
+    var bounds = primaryRect();
     var monitor: ?MonitorId = null;
     if (nearest) |candidate| {
         if (candidate.rect()) |rect| {
@@ -80,12 +84,36 @@ pub fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
     return .{ .bounds = bounds, .monitor = monitor };
 }
 
+/// The whole desktop, every monitor included, in screen coordinates.
+pub fn desktopRect() win32.RECT {
+    if (builtin.os.tag == .windows) return win32.virtualScreenRect();
+    return displays.screenRect();
+}
+
 fn defaultDpi() u32 {
-    return win32.GetDpiForSystem();
+    if (builtin.os.tag == .windows) return win32.GetDpiForSystem();
+    return displays.dpi();
+}
+
+fn primaryRect() win32.RECT {
+    if (builtin.os.tag == .windows) return .{ .left = 0, .top = 0, .right = win32.GetSystemMetrics(win32.SM_CXSCREEN), .bottom = win32.GetSystemMetrics(win32.SM_CYSCREEN) };
+    var found: [displays.MAX_MONITORS]displays.Monitor = undefined;
+    const monitors = displays.list(&found);
+    return if (monitors.len > 0) monitors[0].rect else displays.screenRect();
 }
 
 /// By 0-based index; null if out of range.
 fn getMonitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorPlacement {
+    if (builtin.os.tag != .windows) {
+        var found: [displays.MAX_MONITORS]displays.Monitor = undefined;
+        const monitors = displays.list(&found);
+        if (monitor_index >= monitors.len) {
+            slog.warn("Failed to find monitor {} ({} available)", .{ monitor_index, monitors.len });
+            return null;
+        }
+        const monitor = monitors[monitor_index];
+        return .{ .bounds = if (should_use_work_area) displays.workArea(monitor.rect) else monitor.rect, .monitor = .fromDisplay(monitor) };
+    }
     var enum_data: MonitorEnumData = .{
         .target_index = monitor_index,
         .current_index = 0,

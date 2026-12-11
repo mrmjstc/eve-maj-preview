@@ -17,6 +17,8 @@ pub const Atoms = struct {
     net_wm_state_hidden: xlib.Atom,
     /// The compositor's per-window opacity, which the X server itself ignores.
     net_wm_window_opacity: xlib.Atom,
+    /// The current desktop's area without panels, for every desktop in turn.
+    net_workarea: xlib.Atom,
     /// The app's own: the client a thumbnail window shows.
     source_window: xlib.Atom,
     utf8_string: xlib.Atom,
@@ -32,6 +34,7 @@ pub const Atoms = struct {
             .net_wm_state = xlib.XInternAtom(display, "_NET_WM_STATE", 0),
             .net_wm_state_hidden = xlib.XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0),
             .net_wm_window_opacity = xlib.XInternAtom(display, "_NET_WM_WINDOW_OPACITY", 0),
+            .net_workarea = xlib.XInternAtom(display, "_NET_WORKAREA", 0),
             .source_window = xlib.XInternAtom(display, "_EVE_MAJ_SOURCE_WINDOW", 0),
             .utf8_string = xlib.XInternAtom(display, "UTF8_STRING", 0),
             .wm_name = xlib.XInternAtom(display, "WM_NAME", 0),

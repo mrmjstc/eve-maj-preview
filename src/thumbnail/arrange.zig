@@ -178,7 +178,7 @@ fn characterNames(thumbnail_set: *const ThumbnailSet) ![]const []const u8 {
 
 /// Borrows `names`, which must be in thumbnail order.
 fn layoutOf(thumbnail_set: *const ThumbnailSet, names: []const []const u8) placement.Layout {
-    return .{ .config = thumbnail_set.config, .names = names, .desktop = win32.virtualScreenRect() };
+    return .{ .config = thumbnail_set.config, .names = names, .desktop = monitors.desktopRect() };
 }
 
 /// A space's cell is already physical pixels; only a hand-placed thumbnail's configured size is DPI-scaled.

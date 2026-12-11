@@ -3,6 +3,7 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const argb_window = @import("argb_window.zig");
+const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
 const win32 = @import("../win32.zig");
 const monitor_id = @import("../monitor_id.zig");
@@ -22,9 +23,6 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
 pub const OwnWindow = xlib.Window;
-
-/// Until the monitors are read through XRandR.
-const DEFAULT_DPI = 96;
 
 /// X11 has no window classes or procedures; input reaches the pair through the event loop.
 pub const Procs = struct {};
@@ -161,16 +159,16 @@ pub const Pair = struct {
         self.overlay.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
     }
 
-    /// DEFAULT_DPI, until XRandR monitors are read.
+    /// The desktop's, the same on every monitor.
     pub fn dpi(self: *const Pair) u32 {
         _ = self;
-        return DEFAULT_DPI;
+        return displays.dpi();
     }
 
-    /// Null until XRandR monitors are read.
+    /// The monitor with most of the picture on it, or the nearest; null if neither can be read.
     pub fn monitor(self: *const Pair) ?MonitorId {
-        _ = self;
-        return null;
+        const rect = self.screenRect() orelse return null;
+        return .fromDisplay(displays.forRect(rect) orelse return null);
     }
 
     pub fn pictureId(self: *const Pair) usize {
