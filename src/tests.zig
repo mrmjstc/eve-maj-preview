@@ -144,6 +144,7 @@ test {
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("platform/monitor_id.zig");
+    _ = @import("platform/window_event.zig");
     _ = @import("platform/window_id.zig");
     _ = @import("util/atomic_file.zig");
     _ = @import("util/box.zig");

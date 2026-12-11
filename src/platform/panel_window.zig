@@ -253,6 +253,31 @@ pub const PanelWindow = struct {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
     }
+
+    /// Asks for one pointer_leave when the pointer next leaves; false if it couldn't be armed.
+    pub fn trackPointerLeave(self: *const PanelWindow) bool {
+        return win32.trackMouseLeave(self.hwnd);
+    }
+
+    /// Sends the pointer's moves and release here even outside the window, until releasePointer.
+    pub fn capturePointer(self: *const PanelWindow) void {
+        _ = win32.SetCapture(self.hwnd);
+    }
+
+    /// Ends capturePointer, which sends this window a capture_lost.
+    pub fn releasePointer(self: *const PanelWindow) void {
+        _ = self;
+        _ = win32.ReleaseCapture();
+    }
+
+    /// Restarts the timer if it's running; each firing arrives as a timer event with `id`.
+    pub fn startTimer(self: *const PanelWindow, id: usize, interval_ms: u32) !void {
+        if (win32.SetTimer(self.hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
+    }
+
+    pub fn stopTimer(self: *const PanelWindow, id: usize) void {
+        _ = win32.KillTimer(self.hwnd, id);
+    }
 };
 
 /// Whether `hwnd` is some PanelWindow's window.

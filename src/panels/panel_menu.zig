@@ -4,6 +4,7 @@ const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
@@ -17,6 +18,7 @@ const log = @import("../log.zig");
 const Box = box.Box;
 const Canvas = pixel_buffer.Canvas;
 const PanelWindow = panel_window.PanelWindow;
+const WindowEvent = window_event.WindowEvent;
 const Contents = panel_menu_look.Contents;
 const Action = panel_menu_look.Action;
 const Hit = panel_menu_look.Hit;
@@ -76,11 +78,11 @@ pub const PanelMenu = struct {
 
     pub fn close(self: *PanelMenu) void {
         if (self.window) |*window| {
-            _ = win32.KillTimer(window.hwnd, POLL_TIMER_ID);
-            // Cleared first, so the release's WM_CAPTURECHANGED doesn't save a half-dragged value.
+            window.stopTimer(POLL_TIMER_ID);
+            // Cleared first, so the release's capture_lost doesn't save a half-dragged value.
             if (self.dragged_opacity != null) {
                 self.dragged_opacity = null;
-                _ = win32.ReleaseCapture();
+                window.releasePointer();
             }
             window.deinit();
         }
@@ -125,7 +127,9 @@ pub const PanelMenu = struct {
             .bottom = top + 1,
         }, true);
         try self.window.?.attachOwner(self);
-        if (win32.SetTimer(self.window.?.hwnd, POLL_TIMER_ID, POLL_INTERVAL_MS, null) == 0) slog.warn("Failed to watch for presses outside a panel menu, so only its rows and button close it", .{});
+        self.window.?.startTimer(POLL_TIMER_ID, POLL_INTERVAL_MS) catch |err| {
+            slog.warn("Failed to watch for presses outside a panel menu, so only its rows and button close it: {}", .{err});
+        };
         try self.render();
     }
 
@@ -234,12 +238,32 @@ pub const PanelMenu = struct {
         }
     }
 
-    fn onMouseMove(self: *PanelMenu, hwnd: win32.HWND, x: i32, y: i32) void {
+    /// The menu's input, as its window decodes it.
+    fn handle(self: *PanelMenu, event: WindowEvent) void {
+        switch (event) {
+            .pointer_move => |point| self.onPointerMove(point.x, point.y),
+            .pointer_leave => {
+                self.is_tracking_leave = false;
+                if (self.hovered != null) {
+                    self.hovered = null;
+                    self.refresh();
+                }
+            },
+            .left_press => |point| self.onPress(point.x, point.y),
+            .left_release => |point| self.onRelease(point.x),
+            .capture_lost => self.onCaptureLost(),
+            .timer => |id| if (id == POLL_TIMER_ID) self.poll(),
+        }
+    }
+
+    fn onPointerMove(self: *PanelMenu, x: i32, y: i32) void {
         if (self.dragged_opacity != null) {
             self.dragTo(x, false);
             return;
         }
-        if (!self.is_tracking_leave) self.is_tracking_leave = win32.trackMouseLeave(hwnd);
+        if (!self.is_tracking_leave) {
+            if (self.window) |*window| self.is_tracking_leave = window.trackPointerLeave();
+        }
         const hit = self.layout.hitAt(self.rows(), x, y);
         if (std.meta.eql(hit, self.hovered)) return;
         self.hovered = hit;
@@ -247,7 +271,7 @@ pub const PanelMenu = struct {
     }
 
     /// Toggles and the order stay open for another change; a command closes the menu before its panel acts, as hiding the panel tears the menu down.
-    fn onPress(self: *PanelMenu, hwnd: win32.HWND, x: i32, y: i32) void {
+    fn onPress(self: *PanelMenu, x: i32, y: i32) void {
         const hit = self.layout.hitAt(self.rows(), x, y) orelse return;
         const owner = self.owner orelse return;
         switch (hit) {
@@ -267,7 +291,7 @@ pub const PanelMenu = struct {
                 self.refresh();
             },
             .opacity => {
-                _ = win32.SetCapture(hwnd);
+                if (self.window) |*window| window.capturePointer();
                 self.dragged_opacity = panel_menu_look.opacityAt(self.layout.track, x);
                 self.dragTo(x, false);
             },
@@ -276,9 +300,9 @@ pub const PanelMenu = struct {
 
     fn onRelease(self: *PanelMenu, x: i32) void {
         if (self.dragged_opacity == null) return;
-        // Cleared first, so the release's WM_CAPTURECHANGED leaves the saving to dragTo.
+        // Cleared first, so the release's capture_lost leaves the saving to dragTo.
         self.dragged_opacity = null;
-        _ = win32.ReleaseCapture();
+        if (self.window) |*window| window.releasePointer();
         self.dragTo(x, true);
     }
 
@@ -357,22 +381,10 @@ pub fn screenBox(panel: *const PanelWindow, button: Box) ?Box {
 
 fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const menu = panel_window.ownerOf(PanelMenu, hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    switch (msg) {
-        win32.WM_MOUSEMOVE => menu.onMouseMove(hwnd, win32.lparamX(lParam), win32.lparamY(lParam)),
-        win32.WM_MOUSELEAVE => {
-            menu.is_tracking_leave = false;
-            if (menu.hovered != null) {
-                menu.hovered = null;
-                menu.refresh();
-            }
-        },
-        win32.WM_LBUTTONDOWN => menu.onPress(hwnd, win32.lparamX(lParam), win32.lparamY(lParam)),
-        win32.WM_LBUTTONUP => menu.onRelease(win32.lparamX(lParam)),
-        win32.WM_CAPTURECHANGED => menu.onCaptureLost(),
-        win32.WM_TIMER => if (wParam == POLL_TIMER_ID) menu.poll(),
-        win32.WM_ERASEBKGND => return win32.TRUE,
-        else => return win32.DefWindowProcA(hwnd, msg, wParam, lParam),
-    }
+    // The menu paints its whole layered window, so there's no background to erase.
+    if (msg == win32.WM_ERASEBKGND) return win32.TRUE;
+    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    menu.handle(event);
     return 0;
 }
 
