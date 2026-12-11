@@ -1861,14 +1861,6 @@ pub fn getKnownFolderPath(allocator: std.mem.Allocator, folder_id: GUID) ![]u8 {
     return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path));
 }
 
-/// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.
-pub fn microsecondsNow() u64 {
-    var count: i64 = 0;
-    var frequency: i64 = 0;
-    if (!toBool(QueryPerformanceCounter(&count)) or !toBool(QueryPerformanceFrequency(&frequency)) or frequency <= 0 or count < 0) return 0;
-    return @intCast(@divTrunc(@as(i128, count) * std.time.us_per_s, frequency));
-}
-
 pub fn toBool(value: BOOL) bool {
     return value != 0;
 }

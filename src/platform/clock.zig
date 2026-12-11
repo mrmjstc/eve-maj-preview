@@ -1,4 +1,4 @@
-//! The local wall-clock time and the monotonic tick count, on Windows and on Linux.
+//! The local wall-clock time and the monotonic clocks, on Windows and on Linux.
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
@@ -52,6 +52,19 @@ const tm = extern struct {
 };
 
 extern "c" fn localtime_r(timer: *const std.c.time_t, result: *tm) ?*tm;
+
+/// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.
+pub fn microsecondsNow() u64 {
+    if (builtin.os.tag == .windows) {
+        var count: i64 = 0;
+        var frequency: i64 = 0;
+        if (!win32.toBool(win32.QueryPerformanceCounter(&count)) or !win32.toBool(win32.QueryPerformanceFrequency(&frequency)) or frequency <= 0 or count < 0) return 0;
+        return @intCast(@divTrunc(@as(i128, count) * std.time.us_per_s, frequency));
+    }
+    var now: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.MONOTONIC, &now) != 0) return 0;
+    return @as(u64, @intCast(now.sec)) * std.time.us_per_s + @as(u64, @intCast(@divTrunc(now.nsec, std.time.ns_per_us)));
+}
 
 /// Null only on Linux, when the clock or the time zone can't be read.
 pub fn localNow() ?LocalTime {

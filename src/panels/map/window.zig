@@ -833,7 +833,7 @@ pub const MapPanelWindow = struct {
         const signature = self.computeRenderSignature(scene, now_ms, intel_entries);
         if (self.panel.isUnchanged(signature)) return;
 
-        self.last_frame_us = win32.microsecondsNow();
+        self.last_frame_us = clock.microsecondsNow();
         const panel_width: i32 = @max(1, self.panel.width);
         const panel_height: i32 = @max(1, self.panel.height);
         const bitmap = try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);

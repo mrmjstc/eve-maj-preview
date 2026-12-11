@@ -292,7 +292,7 @@ pub const MapPanel = struct {
     /// For input that can come faster than the screen refreshes; a skipped frame waits for FRAME_TIMER_ID.
     fn redrawPaced(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
-        if (win32.microsecondsNow() -| window.last_frame_us >= window.frame_interval_us) return self.redrawAfterInput();
+        if (clock.microsecondsNow() -| window.last_frame_us >= window.frame_interval_us) return self.redrawAfterInput();
         if (win32.SetTimer(window.panel.hwnd, FRAME_TIMER_ID, FRAME_CATCH_UP_MS, null) != 0) return;
         slog.warn("Failed to start the Map Panel's frame timer, so the map draws on every move", .{});
         self.redrawAfterInput();
