@@ -391,7 +391,7 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
     if (msg != win32.WM_NCHITTEST) {
         const thumbnail_set = if (owner) |map_panel| map_panel.host.thumbnail_set() else null;
         const panel_drag = if (owner) |map_panel| &map_panel.panel_drag else null;
-        if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam, 0)) |result| return result;
+        if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam)) |result| return result;
     }
     const map_panel = owner orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const window = if (map_panel.window) |*open| open else return win32.DefWindowProcA(hwnd, msg, wParam, lParam);

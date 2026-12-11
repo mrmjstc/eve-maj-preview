@@ -304,7 +304,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
-  - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag, snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
+  - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse, snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
   - `panel_section.zig`: their shared settings (keep on top, lock, opacity, folding, position), changed through `ProfileStore.updateSection`.
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
@@ -442,7 +442,7 @@ hotkey event ─> handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands
   - `snapping.zig`: snapping to screen edges, other thumbnails, panels and saved positions, with the math in `snap_math.zig` (pure).
   - `ghost_groups.zig` (pure): the saved positions shown as ghosts, stacked ones merged.
   - `overlays.zig` (`DragOverlays`): the ghost outlines and the drag hint.
-- `panels/drag.zig`: dragging the client list and the History, Intel and Map panels by their header strip (the Map Panel by its title bar). Windows moves the window and the app snaps it. `PanelWindow` tags each panel's window with a property so drags can find panels to snap to.
+- `panels/drag.zig`: dragging the client list and the History, Intel and Map panels by their header strip (the Map Panel by its title bar). The header panels move themselves while the pointer is captured (`PointerDrag`); Windows' move loop moves the Map Panel, a normal window, and the app snaps it (`PanelDrag`). `PanelWindow` tags each panel's window with a property so drags can find panels to snap to.
 - `protocol/`:
   - `url.zig` (pure, tested): parses `evemajpreview://` URLs into a `Command`.
   - `ipc.zig`: sends the URL to the running instance over `WM_COPYDATA`, giving up after 5 s on a hung one. The timer window lets the message through UIPI, so an elevated instance still receives it.

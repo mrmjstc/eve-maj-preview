@@ -113,6 +113,12 @@ pub const PanelWindow = struct {
         topmost.restoreCeiling();
     }
 
+    /// Moves the panel under the user's drag, keeping its place in the z-order; followPosition then sees the saved position as reached.
+    pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
+        self.placed = .{ .x = x, .y = y };
+        _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, x, y, 0, 0, win32.SWP_NOZORDER | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+    }
+
     /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
         const native = if (self.native) |*state| state else return;

@@ -1,14 +1,65 @@
-//! Dragging for the list view and the History, Map and Intel panels: their header strip, or the Map Panel's title bar, is the drag handle, and Windows moves them while we snap.
+//! Dragging for the panels: the list view and the History and Intel panels move themselves by their header strip, while Windows moves the Map Panel by its title bar and we snap.
 const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const input_state = @import("../platform/input_state.zig");
+const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("../drag/snapping.zig");
 const log = @import("../log.zig");
 
+const PanelWindow = panel_window.PanelWindow;
+const Point = window_event.Point;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
-/// One panel's drag, from the press on its handle until Windows' move loop ends; main thread only.
+/// A drag a panel runs itself, from the press on its handle until the release; main thread only.
+pub const PointerDrag = struct {
+    /// On the screen, at the press.
+    anchor_cursor: Point,
+    /// The panel's top-left at the press.
+    anchor: Point,
+    width: i32,
+    height: i32,
+    has_moved: bool = false,
+
+    /// Null if the panel's position or the cursor couldn't be read.
+    pub fn begin(panel: *const PanelWindow) ?PointerDrag {
+        const bounds = panel.bounds() orelse return null;
+        const cursor = input_state.cursorPosition() orelse {
+            slog.debug("Failed to read the cursor to start dragging a panel", .{});
+            return null;
+        };
+        return .{
+            .anchor_cursor = cursor,
+            .anchor = .{ .x = bounds.left, .y = bounds.top },
+            .width = bounds.right - bounds.left,
+            .height = bounds.bottom - bounds.top,
+        };
+    }
+
+    /// Snapped unless `thumbnail_set` is null; the cursor is read now, as an event's point lags behind the moving window.
+    pub fn follow(self: *PointerDrag, thumbnail_set: ?*const ThumbnailSet, panel: *PanelWindow) void {
+        const cursor = input_state.cursorPosition() orelse {
+            slog.debug("Failed to get the cursor position while dragging a panel", .{});
+            return;
+        };
+        const intended_x = self.anchor.x + (cursor.x - self.anchor_cursor.x);
+        const intended_y = self.anchor.y + (cursor.y - self.anchor_cursor.y);
+        const snapped: snapping.SnapPosition = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
+            .x = intended_x,
+            .y = intended_y,
+            .width = self.width,
+            .height = self.height,
+            .hwnd = panel.hwnd,
+        }) else .{ .x = intended_x, .y = intended_y };
+        if (snapped.x == self.anchor.x and snapped.y == self.anchor.y and !self.has_moved) return;
+        self.has_moved = true;
+        panel.dragTo(snapped.x, snapped.y);
+    }
+};
+
+/// The Map Panel's drag, from the press on its title bar until Windows' move loop ends; main thread only.
 pub const PanelDrag = struct {
     /// Where the left button went down on the drag handle, which Windows only starts moving once the cursor has left it.
     press_cursor: ?win32.POINT = null,
@@ -72,18 +123,10 @@ pub const PanelDrag = struct {
     }
 };
 
-/// Header drag, snapping (none without `thumbnail_set`) and background erase; null for the rest, WM_EXITSIZEMOVE included, so the panel saves its place.
+/// The Map Panel's title bar drag and snapping (none without `thumbnail_set`); null for the rest, WM_EXITSIZEMOVE included.
 /// `panel_drag`: null before the window's owner is attached, when Windows moves it unsnapped.
-pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSet, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM, header_height: i32) ?win32.LRESULT {
+pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSet, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
     switch (msg) {
-        win32.WM_NCHITTEST => {
-            var window_rect: win32.RECT = undefined;
-            if (!win32.toBool(win32.GetWindowRect(hwnd, &window_rect))) {
-                slog.debug("Failed to read a panel's position to hit-test its header", .{});
-                return win32.HTCLIENT;
-            }
-            return if (win32.lparamY(lParam) - window_rect.top < header_height) win32.HTCAPTION else win32.HTCLIENT;
-        },
         win32.WM_NCLBUTTONDOWN => {
             const dragging = panel_drag orelse return null;
             // Not handled: Windows still runs its move loop from it.

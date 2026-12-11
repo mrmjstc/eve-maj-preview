@@ -24,3 +24,8 @@ pub fn cursorPosition() ?Point {
     if (!win32.toBool(win32.GetCursorPos(&point))) return null;
     return .{ .x = point.x, .y = point.y };
 }
+
+/// The longest gap between a double click's two presses.
+pub fn doubleClickMs() u32 {
+    return win32.GetDoubleClickTime();
+}
