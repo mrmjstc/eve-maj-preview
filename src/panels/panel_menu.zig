@@ -3,7 +3,6 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
@@ -36,7 +35,7 @@ const POLL_INTERVAL_MS: u32 = 50;
 /// Between the button and the menu.
 const BUTTON_GAP: i32 = 2;
 
-const Class = gdi_overlay.WindowClass(MENU_WINDOW_CLASS, windowProc);
+const Class = panel_window.PanelClass(PanelMenu, MENU_WINDOW_CLASS, PanelMenu.handle);
 
 /// What the menu asks of the panel that opened it.
 pub const Owner = struct {
@@ -69,7 +68,7 @@ pub const PanelMenu = struct {
     }
 
     /// Opens it under `button`, a panel's ⋯ in screen pixels, or closes it if it's open.
-    pub fn toggle(self: *PanelMenu, allocator: std.mem.Allocator, instance: win32.HINSTANCE, owner: Owner, button: Box) void {
+    pub fn toggle(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Box) void {
         if (self.isOpen()) {
             self.close();
             return;
@@ -115,7 +114,7 @@ pub const PanelMenu = struct {
         };
     }
 
-    fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: win32.HINSTANCE, owner: Owner, button: Box) !void {
+    fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Box) !void {
         try Class.register(instance);
         try self.label_font.ensure(allocator, "panel menu", palette.FACE, palette.FONT_SIZE, .regular);
         try self.picked_font.ensure(allocator, "panel menu picked", segmented.PICKED_FACE, palette.FONT_SIZE, .regular);
@@ -384,15 +383,6 @@ pub fn screenBox(panel: *const PanelWindow, button: Box) ?Box {
         .right = top_left.x + button.right,
         .bottom = top_left.y + button.bottom,
     };
-}
-
-fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    const menu = panel_window.ownerOf(PanelMenu, hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    // The menu paints its whole layered window, so there's no background to erase.
-    if (msg == win32.WM_ERASEBKGND) return win32.TRUE;
-    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!menu.handle(event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event.handledResult();
 }
 
 fn fillLit(canvas: Canvas, row_box: Box) void {

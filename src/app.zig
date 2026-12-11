@@ -207,9 +207,9 @@ pub const App = struct {
         self.timer_hwnd = timer_hwnd;
         self.store.live.logSettings();
         if (self.state_report != null) self.startRecorders();
+        self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
+        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
         if (builtin.os.tag == .windows) {
-            self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
-            self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
             self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
             self.focus.start();
         }
@@ -261,11 +261,9 @@ pub const App = struct {
         if (builtin.os.tag == .windows and self.taskbar_marks == true) taskbar.markClients(self.persistent.roster.clients.items, .all, false);
         self.persistent.roster.deinit();
         self.scout.deinit();
-        if (builtin.os.tag == .windows) {
-            self.persistent.map_panel.deinit(self.allocator);
-            self.persistent.history_panel.deinit();
-            self.persistent.intel_panel.deinit();
-        }
+        if (builtin.os.tag == .windows) self.persistent.map_panel.deinit(self.allocator);
+        self.persistent.history_panel.deinit();
+        self.persistent.intel_panel.deinit();
         self.persistent.notifications.deinit(self.allocator);
         self.store.deinit();
         self.character_ids.deinit();
@@ -579,11 +577,9 @@ pub const App = struct {
 
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
-        if (builtin.os.tag == .windows) {
-            const presence = self.panelPresence();
-            self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
-            self.updateAlertPanels(presence);
-        }
+        const presence = self.panelPresence();
+        if (builtin.os.tag == .windows) self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
+        self.updateAlertPanels(presence);
 
         self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, &self.notifier());
         // The trackers' pushed stats mark thumbnails dirty.
@@ -597,16 +593,14 @@ pub const App = struct {
 
     /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
     fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
-        if (builtin.os.tag != .windows) return;
         self.persistent.history_panel.update(&self.store.live, presence);
         self.persistent.intel_panel.update(&self.store.live, presence);
     }
 
     /// Matches every panel to the running profile, after a dialog edit or a new profile.
     pub fn syncPanels(self: *App) void {
-        if (builtin.os.tag != .windows) return;
         const context = self.panelContext();
-        self.persistent.map_panel.sync(context);
+        if (builtin.os.tag == .windows) self.persistent.map_panel.sync(context);
         self.persistent.history_panel.sync(context);
         self.persistent.intel_panel.sync(context);
     }
@@ -661,7 +655,7 @@ pub const App = struct {
             .clients = self.persistent.roster.clients.items,
             .history = &self.persistent.notifications.history,
             .intel_history = &self.persistent.intel.history,
-            .panel_hwnds = .init(.{
+            .panel_hwnds = if (builtin.os.tag != .windows) .initFill(null) else .init(.{
                 .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
                 .history = if (self.persistent.history_panel.window) |*window| window.panel.hwnd else null,
                 .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
@@ -698,7 +692,6 @@ pub const App = struct {
     }
 
     fn toggleNotificationHistory(self: *App) void {
-        if (builtin.os.tag != .windows) return slog.info("The History Panel isn't on Linux yet", .{});
         self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
     }
 
@@ -708,7 +701,6 @@ pub const App = struct {
     }
 
     fn toggleIntelPanel(self: *App) void {
-        if (builtin.os.tag != .windows) return slog.info("The Intel Panel isn't on Linux yet", .{});
         const presence = self.panelPresence();
         const is_map_shown = self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in);
         self.persistent.intel_panel.toggle(self.panelContext(), presence, is_map_shown);
@@ -1128,12 +1120,13 @@ fn runDialogRequest(request: dialog_host.Request) void {
 
 /// For panel windows, which reach App only through PANEL_HOST.
 fn runPanelRequest(request: panel_host.Request) void {
-    // Panels are Windows' alone so far.
-    if (builtin.os.tag != .windows) return;
     const app = g_app orelse return;
     switch (request) {
         .activate => |hwnd| activation.activate(app, hwnd),
-        .show_system => |system| app.persistent.map_panel.showSystem(system),
+        .show_system => |system| {
+            if (builtin.os.tag != .windows) return slog.info("The Map Panel isn't on Linux yet", .{});
+            app.persistent.map_panel.showSystem(system);
+        },
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => {
             if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys();

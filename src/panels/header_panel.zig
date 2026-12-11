@@ -1,8 +1,6 @@
 //! The window class and procedure shared by the panels dragged by their header strip: the client list and the History and Intel panels.
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const input_state = @import("../platform/input_state.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const drag = @import("drag.zig");
@@ -75,16 +73,7 @@ pub const HeaderInput = struct {
 /// `Window` input: `handleEvent(event)`, given what the header leaves, returning false for an event left to the OS.
 pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) type {
     return struct {
-        pub const register = gdi_overlay.WindowClass(class_name, windowProc).register;
-
-        fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-            // The panel paints its whole layered window, so there's no background to erase.
-            if (msg == win32.WM_ERASEBKGND) return win32.TRUE;
-            const open = panel_window.ownerOf(Window, hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            if (!handle(open, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            return event.handledResult();
-        }
+        pub const register = panel_window.PanelClass(Window, class_name, handle).register;
 
         /// The header's own input, then the panel's: the header's buttons take clicks, and the rest of it drags the panel unless it's locked.
         fn handle(open: *Window, event: WindowEvent) bool {

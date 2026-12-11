@@ -78,7 +78,7 @@ bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Sessio
 bare-catch panels/map/text.zig writer.print(  # high-frequency formatting exception
 bare-catch util/fixed_text.zig writer.print(format, args) catch {};  # FixedText.print, per popup row per render; a cut line is visible
 receiver map/evestars_feed.zig fn spawnCall(  # hands self to the thread as the mutable slot it delivers into
-receiver platform/panel_window.zig pub fn followSize(  # writes `native` through a pointer capture, which the script reads as no write
+receiver platform/windows/panel_window.zig pub fn followSize(  # writes `native` through a pointer capture, which the script reads as no write
 
 # Mirrors Win32 structs and an extern parameter, which keep their names.
 abbreviation platform/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way

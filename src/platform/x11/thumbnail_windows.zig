@@ -131,7 +131,7 @@ pub const Pair = struct {
 
     /// Through the compositor, which reads _NET_WM_WINDOW_OPACITY; full opacity removes it.
     pub fn setOpacity(self: *const Pair, opacity: u8) void {
-        setWindowOpacity(self.picture, opacity);
+        popup_window.setOpacity(connection_mod.current() orelse return, self.picture, opacity);
     }
 
     /// An empty input shape lets clicks through to whatever is beneath.
@@ -154,7 +154,7 @@ pub const Pair = struct {
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XResizeWindow(connection.display, self.overlay.window, @intCast(bitmap.width), @intCast(bitmap.height));
-        setWindowOpacity(self.overlay.window, opacity);
+        popup_window.setOpacity(connection, self.overlay.window, opacity);
         // Debug only, as it's per render; the last frame stays up until the next one.
         self.overlay.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
     }
@@ -303,17 +303,6 @@ fn moveWindow(connection: *const Connection, window: xlib.Window, x: i32, y: i32
     } else {
         _ = xlib.XMoveWindow(connection.display, window, x, y);
     }
-}
-
-fn setWindowOpacity(window: xlib.Window, opacity: u8) void {
-    const connection = connection_mod.current() orelse return;
-    if (opacity == 255) {
-        _ = xlib.XDeleteProperty(connection.display, window, connection.atoms.net_wm_window_opacity);
-        return;
-    }
-    // 0xFFFFFFFF is fully opaque.
-    const value: c_ulong = @as(c_ulong, opacity) * 0x0101_0101;
-    _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_window_opacity, xlib.XA_CARDINAL, 32, xlib.PropModeReplace, std.mem.asBytes(&value), 1);
 }
 
 /// X refuses a zero-sized window.

@@ -1,4 +1,5 @@
-//! Borderless windows the window manager leaves alone (override-redirect), placed and stacked by the app itself, as thumbnails are.
+//! Borderless windows the window manager leaves alone (override-redirect), placed and stacked by the app itself, as thumbnails and panels are.
+const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const live_preview = @import("../live_preview.zig");
@@ -26,4 +27,15 @@ pub fn create(connection: *const Connection, position: Position, size: Size, nam
 
 pub fn destroy(connection: *const Connection, window: xlib.Window) void {
     _ = xlib.XDestroyWindow(connection.display, window);
+}
+
+/// Through the compositor, which reads _NET_WM_WINDOW_OPACITY; full opacity removes it.
+pub fn setOpacity(connection: *const Connection, window: xlib.Window, opacity: u8) void {
+    if (opacity == 255) {
+        _ = xlib.XDeleteProperty(connection.display, window, connection.atoms.net_wm_window_opacity);
+        return;
+    }
+    // 0xFFFFFFFF is fully opaque.
+    const value: c_ulong = @as(c_ulong, opacity) * 0x0101_0101;
+    _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_window_opacity, xlib.XA_CARDINAL, 32, xlib.PropModeReplace, std.mem.asBytes(&value), 1);
 }

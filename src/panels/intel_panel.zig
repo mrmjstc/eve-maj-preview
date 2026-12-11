@@ -1,5 +1,6 @@
 //! The Intel Panel's own window, for when it's detached from the Map Panel, which otherwise draws the same reports in a card.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
@@ -176,7 +177,10 @@ const Content = struct {
         const action = actionAt(window, row_index, x, y) orelse .show_on_map;
         switch (action) {
             .show_on_map => window.host.run(.{ .show_system = system }),
-            .copy_name => if (!win32.setClipboardText(universe.systemName(system))) slog.warn("Failed to copy '{s}' to the clipboard", .{universe.systemName(system)}),
+            .copy_name => {
+                if (builtin.os.tag != .windows) return slog.info("Copying to the clipboard isn't on Linux yet", .{});
+                if (!win32.setClipboardText(universe.systemName(system))) slog.warn("Failed to copy '{s}' to the clipboard", .{universe.systemName(system)});
+            },
         }
     }
 

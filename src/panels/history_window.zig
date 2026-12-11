@@ -1,6 +1,5 @@
 //! The window the History and Intel panels share: a header panel listing a notification history, set by its own settings section.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const window_event = @import("../platform/window_event.zig");
@@ -58,7 +57,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         /// Borrowed; outlives the window.
         config: *const config_mod.Config,
         host: panel_host.Host,
-        instance: win32.HINSTANCE,
+        instance: panel_window.Instance,
         /// Borrowed; outlives the window.
         history: Content.History,
         rows: [history_mod.CAPACITY]history_look.Row = undefined,

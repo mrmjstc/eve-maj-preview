@@ -1,6 +1,6 @@
 //! What App lends the panels and what their windows ask of it, since App owns them and so can't be imported by them.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const panel_window = @import("../platform/panel_window.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const universe = @import("../map/universe.zig");
@@ -20,7 +20,7 @@ pub const Context = struct {
     store: *config_mod.ProfileStore,
     /// Borrowed from App, which outlives every panel.
     auto_colors: *auto_colors_mod.AutoColorStore,
-    instance: win32.HINSTANCE,
+    instance: panel_window.Instance,
 };
 
 /// Where in the config dialog a panel menu's settings row opens it.

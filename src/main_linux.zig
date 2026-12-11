@@ -9,6 +9,7 @@ const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const http_client = @import("platform/http_client.zig");
+const panel_window = @import("platform/panel_window.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
@@ -67,6 +68,9 @@ fn mainImpl(init: std.process.Init) !void {
 
     hooks.setAllocator(allocator);
     defer hooks.deinit();
+    // Before App, whose panels start timers through it.
+    panel_window.setMailbox(loop.mailbox());
+    defer panel_window.setMailbox(null);
 
     // Before App, whose alerts they play.
     defer sound.shutdown();
@@ -135,6 +139,7 @@ fn setCwdToExecutableDir(io: std.Io) void {
 }
 
 fn deliver(app: *App, delivery: Delivery) void {
+    if (panel_window.handleTimer(delivery)) return;
     const event = events.AppEvent.fromDelivery(delivery) orelse return;
     switch (event) {
         .switch_profile => app.runPendingProfileSwitch(),
@@ -160,6 +165,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     grab_bindings.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.handleXEvent(event, thumbnail_input.handleEvent);
+    panel_window.handleXEvent(event);
     if (event.type == xlib.PropertyNotify) {
         const connection = connection_mod.current() orelse return;
         if (event.xproperty.window == connection.root and event.xproperty.atom == connection.atoms.net_active_window) focus.onForegroundChanged(app);
