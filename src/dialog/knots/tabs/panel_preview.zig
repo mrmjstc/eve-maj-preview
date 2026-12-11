@@ -23,6 +23,8 @@ const HEADER_PADDING_X: i32 = 9;
 const HEADER_GAP: i32 = 6;
 /// How much a part's outline pads what it holds, in real pixels.
 pub const PART_PADDING: i32 = 3;
+/// A part's outline, in real pixels.
+pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
 /// style.bench_stage's padding either side of the preview.
 const STAGE_PADDING_X: f32 = 12;
@@ -148,7 +150,7 @@ pub const Part = struct {
         part_style.* = base.with(.{
             // A Button centres its content, which pushes a row with a growing name off its right edge.
             .justify = .start,
-            .border_width = .all(1),
+            .border_width = .all(PART_BORDER),
             .border_color = if (state.is_selected or state.is_lit) .accent else .transparent,
             .radius = .{ .fixed = PART_RADIUS },
             .opacity = if (is_hidden) 0 else 1,
@@ -333,11 +335,12 @@ pub fn laserGlyphs(context: *ui.Frame, key: ui.Key, lasers: laser_glyphs.Lasers,
     const arena = context.arena();
     const size: laser_glyphs.Size = .forFont(@floatFromInt(font_size));
     const row_style = try arena.create(ui.Style);
-    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap), .opacity = opacity };
+    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap) };
     const row = Rect{ .key = key, .style = row_style };
     _ = try row.open(context);
     const diameter = scaled(scale, size.diameter);
-    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } };
+    // Each circle carries the opacity, since a parent's doesn't reach its children.
+    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 }, .opacity = opacity };
     const filled = try arena.create(ui.Style);
     filled.* = circle.with(.{ .background = color });
     const ring = try arena.create(ui.Style);
