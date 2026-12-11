@@ -715,7 +715,7 @@ pub const App = struct {
                 slog.debug("Dropped {s} notification for '{s}': no window", .{ @tagName(event.notification.notification_type), event.character_name });
                 continue;
             };
-            self.notifier().notify(client.window.toHwnd(), event.notification);
+            self.notifier().notify(client.window, event.notification);
         }
 
         for (findings.intel_sightings.items) |sighting| {

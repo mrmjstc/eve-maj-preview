@@ -1,11 +1,13 @@
 //! The recent notifications the History and Intel panels list.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
 const template = @import("template.zig");
 const universe = @import("../map/universe.zig");
 const config = @import("../config.zig");
+
+const WindowId = window_id.WindowId;
 
 /// Both panels list from this many; the History Panel's max_rows can't ask for more.
 pub const CAPACITY = 30;
@@ -24,7 +26,7 @@ pub const IntelFacts = struct {
 
 /// One past notification a panel lists; fixed-size buffers avoid a heap allocation per notification.
 pub const Entry = struct {
-    source_hwnd: win32.HWND,
+    source_window: WindowId,
     notification_type: notification.Kind,
     character_name_buf: [64]u8 = undefined,
     character_name_length: u8 = 0,
@@ -53,7 +55,7 @@ pub const Entry = struct {
 
 /// What push records.
 pub const NewEntry = struct {
-    source_hwnd: win32.HWND,
+    source_window: WindowId,
     /// Borrowed for the call; push copies it.
     character_name: []const u8,
     /// Borrowed for the call; push copies it.
@@ -78,7 +80,7 @@ pub const NotificationHistory = struct {
 
     pub fn push(self: *NotificationHistory, new_entry: NewEntry) void {
         var entry: Entry = .{
-            .source_hwnd = new_entry.source_hwnd,
+            .source_window = new_entry.source_window,
             .notification_type = new_entry.notification_type,
             .timestamp = new_entry.timestamp,
             .character_color = new_entry.character_color,
@@ -127,7 +129,7 @@ const testing = std.testing;
 
 fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) void {
     history.push(.{
-        .source_hwnd = @ptrFromInt(1),
+        .source_window = .fromInt(1),
         .character_name = "Alpha",
         .text = text,
         .notification_type = .fleet_invite,
@@ -199,7 +201,7 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
     const long_name: [70]u8 = @splat('N');
     const long_text = "line one\nline two " ++ @as([100]u8, @splat('x'));
     history.push(.{
-        .source_hwnd = @ptrFromInt(1),
+        .source_window = .fromInt(1),
         .character_name = &long_name,
         .text = long_text,
         .notification_type = .fleet_invite,

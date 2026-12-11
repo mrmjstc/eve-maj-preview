@@ -33,7 +33,7 @@ pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void 
         animation.showClient(commands.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
     }
 
-    commands.notifier.notify(source_hwnd, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
+    commands.notifier.notify(.fromHwnd(source_hwnd), .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
 
     slog.info("Toggled cycle exclusion for {s}: {s}", .{
         character_name,
@@ -108,7 +108,7 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
 
     var group_label_buf: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_label = group.displayName(&group_label_buf, group_index);
-    commands.notifier.notify(thumbnail.source_hwnd, .{
+    commands.notifier.notify(.fromHwnd(thumbnail.source_hwnd), .{
         .notification_type = .group_membership,
         .state = if (added) .added else .removed,
         .target = group_label,

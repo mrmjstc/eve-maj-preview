@@ -147,7 +147,7 @@ const Content = struct {
         const row_index = window.rowAt(y) orelse return;
         const history_row = window.rows[row_index];
         if (history_row.count == 1) {
-            window.host.run(.{ .activate = history_row.hwnd });
+            window.host.run(.{ .activate = history_row.window.toHwnd() });
             return;
         }
         const key = window.content.row_keys[row_index];

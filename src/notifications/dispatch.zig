@@ -1,7 +1,7 @@
 //! Decides whether a notification shows on a client, and puts it there with its sound, speech, history entry and recently-notified cycle entry.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
 const roster = @import("../clients/roster.zig");
@@ -49,7 +49,7 @@ pub const Context = struct {
     auto_colors: *AutoColorStore,
     records: Records,
     alert_effects: *const AlertEffects,
-    active_source_hwnd: ?win32.HWND,
+    active_source: ?window_id.WindowId,
 };
 
 /// Shows `notification` on one client under its type's or chat rule's settings; History lists it unless it's switched off.
@@ -108,7 +108,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
     var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = notification_mod.defaultText(notification, &text_buf);
     intel_history.push(.{
-        .source_hwnd = client.window.toHwnd(),
+        .source_window = client.window,
         .character_name = client.character_name,
         .text = text,
         .notification_type = .chat_intel,
@@ -205,7 +205,7 @@ fn alertFor(config: *const config_mod.Config, notification: notification_mod.Not
 fn holdFor(context: Context, client: *const Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert, now: clock.Ticks) ?rules.Hold {
     return rules.holdReason(&context.config.notifications, type_config, .{
         .is_muted = context.config.isNotificationMuted(client.character_name),
-        .is_focused = client.window.toHwnd() == context.active_source_hwnd,
+        .is_focused = client.window == context.active_source,
         .since_click_ms = now.elapsedSince(client.last_click_time),
         .is_throttled = client.notifications.isThrottled(notification_type, type_config.throttle_ms, now),
     });
@@ -220,7 +220,7 @@ fn record(context: Context, client: *const Client, notification: notification_mo
     // Null uses the type's own colour; only a chat rule sets its own.
     const text_color = if (notification.chat_rule_index != null) type_config.text_color else null;
     context.records.history.push(.{
-        .source_hwnd = client.window.toHwnd(),
+        .source_window = client.window,
         .character_name = client.character_name,
         .text = text,
         .notification_type = notification.notification_type,

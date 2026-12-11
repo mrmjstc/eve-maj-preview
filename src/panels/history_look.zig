@@ -1,6 +1,6 @@
 //! The History Panel's look, shared by the panel and the config dialog's preview: its sizes, category chips, row text, and which entries share a row; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const notification = @import("../notifications/notification.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
@@ -95,7 +95,7 @@ pub const AfterSystem = struct {
 
 /// `first_index` and `last_index` are newest-first history indices, equal unless merged.
 pub const Row = struct {
-    hwnd: win32.HWND,
+    window: window_id.WindowId,
     count: usize,
     first_index: usize,
     last_index: usize,
@@ -266,7 +266,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
         }
 
         if (shown_count >= row_limit) break;
-        rows[shown_count] = .{ .hwnd = entry.source_hwnd, .count = 1, .first_index = i, .last_index = i };
+        rows[shown_count] = .{ .window = entry.source_window, .count = 1, .first_index = i, .last_index = i };
         shown_count += 1;
     }
     return shown_count;
@@ -305,7 +305,7 @@ const testing = std.testing;
 
 /// Never passed to Win32.
 fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
-    var entry: history.Entry = .{ .source_hwnd = @ptrFromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
+    var entry: history.Entry = .{ .source_window = .fromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
     @memcpy(entry.character_name_buf[0..character_name.len], character_name);
     entry.character_name_length = @intCast(character_name.len);
     @memcpy(entry.text_buf[0..text.len], text);
@@ -348,7 +348,7 @@ test "a merged row names each character once, newest first" {
         testEntry(.taking_damage, "Beta", "Under fire", 2_000),
         testEntry(.taking_damage, "Alpha", "Under fire", 1_000),
     };
-    const names = mergedNames(&entries, .{ .hwnd = @ptrFromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
+    const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
     try testing.expectEqual(2, names.count);
 }
