@@ -1,6 +1,7 @@
 //! What App lends the panels and what their windows ask of it, since App owns them and so can't be imported by them.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const universe = @import("../map/universe.zig");
 const roster_mod = @import("../clients/roster.zig");
@@ -28,7 +29,7 @@ pub const SettingsPage = enum { client_list, history_panel, intel_panel };
 /// What a panel's input asks App to do.
 pub const Request = union(enum) {
     /// As a thumbnail click does.
-    activate: win32.HWND,
+    activate: window_id.WindowId,
     /// On the Map Panel, for an Intel Panel row.
     show_system: universe.SystemIndex,
     /// While the Map Panel's search has the keyboard.

@@ -46,7 +46,7 @@ fn run(app: *App, command: url.Command) void {
                 slog.warn("Failed to switch to character '{s}': not running", .{character_name});
                 return;
             };
-            activation.activate(app, window.toHwnd());
+            activation.activate(app, window);
         },
         .profile => |profile_name| app.switchProfile(profile_name),
         .hotkey => |action| app.runHotkeyOutcome(app.commands().runGlobal(action, app.rebuilt.thumbnail_set)),

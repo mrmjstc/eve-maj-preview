@@ -1,6 +1,7 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
@@ -41,7 +42,7 @@ pub const AppCommand = enum {
 pub const Outcome = union(enum) {
     none,
     /// The client to bring to the front.
-    activate: win32.HWND,
+    activate: window_id.WindowId,
     /// Borrows from the global settings; App copies it before they can change.
     switch_profile: []const u8,
     app: AppCommand,
@@ -237,6 +238,6 @@ pub const Commands = struct {
     }
 };
 
-fn activating(client: ?win32.HWND) Outcome {
-    return if (client) |hwnd| .{ .activate = hwnd } else .none;
+fn activating(client: ?window_id.WindowId) Outcome {
+    return if (client) |window| .{ .activate = window } else .none;
 }

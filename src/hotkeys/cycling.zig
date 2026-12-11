@@ -65,7 +65,7 @@ const Clients = struct {
 };
 
 /// Cycles to the next running character sharing this hotkey.
-pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.CharacterGroup) ?win32.HWND {
+pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.CharacterGroup) ?WindowId {
     const member_count = group.character_indices.len;
     var it: CycleOrder = .init(group.current_index, member_count, .{ .is_forward = true });
     while (it.next()) |member_index| {
@@ -76,7 +76,7 @@ pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.Cha
         if (commands.scout.getWindowByName(character_name)) |window| {
             group.current_index = member_index;
             slog.info("Activating character: {s} ({}/{})", .{ character_name, member_index + 1, member_count });
-            return window.toHwnd();
+            return window;
         }
     }
 
@@ -85,7 +85,7 @@ pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.Cha
 }
 
 /// Cycles the groups' members as one list; logged-out clients join if any group includes them, ends stop only if all do.
-pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_forward: bool) ?win32.HWND {
+pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_forward: bool) ?WindowId {
     const groups = commands.config.hotkey_groups.items;
     if (commands.cycle.group_cursors.items.len != groups.len) {
         slog.warn("Failed to cycle group: its cycle positions weren't kept", .{});
@@ -128,18 +128,18 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
             commands.cycle.group_cursors.items[member.group_index] = member.index;
             commands.cycle.last_cycled_group = member.group_index;
             slog.info("Cycling {s} to: {s} ({}/{})", .{ directionName(is_forward), groups[member.group_index].characters.items[member.index], target.position + 1, target.total_count });
-            return target.window.toHwnd();
+            return target.window;
         },
         .not_logged_in => |target| {
             // The not-logged-in tail is tracked by window, so no group position applies.
             for (group_indices) |group_index| commands.cycle.group_cursors.items[group_index] = null;
             slog.info("Cycling {s} to not-logged-in client ({}/{})", .{ directionName(is_forward), target.position + 1, target.total_count });
             commands.cycle.last_not_logged_in = target.window;
-            return target.window.toHwnd();
+            return target.window;
         },
         .refocus_end => |target| {
             slog.info("Refocusing {s} end of hotkey group ({}/{})", .{ directionName(is_forward), target.position + 1, target.total_count });
-            return target.window.toHwnd();
+            return target.window;
         },
         .at_end => slog.debug("Already at the {s} end of hotkey group", .{directionName(is_forward)}),
         .none => slog.info("No running, non-excluded character in the hotkey group", .{}),
@@ -148,7 +148,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
 }
 
 /// In the order the characters were excluded.
-pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?win32.HWND {
+pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle excluded character hotkey pressed ({s})", .{directionName(is_forward)});
     const excluded_names = commands.exclusions.names.items;
 
@@ -165,7 +165,7 @@ pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?win32.HWND {
         if (commands.scout.getWindowByName(character_name)) |window| {
             commands.cycle.excluded_index = name_index;
             slog.info("Cycling {s} to excluded character: {s} ({}/{})", .{ directionName(is_forward), character_name, name_index + 1, excluded_count });
-            return window.toHwnd();
+            return window;
         }
         slog.debug("Excluded character {s} is not currently running, skipping", .{character_name});
     }
@@ -175,7 +175,7 @@ pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?win32.HWND {
 }
 
 /// Forward visits the oldest notification first (FIFO).
-pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?win32.HWND {
+pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle notified character hotkey pressed ({s})", .{directionName(is_forward)});
     const retention_ms: u64 = @as(u64, commands.live().notifications.notified_cycle_retention_seconds) * std.time.ms_per_s;
 
@@ -199,7 +199,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?win32.HWND {
         if (commands.scout.getWindowByName(character_name)) |window| {
             slog.info("Cycling {s} to notified character: {s} ({}/{})", .{ directionName(is_forward), character_name, index + 1, notified_count });
             setOwnedCursorName(commands.allocator, &commands.cycle.last_notified_name, character_name, "notified");
-            return window.toHwnd();
+            return window;
         }
         slog.debug("Notified character {s} is not currently running, skipping", .{character_name});
     }
@@ -209,7 +209,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?win32.HWND {
 }
 
 /// In Characters-list order, unconfigured clients after in Scout's; unlike other cycles, every entry is running.
-pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND {
+pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle all clients hotkey pressed ({s})", .{directionName(is_forward)});
     const windows = commands.scout.getWindows();
     const window_count = windows.len;
@@ -243,7 +243,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
 
         slog.info("Cycling {s} to client: {s} ({}/{})", .{ directionName(is_forward), eve_window.character_name, index + 1, window_count });
         setOwnedCursorName(commands.allocator, &commands.cycle.last_all_clients_name, eve_window.character_name, "all-clients");
-        return eve_window.window.toHwnd();
+        return eve_window.window;
     }
 
     slog.info("Every logged-in client is excluded from cycling", .{});
@@ -251,7 +251,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
 }
 
 /// Cycles windows still at the login screen ("EVE" title), in the order they logged out.
-pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?win32.HWND {
+pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle not-logged-in hotkey pressed ({s})", .{directionName(is_forward)});
     var windows = commands.scout.getNotLoggedInWindows(commands.allocator) catch |err| {
         slog.err("Failed to build not-logged-in window list: {}", .{err});
@@ -277,7 +277,7 @@ pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?win32.HWND
     const window = windows.items[index];
     slog.info("Cycling {s} to not-logged-in client ({}/{})", .{ directionName(is_forward), index + 1, window_count });
     commands.cycle.last_not_logged_in = window;
-    return window.toHwnd();
+    return window;
 }
 
 /// Moves the cycle cursors onto a manually focused character; returns whether it was one, so the manager moves its per-character cursors too.

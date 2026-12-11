@@ -134,7 +134,7 @@ fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
 
     if (!thumbnail_set.config.exclusion.enable_shift_click_exclude) {
         // A plain click rather than swallowing the input.
-        activation.activate(running, source_hwnd);
+        activation.activate(running, .fromHwnd(source_hwnd));
         return;
     }
 
@@ -147,7 +147,7 @@ fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
     if (!thumbnail_set.config.check_mark.enable_ctrl_click_check) {
-        activation.activate(running, source_hwnd);
+        activation.activate(running, .fromHwnd(source_hwnd));
         return;
     }
 
@@ -158,7 +158,7 @@ fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
 fn dispatchClick(source_hwnd: win32.HWND, modifier: ClickModifier) void {
     const running = app.g_app orelse return;
     switch (modifier) {
-        .none => activation.activate(running, source_hwnd),
+        .none => activation.activate(running, .fromHwnd(source_hwnd)),
         .shift => handleThumbnailShiftClick(running, source_hwnd),
         .ctrl => handleThumbnailCtrlClick(running, source_hwnd),
     }

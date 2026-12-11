@@ -291,7 +291,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             window.state.focus_system = if (window.state.focus_system == system) null else system;
             for (window.state.marks.slice()) |mark| {
                 if (mark.system != system) continue;
-                context.host.run(.{ .activate = mark.source_hwnd });
+                context.host.run(.{ .activate = .fromHwnd(mark.source_hwnd) });
                 return;
             }
         },
