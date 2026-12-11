@@ -883,6 +883,8 @@ pub const MapPanelWindow = struct {
         painter.draw(self.panel.allocator, bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.
         self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
+        // Linux gives the window no frame, so it rounds itself like the other panels; maximized, it stays square.
+        if (builtin.os.tag != .windows and !self.panel.isMaximized()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
 
         self.panel.present(map_settings.opacity, signature);
     }

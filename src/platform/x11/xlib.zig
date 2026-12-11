@@ -72,6 +72,7 @@ pub const CWOverrideRedirect: c_ulong = 1 << 9;
 pub const CWEventMask: c_ulong = 1 << 11;
 pub const IsViewable = 2;
 pub const PropModeReplace = 0;
+pub const ShapeBounding = 0;
 pub const ShapeInput = 2;
 
 pub const CompositeRedirectAutomatic = 0;

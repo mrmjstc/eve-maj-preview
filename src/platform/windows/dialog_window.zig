@@ -72,6 +72,12 @@ pub const DialogWindow = struct {
         setWindowAttribute(hwnd, win32.DWMWA_BORDER_COLOR, gdi_overlay.toColorRef(border_argb));
     }
 
+    /// Never, as DWM frames it.
+    pub fn drawsOwnFrame(self: *const DialogWindow) bool {
+        _ = self;
+        return false;
+    }
+
     /// Arrives as close_requested once this message is done, as the title bar's close button does.
     pub fn requestClose(self: *const DialogWindow) void {
         const hwnd = self.hwnd orelse return;

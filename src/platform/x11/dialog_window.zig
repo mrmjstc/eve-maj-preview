@@ -10,6 +10,7 @@ const dialog_window = @import("../dialog_window.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const vk = @import("../virtual_keys.zig");
+const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
@@ -21,6 +22,10 @@ const slog = log.Scoped("dialog_window");
 const TIMER_ID_BASE: usize = 1 << 24;
 /// One wheel notch, as Windows counts it.
 const WHEEL_NOTCH = 120;
+/// The panels' palette.WINDOW_RADIUS, in logical pixels.
+const CORNER_RADIUS = 8;
+/// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
+const MAX_CORNER_PIXELS = 32;
 
 /// The main loop's turn, which knots' wait runs so the app's own events keep coming while the window is open.
 pub const LoopWait = struct {
@@ -37,6 +42,10 @@ pub const DialogWindow = struct {
     placement: ?win32.POINT = null,
     /// For the window's timers; null until attach.
     mailbox: ?Mailbox = null,
+    /// The size its corners were last rounded at, so a move doesn't round them again.
+    rounded_size: win32.SIZE = .{ .cx = 0, .cy = 0 },
+    /// Whether roundCorners last rounded it rather than leaving it square.
+    is_rounded: bool = false,
 
     pub fn init(route: Route) DialogWindow {
         return .{ .route = route };
@@ -58,6 +67,9 @@ pub const DialogWindow = struct {
         g_window = self;
         self.window = raw_window;
         self.mailbox = mailbox;
+        if (displays.windowRect(raw_window)) |rect| {
+            self.roundCorners(.{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) });
+        } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
         const point = position orelse self.placement orelse return;
         self.placement = null;
         const connection = connection_mod.current() orelse return;
@@ -69,10 +81,15 @@ pub const DialogWindow = struct {
         self.window = null;
     }
 
-    /// The window manager draws no frame around it, so there's nothing to style.
+    /// Nothing to style, as the window manager draws no frame; see drawsOwnFrame.
     pub fn styleFrame(self: *const DialogWindow, border_argb: u32) void {
         _ = self;
         _ = border_argb;
+    }
+
+    /// While its corners are rounded; maximized, it goes without a border like any window.
+    pub fn drawsOwnFrame(self: *const DialogWindow) bool {
+        return self.is_rounded;
     }
 
     /// Arrives as close_requested, through knots' event filter, as the window manager's close does.
@@ -141,6 +158,35 @@ pub const DialogWindow = struct {
         };
         return .{ .x = rect.left, .y = rect.top };
     }
+
+    /// Clipped like the panels' corners, as the window manager gives the frameless window none; maximized, it stays square.
+    fn roundCorners(self: *DialogWindow, size: win32.SIZE) void {
+        const window = self.window orelse return;
+        const connection = connection_mod.current() orelse return;
+        self.rounded_size = size;
+        const scaled_radius = win32.scalePixels(CORNER_RADIUS, win32.dpiToScale(displays.dpi()));
+        const is_square = window_manager.isMaximized(connection, window) or size.cx < 2 * scaled_radius or size.cy < 2 * scaled_radius;
+        const radius: usize = if (is_square) 0 else @intCast(std.math.clamp(scaled_radius, 0, MAX_CORNER_PIXELS));
+        self.is_rounded = radius > 0;
+
+        var rectangles: [2 * MAX_CORNER_PIXELS + 1]xlib.XRectangle = undefined;
+        var count: usize = 0;
+        for (0..radius) |row| {
+            const inset = pixel_buffer.cornerRowInset(radius, row);
+            const width: c_ushort = @intCast(size.cx - @as(i32, @intCast(2 * inset)));
+            rectangles[count] = .{ .x = @intCast(inset), .y = @intCast(row), .width = width, .height = 1 };
+            rectangles[count + 1] = .{ .x = @intCast(inset), .y = @intCast(size.cy - 1 - @as(i32, @intCast(row))), .width = width, .height = 1 };
+            count += 2;
+        }
+        const middle_height = size.cy - @as(i32, @intCast(2 * radius));
+        rectangles[count] = .{ .x = 0, .y = @intCast(radius), .width = @intCast(size.cx), .height = @intCast(middle_height) };
+        count += 1;
+
+        const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(count));
+        defer xlib.XFixesDestroyRegion(connection.display, region);
+        xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, region);
+        connection.flush();
+    }
 };
 
 /// Main thread only, as is every global here.
@@ -159,6 +205,17 @@ pub fn filterEvent(context: *anyopaque, event: *const anyopaque) bool {
     const window = self.window orelse return false;
     const x_event: *const xlib.XEvent = @ptrCast(@alignCast(event));
     if (x_event.xany.window != window) return false;
+    // Left for knots too, which sizes its swapchain on these.
+    if (x_event.type == xlib.ConfigureNotify) {
+        const size: win32.SIZE = .{ .cx = x_event.xconfigure.width, .cy = x_event.xconfigure.height };
+        if (size.cx != self.rounded_size.cx or size.cy != self.rounded_size.cy) self.roundCorners(size);
+        return false;
+    }
+    if (x_event.type == xlib.PropertyNotify) {
+        const connection = connection_mod.current() orelse return false;
+        if (x_event.xproperty.atom == connection.atoms.net_wm_state) self.roundCorners(self.rounded_size);
+        return false;
+    }
     const route = self.route;
     if (x_event.type == xlib.ClientMessage) {
         const connection = connection_mod.current() orelse return false;

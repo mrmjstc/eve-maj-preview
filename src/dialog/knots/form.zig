@@ -91,6 +91,13 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         .direction = .column,
         .background = .{ .color = style.BG },
     };
+    // Rounded and bordered like the Map Panel where the window manager gives it no frame; it clips its contents to the corners.
+    if (window.host.native.drawsOwnFrame()) {
+        root_style.border_width = .all(1);
+        root_style.border_color = .{ .color = style.CARD_BORDER };
+        root_style.radius = .{ .fixed = style.WINDOW_RADIUS };
+        root_style.overflow = .hidden;
+    }
     const root = Rect{ .key = .src(@src()), .style = root_style };
     _ = try root.open(context);
     try header.show(window, context);

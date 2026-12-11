@@ -266,6 +266,15 @@ pub fn drawRoundedFrame(canvas: Canvas, radius: usize, argb: u32) void {
     }
 }
 
+/// The pixels at each end of a `radius` corner's `row`, counted from the edge, whose centres fall outside its arc.
+pub fn cornerRowInset(radius: usize, row: usize) usize {
+    if (row >= radius) return 0;
+    const arc_radius: f32 = @floatFromInt(radius);
+    const offset_y = arc_radius - @as(f32, @floatFromInt(row)) - 0.5;
+    const half_width = @sqrt(arc_radius * arc_radius - offset_y * offset_y);
+    return @intFromFloat(@max(0, @ceil(arc_radius - 0.5 - half_width)));
+}
+
 /// Anti-aliased, and clipped to the canvas; only the stretch over it is walked, as a zoomed map runs gates far off it.
 pub fn drawLine(canvas: Canvas, from_x: i32, from_y: i32, to_x: i32, to_y: i32, argb: u32) void {
     drawLineExact(canvas, @floatFromInt(from_x), @floatFromInt(from_y), @floatFromInt(to_x), @floatFromInt(to_y), argb);
@@ -800,4 +809,10 @@ test "drawRoundedFrame blends a corner's edge rather than stepping it" {
     drawRoundedFrame(.{ .pixels = &buffer, .width = 16, .height = 16 }, 6, 0xFF000000);
     const edge_alpha = buffer[3] >> 24;
     try testing.expect(edge_alpha > 0 and edge_alpha < 255);
+}
+
+test "cornerRowInset leaves out the most at the edge row and nothing past the radius" {
+    const insets = [_]usize{ 5, 3, 2, 1, 1, 0, 0, 0, 0 };
+    for (insets, 0..) |inset, row| try testing.expectEqual(inset, cornerRowInset(8, row));
+    try testing.expectEqual(0, cornerRowInset(0, 0));
 }
