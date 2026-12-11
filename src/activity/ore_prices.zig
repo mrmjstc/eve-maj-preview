@@ -1,13 +1,14 @@
 //! Fetching Jita ore prices on a thread of its own, since the requests take seconds; the result comes back to the main thread as a message.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const ores = @import("ores.zig");
 const esi_prices = @import("esi_prices.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
-const messages = @import("../messages.zig");
+const events = @import("../events.zig");
 const log = @import("../log.zig");
 
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("ore_prices");
 
 /// Every ore the catalogue lists, which the fetch asks for.
@@ -76,10 +77,10 @@ pub const Fetcher = struct {
         return self.is_busy.load(.acquire);
     }
 
-    /// `timer_hwnd` receives WM_ORE_PRICES_FETCHED with the result; returns false if a fetch is already running or couldn't start.
-    pub fn fetch(self: *Fetcher, io: std.Io, origin: Origin, timer_hwnd: win32.HWND) bool {
+    /// `mailbox` receives ore_prices_fetched with the result; returns false if a fetch is already running or couldn't start.
+    pub fn fetch(self: *Fetcher, io: std.Io, origin: Origin, mailbox: Mailbox) bool {
         if (self.is_busy.swap(true, .acq_rel)) return false;
-        detached.spawn(fetchThread, .{ self, io, origin, timer_hwnd }) catch |err| {
+        detached.spawn(fetchThread, .{ self, io, origin, mailbox }) catch |err| {
             slog.err("Failed to fetch ore prices: {}", .{err});
             self.is_busy.store(false, .release);
             return false;
@@ -87,8 +88,8 @@ pub const Fetcher = struct {
         return true;
     }
 
-    /// The fetch's thread; touches nothing of the main thread's but the allocator, the results and the posted message.
-    fn fetchThread(self: *Fetcher, io: std.Io, origin: Origin, timer_hwnd: win32.HWND) void {
+    /// The fetch's thread; touches nothing of the main thread's but the allocator, the results and the posted event.
+    fn fetchThread(self: *Fetcher, io: std.Io, origin: Origin, mailbox: Mailbox) void {
         defer self.is_busy.store(false, .release);
         const fetched = self.allocator.create(Fetched) catch |err| {
             slog.err("Failed to fetch ore prices: {}", .{err});
@@ -103,8 +104,8 @@ pub const Fetcher = struct {
         }
         fetched.fetched_at_seconds = std.Io.Timestamp.now(io, .real).toSeconds();
         self.results.push(fetched);
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_ORE_PRICES_FETCHED, 0, 0))) {
-            slog.err("Failed to pass on the fetched ore prices, they wait for the next fetch: error {d}", .{win32.GetLastError()});
-        }
+        events.AppEvent.post(.ore_prices_fetched, mailbox) catch |err| {
+            slog.err("Failed to pass on the fetched ore prices, they wait for the next fetch: {}", .{err});
+        };
     }
 };

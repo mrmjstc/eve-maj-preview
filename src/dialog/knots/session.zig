@@ -1,6 +1,6 @@
 //! What the knots configuration window edits: the running profile's `live` copy and a draft of the global settings, changed only through `Ref`'s setters; main thread only.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
 const config = @import("../../config.zig");
 const patch = @import("../../config/patch.zig");
 const wire = @import("../../config/wire.zig");
@@ -57,9 +57,9 @@ pub const Session = struct {
         return self.appHost().notifier();
     }
 
-    /// The hidden window commands are posted to; null until main.zig creates it.
-    pub fn timerWindow(self: *const Session) ?win32.HWND {
-        return self.appHost().timer_window();
+    /// Where commands are posted; null until main.zig creates the main loop's window.
+    pub fn mailbox(self: *const Session) ?mailbox_mod.Mailbox {
+        return self.appHost().mailbox();
     }
 
     pub fn run(self: *const Session, request: dialog_host.Request) void {

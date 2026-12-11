@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
+const mailbox_mod = @import("platform/mailbox.zig");
 const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -49,6 +50,7 @@ const schedule = @import("util/schedule.zig");
 const app_state = @import("diagnostics/app_state.zig");
 const state_file = @import("diagnostics/state_file.zig");
 const messages = @import("messages.zig");
+const events = @import("events.zig");
 const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
@@ -76,7 +78,7 @@ pub const PANEL_HOST: panel_host.Host = .{
 pub const DIALOG_HOST: dialog_host.Host = .{
     .thumbnail_set = currentThumbnailSet,
     .notifier = currentNotifier,
-    .timer_window = currentTimerWindow,
+    .mailbox = currentMailbox,
     .save = saveDialogSettings,
     .switch_profile = switchDialogProfile,
     .run = runDialogRequest,
@@ -140,7 +142,7 @@ pub const App = struct {
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
     trackers: runtime.Trackers,
-    /// The hidden window whose WM_TIMER drives the tick; others post to it.
+    /// The hidden window whose WM_TIMER drives the tick, and whose queue mailbox() posts to.
     timer_hwnd: ?win32.HWND = null,
     tray_icon: ?tray.Icon = null,
     /// Null until the dialog has started.
@@ -321,22 +323,28 @@ pub const App = struct {
         };
     }
 
+    /// Null until start.
+    pub fn mailbox(self: *const App) ?mailbox_mod.Mailbox {
+        const timer_hwnd = self.timer_hwnd orelse return null;
+        return .{ .target = timer_hwnd };
+    }
+
     /// Deferred to the next message-loop turn, since the switch would tear down the caller; copies `profile_name`.
     pub fn requestProfileSwitch(self: *App, profile_name: []const u8) void {
         if (profile_name.len > self.pending_profile_buffer.len) {
             slog.err("Failed to switch to profile '{s}': name too long", .{profile_name});
             return;
         }
-        const timer_hwnd = self.timer_hwnd orelse {
-            slog.err("Failed to switch profile: the timer window isn't ready", .{});
+        const main_mailbox = self.mailbox() orelse {
+            slog.err("Failed to switch profile: the main loop isn't ready", .{});
             return;
         };
         @memcpy(self.pending_profile_buffer[0..profile_name.len], profile_name);
         self.pending_profile = self.pending_profile_buffer[0..profile_name.len];
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_SWITCH_PROFILE, 0, 0))) {
-            slog.err("Failed to switch to profile '{s}': the switch couldn't be queued", .{profile_name});
+        events.AppEvent.post(.switch_profile, main_mailbox) catch |err| {
+            slog.err("Failed to switch to profile '{s}': the switch couldn't be queued: {}", .{ profile_name, err });
             self.pending_profile = null;
-        }
+        };
     }
 
     pub fn runPendingProfileSwitch(self: *App) void {
@@ -371,7 +379,7 @@ pub const App = struct {
         applyGlobalSettings(&self.global_settings);
     }
 
-    /// On WM_ORE_PRICES_FETCHED: a refresh is saved, then every result goes to the configuration window.
+    /// On ore_prices_fetched: a refresh is saved, then every result goes to the configuration window.
     pub fn applyFetchedOrePrices(self: *App) void {
         var next = self.persistent.ore_prices.takeAll();
         while (next) |fetched| {
@@ -525,7 +533,7 @@ pub const App = struct {
         self.deliverChatlogFindings(&findings);
     }
 
-    /// On WM_CHATLOG_FINDINGS: what the worker just found, shown now rather than on the next tick.
+    /// On chatlog_findings: what the worker just found, shown now rather than on the next tick.
     pub fn showChatlogFindings(self: *App) void {
         const monitor = self.rebuilt.chatlog_monitor orelse return;
         var findings = monitor.drain();
@@ -583,8 +591,8 @@ pub const App = struct {
         const max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds() orelse return;
         const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
         if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
+        const main_mailbox = self.mailbox() orelse return;
+        if (self.persistent.ore_prices.fetch(self.io, .stale, main_mailbox)) {
             slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
@@ -1050,9 +1058,9 @@ fn currentExclusions() ?*const exclusions_mod.Exclusions {
     return &app.persistent.exclusions;
 }
 
-fn currentTimerWindow() ?win32.HWND {
+fn currentMailbox() ?mailbox_mod.Mailbox {
     const app = g_app orelse return null;
-    return app.timer_hwnd;
+    return app.mailbox();
 }
 
 /// For Scout's hooks, which can't import App.

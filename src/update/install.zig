@@ -2,8 +2,10 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
+const events = @import("../events.zig");
 const release = @import("release.zig");
 const signature = @import("signature.zig");
 const swap = @import("swap.zig");
@@ -36,13 +38,12 @@ pub const Failure = enum(u8) {
     restart,
 };
 
-/// Posted to `hwnd` as `message`; carries no pointer.
+/// Posted to `mailbox` as knots commands, which carry no pointer.
 pub const Notify = struct {
-    hwnd: win32.HWND,
-    message: u32,
-    /// The wParam posted after each stage and every PROGRESS_STEP_BYTES.
+    mailbox: mailbox_mod.Mailbox,
+    /// Posted after each stage and every PROGRESS_STEP_BYTES.
     progress_command: usize,
-    /// The wParam posted once the new version is starting, so the app exits.
+    /// Posted once the new version is starting, so the app exits.
     ready_command: usize,
 };
 
@@ -296,7 +297,7 @@ fn startUpdated(arena: std.mem.Allocator, executable_path: []const u8, executabl
 }
 
 fn post(notify: Notify, command: usize) void {
-    if (!win32.toBool(win32.PostMessageA(notify.hwnd, notify.message, command, 0))) {
-        slog.warn("Failed to report the update's progress: error {d}", .{win32.GetLastError()});
-    }
+    events.AppEvent.post(.{ .knots_command = command }, notify.mailbox) catch |err| {
+        slog.warn("Failed to report the update's progress: {}", .{err});
+    };
 }

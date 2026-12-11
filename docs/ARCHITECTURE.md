@@ -127,7 +127,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 | Call | Trigger | Effect |
 |---|---|---|
-| `requestProfileSwitch` → `WM_SWITCH_PROFILE` → `switchProfile` | Tray, hotkey | Deferred to the next message-loop turn, since the switch tears down subsystems such as the hotkey manager, which may be the caller still running. |
+| `requestProfileSwitch` → `switch_profile` event → `switchProfile` | Tray, hotkey | Deferred to the next message-loop turn, since the switch tears down subsystems such as the hotkey manager, which may be the caller still running. |
 | `switchProfile` | Protocol link, dialog | Loads the profile into a new store, then runs `restart.run`. |
 | `saveSettings` (`DIALOG_HOST.save`) | Dialog Save | Commits `live` → `saved` on the same store, runs `restart.run` adopting a copy of the global draft, then writes and applies `config.Global`. Does nothing if neither the profile nor the global settings changed. |
 | `onLiveProfileEdited` (`DIALOG_HOST.run`) | Every dialog edit | Restyles and reflows, following a view-mode change in place. |
@@ -142,6 +142,8 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 `timerWindowProc` (`main.zig`) is the central dispatcher. `messages.zig` defines the app's own `WM_*` messages and timer IDs and checks they're unique, so `platform/win32.zig` keeps only Windows' own.
 
+Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`. On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer; `handleEvent` (`main.zig`) runs it.
+
 | Message / timer | Handler |
 |---|---|
 | `WM_TIMER` (`TICK_TIMER_ID`) | `App.tick`. |
@@ -150,12 +152,12 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 | `WM_TRAYICON`, `WM_COMMAND` | `tray.Icon` (`tray.zig`). |
 | `TaskbarCreated` (registered) | `tray.Icon.handleTaskbarCreated`: re-adds the icon after Explorer restarts; the tick also retries a missing one every 5 s. |
 | `WM_COPYDATA` | `protocol/run.handleCopyData`: `evemajpreview://` URLs from a second process. |
-| `WM_SWITCH_PROFILE` | `App.runPendingProfileSwitch`. |
 | `WM_HOTKEYS_STATE_CHANGED` | Raises the "hotkeys suspended" or "resumed" notification. |
 | `WM_KEY_CAPTURED` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
-| `WM_KNOTS_COMMAND` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
-| `WM_ORE_PRICES_FETCHED` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
-| `WM_CHATLOG_FINDINGS` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
+| `WM_MAILBOX`: `switch_profile` | `App.runPendingProfileSwitch`. |
+| `WM_MAILBOX`: `knots_command` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
+| `WM_MAILBOX`: `ore_prices_fetched` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
+| `WM_MAILBOX`: `chatlog_findings` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
 
 `messages.zig` also defines `WM_HOOK_REQUEST`, which goes to the hook thread rather than the timer window (see [Cross-thread data](#cross-thread-data)).
@@ -209,14 +211,14 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 |---|---|---|
 | Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
 | Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
-| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `WM_CHATLOG_FINDINGS` post once it queues findings, coalesced until main drains them. |
+| Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `chatlog_findings` event once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
-| Update install | `update/install.zig` (one-shot, from Update Now or at startup; the dialog host's `Install`) | Atomics on `Install`, and a `WM_KNOTS_COMMAND` per stage and every 256 KB, then one to exit. |
+| Update install | `update/install.zig` (one-shot, from Update Now or at startup; the dialog host's `Install`) | Atomics on `Install`, and a `knots_command` event per stage and every 256 KB, then one to exit. |
 | Clipboard upload | `hotkeys/paste_upload.zig` (one per press, at most 4 at once) | None; slots claimed through atomics. |
-| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `WM_KNOTS_COMMAND` carrying no pointer. |
-| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then a `WM_ORE_PRICES_FETCHED` carrying no pointer. |
+| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `knots_command` event. |
+| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then an `ore_prices_fetched` event. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; then fetches logos of alliances it hasn't seen) | Atomic snapshot and logo-colour swaps, taken on the tick. |
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | Atomic reply swap, taken on the tick or the panel's 100 ms timer. |
 | Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | Atomic pointer swaps, taken on the tick or the panel's 100 ms timer. |
@@ -518,7 +520,7 @@ WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Command
 
 Immediate-mode (`knots` on Vulkan), main thread, with a nested message loop so the tick and tray keep running. Each frame reads settings and writes them straight back to `store.live`; there's no form state.
 
-- `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position. Every save goes through `saveChanges`, which refuses while `plan.conflicts` finds hotkey conflicts. Anything that replaces documents or touches the app is posted as `WM_KNOTS_COMMAND` and runs between frames.
+- `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position. Every save goes through `saveChanges`, which refuses while `plan.conflicts` finds hotkey conflicts. Anything that replaces documents or touches the app is posted as a `knots_command` event and runs between frames.
 - State has three owners, and no dialog file keeps globals but `g_host`:
   - `Host` (`host.zig`), for the app's run: the session, the picker, price and portrait threads' results, the region overlay, and `Kept`. `g_host` is static rather than allocated, since those threads can outlive the window.
   - `Kept` (`window.zig`): what the window remembers from one opening to the next, such as the open tab and each roster's selection.

@@ -1,10 +1,11 @@
 //! Folder and file pickers, run on a thread of their own since a picker's modal loop on the main thread would stall the input hooks.
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
 const lang = @import("../../lang/lang.zig");
 const detached = @import("../../util/detached.zig");
 const handoff = @import("../../util/handoff.zig");
-const messages = @import("../../messages.zig");
+const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("dialog_knots");
@@ -58,26 +59,26 @@ pub const Pickers = struct {
         return self.results.takeAll();
     }
 
-    /// `timer_hwnd` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
-    pub fn browse(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, timer_hwnd: win32.HWND, command: usize) void {
+    /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
+    pub fn browse(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) void {
         if (self.is_busy.swap(true, .acq_rel)) return;
-        self.startPicker(target, index, title, owner, timer_hwnd, command) catch |err| {
+        self.startPicker(target, index, title, owner, mailbox, command) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
             self.is_busy.store(false, .release);
         };
     }
 
     /// Copies the wording, since the language module is the main thread's.
-    fn startPicker(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, timer_hwnd: win32.HWND, command: usize) !void {
+    fn startPicker(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) !void {
         const shown_title = try self.allocator.dupe(u8, lang.text(title));
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
         errdefer self.allocator.free(file_type_name);
-        try detached.spawn(pickerThread, .{ self, target, index, shown_title, file_type_name, owner, timer_hwnd, command });
+        try detached.spawn(pickerThread, .{ self, target, index, shown_title, file_type_name, owner, mailbox, command });
     }
 
-    /// Owns `title` and `file_type_name`; shares only the allocator, the results and the posted message with the main thread.
-    fn pickerThread(self: *Pickers, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?win32.HWND, timer_hwnd: win32.HWND, command: usize) void {
+    /// Owns `title` and `file_type_name`; shares only the allocator, the results and the posted event with the main thread.
+    fn pickerThread(self: *Pickers, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) void {
         defer self.is_busy.store(false, .release);
         defer self.allocator.free(title);
         defer self.allocator.free(file_type_name);
@@ -100,9 +101,9 @@ pub const Pickers = struct {
         };
         picked.* = .{ .allocator = self.allocator, .target = target, .index = index, .path = path };
         self.results.push(picked);
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, command, 0))) {
-            slog.err("Failed to pass on the picked path, it waits for the next pick: error {d}", .{win32.GetLastError()});
-        }
+        events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+            slog.err("Failed to pass on the picked path, it waits for the next pick: {}", .{err});
+        };
     }
 };
 

@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
+const mailbox = @import("platform/mailbox.zig");
 const gdi_overlay = @import("platform/gdi_overlay.zig");
 const fonts = @import("platform/fonts.zig");
 const focus_grant = @import("platform/focus_grant.zig");
@@ -29,6 +30,7 @@ const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
 const messages = @import("messages.zig");
+const events = @import("events.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
@@ -276,7 +278,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     splash.show(instance);
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
     // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
-    const is_handed_over = knots_host.installAtStartup(timer_hwnd, found, install.detectKind()) and
+    const is_handed_over = knots_host.installAtStartup(.{ .target = timer_hwnd }, found, install.detectKind()) and
         pumpMessagesUntil(io, showInstallProgress, null) == .quit;
     if (!is_handed_over) {
         splash.close();
@@ -341,6 +343,15 @@ fn setCwdToExecutableDir() bool {
     return true;
 }
 
+fn handleEvent(app: *App, event: events.AppEvent) void {
+    switch (event) {
+        .switch_profile => app.runPendingProfileSwitch(),
+        .ore_prices_fetched => app.applyFetchedOrePrices(),
+        .chatlog_findings => app.showChatlogFindings(),
+        .knots_command => |command| knots_host.onCommand(command),
+    }
+}
+
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     switch (msg) {
@@ -377,10 +388,6 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             }
             return 0;
         },
-        messages.WM_SWITCH_PROFILE => {
-            app.runPendingProfileSwitch();
-            return 0;
-        },
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
@@ -391,16 +398,10 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             keyboard_hook.onKeyCaptured(wParam);
             return 0;
         },
-        messages.WM_KNOTS_COMMAND => {
-            knots_host.onCommand(wParam);
-            return 0;
-        },
-        messages.WM_ORE_PRICES_FETCHED => {
-            app.applyFetchedOrePrices();
-            return 0;
-        },
-        messages.WM_CHATLOG_FINDINGS => {
-            app.showChatlogFindings();
+        mailbox.WM_MAILBOX => {
+            // Any process can post here; a kind out of range is none of ours.
+            const kind = std.math.cast(u32, wParam) orelse return 0;
+            if (events.AppEvent.decode(kind, @bitCast(lParam))) |event| handleEvent(app, event);
             return 0;
         },
         win32.WM_ENDSESSION => {

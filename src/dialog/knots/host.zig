@@ -3,6 +3,7 @@ const std = @import("std");
 const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const topmost = @import("../../platform/topmost.zig");
@@ -34,7 +35,7 @@ const ore_prices = @import("../../activity/ore_prices.zig");
 const lang = @import("../../lang/lang.zig");
 const import_dialog = @import("import_dialog.zig");
 const mining = @import("tabs/mining.zig");
-const messages = @import("../../messages.zig");
+const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
 const Language = types.Language;
@@ -56,7 +57,7 @@ const WATCH_INTERVAL_MS = 250;
 const MAX_REOPENS = 2;
 const REOPENED_NOTICE = "Reopened after an error. Your unsaved changes are kept.";
 
-/// Posted to the timer window as wParam of WM_KNOTS_COMMAND, so none runs inside a tray handler or a frame.
+/// Posted to the main loop as a knots_command event, so none runs inside a tray handler or a frame.
 pub const Command = enum(usize) {
     /// Runs the window's loop, which returns once it closes.
     open,
@@ -134,18 +135,17 @@ pub const Host = struct {
 
     /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
     pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to install the update: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to install the update: the main loop isn't ready", .{});
             return false;
         };
-        return self.startInstall(timer_hwnd, found, kind);
+        return self.startInstall(mailbox, found, kind);
     }
 
-    /// Progress goes to `timer_hwnd` as WM_KNOTS_COMMAND messages.
-    fn startInstall(self: *Host, timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+    /// Progress goes to `mailbox` as knots commands.
+    fn startInstall(self: *Host, mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
         return self.install.start(self.allocator, self.io, found, kind, .{
-            .hwnd = timer_hwnd,
-            .message = messages.WM_KNOTS_COMMAND,
+            .mailbox = mailbox,
             .progress_command = @backingInt(Command.update_progress),
             .ready_command = @backingInt(Command.update_ready),
         });
@@ -160,13 +160,13 @@ pub const Host = struct {
     }
 
     pub fn postCommand(self: *const Host, command: Command) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to run a knots configuration window command: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to run a knots configuration window command: the main loop isn't ready", .{});
             return;
         };
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(command), 0))) {
-            slog.err("Failed to run a knots configuration window command: error {d}", .{win32.GetLastError()});
-        }
+        events.AppEvent.post(.{ .knots_command = @backingInt(command) }, mailbox) catch |err| {
+            slog.err("Failed to run a knots configuration window command: {}", .{err});
+        };
     }
 
     /// Runs the profile action profiles.zig queued, between frames.
@@ -193,38 +193,38 @@ pub const Host = struct {
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
     pub fn browseFolder(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the folder picker: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to open the folder picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(target, 0, title, self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.pickers.browse(target, 0, title, self.hwnd, mailbox, @backingInt(Command.picked));
     }
 
     /// A settings file for the Import dialog, read once the picker closes.
     pub fn browseImportFile(self: *Host) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the import file picker: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to open the import file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(.import_file, 0, "Select Settings File", self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.pickers.browse(.import_file, 0, "Select Settings File", self.hwnd, mailbox, @backingInt(Command.picked));
     }
 
     /// A notification type's or chat alert rule's custom sound, set once the picker closes; `index` is whichever `target` names.
     pub fn browseSoundFile(self: *Host, target: pickers_mod.Target, index: usize) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the sound file picker: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to open the sound file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(target, index, "Select Sound File", self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.pickers.browse(target, index, "Select Sound File", self.hwnd, mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
     pub fn fetchPrices(self: *Host) bool {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to fetch ore prices: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to fetch ore prices: the main loop isn't ready", .{});
             return false;
         };
-        return self.session.appContext().ore_prices.fetch(self.io, .button, timer_hwnd);
+        return self.session.appContext().ore_prices.fetch(self.io, .button, mailbox);
     }
 
     pub fn isFetchingPrices(self: *const Host) bool {
@@ -378,7 +378,7 @@ pub const Host = struct {
         keyboard_hook.g_on_key_captured = onKeyCaptured;
         defer keyboard_hook.g_on_key_captured = null;
         defer self.region.cancel();
-        self.portraits.begin(self.session.timerWindow(), @backingInt(Command.portrait_loaded));
+        self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
         for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
         defer lang.use(self.session.appContext().global_settings.language);
@@ -473,12 +473,12 @@ pub const Host = struct {
 
     /// On a thread of its own, so About can show a release found since the app started.
     fn startUpdateCheck(self: *Host) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to check for updates: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to check for updates: the main loop isn't ready", .{});
             return;
         };
         const includes_dev_builds = self.session.global().get("update_channel") == .dev;
-        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
+        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, mailbox, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
     }
@@ -660,10 +660,10 @@ pub fn showUpdate() void {
     host.redraw();
 }
 
-/// Before App.start, which gives the session its timer window; false, having logged why, if the install didn't start.
-pub fn installAtStartup(timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+/// Before App.start, which gives the session its mailbox; false, having logged why, if the install didn't start.
+pub fn installAtStartup(mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
     const host = hostPtr() orelse return false;
-    return host.startInstall(timer_hwnd, found, kind);
+    return host.startInstall(mailbox, found, kind);
 }
 
 /// False once an install has failed, or before one starts.
@@ -679,9 +679,9 @@ pub fn installDoneFraction() f32 {
 }
 
 /// Main thread, from the timer window's procedure.
-pub fn onCommand(wParam: win32.WPARAM) void {
-    const command = std.enums.fromInt(Command, wParam) orelse {
-        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{wParam});
+pub fn onCommand(command_value: usize) void {
+    const command = std.enums.fromInt(Command, command_value) orelse {
+        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{command_value});
         return;
     };
     const host = hostPtr() orelse return;
@@ -807,11 +807,11 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
 }
 
 /// Update check thread only.
-fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, includes_dev_builds: bool) void {
+fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, mailbox: mailbox_mod.Mailbox, includes_dev_builds: bool) void {
     update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
-    if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(Command.update_checked), 0))) {
-        slog.warn("Failed to show the update check's result: error {d}", .{win32.GetLastError()});
-    }
+    events.AppEvent.post(.{ .knots_command = @backingInt(Command.update_checked) }, mailbox) catch |err| {
+        slog.warn("Failed to show the update check's result: {}", .{err});
+    };
 }
 
 /// Fetched prices fill in the table, kept until Save.
