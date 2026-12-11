@@ -1,8 +1,8 @@
 //! The window the History and Intel panels share: a header panel listing a notification history, set by its own settings section.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const text = @import("../platform/text.zig");
 const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const history_mod = @import("../notifications/history.zig");
@@ -69,7 +69,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         drawn_count: usize = 0,
         hovered_row: ?usize = null,
         /// The configured font in bold, for what leads each row.
-        bold_font: gdi_overlay.CachedFont = .{},
+        bold_font: text.CachedFont = .{},
         header_fonts: panel_chrome.HeaderFonts = .{},
         header_input: header_panel.HeaderInput = .{},
         menu: panel_menu.PanelMenu = .{},
@@ -249,7 +249,7 @@ pub fn HistoryWindow(comptime Content: type) type {
 
             const panel_width: i32 = @max(1, settings.width);
             const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
-            const frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
+            var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
             defer frame.end();
             self.drawn_count = 0;
             Content.draw(self, &frame, .{

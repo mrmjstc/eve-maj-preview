@@ -3,9 +3,10 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
+const text_mod = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
@@ -44,6 +45,9 @@ const WindowId = window_id.WindowId;
 const WindowEvent = window_event.WindowEvent;
 const Line = list_look.Line;
 const Box = box.Box;
+const Font = text_mod.Font;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const Writer = panel_chrome.Writer;
 const slog = log.Scoped("list_view");
 
 const TEXT_BUFFER_SIZE: usize = 256;
@@ -123,10 +127,10 @@ const Focus = struct {
 
 const RowText = struct {
     /// Bold on every row, so a name's width doesn't change as it's activated.
-    name_font: win32.HFONT,
-    small_font: win32.HFONT,
+    name_font: Font,
+    small_font: Font,
     /// The small font in bold, for the system or notification at a row's right.
-    slot_font: win32.HFONT,
+    slot_font: Font,
     name_height: i32,
     small_height: i32,
 };
@@ -168,9 +172,9 @@ pub const ListWindow = struct {
     /// The client whose row is under the cursor.
     hovered_source: ?WindowId = null,
     /// The configured font in bold, for the rows' names.
-    bold_font: gdi_overlay.CachedFont = .{},
+    bold_font: text_mod.CachedFont = .{},
     /// The small font in bold, for the rows' systems and notifications.
-    small_bold_font: gdi_overlay.CachedFont = .{},
+    small_bold_font: text_mod.CachedFont = .{},
     header_fonts: panel_chrome.HeaderFonts = .{},
     header_input: header_panel.HeaderInput = .{},
     menu: panel_menu.PanelMenu = .{},
@@ -518,39 +522,39 @@ pub const ListWindow = struct {
         const shows_totals = list_look.showsTotals(self.statSettings());
         const content_bottom = if (shows_totals) lines_bottom + sizes.footer_height else lines_bottom + list_look.BOTTOM_PADDING;
         const panel_height = panel_header.panelHeight(is_collapsed, content_bottom);
-        const frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
+        var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
         defer frame.end();
         const bitmap = frame.bitmap;
-        const dc = frame.dc;
+        const writer = &frame.writer;
         const canvas = frame.canvas;
         if (is_collapsed) {
-            self.drawSummary(canvas, dc, clients, focus, frame.summary_left, panel_header_state.layout.content_right);
+            self.drawSummary(canvas, writer, clients, focus, frame.summary_left, panel_header_state.layout.content_right);
         } else {
             var row_text: ?RowText = null;
             if (self.panel.font.handle) |regular_font| {
                 if (self.panel.small_font.handle) |small_font| {
                     const name_font = self.bold_font.handle orelse regular_font;
-                    _ = win32.SelectObject(dc, small_font);
-                    const small_height = panel_chrome.lineHeight(dc);
-                    _ = win32.SelectObject(dc, name_font);
+                    writer.select(small_font);
+                    const small_height = writer.lineHeight();
+                    writer.select(name_font);
                     row_text = .{
                         .name_font = name_font,
                         .small_font = small_font,
                         .slot_font = self.small_bold_font.handle orelse small_font,
-                        .name_height = panel_chrome.lineHeight(dc),
+                        .name_height = writer.lineHeight(),
                         .small_height = small_height,
                     };
                 }
             }
             for (self.lines.items) |line| {
                 if (line.is_heading) {
-                    self.drawHeading(canvas, dc, clients, line, panel_width);
+                    self.drawHeading(canvas, writer, clients, line, panel_width);
                     continue;
                 }
-                for (0..line.row_count) |column| self.drawRow(bitmap, clients, self.rows.items[line.first_row_index + column], line, column, sizes.column_width, row_text, focus);
+                for (0..line.row_count) |column| self.drawRow(bitmap, writer, clients, self.rows.items[line.first_row_index + column], line, column, sizes.column_width, row_text, focus);
             }
             if (shows_totals) {
-                if (row_text) |text| self.drawTotals(canvas, dc, clients, text, lines_bottom, sizes.footer_height, panel_width);
+                if (row_text) |text| self.drawTotals(canvas, writer, clients, text, lines_bottom, sizes.footer_height, panel_width);
             }
         }
 
@@ -559,7 +563,7 @@ pub const ListWindow = struct {
     }
 
     /// The active client, and how many are alerting, after the title of a collapsed list.
-    fn drawSummary(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, clients: []const Client, focus: Focus, left: i32, right: i32) void {
+    fn drawSummary(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, clients: []const Client, focus: Focus, left: i32, right: i32) void {
         var active_index: ?usize = null;
         var alert_count: usize = 0;
         for (self.rows.items) |client_index| {
@@ -577,14 +581,14 @@ pub const ListWindow = struct {
             .{ .text = if (active_index) |index| clients[index].display_name else "", .color = palette.TEXT_SECONDARY },
             .{ .text = alert_text, .color = palette.ERROR, .fill = palette.ERROR_TINT },
         };
-        panel_chrome.drawSummary(canvas, dc, &self.header_fonts, text_left, right, &runs);
+        panel_chrome.drawSummary(canvas, writer, &self.header_fonts, text_left, right, &runs);
     }
 
     /// The system's name and security, a rule, and how many clients are there.
-    fn drawHeading(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, clients: []const Client, line: Line, panel_width: i32) void {
+    fn drawHeading(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, clients: []const Client, line: Line, panel_width: i32) void {
         const font = self.header_fonts.small.handle orelse return;
-        _ = win32.SelectObject(dc, font);
-        const text_height = panel_chrome.lineHeight(dc);
+        writer.select(font);
+        const text_height = writer.lineHeight();
         const y = line.top + @divTrunc(line.bottom - line.top - text_height, 2);
         const right = panel_width - list_look.PADDING_X;
         const system_name = clients[self.rows.items[line.first_row_index]].system_name;
@@ -593,18 +597,18 @@ pub const ListWindow = struct {
 
         var count_buffer: [list_look.COUNT_TEXT_MAX]u8 = undefined;
         const count_text = list_look.countText(&count_buffer, line.row_count);
-        const count_left = right - panel_chrome.textWidth(dc, count_text);
-        panel_chrome.drawLine(dc, count_text, count_left, y, list_look.MUTED);
+        const count_left = right - writer.width(count_text);
+        writer.draw(count_text, count_left, y, list_look.MUTED);
         const text_right = count_left - list_look.GROUP_HEADING_GAP;
 
         var x = list_look.PADDING_X;
-        x += panel_chrome.drawFitted(dc, heading, x, y, list_look.MUTED, text_right - x);
+        x += writer.drawFitted(heading, x, y, list_look.MUTED, text_right - x);
         if (self.config.list_view.show_system_security) security_suffix: {
             const system = universe.findSystem(system_name) orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
             x += list_look.SECURITY_GAP;
-            if (x < text_right) x += panel_chrome.drawFitted(dc, security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(security_tenths), text_right - x);
+            if (x < text_right) x += writer.drawFitted(security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(security_tenths), text_right - x);
         }
         const rule_left = x + list_look.GROUP_HEADING_GAP;
         const rule_top = line.top + @divTrunc(line.bottom - line.top, 2);
@@ -612,7 +616,7 @@ pub const ListWindow = struct {
     }
 
     /// A rule, then each rate the rows show added up.
-    fn drawTotals(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, clients: []const Client, text: RowText, top: i32, height: i32, panel_width: i32) void {
+    fn drawTotals(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, clients: []const Client, text: RowText, top: i32, height: i32, panel_width: i32) void {
         var totals: list_look.Totals = .initFill(.{});
         for (self.rows.items) |client_index| {
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
@@ -622,15 +626,15 @@ pub const ListWindow = struct {
         const y = top + @divTrunc(height - text.small_height, 2);
         const left = list_look.PADDING_X;
         const right = panel_width - list_look.PADDING_X;
-        _ = win32.SelectObject(dc, text.slot_font);
-        const label_width = panel_chrome.drawFitted(dc, list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
-        _ = win32.SelectObject(dc, text.small_font);
+        writer.select(text.slot_font);
+        const label_width = writer.drawFitted(list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
+        writer.select(text.small_font);
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        drawStats(canvas, dc, &self.config.list_view, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
+        drawStats(canvas, writer, &self.config.list_view, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
     }
 
     /// `column` is within `line`; `client_index` is into `clients`.
-    fn drawRow(self: *const ListWindow, bitmap: *const gdi_overlay.OverlayBitmap, clients: []const Client, client_index: usize, line: Line, column: usize, column_width: i32, row_text: ?RowText, focus: Focus) void {
+    fn drawRow(self: *const ListWindow, bitmap: *const OverlayBitmap, writer: *Writer, clients: []const Client, client_index: usize, line: Line, column: usize, column_width: i32, row_text: ?RowText, focus: Focus) void {
         const list_settings = &self.config.list_view;
         const canvas = bitmap.canvas();
         const client = &clients[client_index];
@@ -676,14 +680,13 @@ pub const ListWindow = struct {
         drawIndicator(canvas, indicator_style, column_left + list_look.PADDING_X + list_look.LIT_BADGE_RADIUS, center_y, badge_color, if (!is_excluded and (is_active or is_alert)) background else null);
 
         const text = row_text orelse return;
-        const dc = bitmap.mem_dc;
         const text_left = column_left + list_look.textLeft(indicator_style);
         const right_x = column_left + column_width - list_look.PADDING_X;
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
         const readings = self.statReadings(client, &readings_buffer);
 
-        _ = win32.SelectObject(dc, text.slot_font);
-        const slot_left = self.drawRightSlot(canvas, dc, client, look, .{
+        writer.select(text.slot_font);
+        const slot_left = self.drawRightSlot(canvas, writer, client, look, .{
             .y = center_y - @divTrunc(text.small_height, 2),
             .text_height = text.small_height,
             .min_left = text_left + list_look.MIN_NAME_WIDTH,
@@ -693,20 +696,20 @@ pub const ListWindow = struct {
 
         const text_height = if (readings.len > 0) text.name_height + list_look.LINE_GAP + text.small_height else text.name_height;
         const name_y = row_top + @divTrunc(row_height - text_height, 2);
-        _ = win32.SelectObject(dc, text.name_font);
+        writer.select(text.name_font);
         const name_color: u32 = if (is_excluded)
             list_look.MUTED
         else
             look.name_color orelse if (is_active) list_look.ACTIVE_NAME else list_look.NAME;
-        _ = panel_chrome.drawFitted(dc, client.display_name, text_left, name_y, name_color, name_right - text_left);
+        _ = writer.drawFitted(client.display_name, text_left, name_y, name_color, name_right - text_left);
 
         if (readings.len == 0) return;
-        _ = win32.SelectObject(dc, text.small_font);
-        drawStats(canvas, dc, list_settings, readings, text_left, name_y + text.name_height + list_look.LINE_GAP, name_right);
+        writer.select(text.small_font);
+        drawStats(canvas, writer, list_settings, readings, text_left, name_y + text.name_height + list_look.LINE_GAP, name_right);
     }
 
     /// The newest notification's pill, else "Excluded", else the system and security unless grouped; returns where it starts, or `slot.right` if empty.
-    fn drawRightSlot(self: *const ListWindow, canvas: pixel_buffer.Canvas, dc: win32.HDC, client: *const Client, look: *const Look, slot: Slot) i32 {
+    fn drawRightSlot(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, client: *const Client, look: *const Look, slot: Slot) i32 {
         const list_settings = &self.config.list_view;
         var notification_buffer: [TEXT_BUFFER_SIZE]u8 = undefined;
         const alerts = &client.notifications;
@@ -715,9 +718,9 @@ pub const ListWindow = struct {
             const line = template.oneLine(notification.text, &notification_buffer);
             const text_color = notification.text_color_override orelse list_settings.notification_color;
             const lead: Lead = if (notification.lead) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
-            return drawPill(canvas, dc, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notification_chip_color });
+            return drawPill(canvas, writer, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notification_chip_color });
         }
-        if (self.isExcluded(client)) return drawRightAligned(dc, slot, "Excluded", list_look.MUTED);
+        if (self.isExcluded(client)) return drawRightAligned(writer, slot, "Excluded", list_look.MUTED);
         // Grouped rows sit under their system's heading.
         if (!list_settings.show_system_name or list_settings.group_by_system or client.system_name.len == 0) return slot.right;
 
@@ -726,9 +729,9 @@ pub const ListWindow = struct {
             const system = universe.findSystem(client.system_name) orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
-            system_slot.right = drawRightAligned(dc, slot, security.securityText(&security_buffer, security_tenths), security.securityTextColor(security_tenths)) - list_look.SECURITY_GAP;
+            system_slot.right = drawRightAligned(writer, slot, security.securityText(&security_buffer, security_tenths), security.securityTextColor(security_tenths)) - list_look.SECURITY_GAP;
         }
-        return drawRightAligned(dc, system_slot, client.system_name, look.system_color);
+        return drawRightAligned(writer, system_slot, client.system_name, look.system_color);
     }
 };
 
@@ -783,55 +786,55 @@ fn drawIndicator(canvas: pixel_buffer.Canvas, style: types.ListIndicatorStyle, c
 }
 
 /// Cut short rather than start left of `slot.min_left`; returns where it starts, or `slot.right` when there's no room.
-fn drawRightAligned(dc: win32.HDC, slot: Slot, text: []const u8, argb: u32) i32 {
+fn drawRightAligned(writer: *Writer, slot: Slot, text: []const u8, argb: u32) i32 {
     if (slot.right <= slot.min_left) return slot.right;
-    const left = @max(slot.min_left, slot.right - panel_chrome.wideTextWidth(dc, text));
-    _ = panel_chrome.drawFitted(dc, text, left, slot.y, argb, slot.right - left);
+    const left = @max(slot.min_left, slot.right - writer.width(text));
+    _ = writer.drawFitted(text, left, slot.y, argb, slot.right - left);
     return left;
 }
 
 /// Outlined in a shade of `colors.alert`; returns where it starts, or `slot.right` when there's no room.
-fn drawPill(canvas: pixel_buffer.Canvas, dc: win32.HDC, slot: Slot, text: []const u8, lead: Lead, text_color: u32, colors: PillColors) i32 {
+fn drawPill(canvas: pixel_buffer.Canvas, writer: *Writer, slot: Slot, text: []const u8, lead: Lead, text_color: u32, colors: PillColors) i32 {
     const padding = list_look.PILL_PADDING_X;
     const room = slot.right - slot.min_left - 2 * padding;
     if (room <= 0) return slot.right;
-    const text_width = @min(panel_chrome.wideTextWidth(dc, text), room);
+    const text_width = @min(writer.width(text), room);
     const left = slot.right - text_width - 2 * padding;
     const pill: Box = .{ .left = left, .top = slot.y - 1, .right = left + text_width + 2 * padding, .bottom = slot.y + slot.text_height + 1 };
     pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(colors.alert));
     pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(colors.alert, colors.chip));
-    const lead_width = panel_chrome.drawFitted(dc, text[0..lead.length], left + padding, slot.y, lead.color, text_width);
-    _ = panel_chrome.drawFitted(dc, text[lead.length..], left + padding + lead_width, slot.y, text_color, text_width - lead_width);
+    const lead_width = writer.drawFitted(text[0..lead.length], left + padding, slot.y, lead.color, text_width);
+    _ = writer.drawFitted(text[lead.length..], left + padding + lead_width, slot.y, text_color, text_width - lead_width);
     return left;
 }
 
 /// Each reading in its own colour, left to right, mining's lasers after its rate; stops at the first that won't fit before `right`.
-fn drawStats(canvas: pixel_buffer.Canvas, dc: win32.HDC, list_settings: *const config_mod.ListView, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
+fn drawStats(canvas: pixel_buffer.Canvas, writer: *Writer, list_settings: *const config_mod.ListView, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
     const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.font_size)));
     var x = left;
     for (readings) |reading| {
         var stat_buffer: [list_look.STAT_TEXT_MAX]u8 = undefined;
-        var writer: std.Io.Writer = .fixed(&stat_buffer);
-        list_look.writeStat(&writer, reading);
-        const reading_text = writer.buffered();
-        const text_width = panel_chrome.textWidth(dc, reading_text);
+        var stat_writer: std.Io.Writer = .fixed(&stat_buffer);
+        list_look.writeStat(&stat_writer, reading);
+        const reading_text = stat_writer.buffered();
+        const text_width = writer.width(reading_text);
         const lasers_width = if (reading.fitted_laser_count == 0) 0 else laser_glyphs.TEXT_GAP + laser_size.width(reading.fitted_laser_count);
         if (x + text_width + lasers_width > right) return;
         const color = list_look.statColor(list_settings, reading.stat);
-        panel_chrome.drawLine(dc, reading_text, x, y, color);
-        if (reading.fitted_laser_count > 0) drawLasers(canvas, dc, laser_size, reading, x + text_width + laser_glyphs.TEXT_GAP, y, color);
+        writer.draw(reading_text, x, y, color);
+        if (reading.fitted_laser_count > 0) drawLasers(canvas, writer, laser_size, reading, x + text_width + laser_glyphs.TEXT_GAP, y, color);
         x += text_width + lasers_width + list_look.STAT_GAP;
     }
 }
 
-/// Centred on the line of text at `y` in the font selected into `dc`, and recorded as text for the state file.
-fn drawLasers(canvas: pixel_buffer.Canvas, dc: win32.HDC, size: laser_glyphs.Size, reading: list_look.StatReading, left: i32, y: i32, color: u32) void {
+/// Centred on the line of text at `y` in `writer`'s font, and recorded as text for the state file.
+fn drawLasers(canvas: pixel_buffer.Canvas, writer: *Writer, size: laser_glyphs.Size, reading: list_look.StatReading, left: i32, y: i32, color: u32) void {
     const lasers: laser_glyphs.Lasers = .{ .active_count = reading.active_laser_count, .fitted_count = reading.fitted_laser_count };
-    laser_glyphs.draw(canvas, size, lasers, left, y + @divTrunc(panel_chrome.lineHeight(dc), 2), color | 0xFF00_0000);
+    laser_glyphs.draw(canvas, size, lasers, left, y + @divTrunc(writer.lineHeight(), 2), color | 0xFF00_0000);
     var name_buffer: [LASER_NAME_MAX]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&name_buffer);
-    stat_text.writeLasers(&writer, lasers.active_count, lasers.fitted_count);
-    panel_chrome.recordText(dc, writer.buffered(), left, y, color);
+    var name_writer: std.Io.Writer = .fixed(&name_buffer);
+    stat_text.writeLasers(&name_writer, lasers.active_count, lasers.fitted_count);
+    writer.record(name_writer.buffered(), left, y, color);
 }
 
 /// Length-prefixed, so swapping "Bob" and "BobBob" can't leave the hashed byte stream unchanged.

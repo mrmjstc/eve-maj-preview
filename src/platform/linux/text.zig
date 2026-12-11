@@ -88,6 +88,11 @@ pub const Pen = struct {
         font.draw(self.canvas, left, top, text, argb | 0xFF00_0000);
     }
 
+    /// FreeType draws straight into the canvas, so there's nothing waiting.
+    pub fn flush(self: *const Pen) void {
+        _ = self;
+    }
+
     pub fn realizedFont(self: *const Pen, font: Font) ?SelectedFont {
         _ = self;
         const face = font.face;

@@ -4,6 +4,8 @@ const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const fonts_mod = @import("../platform/fonts.zig");
+const text_mod = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const drawn_text = @import("drawn_text.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
@@ -11,11 +13,14 @@ const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
 const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
+const utf8 = @import("../util/utf8.zig");
 const recorder = @import("../diagnostics/recorder.zig");
 
 const Box = box.Box;
 const Canvas = pixel_buffer.Canvas;
+const Font = text_mod.Font;
 const FontWeight = fonts_mod.FontWeight;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 
 pub const TextRecorder = recorder.Recorder(drawn_text.Record);
@@ -27,18 +32,19 @@ const HEADER_TEXT_GAP: i32 = 6;
 const PILL_PADDING_X: i32 = 5;
 const PILL_RADIUS: usize = palette.SMALL_RADIUS;
 const SUMMARY_DOT_RADIUS: i32 = 3;
+const ELLIPSIS = "...";
 
 pub const Text = struct {
-    name_font: win32.HFONT,
-    small_font: win32.HFONT,
+    name_font: Font,
+    small_font: Font,
     name_height: i32,
     small_height: i32,
 };
 
 /// The header's fonts: the configuration window's, whatever font the panel's rows use.
 pub const HeaderFonts = struct {
-    title: gdi_overlay.CachedFont = .{},
-    small: gdi_overlay.CachedFont = .{},
+    title: text_mod.CachedFont = .{},
+    small: text_mod.CachedFont = .{},
 
     pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator) !void {
         try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
@@ -74,19 +80,96 @@ pub const Run = struct {
     fill: ?u32 = null,
 };
 
+/// Text drawn into a frame in a selected font, as GDI draws it: select a font, then draw and measure in it.
+pub const Writer = struct {
+    pen: text_mod.Pen,
+    /// Null until select, and for a font that couldn't be made, which then draws and measures nothing.
+    font: ?Font = null,
+
+    pub fn init(bitmap: *const OverlayBitmap) Writer {
+        return .{ .pen = thumbnail_windows.penFor(bitmap) };
+    }
+
+    /// Puts back the bitmap's own font, which can't be deleted while it's selected when the settings change it.
+    pub fn deinit(self: *const Writer) void {
+        self.pen.deinit();
+    }
+
+    /// Before drawing on the canvas under text already drawn.
+    pub fn flush(self: *const Writer) void {
+        self.pen.flush();
+    }
+
+    pub fn select(self: *Writer, font: ?Font) void {
+        self.font = font;
+    }
+
+    /// Ignores `color`'s alpha byte; UTF-8, as chat and intel names can be.
+    pub fn draw(self: *Writer, content: []const u8, x: i32, y: i32, color: u32) void {
+        const font = self.font orelse return;
+        self.pen.draw(font, content, x, y, color & 0x00FF_FFFF);
+        self.record(content, x, y, color);
+    }
+
+    /// For text drawn some other way than draw, e.g. the client list's laser glyphs, in the selected font.
+    pub fn record(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32) void {
+        const font = self.font orelse return;
+        if (g_record) |text_record| text_record.add(content, x, y, color, self.pen.realizedFont(font));
+    }
+
+    /// Cut short with "..." to fit `max_width` pixels; returns the width drawn.
+    pub fn drawFitted(self: *Writer, content: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
+        var out: [MAX_TEXT_LENGTH]u8 = undefined;
+        const fitted = self.fit(&out, content, @max(0, max_width));
+        self.draw(fitted, x, y, color);
+        return self.width(fitted);
+    }
+
+    pub fn width(self: *Writer, content: []const u8) i32 {
+        const font = self.font orelse return 0;
+        return self.pen.measure(font, content[0..utf8.prefixLength(content, MAX_TEXT_LENGTH)]).width;
+    }
+
+    pub fn lineHeight(self: *Writer) i32 {
+        const font = self.font orelse return 0;
+        return self.pen.measure(font, "Ag").height;
+    }
+
+    /// The longest prefix of `content` plus "..." that fits `max_width`, or all of it if it fits; never cut mid-character.
+    fn fit(self: *Writer, out: *[MAX_TEXT_LENGTH]u8, content: []const u8, max_width: i32) []const u8 {
+        const whole = utf8.prefixLength(content, MAX_TEXT_LENGTH - ELLIPSIS.len);
+        if (self.width(content[0..whole]) <= max_width) return content[0..whole];
+        const budget = max_width - self.width(ELLIPSIS);
+        if (budget <= 0) return out[0..0];
+        var low: usize = 0;
+        var high: usize = whole;
+        while (low < high) {
+            const middle = (low + high + 1) / 2;
+            const candidate = utf8.prefixLength(content, middle);
+            if (candidate > low and self.width(content[0..candidate]) <= budget) {
+                low = candidate;
+            } else {
+                high = middle - 1;
+            }
+        }
+        @memcpy(out[0..low], content[0..low]);
+        @memcpy(out[low..][0..ELLIPSIS.len], ELLIPSIS);
+        return out[0 .. low + ELLIPSIS.len];
+    }
+};
+
 /// A list panel's frame with its body and header drawn; the caller draws the rest, then calls finish.
 pub const Frame = struct {
     /// Borrows the panel's bitmap.
-    bitmap: *gdi_overlay.OverlayBitmap,
-    dc: win32.HDC,
+    bitmap: *OverlayBitmap,
+    writer: Writer,
     canvas: Canvas,
     /// Where a collapsed panel's summary starts.
     summary_left: i32,
-    old_font: ?win32.HANDLE,
 
     /// Deferred straight after beginFrame, so a failed draw doesn't leave the panel's font selected or its text recording.
     pub fn end(self: *const Frame) void {
-        if (self.old_font) |font| _ = win32.SelectObject(self.dc, font);
+        self.writer.deinit();
         stopRecording();
     }
 };
@@ -99,13 +182,14 @@ var g_record: ?*drawn_text.Record = null;
 /// Leaves the panel's font selected and its text recording, both of which Frame.end undoes.
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
-    startRecording(panel.hwnd);
-    const dc = bitmap.mem_dc;
+    startRecording(panel.recordKey());
     const canvas = bitmap.canvas();
     fillBody(canvas);
     fillHeader(canvas, header);
-    const old_font = selectFont(panel, dc);
-    return .{ .bitmap = bitmap, .dc = dc, .canvas = canvas, .old_font = old_font, .summary_left = drawHeaderText(dc, fonts, header) };
+    var writer: Writer = .init(bitmap);
+    const summary_left = drawHeaderText(&writer, fonts, header);
+    writer.select(panel.font.handle);
+    return .{ .bitmap = bitmap, .writer = writer, .canvas = canvas, .summary_left = summary_left };
 }
 
 /// Null stops recording; `text_recorder` must outlive the setting.
@@ -114,10 +198,10 @@ pub fn setRecorder(text_recorder: ?*TextRecorder) void {
     g_record = null;
 }
 
-/// Until stopRecording, what the draw functions draw goes into `hwnd`'s record, while a recorder is set.
-pub fn startRecording(hwnd: win32.HWND) void {
+/// Until stopRecording, what the draw functions draw goes into the record under `key`, PanelWindow.recordKey, while a recorder is set.
+pub fn startRecording(key: usize) void {
     const text_recorder = g_recorder orelse return;
-    g_record = text_recorder.begin(@intFromPtr(hwnd));
+    g_record = text_recorder.begin(key);
 }
 
 pub fn stopRecording() void {
@@ -140,10 +224,10 @@ pub fn restoreFont(dc: win32.HDC, old_font: ?win32.HANDLE) void {
 }
 
 /// A collapsed panel's summary from `left` to `right` in the small header font, a gap between runs, cut short where it runs out of room.
-pub fn drawSummary(canvas: Canvas, dc: win32.HDC, fonts: *const HeaderFonts, left: i32, right: i32, runs: []const Run) void {
+pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, left: i32, right: i32, runs: []const Run) void {
     const small_font = fonts.small.handle orelse return;
-    _ = win32.SelectObject(dc, small_font);
-    const text_height = lineHeight(dc);
+    writer.select(small_font);
+    const text_height = writer.lineHeight();
     const y = @divTrunc(panel_header.HEIGHT - text_height, 2);
     var x = left;
     for (runs) |run| {
@@ -151,7 +235,7 @@ pub fn drawSummary(canvas: Canvas, dc: win32.HDC, fonts: *const HeaderFonts, lef
         if (x >= right) return;
         const inset: i32 = if (run.fill != null) PILL_PADDING_X else 0;
         if (run.fill) |fill| {
-            const pill_width = @min(wideTextWidth(dc, run.text) + 2 * inset, right - x);
+            const pill_width = @min(writer.width(run.text) + 2 * inset, right - x);
             pixel_buffer.fillRoundedBox(canvas, .{
                 .left = x,
                 .top = y - 1,
@@ -159,7 +243,7 @@ pub fn drawSummary(canvas: Canvas, dc: win32.HDC, fonts: *const HeaderFonts, lef
                 .bottom = y + text_height + 1,
             }, PILL_RADIUS, fill);
         }
-        x += drawFitted(dc, run.text, x + inset, y, run.color, right - x - 2 * inset) + 2 * inset + HEADER_TEXT_GAP;
+        x += writer.drawFitted(run.text, x + inset, y, run.color, right - x - 2 * inset) + 2 * inset + HEADER_TEXT_GAP;
     }
 }
 
@@ -249,16 +333,16 @@ fn fillHeader(canvas: Canvas, header: *const Header) void {
 }
 
 /// The title, then its count; returns where a collapsed panel's summary starts, a gap after them.
-fn drawHeaderText(dc: win32.HDC, fonts: *const HeaderFonts, header: *const Header) i32 {
+fn drawHeaderText(writer: *Writer, fonts: *const HeaderFonts, header: *const Header) i32 {
     const layout = &header.layout;
     const title_font = fonts.title.handle orelse return layout.title_left;
-    _ = win32.SelectObject(dc, title_font);
-    const title_y = @divTrunc(panel_header.HEIGHT - lineHeight(dc), 2);
-    var x = layout.title_left + drawFitted(dc, header.title, layout.title_left, title_y, palette.TEXT, layout.content_right - layout.title_left) + HEADER_TEXT_GAP;
+    writer.select(title_font);
+    const title_y = @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2);
+    var x = layout.title_left + writer.drawFitted(header.title, layout.title_left, title_y, palette.TEXT, layout.content_right - layout.title_left) + HEADER_TEXT_GAP;
     if (header.count.len == 0) return x;
     const small_font = fonts.small.handle orelse return x;
-    _ = win32.SelectObject(dc, small_font);
-    x += drawFitted(dc, header.count, x, @divTrunc(panel_header.HEIGHT - lineHeight(dc), 2), palette.MUTED, layout.content_right - x) + HEADER_TEXT_GAP;
+    writer.select(small_font);
+    x += writer.drawFitted(header.count, x, @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2), palette.MUTED, layout.content_right - x) + HEADER_TEXT_GAP;
     return x;
 }
 

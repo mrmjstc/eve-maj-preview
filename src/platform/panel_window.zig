@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const text = @import("text.zig");
 const topmost = @import("topmost.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
@@ -32,9 +33,9 @@ pub const PanelWindow = struct {
     hwnd: win32.HWND,
     allocator: std.mem.Allocator,
     is_topmost: bool,
-    font: gdi_overlay.CachedFont = .{},
+    font: text.CachedFont = .{},
     /// A smaller font for headers and secondary text; ensureSmallFont makes it.
-    small_font: gdi_overlay.CachedFont = .{},
+    small_font: text.CachedFont = .{},
     bitmap: ?gdi_overlay.OverlayBitmap = null,
     /// The client width; -1 forces an overlay's resize on the first frame, and a normal window's owner keeps it from WM_SIZE.
     width: i32 = -1,
@@ -260,6 +261,11 @@ pub const PanelWindow = struct {
     pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
+    }
+
+    /// Stable while the panel lives, for the diagnostics that key its drawn text on it.
+    pub fn recordKey(self: *const PanelWindow) usize {
+        return @intFromPtr(self.hwnd);
     }
 
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {

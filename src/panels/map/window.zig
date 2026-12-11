@@ -877,7 +877,7 @@ pub const MapPanelWindow = struct {
             self.ensurePortals(scene);
         }
         self.ensureLabels(dc, areas, fonts, covered, scene.shownCampaigns(self.config));
-        panel_chrome.startRecording(self.panel.hwnd);
+        panel_chrome.startRecording(self.panel.recordKey());
         defer panel_chrome.stopRecording();
         painter.draw(self.panel.allocator, bitmap, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.

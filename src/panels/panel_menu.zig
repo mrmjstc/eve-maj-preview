@@ -7,6 +7,7 @@ const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const text = @import("../platform/text.zig");
 const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
@@ -24,6 +25,8 @@ const Contents = panel_menu_look.Contents;
 const Action = panel_menu_look.Action;
 const Hit = panel_menu_look.Hit;
 const Row = panel_menu_look.Row;
+const Font = text.Font;
+const Writer = panel_chrome.Writer;
 const slog = log.Scoped("panel_menu");
 
 const MENU_WINDOW_CLASS = "EVE_PANEL_MENU_CLASS";
@@ -56,10 +59,10 @@ pub const PanelMenu = struct {
     /// The slider's value while it's dragged, shown but not yet saved.
     dragged_opacity: ?u8 = null,
     is_tracking_leave: bool = false,
-    label_font: gdi_overlay.CachedFont = .{},
+    label_font: text.CachedFont = .{},
     /// The picked order's label.
-    picked_font: gdi_overlay.CachedFont = .{},
-    small_font: gdi_overlay.CachedFont = .{},
+    picked_font: text.CachedFont = .{},
+    small_font: text.CachedFont = .{},
 
     fn isOpen(self: *const PanelMenu) bool {
         return self.window != null;
@@ -150,18 +153,20 @@ pub const PanelMenu = struct {
         const picked_font = self.picked_font.handle orelse return error.MissingFont;
 
         const bitmap = try window.beginFrame(panel_menu_look.WIDTH, height);
-        const dc = bitmap.mem_dc;
+        var writer_state: panel_chrome.Writer = .init(bitmap);
+        defer writer_state.deinit();
+        const writer = &writer_state;
         const canvas = bitmap.canvas();
         // Sized for the picked label, so the segments don't move as the pick does; the menu's fonts outlive the DC's hold on them.
-        _ = win32.SelectObject(dc, picked_font);
+        writer.select(picked_font);
         var segment_widths: [panel_menu_look.ORDER_COUNT]i32 = undefined;
-        for (panel_menu_look.ORDER_OPTIONS, &segment_widths) |order, *width| width.* = panel_chrome.wideTextWidth(dc, panel_menu_look.orderLabel(order));
+        for (panel_menu_look.ORDER_OPTIONS, &segment_widths) |order, *width| width.* = writer.width(panel_menu_look.orderLabel(order));
         self.layout = panel_menu_look.layOut(self.rows(), segment_widths);
         self.place(window, height);
 
         popup_look.drawPopupBox(canvas, .{ .left = 0, .top = 0, .right = panel_menu_look.WIDTH, .bottom = height });
         for (self.rows(), self.layout.boxes[0..self.row_count], 0..) |row, row_box, index| {
-            self.drawRow(canvas, dc, &contents, row, row_box, index, .{ .label = label_font, .picked = picked_font, .small = small_font });
+            self.drawRow(canvas, writer, &contents, row, row_box, index, .{ .label = label_font, .picked = picked_font, .small = small_font });
         }
         pixel_buffer.fixTextAlpha(canvas);
         // Drawn only when something changed, so no signature is kept.
@@ -181,7 +186,7 @@ pub const PanelMenu = struct {
         window.followPosition(left, top);
     }
 
-    fn drawRow(self: *const PanelMenu, canvas: Canvas, dc: win32.HDC, contents: *const Contents, row: Row, row_box: Box, index: usize, fonts: Fonts) void {
+    fn drawRow(self: *const PanelMenu, canvas: Canvas, writer: *Writer, contents: *const Contents, row: Row, row_box: Box, index: usize, fonts: Fonts) void {
         const middle = row_box.top + @divTrunc(row_box.bottom - row_box.top, 2);
         const text_left = row_box.left + popup_look.MENU_TEXT_LEFT;
         const text_right = row_box.right - popup_look.MENU_RIGHT_INSET;
@@ -196,7 +201,7 @@ pub const PanelMenu = struct {
             .toggle => |setting| {
                 if (is_lit) fillLit(canvas, row_box);
                 if (contents.isOn(setting)) popup_look.drawCheck(canvas, row_box.left + popup_look.MENU_CHECK_LEFT, middle, contents.accent);
-                drawLabel(dc, fonts.label, panel_menu_look.toggleLabel(setting), text_left, middle, text_right, palette.TEXT);
+                drawLabel(writer, fonts.label, panel_menu_look.toggleLabel(setting), text_left, middle, text_right, palette.TEXT);
             },
             .command => |command| {
                 if (is_lit) fillLit(canvas, row_box);
@@ -204,26 +209,26 @@ pub const PanelMenu = struct {
                     .settings => contents.settings_label,
                     .hide => panel_menu_look.HIDE_LABEL,
                 };
-                drawLabel(dc, fonts.label, label, text_left, middle, text_right, palette.TEXT);
+                drawLabel(writer, fonts.label, label, text_left, middle, text_right, palette.TEXT);
             },
             .order => {
                 const bar = self.layout.order_bar;
-                drawLabel(dc, fonts.label, panel_menu_look.ORDER_LABEL, text_left, middle, bar.left, palette.TEXT);
+                drawLabel(writer, fonts.label, panel_menu_look.ORDER_LABEL, text_left, middle, bar.left, palette.TEXT);
                 segmented.drawBar(canvas, bar);
                 const picked = contents.order orelse return;
                 for (panel_menu_look.ORDER_OPTIONS, self.layout.segments) |order, segment| {
                     const is_hovered = if (self.hovered) |hit| std.meta.eql(hit, Hit{ .order = order }) else false;
                     const state: segmented.State = if (order == picked) .picked else if (is_hovered) .hovered else .idle;
                     if (segmented.buttonFill(state, contents.accent)) |fill| segmented.fillButton(canvas, segment, fill);
-                    _ = win32.SelectObject(dc, if (state == .picked) fonts.picked else fonts.label);
+                    writer.select(if (state == .picked) fonts.picked else fonts.label);
                     const label = panel_menu_look.orderLabel(order);
-                    const label_width = panel_chrome.wideTextWidth(dc, label);
-                    panel_chrome.drawWideLine(dc, label, segment.left + @divTrunc(segment.right - segment.left - label_width, 2), middle - @divTrunc(panel_chrome.lineHeight(dc), 2), segmented.labelColor(state, contents.accent));
+                    const label_width = writer.width(label);
+                    writer.draw(label, segment.left + @divTrunc(segment.right - segment.left - label_width, 2), middle - @divTrunc(writer.lineHeight(), 2), segmented.labelColor(state, contents.accent));
                 }
             },
             .opacity => {
                 const track = self.layout.track;
-                drawLabel(dc, fonts.label, panel_menu_look.OPACITY_LABEL, text_left, middle, track.left, palette.TEXT);
+                drawLabel(writer, fonts.label, panel_menu_look.OPACITY_LABEL, text_left, middle, track.left, palette.TEXT);
                 const track_radius: usize = @intCast(@divTrunc(track.bottom - track.top, 2));
                 pixel_buffer.fillRoundedBox(canvas, track, track_radius, palette.BORDER);
                 const knob_x = panel_menu_look.knobX(track, contents.opacity);
@@ -233,8 +238,8 @@ pub const PanelMenu = struct {
                 pixel_buffer.fillCircle(canvas, knob_x, middle, @floatFromInt(panel_menu_look.KNOB_RADIUS), contents.accent);
                 var percent_buf: [panel_menu_look.PERCENT_TEXT_MAX]u8 = undefined;
                 const percent = panel_menu_look.percentText(&percent_buf, contents.opacity);
-                _ = win32.SelectObject(dc, fonts.small);
-                panel_chrome.drawLine(dc, percent, text_right - panel_chrome.textWidth(dc, percent), middle - @divTrunc(panel_chrome.lineHeight(dc), 2), palette.MUTED);
+                writer.select(fonts.small);
+                writer.draw(percent, text_right - writer.width(percent), middle - @divTrunc(writer.lineHeight(), 2), palette.MUTED);
             },
         }
     }
@@ -349,9 +354,9 @@ pub const PanelMenu = struct {
 };
 
 const Fonts = struct {
-    label: win32.HFONT,
-    picked: win32.HFONT,
-    small: win32.HFONT,
+    label: Font,
+    picked: Font,
+    small: Font,
 };
 
 /// `Window` has `menuContents()`, returning Contents, and `runMenuAction(action)`.
@@ -395,7 +400,7 @@ fn fillLit(canvas: Canvas, row_box: Box) void {
 }
 
 /// Centred on `middle`, cut short at `right`.
-fn drawLabel(dc: win32.HDC, font: win32.HFONT, label: []const u8, left: i32, middle: i32, right: i32, argb: u32) void {
-    _ = win32.SelectObject(dc, font);
-    _ = panel_chrome.drawFitted(dc, label, left, middle - @divTrunc(panel_chrome.lineHeight(dc), 2), argb, right - left);
+fn drawLabel(writer: *Writer, font: Font, label: []const u8, left: i32, middle: i32, right: i32, argb: u32) void {
+    writer.select(font);
+    _ = writer.drawFitted(label, left, middle - @divTrunc(writer.lineHeight(), 2), argb, right - left);
 }

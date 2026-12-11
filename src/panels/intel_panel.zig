@@ -2,7 +2,8 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text_mod = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const history = @import("../notifications/history.zig");
@@ -25,6 +26,9 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const Font = text_mod.Font;
+const Writer = panel_chrome.Writer;
 const slog = log.Scoped("intel_panel");
 
 pub const Window = history_window.HistoryWindow(Content);
@@ -203,17 +207,17 @@ const Content = struct {
         return null;
     }
 
-    pub fn draw(window: *Window, frame: *const panel_chrome.Frame, scene: history_window.Scene) void {
+    pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
         window.content.range_layout = null;
         window.content.action_row = null;
-        if (window.section().collapsed) return drawSummary(window, frame.canvas, frame.dc, scene.entries, frame.summary_left, scene.summary_right);
-        window.content.range_layout = drawRangeBar(window, frame.canvas, frame.dc, scene.width, scene.entries.len, scene.total_count);
+        if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
+        window.content.range_layout = drawRangeBar(window, frame.canvas, &frame.writer, scene.width, scene.entries.len, scene.total_count);
         const rows_top = if (window.content.range_layout) |layout| layout.bottom else panel_header.HEIGHT;
-        drawRows(window, frame.bitmap, scene.entries, scene.total_count, rows_top, scene.width, scene.height);
+        drawRows(window, frame.bitmap, &frame.writer, scene.entries, scene.total_count, rows_top, scene.width, scene.height);
     }
 
     /// The newest report in range, after the title of a collapsed panel: its distance, its system in its colour, then the rest.
-    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, left: i32, right: i32) void {
+    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, left: i32, right: i32) void {
         if (window.row_count == 0) return;
         const entry = &entries[window.rows[0].first_index];
         const parts = partsOf(window, entry);
@@ -227,27 +231,27 @@ const Content = struct {
             .{ .text = if (parts.is_clear) intel_look.CLEAR_TEXT else parts.message, .color = palette.TEXT_SECONDARY },
             .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
-        panel_chrome.drawSummary(canvas, dc, &window.header_fonts, left, right, &runs);
+        panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
 
     /// "Within", the range as the panels' segmented control, and how many reports it leaves; returns where they sit, or null without the fonts.
-    fn drawRangeBar(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
+    fn drawRangeBar(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
         const small_font = window.header_fonts.small.handle orelse return null;
         const label_font = window.panel.font.handle orelse return null;
         // The header's title font is segmented.PICKED_FACE at its size.
         const picked_font = window.header_fonts.title.handle orelse label_font;
         const picked = window.section().range;
 
-        _ = win32.SelectObject(dc, small_font);
-        const small_height = panel_chrome.lineHeight(dc);
-        const label_width = panel_chrome.textWidth(dc, intel_look.RANGE_LABEL);
+        writer.select(small_font);
+        const small_height = writer.lineHeight();
+        const label_width = writer.width(intel_look.RANGE_LABEL);
         var count_buf: [intel_look.TEXT_MAX]u8 = undefined;
         const count_text = intel_look.filterText(&count_buf, shown_count, total_count);
-        const count_width = panel_chrome.textWidth(dc, count_text);
+        const count_width = writer.width(count_text);
         // Sized for the picked label, so the segments don't move as the pick does.
-        _ = win32.SelectObject(dc, picked_font);
+        writer.select(picked_font);
         var widths: [intel_look.RANGE_COUNT]i32 = undefined;
-        for (intel_look.RANGE_ORDER, &widths) |range, *width| width.* = panel_chrome.textWidth(dc, intel_look.rangeLabel(range));
+        for (intel_look.RANGE_ORDER, &widths) |range, *width| width.* = writer.width(intel_look.rangeLabel(range));
         const layout = intel_look.layOutRange(widths, intel_look.PADDING_X + label_width + intel_look.LABEL_GAP, panel_header.HEIGHT);
 
         const bar = layout.bar;
@@ -257,16 +261,16 @@ const Content = struct {
             if (segmented.buttonFill(rangeState(window, range), accent)) |fill| segmented.fillButton(canvas, segment, fill);
         }
         const small_y = bar.top + @divTrunc(bar.bottom - bar.top - small_height, 2);
-        _ = win32.SelectObject(dc, small_font);
-        panel_chrome.drawLine(dc, intel_look.RANGE_LABEL, intel_look.PADDING_X, small_y, palette.MUTED);
+        writer.select(small_font);
+        writer.draw(intel_look.RANGE_LABEL, intel_look.PADDING_X, small_y, palette.MUTED);
         const count_left = panel_width - intel_look.PADDING_X - count_width;
-        if (count_left > bar.right + intel_look.LABEL_GAP) panel_chrome.drawLine(dc, count_text, count_left, small_y, palette.MUTED);
+        if (count_left > bar.right + intel_look.LABEL_GAP) writer.draw(count_text, count_left, small_y, palette.MUTED);
         for (intel_look.RANGE_ORDER, layout.segments) |range, segment| {
             const is_picked = range == picked;
-            _ = win32.SelectObject(dc, if (is_picked) picked_font else label_font);
+            writer.select(if (is_picked) picked_font else label_font);
             const label = intel_look.rangeLabel(range);
-            const label_x = segment.left + @divTrunc(segment.right - segment.left - panel_chrome.textWidth(dc, label), 2);
-            panel_chrome.drawLine(dc, label, label_x, segment.top + @divTrunc(segment.bottom - segment.top - panel_chrome.lineHeight(dc), 2), segmented.labelColor(rangeState(window, range), accent));
+            const label_x = segment.left + @divTrunc(segment.right - segment.left - writer.width(label), 2);
+            writer.draw(label, label_x, segment.top + @divTrunc(segment.bottom - segment.top - writer.lineHeight(), 2), segmented.labelColor(rangeState(window, range), accent));
         }
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
         return layout;
@@ -278,16 +282,15 @@ const Content = struct {
     }
 
     /// From `top` down, as many as fit; records where each landed.
-    fn drawRows(window: *Window, bitmap: *const gdi_overlay.OverlayBitmap, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
-        const dc = bitmap.mem_dc;
+    fn drawRows(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
         const message_font = window.panel.font.handle orelse return;
         const small_font = window.panel.small_font.handle orelse return;
-        _ = win32.SelectObject(dc, message_font);
+        writer.select(message_font);
         const text: RowText = .{
             .system_font = window.bold_font.handle orelse message_font,
             .message_font = message_font,
             .small_font = small_font,
-            .name_height = panel_chrome.lineHeight(dc),
+            .name_height = writer.lineHeight(),
         };
         const row_height = intel_look.rowHeight(window.section().font_size);
         const bottom = panel_height - list_look.BOTTOM_PADDING;
@@ -295,15 +298,15 @@ const Content = struct {
         if (window.row_count == 0) {
             var empty_buf: [intel_look.TEXT_MAX]u8 = undefined;
             const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buf, window.section().range);
-            const empty_left = @max(intel_look.PADDING_X, @divTrunc(panel_width - panel_chrome.wideTextWidth(dc, empty), 2));
-            _ = panel_chrome.drawFitted(dc, empty, empty_left, y + row_height, list_look.MUTED, panel_width - empty_left - intel_look.PADDING_X);
+            const empty_left = @max(intel_look.PADDING_X, @divTrunc(panel_width - writer.width(empty), 2));
+            _ = writer.drawFitted(empty, empty_left, y + row_height, list_look.MUTED, panel_width - empty_left - intel_look.PADDING_X);
             return;
         }
 
         const now = clock.Ticks.now();
         for (window.rows[0..window.row_count], 0..) |row, index| {
             if (y + row_height > bottom) return;
-            drawRow(window, bitmap, text, entries, row, index, .{ .left = 0, .top = y, .right = panel_width, .bottom = y + row_height }, now);
+            drawRow(window, bitmap, writer, text, entries, row, index, .{ .left = 0, .top = y, .right = panel_width, .bottom = y + row_height }, now);
             window.row_spans[index] = .{ y, y + row_height };
             window.drawn_count = index + 1;
             y += row_height;
@@ -311,22 +314,21 @@ const Content = struct {
     }
 
     /// Its distance pill, system, clear tag and message, any merged count, the hovered row's buttons, then its age.
-    fn drawRow(window: *Window, bitmap: *const gdi_overlay.OverlayBitmap, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: clock.Ticks) void {
+    fn drawRow(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: clock.Ticks) void {
         const canvas = bitmap.canvas();
-        const dc = bitmap.mem_dc;
         const entry = &entries[row.first_index];
         const is_hovered = window.hovered_row == index;
         if (is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
         const is_old = now.elapsedSince(entry.timestamp) > intel_look.OLD_AFTER_MS;
         const center_y = row_box.top + @divTrunc(row_box.bottom - row_box.top, 2);
 
-        _ = win32.SelectObject(dc, text.small_font);
-        const small_height = panel_chrome.lineHeight(dc);
+        writer.select(text.small_font);
+        const small_height = writer.lineHeight();
         const small_y = center_y - @divTrunc(small_height, 2);
         const jumps = if (entry.intel) |facts| facts.jumps else null;
         var pill_buf: [intel_look.TEXT_MAX]u8 = undefined;
         const pill_text = intel_look.pillText(&pill_buf, jumps);
-        const pill_text_width = panel_chrome.textWidth(dc, pill_text);
+        const pill_text_width = writer.width(pill_text);
         const pill_width = @max(intel_look.PILL_MIN_WIDTH, pill_text_width + 2 * intel_look.PILL_PADDING_X);
         const pill_left = row_box.left + intel_look.PADDING_X;
         const swatch = intel_look.pillSwatch(jumps);
@@ -337,46 +339,46 @@ const Content = struct {
             .right = pill_left + pill_width,
             .bottom = pill_top + intel_look.PILL_HEIGHT,
         }, intel_look.PILL_RADIUS, intel_look.faded(swatch.fill, is_old));
-        panel_chrome.drawLine(dc, pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(swatch.text, is_old));
+        writer.draw(pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(swatch.text, is_old));
 
         var content_right = row_box.right - intel_look.PADDING_X;
         if (window.section().show_timestamp) {
             var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
             const time_text = panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp));
-            content_right -= panel_chrome.textWidth(dc, time_text);
-            panel_chrome.drawLine(dc, time_text, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
+            content_right -= writer.width(time_text);
+            writer.draw(time_text, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
             content_right -= intel_look.ROW_GAP;
         }
         if (is_hovered) content_right = drawActions(window, canvas, index, content_right, center_y);
         if (row.count > 1) {
             var merged_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
             const merged = history_look.mergedText(&merged_buf, row.count);
-            content_right -= panel_chrome.wideTextWidth(dc, merged);
-            panel_chrome.drawWideLine(dc, merged, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
+            content_right -= writer.width(merged);
+            writer.draw(merged, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
             content_right -= history_look.TEXT_GAP;
         }
 
         const parts = partsOf(window, entry);
         const name_y = center_y - @divTrunc(text.name_height, 2);
         var x = pill_left + pill_width + intel_look.ROW_GAP;
-        _ = win32.SelectObject(dc, text.system_font);
-        x += panel_chrome.drawFitted(dc, parts.system, x, name_y, intel_look.faded(parts.system_color, is_old), content_right - x) + history_look.TEXT_GAP;
+        writer.select(text.system_font);
+        x += writer.drawFitted(parts.system, x, name_y, intel_look.faded(parts.system_color, is_old), content_right - x) + history_look.TEXT_GAP;
         if (parts.is_clear and x < content_right) {
-            _ = win32.SelectObject(dc, text.small_font);
+            writer.select(text.small_font);
             const clear = intel_look.clearSwatch();
-            const tag_width = @min(panel_chrome.textWidth(dc, intel_look.CLEAR_TEXT) + 2 * intel_look.TAG_PADDING_X, content_right - x);
+            const tag_width = @min(writer.width(intel_look.CLEAR_TEXT) + 2 * intel_look.TAG_PADDING_X, content_right - x);
             pixel_buffer.fillRoundedBox(canvas, .{
                 .left = x,
                 .top = small_y - 1,
                 .right = x + tag_width,
                 .bottom = small_y + small_height + 1,
             }, intel_look.TAG_RADIUS, intel_look.faded(clear.fill, is_old));
-            _ = panel_chrome.drawFitted(dc, intel_look.CLEAR_TEXT, x + intel_look.TAG_PADDING_X, small_y, intel_look.faded(clear.text, is_old), tag_width - 2 * intel_look.TAG_PADDING_X);
+            _ = writer.drawFitted(intel_look.CLEAR_TEXT, x + intel_look.TAG_PADDING_X, small_y, intel_look.faded(clear.text, is_old), tag_width - 2 * intel_look.TAG_PADDING_X);
             x += tag_width + history_look.TEXT_GAP;
         }
         if (x >= content_right) return;
-        _ = win32.SelectObject(dc, text.message_font);
-        _ = panel_chrome.drawFitted(dc, parts.message, x, name_y, intel_look.faded(palette.TEXT, is_old), content_right - x);
+        writer.select(text.message_font);
+        _ = writer.drawFitted(parts.message, x, name_y, intel_look.faded(palette.TEXT, is_old), content_right - x);
     }
 
     /// Ending at `right`; returns where they start, less a gap.
@@ -437,9 +439,9 @@ const RowParts = struct {
 
 const RowText = struct {
     /// Bold.
-    system_font: win32.HFONT,
-    message_font: win32.HFONT,
-    small_font: win32.HFONT,
+    system_font: Font,
+    message_font: Font,
+    small_font: Font,
     /// The message font's height.
     name_height: i32,
 };

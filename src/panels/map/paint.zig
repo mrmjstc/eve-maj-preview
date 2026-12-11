@@ -299,8 +299,11 @@ pub const Painter = struct {
         }
         const now = clock.Ticks.now();
         const intel_settings = &self.config.intel_panel;
+        // The Intel Panel's rows draw through a writer, which the rest of the map hasn't moved to yet.
+        var writer: panel_chrome.Writer = .init(bitmap);
+        defer writer.deinit();
         for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
-            history_rows.drawStacked(dc, text, entries, row, &self.config.notifications, .{
+            history_rows.drawStacked(&writer, text, entries, row, &self.config.notifications, .{
                 .left = left,
                 .top = box.top + look.INTEL_PADDING_Y,
                 .right = right,

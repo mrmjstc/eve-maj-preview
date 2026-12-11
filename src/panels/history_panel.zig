@@ -1,6 +1,5 @@
 //! The History Panel: a draggable list of recent notifications, with category filter chips.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const list_look = @import("list_look.zig");
@@ -18,6 +17,7 @@ const palette = @import("../palette.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
+const Writer = panel_chrome.Writer;
 const slog = log.Scoped("history_panel");
 
 pub const Window = history_window.HistoryWindow(Content);
@@ -177,19 +177,19 @@ const Content = struct {
         return entries[row.first_index].timestamp.ms > window.content.seen_ms;
     }
 
-    pub fn draw(window: *Window, frame: *const panel_chrome.Frame, scene: history_window.Scene) void {
+    pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
         window.content.chip_layout = null;
-        if (window.section().collapsed) return drawSummary(window, frame.canvas, frame.dc, scene.entries, frame.summary_left, scene.summary_right);
+        if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
         var rows_top: i32 = panel_header.HEIGHT;
         if (window.section().show_category_filters) {
-            window.content.chip_layout = drawChips(window, frame.canvas, frame.dc, scene.entries, scene.width);
+            window.content.chip_layout = drawChips(window, frame.canvas, &frame.writer, scene.entries, scene.width);
             if (window.content.chip_layout) |layout| rows_top = layout.bottom;
         }
-        drawRows(window, frame.canvas, frame.dc, scene.entries, rows_top, scene.width, scene.height);
+        drawRows(window, frame.canvas, &frame.writer, scene.entries, rows_top, scene.width, scene.height);
     }
 
     /// The newest row, after the title of a collapsed panel.
-    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, left: i32, right: i32) void {
+    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, left: i32, right: i32) void {
         if (window.row_count == 0) return;
         const row = window.rows[0];
         const entry = &entries[row.first_index];
@@ -200,14 +200,14 @@ const Content = struct {
             .{ .text = entry.text(), .color = palette.TEXT_SECONDARY },
             .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
-        panel_chrome.drawSummary(canvas, dc, &window.header_fonts, left, right, &runs);
+        panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
 
     /// The category chips under the header, each counting its entries; returns where they sit, or null without the header's font.
-    fn drawChips(window: *const Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, panel_width: i32) ?history_look.ChipLayout {
+    fn drawChips(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, panel_width: i32) ?history_look.ChipLayout {
         const font = window.header_fonts.small.handle orelse return null;
-        _ = win32.SelectObject(dc, font);
-        const text_height = panel_chrome.lineHeight(dc);
+        writer.select(font);
+        const text_height = writer.lineHeight();
         var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
         for (entries) |*entry| {
             const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
@@ -218,7 +218,7 @@ const Content = struct {
         var widths: [history_look.CATEGORY_COUNT]i32 = undefined;
         for (history_look.CATEGORY_ORDER, counts, &count_buffers, &count_texts, &widths) |category, count, *count_buf, *count_text, *width| {
             count_text.* = std.mem.print(count_buf, "{d}", .{count}) catch unreachable;
-            width.* = history_look.chipWidth(panel_chrome.textWidth(dc, history_look.categoryLabel(category)), panel_chrome.textWidth(dc, count_text.*));
+            width.* = history_look.chipWidth(writer.width(history_look.categoryLabel(category)), writer.width(count_text.*));
         }
 
         const layout = history_look.layOutChips(widths, panel_width, panel_header.HEIGHT);
@@ -233,23 +233,23 @@ const Content = struct {
             const text_y = chip.top + @divTrunc(history_look.CHIP_HEIGHT - text_height, 2);
             const label_x = dot_x + history_look.CHIP_DOT_RADIUS + history_look.CHIP_TEXT_GAP;
             const label = history_look.categoryLabel(category);
-            panel_chrome.drawLine(dc, label, label_x, text_y, label_color);
-            panel_chrome.drawLine(dc, count_text, label_x + panel_chrome.textWidth(dc, label) + history_look.CHIP_TEXT_GAP, text_y, history_look.chipCountColor(label_color, fill));
+            writer.draw(label, label_x, text_y, label_color);
+            writer.draw(count_text, label_x + writer.width(label) + history_look.CHIP_TEXT_GAP, text_y, history_look.chipCountColor(label_color, fill));
         }
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
         return layout;
     }
 
     /// From `top` down, as many as fit, with "Earlier" between the new rows and the rest; records where each landed.
-    fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, dc: win32.HDC, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
+    fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
         const history_settings = window.section();
-        const text = historyText(window, dc) orelse return;
+        const text = historyText(window, writer) orelse return;
         const line_height = history_look.metrics(history_settings).row_height;
         const bottom = panel_height - list_look.BOTTOM_PADDING;
         var y = top + history_look.ROWS_PADDING_TOP;
         if (window.row_count == 0) {
-            _ = win32.SelectObject(dc, text.message_font);
-            panel_chrome.drawLine(dc, if (entries.len == 0) "No alerts yet" else "All alerts filtered", history_look.PADDING_X, y + @divTrunc(line_height - text.name_height, 2), list_look.MUTED);
+            writer.select(text.message_font);
+            writer.draw(if (entries.len == 0) "No alerts yet" else "All alerts filtered", history_look.PADDING_X, y + @divTrunc(line_height - text.name_height, 2), list_look.MUTED);
             return;
         }
 
@@ -260,7 +260,7 @@ const Content = struct {
             const is_new = isNew(window, entries, row);
             if (follows_new and !is_new) {
                 if (y + history_look.EARLIER_HEIGHT > bottom) return;
-                if (window.header_fonts.small.handle) |font| history_rows.drawEarlier(canvas, dc, font, y, panel_width);
+                if (window.header_fonts.small.handle) |font| history_rows.drawEarlier(canvas, writer, font, y, panel_width);
                 y += history_look.EARLIER_HEIGHT;
             }
             follows_new = is_new;
@@ -277,15 +277,15 @@ const Content = struct {
                 names = history_look.mergedNames(entries, row);
                 place.names = &names;
                 if (window.content.expanded_key == key) {
-                    _ = win32.SelectObject(dc, text.small_font);
-                    place.name_lines = history_rows.wrapNames(dc, names.text(), names_width);
+                    writer.select(text.small_font);
+                    place.name_lines = history_rows.wrapNames(writer, names.text(), names_width);
                 }
             }
             const name_line_count = if (place.name_lines) |name_lines| name_lines.count else 0;
             const height = history_rows.historyRowHeight(line_height, text.small_height, name_line_count);
             if (y + height > bottom) return;
             place.box = .{ .left = 0, .top = y, .right = panel_width, .bottom = y + height };
-            history_rows.drawHistoryRow(canvas, dc, text, entries, row, &window.config.notifications, place, now);
+            history_rows.drawHistoryRow(canvas, writer, text, entries, row, &window.config.notifications, place, now);
             window.row_spans[index] = .{ y, y + height };
             window.drawn_count = index + 1;
             y += height;
@@ -293,18 +293,18 @@ const Content = struct {
     }
 
     /// Null if a font couldn't be created; a missing bold font falls back to the regular one.
-    fn historyText(window: *const Window, dc: win32.HDC) ?history_rows.HistoryText {
+    fn historyText(window: *const Window, writer: *Writer) ?history_rows.HistoryText {
         const message_font = window.panel.font.handle orelse return null;
         const small_font = window.panel.small_font.handle orelse return null;
         const name_font = window.bold_font.handle orelse message_font;
-        _ = win32.SelectObject(dc, small_font);
-        const small_height = panel_chrome.lineHeight(dc);
-        _ = win32.SelectObject(dc, name_font);
+        writer.select(small_font);
+        const small_height = writer.lineHeight();
+        writer.select(name_font);
         return .{
             .name_font = name_font,
             .message_font = message_font,
             .small_font = small_font,
-            .name_height = panel_chrome.lineHeight(dc),
+            .name_height = writer.lineHeight(),
             .small_height = small_height,
         };
     }

@@ -301,7 +301,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
 - Shared by the panels in `panels/`:
-  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart.
+  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font, as GDI draws; the Map Panel alone still uses its HDC helpers.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse, snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
@@ -600,7 +600,7 @@ Python (stdlib and ctypes only) that drives the built app against simulated clie
 - `diagnostics/app_state.zig`: builds the snapshot from the parts of `App` it's handed (`Sources`), so it doesn't import `app.zig`. Its `Recorders` exist only while the state file is on.
 - `diagnostics/recorder.zig`: keeps a copy of each window's last render. `Recorders` hands them to the code that draws:
   - `thumbnail/overlay.zig` for thumbnails;
-  - `panels/panel_chrome.zig` for panels: its draw helpers, and `recordText` for the map's haloed labels, record every panel's text into a `panels/drawn_text.zig` record;
+  - `panels/panel_chrome.zig` for panels: its `Writer` and draw helpers, and `recordText` for the map's haloed labels, record every panel's text into a `panels/drawn_text.zig` record;
   - `notifications/alert_effects.zig` for sound and speech.
 
   With the state file off, each recording point costs only a null check.

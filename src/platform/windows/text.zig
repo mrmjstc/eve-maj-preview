@@ -39,6 +39,12 @@ pub const Pen = struct {
         gdi_overlay.drawTextUtf8(MAX_TEXT_LENGTH, self.dc, left, top, text, argb);
     }
 
+    /// Before drawing on the bitmap's pixels directly, as GDI batches its text.
+    pub fn flush(self: *const Pen) void {
+        _ = self;
+        _ = win32.GdiFlush();
+    }
+
     /// As GDI realized `font`, which may be a substitute for the face asked for.
     pub fn realizedFont(self: *const Pen, font: Font) ?SelectedFont {
         return gdi_overlay.realizedFont(self.dc, font);

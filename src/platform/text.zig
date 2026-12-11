@@ -10,7 +10,7 @@ const impl = switch (builtin.os.tag) {
 pub const Font = impl.Font;
 /// `ensure(allocator, context, name, size, weight)`, `handle` and `deinit`.
 pub const CachedFont = impl.CachedFont;
-/// `init` takes what the OS draws into, a memory DC on Windows or a canvas on Linux; then `measure`, `draw`, `realizedFont` and `deinit`.
+/// `init` takes what the OS draws into, a memory DC on Windows or a canvas on Linux; then `measure`, `draw`, `flush`, `realizedFont` and `deinit`.
 pub const Pen = impl.Pen;
 
 /// In pixels, without padding; `height` is the font's line height, whatever the text.

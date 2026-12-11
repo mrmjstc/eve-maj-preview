@@ -1,7 +1,7 @@
 //! How the History and Intel panels draw their rows, which history_look.build works out.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const text_mod = @import("../platform/text.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
 const notification = @import("../notifications/notification.zig");
@@ -20,6 +20,8 @@ const Box = box_mod.Box;
 const Row = history_look.Row;
 const Names = history_look.Names;
 const Canvas = pixel_buffer.Canvas;
+const Font = text_mod.Font;
+const Writer = panel_chrome.Writer;
 
 pub const INTEL_EMPTY_TEXT = "No intel yet";
 /// Granularity of the timestamp text baked into the render signature, so it doesn't redraw every scan tick.
@@ -39,9 +41,9 @@ pub const StackedArea = struct {
 /// A History Panel row's fonts, and the heights of the lines they draw.
 pub const HistoryText = struct {
     /// Bold, for the name.
-    name_font: win32.HFONT,
-    message_font: win32.HFONT,
-    small_font: win32.HFONT,
+    name_font: Font,
+    message_font: Font,
+    small_font: Font,
     name_height: i32,
     small_height: i32,
 };
@@ -94,7 +96,7 @@ pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, not
 }
 
 /// The row's lead, else its system, over the rest of its message, with its distance, any merged count and its age on the first line.
-pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, area: StackedArea, now: clock.Ticks) void {
+pub fn drawStacked(writer: *Writer, text: panel_chrome.Text, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, area: StackedArea, now: clock.Ticks) void {
     const entry = &entries[row.first_index];
     var message = entry.text();
     var heading: []const u8 = message;
@@ -113,41 +115,41 @@ pub fn drawStacked(dc: win32.HDC, text: panel_chrome.Text, entries: []const hist
     }
 
     var heading_right = area.right;
-    _ = win32.SelectObject(dc, text.small_font);
+    writer.select(text.small_font);
     const small_top = area.top + @divTrunc(text.name_height - text.small_height, 2);
     if (area.shows_timestamp) {
         var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(dc, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), area.left, &heading_right, small_top);
+        drawMutedBefore(writer, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), area.left, &heading_right, small_top);
     }
     if (row.count > 1) {
         var count_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(dc, history_look.mergedText(&count_buf, row.count), area.left, &heading_right, small_top);
+        drawMutedBefore(writer, history_look.mergedText(&count_buf, row.count), area.left, &heading_right, small_top);
     }
 
-    _ = win32.SelectObject(dc, text.name_font);
-    const heading_width = panel_chrome.drawFitted(dc, heading, area.left, area.top, heading_color, heading_right - area.left);
+    writer.select(text.name_font);
+    const heading_width = writer.drawFitted(heading, area.left, area.top, heading_color, heading_right - area.left);
     if (distance.len > 0) {
         const distance_left = area.left + heading_width + history_look.TEXT_GAP;
-        _ = win32.SelectObject(dc, text.small_font);
-        _ = panel_chrome.drawFitted(dc, distance, distance_left, small_top, list_look.MUTED, heading_right - distance_left);
-        _ = win32.SelectObject(dc, text.name_font);
+        writer.select(text.small_font);
+        _ = writer.drawFitted(distance, distance_left, small_top, list_look.MUTED, heading_right - distance_left);
+        writer.select(text.name_font);
     }
     if (message.len == 0) return;
-    _ = panel_chrome.drawFitted(dc, message, area.left, area.top + text.name_height + area.line_gap, messageColor(notifications, entry), area.right - area.left);
+    _ = writer.drawFitted(message, area.left, area.top + text.name_height + area.line_gap, messageColor(notifications, entry), area.right - area.left);
 }
 
 /// Breaks after a name's comma where the line would pass `width`; the small font must be selected.
-pub fn wrapNames(dc: win32.HDC, names: []const u8, width: i32) NameLines {
+pub fn wrapNames(writer: *Writer, names: []const u8, width: i32) NameLines {
     var lines: NameLines = .{};
     var start: usize = 0;
     while (start < names.len and lines.count < history_look.MAX_NAME_LINES) {
         var end = names.len;
         const is_last_line = lines.count + 1 == history_look.MAX_NAME_LINES;
-        if (!is_last_line and panel_chrome.wideTextWidth(dc, names[start..]) > width) {
+        if (!is_last_line and writer.width(names[start..]) > width) {
             end = start;
             var search = start;
             while (std.mem.findPos(u8, names, search, ", ")) |separator| {
-                if (panel_chrome.wideTextWidth(dc, names[start .. separator + 1]) > width) break;
+                if (writer.width(names[start .. separator + 1]) > width) break;
                 end = separator + 1;
                 search = separator + 2;
             }
@@ -169,7 +171,7 @@ pub fn historyRowHeight(line_height: i32, small_height: i32, name_line_count: us
 }
 
 /// Its category's glyph, who it's from, its message, a merged row's count and its age, then an expanded row's names.
-pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: clock.Ticks) void {
+pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: clock.Ticks) void {
     const entry = &entries[row.first_index];
     const row_box = place.box;
     if (place.is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
@@ -189,15 +191,15 @@ pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries:
 
     const text_left = left + history_look.TILE_SIZE + history_look.TILE_GAP;
     const small_y = row_box.top + @divTrunc(place.line_height - text.small_height, 2);
-    _ = win32.SelectObject(dc, text.small_font);
+    writer.select(text.small_font);
     var message_right = right;
     if (place.shows_timestamp) {
         var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(dc, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), text_left, &message_right, small_y);
+        drawMutedBefore(writer, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), text_left, &message_right, small_y);
     }
     var merged_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
     const merged = if (row.count > 1) history_look.mergedText(&merged_buf, row.count) else "";
-    const merged_width = if (merged.len > 0) panel_chrome.wideTextWidth(dc, merged) + 2 * history_look.MERGED_PADDING_X + history_look.TEXT_GAP else 0;
+    const merged_width = if (merged.len > 0) writer.width(merged) + 2 * history_look.MERGED_PADDING_X + history_look.TEXT_GAP else 0;
 
     const y = row_box.top + @divTrunc(place.line_height - text.name_height, 2);
     var who_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
@@ -206,20 +208,20 @@ pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries:
     const plain_name_color = if (place.is_new) list_look.ACTIVE_NAME else list_look.NAME;
     const name_color = if (is_crowd) plain_name_color else entry.character_color orelse plain_name_color;
     const name_max = @divTrunc(@max(0, message_right - merged_width - text_left) * history_look.NAME_MAX_PERCENT, 100);
-    _ = win32.SelectObject(dc, text.name_font);
-    var x = text_left + panel_chrome.drawFitted(dc, who, text_left, y, name_color, name_max) + history_look.TEXT_GAP;
+    writer.select(text.name_font);
+    var x = text_left + writer.drawFitted(who, text_left, y, name_color, name_max) + history_look.TEXT_GAP;
 
-    _ = win32.SelectObject(dc, text.message_font);
+    writer.select(text.message_font);
     const message_end = message_right - merged_width;
     var message = entry.text();
     if (entry.lead) |lead| {
-        x += panel_chrome.drawFitted(dc, message[0..lead.length], x, y, lead.color, message_end - x);
+        x += writer.drawFitted(message[0..lead.length], x, y, lead.color, message_end - x);
         message = message[lead.length..];
     }
-    if (x < message_end) x += panel_chrome.drawFitted(dc, message, x, y, messageColor(notifications, entry), message_end - x);
+    if (x < message_end) x += writer.drawFitted(message, x, y, messageColor(notifications, entry), message_end - x);
 
     if (merged.len > 0) {
-        _ = win32.SelectObject(dc, text.small_font);
+        writer.select(text.small_font);
         const pill_left = @min(x, message_end) + history_look.TEXT_GAP;
         const pill_width = merged_width - history_look.TEXT_GAP;
         pixel_buffer.fillRoundedBox(canvas, .{
@@ -228,34 +230,34 @@ pub fn drawHistoryRow(canvas: Canvas, dc: win32.HDC, text: HistoryText, entries:
             .right = pill_left + pill_width,
             .bottom = small_y + text.small_height + 1,
         }, history_look.MERGED_RADIUS, palette.SURFACE);
-        panel_chrome.drawWideLine(dc, merged, pill_left + history_look.MERGED_PADDING_X, small_y, palette.TEXT_SECONDARY);
+        writer.draw(merged, pill_left + history_look.MERGED_PADDING_X, small_y, palette.TEXT_SECONDARY);
     }
 
     const names = place.names orelse return;
     const name_lines = place.name_lines orelse return;
-    _ = win32.SelectObject(dc, text.small_font);
+    writer.select(text.small_font);
     for (name_lines.spans[0..name_lines.count], 0..) |span, index| {
         const line_top = row_box.top + place.line_height + @as(i32, @intCast(index)) * (text.small_height + history_look.NAME_LINE_GAP);
-        _ = panel_chrome.drawFitted(dc, names.text()[span[0]..span[1]], text_left, line_top, list_look.MUTED, right - text_left);
+        _ = writer.drawFitted(names.text()[span[0]..span[1]], text_left, line_top, list_look.MUTED, right - text_left);
     }
 }
 
 /// "EARLIER" and a rule across, from `top`; `font` is the header's small font.
-pub fn drawEarlier(canvas: Canvas, dc: win32.HDC, font: win32.HFONT, top: i32, panel_width: i32) void {
-    _ = win32.SelectObject(dc, font);
-    const text_height = panel_chrome.lineHeight(dc);
+pub fn drawEarlier(canvas: Canvas, writer: *Writer, font: Font, top: i32, panel_width: i32) void {
+    writer.select(font);
+    const text_height = writer.lineHeight();
     const left = history_look.PADDING_X;
     const right = panel_width - history_look.PADDING_X;
-    const text_width = panel_chrome.drawFitted(dc, history_look.EARLIER_TEXT, left, top + @divTrunc(history_look.EARLIER_HEIGHT - text_height, 2), list_look.MUTED, right - left);
+    const text_width = writer.drawFitted(history_look.EARLIER_TEXT, left, top + @divTrunc(history_look.EARLIER_HEIGHT - text_height, 2), list_look.MUTED, right - left);
     const rule_left = left + text_width + history_look.EARLIER_RULE_GAP;
     const rule_top = top + @divTrunc(history_look.EARLIER_HEIGHT, 2);
     pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = right, .bottom = rule_top + 1 }, list_look.DIVIDER);
 }
 
 /// Ends at `right` but starts no further left than `left`, then moves `right` left past it and a gap; UTF-8.
-fn drawMutedBefore(dc: win32.HDC, text: []const u8, left: i32, right: *i32, top: i32) void {
-    right.* -= panel_chrome.wideTextWidth(dc, text);
-    panel_chrome.drawWideLine(dc, text, @max(left, right.*), top, list_look.MUTED);
+fn drawMutedBefore(writer: *Writer, text: []const u8, left: i32, right: *i32, top: i32) void {
+    right.* -= writer.width(text);
+    writer.draw(text, @max(left, right.*), top, list_look.MUTED);
     right.* -= history_look.TEXT_GAP;
 }
 
