@@ -3,19 +3,19 @@ const std = @import("std");
 const fonts = @import("../platform/fonts.zig");
 const live_preview = @import("../platform/live_preview.zig");
 const window_id = @import("../platform/window_id.zig");
-const freetype_font = @import("../platform/linux/freetype_font.zig");
+const text = @import("../platform/text.zig");
 const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
 const popup_window = @import("../platform/x11/popup_window.zig");
 const window_manager = @import("../platform/x11/window_manager.zig");
 const scout = @import("../clients/scout.zig");
+const draw = @import("../thumbnail/draw.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
 const Connection = connection_mod.Connection;
-const Font = freetype_font.Font;
 const LivePreview = live_preview.LivePreview;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_row");
@@ -24,14 +24,15 @@ const SIZE: live_preview.Size = .{ .width = 384, .height = 216 };
 /// Between thumbnails, and between the first and the screen's corner.
 const GAP = 8;
 const NAME_PIXEL_SIZE = 15;
-/// From the overlay's corner to the name's.
-const NAME_INSET = 8;
+/// From the overlay's corner to the name's background.
+const NAME_INSET = 6;
 const BORDER_THICKNESS = 2;
 const ACTIVE_BORDER_COLOR = 0xFFE6B450;
 const INACTIVE_BORDER_COLOR = 0xFF3A3A3A;
 const NAME_COLOR = 0xFFFFFFFF;
-/// Under the name, a pixel down and right, so it reads over a bright picture.
-const NAME_SHADOW_COLOR = 0xC0000000;
+/// Premultiplied, as the canvas is.
+const NAME_BACKGROUND_COLOR = 0xA0000000;
+const NAME_CORNER_RADIUS = 4;
 /// Long enough for "EVE - " plus any character name, as the scout keeps them.
 const MAX_NAME_LENGTH = 64;
 const PIXEL_COUNT = @as(usize, SIZE.width) * SIZE.height;
@@ -58,22 +59,20 @@ const Thumbnail = struct {
 pub const ThumbnailRow = struct {
     allocator: std.mem.Allocator,
     connection: *const Connection,
-    library: freetype_font.Library,
-    name_font: Font,
+    name_font: text.CachedFont = .{},
     thumbnails: std.ArrayList(Thumbnail) = .empty,
 
     pub fn init(allocator: std.mem.Allocator, connection: *const Connection) !ThumbnailRow {
-        var library: freetype_font.Library = try .init();
-        errdefer library.deinit();
-        const name_font: Font = try .init(&library, fonts.GEIST_SEMIBOLD_DATA, NAME_PIXEL_SIZE);
-        return .{ .allocator = allocator, .connection = connection, .library = library, .name_font = name_font };
+        var row: ThumbnailRow = .{ .allocator = allocator, .connection = connection };
+        errdefer row.name_font.deinit(allocator);
+        try row.name_font.ensure(allocator, "thumbnail name", fonts.UI_FACE, NAME_PIXEL_SIZE, .bold);
+        return row;
     }
 
     pub fn deinit(self: *ThumbnailRow) void {
         self.clear();
         self.thumbnails.deinit(self.allocator);
-        self.name_font.deinit();
-        self.library.deinit();
+        self.name_font.deinit(self.allocator);
     }
 
     /// Rebuilt whole, which is fine while clients come and go a few times a session.
@@ -146,8 +145,13 @@ pub const ThumbnailRow = struct {
         const canvas: pixel_buffer.Canvas = .{ .pixels = thumbnail.pixels.ptr, .width = SIZE.width, .height = SIZE.height };
         @memset(thumbnail.pixels, 0);
         pixel_buffer.drawRectOutline(canvas, 0, 0, SIZE.width, SIZE.height, BORDER_THICKNESS, if (is_active) ACTIVE_BORDER_COLOR else INACTIVE_BORDER_COLOR);
-        self.name_font.draw(canvas, NAME_INSET + 1, NAME_INSET + 1, thumbnail.name(), NAME_SHADOW_COLOR);
-        self.name_font.draw(canvas, NAME_INSET, NAME_INSET, thumbnail.name(), NAME_COLOR);
+        if (self.name_font.handle) |font| {
+            var pen: text.Pen = .init(canvas);
+            defer pen.deinit();
+            const dimensions = draw.measureText(&pen, font, thumbnail.name());
+            draw.fillTextBackground(canvas, NAME_INSET, NAME_INSET, dimensions.width, dimensions.height, NAME_BACKGROUND_COLOR, NAME_CORNER_RADIUS, .full);
+            draw.renderText(&pen, font, thumbnail.name(), NAME_INSET, NAME_INSET, NAME_COLOR);
+        }
         self.present(thumbnail);
     }
 

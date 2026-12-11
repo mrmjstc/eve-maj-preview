@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text = @import("../platform/text.zig");
 const topmost = @import("../platform/topmost.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
@@ -15,6 +16,7 @@ const log = @import("../log.zig");
 
 const Config = config_mod.Config;
 const FontCache = font_cache_mod.FontCache;
+const Pen = text.Pen;
 const slog = log.Scoped("drag_overlays");
 
 pub const GhostGroup = ghost_groups.GhostGroup;
@@ -149,10 +151,8 @@ const GhostOverlay = struct {
             slog.err("Failed to get font for ghost overlay: {}", .{err});
             return;
         };
-        const old_font = win32.SelectObject(overlay.mem_dc, font);
-        defer {
-            if (old_font) |previous_font| _ = win32.SelectObject(overlay.mem_dc, previous_font);
-        }
+        var pen: Pen = .init(overlay.mem_dc);
+        defer pen.deinit();
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
         const outline_color: u32 = color.withAlpha(config.focusedBorderColor(), 0xB0);
@@ -166,8 +166,8 @@ const GhostOverlay = struct {
 
             pixel_buffer.drawRectOutline(overlay.canvas(), local_x, local_y, rect_width, rect_height, OUTLINE_THICKNESS, outline_color);
 
-            const dimensions = draw.measureText(overlay.mem_dc, group.names);
-            draw.renderText(overlay.mem_dc, group.names, local_x, local_y, text_color);
+            const dimensions = draw.measureText(&pen, font, group.names);
+            draw.renderText(&pen, font, group.names, local_x, local_y, text_color);
             pixel_buffer.fixTextAlphaRect(overlay.canvas(), local_x, local_y, dimensions.width, dimensions.height);
         }
 

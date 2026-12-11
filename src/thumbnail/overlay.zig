@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text_mod = @import("../platform/text.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
@@ -35,6 +36,8 @@ const TextDimensions = draw.TextDimensions;
 const TextOrigin = draw.TextOrigin;
 const FontCache = font_cache_mod.FontCache;
 const Corners = pixel_buffer.Corners;
+const Font = text_mod.Font;
+const Pen = text_mod.Pen;
 const scalePixels = win32.scalePixels;
 const slog = log.Scoped("overlay");
 
@@ -55,7 +58,7 @@ const MeasuredText = struct {
     font_size: i32 = 0,
     font_weight: types.FontWeight = .regular,
 
-    fn measure(self: *MeasuredText, layout: *Layout, font: win32.HFONT, text: []const u8, text_style: TextStyle) TextDimensions {
+    fn measure(self: *MeasuredText, layout: *Layout, font: Font, text: []const u8, text_style: TextStyle) TextDimensions {
         if (self.dimensions) |cached| {
             if (look.stringsEqualFast(self.font_name, text_style.font_name) and self.font_size == text_style.font_size and self.font_weight == text_style.font_weight) return cached;
         }
@@ -79,7 +82,7 @@ const ConnectionLabels = struct {
     line_height: i32 = 0,
 
     /// Measures again only when the font or a label's text changes.
-    fn measure(self: *ConnectionLabels, layout: *Layout, font: win32.HFONT, map: *const layout_mod.Layout, settings: RenderSettings) void {
+    fn measure(self: *ConnectionLabels, layout: *Layout, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
         const text_style = settings.system_name_style;
         var hasher: std.hash.Wyhash = .init(0);
         hasher.update(text_style.font_name);
@@ -206,7 +209,7 @@ const LaserLine = struct {
 /// render_origin places the glyphs; in a stacked block the background differs from it.
 const DrawLine = struct {
     element: Element,
-    font: win32.HFONT,
+    font: Font,
     /// Borrowed for one render pass.
     text: []const u8,
     render_origin: TextOrigin,
@@ -223,7 +226,7 @@ const DrawLine = struct {
 
 /// The single-rect text runs one render lays out, before any of them is drawn.
 const Layout = struct {
-    dc: win32.HDC,
+    pen: *Pen,
     width: usize,
     height: usize,
     lines: [MAX_LINES]DrawLine = undefined,
@@ -231,25 +234,13 @@ const Layout = struct {
     /// The lines' formatted text lives here, so a Layout is never copied once built.
     text_buffers: [MAX_LINES][TEXT_BUFFER_SIZE]u8 = undefined,
     used_text_count: usize = 0,
-    /// The DC's own font, put back once rendering is done.
-    original_font: ?win32.HANDLE = null,
 
-    fn select(self: *Layout, font: win32.HFONT) void {
-        const previous = win32.SelectObject(self.dc, font);
-        if (self.original_font == null) self.original_font = previous;
-    }
-
-    fn restoreFont(self: *const Layout) void {
-        if (self.original_font) |font| _ = win32.SelectObject(self.dc, font);
-    }
-
-    fn measure(self: *Layout, font: win32.HFONT, text: []const u8) TextDimensions {
-        self.select(font);
-        return draw.measureText(self.dc, text);
+    fn measure(self: *const Layout, font: Font, text: []const u8) TextDimensions {
+        return draw.measureText(self.pen, font, text);
     }
 
     /// Without measureText's padding, for text sharing a line.
-    fn measureRun(self: *Layout, font: win32.HFONT, text: []const u8) TextDimensions {
+    fn measureRun(self: *const Layout, font: Font, text: []const u8) TextDimensions {
         const padded = self.measure(font, text);
         return .{ .width = padded.width - draw.TEXT_PADDING_X * 2, .height = padded.height - draw.TEXT_PADDING_Y * 2 };
     }
@@ -273,7 +264,7 @@ const Layout = struct {
         self.line_count += 1;
     }
 
-    fn addAt(self: *Layout, font: win32.HFONT, text: []const u8, dimensions: TextDimensions, placement: Placement) void {
+    fn addAt(self: *Layout, font: Font, text: []const u8, dimensions: TextDimensions, placement: Placement) void {
         const origin = self.position(placement.anchor, dimensions, placement.offset_x, placement.offset_y);
         self.add(.{
             .element = placement.element,
@@ -291,7 +282,7 @@ const Layout = struct {
 
     /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line.
     /// `laser_line`: drawn after the first text, on its row, and added last.
-    fn addStack(self: *Layout, font: win32.HFONT, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
+    fn addStack(self: *Layout, font: Font, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
         for (texts, 0..) |text, i| dimensions[i] = self.measure(font, text);
         const first_text_width = if (texts.len > 0) dimensions[0].width else 0;
@@ -346,7 +337,7 @@ const Layout = struct {
 
 /// Lines in their own colours under one background, drawn last so nothing covers them.
 const NotificationBlock = struct {
-    font: win32.HFONT,
+    font: Font,
     origin: TextOrigin,
     dimensions: TextDimensions,
     line_heights: [look.MAX_NOTIFICATION_LINES]usize,
@@ -358,11 +349,11 @@ const Fonts = struct {
     dpi: u32,
     scale: f32,
 
-    fn get(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !win32.HFONT {
+    fn get(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, size, weight);
     }
 
-    fn getScaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !win32.HFONT {
+    fn getScaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, scalePixels(size, self.scale), weight);
     }
 };
@@ -399,8 +390,9 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
 
     const dpi: u32 = win32.GetDpiForWindow(thumbnail.hwnd);
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
-    var layout: Layout = .{ .dc = overlay.mem_dc, .width = overlay.width, .height = overlay.height };
-    defer layout.restoreFont();
+    var pen: Pen = .init(overlay.mem_dc);
+    defer pen.deinit();
+    var layout: Layout = .{ .pen = &pen, .width = overlay.width, .height = overlay.height };
 
     // Added in painting order: a later background covers an earlier overlapping one.
     try addCharacterName(&layout, fonts, cache, settings);
@@ -441,21 +433,16 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
             laser_glyphs.draw(overlay.canvas(), laser_line.size, laser_line.lasers, line.render_origin.x + draw.TEXT_PADDING_X, center_y, line.color | 0xFF00_0000);
             continue;
         }
-        layout.select(line.font);
-        draw.renderText(overlay.mem_dc, line.text, line.render_origin.x, line.render_origin.y, line.color);
+        draw.renderText(&pen, line.font, line.text, line.render_origin.x, line.render_origin.y, line.color);
     }
-    if (connection_font) |font| {
-        layout.select(font);
-        renderConnectionLabels(overlay.mem_dc, &connection_map, settings);
-    }
+    if (connection_font) |font| renderConnectionLabels(&pen, font, &connection_map, settings);
     if (notifications) |block| {
-        layout.select(block.font);
         var y = block.origin.y;
         for (settings.notification_lines[0..settings.notification_line_count], block.line_heights[0..settings.notification_line_count]) |line, line_height| {
             if (line.lead_length > 0) {
-                draw.renderTextWithLead(overlay.mem_dc, line.text, line.lead_length, line.lead_color, block.origin.x, y, line.color);
+                draw.renderTextWithLead(&pen, block.font, line.text, line.lead_length, line.lead_color, block.origin.x, y, line.color);
             } else {
-                draw.renderText(overlay.mem_dc, line.text, block.origin.x, y, line.color);
+                draw.renderText(&pen, block.font, line.text, block.origin.x, y, line.color);
             }
             y += @as(i32, @intCast(line_height));
         }
@@ -474,7 +461,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     }
 
     if (g_recorder) |drawn_recorder| {
-        if (drawn_recorder.begin(@intFromPtr(target_hwnd))) |drawn| drawn.* = recordDrawn(overlay.mem_dc, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
+        if (drawn_recorder.begin(@intFromPtr(target_hwnd))) |drawn| drawn.* = recordDrawn(&pen, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
     }
     gdi_overlay.presentLayered(target_hwnd, overlay, settings.overlay_alpha);
 }
@@ -509,7 +496,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
     });
 }
 
-fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?NotificationBlock, settings: RenderSettings, connection_area: ?layout_mod.Box) Drawn {
+fn recordDrawn(pen: *const Pen, lines: []const DrawLine, notifications: ?NotificationBlock, settings: RenderSettings, connection_area: ?layout_mod.Box) Drawn {
     var drawn: Drawn = .{ .text_count = lines.len };
     for (lines, drawn.texts[0..lines.len]) |line, *entry| {
         const length = @min(line.text.len, DRAWN_TEXT_SIZE);
@@ -525,7 +512,7 @@ fn recordDrawn(dc: win32.HDC, lines: []const DrawLine, notifications: ?Notificat
             .color = line.color,
             .bg_color = line.bg_color,
             .bg_corner_radius = line.bg_corner_radius,
-            .font = gdi_overlay.realizedFont(dc, line.font),
+            .font = pen.realizedFont(line.font),
         };
         @memcpy(entry.text_buffer[0..length], line.text[0..length]);
     }
@@ -720,7 +707,7 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
 }
 
 /// Fills `map` and returns its labels' font; null while the plain system name shows instead.
-fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, labels: *ConnectionLabels, settings: RenderSettings) !?win32.HFONT {
+fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, labels: *ConnectionLabels, settings: RenderSettings) !?Font {
     const connections = settings.connections.slice();
     if (!settings.show_system_name or connections.len == 0) return null;
     const text_style = settings.system_name_style;
@@ -801,16 +788,16 @@ fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout,
     pixel_buffer.drawRing(canvas, nodes[0].x, nodes[0].y, marker_radius + markers.RING_GAP, markers.RING_THICKNESS, markers.FOCUS);
 }
 
-/// In the font already selected into `dc`; the character's own system keeps its colour unless intel names it.
-fn renderConnectionLabels(dc: win32.HDC, map: *const layout_mod.Layout, settings: RenderSettings) void {
+/// The character's own system keeps its colour unless intel names it.
+fn renderConnectionLabels(pen: *Pen, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
     for (map.nodes[0..map.node_count], 0..) |node, index| {
         const label = node.label orelse continue;
         const plain_color = if (index == 0) settings.system_name_style.color else settings.connection_color;
-        draw.renderText(dc, universe.systemName(node.system), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(node.system), plain_color));
+        draw.renderText(pen, font, universe.systemName(node.system), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(node.system), plain_color));
     }
     for (map.exits[0..map.exit_count]) |exit| {
         const label = exit.label orelse continue;
-        draw.renderText(dc, exitLabel(exit, settings), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(exit.destination), markers.EXIT));
+        draw.renderText(pen, font, exitLabel(exit, settings), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(exit.destination), markers.EXIT));
     }
 }
 

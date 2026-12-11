@@ -8,6 +8,8 @@ pub const FT_LOAD_RENDER: i32 = 1 << 2;
 /// FT_RENDER_MODE_LIGHT's hinting, which keeps glyph shapes and only snaps them vertically.
 pub const FT_LOAD_TARGET_LIGHT: i32 = 1 << 16;
 pub const FT_PIXEL_MODE_GRAY = 2;
+pub const FT_STYLE_FLAG_ITALIC = 1 << 0;
+pub const FT_STYLE_FLAG_BOLD = 1 << 1;
 
 pub const FT_Generic = extern struct {
     data: ?*anyopaque,

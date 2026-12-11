@@ -127,3 +127,5 @@ receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # s
 receiver thumbnail/window.zig pub fn deferPlace(self: *ThumbnailWindow  # resizes its live preview
 receiver thumbnail/window.zig pub fn resize(self: *ThumbnailWindow  # resizes its live preview
 receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview
+receiver platform/linux/text.zig pub fn measure(  # matches the Windows pen, which selects the font into its DC
+receiver platform/linux/text.zig pub fn draw(  # matches the Windows pen, which selects the font into its DC

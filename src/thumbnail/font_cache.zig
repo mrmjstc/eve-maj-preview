@@ -1,11 +1,12 @@
-//! GDI fonts cached per purpose and DPI.
+//! Thumbnail fonts cached per purpose and DPI.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text = @import("../platform/text.zig");
 const types = @import("../config/types.zig");
 const config = @import("../config.zig");
 
-const CachedFont = gdi_overlay.CachedFont;
+const CachedFont = text.CachedFont;
+const Font = text.Font;
 
 /// `combat` is incoming DPS's slot; outgoing DPS has its own.
 pub const FontSlot = enum(u4) { main, combat, mining, bounty, system_name, group_badge, notification, combat_outgoing, resources, session_timer, ping };
@@ -26,13 +27,13 @@ pub const FontCache = struct {
     }
 
     /// For overlays not tied to one thumbnail window: ghost outlines, hint box, region-select label.
-    pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.Thumbnail, dpi: u32) !win32.HFONT {
+    pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.Thumbnail, dpi: u32) !Font {
         const style = &thumbnail_config.character_name_text.style;
         return self.get(.main, dpi, style.font_name, win32.scalePixels(style.font_size, win32.dpiToScale(dpi)), style.font_weight);
     }
 
     /// Recreated only when its settings change; the cache owns the returned font, and logs a font it couldn't create.
-    pub fn get(self: *FontCache, slot: FontSlot, dpi: u32, font_name: []const u8, font_size: i32, font_weight: types.FontWeight) !win32.HFONT {
+    pub fn get(self: *FontCache, slot: FontSlot, dpi: u32, font_name: []const u8, font_size: i32, font_weight: types.FontWeight) !Font {
         const lookup = try self.entries.getOrPut(self.allocator, cacheKey(slot, dpi));
         if (!lookup.found_existing) lookup.value_ptr.* = .{};
         const entry = lookup.value_ptr;

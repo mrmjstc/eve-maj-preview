@@ -71,8 +71,9 @@ pub const Font = struct {
         }
     }
 
+    /// Without the line gap, as GDI's text height leaves it out.
     fn lineHeight(self: *const Font) i32 {
-        return pixelsOf(self.face.size.metrics.height);
+        return pixelsOf(self.face.size.metrics.ascender - self.face.size.metrics.descender);
     }
 
     /// Falls back to the replacement character; false if even that's missing.

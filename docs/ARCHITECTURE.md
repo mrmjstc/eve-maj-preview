@@ -283,7 +283,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - `thumbnail/look.zig` (pure, tested): decides `RenderSettings`, everything the overlay shows, from the profile and a `Subject` (the thumbnail's state as plain values). Settings are compared by walking their fields at comptime, so a newly added field is never left out of the comparison.
   - `thumbnail/overlay.zig`: reads what only Win32 can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
     - Its `render_cache` points into the thumbnail's strings rather than copying them. So those strings are only replaced through `ThumbnailWindow.replaceText`, which clears `render_cache.settings` first so the cache never reads a freed string.
-  - `thumbnail/draw.zig`: text, border and exclusion primitives.
+  - `thumbnail/draw.zig`: text, border and exclusion primitives; text goes through `platform/text.zig`'s `Pen`, so it compiles for Linux too.
   - `thumbnail/hover_zoom.zig` + `layout/zoom.zig`: click-through enlarged copy under the cursor.
 - **Layout (`layout/`, mostly pure):**
   - `spaces.zig`: which thumbnail space a character goes to, and its cell.
@@ -642,7 +642,8 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
 | `platform/clock.zig` | The local time, from Windows or from libc's `localtime_r` on Linux, which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/http_client.zig` | One-shot HTTP over WinHTTP, every phase under a timeout; the feeds, ESI prices, portraits, paste upload and update checks use it. |
-| `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font. |
+| `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font, and `bundledData` picks the bundled face Linux draws a font setting in. |
+| `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache and the drag ghosts draw through it. |
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/monitor_id.zig` | `MonitorId`: a display as shared code holds it, with `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect` and `dpi`; `layout/monitors.zig` enumerates displays on top of it. |
