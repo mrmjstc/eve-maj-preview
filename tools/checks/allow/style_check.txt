@@ -38,6 +38,7 @@ bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror th
 catch-fallback * std.fmt.parseInt(  # unparsable text is a normal miss
 catch-fallback * std.fmt.parseFloat(  # unparsable text is a normal miss
 catch-fallback * std.math.add(  # overflow means the digits aren't a value
+catch-fallback panels/panel_chrome.zig std.unicode.utf8ByteSequenceLength(  # a stray byte is drawn as a character of its own, not a failure
 # §4 exception, bounded formatting whose fallback text is visible.
 catch-fallback * catch "---";  # overlay text
 catch-fallback * catch "?";  # format.zig's short labels

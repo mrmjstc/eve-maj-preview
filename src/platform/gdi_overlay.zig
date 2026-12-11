@@ -6,7 +6,6 @@ const topmost = @import("topmost.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const selected_font = @import("../util/selected_font.zig");
 const box = @import("../util/box.zig");
-const utf8 = @import("../util/utf8.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
@@ -21,7 +20,6 @@ const HINT_LINE_PADDING_X = 5;
 const HINT_LINE_PADDING_Y = 2;
 /// Longest hint line drawn.
 const HINT_TEXT_MAX_BYTES = 256;
-const ELLIPSIS = "...";
 
 comptime {
     std.debug.assert(SelectedFont.FACE_SIZE == win32.LF_FACESIZE);
@@ -266,11 +264,6 @@ pub fn measureTextSize(comptime buf_size: usize, dc: win32.HDC, text: []const u8
     return size;
 }
 
-/// In pixels, like measureTextSize.
-pub fn measureTextWidth(comptime buf_size: usize, dc: win32.HDC, text: []const u8) usize {
-    return @intCast(@max(0, measureTextSize(buf_size, dc, text).cx));
-}
-
 /// Up to `buf_size - 1` bytes of `text`, in the selected font on a transparent background; `color` is 0xAARRGGBB.
 pub fn drawText(comptime buf_size: usize, dc: win32.HDC, x: i32, y: i32, text: []const u8, color: u32) void {
     const buf = terminatedCopy(buf_size, text);
@@ -356,29 +349,6 @@ pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u
     _ = win32.UpdateLayeredWindow(hwnd, null, null, @constCast(&window_size), bitmap.mem_dc, @constCast(&source_point), 0, &blend, win32.ULW_ALPHA);
 }
 
-/// Longest prefix of `text` plus "..." that fits `max_width` pixels on `dc`, or all of it if it fits; UTF-8, never cut mid-character.
-pub fn truncateUtf8ToFit(comptime buf_size: usize, dc: win32.HDC, out: *[buf_size:0]u8, text: []const u8, max_width: usize) []const u8 {
-    // -4 leaves room for the "..." suffix.
-    const original_length = utf8.prefixLength(text, buf_size - 4);
-    if (@as(usize, @intCast(@max(0, measureTextSizeUtf8(buf_size, dc, text[0..original_length]).cx))) <= max_width) return writeFitted(buf_size, out, text[0..original_length], "");
-
-    const budget: i32 = @as(i32, @intCast(max_width)) - measureTextSizeUtf8(buf_size, dc, ELLIPSIS).cx;
-    if (budget <= 0) return out[0..0];
-
-    var low: usize = 0;
-    var high: usize = original_length;
-    while (low < high) {
-        const middle = (low + high + 1) / 2;
-        const candidate = utf8.prefixLength(text, middle);
-        if (candidate > low and measureTextSizeUtf8(buf_size, dc, text[0..candidate]).cx <= budget) {
-            low = candidate;
-        } else {
-            high = middle - 1;
-        }
-    }
-    return writeFitted(buf_size, out, text[0..low], ELLIPSIS);
-}
-
 /// `background` may be null for a layered/owner-drawn window that paints its own background.
 pub fn registerWindowClass(
     instance: win32.HINSTANCE,
@@ -436,15 +406,6 @@ pub fn drawTextUtf8(comptime buf_size: usize, dc: win32.HDC, x: i32, y: i32, tex
     _ = win32.SetBkMode(dc, win32.TRANSPARENT);
     _ = win32.SetTextColor(dc, toColorRef(color));
     _ = win32.TextOutW(dc, x, y, &wide, @intCast(unit_count));
-}
-
-/// `kept` then `suffix` into `out`, NUL-terminated; both must fit.
-fn writeFitted(comptime buf_size: usize, out: *[buf_size:0]u8, kept: []const u8, suffix: []const u8) []const u8 {
-    const length = kept.len + suffix.len;
-    @memcpy(out[0..kept.len], kept);
-    @memcpy(out[kept.len..length], suffix);
-    out[length] = 0;
-    return out[0..length];
 }
 
 /// UTF-8 to UTF-16 into `out`, truncating to `buf_size` bytes; returns the number of UTF-16 units written.

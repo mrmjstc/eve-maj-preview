@@ -1,7 +1,5 @@
 //! Draws what the Client List and the History, Map and Intel panels share, so they can't drift apart: their fonts, header, frame and text.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const fonts_mod = @import("../platform/fonts.zig");
 const text_mod = @import("../platform/text.zig");
@@ -18,11 +16,12 @@ const recorder = @import("../diagnostics/recorder.zig");
 
 const Box = box.Box;
 const Canvas = pixel_buffer.Canvas;
-const Font = text_mod.Font;
 const FontWeight = fonts_mod.FontWeight;
 const OverlayBitmap = thumbnail_windows.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 
+/// What Writer.select takes, for callers that hold their own fonts.
+pub const Font = text_mod.Font;
 pub const TextRecorder = recorder.Recorder(drawn_text.Record);
 
 pub const MAX_TEXT_LENGTH: usize = 160;
@@ -80,6 +79,21 @@ pub const Run = struct {
     fill: ?u32 = null,
 };
 
+/// Each UTF-8 character of `content`, a stray byte as one of its own.
+const Characters = struct {
+    /// Borrowed for the walk.
+    content: []const u8,
+    index: usize = 0,
+
+    fn next(self: *Characters) ?[]const u8 {
+        if (self.index >= self.content.len) return null;
+        const length = std.unicode.utf8ByteSequenceLength(self.content[self.index]) catch 1;
+        const start = self.index;
+        self.index = @min(self.content.len, start + length);
+        return self.content[start..self.index];
+    }
+};
+
 /// Text drawn into a frame in a selected font, as GDI draws it: select a font, then draw and measure in it.
 pub const Writer = struct {
     pen: text_mod.Pen,
@@ -123,6 +137,27 @@ pub const Writer = struct {
         const fitted = self.fit(&out, content, @max(0, max_width));
         self.draw(fitted, x, y, color);
         return self.width(fitted);
+    }
+
+    /// `spacing` pixels after each character, as GDI's character extra adds them.
+    pub fn drawSpaced(self: *Writer, content: []const u8, x: i32, y: i32, color: u32, spacing: i32) void {
+        const font = self.font orelse return;
+        var left = x;
+        var characters: Characters = .{ .content = content };
+        while (characters.next()) |character| {
+            self.pen.draw(font, character, left, y, color & 0x00FF_FFFF);
+            left += self.pen.measure(font, character).width + spacing;
+        }
+        self.record(content, x, y, color);
+    }
+
+    /// As drawSpaced draws it.
+    pub fn spacedWidth(self: *Writer, content: []const u8, spacing: i32) i32 {
+        const font = self.font orelse return 0;
+        var total: i32 = 0;
+        var characters: Characters = .{ .content = content };
+        while (characters.next()) |character| total += self.pen.measure(font, character).width + spacing;
+        return total;
     }
 
     pub fn width(self: *Writer, content: []const u8) i32 {
@@ -214,15 +249,6 @@ pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, f
     try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
 }
 
-/// What to pass restoreFont once drawing is done, as a font still selected into the DC can't be deleted when the settings change.
-pub fn selectFont(panel: *const PanelWindow, dc: win32.HDC) ?win32.HANDLE {
-    return if (panel.font.handle) |font| win32.SelectObject(dc, font) else null;
-}
-
-pub fn restoreFont(dc: win32.HDC, old_font: ?win32.HANDLE) void {
-    if (old_font) |font| _ = win32.SelectObject(dc, font);
-}
-
 /// A collapsed panel's summary from `left` to `right` in the small header font, a gap between runs, cut short where it runs out of room.
 pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, left: i32, right: i32, runs: []const Run) void {
     const small_font = fonts.small.handle orelse return;
@@ -271,44 +297,6 @@ pub fn hashHeader(hasher: *std.hash.Wyhash, header: *const Header) void {
 pub fn finish(canvas: Canvas) void {
     pixel_buffer.fixTextAlpha(canvas);
     pixel_buffer.drawRoundedFrame(canvas, list_look.CORNER_RADIUS, list_look.BORDER);
-}
-
-/// Ignores `color`'s alpha byte.
-pub fn drawLine(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawText(MAX_TEXT_LENGTH, dc, x, y, text, color & 0x00FF_FFFF);
-    recordText(dc, text, x, y, color);
-}
-
-/// Like drawLine, for text that may not be ASCII.
-pub fn drawWideLine(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawTextUtf8(MAX_TEXT_LENGTH, dc, x, y, text, color & 0x00FF_FFFF);
-    recordText(dc, text, x, y, color);
-}
-
-/// For text drawn some other way than drawLine, e.g. the map's haloed labels.
-pub fn recordText(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    if (g_record) |record| record.add(text, x, y, color, gdi_overlay.selectedFont(dc));
-}
-
-/// Cut short with "..." to fit `max_width` pixels, as UTF-8, which chat can be; returns the width drawn.
-pub fn drawFitted(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
-    var out: [MAX_TEXT_LENGTH:0]u8 = undefined;
-    const fitted = gdi_overlay.truncateUtf8ToFit(MAX_TEXT_LENGTH, dc, &out, text, @intCast(@max(0, max_width)));
-    drawWideLine(dc, fitted, x, y, color);
-    return gdi_overlay.measureTextSizeUtf8(MAX_TEXT_LENGTH, dc, fitted).cx;
-}
-
-pub fn lineHeight(dc: win32.HDC) i32 {
-    return gdi_overlay.measureTextSize(MAX_TEXT_LENGTH, dc, "Ag").cy;
-}
-
-pub fn textWidth(dc: win32.HDC, text: []const u8) i32 {
-    return @intCast(gdi_overlay.measureTextWidth(MAX_TEXT_LENGTH, dc, text));
-}
-
-/// Like textWidth, for text that may not be ASCII, as intel and alliance names can be.
-pub fn wideTextWidth(dc: win32.HDC, text: []const u8) i32 {
-    return gdi_overlay.measureTextSizeUtf8(MAX_TEXT_LENGTH, dc, text).cx;
 }
 
 /// Behind a panel's rows; the header draws over it.

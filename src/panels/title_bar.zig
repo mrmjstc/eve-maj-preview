@@ -1,8 +1,9 @@
 //! A normal panel window's title bar, drawn in its client area to match the configuration window's: the app's mark, the title and the window's buttons; main thread only.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const text = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
@@ -13,7 +14,9 @@ const rgba = @import("../util/rgba.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
+const Writer = panel_chrome.Writer;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("title_bar");
 
@@ -44,7 +47,7 @@ pub const Reaction = struct {
 };
 
 pub const TitleBar = struct {
-    font: gdi_overlay.CachedFont = .{},
+    font: text.CachedFont = .{},
     /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
     mark: ?[MARK_SIZE * MARK_SIZE]u32,
     hovered: ?Button = null,
@@ -126,7 +129,8 @@ pub const TitleBar = struct {
     }
 
     /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
-    pub fn draw(self: *const TitleBar, bitmap: *const gdi_overlay.OverlayBitmap, hwnd: win32.HWND, title: []const u8) void {
+    pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, hwnd: win32.HWND, title: []const u8) void {
+        writer.flush();
         const canvas = bitmap.canvas();
         const width: i32 = @intCast(canvas.width);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
@@ -135,15 +139,10 @@ pub const TitleBar = struct {
         const is_maximized = win32.isWindowZoomed(hwnd);
         for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
 
-        const font = self.font.handle orelse return;
-        const dc = bitmap.mem_dc;
-        const old_font = win32.SelectObject(dc, font);
-        defer if (old_font) |previous| {
-            _ = win32.SelectObject(dc, previous);
-        };
+        writer.select(self.font.handle orelse return);
         const text_left = palette.PADDING_X + MARK_SIZE + GAP;
-        const text_top = @divTrunc(HEIGHT - panel_chrome.lineHeight(dc), 2);
-        _ = panel_chrome.drawFitted(dc, title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
+        const text_top = @divTrunc(HEIGHT - writer.lineHeight(), 2);
+        _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
     }
 
     /// Lit as the configuration window's are: red under the cursor for close, lighter while held for the others.

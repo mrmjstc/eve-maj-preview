@@ -301,7 +301,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
 - Shared by the panels in `panels/`:
-  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font, as GDI draws; the Map Panel alone still uses its HDC helpers.
+  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font, as GDI draws; `drawSpaced` tracks the map's legend headings.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse, snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
@@ -327,7 +327,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 | `state.zig` | *(pure, tested)* `MapState`: what the map shows and what's under the cursor, hit testing included. |
 | `scene.zig` | `Scene`: what `MapPanel` hands each render besides the settings, and which of its layers (storms, incursions, sov timers, wormholes, Ansiblex) the settings let through. |
 | `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. |
-| `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn by GDI once, kept as coverage and blended into every frame after, which is far cheaper than five GDI text calls a name. Kept in both of GDI's curves, for light and for dark text, so the blend matches GDI. |
+| `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. Kept in both of GDI's curves, for light and for dark text, so the blend matches GDI. |
 | `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
@@ -374,7 +374,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - Hover, panning and the mouse wheel redraw straight from their own messages, since waiting for the tick could mean a second's lag when idle. Redraws are capped at the screen's refresh rate; when a mouse move is skipped by that cap, a short timer draws its final position.
 - `PanelWindow.present` paints immediately instead of invalidating, because Windows holds back `WM_PAINT` while the mouse keeps moving.
 - A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the shown regions change.
-- System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and client tags are still drawn with GDI.
+- System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and client tags are drawn through the panel's `Writer`.
 - Labels are placed after a render has measured the cards and legends drawn over the map, so names avoid them. They're placed again only when the set of systems with sov timers changes.
 - A new intel pin or kill, or a system picked from the search, plays a ripple animation on its own fast timer, which stops once no ripple is playing.
 - The render signature decides whether a frame needs drawing. While sov timers or kills show, it includes the current minute, so countdowns, kill ages and fading kill marks keep updating.
@@ -600,7 +600,7 @@ Python (stdlib and ctypes only) that drives the built app against simulated clie
 - `diagnostics/app_state.zig`: builds the snapshot from the parts of `App` it's handed (`Sources`), so it doesn't import `app.zig`. Its `Recorders` exist only while the state file is on.
 - `diagnostics/recorder.zig`: keeps a copy of each window's last render. `Recorders` hands them to the code that draws:
   - `thumbnail/overlay.zig` for thumbnails;
-  - `panels/panel_chrome.zig` for panels: its `Writer` and draw helpers, and `recordText` for the map's haloed labels, record every panel's text into a `panels/drawn_text.zig` record;
+  - `panels/panel_chrome.zig` for panels: its `Writer` records every panel's text, the map's included, into a `panels/drawn_text.zig` record;
   - `notifications/alert_effects.zig` for sound and speech.
 
   With the state file off, each recording point costs only a null check.
