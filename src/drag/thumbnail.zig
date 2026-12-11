@@ -1,6 +1,7 @@
 //! Right-button drag of a thumbnail and its linked text overlay; holding Ctrl moves every thumbnail together.
 const win32 = @import("../platform/win32.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_event = @import("../platform/window_event.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("snapping.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -10,14 +11,15 @@ const log = @import("../log.zig");
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
-pub fn start(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, lParam: win32.LPARAM) void {
+/// `grab`: where the press landed in `hwnd`.
+pub fn start(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, grab: window_event.Point) void {
     if (!thumbnail_set.config.interaction.enable_dragging or grabbedThumbnailIsPlaced(thumbnail_set, hwnd)) return;
 
     thumbnail_set.hideHoverZoom();
     thumbnail_set.drag_grab = .{
         .hwnd = hwnd,
-        .offset_x = win32.lparamX(lParam),
-        .offset_y = win32.lparamY(lParam),
+        .offset_x = grab.x,
+        .offset_y = grab.y,
     };
 
     if (thumbnail_set.getThumbnailByOverlayHwnd(hwnd)) |thumbnail| {

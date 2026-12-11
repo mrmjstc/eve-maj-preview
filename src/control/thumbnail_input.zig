@@ -1,6 +1,7 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
 const win32 = @import("../platform/win32.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
 const app = @import("../app.zig");
 const membership = @import("../hotkeys/membership.zig");
@@ -9,6 +10,7 @@ const thumbnail_drag = @import("../drag/thumbnail.zig");
 const window = @import("../thumbnail/window.zig");
 const log = @import("../log.zig");
 
+const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");
 
@@ -94,9 +96,9 @@ pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPara
             };
             return 0;
         },
-        else => if (handleSharedMessage(hwnd, msg, lParam, false)) |result| return result,
+        else => {},
     }
-    return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return dispatch(false, hwnd, msg, wParam, lParam);
 }
 
 /// The EVENT_OBJECT_DESTROY hook ThumbnailSet.init sets on our own process's windows.
@@ -106,8 +108,13 @@ pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWN
 }
 
 pub fn textWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    if (handleSharedMessage(hwnd, msg, lParam, true)) |result| return result;
-    return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return dispatch(true, hwnd, msg, wParam, lParam);
+}
+
+fn dispatch(is_text_overlay: bool, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
+    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!handle(.fromHwnd(hwnd), event, is_text_overlay)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return event.handledResult();
 }
 
 /// Batched with the hover zoom's raise, so the text is never composited above the zoom in between.
@@ -166,12 +173,12 @@ fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
     }
 }
 
-fn handleLButtonDown(hwnd: win32.HWND) void {
+fn handleLeftPress(hwnd: win32.HWND) void {
     const source_hwnd = window.sourceHwnd(hwnd) orelse return;
     press(.fromHwnd(hwnd), .fromHwnd(source_hwnd));
 }
 
-fn handleMouseMove(hwnd: win32.HWND) void {
+fn handlePointerMove(hwnd: win32.HWND) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     thumbnail_drag.move(thumbnail_set, hwnd);
 
@@ -183,30 +190,24 @@ fn handleMouseMove(hwnd: win32.HWND) void {
     thumbnail_set.showHoverZoom(thumbnail);
 }
 
-/// Messages the thumbnail and its text overlay handle identically; null for anything else.
-fn handleSharedMessage(hwnd: win32.HWND, msg: win32.UINT, lParam: win32.LPARAM, is_text_overlay: bool) ?win32.LRESULT {
-    switch (msg) {
-        win32.WM_LBUTTONDOWN => handleLButtonDown(hwnd),
-        win32.WM_LBUTTONUP => release(.fromHwnd(hwnd)),
-        win32.WM_RBUTTONDOWN => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, hwnd, lParam),
-        // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one ReleaseCapture sends.
-        win32.WM_RBUTTONUP, win32.WM_CAPTURECHANGED => {
+/// The input a thumbnail and its text overlay handle identically; false for an event left to the OS.
+fn handle(overlay: WindowId, event: WindowEvent, is_text_overlay: bool) bool {
+    const hwnd = overlay.toHwnd();
+    switch (event) {
+        .left_press => handleLeftPress(hwnd),
+        .left_release => release(overlay),
+        .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, hwnd, point),
+        // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one releasing the capture sends.
+        .right_release, .capture_lost => {
             // A drag started on the text overlay still saves the thumbnail's position.
-            const thumbnail_hwnd = (if (is_text_overlay) win32.linkedWindow(hwnd) else hwnd) orelse return 0;
-            const thumbnail_set = app.currentThumbnailSet() orelse return 0;
+            const thumbnail_hwnd = (if (is_text_overlay) win32.linkedWindow(hwnd) else hwnd) orelse return true;
+            const thumbnail_set = app.currentThumbnailSet() orelse return true;
             thumbnail_drag.end(thumbnail_set, hwnd, thumbnail_hwnd);
         },
-        win32.WM_MOUSEMOVE => handleMouseMove(hwnd),
-        win32.WM_MOUSELEAVE => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
-        win32.WM_SETCURSOR => {
-            if (!applyHoverCursor()) return null;
-            return 1;
-        },
-        win32.WM_CLOSE => {
-            _ = win32.DestroyWindow(hwnd);
-        },
-        win32.WM_DESTROY => {},
-        else => return null,
+        .pointer_move => handlePointerMove(hwnd),
+        .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
+        .set_cursor => return applyHoverCursor(),
+        .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
-    return 0;
+    return true;
 }

@@ -434,7 +434,7 @@ hotkey event ─> handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands
 
 ### Drag and protocol links
 
-- `control/thumbnail_input.zig`: thumbnail window procs, passed into `thumbnail/` by `App`, and the client list's row input (`list_view.RowInput`).
+- `control/thumbnail_input.zig`: thumbnail window procs, passed into `thumbnail/` by `App`, which hand the thumbnail and its text overlay's shared `WindowEvent`s to one `handle`, and the client list's row input (`list_view.RowInput`).
   - Left click activates, and Shift+click toggles the cycle exclusion (`hotkeys/membership.zig`).
   - With `check_mark.enable_ctrl_click_check`, Ctrl+click toggles a check mark (`membership.toggleCheckMark`), a marker only the overlay draws. Otherwise it activates.
   - Right drag moves the thumbnail (`drag/thumbnail.zig`; Ctrl moves all).
@@ -646,7 +646,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/run_on_startup.zig` | The Run registry key, set or removed by `app.applyGlobalSettings`. |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/monitor_id.zig` | `MonitorId`: a display as shared code holds it, with `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect` and `dpi`; `layout/monitors.zig` enumerates displays on top of it. |
-| `platform/window_event.zig` | `WindowEvent`: a window's input (pointer, presses, capture, timers) decoded from the OS's messages, so a panel's `handle(event)` doesn't read them; the panel menu, header panels and Map Panel use it so far; each window procedure keeps only the OS's own frame and move-loop messages. |
+| `platform/window_event.zig` | `WindowEvent`: a window's input (pointer, presses, capture, timers) decoded from the OS's messages, so a panel's `handle(event)` doesn't read them; the panel menu, header panels, Map Panel and thumbnails use it so far; each window procedure keeps only the OS's own frame and move-loop messages. |
 | `platform/window_id.zig` | `WindowId`: another app's window as shared code holds it, an `HWND` on Windows and an X11 window on Linux, with what shared code asks of it (`exists`, `isMinimized`, `requestClose`, `foreground`). Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it; only Windows-specific code converts back to an `HWND`. |
 | `platform/wic.zig` | Image decoding (portraits, alliance logos). |
 | `util/` | Small shared helpers. Threads: spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`). Files: crash-safe writes (`atomic_file.zig`). Drawing: pixel buffers (`pixel_buffer.zig`, `rgba.zig`), rectangles (`box.zig`), colour math and OKLab picks (`color.zig`), and the font GDI realized (`selected_font.zig`). Text: strings, number format, UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`). Time: tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`). |
