@@ -514,10 +514,10 @@ pub const MapPanelWindow = struct {
             const system = universe.findSystem(client.system_name) orelse continue;
             const is_added = self.state.marks.add(.{
                 .system = system,
-                .source_hwnd = client.window.toHwnd(),
+                .source_window = client.window,
                 .character_name = client.character_name,
                 .color = client.character_color orelse list_look.NAME,
-                .is_active = client.window.toHwnd() == scene.active_source_hwnd,
+                .is_active = client.window == scene.active_source,
             });
             if (!is_added) break;
         }
