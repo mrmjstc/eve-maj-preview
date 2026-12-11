@@ -227,7 +227,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 
 ### Worker lifecycles and limits
 
-- **Audio workers:** TTS and sound share `notifications/worker.zig`'s `Worker`. Each thread starts with the first alert that needs it and sleeps on an event while idle.
+- **Audio workers:** TTS and sound share `notifications/worker.zig`'s `Worker`. Each thread starts with the first alert that needs it and waits on a condition variable while idle.
   - Once a second, `alert_effects.releaseUnused` checks the profile with `rules.hasAudibleAlert`. If no alert would still speak (or play a sound), the speech (or sound) thread is stopped along with its engine, provided it has nothing queued.
   - `pushAlert` drops the oldest waiting alerts past a limit (`tts_max_waiting` for speech, 3 for sound), minor alerts first.
   - `push` (voice settings) is never dropped.

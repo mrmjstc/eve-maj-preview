@@ -139,7 +139,6 @@ pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub const WAIT_OBJECT_0 = 0x00000000;
 pub const WAIT_ABANDONED = 0x00000080;
 pub const WAIT_TIMEOUT = 0x00000102;
-pub const WAIT_FAILED = 0xFFFFFFFF;
 
 pub const HWND_TOPMOST: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
 pub const HWND_NOTOPMOST: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -2))));
