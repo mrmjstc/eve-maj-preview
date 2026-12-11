@@ -1,5 +1,6 @@
 //! Settings shared by every profile (`profiles/global.settings.json`).
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
@@ -22,6 +23,8 @@ const UNREADABLE_BACKUP_EXTENSION = ".bak";
 const BACKUP_PATH_SIZE = files.GLOBAL_SETTINGS_FILE.len + 32;
 /// Ties the token's encryption to this app, so a tool unprotecting blobs without entropy can't read it.
 const TOKEN_ENTROPY = "EVE-Maj Preview evestarsToken";
+/// Only Windows has DPAPI; elsewhere the token is saved unencrypted, relying on the file's permissions.
+const ENCRYPTS_TOKEN = builtin.os.tag == .windows;
 
 /// Only the price is saved; the rest comes from ores.CATALOG.
 pub const OrePrice = struct {
@@ -139,7 +142,7 @@ pub const Global = struct {
     /// Unix seconds of the last successful price fetch, or 0 if never.
     ore_prices_fetched_at_seconds: i64 = 0,
     evestars_enabled: bool = true,
-    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected.
+    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected where ENCRYPTS_TOKEN.
     evestars_token: []const u8 = "",
     /// On disk only: evestars_token encrypted to the Windows account (DPAPI), in base64; empty in memory.
     evestars_token_protected: []const u8 = "",
@@ -229,7 +232,7 @@ pub const Global = struct {
     fn readProtectedToken(self: *Global) void {
         const protected = self.evestars_token_protected;
         if (protected.len == 0) {
-            self.load_report.has_plain_token = self.evestars_token.len > 0;
+            self.load_report.has_plain_token = ENCRYPTS_TOKEN and self.evestars_token.len > 0;
             return;
         }
         defer {
@@ -237,7 +240,11 @@ pub const Global = struct {
             self.evestars_token_protected = "";
         }
         if (self.evestars_token.len > 0) {
-            self.load_report.has_plain_token = true;
+            self.load_report.has_plain_token = ENCRYPTS_TOKEN;
+            return;
+        }
+        if (!ENCRYPTS_TOKEN) {
+            self.load_report.token_error = error.MissingDpapi;
             return;
         }
         self.evestars_token = unprotectToken(self.allocator, protected) catch |err| {
@@ -418,11 +425,13 @@ pub const Global = struct {
         }
     }
 
-    /// Saves the token encrypted, and leaves chatlog out while a profile's is still to be taken, so a move that failed is tried again next start.
+    /// Saves the token encrypted where ENCRYPTS_TOKEN, and leaves chatlog out while a profile's is still to be taken, so a move that failed is tried again next start.
     fn savedJson(self: *const Global, arena: std.mem.Allocator) ![]const u8 {
         var stored = self.*;
-        stored.evestars_token = "";
-        stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
+        if (ENCRYPTS_TOKEN) {
+            stored.evestars_token = "";
+            stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
+        }
         if (self.load_report.needs_profile_chatlog) return wire.toJsonAllocWithout(arena, &stored, &.{"chatlog"});
         return stored.toJsonString(arena);
     }
