@@ -1,6 +1,6 @@
 //! Brings App's subsystems up at startup and rebuilds them on a reload, by running restart_plan.zig's steps.
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
@@ -12,11 +12,12 @@ const log = @import("../log.zig");
 
 const App = app_mod.App;
 const HotkeyManager = hotkeys.HotkeyManager;
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("restart");
 
 /// What run's earlier steps hand to its later ones.
 const Restart = struct {
-    timer_hwnd: win32.HWND,
+    mailbox: Mailbox,
     /// The replacement store until install_profile takes it.
     pending: *?config.ProfileStore,
     global_draft: ?*config.Global,
@@ -26,10 +27,11 @@ const Restart = struct {
     is_recording_hotkey: bool = false,
 };
 
-/// Takes ownership of `replacement`, which becomes the running store.
-pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
+/// Takes ownership of `replacement`, which becomes the running store; fails, changing nothing, while the main loop isn't ready.
+pub fn run(app: *App, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
     var pending = replacement;
     errdefer if (pending) |*store| store.deinit();
+    const main_mailbox = app.mailbox() orelse return error.MissingMailbox;
     // Shared by every profile, so a Save's global draft holds what comes next.
     const next_chatlog = if (global_draft) |draft| &draft.chatlog else &app.global_settings.chatlog;
 
@@ -43,7 +45,7 @@ pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore,
     });
     if (!next_chatlog.enabled) slog.info("Chatlog monitoring disabled", .{});
 
-    var restart: Restart = .{ .timer_hwnd = timer_hwnd, .pending = &pending, .global_draft = global_draft };
+    var restart: Restart = .{ .mailbox = main_mailbox, .pending = &pending, .global_draft = global_draft };
     // Between the old hotkey manager going and the new one coming, so a key held through a Save keeps its verdict.
     hooks.hold();
     defer hooks.releaseHold();
@@ -136,7 +138,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.info("Started chatlog monitoring", .{});
         },
         .create_hotkey_manager => {
-            createHotkeyManager(app, restart.timer_hwnd, restart.is_recording_hotkey) catch |err| {
+            createHotkeyManager(app, restart.mailbox, restart.is_recording_hotkey) catch |err| {
                 slog.err("Failed to create hotkey manager: {}", .{err});
                 return err;
             };
@@ -170,20 +172,20 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
 }
 
 /// A hotkey registration failure is logged, not fatal.
-fn createHotkeyManager(app: *App, timer_hwnd: win32.HWND, is_recording_hotkey: bool) !void {
+fn createHotkeyManager(app: *App, main_mailbox: Mailbox, is_recording_hotkey: bool) !void {
     // Before anything can fail, so group cycling always matches the saved groups.
     app.cycle.reset(app.allocator, app.store.saved.hotkey_groups.items.len);
     const manager = try app.allocator.create(HotkeyManager);
     manager.* = .init(app.allocator, .{
         .store = &app.store,
         .global_settings = &app.global_settings,
-        .timer_hwnd = timer_hwnd,
+        .mailbox = main_mailbox,
     });
     // Stays paused, so the dialog's resume releases the Win key capture it armed and registers the hotkeys.
     manager.is_dialog_suspended = is_recording_hotkey;
     app.rebuilt.hotkey_manager = manager;
 
-    if (!is_recording_hotkey) manager.registerHotkeys(timer_hwnd) catch |err| {
+    if (!is_recording_hotkey) manager.registerHotkeys() catch |err| {
         slog.warn("Failed to register hotkeys, continuing without hotkey support: {}", .{err});
     };
     manager.syncFocusFilter(app.scout.getWindows());

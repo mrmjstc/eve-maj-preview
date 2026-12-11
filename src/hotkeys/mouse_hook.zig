@@ -1,4 +1,4 @@
-//! Mouse button and wheel hotkeys through WH_MOUSE_LL; matches post WM_HOTKEY like keyboard_hook.zig's, from hook_thread.zig's thread.
+//! Mouse button and wheel hotkeys through WH_MOUSE_LL; matches post hotkey events like keyboard_hook.zig's, from hook_thread.zig's thread.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");

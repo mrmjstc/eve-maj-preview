@@ -353,6 +353,12 @@ fn handleEvent(app: *App, event: events.AppEvent) void {
             .tick => app.tick(),
             .hide_debounce => focus.onHideTimer(app),
         },
+        .hotkey => |press| if (app.rebuilt.hotkey_manager) |manager| app.runHotkeyOutcome(manager.handleHotkeyPress(press, &app.commands(), app.rebuilt.thumbnail_set)),
+        .key_captured => |combo| keyboard_hook.onKeyCaptured(combo),
+        .hotkeys_state_changed => if (app.rebuilt.hotkey_manager) |manager| app.notifier().notifyAll(.{
+            .notification_type = .hotkey_suspend,
+            .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
+        }),
     }
 }
 
@@ -373,29 +379,15 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         },
         win32.WM_HOTKEY => {
             // Any process can post here; an id out of range is none of ours.
+            // Only focus_grant's conduit registers one; the hooks post presses as hotkey events.
             const id = std.math.cast(c_int, wParam) orelse return 0;
-            if (!focus_grant.handleWmHotkey(id)) {
-                if (app.rebuilt.hotkey_manager) |manager| app.runHotkeyOutcome(manager.handleHotkeyPress(id, lParam, &app.commands(), app.rebuilt.thumbnail_set));
-            }
-            return 0;
-        },
-        messages.WM_HOTKEYS_STATE_CHANGED => {
-            if (app.rebuilt.hotkey_manager) |manager| {
-                app.notifier().notifyAll(.{
-                    .notification_type = .hotkey_suspend,
-                    .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
-                });
-            }
+            _ = focus_grant.handleWmHotkey(id);
             return 0;
         },
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
             run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
-            return 0;
-        },
-        messages.WM_KEY_CAPTURED => {
-            keyboard_hook.onKeyCaptured(wParam);
             return 0;
         },
         mailbox.WM_MAILBOX => {

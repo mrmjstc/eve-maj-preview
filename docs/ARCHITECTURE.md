@@ -148,12 +148,13 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 |---|---|
 | `WM_TIMER`: `events.Timer.tick` | `App.tick`. |
 | `WM_TIMER`: `events.Timer.hide_debounce` | `focus.onHideTimer`: hides thumbnails after focus leaves EVE. |
-| `WM_HOTKEY` | `focus_grant.handleWmHotkey` first; otherwise `HotkeyManager.handleHotkeyPress` → `Commands` → `App.runHotkeyOutcome`. |
+| `WM_HOTKEY` | `focus_grant.handleWmHotkey`: only its conduit hotkey arrives this way. |
 | `WM_TRAYICON`, `WM_COMMAND` | `tray.Icon` (`tray.zig`). |
 | `TaskbarCreated` (registered) | `tray.Icon.handleTaskbarCreated`: re-adds the icon after Explorer restarts; the tick also retries a missing one every 5 s. |
 | `WM_COPYDATA` | `protocol/run.handleCopyData`: `evemajpreview://` URLs from a second process. |
-| `WM_HOTKEYS_STATE_CHANGED` | Raises the "hotkeys suspended" or "resumed" notification. |
-| `WM_KEY_CAPTURED` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
+| `WM_MAILBOX`: `hotkey` | `HotkeyManager.handleHotkeyPress` → `Commands` → `App.runHotkeyOutcome`. |
+| `WM_MAILBOX`: `hotkeys_state_changed` | Raises the "hotkeys suspended" or "resumed" notification. |
+| `WM_MAILBOX`: `key_captured` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_MAILBOX`: `switch_profile` | `App.runPendingProfileSwitch`. |
 | `WM_MAILBOX`: `knots_command` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
 | `WM_MAILBOX`: `ore_prices_fetched` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
@@ -183,7 +184,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 9. clearLoggedOutMarks              drop the cycle exclusions and check marks of clients that logged out
 10. dialog redraw                   after a login, logout or close, so the Characters tab is current
 11. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
-12. hook_bindings.logFailedPosts    log WM_HOTKEY posts the hook thread couldn't make
+12. hook_bindings.logFailedPosts    log hotkey posts the hook thread couldn't make
 13. focus.afterActiveRefresh        record focus, resync cycle cursors
 14. Roster.expireAlerts             drop expired alerts; flashing ones redraw
 15. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
@@ -210,7 +211,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Thread | Module | Talks to main via |
 |---|---|---|
 | Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
-| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `WM_HOTKEY` and `WM_KEY_CAPTURED`; main changes bindings through `hook_thread.call`. |
+| Hotkey hooks | `hotkeys/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `hotkey` and `key_captured` events; main changes bindings through `hook_thread.call`. |
 | Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `chatlog_findings` event once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig` (STA COM, SAPI) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig` (Media Foundation + `waveOut`) | Fire-and-forget command queue (`notifications/worker.zig`). |
@@ -241,7 +242,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 - `activity/tracker.zig` trackers: written by the worker, read by main, each under its own mutex.
 - `CharacterIds` locks its own map.
 - Hook bindings, held presses and the `require_eve_focus` filter: hook thread only. Main changes them through `hook_thread.call`, which posts the change to the hook thread as `WM_HOOK_REQUEST`, runs it there and waits for it to finish.
-  - The hook thread never logs while a hook is installed: waiting on the log lock could stall it past `LowLevelHooksTimeout`, and Windows would silently drop the hook. Changes report their outcome for main to log, and failed `WM_HOTKEY` posts are counted for `App.tick` to log.
+  - The hook thread never logs while a hook is installed: waiting on the log lock could stall it past `LowLevelHooksTimeout`, and Windows would silently drop the hook. Changes report their outcome for main to log, and failed hotkey posts are counted for `App.tick` to log.
 - The worker reads `config.Global` ore prices, so new global settings, and prices a refresh saves (`App.adoptOrePrices`), are adopted only while it's stopped.
 
 ## Window discovery, thumbnails and overlays
@@ -385,7 +386,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 
 ### Hotkeys and focus
 
-- **Low-level hooks:** hotkeys use `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks on their own thread rather than `RegisterHotKey`. That lets bare modifiers and mouse buttons be bound, and means a busy main thread can neither delay input nor get the hooks removed by Windows. A matched press is posted to main as `WM_HOTKEY`.
+- **Low-level hooks:** hotkeys use `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks on their own thread rather than `RegisterHotKey`. That lets bare modifiers and mouse buttons be bound, and means a busy main thread can neither delay input nor get the hooks removed by Windows. A matched press is posted to main as a `hotkey` event.
   - `hotkeys/keyboard_hook.zig` and `mouse_hook.zig` are the hooks; `hook_bindings.zig` holds the bindings they share, and `hooks.zig` routes each binding to the right hook.
   - `press_rules.zig` (pure, tested) decides whether a press matches, passes through or is swallowed.
   - Whether a press is swallowed is decided once, on its first key-down, and its repeats and key-up follow that decision. So a client never sees a key-up whose key-down it didn't see, which is what lets Ctrl stay held in the game while cycling clients.
@@ -426,7 +427,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 ```text
 Hotkey press → character switch:
 
-WM_HOTKEY ─> timerWindowProc ─> HotkeyManager.handleHotkeyPress ─> Commands.run
+hotkey event ─> handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands.run
   ─> cycling.* ─> Scout.getHwndByName ─> Outcome.activate
   ─> App.runHotkeyOutcome ─> activation.activate ─> focus_grant.forceSetForegroundWindow
 ```

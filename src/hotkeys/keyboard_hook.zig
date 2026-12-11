@@ -1,10 +1,11 @@
-//! Keyboard hotkeys through WH_KEYBOARD_LL, which unlike RegisterHotKey can bind a bare modifier; matches post WM_HOTKEY like mouse_hook.zig's, from hook_thread.zig's thread.
+//! Keyboard hotkeys through WH_KEYBOARD_LL, which unlike RegisterHotKey can bind a bare modifier; matches post hotkey events like mouse_hook.zig's, from hook_thread.zig's thread.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const hook_bindings = @import("hook_bindings.zig");
 const press_rules = @import("press_rules.zig");
-const messages = @import("../messages.zig");
+const events = @import("../events.zig");
 
 const HookBindings = hook_bindings.HookBindings;
 
@@ -32,19 +33,19 @@ pub fn lastPassedPressMs() u32 {
     return g_last_passed_press_ms.load(.monotonic);
 }
 
-/// Keeps the hook alive while the dialog records, reporting combos Windows would act on first, like Win or Alt+Tab, to `hwnd`.
-pub fn armKeyCapture(hwnd: win32.HWND) void {
-    g_hook.pin(hwnd);
+/// Keeps the hook alive while the dialog records, reporting combos Windows would act on first, like Win or Alt+Tab, to `mailbox`.
+pub fn armKeyCapture(mailbox: mailbox_mod.Mailbox) void {
+    g_hook.pin(mailbox);
 }
 
 pub fn disarmKeyCapture() void {
     g_hook.unpin();
 }
 
-/// From the timer window's WM_KEY_CAPTURED; `wParam` holds the combined combo.
-pub fn onKeyCaptured(wParam: win32.WPARAM) void {
+/// From the main loop's key_captured event.
+pub fn onKeyCaptured(combo: u32) void {
     const on_key_captured = g_on_key_captured orelse return;
-    on_key_captured(@truncate(wParam));
+    on_key_captured(combo);
 }
 
 fn releaseAll() void {
@@ -75,8 +76,8 @@ fn captureSystemCombo(vk_code: u32) bool {
 }
 
 fn postCapture(combo: u32) void {
-    const hwnd = g_hook.target_hwnd orelse return;
-    _ = win32.PostMessageA(hwnd, messages.WM_KEY_CAPTURED, combo, 0);
+    const mailbox = g_hook.mailbox orelse return;
+    events.AppEvent.post(.{ .key_captured = combo }, mailbox) catch hook_bindings.countFailedPost();
 }
 
 /// WH_KEYBOARD_LL reports the side-specific vk for Ctrl/Alt/Shift/Win (e.g. VK_LSHIFT), never the generic one.

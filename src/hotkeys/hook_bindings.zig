@@ -1,17 +1,17 @@
-//! Bindings for one low-level input hook, installed only while something is bound, re-posting each match as WM_HOTKEY from hook_thread.zig's thread.
+//! Bindings for one low-level input hook, installed only while something is bound, posting each match as a hotkey event from hook_thread.zig's thread.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const hook_thread = @import("hook_thread.zig");
 const press_rules = @import("press_rules.zig");
+const events = @import("../events.zig");
 const log = @import("../log.zig");
 
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("hotkeys");
 
 /// Built by HotkeyManager and handed over through setFocusFilter.
 pub const FocusFilter = press_rules.FocusFilter;
-
-/// WM_HOTKEY's lParam for a key held past its first press.
-const REPEAT_LPARAM: win32.LPARAM = 1;
 
 /// Owned by the hook thread: the main thread changes it only through the pub methods, which run there by hook_thread.call.
 pub const HookBindings = struct {
@@ -25,7 +25,7 @@ pub const HookBindings = struct {
     /// Combined vk to hotkey ID.
     map: std.AutoHashMapUnmanaged(u32, c_int) = .empty,
     hook: ?win32.HHOOK = null,
-    target_hwnd: ?win32.HWND = null,
+    mailbox: ?Mailbox = null,
     /// Disables dispatch's bare-key fallback, so an unbound combo passes through.
     requires_exact_modifiers: bool = false,
     /// Keeps the hook installed with nothing bound, e.g. while the config dialog records a key.
@@ -34,11 +34,11 @@ pub const HookBindings = struct {
     hold_count: u32 = 0,
 
     const Change = union(enum) {
-        register: struct { target_hwnd: win32.HWND, combined_vk: u32, id: c_int },
+        register: struct { mailbox: Mailbox, combined_vk: u32, id: c_int },
         unregister: u32,
         unregister_all,
         requires_exact_modifiers: bool,
-        pin: win32.HWND,
+        pin: Mailbox,
         unpin,
         hold,
         release_hold,
@@ -68,10 +68,10 @@ pub const HookBindings = struct {
     }
 
     /// Installs the hook on first registration, logging if that fails; error.AlreadyBound, unlogged, when another ID holds the combo, which keeps it.
-    pub fn register(self: *HookBindings, target_hwnd: win32.HWND, combined_vk: u32, id: c_int) !void {
+    pub fn register(self: *HookBindings, mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
         var pending: ChangeRequest = .{
             .bindings = self,
-            .change = .{ .register = .{ .target_hwnd = target_hwnd, .combined_vk = combined_vk, .id = id } },
+            .change = .{ .register = .{ .mailbox = mailbox, .combined_vk = combined_vk, .id = id } },
         };
         _ = hook_thread.call(&pending, ChangeRequest.run);
         self.logHookChange(&pending);
@@ -91,9 +91,9 @@ pub const HookBindings = struct {
         self.send(.{ .requires_exact_modifiers = is_exact });
     }
 
-    /// Keeps the hook installed with nothing bound, posting what it reports to `target_hwnd`.
-    pub fn pin(self: *HookBindings, target_hwnd: win32.HWND) void {
-        self.send(.{ .pin = target_hwnd });
+    /// Keeps the hook installed with nothing bound, posting what it reports to `mailbox`.
+    pub fn pin(self: *HookBindings, mailbox: Mailbox) void {
+        self.send(.{ .pin = mailbox });
     }
 
     pub fn unpin(self: *HookBindings) void {
@@ -119,11 +119,8 @@ pub const HookBindings = struct {
         const id = press_rules.bindingFor(&self.map, base_vk, modifiers, self.requires_exact_modifiers) orelse return false;
         if (!g_focus_filter.allows(id, win32.GetForegroundWindow())) return false;
 
-        if (self.target_hwnd) |hwnd| {
-            if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_HOTKEY, @intCast(id), if (is_repeat) REPEAT_LPARAM else 0))) {
-                g_last_post_error.store(win32.GetLastError(), .monotonic);
-                _ = g_failed_post_count.fetchAdd(1, .monotonic);
-            }
+        if (self.mailbox) |mailbox| {
+            events.AppEvent.post(.{ .hotkey = .{ .id = id, .is_repeat = is_repeat } }, mailbox) catch countFailedPost();
         }
         return true;
     }
@@ -147,7 +144,7 @@ pub const HookBindings = struct {
 
     fn apply(self: *HookBindings, change: Change, request: *ChangeRequest) !void {
         switch (change) {
-            .register => |binding| try self.add(binding.target_hwnd, binding.combined_vk, binding.id, request),
+            .register => |binding| try self.add(binding.mailbox, binding.combined_vk, binding.id, request),
             .unregister => |combined_vk| {
                 _ = self.map.remove(combined_vk);
                 self.uninstallIfUnused(request);
@@ -157,8 +154,8 @@ pub const HookBindings = struct {
                 self.uninstallIfUnused(request);
             },
             .requires_exact_modifiers => |is_exact| self.requires_exact_modifiers = is_exact,
-            .pin => |target_hwnd| {
-                self.target_hwnd = target_hwnd;
+            .pin => |mailbox| {
+                self.mailbox = mailbox;
                 if (self.hook == null) try self.install(request);
                 self.is_pinned = true;
             },
@@ -180,12 +177,12 @@ pub const HookBindings = struct {
         }
     }
 
-    fn add(self: *HookBindings, target_hwnd: win32.HWND, combined_vk: u32, id: c_int, request: *ChangeRequest) !void {
+    fn add(self: *HookBindings, mailbox: Mailbox, combined_vk: u32, id: c_int, request: *ChangeRequest) !void {
         const allocator = self.allocator orelse return error.MissingAllocator;
         if (self.map.get(combined_vk)) |bound_id| {
             if (bound_id != id) return error.AlreadyBound;
         }
-        self.target_hwnd = target_hwnd;
+        self.mailbox = mailbox;
         try self.map.put(allocator, combined_vk, id);
         if (self.hook == null) {
             self.install(request) catch |err| {
@@ -236,6 +233,12 @@ var g_failed_post_count: std.atomic.Value(u32) = .init(0);
 /// GetLastError of the latest failed post; written by the hook thread, read by logFailedPosts.
 var g_last_post_error: std.atomic.Value(win32.DWORD) = .init(0);
 
+/// Hook thread only: counts a post that failed, for logFailedPosts, since the hook thread doesn't log.
+pub fn countFailedPost() void {
+    g_last_post_error.store(win32.GetLastError(), .monotonic);
+    _ = g_failed_post_count.fetchAdd(1, .monotonic);
+}
+
 /// Main thread, per tick: logs the hotkey presses the hook thread couldn't pass on since the last call.
 pub fn logFailedPosts() void {
     const failed_count = g_failed_post_count.swap(0, .monotonic);
@@ -247,11 +250,6 @@ pub fn logFailedPosts() void {
 pub fn setFocusFilter(filter: FocusFilter) bool {
     var copy = filter;
     return hook_thread.call(&copy, storeFocusFilter);
-}
-
-/// Whether a WM_HOTKEY from dispatch is a held key's auto-repeat.
-pub fn isRepeat(lParam: win32.LPARAM) bool {
-    return lParam == REPEAT_LPARAM;
 }
 
 fn storeFocusFilter(filter: *FocusFilter) void {

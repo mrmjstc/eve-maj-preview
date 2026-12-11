@@ -202,7 +202,7 @@ pub const App = struct {
         self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
         self.tray_icon = try tray.Icon.init(self.allocator, timer_hwnd);
-        try restart.run(self, timer_hwnd, null, null);
+        try restart.run(self, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| {
             for (self.store.live.characters.items) |character_config| {
                 monitor.resolveCharacterId(character_config.name) catch |err| {
@@ -367,11 +367,10 @@ pub const App = struct {
     fn saveSettings(self: *App, save: dialog_host.Save) !void {
         if (save.is_profile_dirty) try self.store.commit();
         if (!save.is_profile_dirty and save.global_draft == null) return;
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
         // Adopting swaps in the replaced values, which a restart failing after it would otherwise leave in the window's draft.
         var draft_copy: ?config.Global = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
         defer if (draft_copy) |*copy| copy.deinit();
-        try restart.run(self, timer_hwnd, null, if (draft_copy) |*copy| copy else null);
+        try restart.run(self, null, if (draft_copy) |*copy| copy else null);
         if (save.global_draft == null) return;
 
         try self.global_settings.save(self.io);
@@ -950,8 +949,6 @@ pub const App = struct {
     fn reloadWithProfile(self: *App, new_profile_name: []const u8) !void {
         slog.info("=== Starting profile reload: {s} ===", .{new_profile_name});
 
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
-
         // Strict, so a mistyped name from a link or hotkey is refused rather than switching to the default.
         const loaded = try config.loadExistingProfile(self.allocator, self.io, new_profile_name);
         // Built before anything is torn down, so a failure here leaves the running profile intact.
@@ -962,7 +959,7 @@ pub const App = struct {
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
         if (profile_changed) self.persistent.auto_minimizer.reset();
-        try restart.run(self, timer_hwnd, new_store, null);
+        try restart.run(self, new_store, null);
 
         if (profile_changed) {
             self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
@@ -1083,9 +1080,7 @@ fn runDialogRequest(request: dialog_host.Request) void {
         .live_profile_edited => |layout| app.onLiveProfileEdited(layout),
         .suspend_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogSuspendHotkeys(),
         .resume_hotkeys_for_recording => {
-            const manager = app.rebuilt.hotkey_manager orelse return;
-            const timer_hwnd = app.timer_hwnd orelse return;
-            manager.dialogResumeHotkeys(timer_hwnd);
+            if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys();
         },
     }
 }
@@ -1098,9 +1093,7 @@ fn runPanelRequest(request: panel_host.Request) void {
         .show_system => |system| app.persistent.map_panel.showSystem(system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => {
-            const manager = app.rebuilt.hotkey_manager orelse return;
-            const timer_hwnd = app.timer_hwnd orelse return;
-            manager.typingResumeHotkeys(timer_hwnd);
+            if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys();
         },
         .open_settings => |page| {
             const dialog = app.dialog orelse {

@@ -27,6 +27,13 @@ pub const Timer = enum(u8) {
     }
 };
 
+/// A bound hotkey the hook thread matched.
+pub const HotkeyPress = struct {
+    id: c_int,
+    /// A held key's auto-repeat rather than its first press.
+    is_repeat: bool,
+};
+
 pub const AppEvent = union(enum) {
     /// App.pending_profile names the profile to switch to.
     switch_profile,
@@ -37,6 +44,10 @@ pub const AppEvent = union(enum) {
     /// A dialog/knots/host.zig Command's backing integer.
     knots_command: usize,
     timer: Timer,
+    hotkey: HotkeyPress,
+    /// A combo Windows would act on before the recording config dialog sees it, combined as virtual_keys.combineKey makes it.
+    key_captured: u32,
+    hotkeys_state_changed,
 
     const Kind = std.meta.Tag(AppEvent);
 
@@ -54,14 +65,20 @@ pub const AppEvent = union(enum) {
             .chatlog_findings => .chatlog_findings,
             .knots_command => .{ .knots_command = event_payload },
             .timer => .{ .timer = Timer.fromId(event_payload) orelse return null },
+            .hotkey => .{ .hotkey = .{ .id = @bitCast(@as(u32, @truncate(event_payload >> 1))), .is_repeat = event_payload & 1 != 0 } },
+            .key_captured => .{ .key_captured = std.math.cast(u32, event_payload) orelse return null },
+            .hotkeys_state_changed => .hotkeys_state_changed,
         };
     }
 
     fn payload(self: AppEvent) usize {
         return switch (self) {
-            .switch_profile, .ore_prices_fetched, .chatlog_findings => 0,
+            .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
             .knots_command => |command| command,
             .timer => |timer| @backingInt(timer),
+            // The ID above a repeat bit, through its bits, so even a negative one survives.
+            .hotkey => |press| (@as(usize, @as(u32, @bitCast(press.id))) << 1) | @intFromBool(press.is_repeat),
+            .key_captured => |combo| combo,
         };
     }
 };
@@ -69,7 +86,17 @@ pub const AppEvent = union(enum) {
 const testing = std.testing;
 
 test "every event decodes back to itself" {
-    const sent = [_]AppEvent{ .switch_profile, .ore_prices_fetched, .chatlog_findings, .{ .knots_command = 7 }, .{ .timer = .hide_debounce } };
+    const sent = [_]AppEvent{
+        .switch_profile,
+        .ore_prices_fetched,
+        .chatlog_findings,
+        .{ .knots_command = 7 },
+        .{ .timer = .hide_debounce },
+        .{ .hotkey = .{ .id = 42, .is_repeat = true } },
+        .{ .hotkey = .{ .id = -1, .is_repeat = false } },
+        .{ .key_captured = 0x8041 },
+        .hotkeys_state_changed,
+    };
     for (sent) |event| {
         try testing.expectEqual(event, AppEvent.decode(@backingInt(std.meta.activeTag(event)), event.payload()));
     }

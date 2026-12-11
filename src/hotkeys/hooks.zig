@@ -1,6 +1,6 @@
 //! The keyboard and mouse hooks as one set of bindings: a key goes to the hook that sees it, and the rest to both.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const keyboard_hook = @import("keyboard_hook.zig");
 const mouse_hook = @import("mouse_hook.zig");
@@ -14,9 +14,9 @@ pub fn setAllocator(allocator: std.mem.Allocator) void {
     mouse_hook.bindings().setAllocator(allocator);
 }
 
-/// The hook that sees `combined_vk` re-posts a match to `target_hwnd` as WM_HOTKEY, installing itself on its first binding; logs its own failure.
-pub fn register(target_hwnd: win32.HWND, combined_vk: u32, id: c_int) !void {
-    try bindingsFor(combined_vk).register(target_hwnd, combined_vk, id);
+/// The hook that sees `combined_vk` posts a match to `mailbox` as a hotkey event, installing itself on its first binding; logs its own failure.
+pub fn register(mailbox: mailbox_mod.Mailbox, combined_vk: u32, id: c_int) !void {
+    try bindingsFor(combined_vk).register(mailbox, combined_vk, id);
 }
 
 pub fn unregister(combined_vk: u32) void {
