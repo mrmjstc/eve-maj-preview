@@ -1161,7 +1161,8 @@ pub const HWINEVENTHOOK = *opaque {};
 pub const WINEVENTPROC = *const fn (
     hWinEventHook: HWINEVENTHOOK,
     event: DWORD,
-    hwnd: HWND,
+    /// Null for an event about no window, such as the foreground moving to none.
+    hwnd: ?HWND,
     idObject: LONG,
     idChild: LONG,
     idEventThread: DWORD,

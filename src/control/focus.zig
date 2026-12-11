@@ -138,9 +138,10 @@ fn syncCycles(app: *App, window: WindowId) void {
     app.syncCyclesToFocused(client.character_name, window);
 }
 
-fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const app = app_mod.g_app orelse return;
     app.wake();
+    const hwnd = event_hwnd orelse return slog.debug("Foreground moved to no window", .{});
     logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {

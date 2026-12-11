@@ -122,20 +122,23 @@ fn enumWindowsCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win3
     return win32.TRUE;
 }
 
-fn nameChangeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn nameChangeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+    const hwnd = event_hwnd orelse return;
     // The main window only, not child controls.
     if (id_object != 0) return;
     const reports = g_reports orelse return;
     reports.renamed(.fromHwnd(hwnd));
 }
 
-fn minimizeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn minimizeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+    const hwnd = event_hwnd orelse return;
     if (id_object != 0) return;
     const reports = g_reports orelse return;
     reports.minimized(.fromHwnd(hwnd));
 }
 
-fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+    const hwnd = event_hwnd orelse return;
     if (id_object != 0) return;
     const reports = g_reports orelse return;
     reports.destroyed(.fromHwnd(hwnd));
