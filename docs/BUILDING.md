@@ -68,6 +68,12 @@ A release builds it automatically if `ISCC.exe` (the Inno Setup compiler) is on 
 iscc /DMyAppVersion=0.95.0 installer\eve-maj-preview.iss
 ```
 
+### Linux
+
+`tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType and libcurl development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases don't build it yet.
+
+The archive holds `installer/linux/install.sh`, which installs per-user into `~/.local/share/eve-maj-preview` (no root) with a menu entry, icon and `~/.local/bin/eve-maj-preview` link, and upgrades an earlier install in place. Profiles, logs and data stay next to the program, as on Windows, and `uninstall.sh` there leaves them. Both scripts refuse to run while the app is.
+
 ## Releasing
 
 Releases are built in CI. `build-release.ps1` runs the unit tests, bumps the version, promotes the changelog's `[Unreleased]` section, commits, tags `vX.Y.Z` and pushes. `build-release-dev.ps1` tags the `dev` branch's head `vX.Y.Z-dev.N` and pushes. The tag starts the Release workflow (`.github/workflows/release.yml`), which runs the CI checks, then `tools/release/publish.ps1`: it builds, packages the zip and installer with a `SHA256SUMS.txt`, creates the GitHub release (a draft for `vX.Y.Z`, a prerelease for a dev tag) and announces it on Discord. Publish the draft on GitHub, then run `update-winget.ps1` to submit the winget manifest.

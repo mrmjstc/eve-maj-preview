@@ -73,6 +73,7 @@ Download the latest release, either:
 
 - **Installer** (`eve-maj-preview-vX.Y.Z-setup.exe`): installs per-user under `%LocalAppData%\Programs` (no admin) with Start Menu shortcuts for the app and its configuration window
 - **Portable** (`eve-maj-preview-vX.Y.Z-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
+- **Linux** (`eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`): extract it and run `./install.sh`, which installs per-user under `~/.local/share/eve-maj-preview` (no root) with a menu entry; `uninstall.sh` there removes it
 
 Everything, including the configuration window, runs from the single `eve-maj-preview.exe`. Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.
 
