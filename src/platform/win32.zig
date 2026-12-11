@@ -8,6 +8,7 @@ pub const DWORD = u32;
 pub const UINT = c_uint;
 pub const INT = c_int;
 pub const LONG = i32;
+pub const HRESULT = i32;
 pub const LPARAM = isize;
 pub const WPARAM = usize;
 pub const LRESULT = isize;
@@ -1313,7 +1314,6 @@ pub extern "user32" fn MonitorFromWindow(
     dwFlags: DWORD,
 ) callconv(.c) ?HMONITOR;
 
-pub const HRESULT = i32;
 pub const MDT_EFFECTIVE_DPI: c_int = 0;
 pub extern "shcore" fn GetDpiForMonitor(hMonitor: HMONITOR, dpiType: c_int, dpiX: *UINT, dpiY: *UINT) callconv(.c) HRESULT;
 
@@ -1575,13 +1575,13 @@ const FOS_PICKFOLDERS: u32 = 0x00000020;
 const SIGDN_FILESYSPATH: u32 = 0x80058000;
 
 /// CoInitializeEx's "already initialized on this thread", which is fine.
-pub const S_FALSE: c_long = 0x1;
+pub const S_FALSE: HRESULT = 0x1;
 pub const COINIT_MULTITHREADED: u32 = 0x0;
 pub const COINIT_APARTMENTTHREADED: u32 = 0x2;
 pub const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
 pub const CLSCTX_INPROC_SERVER: u32 = 0x1;
 
-pub extern "ole32" fn CoInitializeEx(pvReserved: ?*anyopaque, dwCoInit: u32) callconv(.c) c_long;
+pub extern "ole32" fn CoInitializeEx(pvReserved: ?*anyopaque, dwCoInit: u32) callconv(.c) HRESULT;
 pub extern "ole32" fn CoUninitialize() callconv(.c) void;
 pub extern "ole32" fn CoCreateInstance(
     rclsid: *const GUID,
@@ -1589,56 +1589,56 @@ pub extern "ole32" fn CoCreateInstance(
     dwClsContext: u32,
     riid: *const GUID,
     ppv: *?*anyopaque,
-) callconv(.c) c_long;
-pub extern "ole32" fn CLSIDFromProgID(lpszProgID: [*:0]const u16, lpclsid: *GUID) callconv(.c) c_long;
+) callconv(.c) HRESULT;
+pub extern "ole32" fn CLSIDFromProgID(lpszProgID: [*:0]const u16, lpclsid: *GUID) callconv(.c) HRESULT;
 extern "ole32" fn CoTaskMemFree(pv: ?*anyopaque) callconv(.c) void;
 
 const IFileOpenDialog = extern struct {
     vtable: *const IFileOpenDialogVtbl,
 
     const IFileOpenDialogVtbl = extern struct {
-        QueryInterface: *const fn (*IFileOpenDialog, *const GUID, *?*anyopaque) callconv(.c) c_long,
+        QueryInterface: *const fn (*IFileOpenDialog, *const GUID, *?*anyopaque) callconv(.c) HRESULT,
         AddRef: *const fn (*IFileOpenDialog) callconv(.c) u32,
         Release: *const fn (*IFileOpenDialog) callconv(.c) u32,
-        Show: *const fn (*IFileOpenDialog, ?HWND) callconv(.c) c_long,
-        SetFileTypes: *const fn (*IFileOpenDialog, u32, ?*const anyopaque) callconv(.c) c_long,
-        SetFileTypeIndex: *const fn (*IFileOpenDialog, u32) callconv(.c) c_long,
-        GetFileTypeIndex: *const fn (*IFileOpenDialog, *u32) callconv(.c) c_long,
-        Advise: *const fn (*IFileOpenDialog, ?*anyopaque, *u32) callconv(.c) c_long,
-        Unadvise: *const fn (*IFileOpenDialog, u32) callconv(.c) c_long,
-        SetOptions: *const fn (*IFileOpenDialog, u32) callconv(.c) c_long,
-        GetOptions: *const fn (*IFileOpenDialog, *u32) callconv(.c) c_long,
-        SetDefaultFolder: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) c_long,
-        SetFolder: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) c_long,
-        GetFolder: *const fn (*IFileOpenDialog, *?*anyopaque) callconv(.c) c_long,
-        GetCurrentSelection: *const fn (*IFileOpenDialog, *?*anyopaque) callconv(.c) c_long,
-        SetFileName: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) c_long,
-        GetFileName: *const fn (*IFileOpenDialog, *[*:0]u16) callconv(.c) c_long,
-        SetTitle: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) c_long,
-        SetOkButtonLabel: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) c_long,
-        SetFileNameLabel: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) c_long,
-        GetResult: *const fn (*IFileOpenDialog, *?*IShellItem) callconv(.c) c_long,
-        AddPlace: *const fn (*IFileOpenDialog, ?*anyopaque, u32) callconv(.c) c_long,
-        SetDefaultExtension: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) c_long,
-        Close: *const fn (*IFileOpenDialog, c_long) callconv(.c) c_long,
-        SetClientGuid: *const fn (*IFileOpenDialog, *const GUID) callconv(.c) c_long,
-        ClearClientData: *const fn (*IFileOpenDialog) callconv(.c) c_long,
-        SetFilter: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) c_long,
+        Show: *const fn (*IFileOpenDialog, ?HWND) callconv(.c) HRESULT,
+        SetFileTypes: *const fn (*IFileOpenDialog, u32, ?*const anyopaque) callconv(.c) HRESULT,
+        SetFileTypeIndex: *const fn (*IFileOpenDialog, u32) callconv(.c) HRESULT,
+        GetFileTypeIndex: *const fn (*IFileOpenDialog, *u32) callconv(.c) HRESULT,
+        Advise: *const fn (*IFileOpenDialog, ?*anyopaque, *u32) callconv(.c) HRESULT,
+        Unadvise: *const fn (*IFileOpenDialog, u32) callconv(.c) HRESULT,
+        SetOptions: *const fn (*IFileOpenDialog, u32) callconv(.c) HRESULT,
+        GetOptions: *const fn (*IFileOpenDialog, *u32) callconv(.c) HRESULT,
+        SetDefaultFolder: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) HRESULT,
+        SetFolder: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) HRESULT,
+        GetFolder: *const fn (*IFileOpenDialog, *?*anyopaque) callconv(.c) HRESULT,
+        GetCurrentSelection: *const fn (*IFileOpenDialog, *?*anyopaque) callconv(.c) HRESULT,
+        SetFileName: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) HRESULT,
+        GetFileName: *const fn (*IFileOpenDialog, *[*:0]u16) callconv(.c) HRESULT,
+        SetTitle: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) HRESULT,
+        SetOkButtonLabel: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) HRESULT,
+        SetFileNameLabel: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) HRESULT,
+        GetResult: *const fn (*IFileOpenDialog, *?*IShellItem) callconv(.c) HRESULT,
+        AddPlace: *const fn (*IFileOpenDialog, ?*anyopaque, u32) callconv(.c) HRESULT,
+        SetDefaultExtension: *const fn (*IFileOpenDialog, [*:0]const u16) callconv(.c) HRESULT,
+        Close: *const fn (*IFileOpenDialog, HRESULT) callconv(.c) HRESULT,
+        SetClientGuid: *const fn (*IFileOpenDialog, *const GUID) callconv(.c) HRESULT,
+        ClearClientData: *const fn (*IFileOpenDialog) callconv(.c) HRESULT,
+        SetFilter: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) HRESULT,
     };
 
     fn release(self: *IFileOpenDialog) void {
         _ = self.vtable.Release(self);
     }
 
-    fn setOptions(self: *IFileOpenDialog, options: u32) c_long {
+    fn setOptions(self: *IFileOpenDialog, options: u32) HRESULT {
         return self.vtable.SetOptions(self, options);
     }
 
-    fn setTitle(self: *IFileOpenDialog, title: [*:0]const u16) c_long {
+    fn setTitle(self: *IFileOpenDialog, title: [*:0]const u16) HRESULT {
         return self.vtable.SetTitle(self, title);
     }
 
-    fn show(self: *IFileOpenDialog, hwnd: ?HWND) c_long {
+    fn show(self: *IFileOpenDialog, hwnd: ?HWND) HRESULT {
         return self.vtable.Show(self, hwnd);
     }
 
@@ -1649,11 +1649,11 @@ const IFileOpenDialog = extern struct {
         return result;
     }
 
-    fn setFileTypes(self: *IFileOpenDialog, specs: []const COMDLG_FILTERSPEC) c_long {
+    fn setFileTypes(self: *IFileOpenDialog, specs: []const COMDLG_FILTERSPEC) HRESULT {
         return self.vtable.SetFileTypes(self, @intCast(specs.len), specs.ptr);
     }
 
-    fn setFolder(self: *IFileOpenDialog, folder: *IShellItem) c_long {
+    fn setFolder(self: *IFileOpenDialog, folder: *IShellItem) HRESULT {
         return self.vtable.SetFolder(self, folder);
     }
 };
@@ -1667,14 +1667,14 @@ const IShellItem = extern struct {
     vtable: *const IShellItemVtbl,
 
     const IShellItemVtbl = extern struct {
-        QueryInterface: *const fn (*IShellItem, *const GUID, *?*anyopaque) callconv(.c) c_long,
+        QueryInterface: *const fn (*IShellItem, *const GUID, *?*anyopaque) callconv(.c) HRESULT,
         AddRef: *const fn (*IShellItem) callconv(.c) u32,
         Release: *const fn (*IShellItem) callconv(.c) u32,
-        BindToHandler: *const fn (*IShellItem, ?*anyopaque, *const GUID, *const GUID, *?*anyopaque) callconv(.c) c_long,
-        GetParent: *const fn (*IShellItem, *?*IShellItem) callconv(.c) c_long,
-        GetDisplayName: *const fn (*IShellItem, u32, *[*:0]u16) callconv(.c) c_long,
-        GetAttributes: *const fn (*IShellItem, u32, *u32) callconv(.c) c_long,
-        Compare: *const fn (*IShellItem, *IShellItem, u32, *i32) callconv(.c) c_long,
+        BindToHandler: *const fn (*IShellItem, ?*anyopaque, *const GUID, *const GUID, *?*anyopaque) callconv(.c) HRESULT,
+        GetParent: *const fn (*IShellItem, *?*IShellItem) callconv(.c) HRESULT,
+        GetDisplayName: *const fn (*IShellItem, u32, *[*:0]u16) callconv(.c) HRESULT,
+        GetAttributes: *const fn (*IShellItem, u32, *u32) callconv(.c) HRESULT,
+        Compare: *const fn (*IShellItem, *IShellItem, u32, *i32) callconv(.c) HRESULT,
     };
 
     fn release(self: *IShellItem) void {
@@ -1696,7 +1696,7 @@ const IID_IShellItem: GUID = .{
     .Data4 = .{ 0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE },
 };
 
-extern "shell32" fn SHCreateItemFromParsingName(pszPath: [*:0]const u16, pbc: ?*anyopaque, riid: *const GUID, ppv: *?*IShellItem) callconv(.c) c_long;
+extern "shell32" fn SHCreateItemFromParsingName(pszPath: [*:0]const u16, pbc: ?*anyopaque, riid: *const GUID, ppv: *?*IShellItem) callconv(.c) HRESULT;
 
 /// The folder the user picks (caller frees), or null if cancelled; a given `owner` keeps the picker above it, even when the owner is topmost.
 pub fn showFolderPicker(allocator: std.mem.Allocator, title: []const u8, owner: ?HWND) !?[]const u8 {
@@ -1773,7 +1773,7 @@ fn showAndGetPath(allocator: std.mem.Allocator, dialog: *IFileOpenDialog, owner:
 }
 
 /// CoInitializeEx's "already initialized as multithreaded", which still lets this thread use COM.
-const RPC_E_CHANGED_MODE: c_long = @bitCast(@as(u32, 0x80010106));
+const RPC_E_CHANGED_MODE: HRESULT = @bitCast(@as(u32, 0x80010106));
 
 const CLSID_TaskbarList: GUID = .{
     .Data1 = 0x56FDF344,
@@ -1793,15 +1793,15 @@ const ITaskbarList2 = extern struct {
     vtable: *const ITaskbarList2Vtbl,
 
     const ITaskbarList2Vtbl = extern struct {
-        QueryInterface: *const fn (*ITaskbarList2, *const GUID, *?*anyopaque) callconv(.c) c_long,
+        QueryInterface: *const fn (*ITaskbarList2, *const GUID, *?*anyopaque) callconv(.c) HRESULT,
         AddRef: *const fn (*ITaskbarList2) callconv(.c) u32,
         Release: *const fn (*ITaskbarList2) callconv(.c) u32,
-        HrInit: *const fn (*ITaskbarList2) callconv(.c) c_long,
-        AddTab: *const fn (*ITaskbarList2, HWND) callconv(.c) c_long,
-        DeleteTab: *const fn (*ITaskbarList2, HWND) callconv(.c) c_long,
-        ActivateTab: *const fn (*ITaskbarList2, HWND) callconv(.c) c_long,
-        SetActiveAlt: *const fn (*ITaskbarList2, HWND) callconv(.c) c_long,
-        MarkFullscreenWindow: *const fn (*ITaskbarList2, HWND, BOOL) callconv(.c) c_long,
+        HrInit: *const fn (*ITaskbarList2) callconv(.c) HRESULT,
+        AddTab: *const fn (*ITaskbarList2, HWND) callconv(.c) HRESULT,
+        DeleteTab: *const fn (*ITaskbarList2, HWND) callconv(.c) HRESULT,
+        ActivateTab: *const fn (*ITaskbarList2, HWND) callconv(.c) HRESULT,
+        SetActiveAlt: *const fn (*ITaskbarList2, HWND) callconv(.c) HRESULT,
+        MarkFullscreenWindow: *const fn (*ITaskbarList2, HWND, BOOL) callconv(.c) HRESULT,
     };
 };
 
@@ -1840,7 +1840,7 @@ extern "shell32" fn SHGetKnownFolderPath(
     dwFlags: u32,
     hToken: ?HANDLE,
     ppszPath: *?[*:0]u16,
-) callconv(.c) c_long;
+) callconv(.c) HRESULT;
 
 pub const FOLDERID_Documents: GUID = .{
     .Data1 = 0xFDD39AD0,

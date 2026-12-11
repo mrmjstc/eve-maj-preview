@@ -2,6 +2,8 @@
 const std = @import("std");
 const win32 = @import("win32.zig");
 
+const HRESULT = win32.HRESULT;
+
 const CLSID_WIC_IMAGING_FACTORY: win32.GUID = .{ .Data1 = 0xcacaf262, .Data2 = 0x9370, .Data3 = 0x4615, .Data4 = .{ 0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a } };
 const IID_IWIC_IMAGING_FACTORY: win32.GUID = .{ .Data1 = 0xec5ec8a9, .Data2 = 0xc395, .Data3 = 0x4314, .Data4 = .{ 0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70 } };
 const GUID_WIC_PIXEL_FORMAT_32BPP_RGBA: win32.GUID = .{ .Data1 = 0xf5c7ad2d, .Data2 = 0x6a8d, .Data3 = 0x43dd, .Data4 = .{ 0xa7, 0xa8, 0xa2, 0x99, 0x35, 0x26, 0x1a, 0xe9 } };
@@ -20,7 +22,6 @@ const SOURCE_GET_SIZE = 3;
 const SOURCE_COPY_PIXELS = 7;
 const CONVERTER_INITIALIZE = 8;
 
-const HRESULT = c_long;
 const Object = anyopaque;
 
 pub const Decoded = struct {

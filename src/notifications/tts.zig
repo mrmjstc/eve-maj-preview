@@ -4,6 +4,7 @@ const win32 = @import("../platform/win32.zig");
 const worker = @import("worker.zig");
 const log = @import("../log.zig");
 
+const HRESULT = win32.HRESULT;
 const slog = log.Scoped("tts");
 
 const IID_IDISPATCH: win32.GUID = .{
@@ -62,13 +63,13 @@ const IDispatch = extern struct {
     vtable: *const IDispatchVtbl,
 
     const IDispatchVtbl = extern struct {
-        QueryInterface: *const fn (*IDispatch, *const win32.GUID, *?*anyopaque) callconv(.c) c_long,
+        QueryInterface: *const fn (*IDispatch, *const win32.GUID, *?*anyopaque) callconv(.c) HRESULT,
         AddRef: *const fn (*IDispatch) callconv(.c) u32,
         Release: *const fn (*IDispatch) callconv(.c) u32,
-        GetTypeInfoCount: *const fn (*IDispatch, *u32) callconv(.c) c_long,
-        GetTypeInfo: *const fn (*IDispatch, u32, u32, *?*anyopaque) callconv(.c) c_long,
-        GetIDsOfNames: *const fn (*IDispatch, *const win32.GUID, [*]const [*:0]const u16, u32, u32, [*]i32) callconv(.c) c_long,
-        Invoke: *const fn (*IDispatch, i32, *const win32.GUID, u32, u16, *DISPPARAMS, ?*VARIANT, ?*anyopaque, ?*u32) callconv(.c) c_long,
+        GetTypeInfoCount: *const fn (*IDispatch, *u32) callconv(.c) HRESULT,
+        GetTypeInfo: *const fn (*IDispatch, u32, u32, *?*anyopaque) callconv(.c) HRESULT,
+        GetIDsOfNames: *const fn (*IDispatch, *const win32.GUID, [*]const [*:0]const u16, u32, u32, [*]i32) callconv(.c) HRESULT,
+        Invoke: *const fn (*IDispatch, i32, *const win32.GUID, u32, u16, *DISPPARAMS, ?*VARIANT, ?*anyopaque, ?*u32) callconv(.c) HRESULT,
     };
 
     fn release(self: *IDispatch) void {
