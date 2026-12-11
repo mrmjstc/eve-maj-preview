@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
+const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const window_event = @import("../../platform/window_event.zig");
@@ -102,7 +103,7 @@ pub fn closeSearch(window: *MapPanelWindow, context: Context, ending: SearchEndi
 
 /// Shows the regions Ctrl-clicked in New Eden once Ctrl is let go; with none, New Eden stays.
 pub fn finishChoosingRegions(window: *MapPanelWindow) void {
-    if (!window.state.is_choosing_regions or win32.isCtrlPressed()) return;
+    if (!window.state.is_choosing_regions or input_state.isCtrlDown()) return;
     window.state.is_choosing_regions = false;
     const chosen = window.state.chosen_regions orelse return;
     if (!window.state.is_picking_region or chosen.count == 0) return;
@@ -262,7 +263,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .bar => {},
         .intel_header => window.state.is_intel_collapsed = !window.state.is_intel_collapsed,
         .region => |region| {
-            if (win32.isCtrlPressed()) {
+            if (input_state.isCtrlDown()) {
                 window.toggleChosenRegion(context.destinations, region);
                 return;
             }
@@ -298,7 +299,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         },
         .exit => |exit_index| {
             const exit = window.state.layout.exits[exit_index.toInt()];
-            if (win32.isCtrlPressed()) {
+            if (input_state.isCtrlDown()) {
                 if (window.toggleRegion(context.destinations, exit.region)) window.state.focus_system = exit.destination;
                 return;
             }
@@ -312,7 +313,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
                 // Like an exit: the gate's far end, in its region.
                 .system => |destination| {
                     const region = universe.systemInfo(destination).region;
-                    if (win32.isCtrlPressed()) {
+                    if (input_state.isCtrlDown()) {
                         if (window.toggleRegion(context.destinations, region)) window.state.focus_system = destination;
                         return;
                     }
@@ -386,7 +387,7 @@ fn openTimerRow(window: *MapPanelWindow, row_index: usize) void {
 /// Pings the kill's system, or with Ctrl opens the kill on zKillboard.
 fn openKillRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
     const kill = window.state.kill_rows[row_index];
-    if (!win32.isCtrlPressed()) {
+    if (!input_state.isCtrlDown()) {
         window.pingSystem(kill.system);
         return;
     }
@@ -629,7 +630,7 @@ fn openSearch(window: *MapPanelWindow, context: Context) void {
 /// Opens the search, or places its cursor and starts a selection once it's open.
 fn pressSearchBox(window: *MapPanelWindow, context: Context, x: i32) void {
     const open = if (window.state.search) |*shown| shown else return openSearch(window, context);
-    open.placeCursor(window.state.search_stops.indexAt(x), if (win32.isShiftPressed()) .extend else .move);
+    open.placeCursor(window.state.search_stops.indexAt(x), if (input_state.isShiftDown()) .extend else .move);
     open.is_selecting = true;
     // So the drag carries on past the box's edge.
     window.panel.capturePointer();
@@ -661,11 +662,11 @@ fn onSearchChar(window: *MapPanelWindow, char: u16) void {
 /// Ctrl+F opens the search while it's closed.
 fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
     const open = if (window.state.search) |*shown| shown else {
-        if (key == 'F' and win32.isCtrlPressed()) openSearch(window, context);
+        if (key == 'F' and input_state.isCtrlDown()) openSearch(window, context);
         return;
     };
-    const is_ctrl_down = win32.isCtrlPressed();
-    const extent: search.Extent = if (win32.isShiftPressed()) .extend else .move;
+    const is_ctrl_down = input_state.isCtrlDown();
+    const extent: search.Extent = if (input_state.isShiftDown()) .extend else .move;
     switch (key) {
         vk.VK_ESCAPE => closePopup(window, context, .hand_back),
         vk.VK_RETURN => pickHit(window, context, open.picked_index),

@@ -1,5 +1,6 @@
 //! Right-button drag of a thumbnail and its linked text overlay; holding Ctrl moves every thumbnail together.
 const win32 = @import("../platform/win32.zig");
+const input_state = @import("../platform/input_state.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_event = @import("../platform/window_event.zig");
 const set = @import("../thumbnail/set.zig");
@@ -44,7 +45,7 @@ pub fn end(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND, thumbnail_hwnd: win32
         };
     }
 
-    if (win32.isCtrlPressed()) {
+    if (input_state.isCtrlDown()) {
         thumbnail_set.saveAllThumbnailPositions();
     } else {
         thumbnail_set.saveThumbnailPosition(thumbnail_hwnd);
@@ -69,11 +70,10 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
     }
 
     // The real cursor, not the message's coordinates, which lag behind a window that's moving under them.
-    var cursor: win32.POINT = undefined;
-    if (!win32.toBool(win32.GetCursorPos(&cursor))) {
+    const cursor = input_state.cursorPosition() orelse {
         slog.debug("Failed to get the cursor position while dragging a thumbnail", .{});
         return;
-    }
+    };
     const new_x = cursor.x - grab.offset_x;
     const new_y = cursor.y - grab.offset_y;
 
@@ -81,7 +81,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, hwnd: win32.HWND) void {
     const height = win32.rectHeight(rect);
     const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .hwnd = hwnd };
 
-    if (!win32.isCtrlPressed()) {
+    if (!input_state.isCtrlDown()) {
         const snapped = snapping.applySnapping(thumbnail_set, unsnapped);
         const dragged = thumbnail_set.getThumbnailByOverlayHwnd(hwnd) orelse return;
         dragged.moveTo(snapped.x, snapped.y, .{ .width = width, .height = height });

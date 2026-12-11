@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
+const input_state = @import("../../platform/input_state.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
@@ -910,12 +911,11 @@ fn paletteArgb(palette_color: ui.Color) u32 {
 }
 
 fn cursorPos() ?win32.POINT {
-    var point: win32.POINT = undefined;
-    if (!win32.toBool(win32.GetCursorPos(&point))) {
+    const point = input_state.cursorPosition() orelse {
         slog.debug("Failed to read the cursor position for the region overlay", .{});
         return null;
-    }
-    return point;
+    };
+    return .{ .x = point.x, .y = point.y };
 }
 
 /// The Overlay the window was created for, which start stores as soon as the window exists.

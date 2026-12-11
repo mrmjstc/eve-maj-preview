@@ -1,5 +1,6 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
 const win32 = @import("../platform/win32.zig");
+const input_state = @import("../platform/input_state.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -30,7 +31,7 @@ var g_click_state: ClickState = .{};
 pub fn press(target: WindowId, source: WindowId) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
-    const modifier: ClickModifier = if (win32.isShiftPressed()) .shift else if (win32.isCtrlPressed()) .ctrl else .none;
+    const modifier: ClickModifier = if (input_state.isShiftDown()) .shift else if (input_state.isCtrlDown()) .ctrl else .none;
 
     if (thumbnail_set.config.interaction.click_trigger == .mouse_down) {
         dispatchClick(source, modifier);

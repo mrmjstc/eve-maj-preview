@@ -1,6 +1,7 @@
 //! The panels' ⋯ menu window: a borderless popup under the button, shared by the Client List and the History and Intel panels; main thread only.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const input_state = @import("../platform/input_state.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -329,14 +330,13 @@ pub const PanelMenu = struct {
     /// Closes on a press outside both the menu and its button, or on Escape.
     fn poll(self: *PanelMenu) void {
         if (self.dragged_opacity != null) return;
-        if (win32.isKeyDown(vk.VK_ESCAPE)) return self.close();
-        if (!win32.isKeyDown(vk.VK_LBUTTON) and !win32.isKeyDown(vk.VK_RBUTTON)) return;
-        var cursor: win32.POINT = undefined;
+        if (input_state.isKeyDown(vk.VK_ESCAPE)) return self.close();
+        if (!input_state.isKeyDown(vk.VK_LBUTTON) and !input_state.isKeyDown(vk.VK_RBUTTON)) return;
         // Debug, as the poll runs every POLL_INTERVAL_MS; the next one tries again.
-        if (!win32.toBool(win32.GetCursorPos(&cursor))) {
-            slog.debug("Failed to read the cursor for a panel menu's outside press: error {d}", .{win32.GetLastError()});
+        const cursor = input_state.cursorPosition() orelse {
+            slog.debug("Failed to read the cursor for a panel menu's outside press", .{});
             return;
-        }
+        };
         if (self.button.containsPoint(cursor.x, cursor.y)) return;
         const window = self.window orelse return;
         const bounds = window.bounds() orelse {
