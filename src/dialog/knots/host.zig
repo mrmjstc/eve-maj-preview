@@ -4,6 +4,7 @@ const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
+const window_event = @import("../../platform/window_event.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const topmost = @import("../../platform/topmost.zig");
@@ -42,6 +43,7 @@ const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
 const Window = window_mod.Window;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("dialog_knots");
 
 const WINDOW_TITLE = "EVE-Maj Preview Settings";
@@ -595,7 +597,40 @@ pub const Host = struct {
         _ = focus_grant.setForegroundWindow(window);
     }
 
-    fn savePosition(self: *const Host, window: win32.HWND) void {
+    /// Before knots' own handling; false passes the event on to it.
+    fn handleEvent(self: *Host, event: WindowEvent) bool {
+        switch (event) {
+            // Passed on, so knots also sees the move end.
+            .move_ended => self.savePosition(),
+            .close_requested => {
+                const window = self.window orelse return false;
+                if (self.should_force_close or !self.session.isDirty()) return false;
+                form.confirmClose(window);
+                self.redraw();
+                return true;
+            },
+            .timer => |id| switch (id) {
+                STATUS_TIMER_ID => {
+                    const window = self.window orelse return false;
+                    if (self.hwnd) |hwnd| _ = win32.KillTimer(hwnd, STATUS_TIMER_ID);
+                    window.status.clear();
+                    self.redraw();
+                    return true;
+                },
+                WATCH_TIMER_ID => {
+                    if (self.window == null) return false;
+                    self.redraw();
+                    return true;
+                },
+                else => {},
+            },
+            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .set_cursor, .caption_double_click => {},
+        }
+        return false;
+    }
+
+    fn savePosition(self: *const Host) void {
+        const window = self.hwnd orelse return;
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetWindowRect(window, &rect))) {
             slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
@@ -778,31 +813,12 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     // runWindow installs it, so there's always a host; without one there's no knots procedure to forward to either.
     const host = hostPtr() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     if (host.window) |window| {
-        // A hotkey field recording takes the keys and buttons it binds before knots sees them.
+        // A hotkey field recording takes the keys and buttons it binds, as Windows reports them, before knots sees them.
         if (window.hotkey.onWindowMessage(msg, wParam, lParam)) return 0;
-        switch (msg) {
-            win32.WM_CLOSE => if (!host.should_force_close and host.session.isDirty()) {
-                form.confirmClose(window);
-                host.redraw();
-                return 0;
-            },
-            win32.WM_TIMER => switch (wParam) {
-                STATUS_TIMER_ID => {
-                    _ = win32.KillTimer(hwnd, STATUS_TIMER_ID);
-                    window.status.clear();
-                    host.redraw();
-                    return 0;
-                },
-                WATCH_TIMER_ID => {
-                    host.redraw();
-                    return 0;
-                },
-                else => {},
-            },
-            else => {},
-        }
     }
-    if (msg == win32.WM_EXITSIZEMOVE) host.savePosition(hwnd);
+    if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
+        if (host.handleEvent(event)) return event.handledResult();
+    }
     return win32.CallWindowProcW(host.knots_proc, hwnd, msg, wParam, lParam);
 }
 
