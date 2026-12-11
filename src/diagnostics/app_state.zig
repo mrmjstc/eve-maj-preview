@@ -1,6 +1,7 @@
 //! Gathers the state file's snapshot from the app's parts, and owns the recorders it reads of renders and alert sounds.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const config = @import("../config.zig");
 const wire = @import("../config/wire.zig");
 const roster = @import("../clients/roster.zig");
@@ -41,7 +42,7 @@ pub const Recorders = struct {
 pub const Sources = struct {
     /// Borrowed for one capture.
     profile_name: []const u8,
-    active_hwnd: ?win32.HWND,
+    active: ?window_id.WindowId,
     are_hotkeys_suspended: bool,
     /// Borrowed for one capture.
     excluded_characters: []const []const u8,
@@ -112,7 +113,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
     const play_counts: alert_effects.PlayCounts = if (sources.recorders) |recorders| recorders.plays else .{};
     return .{
         .profile = sources.profile_name,
-        .active_hwnd = if (sources.active_hwnd) |hwnd| @intFromPtr(hwnd) else null,
+        .active_hwnd = if (sources.active) |active| active.toInt() else null,
         .are_hotkeys_suspended = sources.are_hotkeys_suspended,
         .excluded_characters = sources.excluded_characters,
         .checked_characters = sources.checked_characters,

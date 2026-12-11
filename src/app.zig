@@ -622,7 +622,7 @@ pub const App = struct {
     fn stateSources(self: *const App) app_state.Sources {
         return .{
             .profile_name = self.store.live.profile_name,
-            .active_hwnd = self.persistent.roster.activeHwnd(),
+            .active = self.persistent.roster.active,
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
             .checked_characters = self.persistent.check_marks.names.items,

@@ -208,12 +208,6 @@ pub const Roster = struct {
         }
     }
 
-    /// For code that still holds an HWND, until it holds window IDs too.
-    pub fn activeHwnd(self: *const Roster) ?win32.HWND {
-        const window = self.active orelse return null;
-        return window.toHwnd();
-    }
-
     pub fn setActive(self: *Roster, window: ?WindowId) void {
         self.active = window;
     }
