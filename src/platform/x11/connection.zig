@@ -67,6 +67,8 @@ pub const Connection = struct {
         const root = xlib.XRootWindow(display, xlib.XDefaultScreen(display));
         // The window manager's client list changing is how new clients are noticed.
         _ = xlib.XSelectInput(display, root, xlib.PropertyChangeMask);
+        // A held hotkey then repeats as presses alone, rather than release-press pairs that look like new presses.
+        if (xlib.XkbSetDetectableAutoRepeat(display, 1, null) == 0) slog.warn("Failed to make key repeats detectable, so a held hotkey fires as fresh presses", .{});
         return .{ .display = display, .root = root, .atoms = .init(display) };
     }
 
@@ -82,6 +84,14 @@ pub const Connection = struct {
     /// Sends queued requests, as the main loop does before it waits.
     pub fn flush(self: *const Connection) void {
         _ = xlib.XFlush(self.display);
+    }
+
+    /// Waits for the server to handle every request sent so far; the first error they caused, or null.
+    pub fn syncErrorCode(self: *const Connection) ?u8 {
+        g_error_code = null;
+        _ = xlib.XSync(self.display, 0);
+        defer g_error_code = null;
+        return g_error_code;
     }
 
     /// Hands every event already read or waiting on the socket to `handle`.
@@ -124,6 +134,8 @@ pub const Connection = struct {
 
 /// Set by setCurrent, for code the X server's events reach without a connection of its own.
 var g_connection: ?*Connection = null;
+/// The first error since syncErrorCode cleared it; main thread only.
+var g_error_code: ?u8 = null;
 
 /// Main thread only; null once the connection closes.
 pub fn setCurrent(connection: ?*Connection) void {
@@ -136,6 +148,7 @@ pub fn current() ?*Connection {
 
 /// Debug, as a window closing between a scan and a request is routine.
 fn onXError(_: ?*xlib.Display, event: *xlib.XErrorEvent) callconv(.c) c_int {
+    if (g_error_code == null) g_error_code = event.error_code;
     slog.debug("X error {d} on request {d}.{d} for window {x}", .{ event.error_code, event.request_code, event.minor_code, event.resourceid });
     return 0;
 }

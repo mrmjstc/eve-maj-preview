@@ -1,19 +1,23 @@
-//! The Linux build's entry point, which so far finds the EVE clients on the X server and logs them as they come, go, change character and take focus.
+//! The Linux build's entry point, which so far finds the EVE clients on the X server, logs their changes, and cycles through them on Numpad 4 and 6.
 const std = @import("std");
 const builtin = @import("builtin");
 const connection_mod = @import("platform/x11/connection.zig");
 const event_loop = @import("platform/event_loop.zig");
-const mailbox = @import("platform/mailbox.zig");
+const mailbox_mod = @import("platform/mailbox.zig");
+const vk = @import("platform/virtual_keys.zig");
 const window_id = @import("platform/window_id.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const config_mod = @import("config.zig");
+const events = @import("events.zig");
+const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const scout_mod = @import("clients/scout.zig");
 const log = @import("log.zig");
 
+const AppEvent = events.AppEvent;
 const Connection = connection_mod.Connection;
-const Delivery = mailbox.Delivery;
+const Delivery = mailbox_mod.Delivery;
 const EventLoop = event_loop.EventLoop;
 const Scout = scout_mod.Scout;
 const WindowFilter = config_mod.WindowFilter;
@@ -23,31 +27,42 @@ const slog = log.Scoped("main");
 /// Every level is compiled in, so log.setLevel decides what's written.
 pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
 
-const SCAN_TIMER_ID = 1;
 const SCAN_INTERVAL_MS = 1000;
-/// Posted by the scout when a window event needs the next update to run now rather than at the scan.
-const SCOUT_EVENT_KIND = 1;
-/// Posted when the window manager's active window changes.
-const FOCUS_EVENT_KIND = 2;
+
+const Cycle = enum(c_int) {
+    forward = 1,
+    backward = 2,
+};
 
 const Runner = struct {
     allocator: std.mem.Allocator,
+    connection: *const Connection,
     scout: *Scout,
     filters: []const WindowFilter,
     known_count: usize = 0,
     active: ?WindowId = null,
+    /// Set by X events while they're drained, and acted on once they all are.
+    should_update: bool = false,
+    has_focus_changed: bool = false,
 
     fn deliver(self: *Runner, delivery: Delivery) void {
-        switch (delivery) {
-            .timer => |id| if (id == SCAN_TIMER_ID) self.update(true),
-            .posted => |posted| switch (posted.kind) {
-                SCOUT_EVENT_KIND => self.update(false),
-                FOCUS_EVENT_KIND => self.noteActive(),
-                else => {},
-            },
+        const event = AppEvent.fromDelivery(delivery) orelse return;
+        switch (event) {
+            .timer => |timer| if (timer == .tick) self.update(true),
+            .hotkey => |press| if (!press.is_repeat) self.cycle(std.enums.fromInt(Cycle, press.id) orelse return),
+            else => {},
         }
         log.flushConsole();
         log.flush();
+    }
+
+    /// After the X events waiting have been handled.
+    fn afterEvents(self: *Runner) void {
+        if (self.should_update) self.update(false);
+        if (self.has_focus_changed) self.noteActive();
+        self.should_update = false;
+        self.has_focus_changed = false;
+        log.flushConsole();
     }
 
     fn update(self: *Runner, should_scan: bool) void {
@@ -70,9 +85,26 @@ const Runner = struct {
         }
         slog.info("Active window isn't a client", .{});
     }
+
+    fn cycle(self: *Runner, direction: Cycle) void {
+        const windows = self.scout.getWindows();
+        if (windows.len == 0) return slog.info("No client to cycle to", .{});
+        const foreground = WindowId.foreground();
+        var current_index: ?usize = null;
+        for (windows, 0..) |window, index| {
+            if (window.window == foreground) current_index = index;
+        }
+        const next_index = switch (direction) {
+            .forward => if (current_index) |index| (index + 1) % windows.len else 0,
+            .backward => if (current_index) |index| (index + windows.len - 1) % windows.len else windows.len - 1,
+        };
+        const next = windows[next_index];
+        slog.info("Cycling {s} to '{s}'", .{ @tagName(direction), next.character_name });
+        window_manager.activate(self.connection, next.window.toInt()) catch |err| slog.err("Failed to activate '{s}': {}", .{ next.character_name, err });
+    }
 };
 
-var g_mailbox: ?event_loop.Mailbox = null;
+var g_runner: ?*Runner = null;
 
 pub fn main(init: std.process.Init) void {
     log.setIo(init.io);
@@ -97,8 +129,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     var loop: EventLoop = try .init();
     defer loop.deinit();
-    g_mailbox = loop.mailbox();
-    defer g_mailbox = null;
+    const mailbox = loop.mailbox();
 
     var executable_names: std.ArrayList([]const u8) = .empty;
     defer executable_names.deinit(allocator);
@@ -109,30 +140,41 @@ fn mainImpl(init: std.process.Init) !void {
     defer scout.deinit();
     scout.listenForEvents(onScoutEvent);
 
-    var runner: Runner = .{ .allocator = allocator, .scout = &scout, .filters = &filters };
-    runner.update(true);
-    try loop.mailbox().startTimer(SCAN_TIMER_ID, SCAN_INTERVAL_MS);
+    var runner: Runner = .{ .allocator = allocator, .connection = &connection, .scout = &scout, .filters = &filters };
+    g_runner = &runner;
+    defer g_runner = null;
 
-    slog.info("Watching for EVE clients", .{});
+    grab_bindings.setAllocator(allocator);
+    defer grab_bindings.deinit();
+    try grab_bindings.register(mailbox, vk.combineKey(vk.VK_NUMPAD0 + 6, 0), @backingInt(Cycle.forward));
+    try grab_bindings.register(mailbox, vk.combineKey(vk.VK_NUMPAD0 + 4, 0), @backingInt(Cycle.backward));
+
+    runner.update(true);
+    try events.Timer.tick.start(mailbox, SCAN_INTERVAL_MS);
+
+    slog.info("Watching for EVE clients; Numpad 6 and 4 cycle through them", .{});
     while (true) {
         connection.flush();
         // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
         _ = try loop.wait(connection.fileDescriptor(), &runner, Runner.deliver);
         connection.drainEvents(onXEvent);
+        runner.afterEvents();
     }
 }
 
 fn onXEvent(event: *const xlib.XEvent) void {
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
+    grab_bindings.handleEvent(event);
     if (event.type != xlib.PropertyNotify) return;
     const connection = connection_mod.current() orelse return;
     if (event.xproperty.window != connection.root or event.xproperty.atom != connection.atoms.net_active_window) return;
-    const current_mailbox = g_mailbox orelse return;
-    current_mailbox.post(FOCUS_EVENT_KIND, 0) catch |err| slog.warn("Failed to wake the main loop for a focus change: {}", .{err});
+    const runner = g_runner orelse return;
+    runner.has_focus_changed = true;
 }
 
+/// From the scout's window reports, which run while X events are drained.
 fn onScoutEvent() void {
-    const current_mailbox = g_mailbox orelse return;
-    current_mailbox.post(SCOUT_EVENT_KIND, 0) catch |err| slog.warn("Failed to wake the main loop for a window event, so it's seen at the next scan: {}", .{err});
+    const runner = g_runner orelse return;
+    runner.should_update = true;
 }

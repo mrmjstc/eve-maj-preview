@@ -146,6 +146,7 @@ test {
     _ = @import("platform/monitor_id.zig");
     _ = @import("platform/window_event.zig");
     _ = @import("platform/window_id.zig");
+    _ = @import("platform/x11/keysyms.zig");
     _ = @import("util/atomic_file.zig");
     _ = @import("util/box.zig");
     _ = @import("util/color.zig");
