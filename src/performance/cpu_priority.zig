@@ -58,7 +58,7 @@ pub const CpuPriority = struct {
     /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
     pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: clock.Ticks) void {
         const window = for (windows) |candidate| {
-            if (candidate.hwnd == hwnd) break candidate;
+            if (candidate.window.toHwnd() == hwnd) break candidate;
         } else return;
         if (!window.is_eve_client) return;
         if (self.focused_process_id == window.process_id) return;

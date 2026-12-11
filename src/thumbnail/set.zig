@@ -195,7 +195,7 @@ pub const ThumbnailSet = struct {
         // By source_hwnd, not name: multiple windows can share a name (e.g. "EVE").
         var removed_any = false;
         for (closed_windows) |closed| {
-            const index = self.indexOfSource(closed.hwnd) orelse continue;
+            const index = self.indexOfSource(closed.window.toHwnd()) orelse continue;
             slog.info("Cleaning up closed thumbnail for {s}", .{self.thumbnails.items[index].character_name});
             self.removeThumbnailAt(index);
             removed_any = true;
@@ -379,7 +379,7 @@ pub const ThumbnailSet = struct {
     fn applyNameChanges(self: *ThumbnailSet, name_changes: []const scout.NameChange) bool {
         var has_login_change = false;
         for (name_changes) |change| {
-            const thumbnail = self.getThumbnailBySourceHwnd(change.hwnd) orelse continue;
+            const thumbnail = self.getThumbnailBySourceHwnd(change.window.toHwnd()) orelse continue;
 
             const was_generic = scout.isGenericCharacterName(change.old_name);
             const is_now_generic = scout.isGenericCharacterName(change.new_name);
@@ -556,9 +556,9 @@ pub const ThumbnailSet = struct {
         var created_new = false;
 
         for (eve_windows) |eve_window| {
-            if (self.hasThumbnail(eve_window.hwnd)) continue;
+            if (self.hasThumbnail(eve_window.window.toHwnd())) continue;
 
-            const system_name = if (self.roster.byHwnd(eve_window.hwnd)) |client| client.system_name else "";
+            const system_name = if (self.roster.byHwnd(eve_window.window.toHwnd())) |client| client.system_name else "";
             self.createThumbnail(&eve_window, system_name) catch |err| {
                 slog.err("Failed to create thumbnail for '{s}': {}", .{ eve_window.character_name, err });
                 continue;
@@ -591,7 +591,7 @@ pub const ThumbnailSet = struct {
         var thumbnail: ThumbnailWindow = .{
             .hwnd = handles.hwnd,
             .text_hwnd = handles.text_hwnd,
-            .source_hwnd = eve_window.hwnd,
+            .source_hwnd = eve_window.window.toHwnd(),
             .character_name = strings.character_name,
             .system_name = strings.system_name,
             .cached_group_badge_label = strings.group_badge_label,
@@ -616,7 +616,7 @@ pub const ThumbnailSet = struct {
         const position = place.position;
         const size = place.size;
 
-        const handles = try window.create(self.allocator, self.instance, eve_window.hwnd, name, .{
+        const handles = try window.create(self.allocator, self.instance, eve_window.window.toHwnd(), name, .{
             .position = position,
             .size = size,
             .opacity = self.config.getCharacterOpacity(name),

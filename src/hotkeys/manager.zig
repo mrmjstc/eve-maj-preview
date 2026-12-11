@@ -213,7 +213,7 @@ pub const HotkeyManager = struct {
             .exempt_id = bindings.globalId(.suspend_hotkeys),
         };
         const is_complete = for (windows) |eve_window| {
-            if (!filter.add(eve_window.hwnd)) break false;
+            if (!filter.add(eve_window.window.toHwnd())) break false;
         } else true;
         if (self.sent_focus_filter) |*sent| {
             if (sent.eql(&filter)) return;

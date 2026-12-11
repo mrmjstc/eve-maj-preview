@@ -103,7 +103,7 @@ pub const Roster = struct {
         for (self.clients.items) |*client| client.last_sync = .none;
         self.dropMissing(windows);
         for (windows) |*window| {
-            const index = self.indexOf(window.hwnd) orelse {
+            const index = self.indexOf(window.window.toHwnd()) orelse {
                 self.add(window);
                 continue;
             };
@@ -313,7 +313,7 @@ pub const Roster = struct {
             return;
         };
         self.clients.append(self.allocator, .{
-            .hwnd = window.hwnd,
+            .hwnd = window.window.toHwnd(),
             .is_eve_client = window.is_eve_client,
             .character_name = name,
             .logged_in_at = window.logged_in_at,
@@ -350,7 +350,7 @@ pub const Roster = struct {
 
 fn isListed(windows: []const EveWindow, hwnd: win32.HWND) bool {
     for (windows) |window| {
-        if (window.hwnd == hwnd) return true;
+        if (window.window.toHwnd() == hwnd) return true;
     }
     return false;
 }
@@ -368,10 +368,10 @@ fn testAlert(notification_type: @FieldType(stack.ActiveNotification, "notificati
     };
 }
 
-fn testWindow(hwnd_value: usize, character_name: []const u8, logged_in_ms: u64) EveWindow {
+fn testWindow(window_value: usize, character_name: []const u8, logged_in_ms: u64) EveWindow {
     // Never passed to Win32; only compared.
     return .{
-        .hwnd = @ptrFromInt(hwnd_value),
+        .window = .fromInt(window_value),
         .character_name = character_name,
         .process_id = 0,
         .is_eve_client = true,

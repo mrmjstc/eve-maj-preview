@@ -375,10 +375,10 @@ test "syncGroupCycleIndex moves the cursors onto a focused member, and resets th
 test "orderedIndices puts configured characters first and keeps the rest in discovery order" {
     const configured = [_]Character{ .{ .name = "Zed" }, .{ .name = "Amy" } };
     const windows = [_]scout.EveWindow{
-        .{ .hwnd = fakeWindow(0).toHwnd(), .character_name = "Other", .process_id = 1, .is_eve_client = true },
-        .{ .hwnd = fakeWindow(1).toHwnd(), .character_name = "Amy", .process_id = 2, .is_eve_client = true },
-        .{ .hwnd = fakeWindow(2).toHwnd(), .character_name = "Extra", .process_id = 3, .is_eve_client = true },
-        .{ .hwnd = fakeWindow(3).toHwnd(), .character_name = "Zed", .process_id = 4, .is_eve_client = true },
+        .{ .window = fakeWindow(0), .character_name = "Other", .process_id = 1, .is_eve_client = true },
+        .{ .window = fakeWindow(1), .character_name = "Amy", .process_id = 2, .is_eve_client = true },
+        .{ .window = fakeWindow(2), .character_name = "Extra", .process_id = 3, .is_eve_client = true },
+        .{ .window = fakeWindow(3), .character_name = "Zed", .process_id = 4, .is_eve_client = true },
     };
     var cache: CharacterOrderCache = .{};
     defer cache.deinit(testing.allocator);

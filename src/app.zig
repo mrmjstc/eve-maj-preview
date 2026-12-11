@@ -733,12 +733,12 @@ pub const App = struct {
 
         const now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds();
         for (findings.session_starts.items) |session_start| {
-            const hwnd = self.scout.getHwndByName(session_start.character_name) orelse {
+            const window = self.scout.getWindowByName(session_start.character_name) orelse {
                 slog.debug("Dropped session start for '{s}': no window", .{session_start.character_name});
                 continue;
             };
             // The roster takes the backdated time from Scout on its next sync.
-            _ = self.scout.backdateLogin(hwnd, session_start.started_at, now_seconds);
+            _ = self.scout.backdateLogin(window, session_start.started_at, now_seconds);
         }
     }
 
@@ -972,7 +972,7 @@ pub const App = struct {
     /// Every EVE client to its saved window position, as on startup or a profile switch when the settings ask.
     fn moveClientsToSavedPositions(self: *App) void {
         for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.hwnd, eve_window.character_name);
+            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window.toHwnd(), eve_window.character_name);
         }
     }
 

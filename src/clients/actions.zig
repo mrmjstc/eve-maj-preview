@@ -21,9 +21,9 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 
     var minimized_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
 
-        animation.showClient(config, eve_window.hwnd, win32.SW_FORCEMINIMIZE);
+        animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE);
         minimized_count += 1;
         slog.debug("Minimized: {s}", .{eve_window.character_name});
     }
@@ -86,8 +86,8 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
         const position = config.getCharacterWindowPosition(eve_window.character_name) orelse continue;
-        moveClientToPosition(config, eve_window.hwnd, position);
-        notifier.notify(eve_window.hwnd, .{ .notification_type = .saved_position_move });
+        moveClientToPosition(config, eve_window.window.toHwnd(), position);
+        notifier.notify(eve_window.window.toHwnd(), .{ .notification_type = .saved_position_move });
         moved_count += 1;
         slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, position.x, position.y });
     }
@@ -106,7 +106,7 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
     var excluded_count: usize = 0;
 
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
 
         if (config.isExcludedFromCloseAll(eve_window.character_name)) {
             slog.debug("Skipping excluded character: {s}", .{eve_window.character_name});
@@ -121,7 +121,7 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
         }
 
         if (config.close_all.exclude_login_screen_clients and scout.isGenericCharacterName(eve_window.character_name)) {
-            slog.debug("Skipping login-screen client (hwnd {*})", .{eve_window.hwnd});
+            slog.debug("Skipping login-screen client (window {x})", .{eve_window.window.toInt()});
             excluded_count += 1;
             continue;
         }
@@ -150,10 +150,10 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
 
     var applied_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
         if (strings.indexOfString(group.characters.items, eve_window.character_name) == null) continue;
         switch (action) {
-            .minimize => animation.showClient(config, eve_window.hwnd, win32.SW_FORCEMINIMIZE),
+            .minimize => animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE),
             .close => if (!closeClient(eve_window)) continue,
         }
         applied_count += 1;
@@ -172,7 +172,7 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
 
 /// Logs its own failure; returns whether the close was sent.
 pub fn closeClient(eve_window: scout.EveWindow) bool {
-    if (!win32.toBool(win32.PostMessageA(eve_window.hwnd, win32.WM_CLOSE, 0, 0))) {
+    if (!win32.toBool(win32.PostMessageA(eve_window.window.toHwnd(), win32.WM_CLOSE, 0, 0))) {
         slog.warn("Failed to send close to '{s}'", .{eve_window.character_name});
         return false;
     }

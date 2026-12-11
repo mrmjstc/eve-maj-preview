@@ -42,11 +42,11 @@ fn isAllowed(links: *const config.ProtocolLinks, action: url.CloseAction) bool {
 fn run(app: *App, command: url.Command) void {
     switch (command) {
         .switch_character => |character_name| {
-            const hwnd = app.scout.getHwndByName(character_name) orelse {
+            const window = app.scout.getWindowByName(character_name) orelse {
                 slog.warn("Failed to switch to character '{s}': not running", .{character_name});
                 return;
             };
-            activation.activate(app, hwnd);
+            activation.activate(app, window.toHwnd());
         },
         .profile => |profile_name| app.switchProfile(profile_name),
         .hotkey => |action| app.runHotkeyOutcome(app.commands().runGlobal(action, app.rebuilt.thumbnail_set)),

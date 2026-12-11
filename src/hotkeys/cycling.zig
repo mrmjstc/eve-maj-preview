@@ -54,7 +54,7 @@ const Clients = struct {
     commands: *const Commands,
 
     pub fn windowFor(self: Clients, name: []const u8) ?WindowId {
-        return .fromOptionalHwnd(self.commands.scout.getHwndByName(name));
+        return self.commands.scout.getWindowByName(name);
     }
 
     pub fn isExcluded(self: Clients, name: []const u8) bool {
@@ -73,10 +73,10 @@ pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.Cha
         if (character_index >= commands.config.characters.items.len) continue;
         const character_name = commands.config.characters.items[character_index].name;
 
-        if (commands.scout.getHwndByName(character_name)) |hwnd| {
+        if (commands.scout.getWindowByName(character_name)) |window| {
             group.current_index = member_index;
             slog.info("Activating character: {s} ({}/{})", .{ character_name, member_index + 1, member_count });
-            return hwnd;
+            return window.toHwnd();
         }
     }
 
@@ -102,7 +102,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
     var not_logged_in_windows: std.ArrayList(WindowId) = .empty;
     defer not_logged_in_windows.deinit(commands.allocator);
     if (chain.includes_not_logged_in) {
-        not_logged_in_windows = notLoggedInWindows(commands) catch |err| blk: {
+        not_logged_in_windows = commands.scout.getNotLoggedInWindows(commands.allocator) catch |err| blk: {
             slog.err("Failed to build not-logged-in window list for group cycle: {}", .{err});
             break :blk .empty;
         };
@@ -162,10 +162,10 @@ pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?win32.HWND {
     while (it.next()) |name_index| {
         const character_name = excluded_names[name_index];
 
-        if (commands.scout.getHwndByName(character_name)) |hwnd| {
+        if (commands.scout.getWindowByName(character_name)) |window| {
             commands.cycle.excluded_index = name_index;
             slog.info("Cycling {s} to excluded character: {s} ({}/{})", .{ directionName(is_forward), character_name, name_index + 1, excluded_count });
-            return hwnd;
+            return window.toHwnd();
         }
         slog.debug("Excluded character {s} is not currently running, skipping", .{character_name});
     }
@@ -196,10 +196,10 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?win32.HWND {
     while (it.next()) |index| {
         const character_name = names.items[index];
 
-        if (commands.scout.getHwndByName(character_name)) |hwnd| {
+        if (commands.scout.getWindowByName(character_name)) |window| {
             slog.info("Cycling {s} to notified character: {s} ({}/{})", .{ directionName(is_forward), character_name, index + 1, notified_count });
             setOwnedCursorName(commands.allocator, &commands.cycle.last_notified_name, character_name, "notified");
-            return hwnd;
+            return window.toHwnd();
         }
         slog.debug("Notified character {s} is not currently running, skipping", .{character_name});
     }
@@ -243,7 +243,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
 
         slog.info("Cycling {s} to client: {s} ({}/{})", .{ directionName(is_forward), eve_window.character_name, index + 1, window_count });
         setOwnedCursorName(commands.allocator, &commands.cycle.last_all_clients_name, eve_window.character_name, "all-clients");
-        return eve_window.hwnd;
+        return eve_window.window.toHwnd();
     }
 
     slog.info("Every logged-in client is excluded from cycling", .{});
@@ -253,7 +253,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
 /// Cycles windows still at the login screen ("EVE" title), in the order they logged out.
 pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?win32.HWND {
     slog.info("Cycle not-logged-in hotkey pressed ({s})", .{directionName(is_forward)});
-    var windows = notLoggedInWindows(commands) catch |err| {
+    var windows = commands.scout.getNotLoggedInWindows(commands.allocator) catch |err| {
         slog.err("Failed to build not-logged-in window list: {}", .{err});
         return null;
     };
@@ -323,13 +323,4 @@ fn syncExcludedCycleIndex(commands: *const Commands, character_name: []const u8)
         slog.debug("Updated excluded cycle index: {s} now at position {}/{}", .{ character_name, index + 1, excluded_names.len });
         commands.cycle.excluded_index = index;
     }
-}
-
-/// Scout's login-screen windows, oldest logout first; the caller deinits the list with commands.allocator.
-fn notLoggedInWindows(commands: *const Commands) !std.ArrayList(WindowId) {
-    var hwnds = try commands.scout.getNotLoggedInHwnds(commands.allocator);
-    defer hwnds.deinit(commands.allocator);
-    var windows: std.ArrayList(WindowId) = try .initCapacity(commands.allocator, hwnds.items.len);
-    for (hwnds.items) |hwnd| windows.appendAssumeCapacity(.fromHwnd(hwnd));
-    return windows;
 }

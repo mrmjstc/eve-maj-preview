@@ -195,7 +195,7 @@ pub const Commands = struct {
     pub fn foregroundEveWindow(self: *const Commands) ?scout_mod.EveWindow {
         const foreground_hwnd = win32.GetForegroundWindow() orelse return null;
         for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.hwnd == foreground_hwnd) return eve_window;
+            if (eve_window.window.toHwnd() == foreground_hwnd) return eve_window;
         }
         return null;
     }
@@ -217,7 +217,7 @@ pub const Commands = struct {
             return;
         };
         slog.info("Toggle exclusion hotkey pressed for: {s}", .{eve_window.character_name});
-        membership.toggleExclusion(self, eve_window.hwnd);
+        membership.toggleExclusion(self, eve_window.window.toHwnd());
         // Now rather than on the next tick, so the exclusion shows at once.
         if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
     }

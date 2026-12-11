@@ -2,10 +2,12 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const log = @import("../log.zig");
 
 const WindowFilter = config_mod.WindowFilter;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("scout");
 
 /// character_name before login or after logout while the client window stays open.
@@ -21,7 +23,7 @@ const MAX_CLASS_NAME_LENGTH = 64;
 const MAX_WALKED_WINDOWS = 10_000;
 
 pub const EveWindow = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     /// Owned by Scout; a copy of an EveWindow borrows it until Scout drops the window.
     character_name: []const u8,
     process_id: win32.DWORD,
@@ -35,7 +37,7 @@ pub const EveWindow = struct {
 };
 
 pub const NameChange = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     /// Owned; freed by UpdateResult.deinit.
     old_name: []const u8,
     /// Owned; freed by UpdateResult.deinit.
@@ -43,9 +45,9 @@ pub const NameChange = struct {
     logged_in_at: clock.Ticks,
 };
 
-/// character_name isn't unique (several windows can report "EVE"), so hwnd travels with it.
+/// character_name isn't unique (several windows can report "EVE"), so the window travels with it.
 pub const ClosedWindow = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     /// Owned; freed by UpdateResult.deinit.
     character_name: []const u8,
 };
@@ -180,7 +182,7 @@ pub const Scout = struct {
             slog.err("Failed to allocate closed character name '{s}': {}", .{ window.character_name, err });
             return false;
         };
-        self.pending_closed.append(self.allocator, .{ .hwnd = window.hwnd, .character_name = name }) catch |err| {
+        self.pending_closed.append(self.allocator, .{ .window = window.window, .character_name = name }) catch |err| {
             slog.err("Failed to add '{s}' to pending closed list: {}", .{ name, err });
             self.allocator.free(name);
             return false;
@@ -195,7 +197,7 @@ pub const Scout = struct {
     }
 
     /// Windows at the login screen, oldest logout first; caller frees with allocator.
-    pub fn getNotLoggedInHwnds(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(win32.HWND) {
+    pub fn getNotLoggedInWindows(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(WindowId) {
         var logged_out: std.ArrayList(EveWindow) = .empty;
         defer logged_out.deinit(allocator);
         for (self.windows.items) |window| {
@@ -207,9 +209,9 @@ pub const Scout = struct {
             }
         }.lessThan);
 
-        var result: std.ArrayList(win32.HWND) = .empty;
+        var result: std.ArrayList(WindowId) = .empty;
         errdefer result.deinit(allocator);
-        for (logged_out.items) |window| try result.append(allocator, window.hwnd);
+        for (logged_out.items) |window| try result.append(allocator, window.window);
         return result;
     }
 
@@ -232,7 +234,7 @@ pub const Scout = struct {
         if (!eve_window.is_eve_client) return;
 
         var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-        const current_title = win32.getWindowTitle(eve_window.hwnd, &title_buffer) catch |err| switch (err) {
+        const current_title = win32.getWindowTitle(eve_window.window.toHwnd(), &title_buffer) catch |err| switch (err) {
             error.MissingWindowTitle => return,
             else => {
                 slog.err("Failed to get window title for '{s}': {}", .{ eve_window.character_name, err });
@@ -268,7 +270,7 @@ pub const Scout = struct {
         slog.info("Character changed: {s} -> {s}", .{ old_name, new_name });
 
         self.pending_name_changes.append(self.allocator, .{
-            .hwnd = eve_window.hwnd,
+            .window = eve_window.window,
             .old_name = old_name,
             .new_name = change_name,
             .logged_in_at = eve_window.logged_in_at,
@@ -296,9 +298,9 @@ pub const Scout = struct {
         while (i > 0) {
             i -= 1;
             const window = self.windows.items[i];
-            if (win32.isWindow(window.hwnd)) continue;
+            if (win32.isWindow(window.window.toHwnd())) continue;
             if (!self.reportClosed(window)) continue;
-            slog.info("Window closed without a destroy event: '{s}' (hwnd {*})", .{ window.character_name, window.hwnd });
+            slog.info("Window closed without a destroy event: '{s}' (window {x})", .{ window.character_name, window.window.toInt() });
             self.removeWindowAt(i);
         }
     }
@@ -310,7 +312,7 @@ pub const Scout = struct {
             if (self.process_hooks.get(eve_window.process_id)) |hooks| {
                 if (hooks.name_change != null) continue;
             }
-            self.updateWindowTitle(eve_window.hwnd);
+            self.updateWindowTitle(eve_window.window.toHwnd());
         }
     }
 
@@ -340,8 +342,8 @@ pub const Scout = struct {
     }
 
     /// Null if `started_at_seconds` (UTC Unix) is outside the client's lifetime.
-    pub fn backdateLogin(self: *Scout, hwnd: win32.HWND, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
-        const index = self.indexOf(hwnd) orelse return null;
+    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
+        const index = self.indexOf(window.toHwnd()) orelse return null;
         const eve_window = &self.windows.items[index];
         if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return null;
 
@@ -366,16 +368,17 @@ pub const Scout = struct {
     }
 
     /// First live window with this name, which a filter's windows and logged-out clients share.
-    pub fn getHwndByName(self: *const Scout, name: []const u8) ?win32.HWND {
+    pub fn getWindowByName(self: *const Scout, name: []const u8) ?WindowId {
         for (self.windows.items) |window| {
-            if (std.mem.eql(u8, window.character_name, name) and win32.isWindow(window.hwnd)) return window.hwnd;
+            if (std.mem.eql(u8, window.character_name, name) and win32.isWindow(window.window.toHwnd())) return window.window;
         }
         return null;
     }
 
     fn indexOf(self: *const Scout, hwnd: win32.HWND) ?usize {
+        const target: WindowId = .fromHwnd(hwnd);
         for (self.windows.items, 0..) |window, index| {
-            if (window.hwnd == hwnd) return index;
+            if (window.window == target) return index;
         }
         return null;
     }
@@ -386,7 +389,7 @@ pub const Scout = struct {
         while (i > 0) {
             i -= 1;
             const window = &self.windows.items[i];
-            const filter = currentFilter(filters, window.hwnd, window.process_id) orelse {
+            const filter = currentFilter(filters, window.window.toHwnd(), window.process_id) orelse {
                 if (!self.reportClosed(window.*)) continue;
                 self.removeWindowAt(i);
                 continue;
@@ -542,7 +545,7 @@ fn trackIfMatching(scan: *const Scan, hwnd: win32.HWND) void {
     };
 
     const eve_window: EveWindow = .{
-        .hwnd = hwnd,
+        .window = .fromHwnd(hwnd),
         .character_name = character_name,
         .process_id = process_id,
         .is_eve_client = is_eve_client,
@@ -597,10 +600,10 @@ fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWN
 const testing = std.testing;
 
 test "anyCharacterLoggedIn counts any window past the login screen, including a filter's" {
-    const hwnd: win32.HWND = @ptrFromInt(0x1000);
-    const login_screen = [_]EveWindow{.{ .hwnd = hwnd, .character_name = GENERIC_CHARACTER_NAME, .process_id = 1, .is_eve_client = true }};
+    const window: WindowId = .fromInt(0x1000);
+    const login_screen = [_]EveWindow{.{ .window = window, .character_name = GENERIC_CHARACTER_NAME, .process_id = 1, .is_eve_client = true }};
     try testing.expect(!anyCharacterLoggedIn(&login_screen));
-    const filtered = [_]EveWindow{ login_screen[0], .{ .hwnd = hwnd, .character_name = "Discord", .process_id = 2, .is_eve_client = false } };
+    const filtered = [_]EveWindow{ login_screen[0], .{ .window = window, .character_name = "Discord", .process_id = 2, .is_eve_client = false } };
     try testing.expect(anyCharacterLoggedIn(&filtered));
 }
 

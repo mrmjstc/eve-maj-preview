@@ -84,7 +84,7 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
     }
     // Cycle cursors are keyed by name and a rename fires no focus event, so the focused window must re-sync under its new one.
     const was_renamed = for (name_changes) |change| {
-        if (change.hwnd == active) break true;
+        if (change.window.toHwnd() == active) break true;
     } else false;
     if (was_renamed) syncCycles(app, active);
 }
