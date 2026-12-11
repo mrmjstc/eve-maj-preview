@@ -11,10 +11,11 @@ pub fn build(b: *std.Build) void {
 
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
 
-    // Linux builds only the unit tests so far, which need knots' core and none of its window backends.
+    // The Linux app so far finds clients alone, and its tests need knots' core and none of its window backends.
     if (target.result.os.tag == .linux) {
         const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
         addTests(b, target, knots_core);
+        addLinuxApp(b, target, optimize);
         return;
     }
 
@@ -167,4 +168,24 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
     tests.root_module.addImport("ui", knots.module("ui"));
     const test_step = b.step("test", "Run the unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
+}
+
+/// Built on Linux alone, as it links the system's libX11.
+fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const exe = b.addExecutable(.{
+        .name = "eve-maj-preview",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main_linux.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    exe.root_module.linkSystemLibrary("X11", .{});
+    const install = b.addInstallArtifact(exe, .{});
+    const linux_step = b.step("linux", "Build the Linux app");
+    linux_step.dependOn(&install.step);
+    const run_cmd = b.addRunArtifact(exe);
+    run_cmd.step.dependOn(&install.step);
+    b.step("run", "Run the Linux app").dependOn(&run_cmd.step);
 }

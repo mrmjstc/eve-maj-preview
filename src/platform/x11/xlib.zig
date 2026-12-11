@@ -1,0 +1,85 @@
+//! The Xlib declarations the app uses, mirroring their C headers.
+pub const Display = opaque {};
+pub const XID = c_ulong;
+pub const Window = XID;
+pub const Atom = XID;
+pub const Time = c_ulong;
+pub const Bool = c_int;
+
+pub const Success = 0;
+pub const AnyPropertyType: Atom = 0;
+pub const XA_CARDINAL: Atom = 6;
+pub const XA_WINDOW: Atom = 33;
+
+pub const DestroyNotify = 17;
+pub const UnmapNotify = 18;
+pub const MapNotify = 19;
+pub const PropertyNotify = 28;
+
+pub const NoEventMask: c_long = 0;
+pub const StructureNotifyMask: c_long = 1 << 17;
+pub const PropertyChangeMask: c_long = 1 << 22;
+
+pub const XAnyEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+};
+
+pub const XPropertyEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+    atom: Atom,
+    time: Time,
+    state: c_int,
+};
+
+/// Also the shape of XUnmapEvent's and XMapEvent's leading fields, through `window`.
+pub const XDestroyWindowEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    event: Window,
+    window: Window,
+};
+
+pub const XEvent = extern union {
+    type: c_int,
+    xany: XAnyEvent,
+    xproperty: XPropertyEvent,
+    xdestroywindow: XDestroyWindowEvent,
+    pad: [24]c_long,
+};
+
+pub const XErrorEvent = extern struct {
+    type: c_int,
+    display: ?*Display,
+    resourceid: XID,
+    serial: c_ulong,
+    error_code: u8,
+    request_code: u8,
+    minor_code: u8,
+};
+
+pub const XErrorHandler = *const fn (?*Display, *XErrorEvent) callconv(.c) c_int;
+
+pub extern "X11" fn XOpenDisplay(name: ?[*:0]const u8) ?*Display;
+pub extern "X11" fn XCloseDisplay(display: *Display) c_int;
+pub extern "X11" fn XDefaultScreen(display: *Display) c_int;
+pub extern "X11" fn XRootWindow(display: *Display, screen: c_int) Window;
+pub extern "X11" fn XConnectionNumber(display: *Display) c_int;
+pub extern "X11" fn XInternAtom(display: *Display, name: [*:0]const u8, only_if_exists: Bool) Atom;
+pub extern "X11" fn XGetWindowProperty(display: *Display, window: Window, property: Atom, long_offset: c_long, long_length: c_long, delete: Bool, req_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, prop: *?[*]u8) c_int;
+pub extern "X11" fn XGetGeometry(display: *Display, drawable: XID, root: *Window, x: *c_int, y: *c_int, width: *c_uint, height: *c_uint, border_width: *c_uint, depth: *c_uint) c_int;
+pub extern "X11" fn XFree(data: ?*anyopaque) c_int;
+pub extern "X11" fn XSelectInput(display: *Display, window: Window, mask: c_long) c_int;
+pub extern "X11" fn XPending(display: *Display) c_int;
+pub extern "X11" fn XNextEvent(display: *Display, event: *XEvent) c_int;
+pub extern "X11" fn XFlush(display: *Display) c_int;
+pub extern "X11" fn XSetErrorHandler(handler: ?XErrorHandler) ?XErrorHandler;

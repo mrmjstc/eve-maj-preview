@@ -38,7 +38,7 @@ jobs:
       - name: Run the unit tests
         run: zig build test
 
-  # Keeps the modules the tests cover free of Win32 calls, ahead of a Linux build.
+  # Keeps the modules the tests cover free of Win32 calls, and builds the Linux app.
   linux-unit-tests:
     runs-on: ubuntu-latest
     steps:
@@ -55,3 +55,10 @@ jobs:
 
       - name: Run the unit tests
         run: zig build test -Dtarget=x86_64-linux-musl
+
+      - name: Install the X11 headers and library
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+
+      # Native, so zig searches the system's library paths for libX11.
+      - name: Build the Linux app
+        run: zig build linux -Dtarget=native

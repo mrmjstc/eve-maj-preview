@@ -184,6 +184,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 ## 8. Win32
 
 - Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm in `sound.zig`, SAPI in `tts.zig`), which may declare its own `extern`s.
+- Xlib's declarations live in `platform/x11/xlib.zig`, which keeps Xlib's own names (`PropertyNotify`, `XA_WINDOW`) and follows the rules for `win32.zig` below.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.

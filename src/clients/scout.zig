@@ -91,10 +91,10 @@ pub const Scout = struct {
         };
     }
 
-    fn watchProcess(self: *Scout, process_id: u32) void {
+    fn watchProcess(self: *Scout, window: WindowId, process_id: u32) void {
         if (self.process_hooks.contains(process_id)) return;
 
-        const hooks: ProcessWatch = .start(process_id);
+        const hooks: ProcessWatch = .start(window, process_id);
         if (!hooks.hearsRenames()) slog.warn("Failed to hook title changes for pid {} - character name changes will be noticed within a second instead", .{process_id});
         if (!hooks.hearsDestroys()) slog.warn("Failed to hook window destroys for pid {} - closed windows will be noticed within a second instead", .{process_id});
         if (!hooks.hearsMinimizes()) slog.warn("Failed to hook minimizes for pid {} - minimized clients may be noticed a second late", .{process_id});
@@ -443,12 +443,12 @@ fn freeNameChanges(allocator: std.mem.Allocator, list: *std.ArrayList(NameChange
     list.deinit(allocator);
 }
 
-/// First filter matching both class and executable; a null `class_name` skips the class, and a null `executable_path` checks the class alone.
+/// A null `class_name` leaves only filters naming an executable; a null `executable_path` checks the class alone.
 fn matchingFilter(filters: []const WindowFilter, class_name: ?[]const u8, executable_path: ?[]const u8) ?*const WindowFilter {
     for (filters) |*filter| {
         if (class_name) |class| {
             if (!filter.matchesClass(class)) continue;
-        }
+        } else if (filter.executable_names.items.len == 0) continue;
         if (executable_path) |path| {
             if (!filter.matchesExecutable(path)) continue;
         }
@@ -524,7 +524,7 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
         scout.freeWindow(eve_window);
         return;
     };
-    scout.watchProcess(process_id);
+    scout.watchProcess(window, process_id);
     // Read again now its process is watched, so a rename between the first read and the watch isn't missed.
     scout.updateWindowTitle(window);
 }
@@ -568,4 +568,19 @@ test "extractCharacterName takes what follows ' - ', else the whole title" {
     try testing.expectEqualStrings("A - B", extractCharacterName("EVE - A - B"));
     try testing.expectEqualStrings("EVE", extractCharacterName("EVE"));
     try testing.expectEqualStrings("EVE - ", extractCharacterName("EVE - "));
+}
+
+test "without a class, only a filter naming an executable can match" {
+    var class_names: std.ArrayList([]const u8) = .empty;
+    defer class_names.deinit(testing.allocator);
+    try class_names.append(testing.allocator, "trinityWindow");
+    var executable_names: std.ArrayList([]const u8) = .empty;
+    defer executable_names.deinit(testing.allocator);
+    try executable_names.append(testing.allocator, "exefile.exe");
+    const filters = [_]WindowFilter{
+        .{ .name = "class only", .class_names = class_names },
+        .{ .name = "executable", .executable_names = executable_names },
+    };
+    try testing.expectEqualStrings("executable", matchingFilter(&filters, null, "C:\\EVE\\bin64\\exefile.exe").?.name);
+    try testing.expectEqual(null, matchingFilter(&filters, null, "/usr/bin/firefox"));
 }

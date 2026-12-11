@@ -78,6 +78,8 @@ pub fn setIo(io: std.Io) void {
 /// Allocates or re-shows a console, since the GUI subsystem has none.
 pub fn openDebugConsole() void {
     if (g_is_console_shown) return;
+    // Elsewhere the app starts from a terminal, or stderr goes nowhere.
+    if (builtin.os.tag != .windows) return setConsoleShown(true);
     if (g_has_console) {
         if (win32.GetConsoleWindow()) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_SHOW);
     } else {
@@ -94,6 +96,7 @@ pub fn openDebugConsole() void {
 pub fn closeDebugConsole() void {
     if (!g_is_console_shown) return;
     setConsoleShown(false);
+    if (builtin.os.tag != .windows) return;
     if (win32.GetConsoleWindow()) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
 }
 

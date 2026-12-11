@@ -118,3 +118,6 @@ enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(ro
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result
+
+# The Linux entry point logs as main.zig does, since both are the app's start.
+log-scope main_linux.zig Scoped("main")  # shares main.zig's scope

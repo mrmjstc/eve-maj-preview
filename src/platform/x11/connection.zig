@@ -1,0 +1,133 @@
+//! The app's one connection to the X server, the atoms it asks about, and reading window properties.
+const xlib = @import("xlib.zig");
+const log = @import("../../log.zig");
+
+const slog = log.Scoped("x11");
+
+/// Longest property read, in 32-bit units: far past a client list or a title.
+const MAX_PROPERTY_UNITS = 1024;
+
+pub const Atoms = struct {
+    net_client_list: xlib.Atom,
+    net_wm_name: xlib.Atom,
+    net_wm_pid: xlib.Atom,
+    utf8_string: xlib.Atom,
+    wm_name: xlib.Atom,
+
+    fn init(display: *xlib.Display) Atoms {
+        return .{
+            .net_client_list = xlib.XInternAtom(display, "_NET_CLIENT_LIST", 0),
+            .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
+            .net_wm_pid = xlib.XInternAtom(display, "_NET_WM_PID", 0),
+            .utf8_string = xlib.XInternAtom(display, "UTF8_STRING", 0),
+            .wm_name = xlib.XInternAtom(display, "WM_NAME", 0),
+        };
+    }
+};
+
+/// A property's items as Xlib returned them.
+pub const Property = struct {
+    items: [*]u8,
+    item_count: usize,
+
+    /// Each item of a 32-bit property, which Xlib widens to a C long.
+    pub fn longs(self: Property) []const c_ulong {
+        const first: [*]const c_ulong = @ptrCast(@alignCast(self.items));
+        return first[0..self.item_count];
+    }
+
+    pub fn bytes(self: Property) []const u8 {
+        return self.items[0..self.item_count];
+    }
+
+    pub fn free(self: Property) void {
+        _ = xlib.XFree(self.items);
+    }
+};
+
+/// Main thread only.
+pub const Connection = struct {
+    display: *xlib.Display,
+    root: xlib.Window,
+    atoms: Atoms,
+
+    /// Opens the display DISPLAY names.
+    pub fn open() !Connection {
+        const display = xlib.XOpenDisplay(null) orelse return error.OpenDisplayFailed;
+        // A window can close between a scan and a request about it; the default handler would end the process.
+        _ = xlib.XSetErrorHandler(onXError);
+        const root = xlib.XRootWindow(display, xlib.XDefaultScreen(display));
+        // The window manager's client list changing is how new clients are noticed.
+        _ = xlib.XSelectInput(display, root, xlib.PropertyChangeMask);
+        return .{ .display = display, .root = root, .atoms = .init(display) };
+    }
+
+    pub fn close(self: *Connection) void {
+        _ = xlib.XCloseDisplay(self.display);
+    }
+
+    /// The socket to poll for events.
+    pub fn fileDescriptor(self: *const Connection) c_int {
+        return xlib.XConnectionNumber(self.display);
+    }
+
+    /// Sends queued requests, as the main loop does before it waits.
+    pub fn flush(self: *const Connection) void {
+        _ = xlib.XFlush(self.display);
+    }
+
+    /// Hands every event already read or waiting on the socket to `handle`.
+    pub fn drainEvents(self: *const Connection, handle: *const fn (*const xlib.XEvent) void) void {
+        var event: xlib.XEvent = undefined;
+        while (xlib.XPending(self.display) > 0) {
+            _ = xlib.XNextEvent(self.display, &event);
+            handle(&event);
+        }
+    }
+
+    /// False once the window has closed; asks the server, so it costs a round trip.
+    pub fn windowExists(self: *const Connection, window: xlib.Window) bool {
+        var root: xlib.Window = 0;
+        var x: c_int = 0;
+        var y: c_int = 0;
+        var width: c_uint = 0;
+        var height: c_uint = 0;
+        var border_width: c_uint = 0;
+        var depth: c_uint = 0;
+        return xlib.XGetGeometry(self.display, window, &root, &x, &y, &width, &height, &border_width, &depth) != 0;
+    }
+
+    /// Null if it's missing, empty, or not of `wanted_type` (AnyPropertyType takes any).
+    pub fn property(self: *const Connection, window: xlib.Window, atom: xlib.Atom, wanted_type: xlib.Atom) ?Property {
+        var actual_type: xlib.Atom = 0;
+        var actual_format: c_int = 0;
+        var item_count: c_ulong = 0;
+        var bytes_after: c_ulong = 0;
+        var data: ?[*]u8 = null;
+        if (xlib.XGetWindowProperty(self.display, window, atom, 0, MAX_PROPERTY_UNITS, 0, wanted_type, &actual_type, &actual_format, &item_count, &bytes_after, &data) != xlib.Success) return null;
+        const items = data orelse return null;
+        if (item_count == 0) {
+            _ = xlib.XFree(items);
+            return null;
+        }
+        return .{ .items = items, .item_count = item_count };
+    }
+};
+
+/// Set by setCurrent, for code the X server's events reach without a connection of its own.
+var g_connection: ?*Connection = null;
+
+/// Main thread only; null once the connection closes.
+pub fn setCurrent(connection: ?*Connection) void {
+    g_connection = connection;
+}
+
+pub fn current() ?*Connection {
+    return g_connection;
+}
+
+/// Debug, as a window closing between a scan and a request is routine.
+fn onXError(_: ?*xlib.Display, event: *xlib.XErrorEvent) callconv(.c) c_int {
+    slog.debug("X error {d} on request {d}.{d} for window {x}", .{ event.error_code, event.request_code, event.minor_code, event.resourceid });
+    return 0;
+}

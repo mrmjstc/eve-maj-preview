@@ -1,6 +1,8 @@
 //! Another app's top-level window as shared code holds it, an HWND on Windows and an X11 Window on Linux, and what shared code asks of it.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("win32.zig");
+const x11_connection = @import("x11/connection.zig");
 
 /// A plain value, so it compares, hashes and copies like an integer; never 0 for a real window.
 pub const WindowId = enum(usize) {
@@ -29,7 +31,9 @@ pub const WindowId = enum(usize) {
 
     /// False once the window has closed.
     pub fn exists(self: WindowId) bool {
-        return win32.isWindow(self.toHwnd());
+        if (builtin.os.tag == .windows) return win32.isWindow(self.toHwnd());
+        const connection = x11_connection.current() orelse return false;
+        return connection.windowExists(self.toInt());
     }
 
     pub fn isMinimized(self: WindowId) bool {

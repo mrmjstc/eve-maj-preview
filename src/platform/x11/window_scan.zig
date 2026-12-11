@@ -1,0 +1,120 @@
+//! X11's side of finding client windows: the window manager's client list, each window's process from _NET_WM_PID and /proc, and its rename, minimize and close events.
+const std = @import("std");
+const xlib = @import("xlib.zig");
+const connection_mod = @import("connection.zig");
+const proc = @import("../linux/proc.zig");
+const window_id = @import("../window_id.zig");
+const window_scan = @import("../window_scan.zig");
+
+const Reports = window_scan.Reports;
+const WindowId = window_id.WindowId;
+
+pub const HAS_CLASS_NAMES = false;
+pub const MAX_CLASS_NAME_LENGTH = 64;
+/// Long enough for a Wine program's Windows path.
+pub const MAX_PATH_LENGTH = 4096;
+
+/// Hears one window being renamed, minimized or closed; handleEvent reports what the X server sends for it.
+pub const ProcessWatch = struct {
+    window: WindowId,
+
+    /// `process_id` isn't needed: X11 hands out events per window.
+    pub fn start(window: WindowId, process_id: u32) ProcessWatch {
+        _ = process_id;
+        if (connection_mod.current()) |connection| _ = xlib.XSelectInput(connection.display, window.toInt(), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
+        return .{ .window = window };
+    }
+
+    pub fn stop(self: ProcessWatch) void {
+        const connection = connection_mod.current() orelse return;
+        _ = xlib.XSelectInput(connection.display, self.window.toInt(), xlib.NoEventMask);
+    }
+
+    pub fn hearsRenames(self: ProcessWatch) bool {
+        _ = self;
+        return true;
+    }
+
+    pub fn hearsDestroys(self: ProcessWatch) bool {
+        _ = self;
+        return true;
+    }
+
+    pub fn hearsMinimizes(self: ProcessWatch) bool {
+        _ = self;
+        return true;
+    }
+};
+
+/// Set by setReports, for handleEvent alone.
+var g_reports: ?Reports = null;
+
+pub fn setReports(reports: ?Reports) void {
+    g_reports = reports;
+}
+
+/// Reports a watched window's rename, minimize, restore or close; the main loop hands it every X event.
+pub fn handleEvent(event: *const xlib.XEvent) void {
+    const reports = g_reports orelse return;
+    const connection = connection_mod.current() orelse return;
+    switch (event.type) {
+        xlib.PropertyNotify => {
+            const atom = event.xproperty.atom;
+            if (atom == connection.atoms.net_wm_name or atom == connection.atoms.wm_name) reports.renamed(.fromInt(event.xproperty.window));
+        },
+        // A minimized window is unmapped, and mapped again when it's restored.
+        xlib.UnmapNotify, xlib.MapNotify => reports.minimized(.fromInt(event.xdestroywindow.window)),
+        xlib.DestroyNotify => reports.destroyed(.fromInt(event.xdestroywindow.window)),
+        else => {},
+    }
+}
+
+/// The window manager's clients, in its own order.
+pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, WindowId) void) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    const clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
+    defer clients.free();
+    for (clients.longs()) |window| visit(context, .fromInt(window));
+}
+
+/// Every managed client counts, minimized ones too, as Windows counts a minimized window visible.
+pub fn isShown(window: WindowId) bool {
+    _ = window;
+    return true;
+}
+
+/// Always null: X11 has no Windows class names.
+pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]const u8 {
+    _ = window;
+    _ = buffer;
+    return null;
+}
+
+/// 0 if the window doesn't say.
+pub fn processId(window: WindowId) u32 {
+    const connection = connection_mod.current() orelse return 0;
+    const pid = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
+    defer pid.free();
+    return std.math.cast(u32, pid.longs()[0]) orelse 0;
+}
+
+/// The program the process runs, a Windows path to the .exe for a Wine one.
+pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const u8 {
+    if (process_id == 0) return null;
+    return proc.program(process_id, buffer);
+}
+
+/// _NET_WM_NAME's UTF-8, else WM_NAME, cut to fit `buffer`.
+pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    const name = connection.property(window.toInt(), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
+        connection.property(window.toInt(), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return error.MissingWindowTitle;
+    defer name.free();
+    const length = @min(name.item_count, buffer.len);
+    @memcpy(buffer[0..length], name.bytes()[0..length]);
+    return buffer[0..length];
+}
+
+pub fn processStartSeconds(process_id: u32) ?i64 {
+    return proc.startSeconds(process_id);
+}
