@@ -1,5 +1,7 @@
-//! The Xlib declarations the app uses, mirroring their C headers.
+//! The Xlib, Composite, Render and Damage declarations the app uses, mirroring their C headers.
 pub const Display = opaque {};
+pub const Visual = opaque {};
+pub const Screen = opaque {};
 pub const XID = c_ulong;
 pub const Window = XID;
 pub const Atom = XID;
@@ -7,7 +9,12 @@ pub const Time = c_ulong;
 pub const Bool = c_int;
 pub const KeySym = XID;
 pub const KeyCode = u8;
+pub const Pixmap = XID;
+pub const Colormap = XID;
+pub const Picture = XID;
+pub const Damage = XID;
 
+pub const None: XID = 0;
 pub const Success = 0;
 pub const AnyPropertyType: Atom = 0;
 pub const XA_ATOM: Atom = 4;
@@ -16,9 +23,12 @@ pub const XA_WINDOW: Atom = 33;
 
 pub const KeyPress = 2;
 pub const KeyRelease = 3;
+pub const ButtonPress = 4;
+pub const Expose = 12;
 pub const DestroyNotify = 17;
 pub const UnmapNotify = 18;
 pub const MapNotify = 19;
+pub const ConfigureNotify = 22;
 pub const PropertyNotify = 28;
 pub const ClientMessage = 33;
 
@@ -33,7 +43,19 @@ pub const Mod4Mask: c_uint = 1 << 6;
 pub const GrabModeAsync = 1;
 pub const BadAccess = 10;
 
+pub const InputOutput: c_uint = 1;
+pub const CWBackPixel: c_ulong = 1 << 1;
+pub const CWOverrideRedirect: c_ulong = 1 << 9;
+pub const CWEventMask: c_ulong = 1 << 11;
+
+pub const CompositeRedirectAutomatic = 0;
+pub const PictOpSrc = 1;
+pub const XDamageReportNonEmpty = 3;
+pub const XDamageNotify = 0;
+
 pub const NoEventMask: c_long = 0;
+pub const ButtonPressMask: c_long = 1 << 2;
+pub const ExposureMask: c_long = 1 << 15;
 pub const StructureNotifyMask: c_long = 1 << 17;
 pub const SubstructureNotifyMask: c_long = 1 << 19;
 pub const SubstructureRedirectMask: c_long = 1 << 20;
@@ -86,6 +108,38 @@ pub const XDestroyWindowEvent = extern struct {
     window: Window,
 };
 
+pub const XConfigureEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    event: Window,
+    window: Window,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+    border_width: c_int,
+    above: Window,
+    override_redirect: Bool,
+};
+
+pub const XRectangle = extern struct { x: c_short, y: c_short, width: c_ushort, height: c_ushort };
+
+pub const XDamageNotifyEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    drawable: XID,
+    damage: Damage,
+    level: c_int,
+    more: Bool,
+    timestamp: Time,
+    area: XRectangle,
+    geometry: XRectangle,
+};
+
 /// `data` as its `l` member, the one EWMH messages use.
 pub const XClientMessageEvent = extern struct {
     type: c_int,
@@ -105,6 +159,8 @@ pub const XEvent = extern union {
     xproperty: XPropertyEvent,
     xdestroywindow: XDestroyWindowEvent,
     xclient: XClientMessageEvent,
+    xconfigure: XConfigureEvent,
+    xdamage: XDamageNotifyEvent,
     pad: [24]c_long,
 };
 
@@ -117,6 +173,56 @@ pub const XErrorEvent = extern struct {
     request_code: u8,
     minor_code: u8,
 };
+
+pub const XWindowAttributes = extern struct {
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+    border_width: c_int,
+    depth: c_int,
+    visual: ?*Visual,
+    root: Window,
+    class: c_int,
+    bit_gravity: c_int,
+    win_gravity: c_int,
+    backing_store: c_int,
+    backing_planes: c_ulong,
+    backing_pixel: c_ulong,
+    save_under: Bool,
+    colormap: Colormap,
+    map_installed: Bool,
+    map_state: c_int,
+    all_event_masks: c_long,
+    your_event_mask: c_long,
+    do_not_propagate_mask: c_long,
+    override_redirect: Bool,
+    screen: ?*Screen,
+};
+
+/// Only the fields a value mask names are read, so the rest default to zero.
+pub const XSetWindowAttributes = extern struct {
+    background_pixmap: Pixmap = None,
+    background_pixel: c_ulong = 0,
+    border_pixmap: Pixmap = None,
+    border_pixel: c_ulong = 0,
+    bit_gravity: c_int = 0,
+    win_gravity: c_int = 0,
+    backing_store: c_int = 0,
+    backing_planes: c_ulong = 0,
+    backing_pixel: c_ulong = 0,
+    save_under: Bool = 0,
+    event_mask: c_long = 0,
+    do_not_propagate_mask: c_long = 0,
+    override_redirect: Bool = 0,
+    colormap: Colormap = None,
+    cursor: XID = None,
+};
+
+pub const XRenderPictFormat = opaque {};
+/// 16.16 fixed point.
+pub const XFixed = i32;
+pub const XTransform = extern struct { matrix: [3][3]XFixed };
 
 pub const XErrorHandler = *const fn (?*Display, *XErrorEvent) callconv(.c) c_int;
 
@@ -140,3 +246,27 @@ pub extern "X11" fn XkbSetDetectableAutoRepeat(display: *Display, detectable: Bo
 pub extern "X11" fn XSync(display: *Display, discard: Bool) c_int;
 pub extern "X11" fn XFlush(display: *Display) c_int;
 pub extern "X11" fn XSetErrorHandler(handler: ?XErrorHandler) ?XErrorHandler;
+pub extern "X11" fn XGetWindowAttributes(display: *Display, window: Window, attributes: *XWindowAttributes) c_int;
+pub extern "X11" fn XDefaultVisual(display: *Display, screen: c_int) *Visual;
+pub extern "X11" fn XDefaultDepth(display: *Display, screen: c_int) c_int;
+pub extern "X11" fn XCreateWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, depth: c_int, class: c_uint, visual: *Visual, value_mask: c_ulong, attributes: *XSetWindowAttributes) Window;
+pub extern "X11" fn XDestroyWindow(display: *Display, window: Window) c_int;
+pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
+pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
+pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
+
+pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
+pub extern "Xcomposite" fn XCompositeRedirectWindow(display: *Display, window: Window, update: c_int) void;
+pub extern "Xcomposite" fn XCompositeNameWindowPixmap(display: *Display, window: Window) Pixmap;
+
+pub extern "Xrender" fn XRenderFindVisualFormat(display: *Display, visual: *const Visual) ?*XRenderPictFormat;
+pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: XID, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
+pub extern "Xrender" fn XRenderFreePicture(display: *Display, picture: Picture) void;
+pub extern "Xrender" fn XRenderSetPictureTransform(display: *Display, picture: Picture, transform: *XTransform) void;
+pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, params: ?[*]XFixed, param_count: c_int) void;
+pub extern "Xrender" fn XRenderComposite(display: *Display, op: c_int, src: Picture, mask: Picture, dst: Picture, src_x: c_int, src_y: c_int, mask_x: c_int, mask_y: c_int, dst_x: c_int, dst_y: c_int, width: c_uint, height: c_uint) void;
+
+pub extern "Xdamage" fn XDamageQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
+pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: XID, level: c_int) Damage;
+pub extern "Xdamage" fn XDamageDestroy(display: *Display, damage: Damage) void;
+pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repair: XID, parts: XID) void;

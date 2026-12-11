@@ -128,7 +128,7 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const scale = win32.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
     const cells = layout.spaceCells(&assignment.counts);
 
-    for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |thumbnail, assigned_space, rank, index| {
+    for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |*thumbnail, assigned_space, rank, index| {
         // Hidden before it moves, or it shows at its new place until the next render hides it.
         if (thumbnail.cached_is_thumbnail_hidden) thumbnail.show(false);
         if (assigned_space) |space_index| {
@@ -139,7 +139,7 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
             }
         }
         // Sized too, since it may still have a space cell's size from before it left that space.
-        const size = handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(&thumbnail));
+        const size = handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(thumbnail));
         const position = layout.calculateThumbnailPosition(thumbnail.character_name, size.width, size.height, index, monitor_bounds, scale);
         hdwp = thumbnail.deferPlace(hdwp, position.x, position.y, size) orelse return;
     }

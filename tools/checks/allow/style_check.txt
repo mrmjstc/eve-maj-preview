@@ -121,3 +121,9 @@ namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's te
 
 # The Linux entry point logs as main.zig does, since both are the app's start.
 log-scope main_linux.zig Scoped("main")  # shares main.zig's scope
+
+# LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
+receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
+receiver thumbnail/window.zig pub fn deferPlace(self: *ThumbnailWindow  # resizes its live preview
+receiver thumbnail/window.zig pub fn resize(self: *ThumbnailWindow  # resizes its live preview
+receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview

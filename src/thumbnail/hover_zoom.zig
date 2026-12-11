@@ -1,6 +1,7 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
+const live_preview_mod = @import("../platform/live_preview.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -12,6 +13,7 @@ const zoom = @import("../layout/zoom.zig");
 const monitors = @import("../layout/monitors.zig");
 const log = @import("../log.zig");
 
+const LivePreview = live_preview_mod.LivePreview;
 const ThumbnailWindow = window.ThumbnailWindow;
 const Config = config_mod.Config;
 const FontCache = font_cache_mod.FontCache;
@@ -26,7 +28,7 @@ const Windows = struct {
 pub const HoverZoom = struct {
     /// Created on first use, then kept hidden between zooms.
     windows: ?Windows = null,
-    thumbnail_id: ?win32.HTHUMBNAIL = null,
+    live_preview: ?LivePreview = null,
     /// The client being shown; null while hidden.
     source_window: ?window_id.WindowId = null,
     /// Screen rect of the zoom while shown.
@@ -38,7 +40,7 @@ pub const HoverZoom = struct {
         if (self.source_window == thumbnail.source_window) return;
         self.hide();
         // A blank thumbnail has no picture to enlarge.
-        if (thumbnail.thumbnail_id == null) return;
+        if (thumbnail.live_preview == null) return;
 
         const windows = self.windows orelse blk: {
             const created = create(instance) catch |err| {
@@ -60,19 +62,10 @@ pub const HoverZoom = struct {
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
         const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
 
-        var thumbnail_id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(hwnd, thumbnail.source_window.toHwnd(), &thumbnail_id) != 0) {
-            slog.warn("Failed to register the hover zoom thumbnail for '{s}'", .{thumbnail.character_name});
+        self.live_preview = LivePreview.start(hwnd, thumbnail.source_window, size) catch |err| {
+            slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });
             return;
-        }
-        self.thumbnail_id = thumbnail_id;
-
-        const properties = window.thumbnailProperties(size, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);
-        if (win32.DwmUpdateThumbnailProperties(thumbnail_id, &properties) != 0) {
-            slog.warn("Failed to size the hover zoom thumbnail for '{s}'", .{thumbnail.character_name});
-            self.hide();
-            return;
-        }
+        };
 
         self.source_window = thumbnail.source_window;
         self.rect = rect;
@@ -105,8 +98,8 @@ pub const HoverZoom = struct {
             _ = win32.ShowWindow(windows.text_hwnd, win32.SW_HIDE);
             _ = win32.ShowWindow(windows.hwnd, win32.SW_HIDE);
         }
-        if (self.thumbnail_id) |id| _ = win32.DwmUnregisterThumbnail(id);
-        self.thumbnail_id = null;
+        if (self.live_preview) |preview| preview.stop();
+        self.live_preview = null;
         self.source_window = null;
     }
 
@@ -116,7 +109,7 @@ pub const HoverZoom = struct {
         const interaction = &config.interaction;
         if (!interaction.hover_zoom_enabled or interaction.click_through) return self.hide();
         for (thumbnails) |*thumbnail| {
-            if (thumbnail.source_window == shown and thumbnail.thumbnail_id != null and isHovered(thumbnail)) return;
+            if (thumbnail.source_window == shown and thumbnail.live_preview != null and isHovered(thumbnail)) return;
         }
         self.hide();
     }

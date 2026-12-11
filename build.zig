@@ -170,7 +170,7 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
     test_step.dependOn(&b.addRunArtifact(tests).step);
 }
 
-/// Built on Linux alone, as it links the system's libX11.
+/// Built on Linux alone, as it links the system's X11 libraries.
 fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
     const exe = b.addExecutable(.{
         .name = "eve-maj-preview",
@@ -181,7 +181,7 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
             .link_libc = true,
         }),
     });
-    exe.root_module.linkSystemLibrary("X11", .{});
+    for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
     linux_step.dependOn(&install.step);

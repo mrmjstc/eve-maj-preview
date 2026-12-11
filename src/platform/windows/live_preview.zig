@@ -1,0 +1,44 @@
+//! Windows' live preview: a DWM thumbnail, which DWM keeps drawn by itself.
+const win32 = @import("../win32.zig");
+const window_id = @import("../window_id.zig");
+const live_preview = @import("../live_preview.zig");
+
+const Size = live_preview.Size;
+const WindowId = window_id.WindowId;
+
+pub const Destination = win32.HWND;
+
+pub const LivePreview = struct {
+    id: win32.HTHUMBNAIL,
+
+    /// Shows `source`'s client area scaled to `size` in `destination`.
+    pub fn start(destination: Destination, source: WindowId, size: Size) !LivePreview {
+        var id: win32.HTHUMBNAIL = undefined;
+        if (win32.DwmRegisterThumbnail(destination, source.toHwnd(), &id) != 0) return error.DwmRegisterThumbnailFailed;
+        errdefer _ = win32.DwmUnregisterThumbnail(id);
+        const properties = thumbnailProperties(size, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);
+        if (win32.DwmUpdateThumbnailProperties(id, &properties) != 0) return error.DwmUpdateThumbnailPropertiesFailed;
+        return .{ .id = id };
+    }
+
+    pub fn resize(self: *LivePreview, size: Size) void {
+        const properties = thumbnailProperties(size, win32.DWM_TNP_RECTDESTINATION);
+        _ = win32.DwmUpdateThumbnailProperties(self.id, &properties);
+    }
+
+    pub fn stop(self: *const LivePreview) void {
+        _ = win32.DwmUnregisterThumbnail(self.id);
+    }
+};
+
+/// rcSource stays zeroed, meaning the whole source window.
+fn thumbnailProperties(size: Size, flags: u32) win32.DWM_THUMBNAIL_PROPERTIES {
+    return .{
+        .dwFlags = flags,
+        .rcDestination = .{ .left = 0, .top = 0, .right = size.width, .bottom = size.height },
+        .rcSource = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+        .opacity = 255,
+        .fVisible = win32.TRUE,
+        .fSourceClientAreaOnly = win32.TRUE,
+    };
+}

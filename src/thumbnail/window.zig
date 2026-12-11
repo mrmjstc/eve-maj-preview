@@ -1,7 +1,8 @@
-//! The two windows that show one client: its DWM thumbnail or a blank fill, and the layered text and border overlay over it.
+//! The two windows that show one client: its live preview or a blank fill, and the layered text and border overlay over it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const live_preview_mod = @import("../platform/live_preview.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_event = @import("../platform/window_event.zig");
@@ -15,8 +16,11 @@ const connections_mod = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
+const LivePreview = live_preview_mod.LivePreview;
 const ThumbnailState = config_mod.ThumbnailState;
 const slog = log.Scoped("thumbnail");
+
+pub const Size = live_preview_mod.Size;
 
 /// Shared with the hover zoom's windows.
 pub const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
@@ -32,7 +36,7 @@ pub const ThumbnailWindow = struct {
     /// The layered text and border overlay.
     text_hwnd: win32.HWND,
     /// Null while the thumbnail is blank; only applyLivePreview and dropLivePreview set it.
-    thumbnail_id: ?win32.HTHUMBNAIL = null,
+    live_preview: ?LivePreview = null,
     /// The roster client it shows.
     source_window: window_id.WindowId,
     /// Owned; ThumbnailSet frees it when it removes or renames the thumbnail.
@@ -160,8 +164,8 @@ pub const ThumbnailWindow = struct {
         topmost.restoreCeiling();
     }
 
-    /// Updates the DWM thumbnail's rect at once, since DeferWindowPos won't.
-    pub fn deferPlace(self: *const ThumbnailWindow, hdwp: win32.HDWP, x: i32, y: i32, size: ?Size) ?win32.HDWP {
+    /// Updates the live preview's rect at once, since DeferWindowPos won't.
+    pub fn deferPlace(self: *ThumbnailWindow, hdwp: win32.HDWP, x: i32, y: i32, size: ?Size) ?win32.HDWP {
         const width = if (size) |s| s.width else 0;
         const height = if (size) |s| s.height else 0;
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
@@ -172,38 +176,32 @@ pub const ThumbnailWindow = struct {
     }
 
     /// text_hwnd follows on its next render, through UpdateLayeredWindow.
-    pub fn resize(self: *const ThumbnailWindow, size: Size) void {
+    pub fn resize(self: *ThumbnailWindow, size: Size) void {
         // HWND_TOP doesn't compile against the non-allowzero HWND; SWP_NOZORDER ignores it anyway.
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, size.width, size.height, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         self.setThumbnailRect(size);
     }
 
-    /// Registers or drops the DWM preview to match cached_shows_live_preview, and repaints the fill under it.
+    /// Starts or stops the live preview to match cached_shows_live_preview, and repaints the fill under it.
     pub fn applyLivePreview(self: *ThumbnailWindow) !void {
         defer _ = win32.InvalidateRect(self.hwnd, null, win32.TRUE);
         if (!self.cached_shows_live_preview) return self.dropLivePreview();
-        if (self.thumbnail_id != null) return;
+        if (self.live_preview != null) return;
 
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetClientRect(self.hwnd, &rect))) return error.GetClientRectFailed;
-        var thumbnail_id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(self.hwnd, self.source_window.toHwnd(), &thumbnail_id) != 0) return error.DwmRegisterThumbnailFailed;
-        errdefer _ = win32.DwmUnregisterThumbnail(thumbnail_id);
-
-        const properties = thumbnailProperties(.{ .width = rect.right, .height = rect.bottom }, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);
-        if (win32.DwmUpdateThumbnailProperties(thumbnail_id, &properties) != 0) return error.DwmUpdateThumbnailPropertiesFailed;
-        self.thumbnail_id = thumbnail_id;
+        self.live_preview = try .start(self.hwnd, self.source_window, .{ .width = rect.right, .height = rect.bottom });
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
-        const id = self.thumbnail_id orelse return;
-        _ = win32.DwmUnregisterThumbnail(id);
-        self.thumbnail_id = null;
+        const preview = self.live_preview orelse return;
+        preview.stop();
+        self.live_preview = null;
     }
 
     /// For hwnd's WM_ERASEBKGND; black under a live preview, where it only shows before DWM's first frame.
     pub fn fillBackground(self: *const ThumbnailWindow, hdc: win32.HDC) void {
-        const color = if (self.thumbnail_id == null) self.cached_blank_color else 0;
+        const color = if (self.live_preview == null) self.cached_blank_color else 0;
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetClientRect(self.hwnd, &rect))) {
             slog.debug("Failed to read the size of '{s}' to fill its background", .{self.character_name});
@@ -217,14 +215,10 @@ pub const ThumbnailWindow = struct {
         _ = win32.FillRect(hdc, &rect, brush);
     }
 
-    fn setThumbnailRect(self: *const ThumbnailWindow, size: Size) void {
-        const id = self.thumbnail_id orelse return;
-        const properties = thumbnailProperties(size, win32.DWM_TNP_RECTDESTINATION);
-        _ = win32.DwmUpdateThumbnailProperties(id, &properties);
+    fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {
+        if (self.live_preview) |*preview| preview.resize(size);
     }
 };
-
-pub const Size = struct { width: i32, height: i32 };
 
 pub const CreateOptions = struct {
     position: config_mod.Position,
@@ -335,10 +329,10 @@ pub fn sourceHwnd(hwnd: win32.HWND) ?win32.HWND {
     return @ptrCast(win32.GetPropA(hwnd, SOURCE_HWND_PROP) orelse return null);
 }
 
-/// Render cache GDI objects first, and the DWM thumbnail before the window it draws into.
+/// Render cache GDI objects first, and the live preview before the window it draws into.
 pub fn destroy(thumbnail: *const ThumbnailWindow) void {
     thumbnail.render_cache.deinit();
-    if (thumbnail.thumbnail_id) |id| _ = win32.DwmUnregisterThumbnail(id);
+    if (thumbnail.live_preview) |preview| preview.stop();
     destroyHandles(.{ .hwnd = thumbnail.hwnd, .text_hwnd = thumbnail.text_hwnd });
 }
 
@@ -351,18 +345,6 @@ pub fn destroyHandles(handles: Handles) void {
 pub fn systemColor(config: *const config_mod.Config, auto_colors: *AutoColorStore, system_name: []const u8) u32 {
     if (system_name.len == 0) return config.shownColors().system_name_color;
     return auto_colors.systemNameColor(config, system_name);
-}
-
-/// rcSource stays zeroed, meaning the whole source window.
-pub fn thumbnailProperties(size: Size, flags: u32) win32.DWM_THUMBNAIL_PROPERTIES {
-    return .{
-        .dwFlags = flags,
-        .rcDestination = .{ .left = 0, .top = 0, .right = size.width, .bottom = size.height },
-        .rcSource = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
-        .opacity = 255,
-        .fVisible = win32.TRUE,
-        .fSourceClientAreaOnly = win32.TRUE,
-    };
 }
 
 /// Stores `other` in `hwnd`'s userdata; only the last error tells a previous 0 from a failure.

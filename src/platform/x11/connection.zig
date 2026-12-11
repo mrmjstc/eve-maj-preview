@@ -58,6 +58,8 @@ pub const Connection = struct {
     display: *xlib.Display,
     root: xlib.Window,
     atoms: Atoms,
+    /// Damage's first event code; null without the Composite and Damage extensions, which live previews need.
+    damage_event_base: ?c_int,
 
     /// Opens the display DISPLAY names.
     pub fn open() !Connection {
@@ -69,7 +71,7 @@ pub const Connection = struct {
         _ = xlib.XSelectInput(display, root, xlib.PropertyChangeMask);
         // A held hotkey then repeats as presses alone, rather than release-press pairs that look like new presses.
         if (xlib.XkbSetDetectableAutoRepeat(display, 1, null) == 0) slog.warn("Failed to make key repeats detectable, so a held hotkey fires as fresh presses", .{});
-        return .{ .display = display, .root = root, .atoms = .init(display) };
+        return .{ .display = display, .root = root, .atoms = .init(display), .damage_event_base = damageEventBase(display) };
     }
 
     pub fn close(self: *Connection) void {
@@ -144,6 +146,20 @@ pub fn setCurrent(connection: ?*Connection) void {
 
 pub fn current() ?*Connection {
     return g_connection;
+}
+
+fn damageEventBase(display: *xlib.Display) ?c_int {
+    var event_base: c_int = 0;
+    var error_base: c_int = 0;
+    if (xlib.XCompositeQueryExtension(display, &event_base, &error_base) == 0) {
+        slog.warn("Failed to find the X server's Composite extension, so thumbnails can't show clients", .{});
+        return null;
+    }
+    if (xlib.XDamageQueryExtension(display, &event_base, &error_base) == 0) {
+        slog.warn("Failed to find the X server's Damage extension, so thumbnails can't show clients", .{});
+        return null;
+    }
+    return event_base;
 }
 
 /// Debug, as a window closing between a scan and a request is routine.
