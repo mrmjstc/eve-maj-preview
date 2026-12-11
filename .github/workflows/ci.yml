@@ -37,3 +37,21 @@ jobs:
 
       - name: Run the unit tests
         run: zig build test
+
+  # Keeps the modules the tests cover free of Win32 calls, ahead of a Linux build.
+  linux-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Fetch dependencies
+        run: |
+          for i in 1 2 3; do zig build --fetch=all -Dtarget=x86_64-linux-musl && exit 0; done
+          exit 1
+
+      - name: Run the unit tests
+        run: zig build test -Dtarget=x86_64-linux-musl
