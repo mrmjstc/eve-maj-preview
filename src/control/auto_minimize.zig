@@ -1,6 +1,7 @@
 //! Minimizing EVE clients left inactive, and the hotkey and tray toggle for it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -11,6 +12,7 @@ const log = @import("../log.zig");
 
 const Config = config_mod.Config;
 const WindowId = window_id.WindowId;
+const MonitorId = monitor_id.MonitorId;
 const slog = log.Scoped("auto_minimize");
 
 /// How long a client gets to act on a minimize request before it's asked again; a busy one can take several ticks.
@@ -19,7 +21,7 @@ const MINIMIZE_RETRY_MS = 1000;
 /// App owns it, so a thumbnail set rebuild keeps it.
 pub const AutoMinimizer = struct {
     allocator: std.mem.Allocator,
-    last_focused_by_monitor: std.AutoHashMapUnmanaged(win32.HMONITOR, WindowId),
+    last_focused_by_monitor: std.AutoHashMapUnmanaged(MonitorId, WindowId),
     /// From the hotkey or tray, never saved; dropped once the setting it overrode changes.
     enabled_override: ?Override = null,
 
@@ -49,7 +51,7 @@ pub const AutoMinimizer = struct {
 
     /// Also true when the monitor has no live recorded client, sparing everyone there.
     fn isLastActiveOnItsMonitor(self: *const AutoMinimizer, clients: []const roster.Client, source: WindowId) bool {
-        const monitor = win32.MonitorFromWindow(source.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) orelse return true;
+        const monitor = MonitorId.forWindow(source) orelse return true;
         const last_active = self.last_focused_by_monitor.get(monitor) orelse return true;
         if (find(clients, last_active) == null) return true;
         return last_active == source;
@@ -68,10 +70,10 @@ pub const AutoMinimizer = struct {
 
     /// `source` took focus; pass only an EVE client, since focusing a window filter's app counts as EVE losing focus.
     pub fn recordFocus(self: *AutoMinimizer, source: WindowId) void {
-        const monitor = win32.MonitorFromWindow(source.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) orelse return;
+        const monitor = MonitorId.forWindow(source) orelse return;
 
         // A window that moved monitors must not stay recorded under its old one.
-        var stale: ?win32.HMONITOR = null;
+        var stale: ?MonitorId = null;
         var it = self.last_focused_by_monitor.iterator();
         while (it.next()) |entry| {
             if (entry.value_ptr.* == source and entry.key_ptr.* != monitor) {
@@ -120,12 +122,12 @@ pub const AutoMinimizer = struct {
         };
         // active_source is the literal foreground window, so it's non-null even on a non-EVE app.
         const focused_eve: ?WindowId = if (active_source) |focused| (if (isEveClient(clients, focused)) focused else null) else null;
-        const focused_monitor = if (focused_eve) |focused| win32.MonitorFromWindow(focused.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) else null;
+        const focused_monitor = if (focused_eve) |focused| MonitorId.forWindow(focused) else null;
 
         for (clients) |*client| {
             // A minimized window is parked off-screen and reports the wrong monitor, but the rules skip it before reading that.
             const is_on_other_monitor = if (focused_monitor) |monitor|
-                win32.MonitorFromWindow(client.window.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) != monitor
+                MonitorId.forWindow(client.window) != monitor
             else
                 false;
             const facts: minimize_rules.Client = .{

@@ -1,6 +1,7 @@
 //! The panels' ⋯ menu window: a borderless popup under the button, shared by the Client List and the History and Intel panels; main thread only.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const vk = @import("../platform/virtual_keys.zig");
@@ -167,8 +168,8 @@ pub const PanelMenu = struct {
         var left = self.button.right - panel_menu_look.WIDTH;
         var top = self.button.bottom + BUTTON_GAP;
         const corner: win32.POINT = .{ .x = self.button.left, .y = self.button.bottom };
-        const monitor = win32.nearestMonitor(corner) orelse return window.followPosition(left, top);
-        const work = win32.monitorWorkRect(monitor) orelse return window.followPosition(left, top);
+        const monitor = monitor_id.MonitorId.nearestTo(corner) orelse return window.followPosition(left, top);
+        const work = monitor.workRect() orelse return window.followPosition(left, top);
         if (top + height > work.bottom) top = self.button.top - BUTTON_GAP - height;
         left = std.math.clamp(left, work.left, @max(work.left, work.right - panel_menu_look.WIDTH));
         top = std.math.clamp(top, work.top, @max(work.top, work.bottom - height));

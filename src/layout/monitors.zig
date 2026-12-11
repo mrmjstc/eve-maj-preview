@@ -1,9 +1,11 @@
 //! Monitor bounds and DPI lookups.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
 const config = @import("../config.zig");
 const log = @import("../log.zig");
 
+const MonitorId = monitor_id.MonitorId;
 const slog = log.Scoped("monitors");
 
 const MonitorEnumData = struct {
@@ -14,10 +16,10 @@ const MonitorEnumData = struct {
 
 pub const MonitorPlacement = struct {
     bounds: win32.RECT,
-    monitor: win32.HMONITOR,
+    monitor: MonitorId,
 };
 
-pub const MonitorBounds = struct { bounds: win32.RECT, monitor: ?win32.HMONITOR };
+pub const MonitorBounds = struct { bounds: win32.RECT, monitor: ?MonitorId };
 
 const RectList = struct {
     /// Borrows monitorRects' caller's buffer.
@@ -27,7 +29,7 @@ const RectList = struct {
 
 /// Falls back to the primary monitor's bounds, with a null monitor, if the lookup fails.
 pub fn nearestMonitorBounds(hwnd: win32.HWND) MonitorBounds {
-    return monitorBounds(win32.MonitorFromWindow(hwnd, win32.MONITOR_DEFAULTTONEAREST));
+    return monitorBounds(.fromOptionalHmonitor(win32.MonitorFromWindow(hwnd, win32.MONITOR_DEFAULTTONEAREST)));
 }
 
 /// DPI of whichever monitor a window currently sits on; queried live, nothing to invalidate.
@@ -36,8 +38,8 @@ pub fn getWindowDpi(hwnd: win32.HWND) u32 {
 }
 
 /// `monitor`'s DPI, or the system DPI when there isn't one.
-pub fn dpiForMonitor(monitor: ?win32.HMONITOR) u32 {
-    return if (monitor) |m| getMonitorDpi(m) else defaultDpi();
+pub fn dpiForMonitor(monitor: ?MonitorId) u32 {
+    return if (monitor) |known| known.dpi() else defaultDpi();
 }
 
 /// Every monitor's full bounds, up to `buffer.len` of them, primary first; borrows from `buffer`.
@@ -58,10 +60,6 @@ pub fn monitorRects(buffer: []win32.RECT) []win32.RECT {
 
 pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement {
     return if (display.monitor_index) |monitor_index| getMonitorPlacement(monitor_index, display.use_monitor_work_area) else null;
-}
-
-fn getMonitorDpi(hmonitor: win32.HMONITOR) u32 {
-    return win32.monitorDpi(hmonitor);
 }
 
 fn defaultDpi() u32 {
@@ -98,20 +96,20 @@ fn getMonitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorP
 
     return .{
         .bounds = if (should_use_work_area) monitor_info.rcWork else monitor_info.rcMonitor,
-        .monitor = monitor,
+        .monitor = .fromHmonitor(monitor),
     };
 }
 
-fn monitorBounds(nearest: ?win32.HMONITOR) MonitorBounds {
+fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
     var bounds: win32.RECT = .{
         .left = 0,
         .top = 0,
         .right = win32.GetSystemMetrics(win32.SM_CXSCREEN),
         .bottom = win32.GetSystemMetrics(win32.SM_CYSCREEN),
     };
-    var monitor: ?win32.HMONITOR = null;
+    var monitor: ?MonitorId = null;
     if (nearest) |candidate| {
-        if (win32.monitorRect(candidate)) |rect| {
+        if (candidate.rect()) |rect| {
             bounds = rect;
             monitor = candidate;
         }

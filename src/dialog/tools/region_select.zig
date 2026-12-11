@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
+const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
@@ -289,8 +290,8 @@ pub const Overlay = struct {
     }
 
     fn monitorBoundsAt(self: *const Overlay, point: win32.POINT) win32.RECT {
-        const monitor = win32.nearestMonitor(point) orelse return self.session.virtual_screen;
-        return win32.monitorRect(monitor) orelse self.session.virtual_screen;
+        const monitor = monitor_id.MonitorId.nearestTo(point) orelse return self.session.virtual_screen;
+        return monitor.rect() orelse self.session.virtual_screen;
     }
 
     /// Switches to adjusting `rect` (edges, handles, Save/Cancel); used for Edit Region and once a fresh drag is released.
@@ -747,8 +748,8 @@ fn isBigEnough(rect: win32.RECT) bool {
 }
 
 fn dpiScaleAt(point: win32.POINT) f32 {
-    const monitor = win32.nearestMonitor(point) orelse return 1.0;
-    return win32.dpiToScale(win32.monitorDpi(monitor));
+    const monitor = monitor_id.MonitorId.nearestTo(point) orelse return 1.0;
+    return win32.dpiToScale(monitor.dpi());
 }
 
 fn firstInstalledFont(dc: win32.HDC, choices: []const FontChoice, height_px: i32) ?win32.HFONT {

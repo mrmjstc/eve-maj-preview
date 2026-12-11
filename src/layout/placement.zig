@@ -1,6 +1,7 @@
 //! Where each thumbnail goes: its thumbnail space's grid, its saved position, or the new-thumbnail row.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -141,7 +142,7 @@ pub const Layout = struct {
     fn thumbnailSizeCap(self: Layout, region: win32.RECT, should_limit: bool) ?RegionFitCap {
         if (!should_limit) return null;
         const center: win32.POINT = .{ .x = @divTrunc(region.left + region.right, 2), .y = @divTrunc(region.top + region.bottom, 2) };
-        const scale = dpiToScale(monitors.dpiForMonitor(win32.nearestMonitor(center)));
+        const scale = dpiToScale(monitors.dpiForMonitor(monitor_id.MonitorId.nearestTo(center)));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };
     }
 };

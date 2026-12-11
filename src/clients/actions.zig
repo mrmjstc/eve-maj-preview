@@ -1,6 +1,7 @@
 //! Actions on EVE clients: minimizing, closing, and moving them to saved positions.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
 const animation = @import("animation.zig");
@@ -39,13 +40,13 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     // Inside the title bar, since saved corners include the invisible resize border and can sit just off a screen edge.
     const probe: win32.POINT = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
-    const monitor = win32.nearestMonitor(probe) orelse return position;
-    const monitor_rect = win32.monitorRect(monitor) orelse return position;
+    const monitor = monitor_id.MonitorId.nearestTo(probe) orelse return position;
+    const monitor_rect = monitor.rect() orelse return position;
     if (!win32.isOnMonitor(probe)) return clampToRect(position, monitor_rect);
 
     // Windows rescales a DPI-unaware window's position when its corner lands on a monitor of another scale.
-    const corner_monitor = win32.nearestMonitor(.{ .x = position.x, .y = position.y }) orelse return position;
-    if (corner_monitor == monitor or win32.monitorDpi(corner_monitor) == win32.monitorDpi(monitor)) return position;
+    const corner_monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y }) orelse return position;
+    if (corner_monitor == monitor or corner_monitor.dpi() == monitor.dpi()) return position;
     return clampToRect(position, monitor_rect);
 }
 
