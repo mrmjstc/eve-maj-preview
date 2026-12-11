@@ -168,3 +168,10 @@ test {
         _ = @import("hotkeys/hook_bindings.zig");
     }
 }
+
+// Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
+test {
+    if (builtin.os.tag != .windows) {
+        _ = @import("platform/event_loop.zig");
+    }
+}
