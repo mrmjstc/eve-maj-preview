@@ -1,5 +1,6 @@
 //! Changes to cycle exclusions, check marks and hotkey-group membership.
 const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
 const config = @import("../config.zig");
@@ -9,10 +10,11 @@ const log = @import("../log.zig");
 
 const Commands = commands_mod.Commands;
 const ThumbnailSet = set.ThumbnailSet;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
-pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byWindow(.fromHwnd(source_hwnd)) orelse return;
+pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
+    const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
     // Exclusions are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
@@ -30,10 +32,10 @@ pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void 
     commands.roster.bumpByName(character_name);
 
     if (is_excluded and commands.live().exclusion.auto_minimize_excluded) {
-        animation.showClient(commands.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
+        animation.showClient(commands.live(), source.toHwnd(), win32.SW_FORCEMINIMIZE);
     }
 
-    commands.notifier.notify(.fromHwnd(source_hwnd), .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
+    commands.notifier.notify(source, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
 
     slog.info("Toggled cycle exclusion for {s}: {s}", .{
         character_name,
@@ -47,8 +49,8 @@ pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []cons
     slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
 }
 
-pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byWindow(.fromHwnd(source_hwnd)) orelse return;
+pub fn toggleCheckMark(commands: *const Commands, source: WindowId) void {
+    const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
     // Check marks are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
@@ -108,7 +110,7 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
 
     var group_label_buf: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
     const group_label = group.displayName(&group_label_buf, group_index);
-    commands.notifier.notify(.fromHwnd(thumbnail.source_hwnd), .{
+    commands.notifier.notify(thumbnail.source_window, .{
         .notification_type = .group_membership,
         .state = if (added) .added else .removed,
         .target = group_label,

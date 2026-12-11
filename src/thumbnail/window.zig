@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const state = @import("state.zig");
 const overlay = @import("overlay.zig");
@@ -32,7 +33,7 @@ pub const ThumbnailWindow = struct {
     /// Null while the thumbnail is blank; only applyLivePreview and dropLivePreview set it.
     thumbnail_id: ?win32.HTHUMBNAIL = null,
     /// The roster client it shows.
-    source_hwnd: win32.HWND,
+    source_window: window_id.WindowId,
     /// Owned; ThumbnailSet frees it when it removes or renames the thumbnail.
     character_name: []const u8,
     /// Owned; the roster client's system as last drawn, which ThumbnailSet replaces when it differs.
@@ -101,17 +102,17 @@ pub const ThumbnailWindow = struct {
         allocator.free(old_text);
     }
 
-    pub fn isFocused(self: *const ThumbnailWindow, active_source_hwnd: ?win32.HWND) bool {
-        return self.source_hwnd == active_source_hwnd;
+    pub fn isFocused(self: *const ThumbnailWindow, active_source: ?window_id.WindowId) bool {
+        return self.source_window == active_source;
     }
 
     /// Only a style-lookup key (stateVisual), never stored; `alerts` are its client's.
-    pub fn effectiveRenderState(self: *const ThumbnailWindow, active_source_hwnd: ?win32.HWND, alerts: *const stack.NotificationStack) ThumbnailState {
+    pub fn effectiveRenderState(self: *const ThumbnailWindow, active_source: ?window_id.WindowId, alerts: *const stack.NotificationStack) ThumbnailState {
         return state.renderState(.{
             .is_dragged = self.is_dragged,
             .has_alert = !alerts.isEmpty(),
-            .is_focused = self.isFocused(active_source_hwnd),
-            .is_minimized = win32.isWindowIconic(self.source_hwnd),
+            .is_focused = self.isFocused(active_source),
+            .is_minimized = win32.isWindowIconic(self.source_window.toHwnd()),
         });
     }
 
@@ -177,7 +178,7 @@ pub const ThumbnailWindow = struct {
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetClientRect(self.hwnd, &rect))) return error.GetClientRectFailed;
         var thumbnail_id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(self.hwnd, self.source_hwnd, &thumbnail_id) != 0) return error.DwmRegisterThumbnailFailed;
+        if (win32.DwmRegisterThumbnail(self.hwnd, self.source_window.toHwnd(), &thumbnail_id) != 0) return error.DwmRegisterThumbnailFailed;
         errdefer _ = win32.DwmUnregisterThumbnail(thumbnail_id);
 
         const properties = thumbnailProperties(.{ .width = rect.right, .height = rect.bottom }, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);

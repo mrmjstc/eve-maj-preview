@@ -1,6 +1,7 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const win32 = @import("../platform/win32.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -26,14 +27,14 @@ pub const HoverZoom = struct {
     windows: ?Windows = null,
     thumbnail_id: ?win32.HTHUMBNAIL = null,
     /// The client being shown; null while hidden.
-    source_hwnd: ?win32.HWND = null,
+    source_window: ?window_id.WindowId = null,
     /// Screen rect of the zoom while shown.
     rect: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     render_cache: overlay.RenderCache = .{},
 
     /// Cheap to repeat on every mouse move: does nothing while `thumbnail` is already shown.
     pub fn show(self: *HoverZoom, instance: win32.HINSTANCE, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, config: *const Config) void {
-        if (self.source_hwnd == thumbnail.source_hwnd) return;
+        if (self.source_window == thumbnail.source_window) return;
         self.hide();
         // A blank thumbnail has no picture to enlarge.
         if (thumbnail.thumbnail_id == null) return;
@@ -59,7 +60,7 @@ pub const HoverZoom = struct {
         const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
 
         var thumbnail_id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(hwnd, thumbnail.source_hwnd, &thumbnail_id) != 0) {
+        if (win32.DwmRegisterThumbnail(hwnd, thumbnail.source_window.toHwnd(), &thumbnail_id) != 0) {
             slog.warn("Failed to register the hover zoom thumbnail for '{s}'", .{thumbnail.character_name});
             return;
         }
@@ -72,7 +73,7 @@ pub const HoverZoom = struct {
             return;
         }
 
-        self.source_hwnd = thumbnail.source_hwnd;
+        self.source_window = thumbnail.source_window;
         self.rect = rect;
         _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, rect.left, rect.top, size.width, size.height, win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreCeiling();
@@ -84,13 +85,13 @@ pub const HoverZoom = struct {
 
     /// Call after any thumbnail's overlay is redrawn; ignores all but the zoomed one.
     pub fn renderOverlay(self: *HoverZoom, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
-        if (self.source_hwnd != thumbnail.source_hwnd) return;
+        if (self.source_window != thumbnail.source_window) return;
         self.drawOverlay(font_cache, thumbnail, settings, config);
     }
 
     /// Goes last in a batch that raises thumbnails, so none is ever composited above the zoom.
     pub fn deferRaise(self: *const HoverZoom, hdwp: win32.HDWP) ?win32.HDWP {
-        if (self.source_hwnd == null) return hdwp;
+        if (self.source_window == null) return hdwp;
         const windows = self.windows orelse return hdwp;
         // Picture first, so the text ends up above it.
         const after_picture = win32.deferRaiseTopmost(hdwp, windows.hwnd) orelse return null;
@@ -105,16 +106,16 @@ pub const HoverZoom = struct {
         }
         if (self.thumbnail_id) |id| _ = win32.DwmUnregisterThumbnail(id);
         self.thumbnail_id = null;
-        self.source_hwnd = null;
+        self.source_window = null;
     }
 
     /// Hides the zoom unless the cursor still rests on its live thumbnail; also run per tick, since a hidden or moved thumbnail sends no mouse leave.
     pub fn check(self: *HoverZoom, config: *const Config, thumbnails: []const ThumbnailWindow) void {
-        const source_hwnd = self.source_hwnd orelse return;
+        const shown = self.source_window orelse return;
         const interaction = &config.interaction;
         if (!interaction.hover_zoom_enabled or interaction.click_through) return self.hide();
         for (thumbnails) |*thumbnail| {
-            if (thumbnail.source_hwnd == source_hwnd and thumbnail.thumbnail_id != null and isHovered(thumbnail)) return;
+            if (thumbnail.source_window == shown and thumbnail.thumbnail_id != null and isHovered(thumbnail)) return;
         }
         self.hide();
     }

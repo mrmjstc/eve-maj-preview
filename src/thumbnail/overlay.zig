@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const format = @import("../util/format.zig");
@@ -479,15 +480,15 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
 }
 
 /// Reads what only the OS can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.
-pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source_hwnd: ?win32.HWND) RenderSettings {
+pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source: ?window_id.WindowId) RenderSettings {
     // Read live, so fonts and size track the monitor this window is on now.
     const dpi_scale = win32.dpiToScale(win32.GetDpiForWindow(thumbnail.hwnd));
     const size = overlaySize(config, thumbnail, dpi_scale);
     const now = clock.Ticks.now();
     return look.renderSettings(config, &.{
-        .state = thumbnail.effectiveRenderState(active_source_hwnd, readings.alerts),
+        .state = thumbnail.effectiveRenderState(active_source, readings.alerts),
         .is_shown = thumbnail.isShown(readings.alerts),
-        .is_focused = thumbnail.isFocused(active_source_hwnd),
+        .is_focused = thumbnail.isFocused(active_source),
         .marks = marks,
         .is_hidden_for_character = thumbnail.cached_is_thumbnail_hidden,
         .display_name = thumbnail.cached_display_name,

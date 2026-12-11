@@ -138,7 +138,7 @@ fn handleThumbnailShiftClick(running: *app.App, source_hwnd: win32.HWND) void {
         return;
     }
 
-    membership.toggleExclusion(&running.commands(), source_hwnd);
+    membership.toggleExclusion(&running.commands(), .fromHwnd(source_hwnd));
     // Now rather than on the next tick, so the exclusion shows at once.
     thumbnail_set.renderDirtyThumbnails(null);
 }
@@ -151,7 +151,7 @@ fn handleThumbnailCtrlClick(running: *app.App, source_hwnd: win32.HWND) void {
         return;
     }
 
-    membership.toggleCheckMark(&running.commands(), source_hwnd);
+    membership.toggleCheckMark(&running.commands(), .fromHwnd(source_hwnd));
     thumbnail_set.renderDirtyThumbnails(null);
 }
 

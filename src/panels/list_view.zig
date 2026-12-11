@@ -756,7 +756,7 @@ const PillColors = struct {
 /// The thumbnails' visibility and drag, from App's current set.
 pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
     const active_set = thumbnail_set orelse return .{};
-    return .{ .are_thumbnails_shown = active_set.thumbnailsShown(), .dragged_hwnd = active_set.draggedSourceHwnd() };
+    return .{ .are_thumbnails_shown = active_set.thumbnailsShown(), .dragged_hwnd = if (active_set.draggedSource()) |source| source.toHwnd() else null };
 }
 
 fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {

@@ -1,6 +1,6 @@
 //! Draws a thumbnail's overlay, and the hover zoom's copy of it, skipping a redraw when nothing it shows has changed.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -27,8 +27,8 @@ pub const Renderer = struct {
     }
 
     /// `readings` are the thumbnail's client's.
-    pub fn render(self: *Renderer, config: *const Config, thumbnail: *ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source_hwnd: ?win32.HWND) !void {
-        const settings = overlay.createRenderSettings(config, thumbnail, readings, marks, active_source_hwnd);
+    pub fn render(self: *Renderer, config: *const Config, thumbnail: *ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source: ?window_id.WindowId) !void {
+        const settings = overlay.createRenderSettings(config, thumbnail, readings, marks, active_source);
 
         if (thumbnail.render_cache.settings) |cached| {
             if (look.renderSettingsEqual(cached, settings)) return;

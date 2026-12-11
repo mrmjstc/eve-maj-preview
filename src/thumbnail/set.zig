@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -54,7 +55,7 @@ pub const ThumbnailSet = struct {
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
     drag_grab: ?DragGrab = null,
     /// The roster's active window as the thumbnails last showed it; only reconcileThumbnailStates writes it.
-    drawn_active_hwnd: ?win32.HWND = null,
+    drawn_active: ?window_id.WindowId = null,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     auto_colors: *AutoColorStore,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild; holds the game state the thumbnails draw.
@@ -140,7 +141,7 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn isHoverZoomShown(self: *const ThumbnailSet) bool {
-        return self.renderer.hover_zoom.source_hwnd != null;
+        return self.renderer.hover_zoom.source_window != null;
     }
 
     pub fn showHoverZoom(self: *ThumbnailSet, thumbnail: *const ThumbnailWindow) void {
@@ -176,7 +177,7 @@ pub const ThumbnailSet = struct {
             .is_excluded_from_cycle = self.exclusions.contains(thumbnail.character_name),
             .is_checked = self.check_marks.contains(thumbnail.character_name),
         };
-        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(.fromHwnd(thumbnail.source_hwnd)), marks, self.roster.activeHwnd());
+        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_window), marks, self.roster.active);
     }
 
     /// Logs a failure, with `context` in the message, instead of propagating it.
@@ -186,16 +187,16 @@ pub const ThumbnailSet = struct {
         };
     }
 
-    pub fn hasThumbnail(self: *const ThumbnailSet, source_hwnd: win32.HWND) bool {
-        return self.indexOfSource(source_hwnd) != null;
+    pub fn hasThumbnail(self: *const ThumbnailSet, source: window_id.WindowId) bool {
+        return self.indexOfSource(source) != null;
     }
 
     /// Returns whether a reflow is needed to refill the spaces.
     fn cleanupClosedThumbnails(self: *ThumbnailSet, closed_windows: []const scout.ClosedWindow) bool {
-        // By source_hwnd, not name: multiple windows can share a name (e.g. "EVE").
+        // By source window, not name: multiple windows can share a name (e.g. "EVE").
         var removed_any = false;
         for (closed_windows) |closed| {
-            const index = self.indexOfSource(closed.window.toHwnd()) orelse continue;
+            const index = self.indexOfSource(closed.window) orelse continue;
             slog.info("Cleaning up closed thumbnail for {s}", .{self.thumbnails.items[index].character_name});
             self.removeThumbnailAt(index);
             removed_any = true;
@@ -211,8 +212,8 @@ pub const ThumbnailSet = struct {
     }
 
     /// Don't keep the pointer across anything that adds or removes thumbnails.
-    pub fn getThumbnailBySourceHwnd(self: *ThumbnailSet, source_hwnd: win32.HWND) ?*ThumbnailWindow {
-        return &self.thumbnails.items[self.indexOfSource(source_hwnd) orelse return null];
+    pub fn getThumbnailBySource(self: *ThumbnailSet, source: window_id.WindowId) ?*ThumbnailWindow {
+        return &self.thumbnails.items[self.indexOfSource(source) orelse return null];
     }
 
     /// Don't keep the pointer across anything that adds or removes thumbnails.
@@ -230,7 +231,7 @@ pub const ThumbnailSet = struct {
 
         const hwnd_at_cursor = win32.WindowFromPoint(cursor) orelse return null;
         const source_hwnd = window.sourceHwnd(hwnd_at_cursor) orelse return null;
-        return self.getThumbnailBySourceHwnd(source_hwnd);
+        return self.getThumbnailBySource(.fromHwnd(source_hwnd));
     }
 
     /// After the character's group membership changed.
@@ -253,7 +254,7 @@ pub const ThumbnailSet = struct {
             if (thumbnail.is_dragged) continue;
 
             if (thumbnail.render_cache.settings) |cached| {
-                const session_minutes = self.roster.readingsOf(.fromHwnd(thumbnail.source_hwnd)).sessionMinutes(now);
+                const session_minutes = self.roster.readingsOf(thumbnail.source_window).sessionMinutes(now);
                 if (cached.show_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
             }
         }
@@ -326,18 +327,18 @@ pub const ThumbnailSet = struct {
 
     /// Takes up the roster's active window: redraws the thumbnails it left and reached, and shows any hidden while EVE had no focus.
     pub fn reconcileThumbnailStates(self: *ThumbnailSet) void {
-        const old_active = self.drawn_active_hwnd;
-        const active = self.roster.activeHwnd();
-        self.drawn_active_hwnd = active;
+        const old_active = self.drawn_active;
+        const active = self.roster.active;
+        self.drawn_active = active;
         const active_changed = old_active != active;
-        const any_eve_has_focus = if (active) |hwnd| self.roster.contains(.fromHwnd(hwnd)) else false;
+        const any_eve_has_focus = if (active) |focused| self.roster.contains(focused) else false;
         if (any_eve_has_focus) self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
 
         for (self.thumbnails.items) |*thumbnail| {
             // Losing focus hides only after the debounce timer, so only regaining it applies here.
             if (any_eve_has_focus and self.applyAutoVisibility(thumbnail, true)) thumbnail.needs_render = true;
 
-            if (active_changed and (thumbnail.source_hwnd == old_active or thumbnail.source_hwnd == active)) {
+            if (active_changed and (thumbnail.source_window == old_active or thumbnail.source_window == active)) {
                 thumbnail.needs_render = true;
             }
         }
@@ -379,7 +380,7 @@ pub const ThumbnailSet = struct {
     fn applyNameChanges(self: *ThumbnailSet, name_changes: []const scout.NameChange) bool {
         var has_login_change = false;
         for (name_changes) |change| {
-            const thumbnail = self.getThumbnailBySourceHwnd(change.window.toHwnd()) orelse continue;
+            const thumbnail = self.getThumbnailBySource(change.window) orelse continue;
 
             const was_generic = scout.isGenericCharacterName(change.old_name);
             const is_now_generic = scout.isGenericCharacterName(change.new_name);
@@ -402,9 +403,9 @@ pub const ThumbnailSet = struct {
     }
 
     /// The client whose thumbnail is being dragged; only one is at a time.
-    pub fn draggedSourceHwnd(self: *const ThumbnailSet) ?win32.HWND {
+    pub fn draggedSource(self: *const ThumbnailSet) ?window_id.WindowId {
         for (self.thumbnails.items) |*thumbnail| {
-            if (thumbnail.is_dragged) return thumbnail.source_hwnd;
+            if (thumbnail.is_dragged) return thumbnail.source_window;
         }
         return null;
     }
@@ -485,9 +486,9 @@ pub const ThumbnailSet = struct {
         self.destroyThumbnail(self.thumbnails.orderedRemove(index));
     }
 
-    fn indexOfSource(self: *const ThumbnailSet, source_hwnd: win32.HWND) ?usize {
+    fn indexOfSource(self: *const ThumbnailSet, source: window_id.WindowId) ?usize {
         for (self.thumbnails.items, 0..) |thumbnail, i| {
-            if (thumbnail.source_hwnd == source_hwnd) return i;
+            if (thumbnail.source_window == source) return i;
         }
         return null;
     }
@@ -524,7 +525,7 @@ pub const ThumbnailSet = struct {
     /// Redraws each thumbnail whose client changed, copying its system only when it differs, since replaceText drops the measured text sizes.
     fn followRoster(self: *ThumbnailSet) void {
         for (self.thumbnails.items) |*thumbnail| {
-            const client = self.roster.byWindow(.fromHwnd(thumbnail.source_hwnd)) orelse continue;
+            const client = self.roster.byWindow(thumbnail.source_window) orelse continue;
             if (client.revision == thumbnail.seen_revision) continue;
             if (!std.mem.eql(u8, thumbnail.system_name, client.system_name)) {
                 const copy = self.allocator.dupe(u8, client.system_name) catch |err| {
@@ -556,7 +557,7 @@ pub const ThumbnailSet = struct {
         var created_new = false;
 
         for (eve_windows) |eve_window| {
-            if (self.hasThumbnail(eve_window.window.toHwnd())) continue;
+            if (self.hasThumbnail(eve_window.window)) continue;
 
             const system_name = if (self.roster.byWindow(eve_window.window)) |client| client.system_name else "";
             self.createThumbnail(&eve_window, system_name) catch |err| {
@@ -591,7 +592,7 @@ pub const ThumbnailSet = struct {
         var thumbnail: ThumbnailWindow = .{
             .hwnd = handles.hwnd,
             .text_hwnd = handles.text_hwnd,
-            .source_hwnd = eve_window.window.toHwnd(),
+            .source_window = eve_window.window,
             .character_name = strings.character_name,
             .system_name = strings.system_name,
             .cached_group_badge_label = strings.group_badge_label,

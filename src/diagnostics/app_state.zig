@@ -70,7 +70,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
     for (sources.thumbnails, thumbnails) |*thumbnail, *entry| entry.* = .{
         .character_name = thumbnail.character_name,
         .hwnd = @intFromPtr(thumbnail.hwnd),
-        .source_hwnd = @intFromPtr(thumbnail.source_hwnd),
+        .source_hwnd = thumbnail.source_window.toInt(),
         .visibility = thumbnail.visibility_state,
         .is_hidden_by_character = thumbnail.cached_is_thumbnail_hidden,
         .group_badge = thumbnail.cached_group_badge_label,

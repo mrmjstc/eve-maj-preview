@@ -508,8 +508,8 @@ pub const App = struct {
     /// After discoverWindows; the thumbnails, the client list and auto-minimize.
     fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
         self.persistent.roster.expireAlerts(clock.Ticks.now());
-        const dragged_hwnd = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSourceHwnd() else null;
-        self.persistent.roster.refreshMinimized(.fromOptionalHwnd(dragged_hwnd));
+        const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
+        self.persistent.roster.refreshMinimized(dragged);
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
             thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
@@ -517,7 +517,7 @@ pub const App = struct {
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
         self.renderListWindow();
-        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.activeHwnd(), dragged_hwnd);
+        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.activeHwnd(), if (dragged) |source| source.toHwnd() else null);
     }
 
     /// Delivers what the chatlog worker found since the last tick.
@@ -822,7 +822,7 @@ pub const App = struct {
         if (self.persistent.auto_move.pending.items.len > 0) return true;
         if (self.persistent.cpu_priority.isSettling(now)) return true;
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
-        return thumbnail_set.draggedSourceHwnd() != null or thumbnail_set.isHoverZoomShown();
+        return thumbnail_set.draggedSource() != null or thumbnail_set.isHoverZoomShown();
     }
 
     /// Mirrors `windows` into the roster, and takes the foreground window as its active one.
