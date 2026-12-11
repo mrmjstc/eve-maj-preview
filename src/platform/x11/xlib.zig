@@ -8,6 +8,7 @@ pub const Bool = c_int;
 
 pub const Success = 0;
 pub const AnyPropertyType: Atom = 0;
+pub const XA_ATOM: Atom = 4;
 pub const XA_CARDINAL: Atom = 6;
 pub const XA_WINDOW: Atom = 33;
 
@@ -15,9 +16,14 @@ pub const DestroyNotify = 17;
 pub const UnmapNotify = 18;
 pub const MapNotify = 19;
 pub const PropertyNotify = 28;
+pub const ClientMessage = 33;
+
+pub const CurrentTime: Time = 0;
 
 pub const NoEventMask: c_long = 0;
 pub const StructureNotifyMask: c_long = 1 << 17;
+pub const SubstructureNotifyMask: c_long = 1 << 19;
+pub const SubstructureRedirectMask: c_long = 1 << 20;
 pub const PropertyChangeMask: c_long = 1 << 22;
 
 pub const XAnyEvent = extern struct {
@@ -49,11 +55,24 @@ pub const XDestroyWindowEvent = extern struct {
     window: Window,
 };
 
+/// `data` as its `l` member, the one EWMH messages use.
+pub const XClientMessageEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+    message_type: Atom,
+    format: c_int,
+    data: [5]c_long,
+};
+
 pub const XEvent = extern union {
     type: c_int,
     xany: XAnyEvent,
     xproperty: XPropertyEvent,
     xdestroywindow: XDestroyWindowEvent,
+    xclient: XClientMessageEvent,
     pad: [24]c_long,
 };
 
@@ -81,5 +100,6 @@ pub extern "X11" fn XFree(data: ?*anyopaque) c_int;
 pub extern "X11" fn XSelectInput(display: *Display, window: Window, mask: c_long) c_int;
 pub extern "X11" fn XPending(display: *Display) c_int;
 pub extern "X11" fn XNextEvent(display: *Display, event: *XEvent) c_int;
+pub extern "X11" fn XSendEvent(display: *Display, window: Window, propagate: Bool, event_mask: c_long, event: *XEvent) c_int;
 pub extern "X11" fn XFlush(display: *Display) c_int;
 pub extern "X11" fn XSetErrorHandler(handler: ?XErrorHandler) ?XErrorHandler;

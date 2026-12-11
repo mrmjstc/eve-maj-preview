@@ -8,17 +8,25 @@ const slog = log.Scoped("x11");
 const MAX_PROPERTY_UNITS = 1024;
 
 pub const Atoms = struct {
+    net_active_window: xlib.Atom,
     net_client_list: xlib.Atom,
+    net_close_window: xlib.Atom,
     net_wm_name: xlib.Atom,
     net_wm_pid: xlib.Atom,
+    net_wm_state: xlib.Atom,
+    net_wm_state_hidden: xlib.Atom,
     utf8_string: xlib.Atom,
     wm_name: xlib.Atom,
 
     fn init(display: *xlib.Display) Atoms {
         return .{
+            .net_active_window = xlib.XInternAtom(display, "_NET_ACTIVE_WINDOW", 0),
             .net_client_list = xlib.XInternAtom(display, "_NET_CLIENT_LIST", 0),
+            .net_close_window = xlib.XInternAtom(display, "_NET_CLOSE_WINDOW", 0),
             .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
             .net_wm_pid = xlib.XInternAtom(display, "_NET_WM_PID", 0),
+            .net_wm_state = xlib.XInternAtom(display, "_NET_WM_STATE", 0),
+            .net_wm_state_hidden = xlib.XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0),
             .utf8_string = xlib.XInternAtom(display, "UTF8_STRING", 0),
             .wm_name = xlib.XInternAtom(display, "WM_NAME", 0),
         };

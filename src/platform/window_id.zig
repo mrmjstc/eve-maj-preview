@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
 const x11_connection = @import("x11/connection.zig");
+const window_manager = @import("x11/window_manager.zig");
 
 /// A plain value, so it compares, hashes and copies like an integer; never 0 for a real window.
 pub const WindowId = enum(usize) {
@@ -37,17 +38,26 @@ pub const WindowId = enum(usize) {
     }
 
     pub fn isMinimized(self: WindowId) bool {
-        return win32.isWindowIconic(self.toHwnd());
+        if (builtin.os.tag == .windows) return win32.isWindowIconic(self.toHwnd());
+        const connection = x11_connection.current() orelse return false;
+        return window_manager.isMinimized(connection, self.toInt());
     }
 
     /// Asks the window's app to close it, as its close button would; the app may still refuse.
     pub fn requestClose(self: WindowId) !void {
-        if (!win32.toBool(win32.PostMessageA(self.toHwnd(), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
+        if (builtin.os.tag == .windows) {
+            if (!win32.toBool(win32.PostMessageA(self.toHwnd(), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
+            return;
+        }
+        const connection = x11_connection.current() orelse return error.MissingConnection;
+        try window_manager.requestClose(connection, self.toInt());
     }
 
     /// The window with focus, a client's or not; null when none has.
     pub fn foreground() ?WindowId {
-        return fromOptionalHwnd(win32.GetForegroundWindow());
+        if (builtin.os.tag == .windows) return fromOptionalHwnd(win32.GetForegroundWindow());
+        const connection = x11_connection.current() orelse return null;
+        return fromInt(window_manager.activeWindow(connection) orelse return null);
     }
 };
 
