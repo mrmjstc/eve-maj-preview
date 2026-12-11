@@ -8,6 +8,7 @@
 
 ### Fixed
 - Settings window stays above thumbnails and panels with Always on Top on
+- Blank thumbnails take up a character's unique colour when it logs in
 
 ## [1.0.10] - 2026-12-09
 

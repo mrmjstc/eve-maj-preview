@@ -73,7 +73,11 @@ pub const ThumbnailWindow = struct {
         self.cached_opacity = config.getCharacterOpacity(self.character_name);
         self.cached_shows_live_preview = config.showsLivePreview(self.character_name);
         const own_border = if (self.cached_border_colors) |colors| colors.active_border_color else null;
-        self.cached_blank_color = config.getBlankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
+        const blank_color = config.getBlankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
+        const has_blank_color_changed = blank_color != self.cached_blank_color;
+        self.cached_blank_color = blank_color;
+        // Painted only when the window is, so a login, which takes up the character's own colour, would keep the old fill.
+        if (has_blank_color_changed and self.live_preview == null) self.windows.repaint(self.backgroundColor());
     }
 
     /// Takes ownership of `new_text`; drops the render cache that borrows the old string before freeing it.
