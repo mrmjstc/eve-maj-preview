@@ -17,7 +17,7 @@ pub const ArgbWindow = struct {
     colormap: xlib.Colormap,
     gc: xlib.GC,
 
-    /// Shown and raised, clear until the first present; reports its exposures and button presses.
+    /// Hidden until mapped, and clear until the first present; reports its exposures and button presses.
     pub fn create(connection: *const Connection, position: popup_window.Position, size: Size, name: [*:0]const u8) !ArgbWindow {
         var info: xlib.XVisualInfo = undefined;
         if (xlib.XMatchVisualInfo(connection.display, xlib.XDefaultScreen(connection.display), ARGB_DEPTH, xlib.TrueColor, &info) == 0) return error.MissingArgbVisual;
@@ -38,7 +38,6 @@ pub const ArgbWindow = struct {
         errdefer _ = xlib.XDestroyWindow(connection.display, window);
         const gc = xlib.XCreateGC(connection.display, window, 0, null) orelse return error.CreateGcFailed;
         _ = xlib.XStoreName(connection.display, window, name);
-        _ = xlib.XMapRaised(connection.display, window);
         return .{ .window = window, .colormap = colormap, .gc = gc };
     }
 

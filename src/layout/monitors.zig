@@ -62,6 +62,24 @@ pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement
     return if (display.monitor_index) |monitor_index| getMonitorPlacement(monitor_index, display.use_monitor_work_area) else null;
 }
 
+/// `nearest`'s bounds, or the primary monitor's, with a null monitor, when there's none or its lookup fails.
+pub fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
+    var bounds: win32.RECT = .{
+        .left = 0,
+        .top = 0,
+        .right = win32.GetSystemMetrics(win32.SM_CXSCREEN),
+        .bottom = win32.GetSystemMetrics(win32.SM_CYSCREEN),
+    };
+    var monitor: ?MonitorId = null;
+    if (nearest) |candidate| {
+        if (candidate.rect()) |rect| {
+            bounds = rect;
+            monitor = candidate;
+        }
+    }
+    return .{ .bounds = bounds, .monitor = monitor };
+}
+
 fn defaultDpi() u32 {
     return win32.GetDpiForSystem();
 }
@@ -98,23 +116,6 @@ fn getMonitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorP
         .bounds = if (should_use_work_area) monitor_info.rcWork else monitor_info.rcMonitor,
         .monitor = .fromHmonitor(monitor),
     };
-}
-
-fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
-    var bounds: win32.RECT = .{
-        .left = 0,
-        .top = 0,
-        .right = win32.GetSystemMetrics(win32.SM_CXSCREEN),
-        .bottom = win32.GetSystemMetrics(win32.SM_CYSCREEN),
-    };
-    var monitor: ?MonitorId = null;
-    if (nearest) |candidate| {
-        if (candidate.rect()) |rect| {
-            bounds = rect;
-            monitor = candidate;
-        }
-    }
-    return .{ .bounds = bounds, .monitor = monitor };
 }
 
 fn rectEnumProc(_: win32.HMONITOR, _: ?win32.HDC, rect: ?*win32.RECT, lParam: win32.LPARAM) callconv(.c) win32.BOOL {

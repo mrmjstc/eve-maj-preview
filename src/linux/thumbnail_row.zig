@@ -2,21 +2,21 @@
 const std = @import("std");
 const fonts = @import("../platform/fonts.zig");
 const live_preview = @import("../platform/live_preview.zig");
-const window_id = @import("../platform/window_id.zig");
 const text = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const window_id = @import("../platform/window_id.zig");
 const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
-const argb_window = @import("../platform/x11/argb_window.zig");
-const popup_window = @import("../platform/x11/popup_window.zig");
 const window_manager = @import("../platform/x11/window_manager.zig");
 const scout = @import("../clients/scout.zig");
 const draw = @import("../thumbnail/draw.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
-const ArgbWindow = argb_window.ArgbWindow;
 const Connection = connection_mod.Connection;
 const LivePreview = live_preview.LivePreview;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const Pair = thumbnail_windows.Pair;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_row");
 
@@ -35,18 +35,14 @@ const NAME_BACKGROUND_COLOR = 0xA0000000;
 const NAME_CORNER_RADIUS = 4;
 /// Long enough for "EVE - " plus any character name, as the scout keeps them.
 const MAX_NAME_LENGTH = 64;
-const PIXEL_COUNT = @as(usize, SIZE.width) * SIZE.height;
 
 const Thumbnail = struct {
     source: WindowId,
-    /// The picture's window.
-    window: xlib.Window,
+    windows: Pair,
     /// Null when the client couldn't be shown, leaving the picture black.
     preview: ?LivePreview,
-    /// Null when it couldn't be created, leaving the picture bare.
-    overlay: ?ArgbWindow,
-    /// The overlay as last drawn, presented again when it's exposed; owned, freed in ThumbnailRow.clear.
-    pixels: []u32,
+    /// The overlay as last drawn, presented again when it's exposed; null until the first draw.
+    bitmap: ?OverlayBitmap = null,
     name_buffer: [MAX_NAME_LENGTH]u8 = undefined,
     name_length: usize = 0,
 
@@ -80,12 +76,12 @@ pub const ThumbnailRow = struct {
         self.clear();
         for (windows, 0..) |client, index| {
             const left: i32 = @intCast(GAP + index * (SIZE.width + GAP));
-            self.add(client, .{ .x = left, .y = GAP }) catch |err| slog.err("Failed to show a thumbnail for '{s}': {}", .{ client.character_name, err });
+            self.add(client, left) catch |err| slog.err("Failed to show a thumbnail for '{s}': {}", .{ client.character_name, err });
         }
         self.drawOverlays(active);
     }
 
-    pub fn drawOverlays(self: *const ThumbnailRow, active: ?WindowId) void {
+    pub fn drawOverlays(self: *ThumbnailRow, active: ?WindowId) void {
         for (self.thumbnails.items) |*thumbnail| self.drawOverlay(thumbnail, thumbnail.source == active);
     }
 
@@ -93,39 +89,34 @@ pub const ThumbnailRow = struct {
     pub fn handleEvent(self: *const ThumbnailRow, event: *const xlib.XEvent) void {
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.preview) |*preview| preview.handleEvent(event);
-            const overlay_window = if (thumbnail.overlay) |overlay| overlay.window else xlib.None;
             const window = event.xany.window;
-            if (window != thumbnail.window and window != overlay_window) continue;
+            if (!thumbnail.windows.owns(window)) continue;
             switch (event.type) {
                 xlib.Expose => {
-                    if (window == thumbnail.window) {
+                    if (window == thumbnail.windows.picture) {
                         if (thumbnail.preview) |*preview| preview.draw(self.connection);
-                    } else self.present(thumbnail);
+                    } else if (thumbnail.bitmap) |*bitmap| thumbnail.windows.present(bitmap, 255);
                 },
-                xlib.ButtonPress => window_manager.activate(self.connection, thumbnail.source.toInt()) catch |err| slog.err("Failed to activate '{s}': {}", .{ thumbnail.name(), err }),
+                xlib.ButtonPress => {
+                    const source = thumbnail_windows.sourceOf(window) orelse thumbnail.source;
+                    window_manager.activate(self.connection, source.toInt()) catch |err| slog.err("Failed to activate '{s}': {}", .{ thumbnail.name(), err });
+                },
                 else => {},
             }
         }
     }
 
-    fn add(self: *ThumbnailRow, client: scout.EveWindow, position: popup_window.Position) !void {
-        const window = try popup_window.create(self.connection, position, SIZE, "EVE-Maj Preview thumbnail");
-        errdefer popup_window.destroy(self.connection, window);
-        const preview = LivePreview.start(window, client.window, SIZE) catch |err| blk: {
+    fn add(self: *ThumbnailRow, client: scout.EveWindow, left: i32) !void {
+        const windows: Pair = try .create(self.allocator, .{ .title = client.character_name, .x = left, .y = GAP, .size = SIZE, .is_click_through = false, .source = client.window });
+        errdefer windows.destroy();
+        const preview = LivePreview.start(windows.picture, client.window, SIZE) catch |err| blk: {
             slog.warn("Failed to show '{s}' live in its thumbnail: {}", .{ client.character_name, err });
             break :blk null;
         };
         errdefer if (preview) |shown| shown.stop();
-        // Created after the picture, so it stacks above it.
-        const overlay = ArgbWindow.create(self.connection, position, SIZE, "EVE-Maj Preview thumbnail text") catch |err| blk: {
-            slog.warn("Failed to create the text overlay for '{s}': {}", .{ client.character_name, err });
-            break :blk null;
-        };
-        errdefer if (overlay) |created| created.destroy(self.connection);
-        const pixels = try self.allocator.alloc(u32, PIXEL_COUNT);
-        errdefer self.allocator.free(pixels);
+        windows.show(true);
 
-        var thumbnail: Thumbnail = .{ .source = client.window, .window = window, .preview = preview, .overlay = overlay, .pixels = pixels };
+        var thumbnail: Thumbnail = .{ .source = client.window, .windows = windows, .preview = preview };
         thumbnail.name_length = @min(client.character_name.len, MAX_NAME_LENGTH);
         @memcpy(thumbnail.name_buffer[0..thumbnail.name_length], client.character_name[0..thumbnail.name_length]);
         try self.thumbnails.append(self.allocator, thumbnail);
@@ -133,31 +124,28 @@ pub const ThumbnailRow = struct {
 
     fn clear(self: *ThumbnailRow) void {
         for (self.thumbnails.items) |thumbnail| {
-            if (thumbnail.overlay) |overlay| overlay.destroy(self.connection);
+            if (thumbnail.bitmap) |bitmap| bitmap.deinit();
             if (thumbnail.preview) |preview| preview.stop();
-            popup_window.destroy(self.connection, thumbnail.window);
-            self.allocator.free(thumbnail.pixels);
+            thumbnail.windows.destroy();
         }
         self.thumbnails.clearRetainingCapacity();
     }
 
-    fn drawOverlay(self: *const ThumbnailRow, thumbnail: *const Thumbnail, is_active: bool) void {
-        const canvas: pixel_buffer.Canvas = .{ .pixels = thumbnail.pixels.ptr, .width = SIZE.width, .height = SIZE.height };
-        @memset(thumbnail.pixels, 0);
+    fn drawOverlay(self: *const ThumbnailRow, thumbnail: *Thumbnail, is_active: bool) void {
+        const bitmap = OverlayBitmap.ensureSize(&thumbnail.bitmap, SIZE.width, SIZE.height) catch |err| {
+            slog.warn("Failed to make the overlay of '{s}': {}", .{ thumbnail.name(), err });
+            return;
+        };
+        bitmap.clear();
+        const canvas = bitmap.canvas();
         pixel_buffer.drawRectOutline(canvas, 0, 0, SIZE.width, SIZE.height, BORDER_THICKNESS, if (is_active) ACTIVE_BORDER_COLOR else INACTIVE_BORDER_COLOR);
         if (self.name_font.handle) |font| {
-            var pen: text.Pen = .init(canvas);
+            var pen = thumbnail_windows.penFor(bitmap);
             defer pen.deinit();
             const dimensions = draw.measureText(&pen, font, thumbnail.name());
             draw.fillTextBackground(canvas, NAME_INSET, NAME_INSET, dimensions.width, dimensions.height, NAME_BACKGROUND_COLOR, NAME_CORNER_RADIUS, .full);
             draw.renderText(&pen, font, thumbnail.name(), NAME_INSET, NAME_INSET, NAME_COLOR);
         }
-        self.present(thumbnail);
-    }
-
-    fn present(self: *const ThumbnailRow, thumbnail: *const Thumbnail) void {
-        const overlay = thumbnail.overlay orelse return;
-        const canvas: pixel_buffer.Canvas = .{ .pixels = thumbnail.pixels.ptr, .width = SIZE.width, .height = SIZE.height };
-        overlay.present(self.connection, canvas) catch |err| slog.warn("Failed to show the text overlay for '{s}': {}", .{ thumbnail.name(), err });
+        thumbnail.windows.present(bitmap, 255);
     }
 };

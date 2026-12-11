@@ -1,9 +1,8 @@
 //! The two windows that show one client: its live preview or a blank fill, and the layered text and border overlay over it.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
-const topmost = @import("../platform/topmost.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
@@ -22,19 +21,11 @@ const slog = log.Scoped("thumbnail");
 
 pub const Size = live_preview_mod.Size;
 
-/// Shared with the hover zoom's windows.
-pub const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
-pub const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
-/// The window property on both windows that holds the source client's HWND.
-const SOURCE_HWND_PROP = "SOURCE_HWND";
-
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };
 
 pub const ThumbnailWindow = struct {
-    hwnd: win32.HWND,
-    /// The layered text and border overlay.
-    text_hwnd: win32.HWND,
+    windows: thumbnail_windows.Pair,
     /// Null while the thumbnail is blank; only applyLivePreview and dropLivePreview set it.
     live_preview: ?LivePreview = null,
     /// The roster client it shows.
@@ -140,57 +131,40 @@ pub const ThumbnailWindow = struct {
 
     /// Whether `screen`, a point on the screen, lands on the thumbnail while it's on screen.
     pub fn containsPoint(self: *const ThumbnailWindow, screen: window_event.Point) bool {
-        if (!win32.isWindowVisible(self.hwnd)) return false;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(self.hwnd, &rect))) return false;
+        if (!self.windows.isShown()) return false;
+        const rect = self.windows.screenRect() orelse return false;
         return screen.x >= rect.left and screen.x < rect.right and screen.y >= rect.top and screen.y < rect.bottom;
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
-        // Never activated: becoming the foreground window would take focus from the client.
-        const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
-        // Every render calls this, and ShowWindow is a slow kernel call even when nothing changes.
-        if (win32.isWindowVisible(self.hwnd) != is_shown) topmost.show(self.hwnd, show_command);
-        if (win32.isWindowVisible(self.text_hwnd) != is_shown) topmost.show(self.text_hwnd, show_command);
+        self.windows.show(is_shown);
     }
 
-    /// Keeps the text overlay above the thumbnail.
     pub fn moveTo(self: *const ThumbnailWindow, x: i32, y: i32, size: ?Size) void {
-        const width = if (size) |s| s.width else 0;
-        const height = if (size) |s| s.height else 0;
-        const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
-        _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        _ = win32.SetWindowPos(self.text_hwnd, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE);
-        topmost.restoreCeiling();
+        self.windows.moveTo(x, y, size);
     }
 
-    /// Updates the live preview's rect at once, since DeferWindowPos won't.
-    pub fn deferPlace(self: *ThumbnailWindow, hdwp: win32.HDWP, x: i32, y: i32, size: ?Size) ?win32.HDWP {
-        const width = if (size) |s| s.width else 0;
-        const height = if (size) |s| s.height else 0;
-        const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
-        const after_thumbnail = win32.DeferWindowPos(hdwp, self.hwnd, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE) orelse return null;
-        const after_text = win32.DeferWindowPos(after_thumbnail, self.text_hwnd, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) orelse return null;
+    /// Updates the live preview's rect at once, since the batch won't; false once the batch has failed.
+    pub fn deferPlace(self: *ThumbnailWindow, batch: *thumbnail_windows.Batch, x: i32, y: i32, size: ?Size) bool {
+        if (!batch.place(&self.windows, x, y, size)) return false;
         if (size) |s| self.setThumbnailRect(s);
-        return after_text;
+        return true;
     }
 
-    /// text_hwnd follows on its next render, through UpdateLayeredWindow.
+    /// The overlay follows on its next render.
     pub fn resize(self: *ThumbnailWindow, size: Size) void {
-        // HWND_TOP doesn't compile against the non-allowzero HWND; SWP_NOZORDER ignores it anyway.
-        _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, size.width, size.height, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+        self.windows.resize(size);
         self.setThumbnailRect(size);
     }
 
     /// Starts or stops the live preview to match cached_shows_live_preview, and repaints the fill under it.
     pub fn applyLivePreview(self: *ThumbnailWindow) !void {
-        defer _ = win32.InvalidateRect(self.hwnd, null, win32.TRUE);
+        defer self.windows.repaint(self.backgroundColor());
         if (!self.cached_shows_live_preview) return self.dropLivePreview();
         if (self.live_preview != null) return;
 
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(self.hwnd, &rect))) return error.GetClientRectFailed;
-        self.live_preview = try .start(self.hwnd, self.source_window, .{ .width = rect.right, .height = rect.bottom });
+        const size = self.windows.clientSize() orelse return error.GetClientRectFailed;
+        self.live_preview = try .start(self.windows.picture, self.source_window, size);
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
@@ -199,20 +173,14 @@ pub const ThumbnailWindow = struct {
         self.live_preview = null;
     }
 
-    /// For hwnd's WM_ERASEBKGND; black under a live preview, where it only shows before DWM's first frame.
+    /// For the picture's WM_ERASEBKGND; black under a live preview, where it only shows before DWM's first frame.
     pub fn fillBackground(self: *const ThumbnailWindow, hdc: win32.HDC) void {
-        const color = if (self.live_preview == null) self.cached_blank_color else 0;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(self.hwnd, &rect))) {
-            slog.debug("Failed to read the size of '{s}' to fill its background", .{self.character_name});
-            return;
-        }
-        const brush: win32.HBRUSH = @ptrCast(win32.GetStockObject(win32.DC_BRUSH) orelse {
-            slog.debug("Failed to get the DC brush to fill the background of '{s}'", .{self.character_name});
-            return;
-        });
-        _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
-        _ = win32.FillRect(hdc, &rect, brush);
+        if (!self.windows.fillBackground(hdc, self.backgroundColor())) slog.debug("Failed to fill the background of '{s}'", .{self.character_name});
+    }
+
+    /// The blank fill, or black under a live preview.
+    pub fn backgroundColor(self: *const ThumbnailWindow) u32 {
+        return if (self.live_preview == null) self.cached_blank_color else 0;
     }
 
     fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {
@@ -220,135 +188,15 @@ pub const ThumbnailWindow = struct {
     }
 };
 
-pub const CreateOptions = struct {
-    position: config_mod.Position,
-    size: Size,
-    opacity: u8,
-    is_click_through: bool,
-};
-
-pub const Handles = struct {
-    hwnd: win32.HWND,
-    text_hwnd: win32.HWND,
-};
-
-/// Passed in, since input handling sits above thumbnail/.
-pub const Procs = struct {
-    thumbnail: win32.WNDPROC,
-    text: win32.WNDPROC,
-};
-
-/// Kept apart from the text class's, so a retry after that one failed doesn't register this twice.
-var g_has_registered_thumbnail_class: bool = false;
-/// Set once TEXT_WINDOW_CLASS_NAME registers.
-var g_has_registered_text_class: bool = false;
-
-/// Once per process, since window classes outlive any one ThumbnailSet.
-pub fn registerClasses(instance: win32.HINSTANCE, window_procedures: Procs) !void {
-    if (!g_has_registered_thumbnail_class) {
-        // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
-        const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
-        // Owned by the class once registered.
-        gdi_overlay.registerWindowClass(instance, window_procedures.thumbnail, WINDOW_CLASS_NAME, thumbnail_background_brush) catch |err| {
-            _ = win32.DeleteObject(thumbnail_background_brush);
-            return err;
-        };
-        g_has_registered_thumbnail_class = true;
-    }
-    if (!g_has_registered_text_class) {
-        // No background brush for a layered window.
-        try gdi_overlay.registerWindowClass(instance, window_procedures.text, TEXT_WINDOW_CLASS_NAME, null);
-        g_has_registered_text_class = true;
-    }
-}
-
-/// Both windows stay hidden until the first render shows them; applyLivePreview adds the DWM preview.
-pub fn create(allocator: std.mem.Allocator, instance: win32.HINSTANCE, source_hwnd: win32.HWND, character_name: []const u8, options: CreateOptions) !Handles {
-    const position = options.position;
-    const size = options.size;
-    const window_title = try allocator.dupeSentinel(u8, character_name, 0);
-    defer allocator.free(window_title);
-
-    // Both windows, since the topmost text_hwnd is the one that gets mouse messages.
-    const click_through_style: win32.DWORD = if (options.is_click_through) win32.WS_EX_TRANSPARENT else 0;
-
-    const hwnd = win32.CreateWindowExA(
-        win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_LAYERED | win32.WS_EX_NOACTIVATE | click_through_style,
-        WINDOW_CLASS_NAME,
-        window_title.ptr,
-        win32.WS_POPUP,
-        position.x,
-        position.y,
-        size.width,
-        size.height,
-        null,
-        null,
-        instance,
-        null,
-    ) orelse return error.CreateWindowFailed;
-    errdefer _ = win32.DestroyWindow(hwnd);
-
-    if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, options.opacity, win32.LWA_ALPHA))) return error.SetLayeredWindowAttributesFailed;
-
-    // Its own error name, since the error is the log's only clue to which window failed.
-    const text_hwnd = win32.CreateWindowExA(
-        win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | click_through_style,
-        TEXT_WINDOW_CLASS_NAME,
-        window_title.ptr,
-        win32.WS_POPUP,
-        position.x,
-        position.y,
-        size.width,
-        size.height,
-        null,
-        null,
-        instance,
-        null,
-    ) orelse return error.CreateTextWindowFailed;
-    errdefer _ = win32.DestroyWindow(text_hwnd);
-
-    // Clicks resolve the source client through SOURCE_HWND; each window's userdata points at the other for drags.
-    if (!win32.toBool(win32.SetPropA(hwnd, SOURCE_HWND_PROP, source_hwnd))) return error.SetPropFailed;
-    if (!win32.toBool(win32.SetPropA(text_hwnd, SOURCE_HWND_PROP, source_hwnd))) return error.SetPropFailed;
-    try link(hwnd, text_hwnd);
-    try link(text_hwnd, hwnd);
-
-    return .{ .hwnd = hwnd, .text_hwnd = text_hwnd };
-}
-
-/// Shows the text overlay once its first render is in place, so it never flashes up empty.
-pub fn showText(handles: Handles, position: config_mod.Position, size: Size) void {
-    _ = win32.SetWindowPos(handles.text_hwnd, win32.HWND_TOPMOST, position.x, position.y, size.width, size.height, win32.SWP_NOACTIVATE);
-    _ = win32.ShowWindow(handles.text_hwnd, win32.SW_SHOWNA);
-    topmost.restoreCeiling();
-    _ = win32.UpdateWindow(handles.text_hwnd);
-}
-
-/// The client a thumbnail or its text overlay shows, from the property create sets; null for any other window.
-pub fn sourceHwnd(hwnd: win32.HWND) ?win32.HWND {
-    return @ptrCast(win32.GetPropA(hwnd, SOURCE_HWND_PROP) orelse return null);
-}
-
-/// Render cache GDI objects first, and the live preview before the window it draws into.
+/// Render cache bitmap first, and the live preview before the window it draws into.
 pub fn destroy(thumbnail: *const ThumbnailWindow) void {
     thumbnail.render_cache.deinit();
     if (thumbnail.live_preview) |preview| preview.stop();
-    destroyHandles(.{ .hwnd = thumbnail.hwnd, .text_hwnd = thumbnail.text_hwnd });
-}
-
-pub fn destroyHandles(handles: Handles) void {
-    _ = win32.DestroyWindow(handles.text_hwnd);
-    _ = win32.DestroyWindow(handles.hwnd);
+    thumbnail.windows.destroy();
 }
 
 /// The configured colour while `system_name` is empty, i.e. unknown.
 pub fn systemColor(config: *const config_mod.Config, auto_colors: *AutoColorStore, system_name: []const u8) u32 {
     if (system_name.len == 0) return config.shownColors().system_name_color;
     return auto_colors.systemNameColor(config, system_name);
-}
-
-/// Stores `other` in `hwnd`'s userdata; only the last error tells a previous 0 from a failure.
-fn link(hwnd: win32.HWND, other: win32.HWND) !void {
-    win32.SetLastError(0);
-    if (win32.SetWindowLongPtrA(hwnd, win32.GWLP_USERDATA, win32.hwndToUserData(other)) == 0 and win32.GetLastError() != 0) return error.SetWindowLongPtrFailed;
 }

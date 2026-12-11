@@ -578,11 +578,10 @@ fn unsavedThumbnails(window: *Window, context: *ui.Frame, map: *ScreenMap, profi
         if (profile.ptr.isThumbnailHidden(name)) continue;
         if (spaces.spaceFor(profile.ptr, name) != null) continue;
         if (profile.ptr.findCharacterConst(name)) |character| if (character.position != null) continue;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(thumbnail.hwnd, &rect))) {
+        const rect = thumbnail.windows.screenRect() orelse {
             slog.debug("Failed to read the thumbnail rect of '{s}'", .{name});
             continue;
-        }
+        };
         const box = map.frame.visibleBox(rect) orelse continue;
         try map.addSavedPosition(context, box);
     }

@@ -1,4 +1,4 @@
-//! The Xlib, Composite, Render and Damage declarations the app uses, mirroring their C headers.
+//! The Xlib, Composite, Render, Damage and XFixes declarations the app uses, mirroring their C headers.
 pub const Display = opaque {};
 pub const Visual = opaque {};
 pub const Screen = opaque {};
@@ -13,6 +13,7 @@ pub const Pixmap = XID;
 pub const Colormap = XID;
 pub const Picture = XID;
 pub const Damage = XID;
+pub const XserverRegion = XID;
 pub const GC = *opaque {};
 
 pub const None: XID = 0;
@@ -54,6 +55,9 @@ pub const CWColormap: c_ulong = 1 << 13;
 pub const CWBackPixel: c_ulong = 1 << 1;
 pub const CWOverrideRedirect: c_ulong = 1 << 9;
 pub const CWEventMask: c_ulong = 1 << 11;
+pub const IsViewable = 2;
+pub const PropModeReplace = 0;
+pub const ShapeInput = 2;
 
 pub const CompositeRedirectAutomatic = 0;
 pub const PictOpSrc = 1;
@@ -302,6 +306,15 @@ pub extern "X11" fn XFreeGC(display: *Display, gc: GC) c_int;
 pub extern "X11" fn XInitImage(image: *XImage) c_int;
 pub extern "X11" fn XPutImage(display: *Display, drawable: XID, gc: GC, image: *XImage, src_x: c_int, src_y: c_int, dest_x: c_int, dest_y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
+pub extern "X11" fn XUnmapWindow(display: *Display, window: Window) c_int;
+pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: c_int) c_int;
+pub extern "X11" fn XResizeWindow(display: *Display, window: Window, width: c_uint, height: c_uint) c_int;
+pub extern "X11" fn XMoveResizeWindow(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint) c_int;
+pub extern "X11" fn XRaiseWindow(display: *Display, window: Window) c_int;
+pub extern "X11" fn XSetWindowBackground(display: *Display, window: Window, background_pixel: c_ulong) c_int;
+pub extern "X11" fn XClearArea(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, exposures: Bool) c_int;
+pub extern "X11" fn XChangeProperty(display: *Display, window: Window, property: Atom, type: Atom, format: c_int, mode: c_int, data: [*]const u8, element_count: c_int) c_int;
+pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property: Atom) c_int;
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
 pub extern "Xcomposite" fn XCompositeRedirectWindow(display: *Display, window: Window, update: c_int) void;
@@ -318,3 +331,7 @@ pub extern "Xdamage" fn XDamageQueryExtension(display: *Display, event_base: *c_
 pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: XID, level: c_int) Damage;
 pub extern "Xdamage" fn XDamageDestroy(display: *Display, damage: Damage) void;
 pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repair: XID, parts: XID) void;
+
+pub extern "Xfixes" fn XFixesCreateRegion(display: *Display, rectangles: ?[*]XRectangle, rectangle_count: c_int) XserverRegion;
+pub extern "Xfixes" fn XFixesDestroyRegion(display: *Display, region: XserverRegion) void;
+pub extern "Xfixes" fn XFixesSetWindowShapeRegion(display: *Display, window: Window, shape_kind: c_int, x_offset: c_int, y_offset: c_int, region: XserverRegion) void;

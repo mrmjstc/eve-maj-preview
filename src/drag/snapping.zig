@@ -66,15 +66,12 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
 
 fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
     var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
-    for (thumbnail_set.thumbnails.items) |thumbnail| {
-        if (thumbnail.hwnd == drag.hwnd or thumbnail.text_hwnd == drag.hwnd) continue;
-        if (!win32.isWindow(thumbnail.hwnd)) continue;
-
-        var other_rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(thumbnail.hwnd, &other_rect))) {
+    for (thumbnail_set.thumbnails.items) |*thumbnail| {
+        if (thumbnail.windows.owns(drag.hwnd) or !thumbnail.windows.exists()) continue;
+        const other_rect = thumbnail.windows.screenRect() orelse {
             slog.debug("Skipped snapping to '{s}': its position couldn't be read", .{thumbnail.character_name});
             continue;
-        }
+        };
 
         snap.toward(other_rect);
     }
@@ -107,7 +104,7 @@ fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
 
 /// Docks onto a saved position within `threshold` px (Chebyshev), then aligns edges against the ghosts.
 fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
-    const character_name = if (thumbnail_set.getThumbnailByOverlayHwnd(drag.hwnd)) |t| t.character_name else "";
+    const character_name = if (thumbnail_set.getThumbnailByWindow(drag.hwnd)) |t| t.character_name else "";
 
     // A drag without outlines has no cached groups, so it gets an uncached copy.
     var owned_fallback: ?[]GhostGroup = null;

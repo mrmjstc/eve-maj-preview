@@ -70,7 +70,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
     const thumbnails = try arena.alloc(Snapshot.Thumbnail, sources.thumbnails.len);
     for (sources.thumbnails, thumbnails) |*thumbnail, *entry| entry.* = .{
         .character_name = thumbnail.character_name,
-        .hwnd = @intFromPtr(thumbnail.hwnd),
+        .hwnd = thumbnail.windows.pictureId(),
         .source_hwnd = thumbnail.source_window.toInt(),
         .visibility = thumbnail.visibility_state,
         .is_hidden_by_character = thumbnail.cached_is_thumbnail_hidden,
@@ -142,7 +142,7 @@ fn panelSnapshots(arena: std.mem.Allocator, sources: Sources) ![]const Snapshot.
 /// Borrows from the thumbnail's render cache and `drawn_recorder`; null before its first render.
 fn overlaySnapshot(arena: std.mem.Allocator, thumbnail: *const window.ThumbnailWindow, drawn_recorder: *const overlay.DrawnRecorder) !?Snapshot.Overlay {
     const settings = thumbnail.render_cache.settings orelse return null;
-    const drawn = drawn_recorder.find(@intFromPtr(thumbnail.text_hwnd)) orelse return null;
+    const drawn = drawn_recorder.find(thumbnail.windows.overlayId()) orelse return null;
     const drawn_texts = drawn.drawnTexts();
     const texts = try arena.alloc(Snapshot.Text, drawn_texts.len);
     for (drawn_texts, texts) |*drawn_text, *entry| entry.* = .{

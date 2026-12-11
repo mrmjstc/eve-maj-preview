@@ -1,8 +1,9 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
+const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
-const topmost = @import("../platform/topmost.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
@@ -19,15 +20,9 @@ const Config = config_mod.Config;
 const FontCache = font_cache_mod.FontCache;
 const slog = log.Scoped("hover_zoom");
 
-/// The game picture, and the thumbnail's text overlay redrawn at the zoom's size above it.
-const Windows = struct {
-    hwnd: win32.HWND,
-    text_hwnd: win32.HWND,
-};
-
 pub const HoverZoom = struct {
-    /// Created on first use, then kept hidden between zooms.
-    windows: ?Windows = null,
+    /// The game picture, and the thumbnail's text overlay redrawn at the zoom's size above it; created on first use, then kept hidden between zooms.
+    windows: ?thumbnail_windows.Pair = null,
     live_preview: ?LivePreview = null,
     /// The client being shown; null while hidden.
     source_window: ?window_id.WindowId = null,
@@ -36,41 +31,40 @@ pub const HoverZoom = struct {
     render_cache: overlay.RenderCache = .{},
 
     /// Cheap to repeat on every mouse move: does nothing while `thumbnail` is already shown.
-    pub fn show(self: *HoverZoom, instance: win32.HINSTANCE, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, config: *const Config) void {
+    /// `allocator`: for the windows' first creation only.
+    pub fn show(self: *HoverZoom, allocator: std.mem.Allocator, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, config: *const Config) void {
         if (self.source_window == thumbnail.source_window) return;
         self.hide();
         // A blank thumbnail has no picture to enlarge.
         if (thumbnail.live_preview == null) return;
 
         const windows = self.windows orelse blk: {
-            const created = create(instance) catch |err| {
+            // Click-through, so the thumbnail underneath keeps the mouse and decides when the zoom closes.
+            const created: thumbnail_windows.Pair = thumbnail_windows.Pair.create(allocator, .{ .is_click_through = true }) catch |err| {
                 slog.err("Failed to create the hover zoom windows: {}", .{err});
                 return;
             };
             self.windows = created;
             break :blk created;
         };
-        const hwnd = windows.hwnd;
         const interaction = &config.interaction;
 
-        var base: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(thumbnail.hwnd, &base))) {
+        const base = thumbnail.windows.screenRect() orelse {
             slog.warn("Failed to read the thumbnail rect to zoom '{s}'", .{thumbnail.character_name});
             return;
-        }
-        const bounds = monitors.nearestMonitorBounds(thumbnail.hwnd).bounds;
+        };
+        const bounds = monitors.monitorBounds(thumbnail.windows.monitor()).bounds;
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
         const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
 
-        self.live_preview = LivePreview.start(hwnd, thumbnail.source_window, size) catch |err| {
+        self.live_preview = LivePreview.start(windows.picture, thumbnail.source_window, size) catch |err| {
             slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };
 
         self.source_window = thumbnail.source_window;
         self.rect = rect;
-        _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, rect.left, rect.top, size.width, size.height, win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
-        topmost.restoreCeiling();
+        windows.showPictureAt(rect);
 
         // Null before the thumbnail's first render; renderOverlay draws the text then.
         const settings = thumbnail.render_cache.settings orelse return;
@@ -83,21 +77,16 @@ pub const HoverZoom = struct {
         self.drawOverlay(font_cache, thumbnail, settings, config);
     }
 
-    /// Goes last in a batch that raises thumbnails, so none is ever composited above the zoom.
-    pub fn deferRaise(self: *const HoverZoom, hdwp: win32.HDWP) ?win32.HDWP {
-        if (self.source_window == null) return hdwp;
-        const windows = self.windows orelse return hdwp;
-        // Picture first, so the text ends up above it.
-        const after_picture = win32.deferRaiseTopmost(hdwp, windows.hwnd) orelse return null;
-        return win32.deferRaiseTopmost(after_picture, windows.text_hwnd);
+    /// Goes last in a batch that raises thumbnails, so none is composited above the zoom; false once the batch has failed.
+    pub fn deferRaise(self: *const HoverZoom, batch: *thumbnail_windows.Batch) bool {
+        if (self.source_window == null) return true;
+        const windows = if (self.windows) |*created| created else return true;
+        return batch.raise(windows);
     }
 
     pub fn hide(self: *HoverZoom) void {
         // Hidden before unregistering, so the window never shows its empty background.
-        if (self.windows) |windows| {
-            _ = win32.ShowWindow(windows.text_hwnd, win32.SW_HIDE);
-            _ = win32.ShowWindow(windows.hwnd, win32.SW_HIDE);
-        }
+        if (self.windows) |windows| windows.hide();
         if (self.live_preview) |preview| preview.stop();
         self.live_preview = null;
         self.source_window = null;
@@ -116,10 +105,7 @@ pub const HoverZoom = struct {
 
     pub fn deinit(self: *HoverZoom) void {
         self.hide();
-        if (self.windows) |windows| {
-            _ = win32.DestroyWindow(windows.text_hwnd);
-            _ = win32.DestroyWindow(windows.hwnd);
-        }
+        if (self.windows) |windows| windows.destroy();
         self.windows = null;
         self.render_cache.deinit();
     }
@@ -134,45 +120,14 @@ pub const HoverZoom = struct {
         zoomed.overlay_height = height;
         // Its measured text is keyed by font only, and nothing clears it on a rename.
         self.render_cache.invalidate();
-        overlay.renderOverlay(font_cache, &self.render_cache, windows.text_hwnd, thumbnail, zoomed, config) catch |err| {
+        overlay.renderOverlay(font_cache, &self.render_cache, &windows, thumbnail, zoomed, config) catch |err| {
             slog.err("Failed to render the hover zoom overlay for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };
         // Shown only once drawn, so it never flashes the previous zoom's text.
-        if (!win32.isWindowVisible(windows.text_hwnd)) {
-            _ = win32.SetWindowPos(windows.text_hwnd, win32.HWND_TOPMOST, self.rect.left, self.rect.top, width, height, win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
-            topmost.restoreCeiling();
-        }
+        if (!windows.isOverlayShown()) windows.showOverlayAt(self.rect);
     }
 };
-
-/// Reuses the thumbnail classes, whose input handling these click-through windows never reach.
-fn create(instance: win32.HINSTANCE) !Windows {
-    const hwnd = try createPopup(instance, window.WINDOW_CLASS_NAME);
-    errdefer _ = win32.DestroyWindow(hwnd);
-    if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, 255, win32.LWA_ALPHA))) return error.SetLayeredWindowAttributesFailed;
-
-    const text_hwnd = try createPopup(instance, window.TEXT_WINDOW_CLASS_NAME);
-    return .{ .hwnd = hwnd, .text_hwnd = text_hwnd };
-}
-
-/// Click-through, so the thumbnail underneath keeps the mouse and decides when the zoom closes.
-fn createPopup(instance: win32.HINSTANCE, class_name: [*:0]const u8) !win32.HWND {
-    return win32.CreateWindowExA(
-        win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | win32.WS_EX_TRANSPARENT,
-        class_name,
-        "",
-        win32.WS_POPUP,
-        0,
-        0,
-        0,
-        0,
-        null,
-        null,
-        instance,
-        null,
-    ) orelse error.CreateWindowFailed;
-}
 
 fn isHovered(thumbnail: *const ThumbnailWindow) bool {
     if (thumbnail.is_dragged) return false;

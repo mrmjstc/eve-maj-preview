@@ -112,7 +112,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
     logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {
-        if (thumbnail_set.getThumbnailByOverlayHwnd(hwnd) != null) {
+        if (thumbnail_set.getThumbnailByWindow(hwnd) != null) {
             slog.debug("Thumbnail window got focus (ignoring): {*}", .{hwnd});
             return;
         }

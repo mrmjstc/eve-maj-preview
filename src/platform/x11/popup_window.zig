@@ -8,7 +8,7 @@ const Size = live_preview.Size;
 
 pub const Position = struct { x: i32, y: i32 };
 
-/// Shown and raised; black until something draws into it, and reports its exposures and button presses.
+/// Hidden until mapped; black until something draws into it, and reports its exposures and button presses.
 pub fn create(connection: *const Connection, position: Position, size: Size, name: [*:0]const u8) !xlib.Window {
     const screen = xlib.XDefaultScreen(connection.display);
     var attributes: xlib.XSetWindowAttributes = .{
@@ -21,7 +21,6 @@ pub fn create(connection: *const Connection, position: Position, size: Size, nam
     const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, width, height, 0, xlib.XDefaultDepth(connection.display, screen), xlib.InputOutput, xlib.XDefaultVisual(connection.display, screen), xlib.CWBackPixel | xlib.CWOverrideRedirect | xlib.CWEventMask, &attributes);
     if (window == xlib.None) return error.CreateWindowFailed;
     _ = xlib.XStoreName(connection.display, window, name);
-    _ = xlib.XMapRaised(connection.display, window);
     return window;
 }
 

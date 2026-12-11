@@ -1,14 +1,13 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
-const topmost = @import("../platform/topmost.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
 const app = @import("../app.zig");
 const membership = @import("../hotkeys/membership.zig");
 const activation = @import("activation.zig");
 const thumbnail_drag = @import("../drag/thumbnail.zig");
-const window = @import("../thumbnail/window.zig");
 const log = @import("../log.zig");
 
 const WindowEvent = window_event.WindowEvent;
@@ -77,7 +76,7 @@ pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPara
         // The hover zoom shares the class but isn't a thumbnail, so it keeps the class's black brush.
         win32.WM_ERASEBKGND => if (wParam != 0) {
             const thumbnail_set = app.currentThumbnailSet() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            const thumbnail = thumbnail_set.getThumbnailByOverlayHwnd(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+            const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
             thumbnail.fillBackground(@ptrFromInt(wParam));
             return 1;
         },
@@ -85,12 +84,10 @@ pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPara
             // Position only; resizeThumbnailIfNeeded re-derives the size from our own scale formula.
             const suggested = win32.lparamToPtr(win32.RECT, lParam);
             const thumbnail_set = app.currentThumbnailSet() orelse return 0;
-            const thumbnail = thumbnail_set.getThumbnailByOverlayHwnd(hwnd) orelse return 0;
+            const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return 0;
             thumbnail_set.resizeThumbnailIfNeeded(thumbnail, null);
 
-            var rect: win32.RECT = undefined;
-            const size: ?window.Size = if (win32.toBool(win32.GetClientRect(thumbnail.hwnd, &rect))) .{ .width = rect.right, .height = rect.bottom } else null;
-            thumbnail.moveTo(suggested.left, suggested.top, size);
+            thumbnail.moveTo(suggested.left, suggested.top, thumbnail.windows.clientSize());
 
             thumbnail_set.renderThumbnail(thumbnail) catch |err| {
                 slog.err("Failed to render thumbnail after DPI change for '{s}': {}", .{ thumbnail.character_name, err });
@@ -120,23 +117,21 @@ fn dispatch(is_text_overlay: bool, hwnd: win32.HWND, msg: win32.UINT, wParam: wi
 
 /// Batched with the hover zoom's raise, so the text is never composited above the zoom in between.
 fn raiseTextOverlay(hwnd: win32.HWND) void {
-    const text_hwnd = win32.linkedWindow(hwnd) orelse return;
-    var hdwp = win32.BeginDeferWindowPos(3) orelse {
+    const thumbnail_set = app.currentThumbnailSet() orelse return;
+    const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return;
+    var batch = thumbnail_windows.Batch.begin(1) orelse {
         slog.debug("Failed to begin raising the text overlay", .{});
         return;
     };
-    hdwp = win32.deferRaiseTopmost(hdwp, text_hwnd) orelse {
+    if (!batch.raise(&thumbnail.windows)) {
         slog.debug("Failed to raise the text overlay", .{});
         return;
-    };
-    if (app.currentThumbnailSet()) |thumbnail_set| {
-        hdwp = thumbnail_set.deferRaiseHoverZoom(hdwp) orelse {
-            slog.debug("Failed to raise the hover zoom with the text overlay", .{});
-            return;
-        };
     }
-    _ = win32.EndDeferWindowPos(hdwp);
-    topmost.restoreCeiling();
+    if (!thumbnail_set.deferRaiseHoverZoom(&batch)) {
+        slog.debug("Failed to raise the hover zoom with the text overlay", .{});
+        return;
+    }
+    batch.end();
 }
 
 fn handleThumbnailShiftClick(running: *app.App, source: WindowId) void {
@@ -175,15 +170,15 @@ fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
 }
 
 fn handleLeftPress(hwnd: win32.HWND) void {
-    const source_hwnd = window.sourceHwnd(hwnd) orelse return;
-    press(.fromHwnd(hwnd), .fromHwnd(source_hwnd));
+    const source = thumbnail_windows.sourceOf(hwnd) orelse return;
+    press(.fromHwnd(hwnd), source);
 }
 
 fn handlePointerMove(hwnd: win32.HWND) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     thumbnail_drag.move(thumbnail_set, hwnd);
 
-    const thumbnail = thumbnail_set.getThumbnailByOverlayHwnd(hwnd) orelse return;
+    const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return;
     if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.

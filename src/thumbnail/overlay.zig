@@ -2,8 +2,8 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const text_mod = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
@@ -176,7 +176,7 @@ const Placement = struct {
 
 pub const RenderCache = struct {
     /// Recreated only on resize.
-    bitmap: ?gdi_overlay.OverlayBitmap = null,
+    bitmap: ?thumbnail_windows.OverlayBitmap = null,
     /// Skips redundant redraws; borrows the thumbnail's strings, so whatever frees one must null this.
     settings: ?RenderSettings = null,
     character_name: MeasuredText = .{},
@@ -370,14 +370,14 @@ pub fn setRecorder(drawn_recorder: ?*DrawnRecorder) void {
 }
 
 pub fn renderThumbnailOverlay(font_cache: *FontCache, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
-    try renderOverlay(font_cache, &thumbnail.render_cache, thumbnail.text_hwnd, thumbnail, settings, config);
+    try renderOverlay(font_cache, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
 }
 
-/// `cache` must belong to `target_hwnd`, since it holds that window's bitmap.
-pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: win32.HWND, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+/// `cache` must belong to `target`, since it holds that pair's bitmap.
+pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
     // Only the first: a live size edit resizes every thumbnail each frame.
     const is_first = cache.bitmap == null;
-    const overlay = try gdi_overlay.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
+    const overlay = try thumbnail_windows.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
     if (is_first) slog.debug("Allocated overlay bitmap {}x{} for {s}", .{ settings.overlay_width, settings.overlay_height, thumbnail.character_name });
     overlay.clear();
 
@@ -388,9 +388,9 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
         draw.drawCheckMarkOverlay(overlay.canvas(), settings.check_mark_overlay_color, settings.check_mark_overlay_style);
     }
 
-    const dpi: u32 = win32.GetDpiForWindow(thumbnail.hwnd);
+    const dpi = thumbnail.windows.dpi();
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
-    var pen: Pen = .init(overlay.mem_dc);
+    var pen = thumbnail_windows.penFor(overlay);
     defer pen.deinit();
     var layout: Layout = .{ .pen = &pen, .width = overlay.width, .height = overlay.height };
 
@@ -461,15 +461,15 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target_hwnd: w
     }
 
     if (g_recorder) |drawn_recorder| {
-        if (drawn_recorder.begin(@intFromPtr(target_hwnd))) |drawn| drawn.* = recordDrawn(&pen, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
+        if (drawn_recorder.begin(target.overlayId())) |drawn| drawn.* = recordDrawn(&pen, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
     }
-    gdi_overlay.presentLayered(target_hwnd, overlay, settings.overlay_alpha);
+    target.present(overlay, settings.overlay_alpha);
 }
 
 /// Reads what only the OS can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.
 pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source: ?window_id.WindowId) RenderSettings {
     // Read live, so fonts and size track the monitor this window is on now.
-    const dpi_scale = win32.dpiToScale(win32.GetDpiForWindow(thumbnail.hwnd));
+    const dpi_scale = win32.dpiToScale(thumbnail.windows.dpi());
     const size = overlaySize(config, thumbnail, dpi_scale);
     const now = clock.Ticks.now();
     return look.renderSettings(config, &.{
@@ -819,11 +819,10 @@ fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) 
 /// A space's window size as already laid out, else the configured or per-character size at the window's DPI.
 fn overlaySize(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, dpi_scale: f32) window.Size {
     if (spaces.spaceFor(config, thumbnail.character_name) != null) {
-        var client_rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(thumbnail.hwnd, &client_rect))) {
+        if (thumbnail.windows.clientSize()) |laid_out| {
+            if (laid_out.width > 0 and laid_out.height > 0) return laid_out;
+        } else {
             slog.debug("Failed to read the laid-out size of '{s}', using the configured one", .{thumbnail.character_name});
-        } else if (client_rect.right > 0 and client_rect.bottom > 0) {
-            return .{ .width = client_rect.right, .height = client_rect.bottom };
         }
     }
     const character_size = thumbnail.cached_thumbnail_size;
