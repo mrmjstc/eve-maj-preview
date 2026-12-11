@@ -2,6 +2,7 @@
 const std = @import("std");
 const mailbox_mod = @import("platform/mailbox.zig");
 
+const Delivery = mailbox_mod.Delivery;
 const Mailbox = mailbox_mod.Mailbox;
 
 /// The main loop's repeating timers; each value is the timer's ID with the OS.
@@ -71,6 +72,14 @@ pub const AppEvent = union(enum) {
         };
     }
 
+    /// Null for a post or timer that isn't one of ours.
+    pub fn fromDelivery(delivery: Delivery) ?AppEvent {
+        return switch (delivery) {
+            .posted => |posted| decode(posted.kind, posted.payload),
+            .timer => |id| .{ .timer = Timer.fromId(id) orelse return null },
+        };
+    }
+
     fn payload(self: AppEvent) usize {
         return switch (self) {
             .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
@@ -109,4 +118,9 @@ test "a kind no event has decodes to null" {
 test "a timer ID no Timer has decodes to null" {
     try testing.expectEqual(null, Timer.fromId(0));
     try testing.expectEqual(null, AppEvent.decode(@backingInt(AppEvent.Kind.timer), 99));
+}
+
+test "a fired timer becomes its timer event" {
+    try testing.expectEqual(AppEvent{ .timer = .tick }, AppEvent.fromDelivery(.{ .timer = 1 }));
+    try testing.expectEqual(null, AppEvent.fromDelivery(.{ .timer = 99 }));
 }

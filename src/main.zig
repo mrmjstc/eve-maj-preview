@@ -364,6 +364,10 @@ fn handleEvent(app: *App, event: events.AppEvent) void {
 
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (mailbox.Delivery.fromMessage(msg, wParam, lParam)) |delivery| {
+        if (events.AppEvent.fromDelivery(delivery)) |event| handleEvent(app, event);
+        return 0;
+    }
     switch (msg) {
         messages.WM_TRAYICON => {
             if (app.tray_icon) |*icon| icon.handleTrayMessage(lParam, app);
@@ -371,10 +375,6 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         },
         win32.WM_COMMAND => {
             if (app.tray_icon) |*icon| icon.handleMenuCommand(@truncate(wParam), app);
-            return 0;
-        },
-        win32.WM_TIMER => {
-            if (events.Timer.fromId(wParam)) |timer| handleEvent(app, .{ .timer = timer });
             return 0;
         },
         win32.WM_HOTKEY => {
@@ -388,12 +388,6 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             // Sent, so the message loop never sees it.
             app.wake();
             run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
-            return 0;
-        },
-        mailbox.WM_MAILBOX => {
-            // Any process can post here; a kind out of range is none of ours.
-            const kind = std.math.cast(u32, wParam) orelse return 0;
-            if (events.AppEvent.decode(kind, @bitCast(lParam))) |event| handleEvent(app, event);
             return 0;
         },
         win32.WM_ENDSESSION => {

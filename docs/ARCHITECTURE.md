@@ -142,7 +142,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 `timerWindowProc` (`main.zig`) is the central dispatcher. `messages.zig` defines the app's own `WM_*` messages and checks they're unique, so `platform/win32.zig` keeps only Windows' own.
 
-Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer; `handleEvent` (`main.zig`) runs it.
+Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `handleEvent` (`main.zig`) runs it.
 
 | Message / timer | Handler |
 |---|---|
