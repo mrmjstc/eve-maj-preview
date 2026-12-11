@@ -1,15 +1,17 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const mailbox = @import("../platform/mailbox.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
 const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
 const arrange = @import("../thumbnail/arrange.zig");
-const messages = @import("../messages.zig");
+const events = @import("../events.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
+const Mailbox = mailbox.Mailbox;
 const slog = log.Scoped("focus");
 
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
@@ -26,32 +28,32 @@ pub const Tracker = struct {
         if (self.foreground_hook == null) slog.err("Failed to set up focus event hook", .{});
     }
 
-    /// Before the timer window is destroyed.
-    pub fn deinit(self: *Tracker, timer_hwnd: ?win32.HWND) void {
+    /// Before the main loop's window is destroyed.
+    pub fn deinit(self: *Tracker, main_mailbox: ?Mailbox) void {
         if (self.foreground_hook) |hook| _ = win32.UnhookWinEvent(hook);
         self.foreground_hook = null;
-        self.cancelHideTimer(timer_hwnd);
+        self.cancelHideTimer(main_mailbox);
     }
 
-    fn startHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND, delay_ms: u32) void {
-        const hwnd = timer_hwnd orelse return;
-        if (win32.SetTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID, delay_ms, null) == 0) {
-            slog.err("Failed to start hide debounce timer", .{});
+    fn startHideTimer(self: *Tracker, main_mailbox: ?Mailbox, delay_ms: u32) void {
+        const target = main_mailbox orelse return;
+        events.Timer.hide_debounce.start(target, delay_ms) catch |err| {
+            slog.err("Failed to start hide debounce timer: {}", .{err});
             return;
-        }
+        };
         self.is_hide_timer_pending = true;
     }
 
-    fn cancelHideTimer(self: *Tracker, timer_hwnd: ?win32.HWND) void {
+    fn cancelHideTimer(self: *Tracker, main_mailbox: ?Mailbox) void {
         if (!self.is_hide_timer_pending) return;
-        if (timer_hwnd) |hwnd| _ = win32.KillTimer(hwnd, messages.HIDE_DEBOUNCE_TIMER_ID);
+        if (main_mailbox) |target| events.Timer.hide_debounce.stop(target);
         self.is_hide_timer_pending = false;
     }
 };
 
 /// `hwnd`, a tracked client, took focus; false if focus has already moved on, since focus events can arrive late during rapid cycling.
 pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
-    app.focus.cancelHideTimer(app.timer_hwnd);
+    app.focus.cancelHideTimer(app.mailbox());
 
     const current_foreground = win32.GetForegroundWindow();
     if (current_foreground != hwnd) {
@@ -89,7 +91,7 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
 
 /// The hide debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
 pub fn onHideTimer(app: *App) void {
-    app.focus.cancelHideTimer(app.timer_hwnd);
+    app.focus.cancelHideTimer(app.mailbox());
     const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
     thumbnail_set.autoHideAfterFocusLoss();
 }
@@ -127,7 +129,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
         // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
         if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
-            app.focus.cancelHideTimer(app.timer_hwnd);
+            app.focus.cancelHideTimer(app.mailbox());
             return;
         }
         if (!win32.isOwnProcessWindow(hwnd) and !win32.isDesktopShellWindow(hwnd)) app.focus.last_non_eve_foreground = hwnd;
@@ -135,7 +137,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
         const auto_hide = app.store.live.shownAutoHide();
         if (auto_hide.is_enabled) {
             slog.debug("Untracked window focused (hwnd={*}), starting {}ms debounce timer (auto-hide on)", .{ hwnd, auto_hide.delay_ms });
-            app.focus.startHideTimer(app.timer_hwnd, auto_hide.delay_ms);
+            app.focus.startHideTimer(app.mailbox(), auto_hide.delay_ms);
         } else {
             slog.debug("Untracked window focused (hwnd={*}), ignoring (auto-hide off)", .{hwnd});
         }

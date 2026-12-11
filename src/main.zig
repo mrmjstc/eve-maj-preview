@@ -349,6 +349,10 @@ fn handleEvent(app: *App, event: events.AppEvent) void {
         .ore_prices_fetched => app.applyFetchedOrePrices(),
         .chatlog_findings => app.showChatlogFindings(),
         .knots_command => |command| knots_host.onCommand(command),
+        .timer => |timer| switch (timer) {
+            .tick => app.tick(),
+            .hide_debounce => focus.onHideTimer(app),
+        },
     }
 }
 
@@ -364,11 +368,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             return 0;
         },
         win32.WM_TIMER => {
-            if (wParam == messages.TICK_TIMER_ID) {
-                app.tick();
-            } else if (wParam == messages.HIDE_DEBOUNCE_TIMER_ID) {
-                focus.onHideTimer(app);
-            }
+            if (events.Timer.fromId(wParam)) |timer| handleEvent(app, .{ .timer = timer });
             return 0;
         },
         win32.WM_HOTKEY => {

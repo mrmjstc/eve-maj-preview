@@ -49,7 +49,6 @@ const registry = @import("protocol/registry.zig");
 const schedule = @import("util/schedule.zig");
 const app_state = @import("diagnostics/app_state.zig");
 const state_file = @import("diagnostics/state_file.zig");
-const messages = @import("messages.zig");
 const events = @import("events.zig");
 const log = @import("log.zig");
 
@@ -219,12 +218,12 @@ pub const App = struct {
     /// Safe after a startup that failed partway, but only once background threads have finished.
     pub fn deinit(self: *App) void {
         // Each part goes before what it borrows.
-        if (self.timer_hwnd) |timer_hwnd| _ = win32.KillTimer(timer_hwnd, messages.TICK_TIMER_ID);
+        if (self.mailbox()) |main_mailbox| events.Timer.tick.stop(main_mailbox);
         self.destroyHotkeyManager();
         if (self.tray_icon) |*icon| icon.deinit();
         self.tray_icon = null;
         // Before the timer window, which its hide timer runs on.
-        self.focus.deinit(self.timer_hwnd);
+        self.focus.deinit(self.mailbox());
         if (self.timer_hwnd) |timer_hwnd| _ = win32.DestroyWindow(timer_hwnd);
         self.timer_hwnd = null;
         // Before the trackers, which its worker thread writes to.
@@ -601,12 +600,11 @@ pub const App = struct {
     fn scheduleNextTick(self: *App, window_count: usize) void {
         const wanted_interval = self.tickIntervalFor(window_count);
         if (wanted_interval == self.tick_interval_ms) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (self.setTickInterval(timer_hwnd, wanted_interval)) {
-            slog.debug("Tick interval now {} ms", .{wanted_interval});
-        } else {
-            slog.warn("Failed to update the timer interval to {} ms, keeping {} ms", .{ wanted_interval, self.tick_interval_ms });
-        }
+        self.setTickInterval(wanted_interval) catch |err| {
+            slog.warn("Failed to update the timer interval to {} ms, keeping {} ms: {}", .{ wanted_interval, self.tick_interval_ms, err });
+            return;
+        };
+        slog.debug("Tick interval now {} ms", .{wanted_interval});
     }
 
     fn publishState(self: *App) void {
@@ -782,10 +780,9 @@ pub const App = struct {
         if (self.persistent.roster.clients.items.len == 0) return;
         const fast_ms = self.store.saved.timer.scan_interval_ms;
         if (self.tick_interval_ms == fast_ms) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (!self.setTickInterval(timer_hwnd, fast_ms)) {
-            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms", .{ fast_ms, self.tick_interval_ms });
-        }
+        self.setTickInterval(fast_ms) catch |err| {
+            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms: {}", .{ fast_ms, self.tick_interval_ms, err });
+        };
     }
 
     /// Before the message loop dispatches `msg`.
@@ -836,11 +833,11 @@ pub const App = struct {
         self.persistent.roster.setActive(win32.GetForegroundWindow());
     }
 
-    /// Replaces the running timer in place; false on failure.
-    pub fn setTickInterval(self: *App, timer_hwnd: win32.HWND, interval_ms: win32.UINT) bool {
-        if (win32.SetTimer(timer_hwnd, messages.TICK_TIMER_ID, interval_ms, null) == 0) return false;
+    /// Replaces the running timer in place.
+    pub fn setTickInterval(self: *App, interval_ms: u32) !void {
+        const main_mailbox = self.mailbox() orelse return error.MissingMailbox;
+        try events.Timer.tick.start(main_mailbox, interval_ms);
         self.tick_interval_ms = interval_ms;
-        return true;
     }
 
     fn createThumbnailSet(self: *App) !*ThumbnailSet {

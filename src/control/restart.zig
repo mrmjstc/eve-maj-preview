@@ -144,15 +144,15 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         },
         .set_tick_interval => {
             const new_interval = app.tickIntervalFor(restart.eve_windows.len);
-            if (!app.setTickInterval(restart.timer_hwnd, new_interval)) {
+            app.setTickInterval(new_interval) catch |err| {
                 // At startup there's no timer to keep, and without one nothing runs.
                 if (app.tick_interval_ms == 0) {
-                    slog.err("Failed to create the tick timer", .{});
-                    return error.SetTimerFailed;
+                    slog.err("Failed to create the tick timer: {}", .{err});
+                    return err;
                 }
-                slog.warn("Failed to update the timer interval to {} ms, keeping {} ms", .{ new_interval, app.tick_interval_ms });
+                slog.warn("Failed to update the timer interval to {} ms, keeping {} ms: {}", .{ new_interval, app.tick_interval_ms, err });
                 return;
-            }
+            };
             slog.debug("Updated timer interval to {} ms", .{new_interval});
         },
     }
