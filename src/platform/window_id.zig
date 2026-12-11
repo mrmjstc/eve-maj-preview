@@ -1,4 +1,4 @@
-//! Another app's top-level window as shared code holds it: an HWND on Windows, an X11 Window on Linux.
+//! Another app's top-level window as shared code holds it, an HWND on Windows and an X11 Window on Linux, and what shared code asks of it.
 const std = @import("std");
 const win32 = @import("win32.zig");
 
@@ -25,6 +25,25 @@ pub const WindowId = enum(usize) {
 
     pub fn toInt(self: WindowId) usize {
         return @backingInt(self);
+    }
+
+    /// False once the window has closed.
+    pub fn exists(self: WindowId) bool {
+        return win32.isWindow(self.toHwnd());
+    }
+
+    pub fn isMinimized(self: WindowId) bool {
+        return win32.isWindowIconic(self.toHwnd());
+    }
+
+    /// Asks the window's app to close it, as its close button would; the app may still refuse.
+    pub fn requestClose(self: WindowId) !void {
+        if (!win32.toBool(win32.PostMessageA(self.toHwnd(), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
+    }
+
+    /// The window with focus, a client's or not; null when none has.
+    pub fn foreground() ?WindowId {
+        return fromOptionalHwnd(win32.GetForegroundWindow());
     }
 };
 

@@ -21,7 +21,7 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 
     var minimized_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
 
         animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE);
         minimized_count += 1;
@@ -106,7 +106,7 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
     var excluded_count: usize = 0;
 
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
 
         if (config.isExcludedFromCloseAll(eve_window.character_name)) {
             slog.debug("Skipping excluded character: {s}", .{eve_window.character_name});
@@ -150,7 +150,7 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
 
     var applied_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.window.toHwnd())) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
         if (strings.indexOfString(group.characters.items, eve_window.character_name) == null) continue;
         switch (action) {
             .minimize => animation.showClient(config, eve_window.window.toHwnd(), win32.SW_FORCEMINIMIZE),
@@ -172,10 +172,10 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
 
 /// Logs its own failure; returns whether the close was sent.
 pub fn closeClient(eve_window: scout.EveWindow) bool {
-    if (!win32.toBool(win32.PostMessageA(eve_window.window.toHwnd(), win32.WM_CLOSE, 0, 0))) {
-        slog.warn("Failed to send close to '{s}'", .{eve_window.character_name});
+    eve_window.window.requestClose() catch |err| {
+        slog.warn("Failed to send close to '{s}': {}", .{ eve_window.character_name, err });
         return false;
-    }
+    };
     slog.debug("Closing: {s}", .{eve_window.character_name});
     return true;
 }

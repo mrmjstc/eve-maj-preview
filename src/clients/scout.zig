@@ -298,7 +298,7 @@ pub const Scout = struct {
         while (i > 0) {
             i -= 1;
             const window = self.windows.items[i];
-            if (win32.isWindow(window.window.toHwnd())) continue;
+            if (window.window.exists()) continue;
             if (!self.reportClosed(window)) continue;
             slog.info("Window closed without a destroy event: '{s}' (window {x})", .{ window.character_name, window.window.toInt() });
             self.removeWindowAt(i);
@@ -370,7 +370,7 @@ pub const Scout = struct {
     /// First live window with this name, which a filter's windows and logged-out clients share.
     pub fn getWindowByName(self: *const Scout, name: []const u8) ?WindowId {
         for (self.windows.items) |window| {
-            if (std.mem.eql(u8, window.character_name, name) and win32.isWindow(window.window.toHwnd())) return window.window;
+            if (std.mem.eql(u8, window.character_name, name) and window.window.exists()) return window.window;
         }
         return null;
     }

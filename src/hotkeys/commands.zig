@@ -1,6 +1,5 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
@@ -194,9 +193,9 @@ pub const Commands = struct {
     }
 
     pub fn foregroundEveWindow(self: *const Commands) ?scout_mod.EveWindow {
-        const foreground_hwnd = win32.GetForegroundWindow() orelse return null;
+        const foreground = window_id.WindowId.foreground() orelse return null;
         for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.window.toHwnd() == foreground_hwnd) return eve_window;
+            if (eve_window.window == foreground) return eve_window;
         }
         return null;
     }

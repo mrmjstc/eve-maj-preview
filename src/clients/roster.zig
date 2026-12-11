@@ -1,6 +1,5 @@
 //! Each tracked client's record, kept in step with Scout's windows and outliving any thumbnail set; main thread only.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -189,7 +188,7 @@ pub const Roster = struct {
     pub fn refreshMinimized(self: *Roster, dragged: ?WindowId) void {
         for (self.clients.items) |*client| {
             if (client.window == dragged) continue;
-            const is_minimized = win32.isWindowIconic(client.window.toHwnd());
+            const is_minimized = client.window.isMinimized();
             if (is_minimized == client.was_minimized) continue;
             client.was_minimized = is_minimized;
             client.revision +%= 1;

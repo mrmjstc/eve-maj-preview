@@ -57,7 +57,7 @@ pub const Tracker = struct {
 pub fn onClientFocused(app: *App, window: WindowId) bool {
     app.focus.cancelHideTimer(app.mailbox());
 
-    const current_foreground: ?WindowId = .fromOptionalHwnd(win32.GetForegroundWindow());
+    const current_foreground = WindowId.foreground();
     if (current_foreground != window) {
         slog.debug("Ignoring stale focus change (target={x}, current foreground={?x})", .{ window.toInt(), if (current_foreground) |foreground| foreground.toInt() else null });
         return false;

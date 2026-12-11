@@ -112,7 +112,7 @@ pub const ThumbnailWindow = struct {
             .is_dragged = self.is_dragged,
             .has_alert = !alerts.isEmpty(),
             .is_focused = self.isFocused(active_source),
-            .is_minimized = win32.isWindowIconic(self.source_window.toHwnd()),
+            .is_minimized = self.source_window.isMinimized(),
         });
     }
 

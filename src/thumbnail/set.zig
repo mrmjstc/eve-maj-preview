@@ -345,8 +345,8 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn isEveWindowForeground(self: *const ThumbnailSet) bool {
-        const foreground_hwnd = win32.GetForegroundWindow() orelse return false;
-        return self.roster.contains(.fromHwnd(foreground_hwnd));
+        const foreground = window_id.WindowId.foreground() orelse return false;
+        return self.roster.contains(foreground);
     }
 
     /// Call every tick, since pins fade with nothing to announce it.

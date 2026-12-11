@@ -140,7 +140,7 @@ pub const AutoMinimizer = struct {
                 .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.window),
             };
             if (!minimize_rules.shouldMinimize(settings, facts, focused_eve != null)) continue;
-            if (!win32.isWindow(client.window.toHwnd())) continue;
+            if (!client.window.exists()) continue;
 
             // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
             animation.showClient(config, client.window.toHwnd(), win32.SW_FORCEMINIMIZE);

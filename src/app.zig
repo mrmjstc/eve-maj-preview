@@ -830,7 +830,7 @@ pub const App = struct {
     pub fn syncRoster(self: *App, windows: []const scout_mod.EveWindow) void {
         self.persistent.roster.sync(windows);
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .stale);
-        self.persistent.roster.setActive(.fromOptionalHwnd(win32.GetForegroundWindow()));
+        self.persistent.roster.setActive(window_id.WindowId.foreground());
     }
 
     /// Replaces the running timer in place.

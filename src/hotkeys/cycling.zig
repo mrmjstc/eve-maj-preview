@@ -1,6 +1,5 @@
 //! The cycle hotkeys: through a group, a shared per-character key, and the excluded, notified, all and not-logged-in clients; each returns the client to bring to the front, or null.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
@@ -116,7 +115,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         .last_cycled_group = commands.cycle.last_cycled_group,
         .not_logged_in_windows = not_logged_in_windows.items,
         .last_not_logged_in = commands.cycle.last_not_logged_in,
-        .foreground = .fromOptionalHwnd(win32.GetForegroundWindow()),
+        .foreground = WindowId.foreground(),
         .focused_name = if (commands.foregroundEveWindow()) |eve_window| eve_window.character_name else null,
         .is_forward = is_forward,
     }, Clients{ .commands = commands });
@@ -266,7 +265,7 @@ pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
     }
 
     // Prefers the real foreground window over the remembered cursor, since logging out while already focused fires no OS focus event to update it.
-    var found_index = cycle_order.indexOfWindow(windows.items, .fromOptionalHwnd(win32.GetForegroundWindow()));
+    var found_index = cycle_order.indexOfWindow(windows.items, WindowId.foreground());
     if (found_index == null) found_index = cycle_order.indexOfWindow(windows.items, commands.cycle.last_not_logged_in);
 
     var it: CycleOrder = .init(found_index, window_count, .{ .is_forward = is_forward });
@@ -283,7 +282,7 @@ pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
 /// Moves the cycle cursors onto a manually focused character; returns whether it was one, so the manager moves its per-character cursors too.
 pub fn syncToFocusedCharacter(commands: *const Commands, character_name: []const u8, window: WindowId) bool {
     // Focus events can arrive late during rapid cycling.
-    if (window != WindowId.fromOptionalHwnd(win32.GetForegroundWindow())) {
+    if (window != WindowId.foreground()) {
         slog.debug("Ignoring focus sync for {s} - not the foreground window", .{character_name});
         return false;
     }

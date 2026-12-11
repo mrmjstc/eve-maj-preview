@@ -150,7 +150,7 @@ fn clientRatio(window: *Window) ?f32 {
     const scout_ptr = window.session.appContext().scout;
     for (scout_ptr.getWindows()) |client| {
         // A minimized window's client area reads as 0x0.
-        if (!client.is_eve_client or win32.isWindowIconic(client.window.toHwnd())) continue;
+        if (!client.is_eve_client or client.window.isMinimized()) continue;
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetClientRect(client.window.toHwnd(), &rect))) {
             slog.debug("Failed to read a client's size to match its shape: error {d}", .{win32.GetLastError()});

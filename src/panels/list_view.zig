@@ -101,7 +101,7 @@ const Focus = struct {
             .is_dragged = client.window == self.dragged,
             .has_alert = isAlerting(&client.notifications),
             .is_focused = client.window == self.active,
-            .is_minimized = win32.isWindowIconic(client.window.toHwnd()),
+            .is_minimized = client.window.isMinimized(),
         });
     }
 
