@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const strings = @import("../util/strings.zig");
 const bindings = @import("bindings.zig");
@@ -12,6 +13,7 @@ const log = @import("../log.zig");
 const Commands = commands_mod.Commands;
 const CycleOrder = cycle_order.CycleOrder;
 const directionName = cycle_order.directionName;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
 /// Every cycle's position but the per-character hotkeys', which the hotkey manager's map keeps.
@@ -26,8 +28,8 @@ pub const CycleState = struct {
     last_notified_name: ?[]const u8 = null,
     /// Owned; same rationale as last_notified_name, since Scout.windows mutates between presses.
     last_all_clients_name: ?[]const u8 = null,
-    /// An HWND, not a name: every not-logged-in window shares the name "EVE".
-    last_not_logged_in_hwnd: ?win32.HWND = null,
+    /// A window, not a name: every not-logged-in window shares the name "EVE".
+    last_not_logged_in: ?WindowId = null,
     character_order: cycle_order.CharacterOrderCache = .{},
 
     pub fn deinit(self: *CycleState, allocator: std.mem.Allocator) void {
@@ -51,8 +53,8 @@ pub const CycleState = struct {
 const Clients = struct {
     commands: *const Commands,
 
-    pub fn hwndFor(self: Clients, name: []const u8) ?win32.HWND {
-        return self.commands.scout.getHwndByName(name);
+    pub fn windowFor(self: Clients, name: []const u8) ?WindowId {
+        return .fromOptionalHwnd(self.commands.scout.getHwndByName(name));
     }
 
     pub fn isExcluded(self: Clients, name: []const u8) bool {
@@ -97,10 +99,10 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         },
     };
 
-    var not_logged_in_hwnds: std.ArrayList(win32.HWND) = .empty;
-    defer not_logged_in_hwnds.deinit(commands.allocator);
+    var not_logged_in_windows: std.ArrayList(WindowId) = .empty;
+    defer not_logged_in_windows.deinit(commands.allocator);
     if (chain.includes_not_logged_in) {
-        not_logged_in_hwnds = commands.scout.getNotLoggedInHwnds(commands.allocator) catch |err| blk: {
+        not_logged_in_windows = notLoggedInWindows(commands) catch |err| blk: {
             slog.err("Failed to build not-logged-in window list for group cycle: {}", .{err});
             break :blk .empty;
         };
@@ -112,9 +114,9 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         .chain = chain,
         .cursors = commands.cycle.group_cursors.items,
         .last_cycled_group = commands.cycle.last_cycled_group,
-        .not_logged_in_hwnds = not_logged_in_hwnds.items,
-        .last_not_logged_in_hwnd = commands.cycle.last_not_logged_in_hwnd,
-        .foreground_hwnd = win32.GetForegroundWindow(),
+        .not_logged_in_windows = not_logged_in_windows.items,
+        .last_not_logged_in = commands.cycle.last_not_logged_in,
+        .foreground = .fromOptionalHwnd(win32.GetForegroundWindow()),
         .focused_name = if (commands.foregroundEveWindow()) |eve_window| eve_window.character_name else null,
         .is_forward = is_forward,
     }, Clients{ .commands = commands });
@@ -126,18 +128,18 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
             commands.cycle.group_cursors.items[member.group_index] = member.index;
             commands.cycle.last_cycled_group = member.group_index;
             slog.info("Cycling {s} to: {s} ({}/{})", .{ directionName(is_forward), groups[member.group_index].characters.items[member.index], target.position + 1, target.total_count });
-            return target.hwnd;
+            return target.window.toHwnd();
         },
         .not_logged_in => |target| {
-            // The not-logged-in tail is tracked by hwnd, so no group position applies.
+            // The not-logged-in tail is tracked by window, so no group position applies.
             for (group_indices) |group_index| commands.cycle.group_cursors.items[group_index] = null;
             slog.info("Cycling {s} to not-logged-in client ({}/{})", .{ directionName(is_forward), target.position + 1, target.total_count });
-            commands.cycle.last_not_logged_in_hwnd = target.hwnd;
-            return target.hwnd;
+            commands.cycle.last_not_logged_in = target.window;
+            return target.window.toHwnd();
         },
         .refocus_end => |target| {
             slog.info("Refocusing {s} end of hotkey group ({}/{})", .{ directionName(is_forward), target.position + 1, target.total_count });
-            return target.hwnd;
+            return target.window.toHwnd();
         },
         .at_end => slog.debug("Already at the {s} end of hotkey group", .{directionName(is_forward)}),
         .none => slog.info("No running, non-excluded character in the hotkey group", .{}),
@@ -251,35 +253,31 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?win32.HWND 
 /// Cycles windows still at the login screen ("EVE" title), in the order they logged out.
 pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?win32.HWND {
     slog.info("Cycle not-logged-in hotkey pressed ({s})", .{directionName(is_forward)});
-    var hwnds = commands.scout.getNotLoggedInHwnds(commands.allocator) catch |err| {
+    var windows = notLoggedInWindows(commands) catch |err| {
         slog.err("Failed to build not-logged-in window list: {}", .{err});
         return null;
     };
-    defer hwnds.deinit(commands.allocator);
+    defer windows.deinit(commands.allocator);
 
-    const hwnd_count = hwnds.items.len;
-    if (hwnd_count == 0) {
+    const window_count = windows.items.len;
+    if (window_count == 0) {
         slog.info("No not-logged-in clients to cycle through", .{});
         return null;
     }
 
     // Prefers the real foreground window over the remembered cursor, since logging out while already focused fires no OS focus event to update it.
-    var found_index = cycle_order.indexOfHwnd(hwnds.items, win32.GetForegroundWindow());
-    if (found_index == null) {
-        if (commands.cycle.last_not_logged_in_hwnd) |last_hwnd| {
-            found_index = cycle_order.indexOfHwnd(hwnds.items, last_hwnd);
-        }
-    }
+    var found_index = cycle_order.indexOfWindow(windows.items, .fromOptionalHwnd(win32.GetForegroundWindow()));
+    if (found_index == null) found_index = cycle_order.indexOfWindow(windows.items, commands.cycle.last_not_logged_in);
 
-    var it: CycleOrder = .init(found_index, hwnd_count, .{ .is_forward = is_forward });
+    var it: CycleOrder = .init(found_index, window_count, .{ .is_forward = is_forward });
     const index = it.next() orelse {
         slog.debug("No not-logged-in client to cycle to", .{});
         return null;
     };
-    const hwnd = hwnds.items[index];
-    slog.info("Cycling {s} to not-logged-in client ({}/{})", .{ directionName(is_forward), index + 1, hwnd_count });
-    commands.cycle.last_not_logged_in_hwnd = hwnd;
-    return hwnd;
+    const window = windows.items[index];
+    slog.info("Cycling {s} to not-logged-in client ({}/{})", .{ directionName(is_forward), index + 1, window_count });
+    commands.cycle.last_not_logged_in = window;
+    return window.toHwnd();
 }
 
 /// Moves the cycle cursors onto a manually focused character; returns whether it was one, so the manager moves its per-character cursors too.
@@ -290,9 +288,9 @@ pub fn syncToFocusedCharacter(commands: *const Commands, character_name: []const
         return false;
     }
 
-    // Every login-screen window is named "EVE", so its cursor is the hwnd rather than a name.
+    // Every login-screen window is named "EVE", so its cursor is the window rather than a name.
     if (scout.isGenericCharacterName(character_name)) {
-        commands.cycle.last_not_logged_in_hwnd = hwnd;
+        commands.cycle.last_not_logged_in = .fromHwnd(hwnd);
         return false;
     }
 
@@ -325,4 +323,13 @@ fn syncExcludedCycleIndex(commands: *const Commands, character_name: []const u8)
         slog.debug("Updated excluded cycle index: {s} now at position {}/{}", .{ character_name, index + 1, excluded_names.len });
         commands.cycle.excluded_index = index;
     }
+}
+
+/// Scout's login-screen windows, oldest logout first; the caller deinits the list with commands.allocator.
+fn notLoggedInWindows(commands: *const Commands) !std.ArrayList(WindowId) {
+    var hwnds = try commands.scout.getNotLoggedInHwnds(commands.allocator);
+    defer hwnds.deinit(commands.allocator);
+    var windows: std.ArrayList(WindowId) = try .initCapacity(commands.allocator, hwnds.items.len);
+    for (hwnds.items) |hwnd| windows.appendAssumeCapacity(.fromHwnd(hwnd));
+    return windows;
 }

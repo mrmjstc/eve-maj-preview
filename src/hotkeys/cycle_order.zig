@@ -1,6 +1,6 @@
 //! Where a cycle hotkey goes next: cycle orders, positions in a chain of groups and the cursors that track them; no Win32 calls.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const characters = @import("../config/characters.zig");
 const hotkeys_config = @import("../config/hotkeys.zig");
@@ -8,6 +8,7 @@ const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
 const Character = characters.Character;
+const WindowId = window_id.WindowId;
 const HotkeyGroup = hotkeys_config.HotkeyGroup;
 const slog = log.Scoped("hotkeys");
 
@@ -111,9 +112,9 @@ pub const GroupCycle = struct {
     cursors: []const ?usize,
     last_cycled_group: ?usize,
     /// Windows at the login screen, oldest logout first; empty unless the chain includes them.
-    not_logged_in_hwnds: []const win32.HWND,
-    last_not_logged_in_hwnd: ?win32.HWND,
-    foreground_hwnd: ?win32.HWND,
+    not_logged_in_windows: []const WindowId,
+    last_not_logged_in: ?WindowId,
+    foreground: ?WindowId,
     /// The focused client's character, if a tracked client has focus.
     focused_name: ?[]const u8,
     is_forward: bool,
@@ -123,10 +124,10 @@ pub const GroupCycle = struct {
 pub const GroupStep = union(enum) {
     /// The chain holds no one.
     empty,
-    member: struct { member: ChainMember, hwnd: win32.HWND, position: usize, total_count: usize },
-    not_logged_in: struct { hwnd: win32.HWND, position: usize, total_count: usize },
+    member: struct { member: ChainMember, window: WindowId, position: usize, total_count: usize },
+    not_logged_in: struct { window: WindowId, position: usize, total_count: usize },
     /// The chain stops at its ends and has nowhere further to go, but focus has moved off the end client, so it comes back.
-    refocus_end: struct { hwnd: win32.HWND, position: usize, total_count: usize },
+    refocus_end: struct { window: WindowId, position: usize, total_count: usize },
     /// The chain stops at its ends and the end client already has focus.
     at_end,
     /// No running, non-excluded client in the chain.
@@ -150,43 +151,43 @@ pub fn chainOf(groups: []const HotkeyGroup, group_indices: []const usize) ChainC
 }
 
 /// Walks the chain from its cursor to the next running, non-excluded member or not-logged-in client.
-/// `clients`: `hwndFor(name) ?win32.HWND` and `isExcluded(name) bool`.
+/// `clients`: `windowFor(name) ?WindowId` and `isExcluded(name) bool`.
 pub fn planGroupCycle(cycle: GroupCycle, clients: anytype) GroupStep {
     const member_count = cycle.chain.member_count;
-    const total_count = member_count + cycle.not_logged_in_hwnds.len;
+    const total_count = member_count + cycle.not_logged_in_windows.len;
     if (total_count == 0) return .empty;
 
     // Prefers the real foreground window for the not-logged-in tail, since logging out while already focused fires no OS focus event to update the cursor.
     var found_index: ?usize = null;
-    if (indexOfHwnd(cycle.not_logged_in_hwnds, cycle.foreground_hwnd)) |i| found_index = member_count + i;
+    if (indexOfWindow(cycle.not_logged_in_windows, cycle.foreground)) |i| found_index = member_count + i;
     if (found_index == null) found_index = chainCursor(cycle.groups, cycle.group_indices, cycle.cursors, cycle.last_cycled_group, cycle.focused_name);
     if (found_index == null) {
-        if (indexOfHwnd(cycle.not_logged_in_hwnds, cycle.last_not_logged_in_hwnd)) |i| found_index = member_count + i;
+        if (indexOfWindow(cycle.not_logged_in_windows, cycle.last_not_logged_in)) |i| found_index = member_count + i;
     }
 
     var it: CycleOrder = .init(found_index, total_count, .{ .is_forward = cycle.is_forward, .wraps = !cycle.chain.stops_at_ends });
     while (it.next()) |position| {
         if (position >= member_count) return .{
-            .not_logged_in = .{ .hwnd = cycle.not_logged_in_hwnds[position - member_count], .position = position, .total_count = total_count },
+            .not_logged_in = .{ .window = cycle.not_logged_in_windows[position - member_count], .position = position, .total_count = total_count },
         };
         const member = chainMember(cycle.groups, cycle.group_indices, position);
-        const hwnd = memberHwnd(cycle, member, clients) orelse continue;
-        return .{ .member = .{ .member = member, .hwnd = hwnd, .position = position, .total_count = total_count } };
+        const window = memberWindow(cycle, member, clients) orelse continue;
+        return .{ .member = .{ .member = member, .window = window, .position = position, .total_count = total_count } };
     }
 
     if (!cycle.chain.stops_at_ends) return .none;
     const current = found_index orelse return .none;
-    const hwnd = if (current >= member_count)
-        cycle.not_logged_in_hwnds[current - member_count]
+    const window = if (current >= member_count)
+        cycle.not_logged_in_windows[current - member_count]
     else
-        memberHwnd(cycle, chainMember(cycle.groups, cycle.group_indices, current), clients) orelse return .none;
-    if (hwnd == cycle.foreground_hwnd) return .at_end;
-    return .{ .refocus_end = .{ .hwnd = hwnd, .position = current, .total_count = total_count } };
+        memberWindow(cycle, chainMember(cycle.groups, cycle.group_indices, current), clients) orelse return .none;
+    if (window == cycle.foreground) return .at_end;
+    return .{ .refocus_end = .{ .window = window, .position = current, .total_count = total_count } };
 }
 
-/// Takes an optional target since callers pass GetForegroundWindow() directly.
-pub fn indexOfHwnd(hwnds: []const win32.HWND, target: ?win32.HWND) ?usize {
-    return std.mem.findScalar(win32.HWND, hwnds, target orelse return null);
+/// Takes an optional target since callers pass the foreground window, which may be none.
+pub fn indexOfWindow(windows: []const WindowId, target: ?WindowId) ?usize {
+    return std.mem.findScalar(WindowId, windows, target orelse return null);
 }
 
 /// `cursors` parallels `groups`; should_reset_on_leave clears the cursor of groups character_name isn't in.
@@ -239,10 +240,10 @@ fn chainCursor(groups: []const HotkeyGroup, group_indices: []const usize, cursor
 }
 
 /// Null for an excluded member or one with no running window.
-fn memberHwnd(cycle: GroupCycle, member: ChainMember, clients: anytype) ?win32.HWND {
+fn memberWindow(cycle: GroupCycle, member: ChainMember, clients: anytype) ?WindowId {
     const name = cycle.groups[member.group_index].characters.items[member.index];
     if (clients.isExcluded(name)) return null;
-    return clients.hwndFor(name);
+    return clients.windowFor(name);
 }
 
 fn characterOrderSignature(configured: []const Character) u64 {
@@ -257,18 +258,18 @@ fn characterOrderSignature(configured: []const Character) u64 {
 
 const testing = std.testing;
 
-/// A stand-in client handle; never passed to Win32.
-fn fakeHwnd(n: usize) win32.HWND {
-    return @ptrFromInt(0x1000 + n * 0x10);
+/// A stand-in client window; never passed to the OS.
+fn fakeWindow(n: usize) WindowId {
+    return .fromInt(0x1000 + n * 0x10);
 }
 
-/// planGroupCycle's `clients`: each name in `running` has fakeHwnd(its index).
+/// planGroupCycle's `clients`: each name in `running` has fakeWindow(its index).
 const FakeClients = struct {
     running: []const []const u8,
     excluded: []const []const u8 = &.{},
 
-    fn hwndFor(self: FakeClients, name: []const u8) ?win32.HWND {
-        return fakeHwnd(strings.indexOfString(self.running, name) orelse return null);
+    fn windowFor(self: FakeClients, name: []const u8) ?WindowId {
+        return fakeWindow(strings.indexOfString(self.running, name) orelse return null);
     }
 
     fn isExcluded(self: FakeClients, name: []const u8) bool {
@@ -288,9 +289,9 @@ fn cycleOver(groups: []const HotkeyGroup, group_indices: []const usize, cursors:
         .chain = chainOf(groups, group_indices).chain,
         .cursors = cursors,
         .last_cycled_group = null,
-        .not_logged_in_hwnds = &.{},
-        .last_not_logged_in_hwnd = null,
-        .foreground_hwnd = null,
+        .not_logged_in_windows = &.{},
+        .last_not_logged_in = null,
+        .foreground = null,
         .focused_name = null,
         .is_forward = true,
     };
@@ -374,10 +375,10 @@ test "syncGroupCycleIndex moves the cursors onto a focused member, and resets th
 test "orderedIndices puts configured characters first and keeps the rest in discovery order" {
     const configured = [_]Character{ .{ .name = "Zed" }, .{ .name = "Amy" } };
     const windows = [_]scout.EveWindow{
-        .{ .hwnd = fakeHwnd(0), .character_name = "Other", .process_id = 1, .is_eve_client = true },
-        .{ .hwnd = fakeHwnd(1), .character_name = "Amy", .process_id = 2, .is_eve_client = true },
-        .{ .hwnd = fakeHwnd(2), .character_name = "Extra", .process_id = 3, .is_eve_client = true },
-        .{ .hwnd = fakeHwnd(3), .character_name = "Zed", .process_id = 4, .is_eve_client = true },
+        .{ .hwnd = fakeWindow(0).toHwnd(), .character_name = "Other", .process_id = 1, .is_eve_client = true },
+        .{ .hwnd = fakeWindow(1).toHwnd(), .character_name = "Amy", .process_id = 2, .is_eve_client = true },
+        .{ .hwnd = fakeWindow(2).toHwnd(), .character_name = "Extra", .process_id = 3, .is_eve_client = true },
+        .{ .hwnd = fakeWindow(3).toHwnd(), .character_name = "Zed", .process_id = 4, .is_eve_client = true },
     };
     var cache: CharacterOrderCache = .{};
     defer cache.deinit(testing.allocator);
@@ -391,7 +392,7 @@ test "a group cycle skips excluded and closed characters" {
     const groups = [_]HotkeyGroup{testGroup(&names, .{})};
     const step = planGroupCycle(cycleOver(&groups, &.{0}, &.{0}), FakeClients{ .running = &.{ "A", "B", "D" }, .excluded = &.{"B"} });
     try testing.expectEqual(3, step.member.member.index);
-    try testing.expectEqual(fakeHwnd(2), step.member.hwnd);
+    try testing.expectEqual(fakeWindow(2), step.member.window);
     try testing.expectEqual(3, step.member.position);
 }
 
@@ -417,11 +418,11 @@ test "a stop-at-ends group refocuses its end member once focus has moved away" {
     const clients: FakeClients = .{ .running = &.{ "A", "B" } };
 
     var cycle = cycleOver(&groups, &.{0}, &.{1});
-    cycle.foreground_hwnd = fakeHwnd(9);
+    cycle.foreground = fakeWindow(9);
     const away = planGroupCycle(cycle, clients);
-    try testing.expectEqual(fakeHwnd(1), away.refocus_end.hwnd);
+    try testing.expectEqual(fakeWindow(1), away.refocus_end.window);
 
-    cycle.foreground_hwnd = fakeHwnd(1);
+    cycle.foreground = fakeWindow(1);
     try testing.expectEqual(GroupStep.at_end, planGroupCycle(cycle, clients));
 }
 
@@ -438,12 +439,12 @@ test "groups sharing a key cycle through each other as one chain" {
 test "the not-logged-in tail follows the members, from the focused login window" {
     var names = [_][]const u8{"A"};
     const groups = [_]HotkeyGroup{testGroup(&names, .{ .includes_not_logged_in = true })};
-    const login_windows = [_]win32.HWND{ fakeHwnd(7), fakeHwnd(8) };
+    const login_windows = [_]WindowId{ fakeWindow(7), fakeWindow(8) };
     var cycle = cycleOver(&groups, &.{0}, &.{0});
-    cycle.not_logged_in_hwnds = &login_windows;
-    cycle.foreground_hwnd = fakeHwnd(7);
+    cycle.not_logged_in_windows = &login_windows;
+    cycle.foreground = fakeWindow(7);
     const step = planGroupCycle(cycle, FakeClients{ .running = &.{"A"} });
-    try testing.expectEqual(fakeHwnd(8), step.not_logged_in.hwnd);
+    try testing.expectEqual(fakeWindow(8), step.not_logged_in.window);
     try testing.expectEqual(2, step.not_logged_in.position);
 }
 
