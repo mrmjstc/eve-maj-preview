@@ -51,9 +51,6 @@ config/profiles.zig for (names.items) |name| allocator.free(name);  # list/listB
 map/layout.zig fn regionNamed  # test helper
 map/overview.zig fn regionNamed  # test helper
 
-# WinEvent callbacks share Windows' signature and its child-control check.
-clients/scout.zig if (id_object != 0) return;  # nameChange/windowDestroy callbacks
-
 # Both lookups take a custom colour first and honour the unique-colours switch, then differ.
 clients/auto_colors.zig if (config.findSystemColor(system_name)) |custom_color| return custom_color;  # systemNameColor/knownSystemNameColor
 

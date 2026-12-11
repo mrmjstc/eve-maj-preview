@@ -1,11 +1,12 @@
-//! Finds EVE client windows and the character in each, via WinEvent hooks between periodic scans.
+//! Finds EVE client windows and the character in each, through the OS's window events between periodic scans.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
+const window_scan = @import("../platform/window_scan.zig");
 const config_mod = @import("../config.zig");
 const log = @import("../log.zig");
 
+const ProcessWatch = window_scan.ProcessWatch;
 const WindowFilter = config_mod.WindowFilter;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("scout");
@@ -15,18 +16,17 @@ const GENERIC_CHARACTER_NAME = "EVE";
 
 /// An EVE client's window class; windows of any other class come from user-added window filters.
 const EVE_WINDOW_CLASS = "trinityWindow";
+/// What tells an EVE client apart where windows have no class name.
+const EVE_EXECUTABLE_NAME = "exefile.exe";
 
 /// Long enough for "EVE - " plus any character name.
 const MAX_TITLE_LENGTH = 64;
-const MAX_CLASS_NAME_LENGTH = 64;
-/// Far past any real desktop's few hundred top-level windows, so only a walk looping through a z-order change reaches it.
-const MAX_WALKED_WINDOWS = 10_000;
 
 pub const EveWindow = struct {
     window: WindowId,
     /// Owned by Scout; a copy of an EveWindow borrows it until Scout drops the window.
     character_name: []const u8,
-    process_id: win32.DWORD,
+    process_id: u32,
     is_eve_client: bool,
     /// When this window last went to the login screen, from Scout.next_logout_order; 0 while logged in.
     logged_out_order: u64 = 0,
@@ -68,29 +68,17 @@ pub const Scout = struct {
     allocator: std.mem.Allocator,
     windows: std.ArrayList(EveWindow),
     /// Windows the destroy hook saw close; update() drops them, since the hook can run while a tick still borrows `windows`.
-    pending_destroyed: std.ArrayList(win32.HWND),
+    pending_destroyed: std.ArrayList(WindowId),
     /// Handed over by update().
     pending_closed: std.ArrayList(ClosedWindow),
     pending_name_changes: std.ArrayList(NameChange),
     next_logout_order: u64 = 1,
-    /// Title-change, minimize and destroy hooks per tracked process, so other apps' events never wake us.
-    process_hooks: std.AutoHashMapUnmanaged(win32.DWORD, ProcessHooks),
-    /// Set when a window stops being tracked; update() then unhooks processes left with none, outside any hook callback.
+    /// Title-change, minimize and destroy watches per tracked process, so other apps' events never wake us.
+    process_hooks: std.AutoHashMapUnmanaged(u32, ProcessWatch),
+    /// Set when a window stops being tracked; update() then stops watching processes left with none, outside any report.
     has_stale_process_hooks: bool = false,
-    /// Called from the hooks when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
+    /// Called from the watches when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
     on_event: ?*const fn () void = null,
-
-    const ProcessHooks = struct {
-        name_change: ?win32.HWINEVENTHOOK,
-        destroy: ?win32.HWINEVENTHOOK,
-        minimize: ?win32.HWINEVENTHOOK,
-
-        fn unhook(self: ProcessHooks) void {
-            if (self.name_change) |hook| _ = win32.UnhookWinEvent(hook);
-            if (self.destroy) |hook| _ = win32.UnhookWinEvent(hook);
-            if (self.minimize) |hook| _ = win32.UnhookWinEvent(hook);
-        }
-    };
 
     pub fn init(allocator: std.mem.Allocator) Scout {
         return .{
@@ -103,21 +91,17 @@ pub const Scout = struct {
         };
     }
 
-    fn watchProcess(self: *Scout, process_id: win32.DWORD) void {
+    fn watchProcess(self: *Scout, process_id: u32) void {
         if (self.process_hooks.contains(process_id)) return;
 
-        const hooks: ProcessHooks = .{
-            .name_change = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_NAMECHANGE, nameChangeCallback, process_id),
-            .destroy = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, windowDestroyCallback, process_id),
-            .minimize = win32.setWinEventRangeHookForProcess(win32.EVENT_SYSTEM_MINIMIZESTART, win32.EVENT_SYSTEM_MINIMIZEEND, minimizeCallback, process_id),
-        };
-        if (hooks.name_change == null) slog.warn("Failed to hook title changes for pid {} - character name changes will be noticed within a second instead", .{process_id});
-        if (hooks.destroy == null) slog.warn("Failed to hook window destroys for pid {} - closed windows will be noticed within a second instead", .{process_id});
-        if (hooks.minimize == null) slog.warn("Failed to hook minimizes for pid {} - minimized clients may be noticed a second late", .{process_id});
+        const hooks: ProcessWatch = .start(process_id);
+        if (!hooks.hearsRenames()) slog.warn("Failed to hook title changes for pid {} - character name changes will be noticed within a second instead", .{process_id});
+        if (!hooks.hearsDestroys()) slog.warn("Failed to hook window destroys for pid {} - closed windows will be noticed within a second instead", .{process_id});
+        if (!hooks.hearsMinimizes()) slog.warn("Failed to hook minimizes for pid {} - minimized clients may be noticed a second late", .{process_id});
 
         self.process_hooks.put(self.allocator, process_id, hooks) catch |err| {
             slog.warn("Failed to record event hooks for pid {}, falling back to scans: {}", .{ process_id, err });
-            hooks.unhook();
+            hooks.stop();
         };
     }
 
@@ -128,24 +112,25 @@ pub const Scout = struct {
         var it = self.process_hooks.iterator();
         while (it.next()) |entry| {
             if (self.tracksProcess(entry.key_ptr.*)) continue;
-            entry.value_ptr.unhook();
+            entry.value_ptr.stop();
             self.process_hooks.removeByPtr(entry.key_ptr);
             // Removal invalidates the iterator.
             it = self.process_hooks.iterator();
         }
     }
 
-    fn tracksProcess(self: *const Scout, process_id: win32.DWORD) bool {
+    fn tracksProcess(self: *const Scout, process_id: u32) bool {
         for (self.windows.items) |window| {
             if (window.process_id == process_id) return true;
         }
         return false;
     }
 
-    /// Points the WinEvent callbacks at this Scout, which mustn't move afterwards.
+    /// Points the window events at this Scout, which mustn't move afterwards.
     pub fn listenForEvents(self: *Scout, on_event: *const fn () void) void {
         self.on_event = on_event;
         g_event_scout = self;
+        window_scan.setReports(.{ .renamed = onRenamed, .minimized = onMinimized, .destroyed = onDestroyed });
     }
 
     fn reportEvent(self: *const Scout) void {
@@ -153,10 +138,13 @@ pub const Scout = struct {
     }
 
     pub fn deinit(self: *Scout) void {
-        if (g_event_scout == self) g_event_scout = null;
+        if (g_event_scout == self) {
+            g_event_scout = null;
+            window_scan.setReports(null);
+        }
 
         var hooks = self.process_hooks.valueIterator();
-        while (hooks.next()) |process_hooks| process_hooks.unhook();
+        while (hooks.next()) |process_hooks| process_hooks.stop();
         self.process_hooks.deinit(self.allocator);
 
         self.pending_destroyed.deinit(self.allocator);
@@ -218,23 +206,21 @@ pub const Scout = struct {
     /// Tracks the windows `filters` match; borrows `filters` for the call alone.
     pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilter) !void {
         var scan: Scan = .{ .scout = self, .filters = filters };
-        if (walkTopLevelWindows(&scan)) return;
-        slog.debug("Window walk cut short, scanning with EnumWindows instead", .{});
-        if (!win32.toBool(win32.EnumWindows(enumWindowsCallback, win32.ptrToLparam(&scan)))) return error.EnumWindowsFailed;
+        try window_scan.forEachTopLevel(&scan, visitWindow);
     }
 
     pub fn getWindows(self: *const Scout) []const EveWindow {
         return self.windows.items;
     }
 
-    fn updateWindowTitle(self: *Scout, hwnd: win32.HWND) void {
-        const index = self.indexOf(hwnd) orelse return;
+    fn updateWindowTitle(self: *Scout, window: WindowId) void {
+        const index = self.indexOf(window) orelse return;
         const eve_window = &self.windows.items[index];
         // A filter's windows are named after the filter, not their title.
         if (!eve_window.is_eve_client) return;
 
         var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-        const current_title = win32.getWindowTitle(eve_window.window.toHwnd(), &title_buffer) catch |err| switch (err) {
+        const current_title = window_scan.title(eve_window.window, &title_buffer) catch |err| switch (err) {
             error.MissingWindowTitle => return,
             else => {
                 slog.err("Failed to get window title for '{s}': {}", .{ eve_window.character_name, err });
@@ -283,11 +269,11 @@ pub const Scout = struct {
 
     fn dropDestroyedWindows(self: *Scout) void {
         defer self.pending_destroyed.clearRetainingCapacity();
-        for (self.pending_destroyed.items) |hwnd| {
-            const index = self.indexOf(hwnd) orelse continue;
+        for (self.pending_destroyed.items) |destroyed| {
+            const index = self.indexOf(destroyed) orelse continue;
             const window = self.windows.items[index];
             if (!self.reportClosed(window)) continue;
-            slog.debug("Window destroyed: '{s}' (hwnd {*})", .{ window.character_name, hwnd });
+            slog.debug("Window destroyed: '{s}' (window {x})", .{ window.character_name, destroyed.toInt() });
             self.removeWindowAt(index);
         }
     }
@@ -310,9 +296,9 @@ pub const Scout = struct {
         // Iterating by copy is safe: updateWindowTitle may rename entries but never adds or removes them.
         for (self.windows.items) |eve_window| {
             if (self.process_hooks.get(eve_window.process_id)) |hooks| {
-                if (hooks.name_change != null) continue;
+                if (hooks.hearsRenames()) continue;
             }
-            self.updateWindowTitle(eve_window.window.toHwnd());
+            self.updateWindowTitle(eve_window.window);
         }
     }
 
@@ -343,16 +329,16 @@ pub const Scout = struct {
 
     /// Null if `started_at_seconds` (UTC Unix) is outside the client's lifetime.
     pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
-        const index = self.indexOf(window.toHwnd()) orelse return null;
+        const index = self.indexOf(window) orelse return null;
         const eve_window = &self.windows.items[index];
         if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return null;
 
-        const process_started = win32.processStartTime(eve_window.process_id) orelse {
+        const process_started_seconds = window_scan.processStartSeconds(eve_window.process_id) orelse {
             slog.warn("Failed to read when the client for '{s}' started, keeping its first-seen login time", .{eve_window.character_name});
             return null;
         };
         // Log names are whole seconds.
-        if (started_at_seconds < process_started.toUnixSeconds() - 1 or started_at_seconds > now_seconds) {
+        if (started_at_seconds < process_started_seconds - 1 or started_at_seconds > now_seconds) {
             slog.debug("Ignoring gamelog session start for {s}: outside its client's lifetime", .{eve_window.character_name});
             return null;
         }
@@ -375,8 +361,7 @@ pub const Scout = struct {
         return null;
     }
 
-    fn indexOf(self: *const Scout, hwnd: win32.HWND) ?usize {
-        const target: WindowId = .fromHwnd(hwnd);
+    fn indexOf(self: *const Scout, target: WindowId) ?usize {
         for (self.windows.items, 0..) |window, index| {
             if (window.window == target) return index;
         }
@@ -389,7 +374,7 @@ pub const Scout = struct {
         while (i > 0) {
             i -= 1;
             const window = &self.windows.items[i];
-            const filter = currentFilter(filters, window.window.toHwnd(), window.process_id) orelse {
+            const filter = currentFilter(filters, window.window, window.process_id) orelse {
                 if (!self.reportClosed(window.*)) continue;
                 self.removeWindowAt(i);
                 continue;
@@ -406,7 +391,7 @@ const Scan = struct {
     filters: []const WindowFilter,
 };
 
-/// Set by listenForEvents, for the WinEvent callbacks alone.
+/// Set by listenForEvents, for the window event reports alone.
 var g_event_scout: ?*Scout = null;
 
 pub fn isGenericCharacterName(name: []const u8) bool {
@@ -429,17 +414,9 @@ pub fn anyCharacterLoggedIn(windows: []const EveWindow) bool {
     return false;
 }
 
-/// Whether a scan would track `hwnd`, for a window focused before a scan has found it.
-pub fn matchesFilters(filters: []const WindowFilter, hwnd: win32.HWND) bool {
-    // Class first, as in a scan: most windows focused fail it, sparing their process a query.
-    var class_name_buffer: [MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
-    const class_name = win32.getClassName(hwnd, &class_name_buffer) orelse return false;
-    if (matchingFilter(filters, class_name, null) == null) return false;
-    var process_id: win32.DWORD = 0;
-    _ = win32.GetWindowThreadProcessId(hwnd, &process_id);
-    var executable_path_buffer: [win32.MAX_PATH:0]u8 = undefined;
-    const executable_path = win32.queryProcessExecutablePath(process_id, &executable_path_buffer) orelse return false;
-    return matchingFilter(filters, class_name, executable_path) != null;
+/// Whether a scan would track `window`, for a window focused before a scan has found it.
+pub fn matchesFilters(filters: []const WindowFilter, window: WindowId) bool {
+    return currentFilter(filters, window, window_scan.processId(window)) != null;
 }
 
 /// "EVE - CharacterName" gives "CharacterName"; the whole title when nothing follows a " - ".
@@ -466,10 +443,12 @@ fn freeNameChanges(allocator: std.mem.Allocator, list: *std.ArrayList(NameChange
     list.deinit(allocator);
 }
 
-/// First filter matching both class and executable; a null executable_path checks the class alone.
-fn matchingFilter(filters: []const WindowFilter, class_name: []const u8, executable_path: ?[]const u8) ?*const WindowFilter {
+/// First filter matching both class and executable; a null `class_name` skips the class, and a null `executable_path` checks the class alone.
+fn matchingFilter(filters: []const WindowFilter, class_name: ?[]const u8, executable_path: ?[]const u8) ?*const WindowFilter {
     for (filters) |*filter| {
-        if (!filter.matchesClass(class_name)) continue;
+        if (class_name) |class| {
+            if (!filter.matchesClass(class)) continue;
+        }
         if (executable_path) |path| {
             if (!filter.matchesExecutable(path)) continue;
         }
@@ -478,74 +457,61 @@ fn matchingFilter(filters: []const WindowFilter, class_name: []const u8, executa
     return null;
 }
 
-fn currentFilter(filters: []const WindowFilter, hwnd: win32.HWND, process_id: win32.DWORD) ?*const WindowFilter {
-    var class_name_buffer: [MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
-    const class_name = win32.getClassName(hwnd, &class_name_buffer) orelse return null;
+/// The class first where windows have one, since it's much cheaper than asking the process for its executable path.
+fn currentFilter(filters: []const WindowFilter, window: WindowId, process_id: u32) ?*const WindowFilter {
+    var class_name_buffer: [window_scan.MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
+    const class_name: ?[]const u8 = if (window_scan.HAS_CLASS_NAMES) window_scan.className(window, &class_name_buffer) orelse return null else null;
+    if (class_name != null and matchingFilter(filters, class_name, null) == null) return null;
 
-    var executable_path_buffer: [win32.MAX_PATH:0]u8 = undefined;
-    const executable_path = win32.queryProcessExecutablePath(process_id, &executable_path_buffer) orelse return null;
-
+    var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
+    const executable_path = window_scan.executablePath(process_id, &executable_path_buffer) orelse return null;
     return matchingFilter(filters, class_name, executable_path);
 }
 
-/// False if a window closing under it, or a loop through a z-order change, cut it short; the windows it reached are still checked.
-fn walkTopLevelWindows(scan: *const Scan) bool {
-    // GetWindow sets an error only when the window it's asked about has gone, not at the end of the list.
-    win32.SetLastError(0);
-    var next = win32.GetTopWindow(null);
-    var walked_count: usize = 0;
-    while (next) |hwnd| : (walked_count += 1) {
-        if (walked_count == MAX_WALKED_WINDOWS) return false;
-        trackIfMatching(scan, hwnd);
-        win32.SetLastError(0);
-        next = win32.GetWindow(hwnd, win32.GW_HWNDNEXT);
+/// By its class where windows have one, else by its executable.
+fn isEveClient(window: WindowId, process_id: u32) bool {
+    if (window_scan.HAS_CLASS_NAMES) {
+        var class_name_buffer: [window_scan.MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
+        const class_name = window_scan.className(window, &class_name_buffer) orelse return false;
+        return std.mem.eql(u8, class_name, EVE_WINDOW_CLASS);
     }
-    return win32.GetLastError() == 0;
+    var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
+    const executable_path = window_scan.executablePath(process_id, &executable_path_buffer) orelse return false;
+    return std.ascii.endsWithIgnoreCase(executable_path, EVE_EXECUTABLE_NAME);
 }
 
-fn enumWindowsCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-    trackIfMatching(win32.lparamToPtr(Scan, lParam), hwnd);
-    return win32.TRUE;
+fn visitWindow(context: *anyopaque, window: WindowId) void {
+    const scan: *const Scan = @ptrCast(@alignCast(context));
+    trackIfMatching(scan, window);
 }
 
-fn trackIfMatching(scan: *const Scan, hwnd: win32.HWND) void {
+fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     const scout = scan.scout;
+    if (!window_scan.isShown(window)) return;
+    if (scout.indexOf(window) != null) return;
 
-    if (!win32.isWindowVisible(hwnd)) return;
-
-    if (scout.indexOf(hwnd) != null) return;
-
-    // Class first, since it's much cheaper than opening the process for its executable path.
-    var class_name_buffer: [MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
-    const class_name = win32.getClassName(hwnd, &class_name_buffer) orelse return;
-    if (matchingFilter(scan.filters, class_name, null) == null) return;
-
-    var process_id: win32.DWORD = 0;
-    _ = win32.GetWindowThreadProcessId(hwnd, &process_id);
-
-    var executable_path_buffer: [win32.MAX_PATH:0]u8 = undefined;
-    const executable_path = win32.queryProcessExecutablePath(process_id, &executable_path_buffer) orelse return;
-    const matching_filter = matchingFilter(scan.filters, class_name, executable_path) orelse return;
+    const process_id = window_scan.processId(window);
+    const matching_filter = currentFilter(scan.filters, window, process_id) orelse return;
 
     var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-    const title = win32.getWindowTitle(hwnd, &title_buffer) catch |err| switch (err) {
+    const title = window_scan.title(window, &title_buffer) catch |err| switch (err) {
         error.MissingWindowTitle => return,
         else => {
-            slog.err("Failed to get window title for hwnd {*}: {}", .{ hwnd, err });
+            slog.err("Failed to get window title for window {x}: {}", .{ window.toInt(), err });
             return;
         },
     };
 
     // Non-EVE titles aren't a stable per-window identity, so fall back to the filter's own name.
-    const is_eve_client = std.mem.eql(u8, class_name, EVE_WINDOW_CLASS);
+    const is_eve_client = isEveClient(window, process_id);
     const character_name_slice = if (is_eve_client) extractCharacterName(title) else matching_filter.name;
     const character_name = scout.allocator.dupe(u8, character_name_slice) catch |err| {
-        slog.err("Failed to allocate character name '{s}' for hwnd {*}: {}", .{ character_name_slice, hwnd, err });
+        slog.err("Failed to allocate character name '{s}' for window {x}: {}", .{ character_name_slice, window.toInt(), err });
         return;
     };
 
     const eve_window: EveWindow = .{
-        .window = .fromHwnd(hwnd),
+        .window = window,
         .character_name = character_name,
         .process_id = process_id,
         .is_eve_client = is_eve_client,
@@ -554,45 +520,35 @@ fn trackIfMatching(scan: *const Scan, hwnd: win32.HWND) void {
     };
 
     scout.windows.append(scout.allocator, eve_window) catch |err| {
-        slog.err("Failed to add EVE window '{s}' (hwnd {*}) to list: {}", .{ character_name, hwnd, err });
+        slog.err("Failed to add EVE window '{s}' (window {x}) to list: {}", .{ character_name, window.toInt(), err });
         scout.freeWindow(eve_window);
         return;
     };
     scout.watchProcess(process_id);
-    // Read again now its process is hooked, so a rename between the first read and the hook isn't missed.
-    scout.updateWindowTitle(hwnd);
+    // Read again now its process is watched, so a rename between the first read and the watch isn't missed.
+    scout.updateWindowTitle(window);
 }
 
-fn nameChangeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
-    // The main window only, not child controls.
-    if (id_object != 0) return;
-
+fn onRenamed(window: WindowId) void {
     const scout = g_event_scout orelse return;
-    if (scout.indexOf(hwnd) == null) return;
-    scout.updateWindowTitle(hwnd);
+    if (scout.indexOf(window) == null) return;
+    scout.updateWindowTitle(window);
     scout.reportEvent();
 }
 
-fn minimizeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
-    // The main window only, not child controls.
-    if (id_object != 0) return;
-
+fn onMinimized(window: WindowId) void {
     const scout = g_event_scout orelse return;
-    if (scout.indexOf(hwnd) == null) return;
+    if (scout.indexOf(window) == null) return;
     // The tick reads the new state, so a minimize only needs to wake it.
     scout.reportEvent();
 }
 
-fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
-    // The main window only, not child controls.
-    if (id_object != 0) return;
-
+/// By the window alone, since a partly destroyed window can't say what it was.
+fn onDestroyed(window: WindowId) void {
     const scout = g_event_scout orelse return;
-
-    // By hwnd alone, since a partially-destroyed window can fail GetClassNameA.
-    if (scout.indexOf(hwnd) == null) return;
-    scout.pending_destroyed.append(scout.allocator, hwnd) catch |err| {
-        slog.warn("Failed to note destroyed window {*}, so it's dropped at the next scan instead: {}", .{ hwnd, err });
+    if (scout.indexOf(window) == null) return;
+    scout.pending_destroyed.append(scout.allocator, window) catch |err| {
+        slog.warn("Failed to note destroyed window {x}, so it's dropped at the next scan instead: {}", .{ window.toInt(), err });
     };
     scout.reportEvent();
 }

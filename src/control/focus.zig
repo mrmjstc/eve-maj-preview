@@ -130,7 +130,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
     if (!app.persistent.roster.contains(window)) {
         app.focus.synced = null;
         // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
-        if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
+        if (scout.matchesFilters(app.store.saved.window_filters.items, window)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
             app.focus.cancelHideTimer(app.mailbox());
             return;
