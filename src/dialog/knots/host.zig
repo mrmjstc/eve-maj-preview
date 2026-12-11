@@ -5,6 +5,7 @@ const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
+const key_capture = @import("../../platform/key_capture.zig");
 const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
 const topmost = @import("../../platform/topmost.zig");
@@ -43,6 +44,7 @@ const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
 const Window = window_mod.Window;
+const CaptureInput = key_capture.CaptureInput;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("dialog_knots");
 
@@ -813,8 +815,12 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     // runWindow installs it, so there's always a host; without one there's no knots procedure to forward to either.
     const host = hostPtr() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     if (host.window) |window| {
-        // A hotkey field recording takes the keys and buttons it binds, as Windows reports them, before knots sees them.
-        if (window.hotkey.onWindowMessage(msg, wParam, lParam)) return 0;
+        // A hotkey field recording takes the keys and buttons it binds before knots sees them.
+        if (window.hotkey.isRecording()) {
+            if (CaptureInput.fromMessage(msg, wParam, lParam)) |input| {
+                if (window.hotkey.onInput(input)) return 0;
+            }
+        }
     }
     if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
         if (host.handleEvent(event)) return event.handledResult();

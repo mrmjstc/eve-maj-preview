@@ -205,16 +205,6 @@ pub fn isMouseHookVk(vk_code: u32) bool {
     return vk_code == VK_MBUTTON or vk_code == VK_XBUTTON1 or vk_code == VK_XBUTTON2 or vk_code == VK_WHEELUP or vk_code == VK_WHEELDOWN;
 }
 
-/// MOD_* flags for the modifiers held now, via GetAsyncKeyState.
-pub fn currentModifiers() u32 {
-    var modifiers: u32 = 0;
-    if (win32.isCtrlPressed()) modifiers |= MOD_CONTROL;
-    if (win32.isAltPressed()) modifiers |= MOD_ALT;
-    if (win32.isShiftPressed()) modifiers |= MOD_SHIFT;
-    if (win32.isWinPressed()) modifiers |= MOD_WIN;
-    return modifiers;
-}
-
 /// The numpad key behind a non-extended navigation key, which Windows sends for Shift+Numpad while NumLock is on.
 pub fn numpadForNavigation(vk_code: u32) ?u32 {
     return switch (vk_code) {

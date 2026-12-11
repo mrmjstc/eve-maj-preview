@@ -18,6 +18,16 @@ pub fn isShiftDown() bool {
     return isKeyDown(vk.VK_SHIFT);
 }
 
+/// MOD_* flags (`virtual_keys.zig`) for the modifiers held now.
+pub fn heldModifiers() u32 {
+    var modifiers: u32 = 0;
+    if (win32.isCtrlPressed()) modifiers |= vk.MOD_CONTROL;
+    if (win32.isAltPressed()) modifiers |= vk.MOD_ALT;
+    if (win32.isShiftPressed()) modifiers |= vk.MOD_SHIFT;
+    if (win32.isWinPressed()) modifiers |= vk.MOD_WIN;
+    return modifiers;
+}
+
 /// On the screen; null if the OS couldn't say.
 pub fn cursorPosition() ?Point {
     var point: win32.POINT = undefined;

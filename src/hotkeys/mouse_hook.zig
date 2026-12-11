@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const input_state = @import("../platform/input_state.zig");
 const hook_bindings = @import("hook_bindings.zig");
 
 const HookBindings = hook_bindings.HookBindings;
@@ -47,7 +48,7 @@ fn sideButton(info: *const win32.MSLLHOOKSTRUCT) ?Button {
 
 /// Whether to swallow it.
 fn onButtonDown(button: Button) bool {
-    const is_swallowed = g_hook.dispatch(buttonVk(button), vk.currentModifiers(), false);
+    const is_swallowed = g_hook.dispatch(buttonVk(button), input_state.heldModifiers(), false);
     g_swallowed_presses.set(button, is_swallowed);
     return is_swallowed;
 }
@@ -62,7 +63,7 @@ fn onButtonUp(button: Button) bool {
 /// Whether to swallow it; each notch is a press of its own.
 fn onWheel(info: *const win32.MSLLHOOKSTRUCT) bool {
     const wheel_vk: u32 = if (win32.getWheelDelta(info.mouseData) > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN;
-    return g_hook.dispatch(wheel_vk, vk.currentModifiers(), false);
+    return g_hook.dispatch(wheel_vk, input_state.heldModifiers(), false);
 }
 
 fn lowLevelMouseProc(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {

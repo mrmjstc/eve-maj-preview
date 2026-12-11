@@ -1,8 +1,9 @@
-//! The hotkey field: recording a key combo from the window's own messages, showing combos as key caps, and typing them in directly; main thread only.
+//! The hotkey field: recording a key combo from the window's own input, showing combos as key caps, and typing them in directly; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
 const vk = @import("../../platform/virtual_keys.zig");
+const input_state = @import("../../platform/input_state.zig");
+const key_capture = @import("../../platform/key_capture.zig");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
 const plan = @import("../../hotkeys/plan.zig");
@@ -18,6 +19,7 @@ const Text = ui.component.Text;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const Tooltip = ui.component.Tooltip;
+const CaptureInput = key_capture.CaptureInput;
 const KeyList = key_list.KeyList;
 const slog = log.Scoped("dialog_knots");
 
@@ -46,12 +48,12 @@ comptime {
     std.debug.assert(key_count == GROUP_KEY_LABELS.len);
 }
 
-/// A field waiting for a key; the window's messages feed it until something is captured or it's cancelled.
+/// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
     /// The combo the capture replaces, or null to add one.
     slot: ?usize,
-    /// Set by onWindowMessage or onHookCapture; the field applies it on its next frame.
+    /// Set by onInput or onHookCapture; the field applies it on its next frame.
     captured: ?u32 = null,
     /// MOD_* flags held so far, shown in the recording label before the key that completes the combo.
     held: u32 = 0,
@@ -91,21 +93,25 @@ pub const Recorder = struct {
         self.endManual();
     }
 
-    /// From the window procedure while a field records; returns whether it consumed the message.
-    pub fn onWindowMessage(self: *Recorder, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) bool {
+    pub fn isRecording(self: *const Recorder) bool {
+        return self.recording != null;
+    }
+
+    /// From the window while a field records; returns whether it consumed the input.
+    pub fn onInput(self: *Recorder, input: CaptureInput) bool {
         const recording = if (self.recording) |*active| active else return false;
-        switch (msg) {
-            win32.WM_KEYDOWN, win32.WM_SYSKEYDOWN => {
-                const virtual_key: u32 = @truncate(wParam);
+        switch (input) {
+            .key_down => |down| {
+                const virtual_key = down.key;
                 if (virtual_key == vk.VK_ESCAPE or recording.captured != null) return true;
-                if (recording.is_shift_faked and lParam & win32.KEY_EXTENDED_BIT == 0) {
+                if (recording.is_shift_faked and !down.is_extended) {
                     if (vk.numpadForNavigation(virtual_key)) |numpad| {
-                        self.capture(numpad, vk.currentModifiers() | vk.MOD_SHIFT);
+                        self.capture(numpad, input_state.heldModifiers() | vk.MOD_SHIFT);
                         return true;
                     }
                 }
                 if (modifierFlag(virtual_key)) |own| {
-                    const held = vk.currentModifiers() | own;
+                    const held = input_state.heldModifiers() | own;
                     // Key repeat sends this again while the modifier is held.
                     if (held != recording.held) {
                         recording.held = held;
@@ -114,41 +120,34 @@ pub const Recorder = struct {
                     return true;
                 }
                 // Modifier state at keyup only reflects modifiers still held, so the main key is taken here.
-                if (vk.keyName(virtual_key) != null) self.capture(virtual_key, vk.currentModifiers());
+                if (vk.keyName(virtual_key) != null) self.capture(virtual_key, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_KEYUP, win32.WM_SYSKEYUP => {
-                const virtual_key: u32 = @truncate(wParam);
+            .key_up => |up| {
+                const virtual_key = up.key;
                 if (virtual_key == vk.VK_ESCAPE) {
                     self.stopRecording();
                     self.redraw();
                     return true;
                 }
                 if (recording.captured == null) {
-                    if (virtual_key == vk.VK_SHIFT and isFakeShiftRelease(lParam)) {
+                    if (up.is_fake_shift) {
                         recording.is_shift_faked = true;
                         return true;
                     }
                     // A modifier released alone is the key itself; the others still held are its modifiers.
-                    if (modifierFlag(virtual_key)) |own| self.capture(if (virtual_key == vk.VK_RWIN) vk.VK_LWIN else virtual_key, vk.currentModifiers() & ~own);
+                    if (modifierFlag(virtual_key)) |own| self.capture(if (virtual_key == vk.VK_RWIN) vk.VK_LWIN else virtual_key, input_state.heldModifiers() & ~own);
                 }
                 return true;
             },
-            win32.WM_MBUTTONUP => {
-                if (recording.captured == null) self.capture(vk.VK_MBUTTON, vk.currentModifiers());
+            .button_up => |button| {
+                if (recording.captured == null) self.capture(button, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_XBUTTONUP => {
-                const button: u16 = @truncate(wParam >> 16);
-                if (recording.captured == null) self.capture(if (button == win32.XBUTTON1) vk.VK_XBUTTON1 else vk.VK_XBUTTON2, vk.currentModifiers());
+            .wheel => |delta| {
+                if (recording.captured == null) self.capture(if (delta > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN, input_state.heldModifiers());
                 return true;
             },
-            win32.WM_MOUSEWHEEL => {
-                const delta: i16 = @bitCast(@as(u16, @truncate(wParam >> 16)));
-                if (recording.captured == null) self.capture(if (delta > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN, vk.currentModifiers());
-                return true;
-            },
-            else => return false,
         }
     }
 
@@ -622,14 +621,6 @@ fn sized(context: *ui.Frame, base: *const ui.Style, width: ?*const ui.Style) !*c
     const box_style = try context.arena().create(ui.Style);
     box_style.* = base.with(over.*);
     return box_style;
-}
-
-/// Marked extended, or followed by a queued numpad navigation key-down.
-fn isFakeShiftRelease(lParam: win32.LPARAM) bool {
-    if (lParam & win32.KEY_EXTENDED_BIT != 0) return true;
-    var next: win32.MSG = undefined;
-    if (!win32.toBool(win32.PeekMessageA(&next, null, win32.WM_KEYDOWN, win32.WM_KEYDOWN, win32.PM_NOREMOVE))) return false;
-    return next.lParam & win32.KEY_EXTENDED_BIT == 0 and vk.numpadForNavigation(@truncate(next.wParam)) != null;
 }
 
 fn modifierFlag(virtual_key: u32) ?u32 {

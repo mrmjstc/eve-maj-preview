@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const input_state = @import("../platform/input_state.zig");
 const hook_bindings = @import("hook_bindings.zig");
 const press_rules = @import("press_rules.zig");
 const events = @import("../events.zig");
@@ -69,7 +70,7 @@ fn isSystemCombo(vk_code: u32, modifiers: u32) bool {
 fn captureSystemCombo(vk_code: u32) bool {
     if (!g_hook.is_pinned) return false;
     if (isWinVk(vk_code)) return true;
-    const modifiers = vk.currentModifiers();
+    const modifiers = input_state.heldModifiers();
     if (!isSystemCombo(vk_code, modifiers)) return false;
     postCapture(vk.combineKey(vk_code, modifiers));
     return true;
@@ -104,10 +105,10 @@ fn selfModifierBit(base_vk: u32) u32 {
 
 fn dispatchIfBound(raw_vk: u32, is_repeat: bool) bool {
     if (g_presses.isShiftedNavigation(raw_vk)) {
-        if (vk.numpadForNavigation(raw_vk)) |numpad| return g_hook.dispatch(numpad, vk.currentModifiers() | vk.MOD_SHIFT, is_repeat);
+        if (vk.numpadForNavigation(raw_vk)) |numpad| return g_hook.dispatch(numpad, input_state.heldModifiers() | vk.MOD_SHIFT, is_repeat);
     }
     const base_vk = normalizeModifierVk(raw_vk);
-    return g_hook.dispatch(base_vk, vk.currentModifiers() & ~selfModifierBit(base_vk), is_repeat);
+    return g_hook.dispatch(base_vk, input_state.heldModifiers() & ~selfModifierBit(base_vk), is_repeat);
 }
 
 /// Whether to swallow it; a repeat follows its press even if the key's binding changed meanwhile.
@@ -128,7 +129,7 @@ fn onKeyDown(vk_code: u8, is_shifted_numpad: bool) bool {
 
 /// Whether to swallow it; see press_rules.KeyPresses.keyUp.
 fn onKeyUp(vk_code: u8) bool {
-    if (g_hook.is_pinned and isWinVk(vk_code)) postCapture(vk.combineKey(vk.VK_LWIN, vk.currentModifiers() & ~vk.MOD_WIN));
+    if (g_hook.is_pinned and isWinVk(vk_code)) postCapture(vk.combineKey(vk.VK_LWIN, input_state.heldModifiers() & ~vk.MOD_WIN));
     return g_presses.keyUp(vk_code);
 }
 
