@@ -132,7 +132,12 @@ pub const Pair = struct {
         _ = win32.SetWindowPos(self.picture, win32.HWND_NOTOPMOST, 0, 0, size.width, size.height, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
+    /// Skipped when it's already `opacity`, as setting it redraws the window, which flashes black before the fill is painted.
     pub fn setOpacity(self: *const Pair, opacity: u8) void {
+        var current: win32.BYTE = 0;
+        var flags: win32.DWORD = 0;
+        const is_known = win32.toBool(win32.GetLayeredWindowAttributes(self.picture, null, &current, &flags));
+        if (is_known and flags & win32.LWA_ALPHA != 0 and current == opacity) return;
         _ = win32.SetLayeredWindowAttributes(self.picture, 0, opacity, win32.LWA_ALPHA);
     }
 

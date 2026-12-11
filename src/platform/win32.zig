@@ -530,6 +530,7 @@ pub extern "user32" fn ReleaseDC(hWnd: ?HWND, hDC: HDC) callconv(.c) c_int;
 pub extern "user32" fn LoadCursorA(hInstance: ?HINSTANCE, lpCursorName: LPCSTR) callconv(.c) ?HCURSOR;
 pub extern "user32" fn SetCursor(hCursor: ?HCURSOR) callconv(.c) ?HCURSOR;
 pub extern "user32" fn SetLayeredWindowAttributes(hwnd: HWND, crKey: DWORD, bAlpha: BYTE, dwFlags: DWORD) callconv(.c) BOOL;
+pub extern "user32" fn GetLayeredWindowAttributes(hwnd: HWND, pcrKey: ?*DWORD, pbAlpha: ?*BYTE, pdwFlags: ?*DWORD) callconv(.c) BOOL;
 pub extern "user32" fn UpdateLayeredWindow(
     hWnd: HWND,
     hdcDst: ?HDC,
