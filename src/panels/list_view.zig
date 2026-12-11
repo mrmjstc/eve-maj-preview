@@ -96,23 +96,23 @@ const Focus = struct {
 
     fn stateOf(self: Focus, client: *const Client) config_mod.ThumbnailState {
         return state.renderState(.{
-            .is_dragged = client.hwnd == self.dragged_hwnd,
+            .is_dragged = client.window.toHwnd() == self.dragged_hwnd,
             .has_alert = isAlerting(&client.notifications),
-            .is_focused = client.hwnd == self.active_hwnd,
-            .is_minimized = win32.isWindowIconic(client.hwnd),
+            .is_focused = client.window.toHwnd() == self.active_hwnd,
+            .is_minimized = win32.isWindowIconic(client.window.toHwnd()),
         });
     }
 
     /// Also while alerting, which no longer tints the row.
     fn isActive(self: Focus, client: *const Client) bool {
-        return client.hwnd == self.active_hwnd and client.hwnd != self.dragged_hwnd;
+        return client.window.toHwnd() == self.active_hwnd and client.window.toHwnd() != self.dragged_hwnd;
     }
 
     /// The newest alert's border colour round the row, or null for none or a flash's off phase.
     fn alertBorder(self: Focus, client: *const Client) ?u32 {
         const newest = client.notifications.newest() orelse return null;
         if (!newest.shows_border or newest.isFlashOff(self.now)) return null;
-        if (newest.suppresses_when_focused and client.hwnd == self.active_hwnd) return null;
+        if (newest.suppresses_when_focused and client.window.toHwnd() == self.active_hwnd) return null;
         return alertColor(&client.notifications);
     }
 };
@@ -376,7 +376,7 @@ pub const ListWindow = struct {
             .groups_by_system = list_settings.group_by_system,
         });
         try self.row_source_hwnds.resize(self.panel.allocator, self.rows.items.len);
-        for (self.rows.items, self.row_source_hwnds.items) |client_index, *hwnd| hwnd.* = clients[client_index].hwnd;
+        for (self.rows.items, self.row_source_hwnds.items) |client_index, *hwnd| hwnd.* = clients[client_index].window.toHwnd();
     }
 
     /// A hash of everything that affects the rendered pixels, to skip the redraw when nothing changed.
@@ -477,7 +477,7 @@ pub const ListWindow = struct {
         try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
-        const focus: Focus = .{ .active_hwnd = roster.active_hwnd, .dragged_hwnd = view.dragged_hwnd, .now = clock.Ticks.now() };
+        const focus: Focus = .{ .active_hwnd = roster.activeHwnd(), .dragged_hwnd = view.dragged_hwnd, .now = clock.Ticks.now() };
         const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.allocator, clients.len);
         try self.look_keys.resize(self.panel.allocator, clients.len);
@@ -486,7 +486,7 @@ pub const ListWindow = struct {
         self.rows.clearRetainingCapacity();
         var has_visible_row = false;
         for (clients, self.looks.items, self.look_keys.items, self.names.items, 0..) |*client, *look, *look_key, *row_names, i| {
-            const key: LookKey = .{ .hwnd = client.hwnd, .revision = client.revision };
+            const key: LookKey = .{ .hwnd = client.window.toHwnd(), .revision = client.revision };
             if (self.are_looks_stale or !std.meta.eql(look_key.*, key)) {
                 look.* = self.lookOf(client);
                 look_key.* = key;
@@ -495,7 +495,7 @@ pub const ListWindow = struct {
             if (look.is_hidden) continue;
             try self.rows.append(self.panel.allocator, i);
             // Shown for the same reasons a hidden thumbnail stays up: a revealing alert or a drag.
-            if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.hwnd == view.dragged_hwnd) has_visible_row = true;
+            if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.window.toHwnd() == view.dragged_hwnd) has_visible_row = true;
         }
         self.are_looks_stale = false;
         // Also hidden once the visibility toggle or auto-hide has hidden every client.
@@ -657,7 +657,7 @@ pub const ListWindow = struct {
 
         const background: u32 = if (is_active)
             list_look.activeTint(active_color)
-        else if (self.hovered_source_hwnd == client.hwnd)
+        else if (self.hovered_source_hwnd == client.window.toHwnd())
             list_look.ROW_HOVER
         else
             list_look.PANEL;

@@ -61,19 +61,19 @@ pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
         return false;
     }
 
-    app.persistent.roster.setActive(hwnd);
+    app.persistent.roster.setActive(.fromHwnd(hwnd));
     app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
-    if (app.persistent.roster.isEveClient(hwnd)) app.persistent.auto_minimizer.recordFocus(hwnd);
+    if (app.persistent.roster.isEveClient(.fromHwnd(hwnd))) app.persistent.auto_minimizer.recordFocus(hwnd);
     syncCycles(app, hwnd);
     return true;
 }
 
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
 pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) void {
-    const active = app.persistent.roster.active_hwnd orelse return;
-    if (app.persistent.roster.isEveClient(active)) app.persistent.auto_minimizer.recordFocus(active);
-    if (!app.persistent.roster.contains(active)) {
+    const active = app.persistent.roster.activeHwnd() orelse return;
+    if (app.persistent.roster.isEveClient(.fromHwnd(active))) app.persistent.auto_minimizer.recordFocus(active);
+    if (!app.persistent.roster.contains(.fromHwnd(active))) {
         app.focus.synced_hwnd = null;
         return;
     }
@@ -98,7 +98,7 @@ pub fn onHideTimer(app: *App) void {
 
 /// Keeps cycle positions in step with the focused client.
 fn syncCycles(app: *App, hwnd: win32.HWND) void {
-    const client = app.persistent.roster.byHwnd(hwnd) orelse return;
+    const client = app.persistent.roster.byWindow(.fromHwnd(hwnd)) orelse return;
     app.focus.synced_hwnd = hwnd;
     slog.debug("Tracked window focused: {s}", .{client.character_name});
     app.syncCyclesToFocused(client.character_name, hwnd);
@@ -122,9 +122,9 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
     }
 
     // Windows lifts the lock on a click or an Alt press, but not when focus leaves EVE another way.
-    if (!app.persistent.roster.isEveClient(hwnd)) focus_grant.unlock();
+    if (!app.persistent.roster.isEveClient(.fromHwnd(hwnd))) focus_grant.unlock();
 
-    if (!app.persistent.roster.contains(hwnd)) {
+    if (!app.persistent.roster.contains(.fromHwnd(hwnd))) {
         app.focus.synced_hwnd = null;
         // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
         if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {

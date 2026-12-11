@@ -29,7 +29,7 @@ pub fn markClients(clients: []const Client, scope: Scope, is_fullscreen: bool) v
                 return;
             };
         }
-        list.?.markFullscreen(client.hwnd, is_fullscreen) catch |err| {
+        list.?.markFullscreen(client.window.toHwnd(), is_fullscreen) catch |err| {
             slog.err("Failed to mark '{s}' fullscreen for the taskbar: {}", .{ client.character_name, err });
         };
     }

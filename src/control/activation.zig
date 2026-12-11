@@ -25,7 +25,7 @@ pub fn activate(app: *App, source_hwnd: win32.HWND) void {
 
     app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), source_hwnd, clock.Ticks.now());
     // A window filter's app isn't EVE, so it's never locked in front.
-    const locks = app.store.live.interaction.block_focus_stealing and app.persistent.roster.isEveClient(source_hwnd);
+    const locks = app.store.live.interaction.block_focus_stealing and app.persistent.roster.isEveClient(.fromHwnd(source_hwnd));
     focus_grant.forceSetForegroundWindow(source_hwnd, .{ .locks = locks });
 
     // SW_RESTORE returns a maximized window to maximized, so no need to track was_maximized separately.
@@ -35,7 +35,7 @@ pub fn activate(app: *App, source_hwnd: win32.HWND) void {
     _ = focus.onClientFocused(app, source_hwnd);
 
     // After focus is reconciled above, since that decides which notifications a click dismisses.
-    app.persistent.roster.recordClick(source_hwnd, clock.Ticks.now());
+    app.persistent.roster.recordClick(.fromHwnd(source_hwnd), clock.Ticks.now());
 
     // Rendering now avoids hotkey lag; past a few, the rest wait for the timer so a rare bulk update can't block.
     const max_immediate_renders: usize = 4;

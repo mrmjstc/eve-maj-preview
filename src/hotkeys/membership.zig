@@ -12,7 +12,7 @@ const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("hotkeys");
 
 pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+    const client = commands.roster.byWindow(.fromHwnd(source_hwnd)) orelse return;
     const character_name = client.character_name;
 
     // Exclusions are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
@@ -48,7 +48,7 @@ pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []cons
 }
 
 pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+    const client = commands.roster.byWindow(.fromHwnd(source_hwnd)) orelse return;
     const character_name = client.character_name;
 
     // Check marks are by name, and every login-screen window shares "EVE", so one toggle would hit them all.

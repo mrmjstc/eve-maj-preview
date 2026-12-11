@@ -32,7 +32,7 @@ pub const Notifier = struct {
 
     /// Subject to that type's notification settings.
     pub fn notify(self: *const Notifier, hwnd: win32.HWND, notification: notification_mod.Notification) void {
-        const client = self.roster.mutableByHwnd(hwnd) orelse {
+        const client = self.roster.mutableByWindow(.fromHwnd(hwnd)) orelse {
             slog.debug("No client for window 0x{x} to notify", .{@intFromPtr(hwnd)});
             return;
         };
@@ -68,7 +68,7 @@ pub const Notifier = struct {
             .auto_colors = self.auto_colors,
             .records = self.records,
             .alert_effects = self.alert_effects,
-            .active_source_hwnd = self.roster.active_hwnd,
+            .active_source_hwnd = self.roster.activeHwnd(),
         };
     }
 };

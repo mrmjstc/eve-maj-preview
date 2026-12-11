@@ -89,7 +89,7 @@ pub const AutoMinimizer = struct {
         if (!self.isEnabled(config)) return false;
         const delay_ms = config.auto_minimize.delay_ms;
         for (clients) |client| {
-            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.hwnd == active_source_hwnd) continue;
+            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.window.toHwnd() == active_source_hwnd) continue;
             const inactive_ms = now.elapsedSince(client.inactive_since);
             if (inactive_ms + window_ms >= delay_ms and inactive_ms < delay_ms + MINIMIZE_RETRY_MS + window_ms) return true;
         }
@@ -101,8 +101,8 @@ pub const AutoMinimizer = struct {
         const now = clock.Ticks.now();
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
-            if (client.hwnd == dragged_hwnd) continue;
-            if (client.hwnd == active_source_hwnd or client.was_minimized) {
+            if (client.window.toHwnd() == dragged_hwnd) continue;
+            if (client.window.toHwnd() == active_source_hwnd or client.was_minimized) {
                 client.inactive_since = now;
                 client.minimize_requested_at = null;
             }
@@ -123,25 +123,25 @@ pub const AutoMinimizer = struct {
         for (clients) |*client| {
             // A minimized window is parked off-screen and reports the wrong monitor, but the rules skip it before reading that.
             const is_on_other_monitor = if (focused_monitor) |monitor|
-                win32.MonitorFromWindow(client.hwnd, win32.MONITOR_DEFAULTTONEAREST) != monitor
+                win32.MonitorFromWindow(client.window.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) != monitor
             else
                 false;
             const facts: minimize_rules.Client = .{
                 .is_eve_client = client.is_eve_client,
-                .is_dragging = client.hwnd == dragged_hwnd,
-                .is_focused = client.hwnd == active_source_hwnd,
+                .is_dragging = client.window.toHwnd() == dragged_hwnd,
+                .is_focused = client.window.toHwnd() == active_source_hwnd,
                 .was_minimized = client.was_minimized,
                 .is_minimize_pending = if (client.minimize_requested_at) |requested_at| now.elapsedSince(requested_at) < MINIMIZE_RETRY_MS else false,
                 .is_excluded = client.is_excluded_from_minimize,
                 .inactive_ms = now.elapsedSince(client.inactive_since),
                 .is_on_other_monitor = is_on_other_monitor,
-                .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.hwnd),
+                .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.window.toHwnd()),
             };
             if (!minimize_rules.shouldMinimize(settings, facts, focused_eve_hwnd != null)) continue;
-            if (!win32.isWindow(client.hwnd)) continue;
+            if (!win32.isWindow(client.window.toHwnd())) continue;
 
             // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
-            animation.showClient(config, client.hwnd, win32.SW_FORCEMINIMIZE);
+            animation.showClient(config, client.window.toHwnd(), win32.SW_FORCEMINIMIZE);
             client.minimize_requested_at = now;
             slog.info("Auto-minimized {s} (inactive {}ms)", .{ client.character_name, facts.inactive_ms });
         }
@@ -150,7 +150,7 @@ pub const AutoMinimizer = struct {
 
 fn find(clients: []const roster.Client, hwnd: win32.HWND) ?*const roster.Client {
     for (clients) |*client| {
-        if (client.hwnd == hwnd) return client;
+        if (client.window.toHwnd() == hwnd) return client;
     }
     return null;
 }

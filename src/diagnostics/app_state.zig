@@ -96,7 +96,7 @@ pub fn capture(arena: std.mem.Allocator, sources: Sources) !Snapshot {
         };
         entry.* = .{
             .character_name = client.character_name,
-            .hwnd = @intFromPtr(client.hwnd),
+            .hwnd = client.window.toInt(),
             .system_name = client.system_name,
             .alerts = alerts,
             .incoming_dps = client.stats.incoming_dps,

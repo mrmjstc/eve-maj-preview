@@ -176,7 +176,7 @@ pub const ThumbnailSet = struct {
             .is_excluded_from_cycle = self.exclusions.contains(thumbnail.character_name),
             .is_checked = self.check_marks.contains(thumbnail.character_name),
         };
-        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(thumbnail.source_hwnd), marks, self.roster.active_hwnd);
+        try self.renderer.render(self.config, thumbnail, self.roster.readingsOf(.fromHwnd(thumbnail.source_hwnd)), marks, self.roster.activeHwnd());
     }
 
     /// Logs a failure, with `context` in the message, instead of propagating it.
@@ -253,7 +253,7 @@ pub const ThumbnailSet = struct {
             if (thumbnail.is_dragged) continue;
 
             if (thumbnail.render_cache.settings) |cached| {
-                const session_minutes = self.roster.readingsOf(thumbnail.source_hwnd).sessionMinutes(now);
+                const session_minutes = self.roster.readingsOf(.fromHwnd(thumbnail.source_hwnd)).sessionMinutes(now);
                 if (cached.show_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
             }
         }
@@ -327,10 +327,10 @@ pub const ThumbnailSet = struct {
     /// Takes up the roster's active window: redraws the thumbnails it left and reached, and shows any hidden while EVE had no focus.
     pub fn reconcileThumbnailStates(self: *ThumbnailSet) void {
         const old_active = self.drawn_active_hwnd;
-        const active = self.roster.active_hwnd;
+        const active = self.roster.activeHwnd();
         self.drawn_active_hwnd = active;
         const active_changed = old_active != active;
-        const any_eve_has_focus = if (active) |hwnd| self.roster.contains(hwnd) else false;
+        const any_eve_has_focus = if (active) |hwnd| self.roster.contains(.fromHwnd(hwnd)) else false;
         if (any_eve_has_focus) self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
 
         for (self.thumbnails.items) |*thumbnail| {
@@ -345,7 +345,7 @@ pub const ThumbnailSet = struct {
 
     pub fn isEveWindowForeground(self: *const ThumbnailSet) bool {
         const foreground_hwnd = win32.GetForegroundWindow() orelse return false;
-        return self.roster.contains(foreground_hwnd);
+        return self.roster.contains(.fromHwnd(foreground_hwnd));
     }
 
     /// Call every tick, since pins fade with nothing to announce it.
@@ -524,7 +524,7 @@ pub const ThumbnailSet = struct {
     /// Redraws each thumbnail whose client changed, copying its system only when it differs, since replaceText drops the measured text sizes.
     fn followRoster(self: *ThumbnailSet) void {
         for (self.thumbnails.items) |*thumbnail| {
-            const client = self.roster.byHwnd(thumbnail.source_hwnd) orelse continue;
+            const client = self.roster.byWindow(.fromHwnd(thumbnail.source_hwnd)) orelse continue;
             if (client.revision == thumbnail.seen_revision) continue;
             if (!std.mem.eql(u8, thumbnail.system_name, client.system_name)) {
                 const copy = self.allocator.dupe(u8, client.system_name) catch |err| {
@@ -558,7 +558,7 @@ pub const ThumbnailSet = struct {
         for (eve_windows) |eve_window| {
             if (self.hasThumbnail(eve_window.window.toHwnd())) continue;
 
-            const system_name = if (self.roster.byHwnd(eve_window.window.toHwnd())) |client| client.system_name else "";
+            const system_name = if (self.roster.byWindow(eve_window.window)) |client| client.system_name else "";
             self.createThumbnail(&eve_window, system_name) catch |err| {
                 slog.err("Failed to create thumbnail for '{s}': {}", .{ eve_window.character_name, err });
                 continue;

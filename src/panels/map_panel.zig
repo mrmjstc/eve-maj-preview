@@ -264,7 +264,7 @@ pub const MapPanel = struct {
         }
         if (self.host.roster()) |roster| {
             scene.clients = roster.clients.items;
-            scene.active_source_hwnd = roster.active_hwnd;
+            scene.active_source_hwnd = roster.activeHwnd();
         }
         window.render(scene) catch |err| {
             slog.err("Failed to render Map Panel window: {}", .{err});

@@ -509,7 +509,7 @@ pub const App = struct {
     fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
         self.persistent.roster.expireAlerts(clock.Ticks.now());
         const dragged_hwnd = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSourceHwnd() else null;
-        self.persistent.roster.refreshMinimized(dragged_hwnd);
+        self.persistent.roster.refreshMinimized(.fromOptionalHwnd(dragged_hwnd));
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
             thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
@@ -517,7 +517,7 @@ pub const App = struct {
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
         self.renderListWindow();
-        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active_hwnd, dragged_hwnd);
+        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.activeHwnd(), dragged_hwnd);
     }
 
     /// Delivers what the chatlog worker found since the last tick.
@@ -621,7 +621,7 @@ pub const App = struct {
     fn stateSources(self: *const App) app_state.Sources {
         return .{
             .profile_name = self.store.live.profile_name,
-            .active_hwnd = self.persistent.roster.active_hwnd,
+            .active_hwnd = self.persistent.roster.activeHwnd(),
             .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
             .excluded_characters = self.persistent.exclusions.names.items,
             .checked_characters = self.persistent.check_marks.names.items,
@@ -695,7 +695,7 @@ pub const App = struct {
     fn isEveFocused(self: *const App) bool {
         const foreground = win32.GetForegroundWindow() orelse return false;
         if (win32.isOwnProcessWindow(foreground)) return true;
-        return self.persistent.roster.contains(foreground);
+        return self.persistent.roster.contains(.fromHwnd(foreground));
     }
 
     fn deliverChatlogFindings(self: *App, findings: *const chatlog.Findings) void {
@@ -705,7 +705,7 @@ pub const App = struct {
                 slog.debug("Dropped system update for '{s}': no window", .{system_update.character_name});
                 continue;
             };
-            self.persistent.roster.updateSystem(client.hwnd, system_update.system_name, system_update.event_timestamp, if (system_update.is_jump) now_ms else null) catch |err| {
+            self.persistent.roster.updateSystem(client.window, system_update.system_name, system_update.event_timestamp, if (system_update.is_jump) now_ms else null) catch |err| {
                 slog.err("Failed to update system name for '{s}': {}", .{ system_update.character_name, err });
             };
         }
@@ -715,7 +715,7 @@ pub const App = struct {
                 slog.debug("Dropped {s} notification for '{s}': no window", .{ @tagName(event.notification.notification_type), event.character_name });
                 continue;
             };
-            self.notifier().notify(client.hwnd, event.notification);
+            self.notifier().notify(client.window.toHwnd(), event.notification);
         }
 
         for (findings.intel_sightings.items) |sighting| {
@@ -818,7 +818,7 @@ pub const App = struct {
         }
         const roster = &self.persistent.roster;
         if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
-        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active_hwnd, now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.activeHwnd(), now, IDLE_TICK_INTERVAL_MS)) return true;
         if (self.persistent.auto_move.pending.items.len > 0) return true;
         if (self.persistent.cpu_priority.isSettling(now)) return true;
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
@@ -829,7 +829,7 @@ pub const App = struct {
     pub fn syncRoster(self: *App, windows: []const scout_mod.EveWindow) void {
         self.persistent.roster.sync(windows);
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .stale);
-        self.persistent.roster.setActive(win32.GetForegroundWindow());
+        self.persistent.roster.setActive(.fromOptionalHwnd(win32.GetForegroundWindow()));
     }
 
     /// Replaces the running timer in place.
@@ -984,10 +984,10 @@ pub const App = struct {
             switch (client.last_sync) {
                 .none => {},
                 .joined => {
-                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
-                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.hwnd);
+                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window.toHwnd(), client.character_name);
+                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.window.toHwnd());
                 },
-                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
+                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window.toHwnd(), client.character_name),
             }
         }
         self.persistent.auto_move.verify(live);
