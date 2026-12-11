@@ -5,12 +5,36 @@ const win32 = @import("win32.zig");
 /// In the window's own pixels.
 pub const Point = struct { x: i32, y: i32 };
 
+pub const Size = struct { width: i32, height: i32 };
+
+pub const Wheel = struct {
+    /// On the screen, not in the window, as Windows reports it.
+    screen: Point,
+    /// WHEEL_DELTA per notch, positive away from the user.
+    delta: i16,
+};
+
 pub const WindowEvent = union(enum) {
     pointer_move: Point,
     /// The pointer left the window, once PanelWindow.trackPointerLeave asked to be told.
     pointer_leave,
     left_press: Point,
     left_release: Point,
+    right_press: Point,
+    right_release: Point,
+    wheel: Wheel,
+    /// A virtual key code (`platform/virtual_keys.zig`) pressed while the window has the keyboard.
+    key_press: u32,
+    /// One UTF-16 code unit typed, Backspace's 8 included.
+    text_input: u16,
+    /// The window lost the keyboard.
+    focus_lost,
+    /// The client area's new size; never sent for a minimize.
+    resized: Size,
+    /// The OS wants the window's contents drawn again.
+    paint,
+    /// The user asked to close the window.
+    close_requested,
     /// Another window took the pointer, so a drag ends without a release.
     capture_lost,
     /// A PanelWindow.startTimer timer with this ID fired.
@@ -30,6 +54,15 @@ pub const WindowEvent = union(enum) {
             win32.WM_MOUSELEAVE => .pointer_leave,
             win32.WM_LBUTTONDOWN => .{ .left_press = point },
             win32.WM_LBUTTONUP => .{ .left_release = point },
+            win32.WM_RBUTTONDOWN => .{ .right_press = point },
+            win32.WM_RBUTTONUP => .{ .right_release = point },
+            win32.WM_MOUSEWHEEL => .{ .wheel = .{ .screen = point, .delta = win32.getWheelDelta(@truncate(wParam)) } },
+            win32.WM_KEYDOWN => .{ .key_press = @truncate(wParam) },
+            win32.WM_CHAR => .{ .text_input = @truncate(wParam) },
+            win32.WM_KILLFOCUS => .focus_lost,
+            win32.WM_SIZE => if (wParam == win32.SIZE_MINIMIZED) null else .{ .resized = .{ .width = point.x, .height = point.y } },
+            win32.WM_PAINT => .paint,
+            win32.WM_CLOSE => .close_requested,
             win32.WM_CAPTURECHANGED => .capture_lost,
             win32.WM_TIMER => .{ .timer = wParam },
             win32.WM_SETCURSOR => if (setCursorHitTest(lParam) == win32.HTCLIENT) .set_cursor else null,
@@ -65,7 +98,13 @@ test "a press decodes to its point, negative coordinates included" {
 
 test "a timer decodes to its ID, and other messages to null" {
     try testing.expectEqual(WindowEvent{ .timer = 3 }, WindowEvent.fromMessage(win32.WM_TIMER, 3, 0));
-    try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_PAINT, 0, 0));
+    try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_ERASEBKGND, 0, 0));
+}
+
+test "a wheel turn decodes its signed delta, and a minimize no size" {
+    const wheel_toward_user: win32.WPARAM = @as(u32, @as(u16, @bitCast(@as(i16, -120)))) << 16;
+    try testing.expectEqual(WindowEvent{ .wheel = .{ .screen = .{ .x = 1, .y = 2 }, .delta = -120 } }, WindowEvent.fromMessage(win32.WM_MOUSEWHEEL, wheel_toward_user, testLparam(1, 2)));
+    try testing.expectEqual(null, WindowEvent.fromMessage(win32.WM_SIZE, win32.SIZE_MINIMIZED, testLparam(0, 0)));
 }
 
 test "a cursor request decodes only over the client area" {

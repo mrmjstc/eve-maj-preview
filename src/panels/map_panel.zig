@@ -5,6 +5,7 @@ const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const topmost = @import("../platform/topmost.zig");
+const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const history = @import("../notifications/history.zig");
 const destinations_mod = @import("map/destinations.zig");
@@ -34,6 +35,7 @@ const MapPanelWindow = window_mod.MapPanelWindow;
 const Scene = scene_mod.Scene;
 const Snapshot = stats_mod.Snapshot;
 const SystemIndex = universe.SystemIndex;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("map_panel");
 
 const MAP_PANEL_WINDOW_CLASS = "EVE_MAP_PANEL_CLASS";
@@ -306,6 +308,37 @@ pub const MapPanel = struct {
         }
     }
 
+    /// False for an event left to the OS.
+    fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
+        const bar = window.title_bar.handleEvent(&window.panel, event);
+        if (bar.is_handled) {
+            if (bar.needs_redraw) self.redrawAfterInput();
+            return true;
+        }
+        switch (event) {
+            .move_ended => window.afterSizeMove(),
+            .paint => window.panel.paint(),
+            .resized => |size| if (window.onSize(size.width, size.height)) self.redrawAfterInput(),
+            .timer => |id| {
+                switch (id) {
+                    FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
+                    PUMP_TIMER_ID => self.pump(window.panel.allocator),
+                    else => {},
+                }
+                self.redrawAfterInput();
+            },
+            .close_requested => self.dismiss(),
+            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
+                const response = input.handleEvent(window, self.inputContext(), event) orelse {
+                    if (bar.needs_redraw) self.redrawAfterInput();
+                    return false;
+                };
+                self.respond(if (bar.needs_redraw and response == .none) .redraw else response);
+            },
+        }
+        return true;
+    }
+
     fn inputContext(self: *MapPanel) input.Context {
         return .{ .destinations = &self.destinations, .host = self.host };
     }
@@ -337,10 +370,10 @@ fn setTimerRunning(hwnd: win32.HWND, is_running: *bool, id: usize, interval_ms: 
 }
 
 /// Nothing until the window is attached.
-fn titleBarOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) title_bar.Outcome {
+fn titleBarFrameOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) title_bar.Outcome {
     const map_panel = owner orelse return .{};
     const window = if (map_panel.window) |*open| open else return .{};
-    return window.title_bar.handleMessage(hwnd, msg, wParam, lParam);
+    return window.title_bar.handleFrameMessage(hwnd, msg, wParam, lParam);
 }
 
 fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
@@ -349,56 +382,32 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
     if (msg == win32.WM_ACTIVATE and wParam & 0xFFFF != win32.WA_INACTIVE) topmost.restoreCeiling();
     // Messages sent while the window is created come before it's attached.
     const owner = panel_window.ownerOf(MapPanel, hwnd);
-    const bar_outcome = titleBarOutcome(owner, hwnd, msg, wParam, lParam);
-    if (bar_outcome.result) |result| {
-        if (bar_outcome.needs_redraw) {
-            if (owner) |map_panel| map_panel.redrawAfterInput();
-        }
-        return result;
+    const frame_outcome = titleBarFrameOutcome(owner, hwnd, msg, wParam, lParam);
+    if (frame_outcome.needs_redraw) {
+        if (owner) |map_panel| map_panel.redrawAfterInput();
     }
+    if (frame_outcome.result) |result| return result;
     // The title bar hit-tests the frame.
     if (msg != win32.WM_NCHITTEST) {
         const thumbnail_set = if (owner) |map_panel| map_panel.host.thumbnail_set() else null;
         const panel_drag = if (owner) |map_panel| &map_panel.panel_drag else null;
         if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam, 0)) |result| return result;
     }
-    switch (msg) {
-        win32.WM_CLOSE => {
-            if (owner) |map_panel| map_panel.dismiss();
-            return 0;
-        },
-        else => {},
-    }
     const map_panel = owner orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const window = if (map_panel.window) |*open| open else return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     switch (msg) {
-        win32.WM_EXITSIZEMOVE => window.afterSizeMove(),
         win32.WM_SYSCOMMAND => {
             // A title bar drag asks to move by this, so a locked map stays put; sizing still works.
             if (wParam & 0xFFF0 == win32.SC_MOVE and window.config.map_panel.lock_position) return 0;
             return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
         },
-        win32.WM_PAINT => window.panel.paint(),
-        win32.WM_SIZE => {
-            if (wParam == win32.SIZE_MINIMIZED) return 0;
-            if (window.onSize(win32.lparamX(lParam), win32.lparamY(lParam))) map_panel.redrawAfterInput();
+        win32.WM_GETMINMAXINFO => {
+            window.limitSize(win32.lparamToPtr(win32.MINMAXINFO, lParam));
+            return 0;
         },
-        win32.WM_GETMINMAXINFO => window.limitSize(win32.lparamToPtr(win32.MINMAXINFO, lParam)),
-        win32.WM_TIMER => {
-            switch (wParam) {
-                FRAME_TIMER_ID => _ = win32.KillTimer(hwnd, FRAME_TIMER_ID),
-                PUMP_TIMER_ID => map_panel.pump(window.panel.allocator),
-                else => {},
-            }
-            map_panel.redrawAfterInput();
-        },
-        else => {
-            const response = input.handleMessage(window, map_panel.inputContext(), msg, wParam, lParam) orelse {
-                if (bar_outcome.needs_redraw) map_panel.redrawAfterInput();
-                return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            };
-            map_panel.respond(if (bar_outcome.needs_redraw and response == .none) .redraw else response);
-        },
+        else => {},
     }
-    return 0;
+    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!map_panel.handle(window, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return event.handledResult();
 }

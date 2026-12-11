@@ -253,7 +253,7 @@ pub const PanelMenu = struct {
             .left_release => |point| self.onRelease(point.x),
             .capture_lost => self.onCaptureLost(),
             .timer => |id| if (id == POLL_TIMER_ID) self.poll(),
-            .set_cursor, .move_ended, .caption_double_click => return false,
+            .set_cursor, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
         }
         return true;
     }

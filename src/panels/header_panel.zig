@@ -86,7 +86,7 @@ pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) ty
                     }
                     return true;
                 },
-                .left_release, .capture_lost, .timer, .set_cursor => {},
+                .left_release, .capture_lost, .timer, .set_cursor, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => {},
             }
             return open.handleEvent(event);
         }

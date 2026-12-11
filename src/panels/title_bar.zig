@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const palette = @import("../palette.zig");
@@ -12,6 +13,8 @@ const rgba = @import("../util/rgba.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
+const PanelWindow = panel_window.PanelWindow;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("title_bar");
 
 pub const HEIGHT = palette.TITLE_BAR_HEIGHT;
@@ -26,10 +29,17 @@ const FONT_SIZE = 14;
 
 pub const Button = enum { minimize, maximize, close };
 
-/// What a message did to the title bar.
+/// What a frame message did to the title bar.
 pub const Outcome = struct {
     /// What the window procedure returns; null leaves the message to the window's own handling.
     result: ?win32.LRESULT = null,
+    needs_redraw: bool = false,
+};
+
+/// What an event did to the title bar.
+pub const Reaction = struct {
+    /// The bar took the event, so the window doesn't handle it.
+    is_handled: bool = false,
     needs_redraw: bool = false,
 };
 
@@ -61,8 +71,8 @@ pub const TitleBar = struct {
         hasher.update(&state);
     }
 
-    /// Before the window's own handling of every message but WM_NCCALCSIZE.
-    pub fn handleMessage(self: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) Outcome {
+    /// The window frame's messages, before the window's own handling of every message but WM_NCCALCSIZE.
+    pub fn handleFrameMessage(self: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) Outcome {
         switch (msg) {
             win32.WM_NCHITTEST => return .{ .result = hitTest(hwnd, wParam, lParam) },
             win32.WM_NCMOUSEMOVE => {
@@ -79,28 +89,39 @@ pub const TitleBar = struct {
             win32.WM_NCLBUTTONDOWN, win32.WM_NCLBUTTONDBLCLK => {
                 // Left to Windows, its press would draw its own button.
                 if (wParam != @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON))) return .{};
-                return self.press(hwnd, .maximize);
-            },
-            win32.WM_MOUSEMOVE => return .{ .needs_redraw = self.setHovered(buttonAt(hwnd, clientPoint(lParam))) },
-            // The cursor can leave the client area for the maximize button.
-            win32.WM_MOUSELEAVE => return .{ .needs_redraw = !isButton(self.hovered, .maximize) and self.setHovered(null) },
-            win32.WM_LBUTTONDOWN => {
-                const button = buttonAt(hwnd, clientPoint(lParam)) orelse return .{};
-                return self.press(hwnd, button);
-            },
-            win32.WM_LBUTTONUP => {
-                const button = self.pressed orelse return .{};
-                self.pressed = null;
-                _ = win32.ReleaseCapture();
-                if (isButton(buttonAt(hwnd, clientPoint(lParam)), button)) click(hwnd, button);
+                _ = win32.SetCapture(hwnd);
+                self.pressed = .maximize;
                 return .{ .result = 0, .needs_redraw = true };
             },
-            win32.WM_CAPTURECHANGED => {
+            else => return .{},
+        }
+    }
+
+    /// The client area's input, before the window's own handling.
+    pub fn handleEvent(self: *TitleBar, panel: *const PanelWindow, event: WindowEvent) Reaction {
+        switch (event) {
+            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.hwnd, point)) },
+            // The cursor can leave the client area for the maximize button.
+            .pointer_leave => return .{ .needs_redraw = !isButton(self.hovered, .maximize) and self.setHovered(null) },
+            .left_press => |point| {
+                const button = buttonAt(panel.hwnd, point) orelse return .{};
+                panel.capturePointer();
+                self.pressed = button;
+                return .{ .is_handled = true, .needs_redraw = true };
+            },
+            .left_release => |point| {
+                const button = self.pressed orelse return .{};
+                self.pressed = null;
+                panel.releasePointer();
+                if (isButton(buttonAt(panel.hwnd, point), button)) click(panel.hwnd, button);
+                return .{ .is_handled = true, .needs_redraw = true };
+            },
+            .capture_lost => {
                 if (self.pressed == null) return .{};
                 self.pressed = null;
                 return .{ .needs_redraw = true };
             },
-            else => return .{},
+            .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .set_cursor, .move_ended, .caption_double_click => return .{},
         }
     }
 
@@ -150,12 +171,6 @@ pub const TitleBar = struct {
         self.hovered = button;
         return true;
     }
-
-    fn press(self: *TitleBar, hwnd: win32.HWND, button: Button) Outcome {
-        _ = win32.SetCapture(hwnd);
-        self.pressed = button;
-        return .{ .result = 0, .needs_redraw = true };
-    }
 };
 
 /// Windows' frame, the bar's buttons, and the rest of the bar to drag the window by.
@@ -165,7 +180,7 @@ fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.L
     var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(hwnd, &point);
     if (point.y >= HEIGHT) return win32.HTCLIENT;
-    const button = buttonAt(hwnd, point) orelse return win32.HTCAPTION;
+    const button = buttonAt(hwnd, .{ .x = point.x, .y = point.y }) orelse return win32.HTCAPTION;
     return if (button == .maximize) win32.HTMAXBUTTON else win32.HTCLIENT;
 }
 
@@ -179,7 +194,7 @@ fn click(hwnd: win32.HWND, button: Button) void {
     if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to press the title bar's '{s}' button: error {d}", .{ @tagName(button), win32.GetLastError() });
 }
 
-fn buttonAt(hwnd: win32.HWND, point: win32.POINT) ?Button {
+fn buttonAt(hwnd: win32.HWND, point: window_event.Point) ?Button {
     if (point.y < 0 or point.y >= HEIGHT) return null;
     var client: win32.RECT = undefined;
     if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return null;
@@ -198,10 +213,6 @@ fn buttonBox(width: i32, button: Button) Box {
     };
     const left = width - from_right * palette.CAPTION_BUTTON_WIDTH;
     return .{ .left = left, .top = 0, .right = left + palette.CAPTION_BUTTON_WIDTH, .bottom = HEIGHT };
-}
-
-fn clientPoint(lParam: win32.LPARAM) win32.POINT {
-    return .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
 }
 
 fn isButton(found: ?Button, button: Button) bool {

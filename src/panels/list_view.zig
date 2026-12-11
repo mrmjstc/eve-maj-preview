@@ -331,7 +331,7 @@ pub const ListWindow = struct {
             },
             .left_release => self.row_input.release(self.panel.windowId()),
             .set_cursor => return self.row_input.apply_hover_cursor(),
-            .capture_lost, .timer, .move_ended, .caption_double_click => return false,
+            .capture_lost, .timer, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
         }
         return true;
     }

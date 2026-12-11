@@ -4,6 +4,7 @@ const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const focus_grant = @import("../../platform/focus_grant.zig");
+const window_event = @import("../../platform/window_event.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
 const look = @import("look.zig");
@@ -28,6 +29,7 @@ const MapPan = state.MapPan;
 const MapPanelWindow = window_mod.MapPanelWindow;
 const NodeIndex = layout.NodeIndex;
 const SystemIndex = universe.SystemIndex;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("map_panel");
 
 /// Each wheel notch or zoom button press.
@@ -55,31 +57,31 @@ pub const Response = enum {
     redraw_paced,
 };
 
-/// Null for a message left to Windows.
-pub fn handleMessage(window: *MapPanelWindow, context: Context, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?Response {
-    switch (msg) {
-        win32.WM_MOUSEMOVE => return if (onMouseMove(window, context, win32.lparamX(lParam), win32.lparamY(lParam))) .redraw_paced else .none,
-        win32.WM_MOUSELEAVE => onMouseLeave(window),
-        win32.WM_LBUTTONDOWN => handleClick(window, context, win32.lparamX(lParam), win32.lparamY(lParam)),
-        win32.WM_LBUTTONUP => {
+/// Null for an event left to the OS.
+pub fn handleEvent(window: *MapPanelWindow, context: Context, event: WindowEvent) ?Response {
+    switch (event) {
+        .pointer_move => |point| return if (onMouseMove(window, context, point.x, point.y)) .redraw_paced else .none,
+        .pointer_leave => onMouseLeave(window),
+        .left_press => |point| handleClick(window, context, point.x, point.y),
+        .left_release => {
             endPan(window);
             endSelecting(window);
         },
-        win32.WM_CAPTURECHANGED => {
-            // A pan ended by Windows rather than the button keeps the view it reached.
+        .capture_lost => {
+            // A pan ended by the OS rather than the button keeps the view it reached.
             window.state.pan = null;
             if (window.state.search) |*open| open.is_selecting = false;
             return .none;
         },
-        win32.WM_MOUSEWHEEL => return if (onWheel(window, wParam, lParam)) .redraw_paced else .none,
-        win32.WM_RBUTTONDOWN => handleRightClick(window, context, win32.lparamX(lParam), win32.lparamY(lParam)),
-        win32.WM_CHAR => onSearchChar(window, wParam),
-        win32.WM_KEYDOWN => onSearchKey(window, context, wParam),
-        win32.WM_KILLFOCUS => {
+        .wheel => |wheel| return if (onWheel(window, wheel)) .redraw_paced else .none,
+        .right_press => |point| handleRightClick(window, context, point.x, point.y),
+        .text_input => |char| onSearchChar(window, char),
+        .key_press => |key| onSearchKey(window, context, key),
+        .focus_lost => {
             if (window.state.search == null) return .none;
             closeSearch(window, context, .keyboard_gone);
         },
-        else => return null,
+        .right_release, .timer, .set_cursor, .move_ended, .caption_double_click, .resized, .paint, .close_requested => return null,
     }
     return .redraw;
 }
@@ -118,7 +120,7 @@ pub fn closePopup(window: *MapPanelWindow, context: Context, ending: SearchEndin
 
 /// Whether the hover changed, and so the panel needs a redraw.
 fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
-    if (!window.is_tracking_mouse) window.is_tracking_mouse = win32.trackMouseLeave(window.panel.hwnd);
+    if (!window.is_tracking_mouse) window.is_tracking_mouse = window.panel.trackPointerLeave();
     if (window.state.pan) |*pan| return continuePan(window, pan, x, y);
     if (window.state.search) |*open| {
         if (open.is_selecting) {
@@ -158,23 +160,22 @@ fn continuePan(window: *MapPanelWindow, pan: *MapPan, x: i32, y: i32) bool {
 
 fn beginPan(window: *MapPanelWindow, x: i32, y: i32) void {
     window.state.pan = .{ .start_x = x, .start_y = y, .start_view = window.state.layout.view };
-    _ = win32.SetCapture(window.panel.hwnd);
+    window.panel.capturePointer();
 }
 
 /// A press that never moved is a click on empty map, which drops the selection.
 fn endPan(window: *MapPanelWindow) void {
     const pan = window.state.pan orelse return;
     window.state.pan = null;
-    _ = win32.ReleaseCapture();
+    window.panel.releasePointer();
     if (!pan.has_moved) window.state.focus_system = null;
 }
 
-/// Whether the map zoomed, New Eden opened or closed, or a card's list scrolled; WM_MOUSEWHEEL's position is on the screen.
-fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) bool {
+/// Whether the map zoomed, New Eden opened or closed, or a card's list scrolled.
+fn onWheel(window: *MapPanelWindow, wheel: window_event.Wheel) bool {
     if (window.state.isPopupOpen()) return false;
-    var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
-    _ = win32.ScreenToClient(window.panel.hwnd, &point);
-    const card_notches: i32 = @divTrunc(@as(i32, win32.getWheelDelta(@truncate(wParam))), @as(i32, win32.WHEEL_DELTA));
+    const point = window.panel.clientPoint(wheel.screen);
+    const card_notches: i32 = @divTrunc(@as(i32, wheel.delta), @as(i32, win32.WHEEL_DELTA));
     if (window.state.wormhole_card) |*card| {
         if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
     }
@@ -183,7 +184,7 @@ fn onWheel(window: *MapPanelWindow, wParam: win32.WPARAM, lParam: win32.LPARAM) 
     }
     const area = window.currentAreas().map;
     if (point.x < area.left or point.x >= area.right or point.y >= area.bottom) return false;
-    const notches = @as(f32, @floatFromInt(win32.getWheelDelta(@truncate(wParam)))) / win32.WHEEL_DELTA;
+    const notches = @as(f32, @floatFromInt(wheel.delta)) / win32.WHEEL_DELTA;
     const now_ms = clock.Ticks.now().ms;
     const rested_ms = now_ms -| window.state.last_wheel_ms;
     window.state.last_wheel_ms = now_ms;
@@ -631,14 +632,14 @@ fn pressSearchBox(window: *MapPanelWindow, context: Context, x: i32) void {
     open.placeCursor(window.state.search_stops.indexAt(x), if (win32.isShiftPressed()) .extend else .move);
     open.is_selecting = true;
     // So the drag carries on past the box's edge.
-    _ = win32.SetCapture(window.panel.hwnd);
+    window.panel.capturePointer();
 }
 
 fn endSelecting(window: *MapPanelWindow) void {
     const open = if (window.state.search) |*shown| shown else return;
     if (!open.is_selecting) return;
     open.is_selecting = false;
-    _ = win32.ReleaseCapture();
+    window.panel.releasePointer();
 }
 
 /// Shows the hit on the map; a hit list that has since shrunk picks nothing.
@@ -652,20 +653,20 @@ fn pickHit(window: *MapPanelWindow, context: Context, index: usize) void {
     }
 }
 
-fn onSearchChar(window: *MapPanelWindow, wParam: win32.WPARAM) void {
+fn onSearchChar(window: *MapPanelWindow, char: u16) void {
     const open = if (window.state.search) |*shown| shown else return;
-    _ = open.typeChar(wParam);
+    _ = open.typeChar(char);
 }
 
 /// Ctrl+F opens the search while it's closed.
-fn onSearchKey(window: *MapPanelWindow, context: Context, wParam: win32.WPARAM) void {
+fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
     const open = if (window.state.search) |*shown| shown else {
-        if (wParam == 'F' and win32.isCtrlPressed()) openSearch(window, context);
+        if (key == 'F' and win32.isCtrlPressed()) openSearch(window, context);
         return;
     };
     const is_ctrl_down = win32.isCtrlPressed();
     const extent: search.Extent = if (win32.isShiftPressed()) .extend else .move;
-    switch (wParam) {
+    switch (key) {
         vk.VK_ESCAPE => closePopup(window, context, .hand_back),
         vk.VK_RETURN => pickHit(window, context, open.picked_index),
         vk.VK_UP => open.pickPrevious(),
@@ -675,7 +676,7 @@ fn onSearchKey(window: *MapPanelWindow, context: Context, wParam: win32.WPARAM) 
         vk.VK_HOME => open.move(.home, extent),
         vk.VK_END => open.move(.end, extent),
         vk.VK_DELETE => _ = open.deleteForward(),
-        // Letter keys' codes are their capitals; WM_CHAR's control characters for these are ignored.
+        // Letter keys' codes are their capitals; the control characters typed for these are ignored.
         'A' => if (is_ctrl_down) open.selectAll(),
         'C' => if (is_ctrl_down) {
             _ = copySelection(open);

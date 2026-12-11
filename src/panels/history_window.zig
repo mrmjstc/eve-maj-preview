@@ -187,7 +187,7 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .pointer_move => |point| Content.onMouseMove(self, point.x, point.y),
                 .pointer_leave => Content.onMouseLeave(self),
                 .left_press => |point| if (!self.section().collapsed) Content.onLeftClick(self, point.x, point.y),
-                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => return false,
+                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
             }
             return true;
         }

@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const topmost = @import("topmost.zig");
+const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
 const log = @import("../log.zig");
 
@@ -257,6 +258,13 @@ pub const PanelWindow = struct {
 
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
         return .fromHwnd(self.hwnd);
+    }
+
+    /// `screen` in the window's client pixels.
+    pub fn clientPoint(self: *const PanelWindow, screen: window_event.Point) window_event.Point {
+        var point: win32.POINT = .{ .x = screen.x, .y = screen.y };
+        _ = win32.ScreenToClient(self.hwnd, &point);
+        return .{ .x = point.x, .y = point.y };
     }
 
     /// Asks for one pointer_leave when the pointer next leaves; false if it couldn't be armed.
