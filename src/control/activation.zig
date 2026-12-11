@@ -25,7 +25,7 @@ pub fn activate(app: *App, source: window_id.WindowId) void {
     }
     const was_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
 
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), source_hwnd, clock.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), source, clock.Ticks.now());
     // A window filter's app isn't EVE, so it's never locked in front.
     const locks = app.store.live.interaction.block_focus_stealing and app.persistent.roster.isEveClient(source);
     focus_grant.forceSetForegroundWindow(source_hwnd, .{ .locks = locks });
@@ -34,7 +34,7 @@ pub fn activate(app: *App, source: window_id.WindowId) void {
     if (was_minimized) animation.showClient(thumbnail_set.config, source_hwnd, win32.SW_RESTORE);
 
     // Handled now rather than when the foreground hook fires, which can be late, so the active border shows at once.
-    _ = focus.onClientFocused(app, source_hwnd);
+    _ = focus.onClientFocused(app, source);
 
     // After focus is reconciled above, since that decides which notifications a click dismisses.
     app.persistent.roster.recordClick(source, clock.Ticks.now());

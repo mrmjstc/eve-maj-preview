@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
 const plan = @import("plan.zig");
@@ -55,10 +56,10 @@ pub const CpuPriority = struct {
         }
     }
 
-    /// Before `hwnd` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
-    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, hwnd: win32.HWND, now: clock.Ticks) void {
+    /// Before `focused` comes forward and when it takes focus, so a slowed client draws its first frame at full speed.
+    pub fn focusClient(self: *CpuPriority, settings: *const config.CpuPriority, windows: []const scout.EveWindow, focused: window_id.WindowId, now: clock.Ticks) void {
         const window = for (windows) |candidate| {
-            if (candidate.window.toHwnd() == hwnd) break candidate;
+            if (candidate.window == focused) break candidate;
         } else return;
         if (!window.is_eve_client) return;
         if (self.focused_process_id == window.process_id) return;

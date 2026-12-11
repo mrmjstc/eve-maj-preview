@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const animation = @import("../clients/animation.zig");
 const roster = @import("../clients/roster.zig");
@@ -9,6 +10,7 @@ const minimize_rules = @import("minimize_rules.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("auto_minimize");
 
 /// How long a client gets to act on a minimize request before it's asked again; a busy one can take several ticks.
@@ -17,7 +19,7 @@ const MINIMIZE_RETRY_MS = 1000;
 /// App owns it, so a thumbnail set rebuild keeps it.
 pub const AutoMinimizer = struct {
     allocator: std.mem.Allocator,
-    last_focused_by_monitor: std.AutoHashMapUnmanaged(win32.HMONITOR, win32.HWND),
+    last_focused_by_monitor: std.AutoHashMapUnmanaged(win32.HMONITOR, WindowId),
     /// From the hotkey or tray, never saved; dropped once the setting it overrode changes.
     enabled_override: ?Override = null,
 
@@ -46,11 +48,11 @@ pub const AutoMinimizer = struct {
     }
 
     /// Also true when the monitor has no live recorded client, sparing everyone there.
-    fn isLastActiveOnItsMonitor(self: *const AutoMinimizer, clients: []const roster.Client, source_hwnd: win32.HWND) bool {
-        const monitor = win32.MonitorFromWindow(source_hwnd, win32.MONITOR_DEFAULTTONEAREST) orelse return true;
+    fn isLastActiveOnItsMonitor(self: *const AutoMinimizer, clients: []const roster.Client, source: WindowId) bool {
+        const monitor = win32.MonitorFromWindow(source.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) orelse return true;
         const last_active = self.last_focused_by_monitor.get(monitor) orelse return true;
         if (find(clients, last_active) == null) return true;
-        return last_active == source_hwnd;
+        return last_active == source;
     }
 
     pub fn isEnabled(self: *const AutoMinimizer, config: *const Config) bool {
@@ -64,45 +66,45 @@ pub const AutoMinimizer = struct {
         if (override.was_setting_enabled != config.auto_minimize.enabled) self.enabled_override = null;
     }
 
-    /// `source_hwnd` took focus; pass only an EVE client, since focusing a window filter's app counts as EVE losing focus.
-    pub fn recordFocus(self: *AutoMinimizer, source_hwnd: win32.HWND) void {
-        const monitor = win32.MonitorFromWindow(source_hwnd, win32.MONITOR_DEFAULTTONEAREST) orelse return;
+    /// `source` took focus; pass only an EVE client, since focusing a window filter's app counts as EVE losing focus.
+    pub fn recordFocus(self: *AutoMinimizer, source: WindowId) void {
+        const monitor = win32.MonitorFromWindow(source.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) orelse return;
 
         // A window that moved monitors must not stay recorded under its old one.
         var stale: ?win32.HMONITOR = null;
         var it = self.last_focused_by_monitor.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.* == source_hwnd and entry.key_ptr.* != monitor) {
+            if (entry.value_ptr.* == source and entry.key_ptr.* != monitor) {
                 stale = entry.key_ptr.*;
                 break;
             }
         }
         if (stale) |old_monitor| _ = self.last_focused_by_monitor.remove(old_monitor);
 
-        self.last_focused_by_monitor.put(self.allocator, monitor, source_hwnd) catch |err| {
+        self.last_focused_by_monitor.put(self.allocator, monitor, source) catch |err| {
             slog.err("Failed to record last-focused client for monitor: {}", .{err});
         };
     }
 
     /// Whether a client's delay runs out within `window_ms`, or did lately enough that a retry may still be due.
-    pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source_hwnd: ?win32.HWND, now: clock.Ticks, window_ms: u64) bool {
+    pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source: ?WindowId, now: clock.Ticks, window_ms: u64) bool {
         if (!self.isEnabled(config)) return false;
         const delay_ms = config.auto_minimize.delay_ms;
         for (clients) |client| {
-            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.window.toHwnd() == active_source_hwnd) continue;
+            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.window == active_source) continue;
             const inactive_ms = now.elapsedSince(client.inactive_since);
             if (inactive_ms + window_ms >= delay_ms and inactive_ms < delay_ms + MINIMIZE_RETRY_MS + window_ms) return true;
         }
         return false;
     }
 
-    /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged_hwnd`'s client is never minimized or timed.
-    pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source_hwnd: ?win32.HWND, dragged_hwnd: ?win32.HWND) void {
+    /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged`'s client is never minimized or timed.
+    pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source: ?WindowId, dragged: ?WindowId) void {
         const now = clock.Ticks.now();
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
-            if (client.window.toHwnd() == dragged_hwnd) continue;
-            if (client.window.toHwnd() == active_source_hwnd or client.was_minimized) {
+            if (client.window == dragged) continue;
+            if (client.window == active_source or client.was_minimized) {
                 client.inactive_since = now;
                 client.minimize_requested_at = null;
             }
@@ -116,9 +118,9 @@ pub const AutoMinimizer = struct {
             .delay_ms = config.auto_minimize.delay_ms,
             .exempts_last_active_on_focus_loss = config.auto_minimize.exempt_last_active_on_focus_loss,
         };
-        // active_source_hwnd is the literal foreground window, so it's non-null even on a non-EVE app.
-        const focused_eve_hwnd: ?win32.HWND = if (active_source_hwnd) |hwnd| (if (isEveClient(clients, hwnd)) hwnd else null) else null;
-        const focused_monitor = if (focused_eve_hwnd) |hwnd| win32.MonitorFromWindow(hwnd, win32.MONITOR_DEFAULTTONEAREST) else null;
+        // active_source is the literal foreground window, so it's non-null even on a non-EVE app.
+        const focused_eve: ?WindowId = if (active_source) |focused| (if (isEveClient(clients, focused)) focused else null) else null;
+        const focused_monitor = if (focused_eve) |focused| win32.MonitorFromWindow(focused.toHwnd(), win32.MONITOR_DEFAULTTONEAREST) else null;
 
         for (clients) |*client| {
             // A minimized window is parked off-screen and reports the wrong monitor, but the rules skip it before reading that.
@@ -128,16 +130,16 @@ pub const AutoMinimizer = struct {
                 false;
             const facts: minimize_rules.Client = .{
                 .is_eve_client = client.is_eve_client,
-                .is_dragging = client.window.toHwnd() == dragged_hwnd,
-                .is_focused = client.window.toHwnd() == active_source_hwnd,
+                .is_dragging = client.window == dragged,
+                .is_focused = client.window == active_source,
                 .was_minimized = client.was_minimized,
                 .is_minimize_pending = if (client.minimize_requested_at) |requested_at| now.elapsedSince(requested_at) < MINIMIZE_RETRY_MS else false,
                 .is_excluded = client.is_excluded_from_minimize,
                 .inactive_ms = now.elapsedSince(client.inactive_since),
                 .is_on_other_monitor = is_on_other_monitor,
-                .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.window.toHwnd()),
+                .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.window),
             };
-            if (!minimize_rules.shouldMinimize(settings, facts, focused_eve_hwnd != null)) continue;
+            if (!minimize_rules.shouldMinimize(settings, facts, focused_eve != null)) continue;
             if (!win32.isWindow(client.window.toHwnd())) continue;
 
             // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
@@ -148,15 +150,15 @@ pub const AutoMinimizer = struct {
     }
 };
 
-fn find(clients: []const roster.Client, hwnd: win32.HWND) ?*const roster.Client {
+fn find(clients: []const roster.Client, window: WindowId) ?*const roster.Client {
     for (clients) |*client| {
-        if (client.window.toHwnd() == hwnd) return client;
+        if (client.window == window) return client;
     }
     return null;
 }
 
-/// Whether `hwnd` is a tracked EVE client, not a window filter's window.
-fn isEveClient(clients: []const roster.Client, hwnd: win32.HWND) bool {
-    const client = find(clients, hwnd) orelse return false;
+/// Whether `window` is a tracked EVE client, not a window filter's window.
+fn isEveClient(clients: []const roster.Client, window: WindowId) bool {
+    const client = find(clients, window) orelse return false;
     return client.is_eve_client;
 }

@@ -281,16 +281,16 @@ pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
 }
 
 /// Moves the cycle cursors onto a manually focused character; returns whether it was one, so the manager moves its per-character cursors too.
-pub fn syncToFocusedCharacter(commands: *const Commands, character_name: []const u8, hwnd: win32.HWND) bool {
+pub fn syncToFocusedCharacter(commands: *const Commands, character_name: []const u8, window: WindowId) bool {
     // Focus events can arrive late during rapid cycling.
-    if (hwnd != win32.GetForegroundWindow()) {
+    if (window != WindowId.fromOptionalHwnd(win32.GetForegroundWindow())) {
         slog.debug("Ignoring focus sync for {s} - not the foreground window", .{character_name});
         return false;
     }
 
     // Every login-screen window is named "EVE", so its cursor is the window rather than a name.
     if (scout.isGenericCharacterName(character_name)) {
-        commands.cycle.last_not_logged_in = .fromHwnd(hwnd);
+        commands.cycle.last_not_logged_in = window;
         return false;
     }
 

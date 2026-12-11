@@ -1,6 +1,7 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const mailbox = @import("../platform/mailbox.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
 const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
@@ -12,6 +13,7 @@ const log = @import("../log.zig");
 
 const App = app_mod.App;
 const Mailbox = mailbox.Mailbox;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("focus");
 
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
@@ -19,7 +21,7 @@ pub const Tracker = struct {
     foreground_hook: ?win32.HWINEVENTHOOK = null,
     is_hide_timer_pending: bool = false,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
-    synced_hwnd: ?win32.HWND = null,
+    synced: ?WindowId = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
     last_non_eve_foreground: ?win32.HWND = null,
 
@@ -51,40 +53,40 @@ pub const Tracker = struct {
     }
 };
 
-/// `hwnd`, a tracked client, took focus; false if focus has already moved on, since focus events can arrive late during rapid cycling.
-pub fn onClientFocused(app: *App, hwnd: win32.HWND) bool {
+/// `window`, a tracked client, took focus; false if focus has already moved on, since focus events can arrive late during rapid cycling.
+pub fn onClientFocused(app: *App, window: WindowId) bool {
     app.focus.cancelHideTimer(app.mailbox());
 
-    const current_foreground = win32.GetForegroundWindow();
-    if (current_foreground != hwnd) {
-        slog.debug("Ignoring stale focus change (target={*}, current foreground={*})", .{ hwnd, current_foreground });
+    const current_foreground: ?WindowId = .fromOptionalHwnd(win32.GetForegroundWindow());
+    if (current_foreground != window) {
+        slog.debug("Ignoring stale focus change (target={x}, current foreground={?x})", .{ window.toInt(), if (current_foreground) |foreground| foreground.toInt() else null });
         return false;
     }
 
-    app.persistent.roster.setActive(.fromHwnd(hwnd));
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), hwnd, clock.Ticks.now());
+    app.persistent.roster.setActive(window);
+    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
-    if (app.persistent.roster.isEveClient(.fromHwnd(hwnd))) app.persistent.auto_minimizer.recordFocus(hwnd);
-    syncCycles(app, hwnd);
+    if (app.persistent.roster.isEveClient(window)) app.persistent.auto_minimizer.recordFocus(window);
+    syncCycles(app, window);
     return true;
 }
 
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
 pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) void {
-    const active = app.persistent.roster.activeHwnd() orelse return;
-    if (app.persistent.roster.isEveClient(.fromHwnd(active))) app.persistent.auto_minimizer.recordFocus(active);
-    if (!app.persistent.roster.contains(.fromHwnd(active))) {
-        app.focus.synced_hwnd = null;
+    const active = app.persistent.roster.active orelse return;
+    if (app.persistent.roster.isEveClient(active)) app.persistent.auto_minimizer.recordFocus(active);
+    if (!app.persistent.roster.contains(active)) {
+        app.focus.synced = null;
         return;
     }
 
-    if (app.focus.synced_hwnd != active) {
+    if (app.focus.synced != active) {
         _ = onClientFocused(app, active);
         return;
     }
     // Cycle cursors are keyed by name and a rename fires no focus event, so the focused window must re-sync under its new one.
     const was_renamed = for (name_changes) |change| {
-        if (change.window.toHwnd() == active) break true;
+        if (change.window == active) break true;
     } else false;
     if (was_renamed) syncCycles(app, active);
 }
@@ -97,11 +99,11 @@ pub fn onHideTimer(app: *App) void {
 }
 
 /// Keeps cycle positions in step with the focused client.
-fn syncCycles(app: *App, hwnd: win32.HWND) void {
-    const client = app.persistent.roster.byWindow(.fromHwnd(hwnd)) orelse return;
-    app.focus.synced_hwnd = hwnd;
+fn syncCycles(app: *App, window: WindowId) void {
+    const client = app.persistent.roster.byWindow(window) orelse return;
+    app.focus.synced = window;
     slog.debug("Tracked window focused: {s}", .{client.character_name});
-    app.syncCyclesToFocused(client.character_name, hwnd);
+    app.syncCyclesToFocused(client.character_name, window);
 }
 
 fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
@@ -122,10 +124,11 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
     }
 
     // Windows lifts the lock on a click or an Alt press, but not when focus leaves EVE another way.
-    if (!app.persistent.roster.isEveClient(.fromHwnd(hwnd))) focus_grant.unlock();
+    const window: WindowId = .fromHwnd(hwnd);
+    if (!app.persistent.roster.isEveClient(window)) focus_grant.unlock();
 
-    if (!app.persistent.roster.contains(.fromHwnd(hwnd))) {
-        app.focus.synced_hwnd = null;
+    if (!app.persistent.roster.contains(window)) {
+        app.focus.synced = null;
         // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
         if (scout.matchesFilters(app.store.saved.window_filters.items, hwnd)) {
             slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
@@ -144,7 +147,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
         return;
     }
 
-    _ = onClientFocused(app, hwnd);
+    _ = onClientFocused(app, window);
 }
 
 /// Diagnostics for switch-backs: what took the foreground, and how long since a key press reached a window.

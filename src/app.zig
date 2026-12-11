@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
+const window_id = @import("platform/window_id.zig");
 const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -301,8 +302,8 @@ pub const App = struct {
     }
 
     /// After a client was focused by hand: every cycle continues from it.
-    pub fn syncCyclesToFocused(self: *App, character_name: []const u8, hwnd: win32.HWND) void {
-        if (!cycling.syncToFocusedCharacter(&self.commands(), character_name, hwnd)) return;
+    pub fn syncCyclesToFocused(self: *App, character_name: []const u8, window: window_id.WindowId) void {
+        if (!cycling.syncToFocusedCharacter(&self.commands(), character_name, window)) return;
         if (self.rebuilt.hotkey_manager) |manager| manager.syncCharacterCursors(character_name);
     }
 
@@ -517,7 +518,7 @@ pub const App = struct {
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
         self.renderListWindow();
-        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.activeHwnd(), if (dragged) |source| source.toHwnd() else null);
+        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
     }
 
     /// Delivers what the chatlog worker found since the last tick.
@@ -818,7 +819,7 @@ pub const App = struct {
         }
         const roster = &self.persistent.roster;
         if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
-        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.activeHwnd(), now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active, now, IDLE_TICK_INTERVAL_MS)) return true;
         if (self.persistent.auto_move.pending.items.len > 0) return true;
         if (self.persistent.cpu_priority.isSettling(now)) return true;
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
