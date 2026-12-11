@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const win32 = @import("../../../platform/win32.zig");
+const monitor_id = @import("../../../platform/monitor_id.zig");
 const config = @import("../../../config.zig");
 const spaces = @import("../../../layout/spaces.zig");
 const session = @import("../session.zig");
@@ -558,7 +559,8 @@ fn savedPositions(context: *ui.Frame, map: *ScreenMap, profile: ProfileRef) !voi
         if (spaces.spaceFor(profile.ptr, character.name) != null) continue;
         const size = profile.ptr.handPlacedSize(character.name);
         // Scaled for the monitor the thumbnail sits on, as thumbnail/arrange.zig does.
-        const scale = win32.dpiToScale(win32.dpiForPoint(.{ .x = position.x, .y = position.y }));
+        const monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y });
+        const scale = win32.dpiToScale(if (monitor) |found| found.dpi() else win32.USER_DEFAULT_SCREEN_DPI);
         const rect: win32.RECT = .{
             .left = position.x,
             .top = position.y,

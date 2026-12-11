@@ -73,11 +73,10 @@ pub fn clear(session: *Session, name: []const u8) !void {
 
 fn liveWindow(session: *Session, character_name: []const u8) !LiveWindow {
     const scout = session.appContext().scout;
-    const hwnd = (scout.getWindowByName(character_name) orelse return error.MissingCharacterWindow).toHwnd();
+    const window = scout.getWindowByName(character_name) orelse return error.MissingCharacterWindow;
     // A minimized window sits at the off-screen parking spot, not a real position.
-    if (win32.isWindowIconic(hwnd)) return error.CharacterWindowIsMinimized;
-    var rect: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) return error.GetWindowRectFailed;
+    if (window.isMinimized()) return error.CharacterWindowIsMinimized;
+    const rect = window.frameRect() orelse return error.GetWindowRectFailed;
     return .{ .position = .{ .x = rect.left, .y = rect.top }, .size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) } };
 }
 

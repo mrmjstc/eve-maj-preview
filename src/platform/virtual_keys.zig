@@ -1,5 +1,6 @@
 //! Virtual-key codes, and the combined key+modifier value hotkeys are stored as, with its names and parsing.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("win32.zig");
 const log = @import("../log.zig");
 
@@ -232,7 +233,8 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
 
 /// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buf` backs the character.
 pub fn displayKeyName(vk_code: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
-    if (isLayoutKey(vk_code)) {
+    // X11's keys are named by the US layout, as KEY_NAMES does.
+    if (builtin.os.tag == .windows and isLayoutKey(vk_code)) {
         if (characterLabel(win32.MapVirtualKeyW(vk_code, win32.MAPVK_VK_TO_CHAR) & ~DEAD_KEY_BIT, buf)) |label| return label;
     }
     return keyName(vk_code);
@@ -361,6 +363,7 @@ fn parseBaseKey(key_text: []const u8) ?u32 {
 
 /// A character typeable on this thread's layout, else what parseBaseKey makes of the text.
 fn parseTypedBaseKey(key_text: []const u8) ?u32 {
+    if (builtin.os.tag != .windows) return parseBaseKey(key_text);
     if (loneCharacter(key_text)) |character| {
         if (character <= std.math.maxInt(u16)) {
             if (keyFromScan(@bitCast(win32.VkKeyScanW(@intCast(character))))) |vk_code| return vk_code;

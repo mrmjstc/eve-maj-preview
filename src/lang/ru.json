@@ -1031,6 +1031,8 @@
   "Not saved: {key} is used by {holders}": "Не сохранено: {key} используется в {holders}",
   "Not saved: {key} is used by {holders} (+{count} more)": "Не сохранено: {key} используется в {holders} (+{count} ещё)",
   "Changes saved": "Изменения сохранены",
+  "Browsing isn't on Linux yet; type the path instead": "Обзор пока недоступен в Linux; введите путь вручную",
+  "Drawing regions isn't on Linux yet": "Рисование областей пока недоступно в Linux",
   "Character '{name}'": "Персонаж «{name}»",
   "Group '{name}' (forward)": "Группа «{name}» (вперёд)",
   "Group '{name}' (back)": "Группа «{name}» (назад)",

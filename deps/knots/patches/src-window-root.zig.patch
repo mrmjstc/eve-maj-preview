@@ -1,0 +1,37 @@
+diff --git a/src/window/root.zig b/src/window/root.zig
+index d8066f8..2dee219 100644
+--- a/src/window/root.zig
++++ b/src/window/root.zig
+@@ -1,3 +1,4 @@
++const std = @import("std");
+ const input = @import("input");
+ 
+ pub const Window = @import("Window.zig");
+@@ -23,8 +24,27 @@ pub const Config = struct {
+     background: ?[3]u8 = null,
+     /// Wayland app ID, which desktops match against a .desktop file. Defaults to the executable name.
+     app_id: ?[]const u8 = null,
++    /// EVE-Maj patch: the host's own blocking wait, run in place of the X11 backend's, so the host's events keep coming while a window is open; null polls the window's alone.
++    external_wait: ?ExternalWait = null,
++    /// EVE-Maj patch: sees each of the window's X events before the X11 backend, and takes it by returning true; null lets the backend have them all.
++    event_filter: ?EventFilter = null,
+ };
+ 
++/// EVE-Maj patch: `event` is Xlib's XEvent.
++pub const EventFilter = struct {
++    context: *anyopaque,
++    filter: *const fn (context: *anyopaque, event: *const anyopaque) bool,
++};
++
++/// EVE-Maj patch: waits until one of `fds` is ready or `timeout_ms` passes (-1 for no limit), running the host's own events meanwhile; it may return early.
++pub const ExternalWait = struct {
++    context: *anyopaque,
++    wait: *const fn (context: *anyopaque, fds: []PollFd, timeout_ms: i32) void,
++};
++
++/// EVE-Maj patch: Windows has no poll, and no backend there waits through ExternalWait.
++pub const PollFd = if (@import("builtin").os.tag == .windows) void else std.posix.pollfd;
++
+ pub const Decorations = enum {
+     native,
+     none,

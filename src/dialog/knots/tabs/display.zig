@@ -1,6 +1,5 @@
 //! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, and system colours; main thread only.
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
@@ -151,13 +150,12 @@ fn clientRatio(window: *Window) ?f32 {
     for (scout_ptr.getWindows()) |client| {
         // A minimized window's client area reads as 0x0.
         if (!client.is_eve_client or client.window.isMinimized()) continue;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(client.window.toHwnd(), &rect))) {
-            slog.debug("Failed to read a client's size to match its shape: error {d}", .{win32.GetLastError()});
+        const size = client.window.clientSize() orelse {
+            slog.debug("Failed to read a client's size to match its shape", .{});
             continue;
-        }
-        const width = rect.right - rect.left;
-        const height = rect.bottom - rect.top;
+        };
+        const width = size.cx;
+        const height = size.cy;
         if (width > 0 and height > 0) return @as(f32, @floatFromInt(width)) / @as(f32, @floatFromInt(height));
     }
     return null;

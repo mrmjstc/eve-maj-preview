@@ -205,8 +205,8 @@ pub fn backUp(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool 
 
 /// Keeps a locked file locked; logs its own failures.
 pub fn restore(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8, path: []const u8) !void {
-    const was_locked = try unlockForWrite(allocator, path);
-    defer if (was_locked) relock(allocator, path);
+    const was_locked = try unlockForWrite(allocator, io, path);
+    defer if (was_locked) relock(allocator, io, path);
     const cwd = std.Io.Dir.cwd();
     cwd.copyFile(backup_path, cwd, path, io, .{ .permissions = .default_file }) catch |err| {
         slog.err("Failed to restore '{s}' from '{s}': {}", .{ path, backup_path, err });
@@ -216,7 +216,7 @@ pub fn restore(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8
 
 /// Logs its own failures.
 pub fn deleteBackup(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8) !void {
-    _ = try unlockForWrite(allocator, backup_path);
+    _ = try unlockForWrite(allocator, io, backup_path);
     std.Io.Dir.cwd().deleteFile(io, backup_path) catch |err| {
         slog.err("Failed to delete backup '{s}': {}", .{ backup_path, err });
         return err;
@@ -269,21 +269,21 @@ fn matchesNewestBackup(allocator: std.mem.Allocator, io: std.Io, path: []const u
 }
 
 /// Clears `path`'s read-only flag, returning whether it was set; logs its own failures.
-fn unlockForWrite(allocator: std.mem.Allocator, path: []const u8) !bool {
-    const is_locked = settings_lock.isReadOnly(allocator, path) catch |err| {
+fn unlockForWrite(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
+    const is_locked = settings_lock.isReadOnly(allocator, io, path) catch |err| {
         slog.err("Failed to check whether '{s}' is locked: {}", .{ path, err });
         return err;
     };
     if (!is_locked) return false;
-    settings_lock.setReadOnly(allocator, path, false) catch |err| {
+    settings_lock.setReadOnly(allocator, io, path, false) catch |err| {
         slog.err("Failed to unlock '{s}' to write it: {}", .{ path, err });
         return err;
     };
     return true;
 }
 
-fn relock(allocator: std.mem.Allocator, path: []const u8) void {
-    settings_lock.setReadOnly(allocator, path, true) catch |err| {
+fn relock(allocator: std.mem.Allocator, io: std.Io, path: []const u8) void {
+    settings_lock.setReadOnly(allocator, io, path, true) catch |err| {
         slog.err("Failed to lock '{s}' again: {}", .{ path, err });
     };
 }
@@ -311,10 +311,10 @@ fn applyToOneFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !A
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = "Failed to write backup" };
     };
 
-    const was_locked = unlockForWrite(allocator, path) catch |err| {
+    const was_locked = unlockForWrite(allocator, io, path) catch |err| {
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
-    defer if (was_locked) relock(allocator, path);
+    defer if (was_locked) relock(allocator, io, path);
     atomic_file.write(allocator, io, path, outcome.text) catch |err| {
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };

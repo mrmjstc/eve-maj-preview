@@ -10,16 +10,20 @@ const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
+const dialog_window = @import("platform/dialog_window.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const focus = @import("control/focus.zig");
+const knots_host = @import("dialog/knots/host.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const events = @import("events.zig");
+const lang = @import("lang/lang.zig");
+const update = @import("update.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
@@ -31,6 +35,30 @@ const slog = log.Scoped("main");
 
 /// Every level is compiled in, so log.setLevel decides what's written.
 pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
+
+/// The configuration window's fds: its own X connection and knots' wake pipe.
+const MAX_DIALOG_FDS = 2;
+
+/// What one turn of the main loop works on; main thread only.
+const MainLoop = struct {
+    app: *App,
+    loop: *EventLoop,
+    connection: *Connection,
+
+    /// Until a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra` is ready, whose `revents` it fills in; then handles what came.
+    fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
+        self.connection.flush();
+        var watched: [1 + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
+        if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
+        watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
+        @memcpy(watched[1..][0..extra.len], extra);
+        try self.loop.wait(watched[0 .. 1 + extra.len], timeout_ms, self.app, deliver);
+        @memcpy(extra, watched[1..][0..extra.len]);
+        // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
+        self.connection.drainEvents(onXEvent);
+        log.flushConsole();
+    }
+};
 
 /// Set by SIGINT or SIGTERM, which also interrupt the event loop's wait, so the app tears down rather than dying.
 var g_has_exit_signal: std.atomic.Value(bool) = .init(false);
@@ -81,17 +109,28 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
+    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer knots_host.deinit();
+    lang.init(allocator, app.global_settings.language);
+    defer lang.deinit();
+    defer update.g_update_status.deinit(init.io);
+
+    var main_loop: MainLoop = .{ .app = &app, .loop = &loop, .connection = &connection };
+    // The configuration window's own wait runs the loop, so the app keeps going while it's open.
+    dialog_window.setLoopWait(.{ .context = &main_loop, .wait = waitForDialog });
+    defer dialog_window.setLoopWait(null);
 
     try app.start(loop.mailbox(), null);
     listenForExitSignals();
 
-    while (!app.has_exit_request and !g_has_exit_signal.load(.acquire)) {
-        connection.flush();
-        // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
-        _ = try loop.wait(connection.fileDescriptor(), &app, deliver);
-        connection.drainEvents(onXEvent);
-        log.flushConsole();
-    }
+    while (!app.has_exit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
+}
+
+/// knots' wait while the configuration window is open; an exit signal closes the window, so the app can end.
+fn waitForDialog(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) void {
+    const main_loop: *const MainLoop = @ptrCast(@alignCast(context));
+    if (g_has_exit_signal.load(.acquire)) app_mod.requestExit();
+    main_loop.turn(fds, timeout_ms) catch |err| slog.warn("Failed to run the main loop under the configuration window: {}", .{err});
 }
 
 fn listenForExitSignals() void {
@@ -140,6 +179,7 @@ fn setCwdToExecutableDir(io: std.Io) void {
 
 fn deliver(app: *App, delivery: Delivery) void {
     if (panel_window.handleTimer(delivery)) return;
+    if (dialog_window.handleTimer(delivery)) return;
     const event = events.AppEvent.fromDelivery(delivery) orelse return;
     switch (event) {
         .switch_profile => app.runPendingProfileSwitch(),
@@ -154,8 +194,9 @@ fn deliver(app: *App, delivery: Delivery) void {
             .notification_type = .hotkey_suspend,
             .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
         }),
-        // The configuration window and the key recorder don't run on Linux yet.
-        .knots_command, .key_captured => {},
+        .knots_command => |command| knots_host.onCommand(command),
+        // The key recorder's hook is Windows' alone.
+        .key_captured => {},
     }
 }
 

@@ -1,5 +1,6 @@
 //! The "Pick Running Window" dropdown that window filters and app hotkeys share: the open windows, scanned on request, until one is picked; main thread only.
 const std = @import("std");
+const builtin = @import("builtin");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const status_mod = @import("status.zig");
@@ -80,6 +81,8 @@ pub fn select(context: *ui.Frame, picker: *const ?Picker, key: ui.Key, index: us
 
 /// Sorted by executable name; everything borrows from `arena`.
 fn runningWindows(arena: std.mem.Allocator) ![]const RunningWindow {
+    // Windows' own scan; X11's windows have no class to filter by.
+    if (builtin.os.tag != .windows) return &.{};
     var scan: WindowScan = .{ .arena = arena };
     _ = win32.EnumWindows(collectWindow, win32.ptrToLparam(&scan));
     if (scan.scan_error) |err| return err;

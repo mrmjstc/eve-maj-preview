@@ -5,10 +5,6 @@
 platform/windows/sound_player.zig const anyopaque  # IMFMediaType/IMFAttributes vtable slots
 
 # The client simulator's window copies the configuration window's chrome, so the dialog's files stay untouched.
-dialog/knots/host.zig fn styleFrame(  # app icon and dark title bar
-sim/window.zig fn styleTitleBar(  # app icon and dark title bar
-dialog/knots/host.zig fn setWindowAttribute(  # DWM attribute helper
-sim/window.zig fn setWindowAttribute(  # DWM attribute helper
 dialog/knots/host.zig style.FONT_SEMIBOLD_DATA  # knots theme and fonts
 sim/window.zig style.FONT_SEMIBOLD_DATA  # knots theme and fonts
 dialog/knots/form.zig ui.Key.str("knots.tab.glyph")  # sidebar tab item

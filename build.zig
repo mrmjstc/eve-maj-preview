@@ -22,11 +22,12 @@ pub fn build(b: *std.Build) void {
         break :blk std.mem.trim(u8, version_file, &std.ascii.whitespace);
     };
 
-    // The Linux app has no configuration window yet, so it and its tests need knots' core and none of its window backends.
+    // The tests need knots' core alone; the Linux app's configuration window draws through its X11 backend.
     if (target.result.os.tag == .linux) {
         const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
         addTests(b, target, knots_core);
-        addLinuxApp(b, target, optimize, knots_core, version);
+        // The app needs glibc, which knots' accessibility library is built for; the tests also run on musl.
+        if (target.result.abi == .gnu) addLinuxApp(b, target, optimize, version);
         return;
     }
 
@@ -171,8 +172,9 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
 }
 
 /// Built on Linux alone, as it links the system's X11 libraries.
-fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots_core: *std.Build.Dependency, version: []const u8) void {
-    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_core, version) });
+fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, version: []const u8) void {
+    const knots = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11 });
+    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version) });
     for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype", "curl" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
@@ -181,11 +183,12 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     run_cmd.step.dependOn(&install.step);
     b.step("run", "Run the Linux app").dependOn(&run_cmd.step);
     // A module of its own without the X11 libraries, which the build looks up even for a check, so Windows can check the Linux app.
-    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_core, version) });
+    const knots_unlinked = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11, .x11_link = false });
+    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_unlinked, version) });
     b.step("check", "Type-check the Linux app without building it").dependOn(&exe_check.step);
 }
 
-fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots_core: *std.Build.Dependency, version: []const u8) *std.Build.Module {
+fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots: *std.Build.Dependency, version: []const u8) *std.Build.Module {
     const module = b.createModule(.{
         .root_source_file = b.path("src/main_linux.zig"),
         .target = target,
@@ -196,6 +199,7 @@ fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     options.addOption([]const u8, "version", version);
     module.addOptions("build_options", options);
     module.addAnonymousImport("changelog", .{ .root_source_file = b.path("docs/CHANGELOG.md") });
-    module.addImport("ui", knots_core.module("ui"));
+    module.addImport("knots", knots.module("knots"));
+    module.addImport("ui", knots.module("ui"));
     return module;
 }

@@ -1,17 +1,15 @@
 //! The knots configuration window, run as a nested loop on the main thread.
 const std = @import("std");
+const builtin = @import("builtin");
 const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
-const key_capture = @import("../../platform/key_capture.zig");
-const gdi_overlay = @import("../../platform/gdi_overlay.zig");
-const focus_grant = @import("../../platform/focus_grant.zig");
-const topmost = @import("../../platform/topmost.zig");
+const dialog_window = @import("../../platform/dialog_window.zig");
+const monitor_id = @import("../../platform/monitor_id.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
-const monitors = @import("../../layout/monitors.zig");
 const update = @import("../../update.zig");
 const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
@@ -44,7 +42,7 @@ const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
 const Window = window_mod.Window;
-const CaptureInput = key_capture.CaptureInput;
+const DialogWindow = dialog_window.DialogWindow;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("dialog_knots");
 
@@ -100,18 +98,14 @@ pub const Host = struct {
     kept: window_mod.Kept = .{},
     /// The open window; null while it's closed.
     window: ?*Window = null,
-    hwnd: ?win32.HWND = null,
-    /// knots' window procedure, which the subclass forwards to.
-    knots_proc: isize = 0,
+    /// The OS's side of the open window; its route points back at this Host, which stays put in g_host.
+    native: DialogWindow,
     /// knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
     should_quit_after_close: bool = false,
     /// Closes without asking about unsaved changes.
     should_force_close: bool = false,
     is_present_mode_chosen: bool = false,
-    /// Where placeWindowHook puts the window knots creates, while App.init runs.
-    spawn_position: ?win32.POINT = null,
     requested_page: ?SettingsPage = null,
-    spawn_hook: ?win32.HHOOK = null,
     /// The running window, for retitling it; null while it's closed.
     app: ?*knots.App = null,
     /// Trails a newly picked language until fit_language runs.
@@ -139,6 +133,11 @@ pub const Host = struct {
 
     /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
     pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
+        // The releases are Windows builds.
+        if (builtin.os.tag != .windows) {
+            slog.info("Installing updates isn't on Linux yet", .{});
+            return false;
+        }
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to install the update: the main loop isn't ready", .{});
             return false;
@@ -157,10 +156,7 @@ pub const Host = struct {
 
     /// The footer's Close: asks about unsaved changes like the title bar's close button.
     pub fn requestClose(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        if (!win32.toBool(win32.PostMessageA(window, win32.WM_CLOSE, 0, 0))) {
-            slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
-        }
+        self.native.requestClose();
     }
 
     pub fn postCommand(self: *const Host, command: Command) void {
@@ -188,38 +184,32 @@ pub const Host = struct {
 
     /// Applied at once, though the setting itself waits for Save like any other.
     pub fn setAlwaysOnTop(self: *const Host, is_enabled: bool) void {
-        const window = self.hwnd orelse return;
-        const insert_after = if (is_enabled) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST;
-        _ = win32.SetWindowPos(window, insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        // Thumbnails and panels raising themselves would otherwise cover it.
-        topmost.setCeiling(if (is_enabled) window else null);
+        self.native.setAlwaysOnTop(is_enabled);
     }
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
     pub fn browseFolder(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        const mailbox = self.session.mailbox() orelse {
-            slog.err("Failed to open the folder picker: the main loop isn't ready", .{});
-            return;
-        };
-        self.pickers.browse(target, 0, title, self.hwnd, mailbox, @backingInt(Command.picked));
+        self.browse(target, 0, title);
     }
 
     /// A settings file for the Import dialog, read once the picker closes.
     pub fn browseImportFile(self: *Host) void {
-        const mailbox = self.session.mailbox() orelse {
-            slog.err("Failed to open the import file picker: the main loop isn't ready", .{});
-            return;
-        };
-        self.pickers.browse(.import_file, 0, "Select Settings File", self.hwnd, mailbox, @backingInt(Command.picked));
+        self.browse(.import_file, 0, "Select Settings File");
     }
 
     /// A notification type's or chat alert rule's custom sound, set once the picker closes; `index` is whichever `target` names.
     pub fn browseSoundFile(self: *Host, target: pickers_mod.Target, index: usize) void {
+        self.browse(target, index, "Select Sound File");
+    }
+
+    /// The pickers are Windows' own dialogs; Linux says to type the path instead.
+    fn browse(self: *Host, target: pickers_mod.Target, index: usize, title: []const u8) void {
+        if (builtin.os.tag != .windows) return self.showStatus(.info, "Browsing isn't on Linux yet; type the path instead", .{});
         const mailbox = self.session.mailbox() orelse {
-            slog.err("Failed to open the sound file picker: the main loop isn't ready", .{});
+            slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(target, index, "Select Sound File", self.hwnd, mailbox, @backingInt(Command.picked));
+        self.pickers.browse(target, index, title, self.native.hwnd, mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
@@ -261,23 +251,22 @@ pub const Host = struct {
 
     /// Redraws every WATCH_INTERVAL_MS while on, for what changes with no message to the window, e.g. setup waiting for a thumbnail to be dragged.
     pub fn watch(self: *Host, is_on: bool) void {
-        if (self.is_watching == is_on) return;
-        const window = self.hwnd orelse return;
+        if (self.is_watching == is_on or self.window == null) return;
         self.is_watching = is_on;
         if (!is_on) {
-            _ = win32.KillTimer(window, WATCH_TIMER_ID);
+            self.native.stopTimer(WATCH_TIMER_ID);
             return;
         }
-        if (win32.SetTimer(window, WATCH_TIMER_ID, WATCH_INTERVAL_MS, null) == 0) {
-            slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: error {d}", .{win32.GetLastError()});
+        self.native.startTimer(WATCH_TIMER_ID, WATCH_INTERVAL_MS) catch |err| {
+            slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: {}", .{err});
             self.is_watching = false;
-        }
+        };
     }
 
     /// Draws a frame soon, for a change made outside one, e.g. a region selection finishing.
     pub fn redraw(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        _ = win32.InvalidateRect(window, null, win32.FALSE);
+        const app = self.app orelse return;
+        app.main_viewport.window.requestFrame();
     }
 
     /// Refused with error.ConflictingHotkeys, which the status line explains, while hotkeys conflict; between frames only.
@@ -312,7 +301,7 @@ pub const Host = struct {
             .portrait_loaded => self.applyPortraits(),
             .fit_language => self.fitLanguage(),
             .update_checked, .update_progress => {},
-            .update_ready => if (!self.closeForExit()) win32.PostQuitMessage(0),
+            .update_ready => if (!self.closeForExit()) self.session.run(.quit),
         }
         self.redraw();
     }
@@ -350,7 +339,7 @@ pub const Host = struct {
         }
         if (self.should_quit_after_close) {
             self.should_quit_after_close = false;
-            win32.PostQuitMessage(0);
+            self.session.run(.quit);
         }
     }
 
@@ -365,7 +354,7 @@ pub const Host = struct {
             "The settings window closed after repeated errors, and its unsaved changes were lost. The log has the details."
         else
             "The settings window closed after repeated errors. The log has the details.";
-        _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+        dialog_window.showError(message);
         return false;
     }
 
@@ -379,8 +368,11 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        keyboard_hook.g_on_key_captured = onKeyCaptured;
-        defer keyboard_hook.g_on_key_captured = null;
+        // Windows' keyboard hook reports what reaches no window; X11 has no hook.
+        if (builtin.os.tag == .windows) keyboard_hook.g_on_key_captured = onKeyCaptured;
+        defer if (builtin.os.tag == .windows) {
+            keyboard_hook.g_on_key_captured = null;
+        };
         defer self.region.cancel();
         self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
         for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
@@ -390,7 +382,7 @@ pub const Host = struct {
         if (is_reopened) window.status.show(.failure, REOPENED_NOTICE, .{});
 
         // knots shows its window as it's created, so it's placed then rather than moved after.
-        const is_placed = self.installPlacement(position);
+        const is_placed = self.native.beginPlacement(position);
         var running: Running = .{
             .window = &window,
             .app = knots.App.init(self.io, self.allocator, .{
@@ -400,6 +392,9 @@ pub const Host = struct {
                     .title = lang.text(WINDOW_TITLE),
                     // header.zig draws the title bar.
                     .decorations = .none,
+                    .app_id = "eve-maj-preview",
+                    .external_wait = if (builtin.os.tag == .windows) null else .{ .context = self, .wait = dialog_window.waitForKnots },
+                    .event_filter = if (builtin.os.tag == .windows) null else .{ .context = &self.native, .filter = dialog_window.filterEvent },
                 },
                 .ui = .{
                     .theme = style.theme,
@@ -409,56 +404,33 @@ pub const Host = struct {
                     },
                 },
             }) catch |err| {
-                self.removePlacement();
+                self.native.endPlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
-                _ = win32.MessageBoxA(null, "The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+                dialog_window.showError("The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.");
                 return;
             },
         };
         defer running.app.deinit();
-        self.removePlacement();
+        self.native.endPlacement();
         self.app = &running.app;
 
-        const hwnd: win32.HWND = @ptrCast(running.app.main_viewport.window.getWindowHandle().windows.hwnd);
-        self.hwnd = hwnd;
+        self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
         self.window = &window;
         self.is_present_mode_chosen = false;
         defer self.onClosed();
-        self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
-        if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
-        setIcon(hwnd);
-        styleFrame(hwnd);
-        if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+        self.native.styleFrame(color_convert.toArgb(style.BORDER));
         if (settings.always_on_top) self.setAlwaysOnTop(true);
-        _ = focus_grant.setForegroundWindow(hwnd);
+        self.native.focus();
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
     }
 
-    /// Makes the next top-level window this thread creates start at `position`; false if it couldn't.
-    fn installPlacement(self: *Host, position: win32.POINT) bool {
-        self.spawn_position = position;
-        self.spawn_hook = win32.SetWindowsHookExA(win32.WH_CBT, placeWindowHook, null, win32.GetCurrentThreadId()) orelse {
-            slog.warn("Failed to place the configuration window as it opens, it will move there once shown: error {d}", .{win32.GetLastError()});
-            self.spawn_position = null;
-            return false;
-        };
-        return true;
-    }
-
-    fn removePlacement(self: *Host) void {
-        if (self.spawn_hook) |hook| _ = win32.UnhookWindowsHookEx(hook);
-        self.spawn_hook = null;
-        self.spawn_position = null;
-    }
-
     /// Restarted by each new message, so it times the latest one.
     fn startStatusTimer(self: *const Host, show_ms: u32) void {
-        const window = self.hwnd orelse return;
-        if (win32.SetTimer(window, STATUS_TIMER_ID, show_ms, null) == 0) {
-            slog.warn("Failed to time the status message, it stays until the next one: error {d}", .{win32.GetLastError()});
-        }
+        self.native.startTimer(STATUS_TIMER_ID, show_ms) catch |err| {
+            slog.warn("Failed to time the status message, it stays until the next one: {}", .{err});
+        };
     }
 
     /// Vsync would block the main thread up to a frame, stalling the low-level input hooks.
@@ -560,20 +532,19 @@ pub const Host = struct {
     }
 
     fn closeWithoutAsking(self: *Host) void {
-        const window = self.hwnd orelse return;
-        if (!win32.toBool(win32.PostMessageA(window, win32.WM_CLOSE, 0, 0))) {
-            slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
-            return;
-        }
+        if (self.window == null) return;
+        self.native.requestClose();
         self.should_force_close = true;
     }
 
     fn onClosed(self: *Host) void {
         slog.info("Knots configuration window closed", .{});
-        topmost.setCeiling(null);
-        // Its timer went with the window.
+        // X11 says nothing when a move ends, so the place it was left in is saved as it closes.
+        if (builtin.os.tag != .windows) self.savePosition();
+        if (self.is_watching) self.native.stopTimer(WATCH_TIMER_ID);
+        self.native.stopTimer(STATUS_TIMER_ID);
+        self.native.detach();
         self.is_watching = false;
-        self.hwnd = null;
         self.app = null;
         self.window = null;
         self.should_force_close = false;
@@ -582,10 +553,10 @@ pub const Host = struct {
     /// Between frames, since resizing and retitling send knots' window messages it can't take mid-frame.
     fn fitLanguage(self: *Host) void {
         self.is_fit_posted = false;
-        const window = self.hwnd orelse return;
+        if (self.window == null) return;
         const language = self.session.global().get("language");
         if (language == self.window_language) return;
-        resizeForLanguage(window, self.window_language, language);
+        self.native.widen(@as(i32, @intCast(designWidth(language))) - @as(i32, @intCast(designWidth(self.window_language))));
         self.window_language = language;
         const app = self.app orelse return;
         app.main_viewport.window.setTitle(lang.text(WINDOW_TITLE)) catch |err| {
@@ -594,9 +565,7 @@ pub const Host = struct {
     }
 
     fn focus(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        if (win32.toBool(win32.IsIconic(window))) _ = win32.ShowWindow(window, win32.SW_RESTORE);
-        _ = focus_grant.setForegroundWindow(window);
+        self.native.focus();
     }
 
     /// Before knots' own handling; false passes the event on to it.
@@ -614,7 +583,7 @@ pub const Host = struct {
             .timer => |id| switch (id) {
                 STATUS_TIMER_ID => {
                     const window = self.window orelse return false;
-                    if (self.hwnd) |hwnd| _ = win32.KillTimer(hwnd, STATUS_TIMER_ID);
+                    self.native.stopTimer(STATUS_TIMER_ID);
                     window.status.clear();
                     self.redraw();
                     return true;
@@ -632,13 +601,8 @@ pub const Host = struct {
     }
 
     fn savePosition(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(window, &rect))) {
-            slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
-            return;
-        }
-        self.session.appContext().global_settings.saveDialogPosition(self.io, rect.left, rect.top) catch |err| {
+        const top_left = self.native.topLeft() orelse return;
+        self.session.appContext().global_settings.saveDialogPosition(self.io, top_left.x, top_left.y) catch |err| {
             slog.warn("Failed to save the configuration window's position: {}", .{err});
         };
     }
@@ -662,7 +626,10 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .pickers = .init(app_context.allocator),
         .portraits = .init(app_context),
         .region = .init(app_context.allocator),
+        .native = undefined,
     };
+    const host = &g_host.?;
+    host.native = .init(.{ .context = host, .handle = routeInput });
     return .{
         .redraw = requestFrame,
         .is_open = isOpen,
@@ -785,22 +752,6 @@ fn onRegionSelected(result: region_select.Status, selected: win32.RECT) void {
     if (host.region.select(&host.session, &window.status, result, selected)) host.redraw();
 }
 
-/// Places the first top-level window created while installed, which is knots' own, then stands aside.
-fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    const host = hostPtr() orelse return win32.CallNextHookEx(null, nCode, wParam, lParam);
-    if (nCode == win32.HCBT_CREATEWND) {
-        if (host.spawn_position) |position| {
-            const create: *win32.CBT_CREATEWND = win32.lparamToPtr(win32.CBT_CREATEWND, lParam);
-            if (create.lpcs.hwndParent == null) {
-                create.lpcs.x = position.x;
-                create.lpcs.y = position.y;
-                host.spawn_position = null;
-            }
-        }
-    }
-    return win32.CallNextHookEx(host.spawn_hook, nCode, wParam, lParam);
-}
-
 fn frame(view: *knots.View, context: *ui.Frame) !void {
     const running: *Running = @fieldParentPtr("app", view.app);
     const window = running.window;
@@ -810,22 +761,16 @@ fn frame(view: *knots.View, context: *ui.Frame) !void {
     if (window.status.takeShownMs()) |show_ms| host.startStatusTimer(show_ms);
 }
 
-/// Subclasses knots' window to prompt on unsaved close, remember its position and clear the status line.
-fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    // runWindow installs it, so there's always a host; without one there's no knots procedure to forward to either.
-    const host = hostPtr() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (host.window) |window| {
-        // A hotkey field recording takes the keys and buttons it binds before knots sees them.
-        if (window.hotkey.isRecording()) {
-            if (CaptureInput.fromMessage(msg, wParam, lParam)) |input| {
-                if (window.hotkey.onInput(input)) return 0;
-            }
-        }
+/// The window's input before knots sees it: what a recording hotkey field binds, then the host's own events.
+fn routeInput(context: *anyopaque, input: dialog_window.Input) bool {
+    const host: *Host = @ptrCast(@alignCast(context));
+    switch (input) {
+        .capture => |capture| {
+            const window = host.window orelse return false;
+            return window.hotkey.isRecording() and window.hotkey.onInput(capture);
+        },
+        .event => |event| return host.handleEvent(event),
     }
-    if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
-        if (host.handleEvent(event)) return event.handledResult();
-    }
-    return win32.CallWindowProcW(host.knots_proc, hwnd, msg, wParam, lParam);
 }
 
 /// Update check thread only.
@@ -882,59 +827,30 @@ fn designWidth(language: Language) u32 {
     };
 }
 
-/// Keeps the window's left edge unless the new width would push it off its monitor.
-fn resizeForLanguage(window: win32.HWND, from: Language, to: Language) void {
-    var rect: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetWindowRect(window, &rect))) {
-        slog.warn("Failed to read the configuration window's size: error {d}", .{win32.GetLastError()});
-        return;
-    }
-    const dpi = win32.GetDpiForWindow(window);
-    const scale = win32.dpiToScale(if (dpi == 0) win32.USER_DEFAULT_SCREEN_DPI else dpi);
-    const change = @as(i32, @intCast(designWidth(to))) - @as(i32, @intCast(designWidth(from)));
-    const width = win32.rectWidth(rect) + win32.scalePixels(change, scale);
-    const bounds = monitors.nearestMonitorBounds(window).bounds;
-    const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-    _ = win32.SetWindowPos(window, win32.HWND_NOTOPMOST, x, rect.top, width, win32.rectHeight(rect), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-}
-
-fn setIcon(window: win32.HWND) void {
-    const instance = win32.GetModuleHandleA(null) orelse {
-        slog.warn("Failed to load the app icon for the configuration window: error {d}", .{win32.GetLastError()});
-        return;
-    };
-    const icon = win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID)) orelse {
-        slog.warn("Failed to load the app icon for the configuration window", .{});
-        return;
-    };
-    _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_BIG, @bitCast(@intFromPtr(icon)));
-    _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
-}
-
-/// A dark system menu, and a border in the window's own colours.
-fn styleFrame(window: win32.HWND) void {
-    setWindowAttribute(window, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-    setWindowAttribute(window, win32.DWMWA_BORDER_COLOR, toDwmColor(style.BORDER));
-}
-
-/// Every attribute set here is a DWORD-sized BOOL or COLORREF.
-fn setWindowAttribute(window: win32.HWND, attribute: win32.DWORD, value: win32.DWORD) void {
-    const result = win32.DwmSetWindowAttribute(window, attribute, &value, @sizeOf(win32.DWORD));
-    // Debug only: Windows 10 rejects the colour attributes and just keeps its own title bar.
-    if (result < 0) slog.debug("Failed to set window attribute {d}: HRESULT 0x{x}", .{ attribute, @as(u32, @bitCast(result)) });
-}
-
-/// DWM takes a COLORREF, 0x00BBGGRR.
-fn toDwmColor(color: ui.Color) win32.DWORD {
-    return gdi_overlay.toColorRef(color_convert.toArgb(color));
-}
-
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
 fn savedPosition(settings: *const config.Global) win32.POINT {
     const x = settings.dialog_x orelse return DEFAULT_POSITION;
     const y = settings.dialog_y orelse return DEFAULT_POSITION;
     const position: win32.POINT = .{ .x = x, .y = y };
-    if (win32.isOnMonitor(position)) return position;
+    if (isOnMonitor(position)) return position;
     slog.warn("Saved configuration window position ({d}, {d}) is off-screen, using the default", .{ x, y });
     return DEFAULT_POSITION;
+}
+
+fn isOnMonitor(point: win32.POINT) bool {
+    const monitor = monitor_id.MonitorId.nearestTo(point) orelse return false;
+    const rect = monitor.rect() orelse return false;
+    return point.x >= rect.left and point.x < rect.right and point.y >= rect.top and point.y < rect.bottom;
+}
+
+/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux.
+fn rawWindow(app: *knots.App) !usize {
+    return switch (app.main_viewport.window.getWindowHandle()) {
+        .windows => |handle| @intFromPtr(handle.hwnd),
+        .linux => |linux| switch (linux) {
+            .x11 => |x11| x11.window,
+            .wayland => error.UnsupportedWindow,
+        },
+        .macos, .web => error.UnsupportedWindow,
+    };
 }

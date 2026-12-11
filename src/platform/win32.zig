@@ -1247,10 +1247,6 @@ pub fn nearestMonitor(point: POINT) ?HMONITOR {
     return MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
 }
 
-pub fn isOnMonitor(point: POINT) bool {
-    return MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != null;
-}
-
 /// Effective DPI, or USER_DEFAULT_SCREEN_DPI if the query fails.
 pub fn monitorDpi(monitor: HMONITOR) u32 {
     var dpi_x: UINT = USER_DEFAULT_SCREEN_DPI;
@@ -1300,7 +1296,6 @@ pub extern "user32" fn GetMonitorInfoA(
     lpmi: *MONITORINFO,
 ) callconv(.c) BOOL;
 
-pub const MONITOR_DEFAULTTONULL: DWORD = 0x00000000;
 pub const MONITOR_DEFAULTTONEAREST: DWORD = 0x00000002;
 
 pub extern "user32" fn MonitorFromPoint(

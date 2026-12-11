@@ -36,6 +36,8 @@ pub const Request = union(enum) {
     /// While the window records a hotkey.
     suspend_hotkeys_for_recording,
     resume_hotkeys_for_recording,
+    /// The app's exit, once the window has closed for it.
+    quit,
 };
 
 /// What a Save hands App.

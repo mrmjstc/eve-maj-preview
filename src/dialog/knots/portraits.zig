@@ -1,5 +1,6 @@
 //! Character portraits from EVE's image server, kept on disk for good and in memory for the app's run; main thread only, bar the load threads.
 const std = @import("std");
+const builtin = @import("builtin");
 const ui = @import("ui");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const wic = @import("../../platform/wic.zig");
@@ -158,6 +159,11 @@ pub const Portraits = struct {
             slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
             return;
         };
+        // Portraits are JPEGs that WIC decodes, which Linux hasn't got, so the entry stays empty.
+        if (builtin.os.tag != .windows) {
+            entry.is_loading = false;
+            return;
+        }
         self.queueLoad(id) catch |err| {
             slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
             entry.is_loading = false;
@@ -241,6 +247,7 @@ pub const Portraits = struct {
     }
 
     fn decode(self: *const Portraits, encoded: []const u8) !wic.Decoded {
+        if (builtin.os.tag != .windows) return error.NotOnLinux;
         const decoded = try wic.decodeRgba(self.context.allocator, encoded);
         rgba.roundCorners(decoded.pixels, decoded.width, decoded.height, CORNER_RADIUS);
         return decoded;

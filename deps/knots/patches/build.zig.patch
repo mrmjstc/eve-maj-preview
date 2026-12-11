@@ -1,0 +1,45 @@
+diff --git a/build.zig b/build.zig
+index ee2810a..1ae2512 100644
+--- a/build.zig
++++ b/build.zig
+@@ -94,6 +94,9 @@ const Core = struct {
+     ui: *std.Build.Module,
+ };
+ 
++/// EVE-Maj patch: which window backend a Linux build uses.
++const LinuxWindow = enum { wayland, x11 };
++
+ pub fn build(b: *std.Build) void {
+     var target = b.standardTargetOptions(.{});
+     const optimize = b.standardOptimizeOption(.{});
+@@ -438,6 +441,30 @@ fn addBackends(
+                 });
+             },
+             .linux => {
++                // EVE-Maj patch: X11 in place of Wayland, for desktops without a Wayland session and apps on X11 themselves.
++                const linux_window = b.option(LinuxWindow, "linux_window", "The Linux window backend: wayland or x11. Default: wayland.") orelse .wayland;
++                if (linux_window == .x11) {
++                    const m = b.createModule(.{
++                        .target = target,
++                        .optimize = optimize,
++                        .root_source_file = b.path("src/window/backend/x11/root.zig"),
++                        .imports = &.{
++                            .{ .name = "gpu", .module = gpu_mod },
++                            .{ .name = "window_drop_paths", .module = window_drop_paths_mod },
++                            // The Wayland backend's evdev keymap, as X11's keycodes are evdev's.
++                            .{ .name = "evdev_keymap", .module = b.createModule(.{
++                                .target = target,
++                                .optimize = optimize,
++                                .root_source_file = b.path("src/window/backend/wayland/keymap.zig"),
++                                .imports = &.{.{ .name = "input", .module = input_mod }},
++                            }) },
++                        },
++                    });
++                    m.link_libc = true;
++                    // Off for type-checking a Linux app from another OS, which has no X11 to find.
++                    if (b.option(bool, "x11_link", "Link the X11 backend's libX11. Default: true.") orelse true) m.linkSystemLibrary("X11", .{});
++                    break :blk m;
++                }
+                 // Lazy, so that a `-Dbackend=none` build never fetches zig-wayland.
+                 const wayland_build = b.lazyImport(@This(), "wayland") orelse return;
+                 const scanner = wayland_build.Scanner.create(b, .{});

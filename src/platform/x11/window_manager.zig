@@ -62,6 +62,12 @@ pub fn toggleMaximized(connection: *const Connection, window: xlib.Window) !void
     try sendToWindowManager(connection, window, atoms.net_wm_state, .{ action, @intCast(atoms.net_wm_state_maximized_horz), @intCast(atoms.net_wm_state_maximized_vert), SOURCE_PAGER, 0 });
 }
 
+/// Keeps it above other windows, or stops keeping it there.
+pub fn setAbove(connection: *const Connection, window: xlib.Window, is_above: bool) !void {
+    const action: c_long = if (is_above) STATE_ADD else STATE_REMOVE;
+    try sendToWindowManager(connection, window, connection.atoms.net_wm_state, .{ action, @intCast(connection.atoms.net_wm_state_above), 0, SOURCE_PAGER, 0 });
+}
+
 /// Hands the window manager a resize from `edge`, under the pointer held at `x`, `y` on the screen.
 pub fn startResize(connection: *const Connection, window: xlib.Window, edge: ResizeEdge, x: i32, y: i32) !void {
     // The window manager grabs the pointer itself, which the press's implicit grab would refuse it.

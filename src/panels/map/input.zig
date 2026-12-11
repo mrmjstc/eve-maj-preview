@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
+const shell = @import("../../platform/shell.zig");
 const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
@@ -598,13 +599,11 @@ fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
 }
 
 fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.Text) void {
-    if (builtin.os.tag != .windows) {
-        destinations.showFailureText(.print("Opening {s} isn't on Linux yet", .{system_links.siteName(site)}), clock.Ticks.now().ms);
+    shell.openUrl(url.slice()) catch |err| {
+        slog.warn("Failed to open '{s}': {}", .{ url.slice(), err });
+        destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
         return;
-    }
-    if (win32.shellOpenUrl(url.slice())) return;
-    slog.warn("Failed to open '{s}'", .{url.slice()});
-    destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
+    };
 }
 
 /// `options` must outlive the request.

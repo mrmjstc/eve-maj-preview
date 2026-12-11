@@ -1,0 +1,193 @@
+//! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
+const win32 = @import("../win32.zig");
+const dialog_window = @import("../dialog_window.zig");
+const focus_grant = @import("../focus_grant.zig");
+const gdi_overlay = @import("../gdi_overlay.zig");
+const key_capture = @import("../key_capture.zig");
+const topmost = @import("../topmost.zig");
+const window_event = @import("../window_event.zig");
+const mailbox_mod = @import("../mailbox.zig");
+const monitor_id = @import("../monitor_id.zig");
+const log = @import("../../log.zig");
+
+const CaptureInput = key_capture.CaptureInput;
+const Route = dialog_window.Route;
+const WindowEvent = window_event.WindowEvent;
+const slog = log.Scoped("dialog_window");
+
+pub const DialogWindow = struct {
+    route: Route,
+    hwnd: ?win32.HWND = null,
+    /// knots' window procedure, which the subclass forwards to.
+    knots_proc: isize = 0,
+    /// Where placeWindowHook puts the window knots creates, while it's being created.
+    spawn_position: ?win32.POINT = null,
+    spawn_hook: ?win32.HHOOK = null,
+
+    pub fn init(route: Route) DialogWindow {
+        return .{ .route = route };
+    }
+
+    /// Makes the next top-level window this thread creates start at `position`; false, logged, if it couldn't.
+    pub fn beginPlacement(self: *DialogWindow, position: win32.POINT) bool {
+        g_window = self;
+        self.spawn_position = position;
+        self.spawn_hook = win32.SetWindowsHookExA(win32.WH_CBT, placeWindowHook, null, win32.GetCurrentThreadId()) orelse {
+            slog.warn("Failed to place the configuration window as it opens, it will move there once shown: error {d}", .{win32.GetLastError()});
+            self.spawn_position = null;
+            return false;
+        };
+        return true;
+    }
+
+    pub fn endPlacement(self: *DialogWindow) void {
+        if (self.spawn_hook) |hook| _ = win32.UnhookWindowsHookEx(hook);
+        self.spawn_hook = null;
+        self.spawn_position = null;
+    }
+
+    /// Once knots has made `raw_window`, its HWND; `position` is where it goes when beginPlacement couldn't put it there.
+    /// `mailbox`: unused, as Windows times the window itself.
+    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?mailbox_mod.Mailbox) void {
+        _ = mailbox;
+        const hwnd: win32.HWND = @ptrFromInt(raw_window);
+        g_window = self;
+        self.hwnd = hwnd;
+        self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
+        if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
+        setIcon(hwnd);
+        if (position) |point| _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, point.x, point.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+    }
+
+    /// Once the window has closed; its timers went with it.
+    pub fn detach(self: *DialogWindow) void {
+        topmost.setCeiling(null);
+        self.hwnd = null;
+    }
+
+    /// Dark system menu and a border in `border_argb`.
+    pub fn styleFrame(self: *const DialogWindow, border_argb: u32) void {
+        const hwnd = self.hwnd orelse return;
+        setWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
+        setWindowAttribute(hwnd, win32.DWMWA_BORDER_COLOR, gdi_overlay.toColorRef(border_argb));
+    }
+
+    /// Arrives as close_requested once this message is done, as the title bar's close button does.
+    pub fn requestClose(self: *const DialogWindow) void {
+        const hwnd = self.hwnd orelse return;
+        if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_CLOSE, 0, 0))) {
+            slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
+        }
+    }
+
+    pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {
+        const hwnd = self.hwnd orelse return;
+        const insert_after = if (is_enabled) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST;
+        _ = win32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        // Thumbnails and panels raising themselves would otherwise cover it.
+        topmost.setCeiling(if (is_enabled) hwnd else null);
+    }
+
+    /// Restarts it if it's running; each firing reaches the route as a timer event with `id`.
+    pub fn startTimer(self: *const DialogWindow, id: usize, interval_ms: u32) !void {
+        const hwnd = self.hwnd orelse return error.MissingWindow;
+        if (win32.SetTimer(hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
+    }
+
+    pub fn stopTimer(self: *const DialogWindow, id: usize) void {
+        const hwnd = self.hwnd orelse return;
+        _ = win32.KillTimer(hwnd, id);
+    }
+
+    /// Restored if it's minimized.
+    pub fn focus(self: *const DialogWindow) void {
+        const hwnd = self.hwnd orelse return;
+        if (win32.toBool(win32.IsIconic(hwnd))) _ = win32.ShowWindow(hwnd, win32.SW_RESTORE);
+        _ = focus_grant.setForegroundWindow(hwnd);
+    }
+
+    /// By `change` logical pixels, keeping its left edge unless that would push it off its monitor.
+    pub fn widen(self: *const DialogWindow, change: i32) void {
+        const hwnd = self.hwnd orelse return;
+        var rect: win32.RECT = undefined;
+        if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) {
+            slog.warn("Failed to read the configuration window's size: error {d}", .{win32.GetLastError()});
+            return;
+        }
+        const dpi = win32.GetDpiForWindow(hwnd);
+        const scale = win32.dpiToScale(if (dpi == 0) win32.USER_DEFAULT_SCREEN_DPI else dpi);
+        const width = win32.rectWidth(rect) + win32.scalePixels(change, scale);
+        const monitor = monitor_id.MonitorId.forWindow(.fromHwnd(hwnd));
+        const bounds = (if (monitor) |found| found.rect() else null) orelse rect;
+        const x = @max(bounds.left, @min(rect.left, bounds.right - width));
+        _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, win32.rectHeight(rect), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+    }
+
+    /// Null, logged, if it can't be read.
+    pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
+        const hwnd = self.hwnd orelse return null;
+        var rect: win32.RECT = undefined;
+        if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) {
+            slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
+            return null;
+        }
+        return .{ .x = rect.left, .y = rect.top };
+    }
+};
+
+/// The one window subclassed, which its procedure finds through this; main thread only.
+var g_window: ?*DialogWindow = null;
+
+pub fn showError(message: [*:0]const u8) void {
+    _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+}
+
+/// Places the first top-level window created while installed, which is knots' own, then stands aside.
+fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    const window = g_window orelse return win32.CallNextHookEx(null, nCode, wParam, lParam);
+    if (nCode == win32.HCBT_CREATEWND) {
+        if (window.spawn_position) |position| {
+            const create: *win32.CBT_CREATEWND = win32.lparamToPtr(win32.CBT_CREATEWND, lParam);
+            if (create.lpcs.hwndParent == null) {
+                create.lpcs.x = position.x;
+                create.lpcs.y = position.y;
+                window.spawn_position = null;
+            }
+        }
+    }
+    return win32.CallNextHookEx(window.spawn_hook, nCode, wParam, lParam);
+}
+
+/// Hands the route what a hotkey field records, then the window's events, before knots sees them.
+fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    // attach installs it, so there's always a window; without one there's no knots procedure to forward to either.
+    const window = g_window orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    const route = window.route;
+    if (CaptureInput.fromMessage(msg, wParam, lParam)) |input| {
+        if (route.handle(route.context, .{ .capture = input })) return 0;
+    }
+    if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
+        if (route.handle(route.context, .{ .event = event })) return event.handledResult();
+    }
+    return win32.CallWindowProcW(window.knots_proc, hwnd, msg, wParam, lParam);
+}
+
+fn setIcon(hwnd: win32.HWND) void {
+    const instance = win32.GetModuleHandleA(null) orelse {
+        slog.warn("Failed to load the app icon for the configuration window: error {d}", .{win32.GetLastError()});
+        return;
+    };
+    const icon = win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID)) orelse {
+        slog.warn("Failed to load the app icon for the configuration window", .{});
+        return;
+    };
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, @bitCast(@intFromPtr(icon)));
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
+}
+
+/// Every attribute set here is a DWORD-sized BOOL or COLORREF.
+fn setWindowAttribute(hwnd: win32.HWND, attribute: win32.DWORD, value: win32.DWORD) void {
+    const result = win32.DwmSetWindowAttribute(hwnd, attribute, &value, @sizeOf(win32.DWORD));
+    // Debug only: Windows 10 rejects the colour attributes and just keeps its own title bar.
+    if (result < 0) slog.debug("Failed to set window attribute {d}: HRESULT 0x{x}", .{ attribute, @as(u32, @bitCast(result)) });
+}

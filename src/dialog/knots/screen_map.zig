@@ -38,7 +38,7 @@ pub const ScreenMap = struct {
     /// Draws the monitors, shrunk to fit their section; boxes added afterwards go over them.
     pub fn init(context: *ui.Frame, key: ui.Key) !ScreenMap {
         const arena = context.arena();
-        const desktop = win32.virtualScreenRect();
+        const desktop = monitors.desktopRect();
         var map: ScreenMap = .{
             .key = key,
             .frame = .fit(desktop, try availableWidth(context, key), MAX_HEIGHT),

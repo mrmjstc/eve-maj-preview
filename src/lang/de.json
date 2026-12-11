@@ -1031,6 +1031,8 @@
   "Not saved: {key} is used by {holders}": "Nicht gespeichert: {key} wird verwendet von {holders}",
   "Not saved: {key} is used by {holders} (+{count} more)": "Nicht gespeichert: {key} wird verwendet von {holders} (+{count} weitere)",
   "Changes saved": "Änderungen gespeichert",
+  "Browsing isn't on Linux yet; type the path instead": "Durchsuchen gibt es unter Linux noch nicht; gib den Pfad stattdessen ein",
+  "Drawing regions isn't on Linux yet": "Regionen zeichnen gibt es unter Linux noch nicht",
   "Character '{name}'": "Charakter '{name}'",
   "Group '{name}' (forward)": "Gruppe '{name}' (vorwärts)",
   "Group '{name}' (back)": "Gruppe '{name}' (rückwärts)",

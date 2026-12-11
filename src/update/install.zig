@@ -1,5 +1,6 @@
 //! Downloading the found release, checking it against the signed checksums, and handing over to it.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
@@ -162,6 +163,8 @@ const Download = struct {
 
 /// Installed when the installer's record points at this exe's folder; any other copy updates as a portable one.
 pub fn detectKind() Kind {
+    // Linux has no installer.
+    if (builtin.os.tag != .windows) return .portable;
     var executable_dir_buf: [Dir.max_path_bytes]u8 = undefined;
     const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
         slog.warn("Failed to find the exe's folder, so updating it as a portable copy: {}", .{err});

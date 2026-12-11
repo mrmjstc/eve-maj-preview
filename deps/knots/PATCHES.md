@@ -72,3 +72,12 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 **Upstream:** local.
 
 - `minimum_zig_version` is 0.17.1, matching the app.
+
+## `build.zig`, `src/window/root.zig`, `src/window/backend/x11/root.zig`, `src/window/backend/x11/xlib.zig`
+
+**Upstream:** worth offering; an additive backend, Wayland staying the default.
+
+- `-Dlinux_window=x11` builds an X11 window backend, through Xlib, in place of Wayland's, for desktops without a Wayland session and apps on X11 themselves; `-Dx11_link=false` leaves libX11 unlinked, for type-checking a Linux app from another OS.
+- The backend reuses the Wayland backend's evdev keymap, as X11's keycodes are evdev's plus 8. Typed text is Latin-1 from `XLookupString`, without an input method; the clipboard is served and read as UTF-8; an undecorated window's caption and edges hand moves and resizes to the window manager through `_NET_WM_MOVERESIZE`. It takes no drag and drop.
+- `Config.external_wait` runs the host's own blocking wait in place of the backend's, watching the backend's fds, so a host with its own event loop keeps it running while a window is open.
+- `Config.event_filter` sees each X event before the backend, and takes it by returning true, so a host can, for one, ask before a close.

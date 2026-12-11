@@ -5,6 +5,7 @@ const win32 = @import("win32.zig");
 const focus_grant = @import("focus_grant.zig");
 const x11_connection = @import("x11/connection.zig");
 const window_manager = @import("x11/window_manager.zig");
+const displays = @import("x11/displays.zig");
 
 /// A plain value, so it compares, hashes and copies like an integer; never 0 for a real window.
 pub const WindowId = enum(usize) {
@@ -59,6 +60,17 @@ pub const WindowId = enum(usize) {
         }
         const connection = x11_connection.current() orelse return null;
         return window_manager.frameRect(connection, self.toInt());
+    }
+
+    /// Inside the frame, in pixels; null if it can't be read.
+    pub fn clientSize(self: WindowId) ?win32.SIZE {
+        if (builtin.os.tag == .windows) {
+            var rect: win32.RECT = undefined;
+            if (!win32.toBool(win32.GetClientRect(self.toHwnd(), &rect))) return null;
+            return .{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) };
+        }
+        const rect = displays.windowRect(self.toInt()) orelse return null;
+        return .{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) };
     }
 
     /// Asks the window's app to close it, as its close button would; the app may still refuse.

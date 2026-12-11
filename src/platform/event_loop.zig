@@ -7,6 +7,8 @@ const Delivery = mailbox_mod.Delivery;
 
 /// Enough for the app's own timers.
 pub const MAX_TIMERS = 8;
+/// The X server's connection and the configuration window's.
+const MAX_WATCHED = 4;
 /// Posts read from the pipe at once.
 const READ_BATCH = 32;
 
@@ -43,21 +45,22 @@ pub const EventLoop = struct {
         return .{ .loop = self };
     }
 
-    /// Blocks until a post, a due timer or a readable `watched` (the X server's connection); returns whether `watched` is readable.
+    /// Blocks until a post, a due timer, `timeout_ms` (-1 for none) or a readable fd of `watched`, whose `revents` it fills in.
     /// `deliver`: called with `context` for each post and due timer.
-    pub fn wait(self: *EventLoop, watched: ?std.c.fd_t, context: anytype, comptime deliver: fn (@TypeOf(context), Delivery) void) !bool {
-        // poll skips a negative fd, so an absent `watched` needs no second call shape.
-        var fds = [2]std.c.pollfd{
-            .{ .fd = self.read_fd, .events = std.c.POLL.IN, .revents = 0 },
-            .{ .fd = watched orelse -1, .events = std.c.POLL.IN, .revents = 0 },
-        };
-        if (std.c.poll(&fds, fds.len, self.msUntilNextTimer()) < 0) {
-            if (std.c.errno(-1) == .INTR) return false;
+    pub fn wait(self: *EventLoop, watched: []std.c.pollfd, timeout_ms: c_int, context: anytype, comptime deliver: fn (@TypeOf(context), Delivery) void) !void {
+        var fds: [1 + MAX_WATCHED]std.c.pollfd = undefined;
+        if (watched.len > MAX_WATCHED) return error.TooManyWatched;
+        fds[0] = .{ .fd = self.read_fd, .events = std.c.POLL.IN, .revents = 0 };
+        @memcpy(fds[1..][0..watched.len], watched);
+        const timer_ms = self.msUntilNextTimer();
+        const limit = if (timer_ms < 0) timeout_ms else if (timeout_ms < 0) timer_ms else @min(timer_ms, timeout_ms);
+        if (std.c.poll(&fds, @intCast(1 + watched.len), limit) < 0) {
+            if (std.c.errno(-1) == .INTR) return;
             return error.PollFailed;
         }
+        for (watched, fds[1..][0..watched.len]) |*mine, polled| mine.revents = polled.revents;
         if (fds[0].revents & std.c.POLL.IN != 0) self.drainPosts(context, deliver);
         self.fireDueTimers(context, deliver);
-        return fds[1].revents & std.c.POLL.IN != 0;
     }
 
     /// -1, which poll reads as forever, when no timer runs.
@@ -166,7 +169,7 @@ test "a post from another thread arrives with its kind and payload" {
     const thread = try std.Thread.spawn(.{}, postFromThread, .{loop.mailbox()});
     thread.join();
     var collected: Collected = .{};
-    _ = try loop.wait(null, &collected, Collected.add);
+    try loop.wait(&.{}, -1, &collected, Collected.add);
     try testing.expectEqualSlices(Delivery, &.{.{ .posted = .{ .kind = 7, .payload = 42 } }}, collected.slice());
 }
 
@@ -178,7 +181,7 @@ test "a running timer fires, and a stopped one never does" {
     try mailbox.startTimer(2, 1);
     mailbox.stopTimer(2);
     var collected: Collected = .{};
-    while (collected.count == 0) _ = try loop.wait(null, &collected, Collected.add);
+    while (collected.count == 0) try loop.wait(&.{}, -1, &collected, Collected.add);
     try testing.expectEqualSlices(Delivery, &.{.{ .timer = 1 }}, collected.slice());
 }
 

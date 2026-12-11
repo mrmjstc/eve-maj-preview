@@ -1107,6 +1107,9 @@ fn runDialogRequest(request: dialog_host.Request) void {
         .resume_hotkeys_for_recording => {
             if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys();
         },
+        .quit => if (builtin.os.tag == .windows) win32.PostQuitMessage(0) else {
+            app.has_exit_request = true;
+        },
     }
 }
 

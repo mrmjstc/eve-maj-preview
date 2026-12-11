@@ -1,6 +1,5 @@
 //! What the tray's menu lists, read from the app as it opens, and what each item does; each system's tray draws it.
 const std = @import("std");
-const builtin = @import("builtin");
 const config_mod = @import("../config.zig");
 const update = @import("../update.zig");
 const app_mod = @import("../app.zig");
@@ -194,12 +193,10 @@ pub const Commands = struct {
                 app_mod.requestExit();
             },
             ID_OPEN_CONFIG => {
-                if (builtin.os.tag != .windows) return slog.info("The configuration window isn't on Linux yet", .{});
                 slog.info("Opening configuration dialog from system tray", .{});
                 knots_host.open();
             },
             ID_UPDATE => {
-                if (builtin.os.tag != .windows) return slog.info("The update notice isn't on Linux yet", .{});
                 slog.info("Opening the update notice from the tray menu", .{});
                 knots_host.showUpdate();
             },

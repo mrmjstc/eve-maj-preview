@@ -21,6 +21,7 @@ pub const Atoms = struct {
     net_wm_state_hidden: xlib.Atom,
     net_wm_state_maximized_horz: xlib.Atom,
     net_wm_state_maximized_vert: xlib.Atom,
+    net_wm_state_above: xlib.Atom,
     /// The compositor's per-window opacity, which the X server itself ignores.
     net_wm_window_opacity: xlib.Atom,
     /// The current desktop's area without panels, for every desktop in turn.
@@ -47,6 +48,7 @@ pub const Atoms = struct {
             .net_wm_state_hidden = xlib.XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0),
             .net_wm_state_maximized_horz = xlib.XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", 0),
             .net_wm_state_maximized_vert = xlib.XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", 0),
+            .net_wm_state_above = xlib.XInternAtom(display, "_NET_WM_STATE_ABOVE", 0),
             .net_wm_window_opacity = xlib.XInternAtom(display, "_NET_WM_WINDOW_OPACITY", 0),
             .net_workarea = xlib.XInternAtom(display, "_NET_WORKAREA", 0),
             .source_window = xlib.XInternAtom(display, "_EVE_MAJ_SOURCE_WINDOW", 0),
