@@ -32,6 +32,8 @@ pub const Submenu = struct {
     /// The row of the list before it that it hangs off.
     parent_index: usize,
     lit_row: ?usize = null,
+    /// False for rows that never show a check mark or glyph, so their text starts in that column.
+    has_check_column: bool = true,
 };
 
 pub const DrawOptions = struct {
@@ -55,6 +57,8 @@ pub const DrawOptions = struct {
 const Kind = enum {
     /// Check, text, value and arrow columns, like the dialog's menus.
     menu,
+    /// A menu's columns without the check mark's.
+    menu_without_checks,
     /// Text alone, its accents lined up flush right.
     list,
 };
@@ -124,9 +128,10 @@ pub const PopupMenu = struct {
 
 fn drawBeside(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, area: Box, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
     const row_top = parent.cell(submenu.parent_index).top;
-    const width = columnWidth(writer, fonts, submenu.rows, 0, .menu);
+    const kind: Kind = if (submenu.has_check_column) .menu else .menu_without_checks;
+    const width = columnWidth(writer, fonts, submenu.rows, 0, kind);
     const grid: PopupGrid = .beside(area, parent.box, row_top, submenu.rows.len, width, popup_look.MENU_ROW_HEIGHT);
-    drawBox(bitmap, writer, fonts, &grid, submenu.rows, .{ .lit_row = submenu.lit_row, .lit_color = popup_look.MENU_LIT, .check_color = check_color }, .menu);
+    drawBox(bitmap, writer, fonts, &grid, submenu.rows, .{ .lit_row = submenu.lit_row, .lit_color = popup_look.MENU_LIT, .check_color = check_color }, kind);
     return grid;
 }
 
@@ -154,9 +159,9 @@ fn columnWidth(writer: *Writer, fonts: Fonts, rows: []const PopupRow, min_width:
             column_width = @max(column_width, columns.lead + columns.accent + columns.tail + 2 * popup_look.POPUP_TEXT_INSET);
             for (rows) |*row| column_width = @max(column_width, writer.width(row.text.slice()) + 2 * popup_look.POPUP_TEXT_INSET);
         },
-        .menu => for (rows) |*row| {
+        .menu, .menu_without_checks => for (rows) |*row| {
             writer.select(rowFont(fonts, row.role));
-            var width = menuTextLeft(row.role) + writer.width(row.text.slice()) + rightRoom(row.role, arrow_room);
+            var width = menuTextLeft(row.role, kind) + writer.width(row.text.slice()) + rightRoom(row.role, arrow_room);
             if (row.accent != null) width += popup_look.MENU_PART_GAP;
             if (row.value.length > 0) {
                 writer.select(text.small_font);
@@ -205,18 +210,18 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
                 drawListRow(writer, row, cell.left + popup_look.POPUP_TEXT_INSET, y, cell.right - cell.left - 2 * popup_look.POPUP_TEXT_INSET, columns);
             }
         },
-        .menu => {
+        .menu, .menu_without_checks => {
             const arrow_room = arrowRoom(rows);
-            for (rows, 0..) |*row, index| drawMenuRow(writer, fonts, row, grid.cell(index), arrow_room);
+            for (rows, 0..) |*row, index| drawMenuRow(writer, fonts, row, grid.cell(index), arrow_room, kind);
         },
     }
     writer.select(text.name_font);
 }
 
 /// Its text past the check mark's column, its accent after it, and any value flush right before `arrow_room`.
-fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Box, arrow_room: i32) void {
+fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Box, arrow_room: i32, kind: Kind) void {
     const text = fonts.chrome;
-    const left = cell.left + menuTextLeft(row.role);
+    const left = cell.left + menuTextLeft(row.role, kind);
     const height = cell.bottom - cell.top;
     if (row.role == .heading) {
         writer.select(fonts.heading);
@@ -265,8 +270,9 @@ fn valueGap(role: popup_look.RowRole) i32 {
     };
 }
 
-/// A title starts in the check mark's column, as nothing sits beside it.
-fn menuTextLeft(role: popup_look.RowRole) i32 {
+/// A title starts in the check mark's column, as nothing sits beside it; so does every row of a menu without checks.
+fn menuTextLeft(role: popup_look.RowRole, kind: Kind) i32 {
+    if (kind == .menu_without_checks) return popup_look.MENU_CHECK_LEFT;
     return switch (role) {
         .item, .heading => popup_look.MENU_TEXT_LEFT,
         .title => popup_look.MENU_CHECK_LEFT,

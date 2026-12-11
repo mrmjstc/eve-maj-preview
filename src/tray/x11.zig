@@ -279,6 +279,7 @@ const Menu = struct {
             .submenu = if (self.submenu_parent) |parent| .{
                 .rows = self.submenu_rows,
                 .parent_index = parent,
+                .has_check_column = hasChecks(self.entries[parent].submenu orelse &.{}),
                 .lit_row = if (self.lit) |hit| switch (hit) {
                     .submenu => |index| index,
                     .main, .nested => null,
@@ -338,6 +339,14 @@ const Menu = struct {
         icon.commands.run(entry.id, app);
     }
 };
+
+/// So a submenu that never shows a tick, as the group lists don't, has no room kept for one.
+fn hasChecks(entries: []const Entry) bool {
+    for (entries) |entry| {
+        if (entry.is_checked) return true;
+    }
+    return false;
+}
 
 /// Allocated in `arena`; a disabled entry is shown as a heading, muted and not pressable.
 fn rowsOf(arena: std.mem.Allocator, entries: []const Entry) ![]const PopupRow {
