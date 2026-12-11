@@ -1,6 +1,7 @@
 //! Owns the thumbnail for every tracked EVE client: keeps the set in step with Scout, shows which is focused and which are hidden, and renders them each tick.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
+const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -221,17 +222,16 @@ pub const ThumbnailSet = struct {
         return &self.thumbnails.items[self.indexOfOverlay(hwnd) orelse return null];
     }
 
-    /// Polled on demand, since a hotkey press carries no window of its own.
-    pub fn thumbnailUnderCursor(self: *ThumbnailSet) ?*ThumbnailWindow {
-        var cursor: win32.POINT = undefined;
-        if (!win32.toBool(win32.GetCursorPos(&cursor))) {
+    /// Polled on demand, since a hotkey press carries no window of its own; where thumbnails overlap, the first in the set wins.
+    pub fn thumbnailUnderCursor(self: *const ThumbnailSet) ?*ThumbnailWindow {
+        const cursor = input_state.cursorPosition() orelse {
             slog.warn("Failed to get the cursor position to find the thumbnail under it", .{});
             return null;
+        };
+        for (self.thumbnails.items) |*thumbnail| {
+            if (thumbnail.containsPoint(cursor)) return thumbnail;
         }
-
-        const hwnd_at_cursor = win32.WindowFromPoint(cursor) orelse return null;
-        const source_hwnd = window.sourceHwnd(hwnd_at_cursor) orelse return null;
-        return self.getThumbnailBySource(.fromHwnd(source_hwnd));
+        return null;
     }
 
     /// After the character's group membership changed.

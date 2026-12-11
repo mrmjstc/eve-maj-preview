@@ -715,7 +715,6 @@ pub extern "user32" fn TrackPopupMenu(
 pub extern "user32" fn DestroyMenu(hMenu: HMENU) callconv(.c) BOOL;
 pub extern "user32" fn GetCursorPos(lpPoint: *POINT) callconv(.c) BOOL;
 pub extern "user32" fn GetDoubleClickTime() callconv(.c) UINT;
-pub extern "user32" fn WindowFromPoint(point: POINT) callconv(.c) ?HWND;
 pub extern "user32" fn LoadIconA(hInstance: ?HINSTANCE, lpIconName: LPCSTR) callconv(.c) ?HICON;
 pub extern "user32" fn DestroyIcon(hIcon: HICON) callconv(.c) BOOL;
 pub extern "user32" fn LoadImageA(

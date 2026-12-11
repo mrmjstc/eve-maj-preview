@@ -4,6 +4,7 @@ const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_id = @import("../platform/window_id.zig");
+const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const state = @import("state.zig");
 const overlay = @import("overlay.zig");
@@ -131,6 +132,14 @@ pub const ThumbnailWindow = struct {
     /// Whether it's on screen: visible, or hidden but kept up by a revealing alert of its client's, or a drag.
     pub fn isShown(self: *const ThumbnailWindow, alerts: *const stack.NotificationStack) bool {
         return self.isVisible() or alerts.revealsThumbnail() or self.is_dragged;
+    }
+
+    /// Whether `screen`, a point on the screen, lands on the thumbnail while it's on screen.
+    pub fn containsPoint(self: *const ThumbnailWindow, screen: window_event.Point) bool {
+        if (!win32.isWindowVisible(self.hwnd)) return false;
+        var rect: win32.RECT = undefined;
+        if (!win32.toBool(win32.GetWindowRect(self.hwnd, &rect))) return false;
+        return screen.x >= rect.left and screen.x < rect.right and screen.y >= rect.top and screen.y < rect.bottom;
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {

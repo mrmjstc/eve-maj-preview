@@ -1,5 +1,6 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const win32 = @import("../platform/win32.zig");
+const input_state = @import("../platform/input_state.zig");
 const topmost = @import("../platform/topmost.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -181,11 +182,7 @@ fn createPopup(instance: win32.HINSTANCE, class_name: [*:0]const u8) !win32.HWND
 }
 
 fn isHovered(thumbnail: *const ThumbnailWindow) bool {
-    if (!win32.isWindowVisible(thumbnail.hwnd) or thumbnail.is_dragged) return false;
-
-    var cursor: win32.POINT = undefined;
-    if (!win32.toBool(win32.GetCursorPos(&cursor))) return false;
-    var rect: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetWindowRect(thumbnail.hwnd, &rect))) return false;
-    return win32.rectContains(rect, cursor);
+    if (thumbnail.is_dragged) return false;
+    const cursor = input_state.cursorPosition() orelse return false;
+    return thumbnail.containsPoint(cursor);
 }
