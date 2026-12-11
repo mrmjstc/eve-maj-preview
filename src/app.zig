@@ -616,8 +616,6 @@ pub const App = struct {
 
     /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
     fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
-        // ESI is fetched over WinHTTP so far.
-        if (builtin.os.tag != .windows) return;
         // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
         if (scout_mod.anyEveClient(windows)) return;
         if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;

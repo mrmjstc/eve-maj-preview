@@ -8,6 +8,7 @@ const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
+const http_client = @import("platform/http_client.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
@@ -49,6 +50,8 @@ fn mainImpl(init: std.process.Init) !void {
     setCwdToExecutableDir(init.io);
     config.migrateLegacyLayout(init.io);
     slog.info("EVE-Maj Preview v{s} for Linux", .{build_options.version});
+
+    http_client.startProcess();
 
     var connection: Connection = try .open();
     defer connection.close();
