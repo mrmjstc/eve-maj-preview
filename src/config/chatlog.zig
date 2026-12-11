@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
+const wine_documents = @import("../platform/linux/wine_documents.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 const files = @import("files.zig");
@@ -49,18 +50,18 @@ pub const Chatlog = struct {
 
     pub const Wire = wire.Wire(Chatlog);
 
-    /// Expands %VAR% in the log directories; on Windows, also gives them backslashes and fills an empty one with EVE's machine-dependent default.
+    /// Expands %VAR% in the log directories, and fills an empty one with EVE's default; on Windows, also gives them backslashes.
     pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Chatlog {
         var config = try wire.fromWire(Chatlog, saved, allocator);
         errdefer wire.deinit(Chatlog, &config, allocator);
         replaceDir(allocator, &config.chatlog_dir, try expandDir(allocator, config.chatlog_dir));
         replaceDir(allocator, &config.gamelog_dir, try expandDir(allocator, config.gamelog_dir));
 
-        if (builtin.os.tag == .windows and (config.chatlog_dir.len == 0 or config.gamelog_dir.len == 0)) {
-            const documents_dir = try documentsDir(allocator);
+        if (config.chatlog_dir.len == 0 or config.gamelog_dir.len == 0) {
+            const documents_dir = try eveDocumentsDir(allocator) orelse return config;
             defer allocator.free(documents_dir);
-            if (config.chatlog_dir.len == 0) replaceDir(allocator, &config.chatlog_dir, try allocator.print("{s}\\EVE\\logs\\Chatlogs", .{documents_dir}));
-            if (config.gamelog_dir.len == 0) replaceDir(allocator, &config.gamelog_dir, try allocator.print("{s}\\EVE\\logs\\Gamelogs", .{documents_dir}));
+            if (config.chatlog_dir.len == 0) replaceDir(allocator, &config.chatlog_dir, try std.Io.Dir.path.join(allocator, &.{ documents_dir, "EVE", "logs", "Chatlogs" }));
+            if (config.gamelog_dir.len == 0) replaceDir(allocator, &config.gamelog_dir, try std.Io.Dir.path.join(allocator, &.{ documents_dir, "EVE", "logs", "Gamelogs" }));
         }
         return config;
     }
@@ -70,6 +71,16 @@ pub const Chatlog = struct {
         dir.* = new_dir;
     }
 };
+
+/// The Documents folder EVE logs into: Windows' own, or a Wine or Proton prefix's on Linux; null if HOME isn't set there.
+fn eveDocumentsDir(allocator: std.mem.Allocator) !?[]u8 {
+    if (builtin.os.tag == .windows) return try documentsDir(allocator);
+    const home = files.environmentVariable("HOME") orelse {
+        slog.warn("Failed to find EVE's log folders: HOME isn't set", .{});
+        return null;
+    };
+    return try wine_documents.find(allocator, .{ .home = home, .wine_prefix = files.environmentVariable("WINEPREFIX"), .user = files.environmentVariable("USER") });
+}
 
 /// Asks the shell, since OneDrive can redirect Documents; EVE logs wherever this resolves.
 fn documentsDir(allocator: std.mem.Allocator) ![]u8 {

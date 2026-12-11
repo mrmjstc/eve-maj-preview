@@ -1,6 +1,7 @@
 //! Finding a character's newest logs among possibly tens of thousands, and noticing new ones.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const folder_watch = @import("../platform/folder_watch.zig");
+const matching_files = @import("../platform/matching_files.zig");
 const lines = @import("lines.zig");
 const utf16 = @import("utf16.zig");
 const log_choice = @import("log_choice.zig");
@@ -9,12 +10,12 @@ const log = @import("../log.zig");
 
 const ChannelLog = log_choice.ChannelLog;
 const CharacterIds = character_ids_mod.CharacterIds;
+const FolderWatch = folder_watch.FolderWatch;
+const MatchingFiles = matching_files.MatchingFiles;
 const slog = log.Scoped("chatlog");
 
 /// Files checked by header when a character's ID isn't cached; a live character's log is always among the newest.
 const MAX_HEADER_CHECKS = 64;
-/// Enough for a decoded MAX_PATH file name.
-const MAX_NAME_LENGTH = win32.MAX_PATH * 3;
 
 /// Folders where files were created since they were last rescanned.
 pub const Changes = struct {
@@ -35,8 +36,8 @@ pub const LogFinder = struct {
     gamelog_dir: []const u8,
     /// Borrowed; outlives the finder.
     character_ids: ?*CharacterIds,
-    chatlog_watcher: ?win32.HANDLE,
-    gamelog_watcher: ?win32.HANDLE,
+    chatlog_watcher: ?FolderWatch,
+    gamelog_watcher: ?FolderWatch,
     /// A watch started late; rearm skips it once, so a log made during its catch-up rescan stays signalled.
     is_chatlog_watch_new: bool = false,
     /// See is_chatlog_watch_new.
@@ -56,8 +57,8 @@ pub const LogFinder = struct {
             .chatlog_dir = owned_chatlog_dir,
             .gamelog_dir = owned_gamelog_dir,
             .character_ids = character_ids,
-            .chatlog_watcher = watchFolder(allocator, chatlog_dir),
-            .gamelog_watcher = watchFolder(allocator, gamelog_dir),
+            .chatlog_watcher = FolderWatch.start(allocator, chatlog_dir),
+            .gamelog_watcher = FolderWatch.start(allocator, gamelog_dir),
         };
         if (finder.chatlog_watcher == null) slog.warn("Failed to watch '{s}', retrying until it exists", .{chatlog_dir});
         if (finder.gamelog_watcher == null) slog.warn("Failed to watch '{s}', retrying until it exists", .{gamelog_dir});
@@ -65,8 +66,8 @@ pub const LogFinder = struct {
     }
 
     pub fn deinit(self: *LogFinder) void {
-        if (self.chatlog_watcher) |watcher| _ = win32.FindCloseChangeNotification(watcher);
-        if (self.gamelog_watcher) |watcher| _ = win32.FindCloseChangeNotification(watcher);
+        if (self.chatlog_watcher) |watcher| watcher.stop();
+        if (self.gamelog_watcher) |watcher| watcher.stop();
         self.allocator.free(self.chatlog_dir);
         self.allocator.free(self.gamelog_dir);
     }
@@ -79,14 +80,12 @@ pub const LogFinder = struct {
         };
     }
 
-    fn folderChanged(self: *const LogFinder, watcher: *?win32.HANDLE, is_new: *bool, dir: []const u8) bool {
-        const handle = watcher.* orelse {
-            watcher.* = watchFolder(self.allocator, dir) orelse return false;
-            is_new.* = true;
-            slog.info("Watching '{s}' for new logs", .{dir});
-            return true;
-        };
-        return win32.WaitForSingleObject(handle, 0) == win32.WAIT_OBJECT_0;
+    fn folderChanged(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) bool {
+        if (watcher.*) |*watch| return watch.hasChanged();
+        watcher.* = FolderWatch.start(self.allocator, dir) orelse return false;
+        is_new.* = true;
+        slog.info("Watching '{s}' for new logs", .{dir});
+        return true;
     }
 
     /// Resumes watching the folders in `done`, once their changes have been rescanned.
@@ -118,7 +117,7 @@ pub const LogFinder = struct {
             return logs;
         };
 
-        var files = FileNames.open(self.allocator, self.chatlog_dir, pattern) orelse return logs;
+        var files = MatchingFiles.open(self.allocator, self.io, self.chatlog_dir, pattern) orelse return logs;
         defer files.close();
         while (files.next()) |name| {
             const file = lines.channelFile(name) orelse continue;
@@ -143,7 +142,7 @@ pub const LogFinder = struct {
         };
     }
 
-    /// Lets Windows filter the folder down to this ID's files, then keeps the newest.
+    /// Lists only this ID's files, then keeps the newest.
     fn findById(self: *const LogFinder, dir: []const u8, is_chatlog: bool, id: []const u8) ?[]u8 {
         var pattern_buf: [64]u8 = undefined;
         const pattern = std.mem.print(&pattern_buf, "{s}*_{s}.txt", .{ if (is_chatlog) "Local_" else "", id }) catch |err| {
@@ -152,10 +151,10 @@ pub const LogFinder = struct {
         };
 
         var best_timestamp: u64 = 0;
-        var best_buf: [MAX_NAME_LENGTH]u8 = undefined;
+        var best_buf: [matching_files.MAX_NAME_LENGTH]u8 = undefined;
         var best: []const u8 = "";
 
-        var files = FileNames.open(self.allocator, dir, pattern) orelse return null;
+        var files = MatchingFiles.open(self.allocator, self.io, dir, pattern) orelse return null;
         defer files.close();
         while (files.next()) |name| {
             if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
@@ -176,7 +175,7 @@ pub const LogFinder = struct {
         var newest: log_choice.NewestNames(MAX_HEADER_CHECKS) = .{};
         defer newest.deinit(self.allocator);
 
-        var files = FileNames.open(self.allocator, dir, if (is_chatlog) "Local_*.txt" else "*.txt") orelse return null;
+        var files = MatchingFiles.open(self.allocator, self.io, dir, if (is_chatlog) "Local_*.txt" else "*.txt") orelse return null;
         defer files.close();
         while (files.next()) |name| {
             if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
@@ -235,81 +234,15 @@ pub const LogFinder = struct {
     }
 };
 
-/// The files in a folder matching a wildcard pattern, filtered by Windows.
-const FileNames = struct {
-    handle: win32.HANDLE,
-    find_data: win32.WIN32_FIND_DATAW,
-    has_pending: bool,
-    name_buf: [MAX_NAME_LENGTH]u8 = undefined,
-
-    fn open(allocator: std.mem.Allocator, dir: []const u8, pattern: []const u8) ?FileNames {
-        const search = std.Io.Dir.path.join(allocator, &.{ dir, pattern }) catch |err| {
-            slog.warn("Failed to build log search path for '{s}': {}", .{ dir, err });
-            return null;
-        };
-        defer allocator.free(search);
-        const wide_search = std.unicode.utf8ToUtf16LeAllocZ(allocator, search) catch |err| {
-            slog.warn("Failed to convert log search path for '{s}' to UTF-16: {}", .{ dir, err });
-            return null;
-        };
-        defer allocator.free(wide_search);
-
-        var files: FileNames = .{ .handle = undefined, .find_data = undefined, .has_pending = true };
-        files.handle = win32.FindFirstFileW(wide_search.ptr, &files.find_data);
-        if (files.handle == win32.INVALID_HANDLE_VALUE) {
-            // No match at all is also INVALID_HANDLE_VALUE.
-            const error_code = win32.GetLastError();
-            if (error_code != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to list '{s}': error {}", .{ search, error_code });
-            return null;
-        }
-        return files;
-    }
-
-    fn close(self: *FileNames) void {
-        _ = win32.FindClose(self.handle);
-    }
-
-    /// Valid until the next call.
-    fn next(self: *FileNames) ?[]const u8 {
-        while (true) {
-            if (!self.has_pending) {
-                if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) return null;
-            }
-            self.has_pending = false;
-            if (self.find_data.dwFileAttributes & win32.FILE_ATTRIBUTE_DIRECTORY != 0) continue;
-            const raw_name: []const u16 = self.find_data.cFileName[0..];
-            const name_length = std.mem.findScalar(u16, raw_name, 0) orelse raw_name.len;
-            const written = std.unicode.utf16LeToUtf8(&self.name_buf, raw_name[0..name_length]) catch |err| {
-                slog.warn("Failed to decode log file name: {}", .{err});
-                continue;
-            };
-            return self.name_buf[0..written];
-        }
-    }
-};
-
-/// Null if the folder can't be watched (yet); the caller logs, since it's retried every worker loop.
-fn watchFolder(allocator: std.mem.Allocator, dir: []const u8) ?win32.HANDLE {
-    const wide_dir = std.unicode.utf8ToUtf16LeAllocZ(allocator, dir) catch |err| {
-        slog.debug("Failed to convert '{s}' to UTF-16 to watch it: {}", .{ dir, err });
-        return null;
-    };
-    defer allocator.free(wide_dir);
-    // Only files being created or renamed, not written to.
-    const handle = win32.FindFirstChangeNotificationW(wide_dir.ptr, win32.FALSE, win32.FILE_NOTIFY_CHANGE_FILE_NAME);
-    if (handle == win32.INVALID_HANDLE_VALUE) return null;
-    return handle;
-}
-
 /// Drops a watch that can't be rearmed, e.g. its folder was deleted, so folderChanged starts a new one once the folder exists again.
-fn rewatch(watcher: *?win32.HANDLE, is_new: *bool, dir: []const u8) void {
+fn rewatch(watcher: *?FolderWatch, is_new: *bool, dir: []const u8) void {
     if (is_new.*) {
         is_new.* = false;
         return;
     }
-    const handle = watcher.* orelse return;
-    if (win32.toBool(win32.FindNextChangeNotification(handle))) return;
-    _ = win32.FindCloseChangeNotification(handle);
+    const watch = if (watcher.*) |*active| active else return;
+    if (watch.rearm()) return;
+    watch.stop();
     watcher.* = null;
     slog.warn("Failed to keep watching '{s}', retrying until it exists", .{dir});
 }

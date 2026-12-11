@@ -129,3 +129,5 @@ receiver thumbnail/window.zig pub fn resize(self: *ThumbnailWindow  # resizes it
 receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview
 receiver platform/linux/text.zig pub fn measure(  # matches the Windows pen, which selects the font into its DC
 receiver platform/linux/text.zig pub fn draw(  # matches the Windows pen, which selects the font into its DC
+receiver platform/windows/folder_watch.zig pub fn hasChanged(  # matches the Linux watch, which reads its events
+receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux watch, which clears its change

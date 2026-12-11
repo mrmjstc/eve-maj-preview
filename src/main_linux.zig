@@ -1,4 +1,4 @@
-//! The Linux build's entry point, which so far shows the EVE clients on the X server as a row of named live thumbnails, logs their changes, and cycles through them on Numpad 4 and 6.
+//! The Linux build's entry point, which so far shows the EVE clients on the X server as a row of named live thumbnails, logs their changes and what their logs say, and cycles through them on Numpad 4 and 6.
 const std = @import("std");
 const builtin = @import("builtin");
 const connection_mod = @import("platform/x11/connection.zig");
@@ -9,7 +9,9 @@ const window_id = @import("platform/window_id.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
+const chatlog = @import("chatlog.zig");
 const config_mod = @import("config.zig");
+const wire = @import("config/wire.zig");
 const events = @import("events.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -42,6 +44,7 @@ const Runner = struct {
     scout: *Scout,
     filters: []const WindowFilter,
     thumbnails: *ThumbnailRow,
+    monitor: *chatlog.Monitor,
     known_count: usize = 0,
     active: ?WindowId = null,
     /// Set by X events while they're drained, and acted on once they all are.
@@ -53,6 +56,7 @@ const Runner = struct {
         switch (event) {
             .timer => |timer| if (timer == .tick) self.update(true),
             .hotkey => |press| if (!press.is_repeat) self.cycle(std.enums.fromInt(Cycle, press.id) orelse return),
+            .chatlog_findings => self.reportFindings(),
             else => {},
         }
         log.flushConsole();
@@ -71,6 +75,7 @@ const Runner = struct {
     fn update(self: *Runner, should_scan: bool) void {
         var result = self.scout.update(should_scan, self.filters);
         defer result.deinit(self.allocator);
+        self.monitor.update(&result) catch |err| slog.err("Failed to pass the clients to the log monitor: {}", .{err});
         for (result.closed_windows.items) |closed| slog.info("Client closed: '{s}'", .{closed.character_name});
         for (result.name_changes.items) |change| slog.info("Client renamed: '{s}' -> '{s}'", .{ change.old_name, change.new_name });
         if (result.windows.len == self.known_count and result.closed_windows.items.len == 0 and result.name_changes.items.len == 0) return;
@@ -78,6 +83,14 @@ const Runner = struct {
         self.thumbnails.show(result.windows, self.active);
         slog.info("{d} client(s):", .{result.windows.len});
         for (result.windows) |window| slog.info("  '{s}' window {x} pid {d}{s}", .{ window.character_name, window.window.toInt(), window.process_id, if (window.window.isMinimized()) " (minimized)" else "" });
+    }
+
+    fn reportFindings(self: *Runner) void {
+        var findings = self.monitor.drain();
+        defer findings.deinit(self.allocator);
+        for (findings.system_updates.items) |system_update| slog.info("'{s}' is in {s}{s}", .{ system_update.character_name, system_update.system_name, if (system_update.is_jump) " (jumped)" else "" });
+        for (findings.session_starts.items) |start| slog.info("'{s}' logged in at {d}", .{ start.character_name, start.started_at });
+        for (findings.notifications.items) |event| slog.info("'{s}': {s}", .{ event.character_name, @tagName(event.notification.notification_type) });
     }
 
     fn noteActive(self: *Runner) void {
@@ -132,6 +145,11 @@ fn mainImpl(init: std.process.Init) !void {
     connection_mod.setCurrent(&connection);
     defer connection_mod.setCurrent(null);
 
+    config_mod.setEnvironMap(init.environ_map);
+    var chatlog_settings: config_mod.Chatlog = try .fromWire(.{ .enabled = true }, allocator);
+    defer wire.deinit(config_mod.Chatlog, &chatlog_settings, allocator);
+    slog.info("Reading chatlogs from '{s}' and gamelogs from '{s}'", .{ chatlog_settings.chatlog_dir, chatlog_settings.gamelog_dir });
+
     var loop: EventLoop = try .init();
     defer loop.deinit();
     const mailbox = loop.mailbox();
@@ -148,7 +166,11 @@ fn mainImpl(init: std.process.Init) !void {
     var thumbnails: ThumbnailRow = try .init(allocator, &connection);
     defer thumbnails.deinit();
 
-    var runner: Runner = .{ .allocator = allocator, .connection = &connection, .scout = &scout, .filters = &filters, .thumbnails = &thumbnails };
+    const monitor: *chatlog.Monitor = try .create(allocator, init.io, &chatlog_settings, null, null, mailbox);
+    defer monitor.destroy();
+    try monitor.startWorkerThread();
+
+    var runner: Runner = .{ .allocator = allocator, .connection = &connection, .scout = &scout, .filters = &filters, .thumbnails = &thumbnails, .monitor = monitor };
     g_runner = &runner;
     defer g_runner = null;
 
