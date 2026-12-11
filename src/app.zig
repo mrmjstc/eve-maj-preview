@@ -457,9 +457,7 @@ pub const App = struct {
     /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
     pub fn restyleThumbnails(self: *App, layout: dialog_host.LiveLayout) void {
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        if (builtin.os.tag == .windows) {
-            if (self.rebuilt.list_window) |*list_window| list_window.sync();
-        }
+        if (self.rebuilt.list_window) |*list_window| list_window.sync();
         thumbnail_set.refreshAllThumbnailConfigCaches();
         // Moved before redrawing, so a re-shown thumbnail doesn't flash in its old place.
         switch (layout) {
@@ -468,9 +466,7 @@ pub const App = struct {
             .all => thumbnail_set.repositionAllThumbnails(),
         }
         thumbnail_set.refreshAllThumbnailVisuals();
-        if (builtin.os.tag == .windows) {
-            if (self.rebuilt.list_window) |*list_window| list_window.redraw();
-        }
+        if (self.rebuilt.list_window) |*list_window| list_window.redraw();
     }
 
     /// Applies the view mode in place: adds or removes the client list, and drops thumbnails for a mode without them, which populate remakes.
@@ -481,7 +477,7 @@ pub const App = struct {
         thumbnail_set.followViewMode(view_mode);
         if (!view_mode.showsClientList()) {
             self.destroyListWindow();
-        } else if (builtin.os.tag == .windows and self.rebuilt.list_window == null) {
+        } else if (self.rebuilt.list_window == null) {
             self.createListWindow();
         }
         slog.info("Switched the thumbnails to view mode {s}", .{@tagName(view_mode)});
@@ -568,7 +564,6 @@ pub const App = struct {
     }
 
     fn renderListWindow(self: *App) void {
-        if (builtin.os.tag != .windows) return;
         const list_window = if (self.rebuilt.list_window) |*list_window| list_window else return;
         list_window.render(&self.persistent.roster, list_view.viewOf(self.rebuilt.thumbnail_set)) catch |err| {
             slog.err("Failed to render list window: {}", .{err});
@@ -880,7 +875,7 @@ pub const App = struct {
             .window_procedures = if (builtin.os.tag == .windows) .{ .thumbnail = thumbnail_input.windowProc, .text = thumbnail_input.textWindowProc } else .{},
         });
         self.rebuilt.thumbnail_set = new_set;
-        if (builtin.os.tag == .windows and new_set.view_mode.showsClientList()) self.createListWindow();
+        if (new_set.view_mode.showsClientList()) self.createListWindow();
         return new_set;
     }
 
@@ -902,7 +897,6 @@ pub const App = struct {
     }
 
     fn destroyListWindow(self: *App) void {
-        if (builtin.os.tag != .windows) return;
         if (self.rebuilt.list_window) |*list_window| list_window.deinit();
         self.rebuilt.list_window = null;
     }

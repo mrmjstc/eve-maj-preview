@@ -201,6 +201,11 @@ pub const PanelWindow = struct {
         return self.window.window;
     }
 
+    pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
+        const connection = connection_mod.current() orelse return;
+        popup_window.setClickThrough(connection, self.window.window, is_click_through);
+    }
+
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
         return .fromInt(self.window.window);
     }
@@ -322,6 +327,19 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     const entry = g_entries[slot] orelse return true;
     _ = entry.handler(entry.owner, .{ .timer = (id - TIMER_ID_BASE) % TIMERS_PER_PANEL });
     return true;
+}
+
+/// The shown panels' rects, but `except`'s; as many as `buffer` holds.
+pub fn shownBounds(except: xlib.Window, buffer: []win32.RECT) []win32.RECT {
+    var count: usize = 0;
+    for (g_entries) |slot| {
+        const entry = slot orelse continue;
+        if (entry.window == except or !entry.panel.is_shown) continue;
+        if (count == buffer.len) break;
+        buffer[count] = entry.panel.bounds() orelse continue;
+        count += 1;
+    }
+    return buffer[0..count];
 }
 
 fn classHandler(class_name: [*:0]const u8) ?Handler {

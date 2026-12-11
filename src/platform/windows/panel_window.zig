@@ -277,6 +277,10 @@ pub const PanelWindow = struct {
         return self.hwnd;
     }
 
+    pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
+        win32.setClickThroughStyle(self.hwnd, is_click_through);
+    }
+
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
         return .fromHwnd(self.hwnd);
     }
@@ -328,6 +332,31 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
             return event.handledResult();
         }
     };
+}
+
+/// The shown panels' visible rects, but `except`'s; as many as `buffer` holds.
+pub fn shownBounds(except: win32.HWND, buffer: []win32.RECT) []win32.RECT {
+    const Context = struct {
+        buffer: []win32.RECT,
+        count: usize = 0,
+        except: win32.HWND,
+
+        fn visit(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
+            const context = win32.lparamToPtr(@This(), lParam);
+            if (context.count == context.buffer.len) return win32.FALSE;
+            if (hwnd == context.except or !isPanel(hwnd)) return win32.TRUE;
+            if (!win32.isWindowVisible(hwnd) or win32.isWindowIconic(hwnd)) return win32.TRUE;
+            context.buffer[context.count] = win32.visibleWindowRect(hwnd) orelse {
+                slog.debug("Skipped snapping to a panel: its position couldn't be read", .{});
+                return win32.TRUE;
+            };
+            context.count += 1;
+            return win32.TRUE;
+        }
+    };
+    var context: Context = .{ .buffer = buffer, .except = except };
+    _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
+    return buffer[0..context.count];
 }
 
 /// Whether `hwnd` is some PanelWindow's window.

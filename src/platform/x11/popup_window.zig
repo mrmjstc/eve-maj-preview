@@ -39,3 +39,10 @@ pub fn setOpacity(connection: *const Connection, window: xlib.Window, opacity: u
     const value: c_ulong = @as(c_ulong, opacity) * 0x0101_0101;
     _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_window_opacity, xlib.XA_CARDINAL, 32, xlib.PropModeReplace, std.mem.asBytes(&value), 1);
 }
+
+/// An empty input shape lets clicks through to whatever is beneath.
+pub fn setClickThrough(connection: *const Connection, window: xlib.Window, is_click_through: bool) void {
+    const region = if (is_click_through) xlib.XFixesCreateRegion(connection.display, null, 0) else xlib.None;
+    defer if (region != xlib.None) xlib.XFixesDestroyRegion(connection.display, region);
+    xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeInput, 0, 0, region);
+}

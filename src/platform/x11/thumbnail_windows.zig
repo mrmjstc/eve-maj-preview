@@ -134,13 +134,10 @@ pub const Pair = struct {
         popup_window.setOpacity(connection_mod.current() orelse return, self.picture, opacity);
     }
 
-    /// An empty input shape lets clicks through to whatever is beneath.
     pub fn setClickThrough(self: *const Pair, is_click_through: bool) void {
         const connection = connection_mod.current() orelse return;
-        const region = if (is_click_through) xlib.XFixesCreateRegion(connection.display, null, 0) else xlib.None;
-        defer if (region != xlib.None) xlib.XFixesDestroyRegion(connection.display, region);
-        xlib.XFixesSetWindowShapeRegion(connection.display, self.picture, xlib.ShapeInput, 0, 0, region);
-        xlib.XFixesSetWindowShapeRegion(connection.display, self.overlay.window, xlib.ShapeInput, 0, 0, region);
+        popup_window.setClickThrough(connection, self.picture, is_click_through);
+        popup_window.setClickThrough(connection, self.overlay.window, is_click_through);
     }
 
     /// The server paints `color` itself, so a blank thumbnail needs no drawing of its own; black under a live preview.

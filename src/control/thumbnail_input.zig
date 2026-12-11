@@ -58,6 +58,8 @@ pub fn release(target: WindowId) void {
 
 /// False when it's Default or fails to load, so Windows sets the class cursor.
 pub fn applyHoverCursor() bool {
+    // X11 has no set-cursor request to answer; the hover cursor isn't there yet.
+    if (builtin.os.tag != .windows) return false;
     const thumbnail_set = app.currentThumbnailSet() orelse return false;
     const resource: win32.LPCSTR = switch (thumbnail_set.config.interaction.hover_cursor) {
         .default => return false,
@@ -202,7 +204,7 @@ fn handle(own: OwnWindow, event: WindowEvent) bool {
         .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
         // X11 sends no cursor request; the hover cursor there is the windows' own.
-        .set_cursor => return builtin.os.tag == .windows and applyHoverCursor(),
+        .set_cursor => return applyHoverCursor(),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
     return true;

@@ -1,6 +1,5 @@
 //! The client list: one compact panel with a row per client, in place of or beside the thumbnail windows.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -153,7 +152,7 @@ pub const ListWindow = struct {
     host: panel_host.Host,
     /// Borrowed from App; the rows' system and name colours come from it.
     auto_colors: *AutoColorStore,
-    instance: win32.HINSTANCE,
+    instance: panel_window.Instance,
     row_input: RowInput,
     /// Indices into the roster's clients at the last render, one per row in display order; characters hidden from the list get none.
     rows: std.ArrayList(usize) = .empty,
@@ -191,7 +190,7 @@ pub const ListWindow = struct {
             .right = x + sizes.column_width,
             .bottom = y + sizes.header_height,
         }, config.list_view.always_on_top);
-        win32.setClickThroughStyle(panel.hwnd, config.interaction.click_through);
+        panel.setClickThrough(config.interaction.click_through);
         return .{
             .panel = panel,
             .store = context.store,
@@ -221,7 +220,7 @@ pub const ListWindow = struct {
     pub fn sync(self: *ListWindow) void {
         self.are_looks_stale = true;
         self.panel.followPosition(self.config.list_view.x, self.config.list_view.y);
-        win32.setClickThroughStyle(self.panel.hwnd, self.config.interaction.click_through);
+        self.panel.setClickThrough(self.config.interaction.click_through);
     }
 
     /// From the last render; null over the header or an empty cell.

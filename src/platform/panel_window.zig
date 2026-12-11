@@ -6,8 +6,9 @@ const impl = switch (builtin.os.tag) {
     else => @import("x11/panel_window.zig"),
 };
 
-/// Windows only, for the Map Panel's framed window and the drags that snap to panels.
-pub const isPanel = impl.isPanel;
+/// Every shown panel's rect but one's, for snapping to them.
+pub const shownBounds = impl.shownBounds;
+/// Windows only, for the Map Panel's framed window.
 pub const ownerOf = impl.ownerOf;
 pub const calcClientArea = impl.calcClientArea;
 pub const hitTestFrame = impl.hitTestFrame;

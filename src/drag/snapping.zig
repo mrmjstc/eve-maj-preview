@@ -16,6 +16,9 @@ const slog = log.Scoped("drag");
 
 pub const SnapPosition = snap_math.SnapPosition;
 
+/// Far past the panels and their menus open at once.
+const MAX_SNAPPED_PANELS = 16;
+
 /// A window being dragged, where it would land unsnapped.
 pub const Drag = struct {
     x: i32,
@@ -63,8 +66,7 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
     var result = drag.position();
     if (settings.screen_edges) result = applyScreenEdgeSnapping(drag.movedTo(result), threshold);
     if (settings.thumbnail_edges) result = applyThumbnailEdgeSnapping(thumbnail_set, drag.movedTo(result), threshold);
-    // Panels are Windows' alone so far.
-    if (builtin.os.tag == .windows and settings.panel_edges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
+    if (settings.panel_edges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
     return result;
 }
 
@@ -91,26 +93,10 @@ fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, th
 
 /// Lines up against the visible panels on this thread, which owns every panel and thumbnail.
 fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
-    const Context = struct {
-        snap: snap_math.EdgeSnap,
-        dragging_hwnd: win32.HWND,
-
-        fn visit(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-            const context = win32.lparamToPtr(@This(), lParam);
-            if (hwnd == context.dragging_hwnd or !panel_window.isPanel(hwnd)) return win32.TRUE;
-            if (!win32.isWindowVisible(hwnd) or win32.isWindowIconic(hwnd)) return win32.TRUE;
-            const other_rect = win32.visibleWindowRect(hwnd) orelse {
-                slog.debug("Skipped snapping to a panel: its position couldn't be read", .{});
-                return win32.TRUE;
-            };
-            context.snap.toward(other_rect);
-            return win32.TRUE;
-        }
-    };
-
-    var context: Context = .{ .snap = .init(drag.x, drag.y, drag.width, drag.height, threshold), .dragging_hwnd = drag.window };
-    _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
-    return context.snap.position();
+    var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
+    var buffer: [MAX_SNAPPED_PANELS]win32.RECT = undefined;
+    for (panel_window.shownBounds(drag.window, &buffer)) |other_rect| snap.toward(other_rect);
+    return snap.position();
 }
 
 /// Docks onto a saved position within `threshold` px (Chebyshev), then aligns edges against the ghosts.
