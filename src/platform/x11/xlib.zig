@@ -22,6 +22,8 @@ pub const Success = 0;
 pub const AnyPropertyType: Atom = 0;
 pub const XA_ATOM: Atom = 4;
 pub const XA_CARDINAL: Atom = 6;
+pub const XA_STRING: Atom = 31;
+pub const XA_WM_CLASS: Atom = 67;
 pub const XA_WINDOW: Atom = 33;
 
 pub const KeyPress = 2;
@@ -392,6 +394,7 @@ pub extern "X11" fn XDestroyWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
+pub extern "X11" fn XGetSelectionOwner(display: *Display, selection: Atom) Window;
 pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;
 pub extern "X11" fn XSetWMProtocols(display: *Display, window: Window, protocols: [*]const Atom, count: c_int) Status;
 pub extern "X11" fn XLookupKeysym(event: *XKeyEvent, index: c_int) KeySym;

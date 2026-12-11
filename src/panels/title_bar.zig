@@ -8,10 +8,10 @@ const window_event = @import("../platform/window_event.zig");
 const double_click_mod = @import("double_click.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
+const app_mark = @import("../app_mark.zig");
 const palette = @import("../palette.zig");
 const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
-const rgba = @import("../util/rgba.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
@@ -22,10 +22,7 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("title_bar");
 
 pub const HEIGHT = palette.TITLE_BAR_HEIGHT;
-/// The configuration window shows this image at half size.
-const PACKED_MARK = @embedFile("../assets/icon_36x36.rgba.zlib");
-const PACKED_MARK_SIZE = 36;
-const MARK_SIZE = PACKED_MARK_SIZE / 2;
+const MARK_SIZE = app_mark.SIZE;
 /// Between the mark and the title, and between the title and the buttons.
 const GAP = 8;
 /// The configuration window's brand name's size.
@@ -52,7 +49,7 @@ pub const Reaction = struct {
 pub const TitleBar = struct {
     font: text.CachedFont = .{},
     /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
-    mark: ?[MARK_SIZE * MARK_SIZE]u32,
+    mark: ?app_mark.Mark,
     hovered: ?Button = null,
     /// Held down; the window has the mouse captured until it's let go.
     pressed: ?Button = null,
@@ -62,7 +59,11 @@ pub const TitleBar = struct {
     double_click: double_click_mod.DoubleClick = .{},
 
     pub fn init() TitleBar {
-        return .{ .mark = unpackMark() };
+        const mark = app_mark.unpack() catch |err| blk: {
+            slog.warn("Failed to unpack the app's mark, so the title bar goes without: {}", .{err});
+            break :blk null;
+        };
+        return .{ .mark = mark };
     }
 
     pub fn deinit(self: *TitleBar, allocator: std.mem.Allocator) void {
@@ -232,22 +233,4 @@ fn isButton(found: ?Button, button: Button) bool {
 fn buttonCode(button: ?Button) u8 {
     const found = button orelse return 0;
     return @as(u8, @backingInt(found)) + 1;
-}
-
-fn unpackMark() ?[MARK_SIZE * MARK_SIZE]u32 {
-    var pixels: [PACKED_MARK_SIZE * PACKED_MARK_SIZE * 4]u8 = undefined;
-    var input: std.Io.Reader = .fixed(PACKED_MARK);
-    var decompress: std.compress.flate.Decompress = .init(&input, .zlib, &.{});
-    var output: std.Io.Writer = .fixed(&pixels);
-    const length = decompress.reader.streamRemaining(&output) catch |err| {
-        slog.warn("Failed to unpack the app's mark, so the title bar goes without: {}", .{err});
-        return null;
-    };
-    if (length != pixels.len) {
-        slog.warn("Failed to unpack the app's mark, so the title bar goes without: {d} bytes of {d}", .{ length, pixels.len });
-        return null;
-    }
-    var mark: [MARK_SIZE * MARK_SIZE]u32 = undefined;
-    rgba.halvedArgb(&pixels, PACKED_MARK_SIZE, &mark);
-    return mark;
 }

@@ -4,6 +4,7 @@
 
 app.zig
 tray.zig
+tray/*.zig  # the tray split per system, reaching back up to App as tray.zig did
 control/activation.zig  # takes *App to reconcile focus
 control/restart.zig  # takes *App to rebuild its subsystems
 control/focus.zig

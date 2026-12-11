@@ -166,6 +166,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     const app = app_mod.g_app orelse return;
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.handleXEvent(event, thumbnail_input.handleEvent);
     panel_window.handleXEvent(event);
+    if (app.tray_icon) |*icon| icon.handleXEvent(event, app);
     if (event.type == xlib.PropertyNotify) {
         const connection = connection_mod.current() orelse return;
         if (event.xproperty.window == connection.root and event.xproperty.atom == connection.atoms.net_active_window) focus.onForegroundChanged(app);

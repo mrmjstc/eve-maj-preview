@@ -146,7 +146,7 @@ pub const App = struct {
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
     trackers: runtime.Trackers,
-    /// Windows' hidden window whose WM_TIMER drives the tick; null on Linux, which has no tray to host either.
+    /// Windows' hidden window whose WM_TIMER drives the tick; null on Linux, whose tick runs on the EventLoop.
     timer_hwnd: ?win32.HWND = null,
     /// Where the tick's timer and the background threads' events go; null until start.
     main_mailbox: ?mailbox_mod.Mailbox = null,
@@ -214,6 +214,11 @@ pub const App = struct {
         self.scout.listenForEvents(wakeFromEvent);
         if (builtin.os.tag == .windows) {
             if (timer_hwnd) |hwnd| self.tray_icon = try tray.Icon.init(self.allocator, hwnd);
+        } else {
+            self.tray_icon = tray.Icon.init(self.allocator) catch |err| blk: {
+                slog.warn("Failed to make the tray icon, so the app runs without one: {}", .{err});
+                break :blk null;
+            };
         }
         try restart.run(self, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| {
@@ -233,9 +238,7 @@ pub const App = struct {
         // Each part goes before what it borrows.
         if (self.mailbox()) |main_mailbox| events.Timer.tick.stop(main_mailbox);
         self.destroyHotkeyManager();
-        if (builtin.os.tag == .windows) {
-            if (self.tray_icon) |*icon| icon.deinit();
-        }
+        if (self.tray_icon) |*icon| icon.deinit();
         self.tray_icon = null;
         // Before the timer window, which its hide timer runs on.
         self.focus.deinit(self.mailbox());
@@ -486,9 +489,7 @@ pub const App = struct {
         const tick_start = clock.Ticks.now();
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
-        if (builtin.os.tag == .windows) {
-            if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
-        }
+        if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
         // Checked each tick rather than on Save, so an alert still playing then can finish first.
         if (should_force_scan) alert_effects.releaseUnused(&self.store.live);
 
