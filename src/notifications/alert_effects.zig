@@ -35,9 +35,8 @@ pub const AlertEffects = struct {
 
     /// play, ignoring the mute, for the config dialog's Test Notification.
     pub fn playUnmuted(self: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
-        // Speech and sounds are Windows' alone so far.
-        if (builtin.os.tag != .windows) return;
-        if (type_config.tts_enabled) {
+        // Speech is Windows' alone so far.
+        if (builtin.os.tag == .windows and type_config.tts_enabled) {
             if (self.play_counts) |counts| counts.speeches +%= 1;
             tts.setVoiceSettings(notification_config.tts_volume, notification_config.tts_rate);
             if (spoken_name) |name| {
@@ -63,10 +62,9 @@ pub const AlertEffects = struct {
 
 /// Stops the speech or sound thread once no alert in `profile` uses it, whether or not alerts are muted.
 pub fn releaseUnused(profile: *const config.Config) void {
-    if (builtin.os.tag != .windows) return;
     const settings = &profile.notifications;
     const chat_rules = profile.chat_alerts.items;
     const is_intel_muted = profile.intel_panel.mute_sounds;
-    if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .speech)) tts.stopIfIdle();
+    if (builtin.os.tag == .windows and !rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .speech)) tts.stopIfIdle();
     if (!rules.hasAudibleAlert(settings, chat_rules, is_intel_muted, .sound)) sound.stopIfIdle();
 }

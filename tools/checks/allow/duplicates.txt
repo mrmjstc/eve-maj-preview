@@ -2,7 +2,7 @@
 # A match is dropped once both of its sides are covered, so an entry survives line shifts but not a rewrite of the code.
 
 # COM vtables: every slot is listed in Windows' order, so two interfaces from the same base repeat it.
-notifications/sound.zig const anyopaque  # IMFMediaType/IMFAttributes vtable slots
+platform/windows/sound_player.zig const anyopaque  # IMFMediaType/IMFAttributes vtable slots
 
 # The client simulator's window copies the configuration window's chrome, so the dialog's files stay untouched.
 dialog/knots/host.zig fn styleFrame(  # app icon and dark title bar

@@ -179,6 +179,7 @@ test {
         _ = @import("platform/event_loop.zig");
         _ = @import("platform/linux/freetype_font.zig");
         _ = @import("platform/linux/http_client.zig");
+        _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/proc.zig");
     }
 }

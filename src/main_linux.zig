@@ -15,6 +15,7 @@ const character_ids_mod = @import("chatlog/character_ids.zig");
 const focus = @import("control/focus.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
+const sound = @import("notifications/sound.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const events = @import("events.zig");
 const log = @import("log.zig");
@@ -46,6 +47,7 @@ pub fn main(init: std.process.Init) void {
 fn mainImpl(init: std.process.Init) !void {
     // Release builds swap the leak-checking default for one that reuses freed memory, so a long session doesn't creep up.
     const allocator = if (builtin.mode == .debug) init.gpa else std.heap.smp_allocator;
+    sound.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);
     setCwdToExecutableDir(init.io);
     config.migrateLegacyLayout(init.io);
@@ -63,6 +65,9 @@ fn mainImpl(init: std.process.Init) !void {
 
     hooks.setAllocator(allocator);
     defer hooks.deinit();
+
+    // Before App, whose alerts it plays.
+    defer sound.shutdown();
 
     var app: App = .init(allocator, init.io, {}, try loadFromDisk(allocator, init.io));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
