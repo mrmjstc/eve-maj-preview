@@ -51,7 +51,7 @@ pub const PointerDrag = struct {
             .y = intended_y,
             .width = self.width,
             .height = self.height,
-            .hwnd = panel.hwnd,
+            .window = panel.hwnd,
         }) else .{ .x = intended_x, .y = intended_y };
         if (snapped.x == self.anchor.x and snapped.y == self.anchor.y and !self.has_moved) return;
         self.has_moved = true;
@@ -113,7 +113,7 @@ pub const PanelDrag = struct {
             .y = intended_y,
             .width = visible_width,
             .height = visible_height,
-            .hwnd = hwnd,
+            .window = hwnd,
         }) else .{ .x = intended_x, .y = intended_y };
 
         rect.left = snapped.x - inset.left;

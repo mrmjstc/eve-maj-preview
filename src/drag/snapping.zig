@@ -1,5 +1,8 @@
 //! Snapping a dragged window to screen edges, other thumbnails, panels and saved (ghost) positions.
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const set = @import("../thumbnail/set.zig");
 const monitors = @import("../layout/monitors.zig");
@@ -20,7 +23,7 @@ pub const Drag = struct {
     width: i32,
     height: i32,
     /// Never snapped to itself.
-    hwnd: win32.HWND,
+    window: thumbnail_windows.OwnWindow,
 
     fn movedTo(self: Drag, snapped: SnapPosition) Drag {
         var moved = self;
@@ -51,7 +54,7 @@ pub fn applyPanelSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag) SnapPo
 }
 
 pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
-    return snap_math.screenEdges(drag.x, drag.y, drag.width, drag.height, threshold, monitors.nearestMonitorBounds(drag.hwnd).bounds);
+    return snap_math.screenEdges(drag.x, drag.y, drag.width, drag.height, threshold, monitorBoundsOf(drag));
 }
 
 /// Screen edges, then thumbnail edges, then panel edges, as `settings` (a Snapping or PanelSnapping) turns each on.
@@ -60,14 +63,22 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
     var result = drag.position();
     if (settings.screen_edges) result = applyScreenEdgeSnapping(drag.movedTo(result), threshold);
     if (settings.thumbnail_edges) result = applyThumbnailEdgeSnapping(thumbnail_set, drag.movedTo(result), threshold);
-    if (settings.panel_edges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
+    // Panels are Windows' alone so far.
+    if (builtin.os.tag == .windows and settings.panel_edges) result = applyPanelEdgeSnapping(drag.movedTo(result), threshold);
     return result;
+}
+
+/// The monitor the dragged window is on; on X11, the one nearest its centre where it would land.
+fn monitorBoundsOf(drag: Drag) win32.RECT {
+    if (builtin.os.tag == .windows) return monitors.nearestMonitorBounds(drag.window).bounds;
+    const center: win32.POINT = .{ .x = drag.x + @divTrunc(drag.width, 2), .y = drag.y + @divTrunc(drag.height, 2) };
+    return monitors.monitorBounds(monitor_id.MonitorId.nearestTo(center)).bounds;
 }
 
 fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
     var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
-        if (thumbnail.windows.owns(drag.hwnd) or !thumbnail.windows.exists()) continue;
+        if (thumbnail.windows.owns(drag.window) or !thumbnail.windows.exists()) continue;
         const other_rect = thumbnail.windows.screenRect() orelse {
             slog.debug("Skipped snapping to '{s}': its position couldn't be read", .{thumbnail.character_name});
             continue;
@@ -97,14 +108,14 @@ fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
         }
     };
 
-    var context: Context = .{ .snap = .init(drag.x, drag.y, drag.width, drag.height, threshold), .dragging_hwnd = drag.hwnd };
+    var context: Context = .{ .snap = .init(drag.x, drag.y, drag.width, drag.height, threshold), .dragging_hwnd = drag.window };
     _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
     return context.snap.position();
 }
 
 /// Docks onto a saved position within `threshold` px (Chebyshev), then aligns edges against the ghosts.
 fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
-    const character_name = if (thumbnail_set.getThumbnailByWindow(drag.hwnd)) |t| t.character_name else "";
+    const character_name = if (thumbnail_set.getThumbnailByWindow(drag.window)) |t| t.character_name else "";
 
     // A drag without outlines has no cached groups, so it gets an uncached copy.
     var owned_fallback: ?[]GhostGroup = null;

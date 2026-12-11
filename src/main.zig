@@ -141,7 +141,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const timer_hwnd = try createTimerWindow();
     if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
-    try app.start(timer_hwnd);
+    try app.start(.{ .target = timer_hwnd }, timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
 

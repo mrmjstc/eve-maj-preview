@@ -1,5 +1,6 @@
 //! Registering hotkeys and gating each press, which then runs through App's Commands; suspending hotkeys is its own.
 const std = @import("std");
+const builtin = @import("builtin");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const scout = @import("../clients/scout.zig");
@@ -208,6 +209,8 @@ pub const HotkeyManager = struct {
 
     /// Per tick: hands the hook thread what the require-EVE-focus check needs when it changes, so keys reach other apps.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
+        // X11's grabs take a key from every app, so there's no check to hand over; presses outside EVE are still ignored.
+        if (builtin.os.tag != .windows) return;
         var filter: hook_bindings.FocusFilter = .{
             .is_required = self.live().hotkeys.require_eve_focus,
             .exempt_id = bindings.globalId(.suspend_hotkeys),

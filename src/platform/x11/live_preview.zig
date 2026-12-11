@@ -22,6 +22,7 @@ pub const LivePreview = struct {
     source_pixmap: xlib.Pixmap = xlib.None,
     /// None alongside source_pixmap.
     source_picture: xlib.Picture = xlib.None,
+    destination: Destination,
     destination_picture: xlib.Picture,
     damage: xlib.Damage,
     size: Size,
@@ -43,6 +44,7 @@ pub const LivePreview = struct {
             .source = source.toInt(),
             .source_format = source_format,
             .source_size = .{ .width = source_attributes.width, .height = source_attributes.height },
+            .destination = destination,
             .destination_picture = xlib.XRenderCreatePicture(connection.display, destination, destination_format, 0, null),
             .damage = xlib.XDamageCreate(connection.display, source.toInt(), xlib.XDamageReportNonEmpty),
             .size = size,
@@ -67,10 +69,11 @@ pub const LivePreview = struct {
         released.freeSourcePixmap(connection);
     }
 
-    /// Redraws when the source changes, and follows it being restored or resized, which gives it a new pixmap; the main loop hands it every X event.
+    /// Redraws on damage or exposure, and follows the source being restored or resized, which gives it a new pixmap; takes every X event.
     pub fn handleEvent(self: *LivePreview, event: *const xlib.XEvent) void {
         const connection = connection_mod.current() orelse return;
         switch (event.type) {
+            xlib.Expose => if (event.xany.window == self.destination) self.draw(connection),
             xlib.MapNotify => {
                 if (event.xdestroywindow.window != self.source) return;
                 self.nameSourcePixmap(connection);
@@ -93,7 +96,7 @@ pub const LivePreview = struct {
         }
     }
 
-    /// Also for the destination's Expose, as nothing keeps its contents.
+    /// handleEvent's, and the destination's Expose, as nothing keeps its contents.
     pub fn draw(self: *const LivePreview, connection: *const Connection) void {
         if (self.source_picture == xlib.None) return;
         const width = clampedDimension(self.size.width);

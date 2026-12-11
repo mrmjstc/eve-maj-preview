@@ -1,5 +1,6 @@
 //! The profile's live activity trackers, and the throttled push of their values onto the roster.
 const std = @import("std");
+const builtin = @import("builtin");
 const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
 const stats_mod = @import("stats.zig");
@@ -65,8 +66,11 @@ pub const Trackers = struct {
         self.reconcile(tracker_mod.CombatTracker, &self.combat, has_monitor and config.tracksCombat(), config.combat.window_seconds, "Combat DPS");
         self.reconcile(tracker_mod.MiningTracker, &self.mining, has_monitor and config.tracksMining(), config.mining.window_seconds, "Mining rate");
         self.reconcile(tracker_mod.BountyTracker, &self.bounty, has_monitor and config.tracksBounty(), config.bounty.window_seconds, "Bounty rate");
-        self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
-        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
+        // Both sample through Windows' own APIs so far.
+        if (builtin.os.tag == .windows) {
+            self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
+            self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
+        }
 
         if (monitor) |active_monitor| active_monitor.setTrackers(self.combat, self.mining, self.bounty);
     }
@@ -76,8 +80,10 @@ pub const Trackers = struct {
         self.destroy(tracker_mod.CombatTracker, &self.combat, null);
         self.destroy(tracker_mod.MiningTracker, &self.mining, null);
         self.destroy(tracker_mod.BountyTracker, &self.bounty, null);
-        self.destroy(resources_mod.ResourceTracker, &self.resources, null);
-        self.destroy(ping_mod.Tracker, &self.ping, null);
+        if (builtin.os.tag == .windows) {
+            self.destroy(resources_mod.ResourceTracker, &self.resources, null);
+            self.destroy(ping_mod.Tracker, &self.ping, null);
+        }
     }
 
     fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: u32, label: []const u8) void {
@@ -139,6 +145,8 @@ pub const Trackers = struct {
             self.checkAlerts(notifier, config, windows, now);
         }
 
+        // Both sample through Windows' own APIs so far.
+        if (builtin.os.tag != .windows) return;
         self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
         if (self.resources) |tracker| {
             if (schedule.isDue(now.elapsedSince(self.last_resource_update), config.resources.update_interval_ms, tick_interval_ms)) {

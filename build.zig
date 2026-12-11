@@ -11,14 +11,6 @@ pub fn build(b: *std.Build) void {
 
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
 
-    // The Linux app so far finds clients alone, and its tests need knots' core and none of its window backends.
-    if (target.result.os.tag == .linux) {
-        const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
-        addTests(b, target, knots_core);
-        addLinuxApp(b, target, optimize);
-        return;
-    }
-
     b.dependOnFileContents(b.path("VERSION"));
     const version = blk: {
         const version_file = std.Io.Dir.cwd().readFileAlloc(
@@ -29,6 +21,14 @@ pub fn build(b: *std.Build) void {
         ) catch "0.0.0";
         break :blk std.mem.trim(u8, version_file, &std.ascii.whitespace);
     };
+
+    // The Linux app has no configuration window yet, so it and its tests need knots' core and none of its window backends.
+    if (target.result.os.tag == .linux) {
+        const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
+        addTests(b, target, knots_core);
+        addLinuxApp(b, target, optimize, knots_core, version);
+        return;
+    }
 
     const exe = b.addExecutable(.{
         .name = "eve-maj-preview",
@@ -171,16 +171,8 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
 }
 
 /// Built on Linux alone, as it links the system's X11 libraries.
-fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
-    const exe = b.addExecutable(.{
-        .name = "eve-maj-preview",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main_linux.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-        }),
-    });
+fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots_core: *std.Build.Dependency, version: []const u8) void {
+    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_core, version) });
     for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
@@ -188,4 +180,22 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(&install.step);
     b.step("run", "Run the Linux app").dependOn(&run_cmd.step);
+    // A module of its own without the X11 libraries, which the build looks up even for a check, so Windows can check the Linux app.
+    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_core, version) });
+    b.step("check", "Type-check the Linux app without building it").dependOn(&exe_check.step);
+}
+
+fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots_core: *std.Build.Dependency, version: []const u8) *std.Build.Module {
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/main_linux.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", version);
+    module.addOptions("build_options", options);
+    module.addAnonymousImport("changelog", .{ .root_source_file = b.path("docs/CHANGELOG.md") });
+    module.addImport("ui", knots_core.module("ui"));
+    return module;
 }

@@ -1,10 +1,13 @@
 //! Owns the thumbnail for every tracked EVE client: keeps the set in step with Scout, shows which is focused and which are hidden, and renders them each tick.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
+const xlib = @import("../platform/x11/xlib.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -27,6 +30,7 @@ const log = @import("../log.zig");
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const OwnWindow = thumbnail_windows.OwnWindow;
 const Roster = roster_mod.Roster;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("thumbnail_set");
 
 pub const ThumbnailWindow = window.ThumbnailWindow;
@@ -43,7 +47,6 @@ pub const ThumbnailSet = struct {
     allocator: std.mem.Allocator,
     /// Searched linearly: there are only ever a few dozen.
     thumbnails: std.ArrayList(ThumbnailWindow),
-    instance: win32.HINSTANCE,
     /// Read-only: runtime changes go through `store`, reaching the running and saved copies.
     config: *const config_mod.Config,
     /// Borrowed; outlives the thumbnail set.
@@ -86,8 +89,8 @@ pub const ThumbnailSet = struct {
     /// Passed in, since input handling sits above thumbnail/.
     pub const Callbacks = struct {
         window_procedures: thumbnail_windows.Procs,
-        /// The EVENT_OBJECT_DESTROY hook on our own process's windows.
-        destroy_hook: win32.WINEVENTPROC,
+        /// The EVENT_OBJECT_DESTROY hook on our own process's windows; Windows only, as X11 reports our windows' destruction in the event loop.
+        destroy_hook: ?win32.WINEVENTPROC,
     };
 
     const ThumbnailStrings = struct {
@@ -100,7 +103,6 @@ pub const ThumbnailSet = struct {
     };
 
     pub fn init(allocator: std.mem.Allocator, borrowed: Borrowed, callbacks: Callbacks) !ThumbnailSet {
-        const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         const config = &borrowed.store.live;
 
         var thumbnail_set: ThumbnailSet = .{
@@ -110,7 +112,6 @@ pub const ThumbnailSet = struct {
             .roster = borrowed.roster,
             .drag_overlays = .init(allocator),
             .renderer = .init(allocator),
-            .instance = instance,
             .config = config,
             .store = borrowed.store,
             .exclusions = borrowed.exclusions,
@@ -121,21 +122,42 @@ pub const ThumbnailSet = struct {
 
         try thumbnail_windows.registerClasses(callbacks.window_procedures);
 
-        // Own process only: removeDestroyedOverlay acts on our overlay windows alone.
-        thumbnail_set.destroy_event_hook = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, callbacks.destroy_hook, win32.GetCurrentProcessId());
-        if (thumbnail_set.destroy_event_hook == null) slog.err("Failed to set up destroy event hook", .{});
+        if (builtin.os.tag == .windows) {
+            // Own process only: removeDestroyedOverlay acts on our overlay windows alone.
+            if (callbacks.destroy_hook) |hook| thumbnail_set.destroy_event_hook = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, hook, win32.GetCurrentProcessId());
+            if (thumbnail_set.destroy_event_hook == null) slog.err("Failed to set up destroy event hook", .{});
+        }
 
         return thumbnail_set;
     }
 
     pub fn deinit(self: *ThumbnailSet) void {
-        if (self.destroy_event_hook) |hook| _ = win32.UnhookWinEvent(hook);
+        if (builtin.os.tag == .windows) {
+            if (self.destroy_event_hook) |hook| _ = win32.UnhookWinEvent(hook);
+        }
 
-        self.drag_overlays.deinit();
+        // Windows only, as are the overlays.
+        if (builtin.os.tag == .windows) self.drag_overlays.deinit();
         self.renderer.deinit();
 
         for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
         self.thumbnails.deinit(self.allocator);
+    }
+
+    /// X11's: keeps the live previews drawn and an exposed overlay shown, and hands a thumbnail's input to `handle_input`.
+    pub fn handleXEvent(self: *ThumbnailSet, event: *const xlib.XEvent, handle_input: *const fn (OwnWindow, WindowEvent) void) void {
+        for (self.thumbnails.items) |*thumbnail| {
+            if (thumbnail.live_preview) |*preview| preview.handleEvent(event);
+        }
+        self.renderer.hover_zoom.handleXEvent(event);
+        const own = event.xany.window;
+        const thumbnail = self.getThumbnailByWindow(own) orelse return;
+        const decoded = WindowEvent.fromXEvent(event) orelse return;
+        switch (decoded) {
+            // The picture's live preview redraws itself above.
+            .paint => if (own != thumbnail.windows.picture) thumbnail.presentOverlay(),
+            else => handle_input(own, decoded),
+        }
     }
 
     /// Hides the hover zoom once the cursor has left its thumbnail.
@@ -160,14 +182,19 @@ pub const ThumbnailSet = struct {
         return self.renderer.hover_zoom.deferRaise(batch);
     }
 
-    /// Once per drag of either of `dragging_hwnd`'s windows.
-    pub fn showDragOverlays(self: *ThumbnailSet, dragging_hwnd: win32.HWND) void {
+    /// Once per drag of either of `dragging_hwnd`'s windows; Windows only, as the ghost outlines and drag hint aren't drawn on X11 yet.
+    pub fn showDragOverlays(self: *ThumbnailSet, dragging_hwnd: OwnWindow) void {
+        if (builtin.os.tag != .windows) return;
+        const instance = win32.GetModuleHandleA(null) orelse {
+            slog.warn("Failed to show the drag overlays: no module handle", .{});
+            return;
+        };
         const dragged_character = if (self.getThumbnailByWindow(dragging_hwnd)) |thumbnail| thumbnail.character_name else null;
-        self.drag_overlays.show(self.instance, &self.renderer.font_cache, self.config, dragging_hwnd, dragged_character);
+        self.drag_overlays.show(instance, &self.renderer.font_cache, self.config, dragging_hwnd, dragged_character);
     }
 
     pub fn hideDragOverlays(self: *ThumbnailSet) void {
-        self.drag_overlays.hide();
+        if (builtin.os.tag == .windows) self.drag_overlays.hide();
     }
 
     /// Cached for the drag by showDragOverlays; null when the ghost outlines aren't shown.

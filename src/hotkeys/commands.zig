@@ -1,5 +1,6 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
+const builtin = @import("builtin");
 const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
@@ -124,18 +125,22 @@ pub const Commands = struct {
                 membership.assignHoveredToGroup(self, active_set, assign.group_index);
             },
             .minimize_group => |minimize| {
+                if (builtin.os.tag != .windows) return notOnLinux("Minimize group");
                 slog.info("Minimize group hotkey pressed", .{});
                 actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
+                if (builtin.os.tag != .windows) return notOnLinux("Close group");
                 slog.info("Close group hotkey pressed", .{});
                 actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
+                if (builtin.os.tag != .windows) return notOnLinux("Minimize all");
                 slog.info("Minimize all hotkey pressed", .{});
                 actions.minimizeAllClients(self.scout.getWindows(), self.live());
             },
             .close_all => {
+                if (builtin.os.tag != .windows) return notOnLinux("Close all");
                 slog.info("Close all hotkey pressed", .{});
                 actions.closeAllClients(self.scout.getWindows(), self.live(), self.exclusions);
             },
@@ -166,12 +171,19 @@ pub const Commands = struct {
             .next_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, true)),
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
+                if (builtin.os.tag != .windows) return notOnLinux("Move to saved positions");
                 slog.info("Move to saved positions hotkey pressed", .{});
                 actions.moveAllClientsToSavedPositions(self.scout.getWindows(), self.live(), &self.notifier);
             },
             .return_to_last_app => return .{ .app = .return_to_last_app },
-            .next_app => launch.cycleApps(self.global_settings, true),
-            .previous_app => launch.cycleApps(self.global_settings, false),
+            .next_app => {
+                if (builtin.os.tag != .windows) return notOnLinux("Next app");
+                launch.cycleApps(self.global_settings, true);
+            },
+            .previous_app => {
+                if (builtin.os.tag != .windows) return notOnLinux("Previous app");
+                launch.cycleApps(self.global_settings, false);
+            },
             .exit_app => {
                 slog.info("Exit hotkey pressed", .{});
                 return .{ .app = .exit };
@@ -186,9 +198,21 @@ pub const Commands = struct {
             },
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
-            .activate_app => |activate| launch.activateApp(self.global_settings, activate.app_index),
-            .open_url => |open_url| launch.openUrl(self.allocator, self.global_settings, open_url.url_index),
+            .activate_app => |activate| {
+                if (builtin.os.tag != .windows) return notOnLinux("Activate app");
+                launch.activateApp(self.global_settings, activate.app_index);
+            },
+            .open_url => |open_url| {
+                if (builtin.os.tag != .windows) return notOnLinux("Open URL");
+                launch.openUrl(self.allocator, self.global_settings, open_url.url_index);
+            },
         }
+        return .none;
+    }
+
+    /// For a command that only Windows runs so far.
+    fn notOnLinux(command: []const u8) Outcome {
+        slog.info("The {s} hotkey isn't on Linux yet", .{command});
         return .none;
     }
 

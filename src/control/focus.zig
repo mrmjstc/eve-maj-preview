@@ -1,4 +1,5 @@
 //! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -32,7 +33,9 @@ pub const Tracker = struct {
 
     /// Before the main loop's window is destroyed.
     pub fn deinit(self: *Tracker, main_mailbox: ?Mailbox) void {
-        if (self.foreground_hook) |hook| _ = win32.UnhookWinEvent(hook);
+        if (builtin.os.tag == .windows) {
+            if (self.foreground_hook) |hook| _ = win32.UnhookWinEvent(hook);
+        }
         self.foreground_hook = null;
         self.cancelHideTimer(main_mailbox);
     }
@@ -64,7 +67,7 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
     }
 
     app.persistent.roster.setActive(window);
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
+    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(window)) app.persistent.auto_minimizer.recordFocus(window);
     syncCycles(app, window);
@@ -98,6 +101,35 @@ pub fn onHideTimer(app: *App) void {
     thumbnail_set.autoHideAfterFocusLoss();
 }
 
+/// X11's active window changed, as _NET_ACTIVE_WINDOW reports it; Windows' hook runs foregroundProc instead.
+pub fn onForegroundChanged(app: *App) void {
+    app.wake();
+    const window = WindowId.foreground() orelse return;
+    followForeground(app, window);
+}
+
+/// A client takes focus up; any other window starts the auto-hide, unless it's a client a scan hasn't found yet.
+fn followForeground(app: *App, window: WindowId) void {
+    if (app.persistent.roster.contains(window)) {
+        _ = onClientFocused(app, window);
+        return;
+    }
+    app.focus.synced = null;
+    // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
+    if (scout.matchesFilters(app.store.saved.window_filters.items, window)) {
+        slog.debug("Client window focused before a scan found it ({x})", .{window.toInt()});
+        app.focus.cancelHideTimer(app.mailbox());
+        return;
+    }
+    const auto_hide = app.store.live.shownAutoHide();
+    if (auto_hide.is_enabled) {
+        slog.debug("Untracked window focused ({x}), starting {}ms debounce timer (auto-hide on)", .{ window.toInt(), auto_hide.delay_ms });
+        app.focus.startHideTimer(app.mailbox(), auto_hide.delay_ms);
+    } else {
+        slog.debug("Untracked window focused ({x}), ignoring (auto-hide off)", .{window.toInt()});
+    }
+}
+
 /// Keeps cycle positions in step with the focused client.
 fn syncCycles(app: *App, window: WindowId) void {
     const client = app.persistent.roster.byWindow(window) orelse return;
@@ -127,27 +159,9 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, hwnd: win32.HWND, _: w
     const window: WindowId = .fromHwnd(hwnd);
     if (!app.persistent.roster.isEveClient(window)) focus_grant.unlock();
 
-    if (!app.persistent.roster.contains(window)) {
-        app.focus.synced = null;
-        // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
-        if (scout.matchesFilters(app.store.saved.window_filters.items, window)) {
-            slog.debug("Client window focused before a scan found it (hwnd={*})", .{hwnd});
-            app.focus.cancelHideTimer(app.mailbox());
-            return;
-        }
-        if (!win32.isOwnProcessWindow(hwnd) and !win32.isDesktopShellWindow(hwnd)) app.focus.last_non_eve_foreground = hwnd;
-
-        const auto_hide = app.store.live.shownAutoHide();
-        if (auto_hide.is_enabled) {
-            slog.debug("Untracked window focused (hwnd={*}), starting {}ms debounce timer (auto-hide on)", .{ hwnd, auto_hide.delay_ms });
-            app.focus.startHideTimer(app.mailbox(), auto_hide.delay_ms);
-        } else {
-            slog.debug("Untracked window focused (hwnd={*}), ignoring (auto-hide off)", .{hwnd});
-        }
-        return;
-    }
-
-    _ = onClientFocused(app, window);
+    const is_other_app = !app.persistent.roster.contains(window) and !scout.matchesFilters(app.store.saved.window_filters.items, window);
+    if (is_other_app and !win32.isOwnProcessWindow(hwnd) and !win32.isDesktopShellWindow(hwnd)) app.focus.last_non_eve_foreground = hwnd;
+    followForeground(app, window);
 }
 
 /// Diagnostics for switch-backs: what took the foreground, and how long since a key press reached a window.

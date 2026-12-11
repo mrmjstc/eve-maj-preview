@@ -5,6 +5,7 @@ const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const xlib = @import("../platform/x11/xlib.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -90,6 +91,15 @@ pub const HoverZoom = struct {
         if (self.live_preview) |preview| preview.stop();
         self.live_preview = null;
         self.source_window = null;
+    }
+
+    /// X11's: keeps the zoomed preview drawn and its exposed overlay shown.
+    pub fn handleXEvent(self: *HoverZoom, event: *const xlib.XEvent) void {
+        if (self.live_preview) |*preview| preview.handleEvent(event);
+        const windows = if (self.windows) |*created| created else return;
+        if (event.type != xlib.Expose or event.xany.window == windows.picture or !windows.owns(event.xany.window)) return;
+        const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
+        windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
     }
 
     /// Hides the zoom unless the cursor still rests on its live thumbnail; also run per tick, since a hidden or moved thumbnail sends no mouse leave.

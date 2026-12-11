@@ -60,9 +60,13 @@ pub const Region = struct {
             other_count += 1;
         }
 
+        const instance = win32.GetModuleHandleA(null) orelse {
+            slog.err("Failed to start the region tool: no module handle", .{});
+            return;
+        };
         thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
         const text_color = thumbnail_set.config.thumbnail.character_name_text.color | 0xFF000000;
-        self.overlay.start(thumbnail_set.instance, .{
+        self.overlay.start(instance, .{
             .accent_color = thumbnail_set.config.accent_color,
             .label_color = text_color,
             .edit_region = edit_region,

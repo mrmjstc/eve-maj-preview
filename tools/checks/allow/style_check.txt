@@ -126,6 +126,7 @@ log-scope main_linux.zig Scoped("main")  # shares main.zig's scope
 # LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
 receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview
+receiver thumbnail/hover_zoom.zig pub fn handleXEvent(  # updates its live preview through |*preview|
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
 receiver platform/linux/text.zig pub fn measure(  # matches the Windows pen, which selects the font into its DC

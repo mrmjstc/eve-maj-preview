@@ -178,6 +178,12 @@ pub const ThumbnailWindow = struct {
         if (!self.windows.fillBackground(hdc, self.backgroundColor())) slog.debug("Failed to fill the background of '{s}'", .{self.character_name});
     }
 
+    /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.
+    pub fn presentOverlay(self: *const ThumbnailWindow) void {
+        const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
+        self.windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
+    }
+
     /// The blank fill, or black under a live preview.
     pub fn backgroundColor(self: *const ThumbnailWindow) u32 {
         return if (self.live_preview == null) self.cached_blank_color else 0;

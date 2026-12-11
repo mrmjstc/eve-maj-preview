@@ -1,4 +1,5 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
@@ -69,6 +70,12 @@ pub fn applyHoverCursor() bool {
     const cursor = win32.LoadCursorA(null, resource) orelse return false;
     _ = win32.SetCursor(cursor);
     return true;
+}
+
+/// X11's: the input on either of a thumbnail's windows, which ThumbnailSet.handleXEvent decoded.
+pub fn handleEvent(own: OwnWindow, event: WindowEvent) void {
+    if (app.g_app) |running| running.wake();
+    _ = handle(own, event);
 }
 
 pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
@@ -194,7 +201,8 @@ fn handle(own: OwnWindow, event: WindowEvent) bool {
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
         .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
-        .set_cursor => return applyHoverCursor(),
+        // X11 sends no cursor request; the hover cursor there is the windows' own.
+        .set_cursor => return builtin.os.tag == .windows and applyHoverCursor(),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
     return true;

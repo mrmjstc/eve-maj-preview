@@ -84,7 +84,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
 
     const width = win32.rectWidth(rect);
     const height = win32.rectHeight(rect);
-    const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .hwnd = window };
+    const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .window = window };
 
     if (!input_state.isCtrlDown()) {
         const snapped = snapping.applySnapping(thumbnail_set, unsnapped);
