@@ -1,6 +1,6 @@
 //! Decodes encoded images, e.g. a JPEG portrait, into RGBA pixels with the Windows Imaging Component.
 const std = @import("std");
-const win32 = @import("win32.zig");
+const win32 = @import("../win32.zig");
 
 const HRESULT = win32.HRESULT;
 

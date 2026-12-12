@@ -201,5 +201,7 @@ fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     module.addAnonymousImport("changelog", .{ .root_source_file = b.path("docs/CHANGELOG.md") });
     module.addImport("knots", knots.module("knots"));
     module.addImport("ui", knots.module("ui"));
+    // Portraits and alliance logos, which WIC decodes on Windows.
+    module.addCSourceFile(.{ .file = b.path("deps/stb/stb_image.c"), .flags = &.{"-std=c99"} });
     return module;
 }

@@ -8,6 +8,7 @@
 - Linux package with a per-user install script
 - Linux: open links and folders
 - Linux: copy and paste, and the URL and paste-upload hotkeys
+- Linux: character portraits and alliance logos
 
 ### Fixed
 - Settings window stays above thumbnails and panels with Always on Top on

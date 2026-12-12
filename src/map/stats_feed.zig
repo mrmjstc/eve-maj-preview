@@ -1,8 +1,7 @@
 //! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on a background thread, and hands each to the main thread.
 const std = @import("std");
-const builtin = @import("builtin");
 const clock = @import("../platform/clock.zig");
-const wic = @import("../platform/wic.zig");
+const image = @import("../platform/image.zig");
 const http_client = @import("../platform/http_client.zig");
 const files = @import("../config/files.zig");
 const stats = @import("stats.zig");
@@ -108,9 +107,6 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
     if (alliance_ids.len == 0) return;
     var colors = readLogoColors(allocator, io);
     if (colors.count > 0) publishColors(feed, allocator, &colors);
-    // Logos are decoded by WIC, which Linux hasn't got, so it keeps the colours already saved.
-    if (builtin.os.tag != .windows) return slog.debug("Skipped fetching alliance logos, which Linux can't decode yet", .{});
-
     // Logs its own failure.
     var session = http_client.Session.init() catch return;
     defer session.deinit();
@@ -136,7 +132,7 @@ fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Alloca
     const url = try std.mem.print(&url_buf, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
     const body = try session.fetch(allocator, url, .{});
     defer allocator.free(body);
-    const decoded = try wic.decodeRgba(allocator, body);
+    const decoded = try image.decodeRgba(allocator, body);
     defer decoded.deinit(allocator);
     return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
 }

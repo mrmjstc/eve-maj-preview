@@ -1,9 +1,8 @@
 //! Character portraits from EVE's image server, kept on disk for good and in memory for the app's run; main thread only, bar the load threads.
 const std = @import("std");
-const builtin = @import("builtin");
 const ui = @import("ui");
 const mailbox_mod = @import("../../platform/mailbox.zig");
-const wic = @import("../../platform/wic.zig");
+const image_mod = @import("../../platform/image.zig");
 const http_client = @import("../../platform/http_client.zig");
 const files = @import("../../config/files.zig");
 const dialog_host = @import("../dialog_host.zig");
@@ -35,7 +34,7 @@ pub const Loaded = struct {
     /// Owned; freed in deinit.
     id: []const u8,
     /// Null when it couldn't be read, fetched or decoded; owned, freed in deinit unless taken.
-    image: ?wic.Decoded,
+    image: ?image_mod.Decoded,
     /// The next result, linked by handoff.Stack.
     next: ?*Loaded = null,
 
@@ -47,7 +46,7 @@ pub const Loaded = struct {
 };
 
 const Entry = struct {
-    image: ?wic.Decoded = null,
+    image: ?image_mod.Decoded = null,
     is_loading: bool = true,
     /// Tells portraits' textures apart, since knots caches a texture by its key.
     serial: usize,
@@ -159,11 +158,6 @@ pub const Portraits = struct {
             slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
             return;
         };
-        // Portraits are JPEGs that WIC decodes, which Linux hasn't got, so the entry stays empty.
-        if (builtin.os.tag != .windows) {
-            entry.is_loading = false;
-            return;
-        }
         self.queueLoad(id) catch |err| {
             slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
             entry.is_loading = false;
@@ -229,7 +223,7 @@ pub const Portraits = struct {
     }
 
     /// From the disk cache, or else fetched once and saved there; a cached file is never fetched again.
-    fn load(self: *const Portraits, io: std.Io, id: []const u8) !wic.Decoded {
+    fn load(self: *const Portraits, io: std.Io, id: []const u8) !image_mod.Decoded {
         var path_buf: [128]u8 = undefined;
         const path = try std.mem.print(&path_buf, PATH_FORMAT, .{id});
         if (self.readCached(io, path)) |cached| {
@@ -246,9 +240,8 @@ pub const Portraits = struct {
         return decoded;
     }
 
-    fn decode(self: *const Portraits, encoded: []const u8) !wic.Decoded {
-        if (builtin.os.tag != .windows) return error.NotOnLinux;
-        const decoded = try wic.decodeRgba(self.context.allocator, encoded);
+    fn decode(self: *const Portraits, encoded: []const u8) !image_mod.Decoded {
+        const decoded = try image_mod.decodeRgba(self.context.allocator, encoded);
         rgba.roundCorners(decoded.pixels, decoded.width, decoded.height, CORNER_RADIUS);
         return decoded;
     }
