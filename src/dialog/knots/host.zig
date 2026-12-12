@@ -639,29 +639,30 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .live_global = liveGlobal,
         .open_at = openAt,
         .use_fetched_ore_prices = useFetchedOrePrices,
+        .run_command = runCommand,
     };
 }
 
 /// At app exit; the Host stays in place, since a picker's or a load's thread may still reach it.
 pub fn deinit() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.portraits.deinit();
     host.region.deinit();
 }
 
 pub fn isOpen() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.window != null;
 }
 
 pub fn open() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.open();
 }
 
 /// Opens the window, or brings it forward, with the update notice showing.
 pub fn showUpdate() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.is_update_requested = true;
     host.open();
     host.redraw();
@@ -669,47 +670,46 @@ pub fn showUpdate() void {
 
 /// Before App.start, which gives the session its mailbox; false, having logged why, if the install didn't start.
 pub fn installAtStartup(mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.startInstall(mailbox, found, kind);
 }
 
 /// False once an install has failed, or before one starts.
 pub fn isInstalling() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.install.isRunning();
 }
 
 /// See Install.doneFraction.
 pub fn installDoneFraction() f32 {
-    const host = hostPtr() orelse return 0;
+    const host = currentHost() orelse return 0;
     return host.install.doneFraction();
 }
 
-/// Main thread, from the timer window's procedure.
-pub fn onCommand(command_value: usize) void {
+fn runCommand(command_value: usize) void {
     const command = std.enums.fromInt(Command, command_value) orelse {
         slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{command_value});
         return;
     };
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.onCommand(command);
 }
 
 /// Null before init.
-fn hostPtr() ?*Host {
+fn currentHost() ?*Host {
     return if (g_host) |*host| host else null;
 }
 
 /// Opens the window, or brings it forward, on `page`'s tab.
 fn openAt(page: SettingsPage) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.requested_page = page;
     host.open();
 }
 
 /// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.
 fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     switch (fetched.origin) {
         .button => useFetched(window, fetched),
@@ -720,37 +720,37 @@ fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
 
 /// Returns whether the exit waits for the window to close, which then posts the quit itself.
 fn closeForExit() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.closeForExit();
 }
 
 /// Only reached through the hooks init returns, so g_host is set.
 fn liveGlobal() *const config.Global {
-    const host = hostPtr() orelse unreachable;
+    const host = currentHost() orelse unreachable;
     return host.session.liveGlobal();
 }
 
 fn requestFrame() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.redraw();
 }
 
 /// Windows handles a bare Win press or Alt+Tab before the window sees it, so the keyboard hook reports it.
 fn onKeyCaptured(combo: u32) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     window.hotkey.onHookCapture(combo);
 }
 
 /// From the region overlay once it closes.
 fn onRegionFinished() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.region.finish(&host.session);
 }
 
 /// From the region overlay once it closes; the selection was cancelled if the window closed first.
 fn onRegionSelected(result: region_select.Status, selected: win32.RECT) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     if (host.region.select(&host.session, &window.status, result, selected)) host.redraw();
 }

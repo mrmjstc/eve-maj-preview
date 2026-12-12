@@ -12,9 +12,6 @@ const crash = @import("crash.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
-const focus = @import("control/focus.zig");
-const character_ids_mod = @import("chatlog/character_ids.zig");
-const keyboard_hook = @import("hotkeys/keyboard_hook.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const hook_thread = @import("hotkeys/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
@@ -34,7 +31,6 @@ const events = @import("events.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
-const CharacterIds = character_ids_mod.CharacterIds;
 const slog = log.Scoped("main");
 
 const INSTANCE_WAIT_ATTEMPTS = 100;
@@ -123,7 +119,7 @@ fn mainImpl(init: std.process.Init) !void {
         hook_thread.stop();
     }
 
-    var app: App = .init(allocator, init.io, instance, try loadFromDisk(allocator, init.io, parsed.profile));
+    var app: App = .init(allocator, init.io, instance, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -155,24 +151,6 @@ fn mainImpl(init: std.process.Init) !void {
         _ = win32.TranslateMessage(&msg);
         _ = win32.DispatchMessageA(&msg);
     }
-}
-
-/// `profile_arg`: the --profile argument; without one, the last used profile loads.
-fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
-    var global_settings: config.Global = try .load(allocator, io);
-    errdefer global_settings.deinit();
-    // First, so everything after it logs at the chosen level.
-    app_mod.applyGlobalSettings(&global_settings);
-    // Before the dump, so it shows any Log Monitoring a profile brings along.
-    global_settings.finishLoading(io);
-    global_settings.logSettings();
-    var character_ids: CharacterIds = .load(allocator, io);
-    errdefer character_ids.deinit();
-
-    const last_used = global_settings.last_used_profile;
-    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
-    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
-    return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
 
 /// The instance mutex, which the caller closes at exit; null when another instance runs, now asked to open its configuration window.
@@ -324,14 +302,14 @@ fn showInstallProgress() bool {
 
 /// Run-key startup entries launch with an arbitrary working directory, not the exe's folder; false if it couldn't be changed.
 fn setCwdToExecutableDir() bool {
-    var executable_dir_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
+    var executable_dir_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buffer) catch |err| {
         slog.warn("Failed to resolve the executable directory: {}", .{err});
         return false;
     };
 
-    var terminated_dir_buf: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
-    const terminated_dir = std.mem.printSentinel(&terminated_dir_buf, "{s}", .{executable_dir}, 0) catch |err| {
+    var terminated_dir_buffer: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
+    const terminated_dir = std.mem.printSentinel(&terminated_dir_buffer, "{s}", .{executable_dir}, 0) catch |err| {
         slog.warn("Failed to null-terminate the executable directory path: {}", .{err});
         return false;
     };
@@ -343,29 +321,10 @@ fn setCwdToExecutableDir() bool {
     return true;
 }
 
-fn handleEvent(app: *App, event: events.AppEvent) void {
-    switch (event) {
-        .switch_profile => app.runPendingProfileSwitch(),
-        .ore_prices_fetched => app.applyFetchedOrePrices(),
-        .chatlog_findings => app.showChatlogFindings(),
-        .knots_command => |command| knots_host.onCommand(command),
-        .timer => |timer| switch (timer) {
-            .tick => app.tick(),
-            .hide_debounce => focus.onHideTimer(app),
-        },
-        .hotkey => |press| if (app.rebuilt.hotkey_manager) |manager| app.runHotkeyOutcome(manager.handleHotkeyPress(press, &app.commands(), app.rebuilt.thumbnail_set)),
-        .key_captured => |combo| keyboard_hook.onKeyCaptured(combo),
-        .hotkeys_state_changed => if (app.rebuilt.hotkey_manager) |manager| app.notifier().notifyAll(.{
-            .notification_type = .hotkey_suspend,
-            .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
-        }),
-    }
-}
-
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     if (mailbox.Delivery.fromMessage(msg, wParam, lParam)) |delivery| {
-        if (events.AppEvent.fromDelivery(delivery)) |event| handleEvent(app, event);
+        if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
         return 0;
     }
     switch (msg) {

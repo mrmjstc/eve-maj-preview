@@ -18,7 +18,6 @@ const dialog_window = @import("platform/dialog_window.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
-const character_ids_mod = @import("chatlog/character_ids.zig");
 const focus = @import("control/focus.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const protocol_run = @import("protocol/run.zig");
@@ -34,7 +33,6 @@ const update = @import("update.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
-const CharacterIds = character_ids_mod.CharacterIds;
 const Connection = connection_mod.Connection;
 const Delivery = mailbox.Delivery;
 const EventLoop = event_loop.EventLoop;
@@ -136,7 +134,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer sound.shutdown();
     defer tts.shutdown();
 
-    var app: App = .init(allocator, init.io, {}, try loadFromDisk(allocator, init.io, parsed.profile));
+    var app: App = .init(allocator, init.io, {}, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -195,23 +193,6 @@ fn onExitSignal(_: std.posix.SIG) callconv(.c) void {
     g_has_exit_signal.store(true, .release);
 }
 
-/// `profile_arg`: the --profile argument; without one, the last used profile loads.
-fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
-    var global_settings: config.Global = try .load(allocator, io);
-    errdefer global_settings.deinit();
-    // First, so everything after it logs at the chosen level.
-    app_mod.applyGlobalSettings(&global_settings);
-    global_settings.finishLoading(io);
-    global_settings.logSettings();
-    var character_ids: CharacterIds = .load(allocator, io);
-    errdefer character_ids.deinit();
-
-    const last_used = global_settings.last_used_profile;
-    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
-    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
-    return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
-}
-
 /// The app keeps its settings beside the executable, wherever it was started from.
 fn setCwdToExecutableDir(io: std.Io) void {
     var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
@@ -232,24 +213,7 @@ fn setCwdToExecutableDir(io: std.Io) void {
 fn deliver(app: *App, delivery: Delivery) void {
     if (panel_window.handleTimer(delivery)) return;
     if (dialog_window.handleTimer(delivery)) return;
-    const event = events.AppEvent.fromDelivery(delivery) orelse return;
-    switch (event) {
-        .switch_profile => app.runPendingProfileSwitch(),
-        .ore_prices_fetched => app.applyFetchedOrePrices(),
-        .chatlog_findings => app.showChatlogFindings(),
-        .timer => |timer| switch (timer) {
-            .tick => app.tick(),
-            .hide_debounce => focus.onHideTimer(app),
-        },
-        .hotkey => |press| if (app.rebuilt.hotkey_manager) |manager| app.runHotkeyOutcome(manager.handleHotkeyPress(press, &app.commands(), app.rebuilt.thumbnail_set)),
-        .hotkeys_state_changed => if (app.rebuilt.hotkey_manager) |manager| app.notifier().notifyAll(.{
-            .notification_type = .hotkey_suspend,
-            .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
-        }),
-        .knots_command => |command| knots_host.onCommand(command),
-        // The key recorder's hook is Windows' alone.
-        .key_captured => {},
-    }
+    if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
 }
 
 fn onXEvent(event: *const xlib.XEvent) void {

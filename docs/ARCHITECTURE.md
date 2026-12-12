@@ -142,7 +142,7 @@ All paths are relative to the exe folder (`main.zig` sets the working directory 
 
 `timerWindowProc` (`main.zig`) is the central dispatcher. `messages.zig` defines the app's own `WM_*` messages and checks they're unique, so `platform/win32.zig` keeps only Windows' own.
 
-Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `handleEvent` (`main.zig`) runs it. Off Windows, `platform/event_loop.zig`'s `EventLoop` stands in for the message loop: posts cross a non-blocking pipe as 16-byte records, its own table keeps the timers, and `wait` polls the pipe and the fds it's given: the X server's connection, and the configuration window's while it's open.
+Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `App.handleEvent` runs it, as it does on Linux. Off Windows, `platform/event_loop.zig`'s `EventLoop` stands in for the message loop: posts cross a non-blocking pipe as 16-byte records, its own table keeps the timers, and `wait` polls the pipe and the fds it's given: the X server's connection, and the configuration window's while it's open.
 
 | Message / timer | Handler |
 |---|---|
@@ -156,7 +156,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 | `WM_MAILBOX`: `hotkeys_state_changed` | Raises the "hotkeys suspended" or "resumed" notification. |
 | `WM_MAILBOX`: `key_captured` | `keyboard_hook.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_MAILBOX`: `switch_profile` | `App.runPendingProfileSwitch`. |
-| `WM_MAILBOX`: `knots_command` | `dialog/knots/host.onCommand`: dialog work that replaces documents or touches the app, run between frames. |
+| `WM_MAILBOX`: `knots_command` | `DialogHooks.run_command` (`dialog/knots/host.zig`): dialog work that replaces documents or touches the app, run between frames. |
 | `WM_MAILBOX`: `ore_prices_fetched` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
 | `WM_MAILBOX`: `chatlog_findings` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
@@ -428,7 +428,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 ```text
 Hotkey press → character switch:
 
-hotkey event ─> handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands.run
+hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands.run
   ─> cycling.* ─> Scout.getHwndByName ─> Outcome.activate
   ─> App.runHotkeyOutcome ─> activation.activate ─> focus_grant.forceSetForegroundWindow
 ```

@@ -26,6 +26,7 @@ const commands_mod = @import("hotkeys/commands.zig");
 const cycling = @import("hotkeys/cycling.zig");
 const membership = @import("hotkeys/membership.zig");
 const hook_bindings = @import("hotkeys/hook_bindings.zig");
+const hooks = @import("hotkeys/hooks.zig");
 const launch = @import("hotkeys/launch.zig");
 const profile_switch = @import("hotkeys/profile_switch.zig");
 const center = @import("notifications/center.zig");
@@ -85,10 +86,10 @@ pub const DIALOG_HOST: dialog_host.Host = .{
     .run = runDialogRequest,
 };
 
-/// Windows' module handle, which panels make their windows with; nothing on Linux, where they don't run yet.
+/// Windows' module handle, which panels make their windows with; nothing on Linux, which needs none.
 pub const Instance = if (builtin.os.tag == .windows) win32.HINSTANCE else void;
 
-/// What main.zig loads from disk before building App.
+/// What loadFromDisk reads before App is built.
 pub const Loaded = struct {
     global_settings: config.Global,
     character_ids: CharacterIds,
@@ -200,7 +201,7 @@ pub const App = struct {
         };
     }
 
-    /// Everything main.zig doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
+    /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
     /// `timer_hwnd`: Windows' timer window, which hosts the tray icon; null on Linux.
     pub fn start(self: *App, main_mailbox: mailbox_mod.Mailbox, timer_hwnd: ?win32.HWND) !void {
         self.main_mailbox = main_mailbox;
@@ -912,6 +913,26 @@ pub const App = struct {
         new_set.populate(windows);
     }
 
+    /// What reached the main loop through its Mailbox.
+    pub fn handleEvent(self: *App, event: events.AppEvent) void {
+        switch (event) {
+            .switch_profile => self.runPendingProfileSwitch(),
+            .ore_prices_fetched => self.applyFetchedOrePrices(),
+            .chatlog_findings => self.showChatlogFindings(),
+            .knots_command => |command| if (self.dialog) |dialog| dialog.run_command(command),
+            .timer => |timer| switch (timer) {
+                .tick => self.tick(),
+                .hide_debounce => focus_mod.onHideTimer(self),
+            },
+            .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
+            .key_captured => |combo| hooks.onKeyCaptured(combo),
+            .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| self.notifier().notifyAll(.{
+                .notification_type = .hotkey_suspend,
+                .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
+            }),
+        }
+    }
+
     /// What a command left for App, run once it has returned.
     pub fn runHotkeyOutcome(self: *App, outcome: commands_mod.Outcome) void {
         switch (outcome) {
@@ -1026,10 +1047,10 @@ pub const App = struct {
     }
 };
 
-/// For Win32 callbacks, which get no context of ours; null outside the run.
+/// For OS callbacks, which get no context of ours; null outside the run.
 pub var g_app: ?*App = null;
 
-/// For Win32 callbacks; null outside the run and while a rebuild failed.
+/// Null outside the run and while a rebuild failed.
 pub fn currentThumbnailSet() ?*ThumbnailSet {
     const app = g_app orelse return null;
     return app.rebuilt.thumbnail_set;
@@ -1057,6 +1078,24 @@ pub fn applyGlobalSettings(settings: *const config.Global) void {
     // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.
     run_on_startup.apply(settings.run_on_startup);
     if (settings.auto_register_protocol) registry.ensureRegistered();
+}
+
+/// `profile_arg`: the --profile argument; without one, the last used profile loads.
+pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !Loaded {
+    var global_settings: config.Global = try .load(allocator, io);
+    errdefer global_settings.deinit();
+    // First, so everything after it logs at the chosen level.
+    applyGlobalSettings(&global_settings);
+    // Before the dump, so it shows any Log Monitoring a profile brings along.
+    global_settings.finishLoading(io);
+    global_settings.logSettings();
+    var character_ids: CharacterIds = .load(allocator, io);
+    errdefer character_ids.deinit();
+
+    const last_used = global_settings.last_used_profile;
+    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
+    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
+    return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
 
 /// For the panels; null outside the run.

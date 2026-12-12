@@ -53,7 +53,7 @@ pub const Host = struct {
     thumbnail_set: *const fn () ?*ThumbnailSet,
     /// Null outside the run.
     notifier: *const fn () ?notifier_mod.Notifier,
-    /// Where commands are posted; null until main.zig creates the main loop's window.
+    /// Where commands are posted; null until App.start.
     mailbox: *const fn () ?mailbox_mod.Mailbox,
     /// Commits the profile, restarts what reads settings only at setup, then writes and applies the global settings.
     save: *const fn (save: Save) anyerror!void,
@@ -75,4 +75,6 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
+    /// A knots_command event's payload, unchecked.
+    run_command: *const fn (command: usize) void,
 };

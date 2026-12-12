@@ -61,6 +61,12 @@ pub fn deinit() void {
     keyboard_hook.bindings().deinit();
 }
 
+/// Only Windows' keyboard hook posts key_captured; X11's key recorder reads keys itself.
+pub fn onKeyCaptured(combo: u32) void {
+    if (builtin.os.tag != .windows) return;
+    keyboard_hook.onKeyCaptured(combo);
+}
+
 fn bindingsFor(combined_vk: u32) *HookBindings {
     return if (vk.isMouseHookVk(vk.extractVk(combined_vk))) mouse_hook.bindings() else keyboard_hook.bindings();
 }

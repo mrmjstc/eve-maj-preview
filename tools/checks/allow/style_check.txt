@@ -60,7 +60,7 @@ repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # 
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
 # §1: a constant built from a type above it, which the rule itself allows.
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
-orelse-unreachable dialog/knots/host.zig const host = hostPtr() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
+orelse-unreachable dialog/knots/host.zig const host = currentHost() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
 message-quote hotkeys/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to create the {s} window: {}"  # name is a fixed panel name like "Map Panel", never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window to its panel: {}"  # name is a fixed panel name like "Map Panel", never user text
