@@ -29,8 +29,11 @@ const slog = log.Scoped("config");
 
 pub const setEnvironMap = files.setEnvironMap;
 pub const environMap = files.environMap;
+pub const environmentVariable = files.environmentVariable;
 pub const DEFAULT_PROFILE = files.DEFAULT_PROFILE;
 pub const migrateLegacyLayout = files.migrateLegacyLayout;
+pub const FolderMove = files.FolderMove;
+pub const moveAppFolders = files.moveAppFolders;
 pub const sweepTempFiles = files.sweepTempFiles;
 pub const loadProfile = profiles.load;
 pub const loadExistingProfile = profiles.loadExisting;

@@ -13,7 +13,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 
 ## Files
 
-Paths are relative to the executable's folder.
+Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux.
 
 | Path | Contents |
 |---|---|

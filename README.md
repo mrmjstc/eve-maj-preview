@@ -90,7 +90,7 @@ The application will:
 2. Generate a default profile (`profiles\default.json`)
 3. Create thumbnail windows for each client found
 
-Logs and crash dumps go in `logs\`, and app data in `data\`, next to the exe.
+Logs and crash dumps go in `logs\`, and app data in `data\`, next to the exe; on Linux, profiles, logs and data are in `~/.config/eve-maj-preview`.
 
 ### Command-Line Flags
 

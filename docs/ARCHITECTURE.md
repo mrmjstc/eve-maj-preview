@@ -40,7 +40,7 @@ util/, log.zig            shared helpers, the log
 
 ## Files on disk
 
-All paths are relative to the exe folder (`main.zig` sets the working directory there at startup).
+All paths are relative to the app's folder, which each entry point makes the working directory at startup: the exe folder on Windows (`main.zig`), and on Linux `$XDG_CONFIG_HOME/eve-maj-preview`, by default `~/.config/eve-maj-preview` (`main_linux.zig`, `platform/linux/settings_folder.zig`). On its first start there, `config/files.zig`'s `moveAppFolders` moves in the `profiles/`, `data/` and `logs/` that earlier Linux builds kept beside the exe; if the profiles won't move, the app runs from the exe folder.
 
 | Path | Contents | Owner |
 |---|---|---|

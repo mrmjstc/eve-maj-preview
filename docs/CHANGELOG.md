@@ -6,6 +6,7 @@
 - Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
 - Linux package with a per-user install script
+- Linux: settings, logs and data kept in ~/.config/eve-maj-preview
 - Linux: open links and folders
 - Linux: copy and paste, and the URL and paste-upload hotkeys
 - Linux: character portraits and alliance logos

@@ -11,6 +11,7 @@ const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
 const clipboard = @import("platform/x11/clipboard.zig");
 const single_instance = @import("platform/x11/single_instance.zig");
+const settings_folder = @import("platform/linux/settings_folder.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
 const region_window = @import("platform/region_window.zig");
@@ -86,7 +87,7 @@ fn mainImpl(init: std.process.Init) !void {
     sound.setup(init.io, allocator);
     tts.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);
-    setCwdToExecutableDir(init.io);
+    useAppFolder(init.io);
     config.migrateLegacyLayout(init.io);
     // toSlice's result spans several allocations, so it takes an arena.
     var args_arena: std.heap.ArenaAllocator = .init(allocator);
@@ -193,20 +194,56 @@ fn onExitSignal(_: std.posix.SIG) callconv(.c) void {
     g_has_exit_signal.store(true, .release);
 }
 
-/// The app keeps its settings beside the executable, wherever it was started from.
-fn setCwdToExecutableDir(io: std.Io) void {
+/// Makes the settings folder the working directory, moving in what earlier builds kept beside the executable; beside it is the fallback.
+fn useAppFolder(io: std.Io) void {
+    var executable_dir = openExecutableDir(io);
+    defer if (executable_dir) |*dir| dir.close(io);
+    var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    // Each failure is logged after the working directory changes, so the log opens in the folder used.
+    const found_path = settings_folder.folderPath(&path_buffer, config.environmentVariable("XDG_CONFIG_HOME"), config.environmentVariable("HOME")) catch |err| {
+        useDir(io, executable_dir);
+        slog.err("Failed to build the settings folder's path, so settings stay beside the app: {}", .{err});
+        return;
+    };
+    const app_path = found_path orelse {
+        useDir(io, executable_dir);
+        slog.err("Failed to find the settings folder: neither XDG_CONFIG_HOME nor HOME is an absolute path, so settings stay beside the app", .{});
+        return;
+    };
+    var app_dir = std.Io.Dir.cwd().createDirPathOpen(io, app_path, .{}) catch |err| {
+        useDir(io, executable_dir);
+        slog.err("Failed to create the settings folder '{s}', so settings stay beside the app: {}", .{ app_path, err });
+        return;
+    };
+    defer app_dir.close(io);
+
+    const folder_move: config.FolderMove = if (executable_dir) |old_dir| config.moveAppFolders(io, old_dir, app_dir) else .none;
+    useDir(io, if (folder_move == .failed) executable_dir else app_dir);
+    switch (folder_move) {
+        .none => {},
+        .moved => slog.info("Moved the settings from beside the app into '{s}'", .{app_path}),
+        .failed => |err| slog.err("Failed to move the settings into '{s}', so they stay beside the app: {}", .{ app_path, err }),
+        .partly_moved => |partly| slog.err("Failed to move '{s}' into '{s}' with the settings, so it stays beside the app: {}", .{ partly.folder, app_path, partly.err }),
+    }
+}
+
+/// Null, having logged why, if it can't be found.
+fn openExecutableDir(io: std.Io) ?std.Io.Dir {
     var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const length = std.process.executableDirPath(io, &buffer) catch |err| {
         slog.warn("Failed to resolve the executable directory: {}", .{err});
-        return;
+        return null;
     };
-    var executable_dir = std.Io.Dir.cwd().openDir(io, buffer[0..length], .{}) catch |err| {
+    return std.Io.Dir.cwd().openDir(io, buffer[0..length], .{}) catch |err| {
         slog.warn("Failed to open the executable directory '{s}': {}", .{ buffer[0..length], err });
-        return;
+        return null;
     };
-    defer executable_dir.close(io);
-    std.process.setCurrentDir(io, executable_dir) catch |err| {
-        slog.warn("Failed to set the working directory to '{s}': {}", .{ buffer[0..length], err });
+}
+
+fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
+    const target = dir orelse return;
+    std.process.setCurrentDir(io, target) catch |err| {
+        slog.err("Failed to change the working directory, so settings load from where the app was started: {}", .{err});
     };
 }
 
