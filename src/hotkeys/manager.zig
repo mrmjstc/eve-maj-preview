@@ -3,12 +3,14 @@ const std = @import("std");
 const builtin = @import("builtin");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const config_mod = @import("../config.zig");
 const set = @import("../thumbnail/set.zig");
 const keyboard_hook = @import("keyboard_hook.zig");
 const hooks = @import("hooks.zig");
 const hook_bindings = @import("hook_bindings.zig");
+const grab_bindings = @import("grab_bindings.zig");
 const bindings = @import("bindings.zig");
 const plan_mod = @import("plan.zig");
 const cycle_order = @import("cycle_order.zig");
@@ -18,6 +20,7 @@ const log = @import("../log.zig");
 
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
+const WindowId = window_id.WindowId;
 const Commands = commands_mod.Commands;
 const Outcome = commands_mod.Outcome;
 const slog = log.Scoped("hotkeys");
@@ -207,10 +210,12 @@ pub const HotkeyManager = struct {
         return .none;
     }
 
-    /// Per tick: hands the hook thread what the require-EVE-focus check needs when it changes, so keys reach other apps.
+    /// Per tick, and on X11 at each focus change, so keys reach other apps while hotkeys need EVE in front.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
-        // X11's grabs take a key from every app, so there's no check to hand over; presses outside EVE are still ignored.
-        if (builtin.os.tag != .windows) return;
+        if (builtin.os.tag != .windows) {
+            grab_bindings.setWithdrawn(self.live().hotkeys.require_eve_focus and !isAnyFocused(windows), bindings.globalId(.suspend_hotkeys));
+            return;
+        }
         var filter: hook_bindings.FocusFilter = .{
             .is_required = self.live().hotkeys.require_eve_focus,
             .exempt_id = bindings.globalId(.suspend_hotkeys),
@@ -310,3 +315,12 @@ pub const HotkeyManager = struct {
         self.hotkey_map.deinit(self.allocator);
     }
 };
+
+/// Whether the window in front is one of `windows`.
+fn isAnyFocused(windows: []const scout.EveWindow) bool {
+    const foreground = WindowId.foreground() orelse return false;
+    for (windows) |eve_window| {
+        if (eve_window.window == foreground) return true;
+    }
+    return false;
+}

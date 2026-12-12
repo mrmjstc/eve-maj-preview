@@ -90,6 +90,11 @@ pub const KeyGrabs = struct {
                 continue;
             }
             ungrab(connection, entry);
+            // Its release may now go to another window, so its next press isn't a repeat.
+            switch (entry.input) {
+                .key => |keycode| self.held[keycode] = false,
+                .button => {},
+            }
             _ = self.grabs.swapRemove(index);
         }
     }

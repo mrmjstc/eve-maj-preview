@@ -104,6 +104,8 @@ pub fn onHideTimer(app: *App) void {
 /// X11's active window changed, as _NET_ACTIVE_WINDOW reports it; Windows' hook runs foregroundProc instead.
 pub fn onForegroundChanged(app: *App) void {
     app.wake();
+    // Now rather than at the next tick, so keys reach an app brought forward at once.
+    if (app.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(app.scout.getWindows());
     const window = WindowId.foreground() orelse return;
     followForeground(app, window);
 }

@@ -16,6 +16,7 @@
 - Linux: log folders found in any Steam library, Lutris or Bottles prefix, or a running client's prefix
 - Linux: hover cursor over thumbnails and Client List rows
 - Linux: mouse button, wheel and bare modifier hotkeys
+- Linux: Require EVE Focus lets hotkeys reach other apps
 
 ### Fixed
 - --config and --profile work on Linux

@@ -20,6 +20,10 @@ var g_bindings: std.AutoHashMapUnmanaged(u32, c_int) = .empty;
 /// Where matches post; set by the first register.
 var g_mailbox: ?Mailbox = null;
 var g_requires_exact_modifiers = false;
+/// Set while hotkeys need EVE in front and it isn't, so only the exempt binding stays grabbed.
+var g_is_withdrawn = false;
+/// The binding still grabbed while withdrawn, so suspend can be undone outside EVE.
+var g_exempt_id: ?c_int = null;
 
 /// Once at startup; `allocator` must outlive deinit.
 pub fn setAllocator(allocator: std.mem.Allocator) void {
@@ -35,7 +39,7 @@ pub fn register(mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
         return err;
     };
     errdefer _ = g_bindings.remove(combined_vk);
-    try grab(allocator, combined_vk);
+    if (isGrabbed(id)) try grab(allocator, combined_vk);
     g_mailbox = mailbox;
 }
 
@@ -58,11 +62,27 @@ pub fn setExactModifiers(is_exact: bool) void {
     g_requires_exact_modifiers = is_exact;
     const allocator = g_allocator orelse return;
     const connection = connection_mod.current() orelse return;
-    var it = g_bindings.keyIterator();
-    while (it.next()) |combined_vk| {
-        if (vk.extractModifiers(combined_vk.*) != 0) continue;
-        g_grabs.release(connection, combined_vk.*);
-        grab(allocator, combined_vk.*) catch continue;
+    var it = g_bindings.iterator();
+    while (it.next()) |binding| {
+        const combined_vk = binding.key_ptr.*;
+        if (vk.extractModifiers(combined_vk) != 0 or !isGrabbed(binding.value_ptr.*)) continue;
+        g_grabs.release(connection, combined_vk);
+        grab(allocator, combined_vk) catch continue;
+    }
+}
+
+/// For require-EVE-focus: while `is_withdrawn`, every binding but `exempt_id`'s is let go, so its keys reach the app in front.
+pub fn setWithdrawn(is_withdrawn: bool, exempt_id: ?c_int) void {
+    if (g_is_withdrawn == is_withdrawn and std.meta.eql(g_exempt_id, exempt_id)) return;
+    g_is_withdrawn = is_withdrawn;
+    g_exempt_id = exempt_id;
+    const allocator = g_allocator orelse return;
+    const connection = connection_mod.current() orelse return;
+    var it = g_bindings.iterator();
+    while (it.next()) |binding| {
+        const combined_vk = binding.key_ptr.*;
+        g_grabs.release(connection, combined_vk);
+        if (isGrabbed(binding.value_ptr.*)) grab(allocator, combined_vk) catch continue;
     }
 }
 
@@ -82,6 +102,12 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
     const id = press_rules.bindingFor(&g_bindings, press.vk_code, press.modifiers, g_requires_exact_modifiers) orelse return;
     const mailbox = g_mailbox orelse return;
     events.AppEvent.post(.{ .hotkey = .{ .id = id, .is_repeat = press.is_repeat } }, mailbox) catch |err| slog.warn("Failed to post hotkey {d}: {}", .{ id, err });
+}
+
+fn isGrabbed(id: c_int) bool {
+    if (!g_is_withdrawn) return true;
+    const exempt_id = g_exempt_id orelse return false;
+    return id == exempt_id;
 }
 
 /// Logs its own failure.
