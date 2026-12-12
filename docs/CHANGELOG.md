@@ -11,6 +11,7 @@
 - Linux: character portraits and alliance logos
 - Linux: Browse buttons, through kdialog or zenity
 - Linux: draw thumbnail space regions
+- Linux: one instance; launching it again opens its settings
 
 ### Fixed
 - --config and --profile work on Linux

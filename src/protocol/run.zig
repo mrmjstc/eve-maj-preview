@@ -17,6 +17,11 @@ pub fn handleCopyData(app: *App, copy_data: *const win32.COPYDATASTRUCT) void {
         slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
         return;
     };
+    handleText(app, text);
+}
+
+/// A URL another launch forwarded.
+pub fn handleText(app: *App, text: []const u8) void {
     slog.info("Protocol command received: '{s}'", .{text});
     // parse logs its own failures.
     const command = url.parse(app.allocator, text) catch return;

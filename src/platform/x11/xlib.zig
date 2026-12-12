@@ -91,6 +91,8 @@ pub const CWEventMask: c_ulong = 1 << 11;
 pub const IsUnmapped = 0;
 pub const IsViewable = 2;
 pub const PropModeReplace = 0;
+pub const PropModeAppend = 2;
+pub const PropertyNewValue = 0;
 pub const ShapeBounding = 0;
 pub const ShapeInput = 2;
 
@@ -455,6 +457,8 @@ pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]con
 pub extern "X11" fn XGetSelectionOwner(display: *Display, selection: Atom) Window;
 pub extern "X11" fn XSetSelectionOwner(display: *Display, selection: Atom, owner: Window, time: Time) c_int;
 pub extern "X11" fn XConvertSelection(display: *Display, selection: Atom, target: Atom, property: Atom, requestor: Window, time: Time) c_int;
+pub extern "X11" fn XGrabServer(display: *Display) c_int;
+pub extern "X11" fn XUngrabServer(display: *Display) c_int;
 pub extern "X11" fn XCheckTypedWindowEvent(display: *Display, window: Window, event_type: c_int, event: *XEvent) Bool;
 pub extern "X11" fn XCreateSimpleWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, border: c_ulong, background: c_ulong) Window;
 pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;

@@ -10,6 +10,7 @@ const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
 const clipboard = @import("platform/x11/clipboard.zig");
+const single_instance = @import("platform/x11/single_instance.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
 const region_window = @import("platform/region_window.zig");
@@ -20,6 +21,8 @@ const config = @import("config.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const focus = @import("control/focus.zig");
 const knots_host = @import("dialog/knots/host.zig");
+const protocol_run = @import("protocol/run.zig");
+const url = @import("protocol/url.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const sound = @import("notifications/sound.zig");
@@ -91,9 +94,17 @@ fn mainImpl(init: std.process.Init) !void {
     var args_arena: std.heap.ArenaAllocator = .init(allocator);
     defer args_arena.deinit();
     const parsed = arguments.parse(try init.minimal.args.toSlice(args_arena.allocator()));
+
+    var connection: Connection = try .open();
+    defer connection.close();
+    switch (try single_instance.claim(&connection)) {
+        .claimed => {},
+        .running => |window| return forwardToRunningInstance(&connection, window, parsed.protocol_url),
+    }
+    defer single_instance.release(&connection);
     if (parsed.protocol_url) |protocol_url| {
-        slog.warn("Failed to forward '{s}': protocol links aren't handled on Linux", .{protocol_url});
-        return;
+        slog.err("Failed to forward '{s}': no running instance", .{protocol_url});
+        return error.MissingInstance;
     }
     if (parsed.invalid) |invalid| {
         switch (invalid) {
@@ -107,8 +118,6 @@ fn mainImpl(init: std.process.Init) !void {
 
     http_client.startProcess();
 
-    var connection: Connection = try .open();
-    defer connection.close();
     connection_mod.setCurrent(&connection);
     defer connection_mod.setCurrent(null);
     clipboard.start(&connection, allocator);
@@ -158,6 +167,22 @@ fn waitForDialog(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) 
     const main_loop: *const MainLoop = @ptrCast(@alignCast(context));
     if (g_has_exit_signal.load(.acquire)) app_mod.requestExit();
     main_loop.turn(fds, timeout_ms) catch |err| slog.warn("Failed to run the main loop under the configuration window: {}", .{err});
+}
+
+/// A protocol URL runs in the instance; a plain launch opens its configuration window, as on Windows.
+fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, protocol_url: ?[]const u8) !void {
+    const text = protocol_url orelse url.OPEN_CONFIG_URL;
+    single_instance.send(connection, window, text) catch |err| {
+        slog.err("Failed to forward '{s}' to the running instance: {}", .{ text, err });
+        return err;
+    };
+    slog.info("Forwarded '{s}' to the running instance", .{text});
+}
+
+/// Commands later launches left for this instance.
+fn runForwardedCommand(text: []const u8) void {
+    const app = app_mod.g_app orelse return;
+    protocol_run.handleText(app, text);
 }
 
 fn listenForExitSignals() void {
@@ -230,6 +255,7 @@ fn deliver(app: *App, delivery: Delivery) void {
 fn onXEvent(event: *const xlib.XEvent) void {
     if (ceiling.handleEvent(event)) return;
     if (clipboard.handleEvent(event)) return;
+    if (single_instance.handleEvent(event, runForwardedCommand)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     grab_bindings.handleEvent(event);
