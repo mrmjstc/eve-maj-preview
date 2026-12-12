@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
+const shell = @import("../platform/shell.zig");
 const config = @import("../config.zig");
 const global_config = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
@@ -90,9 +91,7 @@ pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Glob
     }
 
     slog.info("Open URL hotkey pressed: {s}", .{url_hotkey.url});
-    if (!win32.shellOpenUrl(url_hotkey.url)) {
-        slog.err("Failed to open URL '{s}'", .{url_hotkey.url});
-    }
+    shell.openUrl(url_hotkey.url) catch |err| slog.err("Failed to open URL '{s}': {}", .{ url_hotkey.url, err });
 }
 
 fn findByExecutableCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
