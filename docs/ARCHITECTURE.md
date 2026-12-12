@@ -4,10 +4,10 @@ How `src/` fits together. For related docs, see [CONFIGURATION.md](CONFIGURATION
 
 ## Structure
 
-One Win32 process. `main.zig` starts it, `App` owns everything long-lived and runs it from the main thread's message loop and tick, and each feature sits in its own folder under `src/`. Imports point down:
+One process. `main.zig` starts it on Windows and `main_linux.zig` on Linux, `App` owns everything long-lived and runs it from the main thread's loop and tick, and each feature sits in its own folder under `src/`. Imports point down:
 
 ```
-main.zig                  process setup, single instance, message loop
+main.zig, main_linux.zig  process setup, single instance, main loop
    │
    ▼
 app.zig (App)             owns every subsystem; runs the tick
@@ -21,13 +21,14 @@ features                  thumbnail/  panels/  map/  dialog/  hotkeys/
                           config/: the profile and global settings model
    │
    ▼
-platform/                 Win32 declarations and wrappers
+platform/                 OS declarations and wrappers
 util/, log.zig            shared helpers, the log
 ```
 
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`.
+- A `platform/` facade whose backends hold code of their own picks a module (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); one whose every function is a single call per OS may branch inside each function instead.
 - `sim.zig` is a second entry point, for the client simulator. It uses features and below, never `App`.
 
 ## Overview
@@ -641,7 +642,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see below). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
-| `platform/clock.zig` | The local time, from Windows or from libc's `localtime_r` on Linux, which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
+| `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or from libc's `localtime_r` on Linux (`linux/clock.zig`), which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/http_client.zig` | One-shot HTTP, every phase under a timeout; the feeds, ESI prices, portraits, paste upload and update checks use it. WinHTTP on Windows (`windows/http_client.zig`); libcurl on Linux (`linux/http_client.zig`, declarations in `linux/curl.zig`), as std's HTTP client has no timeouts, with connecting and each stall bounded instead, and `startProcess` setting libcurl up before any thread sends. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font, and `bundledData` picks the bundled face Linux draws a font setting in. |
 | `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache and the drag ghosts draw through it. |
@@ -649,11 +650,11 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/monitor_id.zig` | `MonitorId`: a display as shared code holds it, an `HMONITOR` on Windows and an XRandR monitor's name on X11, with `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect` and `dpi`; `layout/monitors.zig` enumerates displays on top of it. On X11 (`x11/displays.zig`) the work area is `_NET_WORKAREA` clipped to the monitor, and DPI is the desktop's `Xft.dpi` (`x11/resources.zig`, pure), the same on every monitor. |
 | `platform/window_event.zig` | `WindowEvent`: a window's input (pointer, presses, capture, timers) decoded from Windows' messages (`fromMessage`) or X events (`fromXEvent`, where wheel notches are buttons 4 and 5), so a panel's `handle(event)` doesn't read them; the panel menu, header panels, Map Panel, thumbnails, region select and the dialog host use it so far; each window procedure keeps only the OS's own frame and move-loop messages. |
-| `platform/input_state.zig` | What the keyboard and pointer hold right now (held keys and modifiers, the cursor's screen position, the double-click time), for input code that asks rather than waits for an event; on X11 from `x11/pointer.zig` (`XQueryPointer`, `XQueryKeymap`), with GTK's 400 ms double click, as X has no setting for it. Windows-only code such as the move loop and the tray still reads Win32 directly. |
+| `platform/input_state.zig` | What the keyboard and pointer hold right now (held keys and modifiers, the cursor's screen position, the double-click time), for input code that asks rather than waits for an event; on X11 (`x11/input_state.zig`) from `x11/pointer.zig` (`XQueryPointer`, `XQueryKeymap`), with GTK's 400 ms double click, as X has no setting for it. Windows-only code such as the move loop and the tray still reads Win32 directly. |
 | `platform/pointer_capture.zig` | Keeps the pointer's events on the window a drag started in: `SetCapture` on Windows, a pointer grab on X11. |
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages. |
 | `platform/window_id.zig` | `WindowId`: another app's window as shared code holds it, an `HWND` on Windows and an X11 window on Linux, with what shared code asks of it (`exists`, `isMinimized`, `requestClose`, `foreground`). Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it; only Windows-specific code converts back to an `HWND`. |
-| `platform/shell.zig` | Opening a link or folder in its default app: ShellExecute on Windows; on Linux `xdg-open`, started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. Links must be http(s). |
+| `platform/shell.zig` | Opening a link or folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. Links must be http(s). |
 | `platform/clipboard.zig` | Copying text to the clipboard and reading it back: Win32's clipboard on Windows; on Linux the CLIPBOARD selection (`x11/clipboard.zig`), which the app owns after a copy and serves to other apps' pastes on the main thread, and a paste waits up to a second for. |
 | `platform/file_picker.zig` | The settings window's Browse pickers, run off the main thread: Windows' own dialogs, or on Linux kdialog (first on KDE) or zenity, whose exit code tells a cancel from a failure. |
 | `platform/image.zig` | Decoding a JPEG or PNG (portraits, alliance logos) into RGBA: WIC on Windows (`windows/wic.zig`), the vendored stb_image on Linux (`linux/image.zig`, `deps/stb/`); both refuse images over 1024 pixels a side. |

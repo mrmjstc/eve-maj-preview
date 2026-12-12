@@ -12,7 +12,7 @@ const SelectedFont = selected_font.SelectedFont;
 const slog = log.Scoped("gdi_overlay");
 
 const HINT_BOX_CLASS_NAME = "EVE_HINT_BOX_CLASS";
-// Same per-line padding the thumbnail overlay gives its text runs.
+/// Same per-line padding the thumbnail overlay gives its text runs.
 const HINT_LINE_PADDING_X = 5;
 const HINT_LINE_PADDING_Y = 2;
 /// Longest hint line drawn.
@@ -317,29 +317,29 @@ pub fn WindowClass(comptime class_name: [*:0]const u8, comptime window_proc: win
     };
 }
 
-/// Like `measureTextSize`, for UTF-8 text such as translated labels.
-pub fn measureTextSizeUtf8(comptime buf_size: usize, dc: win32.HDC, text: []const u8) win32.SIZE {
-    var wide: [buf_size]u16 = undefined;
-    const unit_count = toWide(buf_size, text, &wide);
+/// UTF-8 text such as translated labels, cut to `buffer_size` bytes.
+pub fn measureTextSizeUtf8(comptime buffer_size: usize, dc: win32.HDC, text: []const u8) win32.SIZE {
+    var wide: [buffer_size]u16 = undefined;
+    const unit_count = toWide(buffer_size, text, &wide);
     var size: win32.SIZE = .{ .cx = 0, .cy = 0 };
     _ = win32.GetTextExtentPoint32W(dc, &wide, @intCast(unit_count), &size);
     return size;
 }
 
-/// Like `drawText`, for UTF-8 text such as translated labels.
-pub fn drawTextUtf8(comptime buf_size: usize, dc: win32.HDC, x: i32, y: i32, text: []const u8, color: u32) void {
-    var wide: [buf_size]u16 = undefined;
-    const unit_count = toWide(buf_size, text, &wide);
+/// With a transparent background; cut like measureTextSizeUtf8.
+pub fn drawTextUtf8(comptime buffer_size: usize, dc: win32.HDC, x: i32, y: i32, text: []const u8, color: u32) void {
+    var wide: [buffer_size]u16 = undefined;
+    const unit_count = toWide(buffer_size, text, &wide);
     _ = win32.SetBkMode(dc, win32.TRANSPARENT);
     _ = win32.SetTextColor(dc, toColorRef(color));
     _ = win32.TextOutW(dc, x, y, &wide, @intCast(unit_count));
 }
 
-/// UTF-8 to UTF-16 into `out`, truncating to `buf_size` bytes; returns the number of UTF-16 units written.
-fn toWide(comptime buf_size: usize, text: []const u8, out: *[buf_size]u16) usize {
-    const length = @min(text.len, buf_size);
+/// UTF-8 to UTF-16 into `out`, truncating to `buffer_size` bytes; returns the number of UTF-16 units written.
+fn toWide(comptime buffer_size: usize, text: []const u8, out: *[buffer_size]u16) usize {
+    const length = @min(text.len, buffer_size);
     if (length == 0) return 0;
-    const written = win32.MultiByteToWideChar(win32.CP_UTF8, 0, text.ptr, @intCast(length), out, @intCast(buf_size));
+    const written = win32.MultiByteToWideChar(win32.CP_UTF8, 0, text.ptr, @intCast(length), out, @intCast(buffer_size));
     return @intCast(@max(0, written));
 }
 

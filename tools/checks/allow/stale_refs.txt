@@ -53,5 +53,8 @@ device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
 was_maximized  # named to explain why no such state is kept
+stb_image  # the image decoder the Linux build uses for portraits and logos
+xdg  # xdg-open, the freedesktop launcher that opens links and folders on Linux
+MiB  # mebibyte, a unit
 # The app's command line.
 p  # the -p short form of --profile
