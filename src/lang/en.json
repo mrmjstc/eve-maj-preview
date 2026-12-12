@@ -1031,7 +1031,7 @@
   "Not saved: {key} is used by {holders}": "Not saved: {key} is used by {holders}",
   "Not saved: {key} is used by {holders} (+{count} more)": "Not saved: {key} is used by {holders} (+{count} more)",
   "Changes saved": "Changes saved",
-  "Browsing isn't on Linux yet; type the path instead": "Browsing isn't on Linux yet; type the path instead",
+  "No file picker found: install zenity or kdialog, or type the path": "No file picker found: install zenity or kdialog, or type the path",
   "Drawing regions isn't on Linux yet": "Drawing regions isn't on Linux yet",
   "Character '{name}'": "Character '{name}'",
   "Group '{name}' (forward)": "Group '{name}' (forward)",

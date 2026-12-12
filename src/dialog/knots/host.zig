@@ -7,6 +7,7 @@ const win32 = @import("../../platform/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
 const dialog_window = @import("../../platform/dialog_window.zig");
+const file_picker = @import("../../platform/file_picker.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
@@ -202,14 +203,15 @@ pub const Host = struct {
         self.browse(target, index, "Select Sound File");
     }
 
-    /// The pickers are Windows' own dialogs; Linux says to type the path instead.
+    /// Linux without kdialog or zenity says to type the path instead.
     fn browse(self: *Host, target: pickers_mod.Target, index: usize, title: []const u8) void {
-        if (builtin.os.tag != .windows) return self.showStatus(.info, "Browsing isn't on Linux yet; type the path instead", .{});
+        if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(target, index, title, self.native.hwnd, mailbox, @backingInt(Command.picked));
+        const owner: file_picker.Owner = if (builtin.os.tag == .windows) self.native.hwnd else self.native.window;
+        self.pickers.browse(self.io, target, index, title, owner, mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.

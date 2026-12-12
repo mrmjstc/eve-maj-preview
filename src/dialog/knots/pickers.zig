@@ -1,6 +1,6 @@
 //! Folder and file pickers, run on a thread of their own since a picker's modal loop on the main thread would stall the input hooks.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const file_picker = @import("../../platform/file_picker.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const lang = @import("../../lang/lang.zig");
 const detached = @import("../../util/detached.zig");
@@ -60,35 +60,35 @@ pub const Pickers = struct {
     }
 
     /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
-    pub fn browse(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    pub fn browse(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) void {
         if (self.is_busy.swap(true, .acq_rel)) return;
-        self.startPicker(target, index, title, owner, mailbox, command) catch |err| {
+        self.startPicker(io, target, index, title, owner, mailbox, command) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
             self.is_busy.store(false, .release);
         };
     }
 
     /// Copies the wording, since the language module is the main thread's.
-    fn startPicker(self: *Pickers, target: Target, index: usize, title: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) !void {
+    fn startPicker(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) !void {
         const shown_title = try self.allocator.dupe(u8, lang.text(title));
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
         errdefer self.allocator.free(file_type_name);
-        try detached.spawn(pickerThread, .{ self, target, index, shown_title, file_type_name, owner, mailbox, command });
+        try detached.spawn(pickerThread, .{ self, io, target, index, shown_title, file_type_name, owner, mailbox, command });
     }
 
     /// Owns `title` and `file_type_name`; shares only the allocator, the results and the posted event with the main thread.
-    fn pickerThread(self: *Pickers, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?win32.HWND, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    fn pickerThread(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) void {
         defer self.is_busy.store(false, .release);
         defer self.allocator.free(title);
         defer self.allocator.free(file_type_name);
         const shown = switch (target) {
-            .chatlog_dir, .gamelog_dir => win32.showFolderPicker(self.allocator, title, owner),
+            .chatlog_dir, .gamelog_dir => file_picker.showFolder(self.allocator, io, title, owner),
             .sound_file, .rule_sound_file => sound: {
                 var sounds_folder_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-                break :sound win32.showFilePicker(self.allocator, title, file_type_name, "*.wav;*.mp3", soundsFolderPath(&sounds_folder_buf), owner);
+                break :sound file_picker.showFile(self.allocator, io, title, file_type_name, "*.wav;*.mp3", soundsFolderPath(io, &sounds_folder_buf), owner);
             },
-            .import_file => win32.showFilePicker(self.allocator, title, file_type_name, "*.json;*.ini", null, owner),
+            .import_file => file_picker.showFile(self.allocator, io, title, file_type_name, "*.json;*.ini", null, owner),
         };
         const path = shown catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
@@ -107,14 +107,15 @@ pub const Pickers = struct {
     }
 };
 
-/// Null if the exe's folder can't be found, so the picker opens wherever Windows last left it.
-fn soundsFolderPath(buf: []u8) ?[]const u8 {
+/// Null if the exe's folder can't be found, so the picker opens where it last was, or the home folder on Linux.
+fn soundsFolderPath(io: std.Io, buf: []u8) ?[]const u8 {
     var executable_dir_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
+    const length = std.process.executableDirPath(io, &executable_dir_buf) catch |err| {
         slog.warn("Failed to resolve the executable directory for the sounds folder: {}", .{err});
         return null;
     };
-    return std.mem.print(buf, "{s}\\" ++ SOUNDS_FOLDER, .{executable_dir}) catch |err| {
+    const executable_dir = executable_dir_buf[0..length];
+    return std.mem.print(buf, "{s}" ++ std.Io.Dir.path.sep_str ++ SOUNDS_FOLDER, .{executable_dir}) catch |err| {
         slog.warn("Failed to build the sounds folder path under '{s}': {}", .{ executable_dir, err });
         return null;
     };
