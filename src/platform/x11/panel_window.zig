@@ -13,6 +13,7 @@ const win32 = @import("../win32.zig");
 const fonts = @import("../fonts.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const pointer_capture = @import("../pointer_capture.zig");
+const cursor = @import("../cursor.zig");
 const text = @import("../text.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
@@ -455,6 +456,9 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         else => {},
     }
     _ = entry.handler(entry.owner, decoded);
+    // X has no WM_SETCURSOR, so the cursor is picked again after each move, unless the move closed the panel.
+    if (decoded != .pointer_move or g_entries[slot] == null) return;
+    if (!entry.handler(entry.owner, .set_cursor)) cursor.reset(.fromInt(event.xany.window));
 }
 
 /// Whether `delivery` was a panel's timer, which it then hands to its owner.

@@ -73,6 +73,7 @@ pub const XC_crosshair: c_uint = 34;
 pub const XC_fleur: c_uint = 52;
 pub const XC_hand2: c_uint = 60;
 pub const XC_left_ptr: c_uint = 68;
+pub const XC_question_arrow: c_uint = 92;
 pub const XC_sb_h_double_arrow: c_uint = 108;
 pub const XC_sb_v_double_arrow: c_uint = 116;
 pub const XC_top_right_corner: c_uint = 136;
@@ -503,6 +504,7 @@ pub extern "X11" fn XUngrabKeyboard(display: *Display, time: Time) c_int;
 /// `shape`: one of the cursor font's glyphs, the XC_ constants.
 pub extern "X11" fn XCreateFontCursor(display: *Display, shape: c_uint) Cursor;
 pub extern "X11" fn XDefineCursor(display: *Display, window: Window, cursor: Cursor) c_int;
+pub extern "X11" fn XUndefineCursor(display: *Display, window: Window) c_int;
 pub extern "X11" fn XFreeCursor(display: *Display, cursor: Cursor) c_int;
 pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property: Atom) c_int;
 

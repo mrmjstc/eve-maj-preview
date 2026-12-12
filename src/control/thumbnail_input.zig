@@ -1,7 +1,7 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
-const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
+const cursor = @import("../platform/cursor.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -56,28 +56,25 @@ pub fn release(target: WindowId) void {
     if (click.source) |source| dispatchClick(source, click.modifier);
 }
 
-/// False when it's Default or fails to load, so Windows sets the class cursor.
-pub fn applyHoverCursor() bool {
-    // X11 has no set-cursor request to answer; the hover cursor isn't there yet.
-    if (builtin.os.tag != .windows) return false;
+/// False when it's Default or fails to load, so the window's own cursor shows.
+pub fn applyHoverCursor(window: WindowId) bool {
     const thumbnail_set = app.currentThumbnailSet() orelse return false;
-    const resource: win32.LPCSTR = switch (thumbnail_set.config.interaction.hover_cursor) {
+    const shape: cursor.Shape = switch (thumbnail_set.config.interaction.hover_cursor) {
         .default => return false,
-        .hand => win32.IDC_HAND,
-        .crosshair => win32.IDC_CROSS,
-        .move => win32.IDC_SIZEALL,
-        .help => win32.IDC_HELP,
+        .hand => .hand,
+        .crosshair => .crosshair,
+        .move => .move,
+        .help => .help,
     };
-    // SetCursor(null) hides the cursor, so a failed load must fall back to the class cursor.
-    const cursor = win32.LoadCursorA(null, resource) orelse return false;
-    _ = win32.SetCursor(cursor);
-    return true;
+    return cursor.show(window, shape);
 }
 
 /// X11's: the input on either of a thumbnail's windows, which ThumbnailSet.handleXEvent decoded.
 pub fn handleEvent(own: OwnWindow, event: WindowEvent) void {
     if (app.g_app) |running| running.wake();
     _ = handle(own, event);
+    // X has no WM_SETCURSOR, so the cursor is picked again after each move.
+    if (event == .pointer_move and !handle(own, .set_cursor)) cursor.reset(thumbnail_windows.idOf(own));
 }
 
 pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
@@ -204,8 +201,7 @@ fn handle(own: OwnWindow, event: WindowEvent) bool {
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
         .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
-        // X11 sends no cursor request; the hover cursor there is the windows' own.
-        .set_cursor => return applyHoverCursor(),
+        .set_cursor => return applyHoverCursor(thumbnail_windows.idOf(own)),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
     return true;

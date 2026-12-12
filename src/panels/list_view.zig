@@ -67,8 +67,8 @@ const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
 pub const RowInput = struct {
     press: *const fn (target: WindowId, source: WindowId) void,
     release: *const fn (target: WindowId) void,
-    /// False when Windows should set the class cursor.
-    apply_hover_cursor: *const fn () bool,
+    /// False when the window's own cursor should show.
+    apply_hover_cursor: *const fn (window: WindowId) bool,
 };
 
 /// What the list follows of the thumbnails; with no thumbnail set, it acts as if they're shown.
@@ -333,7 +333,7 @@ pub const ListWindow = struct {
                 self.row_input.press(self.panel.windowId(), source);
             },
             .left_release => self.row_input.release(self.panel.windowId()),
-            .set_cursor => return self.row_input.apply_hover_cursor(),
+            .set_cursor => return self.row_input.apply_hover_cursor(self.panel.windowId()),
             .capture_lost, .timer, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
         }
         return true;
