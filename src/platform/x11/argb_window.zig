@@ -47,6 +47,7 @@ pub const ArgbWindow = struct {
         errdefer _ = xlib.XDestroyWindow(connection.display, window);
         const gc = xlib.XCreateGC(connection.display, window, 0, null) orelse return error.CreateGcFailed;
         _ = xlib.XStoreName(connection.display, window, name);
+        connection.setAppClass(window);
         return .{ .window = window, .colormap = colormap, .gc = gc };
     }
 

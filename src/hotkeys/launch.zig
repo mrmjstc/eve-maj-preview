@@ -1,29 +1,33 @@
 //! Hotkeys that switch to another app or open a URL.
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
 const shell = @import("../platform/shell.zig");
+const window_id = @import("../platform/window_id.zig");
+const window_scan = @import("../platform/window_scan.zig");
 const config = @import("../config.zig");
 const global_config = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
 const paste_upload = @import("paste_upload.zig");
 const log = @import("../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
 const FindByExecutableContext = struct {
     executable_name: []const u8,
-    found: ?win32.HWND = null,
+    found: ?WindowId = null,
 };
 
 /// Clears `last_non_eve_foreground` if the window it names has since closed.
-pub fn returnToLastApp(last_non_eve_foreground: *?win32.HWND) void {
+pub fn returnToLastApp(last_non_eve_foreground: *?WindowId) void {
     const target = last_non_eve_foreground.* orelse {
         slog.debug("Return to last app hotkey pressed - no previous non-EVE window recorded", .{});
         return;
     };
 
-    if (!win32.isWindow(target)) {
+    if (!target.exists()) {
         slog.debug("Return to last app hotkey pressed - previous window no longer exists", .{});
         last_non_eve_foreground.* = null;
         return;
@@ -94,37 +98,50 @@ pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Glob
     shell.openUrl(url_hotkey.url) catch |err| slog.err("Failed to open URL '{s}': {}", .{ url_hotkey.url, err });
 }
 
-fn findByExecutableCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-    const context: *FindByExecutableContext = win32.lparamToPtr(FindByExecutableContext, lParam);
-    if (!win32.isWindowVisible(hwnd)) return win32.TRUE;
-
-    var executable_path_buf: [win32.MAX_PATH:0]u8 = undefined;
-    const executable_name = win32.windowExecutableName(hwnd, &executable_path_buf) orelse return win32.TRUE;
-    if (!std.ascii.eqlIgnoreCase(executable_name, context.executable_name)) return win32.TRUE;
-
-    context.found = hwnd;
-    return win32.FALSE;
+fn findByExecutable(context_pointer: *anyopaque, window: WindowId) void {
+    const context: *FindByExecutableContext = @ptrCast(@alignCast(context_pointer));
+    if (context.found != null or !window_scan.isShown(window)) return;
+    var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
+    const executable_name = executableName(window, &executable_path_buffer) orelse return;
+    if (std.ascii.eqlIgnoreCase(executable_name, context.executable_name)) context.found = window;
 }
 
-/// First visible top-level window (in Z-order, so effectively the frontmost) owned by executable_name.
-fn findWindowByExecutable(executable_name: []const u8) ?win32.HWND {
+/// The first shown top-level window `executable_name` runs, which is the frontmost where the OS lists them front to back.
+fn findWindowByExecutable(executable_name: []const u8) ?WindowId {
     var context: FindByExecutableContext = .{ .executable_name = executable_name };
-    _ = win32.EnumWindows(findByExecutableCallback, win32.ptrToLparam(&context));
+    window_scan.forEachTopLevel(&context, findByExecutable) catch |err| {
+        slog.warn("Failed to list the windows to find '{s}': {}", .{ executable_name, err });
+        return null;
+    };
     return context.found;
 }
 
-fn focusWindow(target: win32.HWND) void {
-    if (win32.isWindowIconic(target)) {
-        _ = win32.ShowWindowAsync(target, win32.SW_RESTORE);
+/// The program's file name without its folder; null if the process can't be queried.
+fn executableName(window: WindowId, buffer: *[window_scan.MAX_PATH_LENGTH:0]u8) ?[]const u8 {
+    const process_id = window_scan.processId(window);
+    if (process_id == 0) return null;
+    const path = window_scan.executablePath(process_id, buffer) orelse return null;
+    // A Wine program's is a Windows path, with backslashes even on Linux.
+    const name_start = if (std.mem.findLastAny(u8, path, "/\\")) |separator_index| separator_index + 1 else 0;
+    return path[name_start..];
+}
+
+/// Restored if it's minimized.
+fn focusWindow(target: WindowId) void {
+    if (builtin.os.tag != .windows) {
+        target.takeForeground() catch |err| slog.warn("Failed to bring the app's window forward: {}", .{err});
+        return;
     }
-    focus_grant.forceSetForegroundWindow(target, .{});
+    const hwnd = target.toHwnd();
+    if (win32.isWindowIconic(hwnd)) _ = win32.ShowWindowAsync(hwnd, win32.SW_RESTORE);
+    focus_grant.forceSetForegroundWindow(hwnd, .{});
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.
 fn foregroundAppIndex(apps: []const global_config.AppHotkey) ?usize {
-    const foreground = win32.GetForegroundWindow() orelse return null;
-    var executable_path_buf: [win32.MAX_PATH:0]u8 = undefined;
-    const executable_name = win32.windowExecutableName(foreground, &executable_path_buf) orelse return null;
+    const foreground = WindowId.foreground() orelse return null;
+    var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
+    const executable_name = executableName(foreground, &executable_path_buffer) orelse return null;
     for (apps, 0..) |app, index| {
         if (std.ascii.eqlIgnoreCase(app.executable_name, executable_name)) return index;
     }

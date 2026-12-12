@@ -34,6 +34,16 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
     return if (window == 0) null else window;
 }
 
+/// The desktop or one of its panels, by EWMH's window type.
+pub fn isDesktopShell(connection: *const Connection, window: xlib.Window) bool {
+    const types = connection.property(window, connection.atoms.net_wm_window_type, xlib.XA_ATOM) orelse return false;
+    defer types.free();
+    for (types.longs()) |window_type| {
+        if (window_type == connection.atoms.net_wm_window_type_desktop or window_type == connection.atoms.net_wm_window_type_dock) return true;
+    }
+    return false;
+}
+
 pub fn isMinimized(connection: *const Connection, window: xlib.Window) bool {
     return hasState(connection, window, connection.atoms.net_wm_state_hidden);
 }

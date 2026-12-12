@@ -93,6 +93,20 @@ pub const WindowId = enum(usize) {
         try window_manager.activate(connection, self.toInt());
     }
 
+    /// One of the app's own windows.
+    pub fn isOwn(self: WindowId) bool {
+        if (builtin.os.tag == .windows) return win32.isOwnProcessWindow(self.toHwnd());
+        const connection = x11_connection.current() orelse return false;
+        return connection.isOwnWindow(self.toInt());
+    }
+
+    /// The desktop, or on X11 a panel of the desktop's, which focus can land on without the user switching apps.
+    pub fn isDesktopShell(self: WindowId) bool {
+        if (builtin.os.tag == .windows) return win32.isDesktopShellWindow(self.toHwnd());
+        const connection = x11_connection.current() orelse return false;
+        return window_manager.isDesktopShell(connection, self.toInt());
+    }
+
     /// The window with focus, a client's or not; null when none has.
     pub fn foreground() ?WindowId {
         if (builtin.os.tag == .windows) return fromOptionalHwnd(win32.GetForegroundWindow());

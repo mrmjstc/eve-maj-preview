@@ -69,9 +69,15 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
     }
 }
 
-/// The window manager's clients, in its own order.
+/// The window manager's clients, front to back, or in its own order if it doesn't publish their stacking.
 pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, WindowId) void) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
+    if (connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW)) |stacking| {
+        defer stacking.free();
+        var it = std.mem.reverseIterator(stacking.longs());
+        while (it.next()) |window| visit(context, .fromInt(window));
+        return;
+    }
     const clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
     defer clients.free();
     for (clients.longs()) |window| visit(context, .fromInt(window));

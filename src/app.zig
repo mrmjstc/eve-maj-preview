@@ -745,10 +745,8 @@ pub const App = struct {
 
     /// For the panels' auto-hide; our own windows count, so the config dialog doesn't hide a panel being edited.
     fn isEveFocused(self: *const App) bool {
-        if (builtin.os.tag != .windows) return self.persistent.roster.contains(window_id.WindowId.foreground() orelse return false);
-        const foreground = win32.GetForegroundWindow() orelse return false;
-        if (win32.isOwnProcessWindow(foreground)) return true;
-        return self.persistent.roster.contains(.fromHwnd(foreground));
+        const foreground = window_id.WindowId.foreground() orelse return false;
+        return foreground.isOwn() or self.persistent.roster.contains(foreground);
     }
 
     fn deliverChatlogFindings(self: *App, findings: *const chatlog.Findings) void {
@@ -981,7 +979,7 @@ pub const App = struct {
                 .clear_notification_history => self.clearNotificationHistories(),
                 .toggle_map_panel => self.toggleMapPanel(),
                 .toggle_intel_panel => self.toggleIntelPanel(),
-                .return_to_last_app => if (builtin.os.tag == .windows) launch.returnToLastApp(&self.focus.last_non_eve_foreground) else slog.info("The Return to last app hotkey isn't on Linux yet", .{}),
+                .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
                 .suspend_hotkeys => {
                     const manager = self.rebuilt.hotkey_manager orelse {
                         slog.warn("Failed to suspend or resume hotkeys: the hotkey manager is being rebuilt", .{});

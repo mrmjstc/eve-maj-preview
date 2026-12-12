@@ -72,9 +72,8 @@ pub const Icon = struct {
         // The protocol's version, then its flags.
         const info = [2]c_ulong{ 0, XEMBED_MAPPED };
         _ = xlib.XChangeProperty(connection.display, window.window, xembed_info, xembed_info, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&info).ptr, info.len);
-        // The instance and class names, which trays name and remember icons by.
-        const class = "eve-maj-preview\x00EVE-Maj Preview\x00";
-        _ = xlib.XChangeProperty(connection.display, window.window, xlib.XA_WM_CLASS, xlib.XA_STRING, 8, xlib.PropModeReplace, class, class.len);
+        // Trays name and remember icons by it.
+        connection.setAppClass(window.window);
         // The size the tray's socket asks for, as it has no other.
         const hints: xlib.XSizeHints = .{ .flags = xlib.PMinSize, .min_width = START_SIZE, .min_height = START_SIZE };
         xlib.XSetWMNormalHints(connection.display, window.window, &hints);

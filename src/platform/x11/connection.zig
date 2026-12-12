@@ -1,4 +1,5 @@
 //! The app's one connection to the X server, the atoms it asks about, and reading window properties.
+const std = @import("std");
 const xlib = @import("xlib.zig");
 const log = @import("../../log.zig");
 
@@ -9,10 +10,16 @@ pub const ROOT_EVENT_MASK = xlib.PropertyChangeMask;
 
 /// Longest property read, in 32-bit units: far past a client list or a title.
 const MAX_PROPERTY_UNITS = 1024;
+/// dialog/knots/host.zig gives the settings window this name too.
+const APP_INSTANCE = "eve-maj-preview";
+/// WM_CLASS's instance and class names, each ended by a NUL, which desktops group and remember the app's windows by.
+const APP_CLASS = APP_INSTANCE ++ "\x00EVE-Maj Preview\x00";
 
 pub const Atoms = struct {
     net_active_window: xlib.Atom,
     net_client_list: xlib.Atom,
+    /// The same clients, bottom to top.
+    net_client_list_stacking: xlib.Atom,
     net_close_window: xlib.Atom,
     /// How far the window manager's frame reaches past a client on each side.
     net_frame_extents: xlib.Atom,
@@ -27,6 +34,9 @@ pub const Atoms = struct {
     net_wm_state_above: xlib.Atom,
     /// The compositor's per-window opacity, which the X server itself ignores.
     net_wm_window_opacity: xlib.Atom,
+    net_wm_window_type: xlib.Atom,
+    net_wm_window_type_desktop: xlib.Atom,
+    net_wm_window_type_dock: xlib.Atom,
     /// The current desktop's area without panels, for every desktop in turn.
     net_workarea: xlib.Atom,
     /// The app's own: the client a thumbnail window shows.
@@ -41,6 +51,7 @@ pub const Atoms = struct {
         return .{
             .net_active_window = xlib.XInternAtom(display, "_NET_ACTIVE_WINDOW", 0),
             .net_client_list = xlib.XInternAtom(display, "_NET_CLIENT_LIST", 0),
+            .net_client_list_stacking = xlib.XInternAtom(display, "_NET_CLIENT_LIST_STACKING", 0),
             .net_close_window = xlib.XInternAtom(display, "_NET_CLOSE_WINDOW", 0),
             .net_frame_extents = xlib.XInternAtom(display, "_NET_FRAME_EXTENTS", 0),
             .net_moveresize_window = xlib.XInternAtom(display, "_NET_MOVERESIZE_WINDOW", 0),
@@ -53,6 +64,9 @@ pub const Atoms = struct {
             .net_wm_state_maximized_vert = xlib.XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", 0),
             .net_wm_state_above = xlib.XInternAtom(display, "_NET_WM_STATE_ABOVE", 0),
             .net_wm_window_opacity = xlib.XInternAtom(display, "_NET_WM_WINDOW_OPACITY", 0),
+            .net_wm_window_type = xlib.XInternAtom(display, "_NET_WM_WINDOW_TYPE", 0),
+            .net_wm_window_type_desktop = xlib.XInternAtom(display, "_NET_WM_WINDOW_TYPE_DESKTOP", 0),
+            .net_wm_window_type_dock = xlib.XInternAtom(display, "_NET_WM_WINDOW_TYPE_DOCK", 0),
             .net_workarea = xlib.XInternAtom(display, "_NET_WORKAREA", 0),
             .source_window = xlib.XInternAtom(display, "_EVE_MAJ_SOURCE_WINDOW", 0),
             .utf8_string = xlib.XInternAtom(display, "UTF8_STRING", 0),
@@ -146,6 +160,19 @@ pub const Connection = struct {
         var border_width: c_uint = 0;
         var depth: c_uint = 0;
         return xlib.XGetGeometry(self.display, window, &root, &x, &y, &width, &height, &border_width, &depth) != 0;
+    }
+
+    pub fn setAppClass(self: *const Connection, window: xlib.Window) void {
+        _ = xlib.XChangeProperty(self.display, window, xlib.XA_WM_CLASS, xlib.XA_STRING, 8, xlib.PropModeReplace, APP_CLASS, APP_CLASS.len);
+    }
+
+    /// Whether `window` has the app's WM_CLASS, as every window it shows does.
+    pub fn isOwnWindow(self: *const Connection, window: xlib.Window) bool {
+        const class = self.property(window, xlib.XA_WM_CLASS, xlib.XA_STRING) orelse return false;
+        defer class.free();
+        const names = class.bytes();
+        const instance_end = std.mem.findScalar(u8, names, 0) orelse names.len;
+        return std.mem.eql(u8, names[0..instance_end], APP_INSTANCE);
     }
 
     /// Null if it's missing, empty, or not of `wanted_type` (AnyPropertyType takes any).

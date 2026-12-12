@@ -24,7 +24,7 @@ pub const Tracker = struct {
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
     synced: ?WindowId = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
-    last_non_eve_foreground: ?win32.HWND = null,
+    last_non_eve_foreground: ?WindowId = null,
 
     pub fn start(self: *Tracker) void {
         self.foreground_hook = win32.setWinEventHook(win32.EVENT_SYSTEM_FOREGROUND, foregroundProc);
@@ -107,7 +107,15 @@ pub fn onForegroundChanged(app: *App) void {
     // Now rather than at the next tick, so keys reach an app brought forward at once.
     if (app.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(app.scout.getWindows());
     const window = WindowId.foreground() orelse return;
+    noteOtherApp(app, window);
     followForeground(app, window);
+}
+
+/// For the return-to-last-app hotkey: remembers `window` unless it's a client's, ours or the desktop shell's.
+fn noteOtherApp(app: *App, window: WindowId) void {
+    if (app.persistent.roster.contains(window) or scout.matchesFilters(app.store.saved.window_filters.items, window)) return;
+    if (window.isOwn() or window.isDesktopShell()) return;
+    app.focus.last_non_eve_foreground = window;
 }
 
 /// A client takes focus up; any other window starts the auto-hide, unless it's a client a scan hasn't found yet.
@@ -162,8 +170,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWN
     const window: WindowId = .fromHwnd(hwnd);
     if (!app.persistent.roster.isEveClient(window)) focus_grant.unlock();
 
-    const is_other_app = !app.persistent.roster.contains(window) and !scout.matchesFilters(app.store.saved.window_filters.items, window);
-    if (is_other_app and !win32.isOwnProcessWindow(hwnd) and !win32.isDesktopShellWindow(hwnd)) app.focus.last_non_eve_foreground = hwnd;
+    noteOtherApp(app, window);
     followForeground(app, window);
 }
 

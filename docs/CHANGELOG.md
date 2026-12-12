@@ -17,6 +17,7 @@
 - Linux: hover cursor over thumbnails and Client List rows
 - Linux: mouse button, wheel and bare modifier hotkeys
 - Linux: Require EVE Focus lets hotkeys reach other apps
+- Linux: app hotkeys and Return to Last App
 
 ### Fixed
 - --config and --profile work on Linux
