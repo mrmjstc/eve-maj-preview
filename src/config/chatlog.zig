@@ -66,6 +66,36 @@ pub const Chatlog = struct {
         return config;
     }
 
+    /// Whether either log folder is unset or doesn't exist.
+    pub fn hasMissingDir(self: *const Chatlog, io: std.Io) bool {
+        return !isDirPresent(io, self.chatlog_dir) or !isDirPresent(io, self.gamelog_dir);
+    }
+
+    /// Points each missing log folder at the Wine prefix process `process_id` logs into, once EVE has logged there; true if one changed.
+    pub fn followClient(self: *Chatlog, allocator: std.mem.Allocator, io: std.Io, process_id: u32) !bool {
+        if (builtin.os.tag == .windows) return false;
+        const home = files.environmentVariable("HOME") orelse {
+            slog.warn("Failed to follow a client's log folders: HOME isn't set", .{});
+            return false;
+        };
+        const documents_dir = try wine_documents.findForProcess(allocator, process_id, home) orelse return false;
+        defer allocator.free(documents_dir);
+        const chatlog_changed = try followDir(allocator, io, &self.chatlog_dir, documents_dir, "Chatlogs");
+        const gamelog_changed = try followDir(allocator, io, &self.gamelog_dir, documents_dir, "Gamelogs");
+        return chatlog_changed or gamelog_changed;
+    }
+
+    fn followDir(allocator: std.mem.Allocator, io: std.Io, dir: *[]const u8, documents_dir: []const u8, name: []const u8) !bool {
+        if (isDirPresent(io, dir.*)) return false;
+        const client_dir = try std.Io.Dir.path.join(allocator, &.{ documents_dir, "EVE", "logs", name });
+        if (std.mem.eql(u8, client_dir, dir.*)) {
+            allocator.free(client_dir);
+            return false;
+        }
+        replaceDir(allocator, dir, client_dir);
+        return true;
+    }
+
     fn replaceDir(allocator: std.mem.Allocator, dir: *[]const u8, new_dir: []const u8) void {
         allocator.free(dir.*);
         dir.* = new_dir;
@@ -80,6 +110,15 @@ fn eveDocumentsDir(allocator: std.mem.Allocator) !?[]u8 {
         return null;
     };
     return try wine_documents.find(allocator, .{ .home = home, .wine_prefix = files.environmentVariable("WINEPREFIX"), .user = files.environmentVariable("USER") });
+}
+
+fn isDirPresent(io: std.Io, path: []const u8) bool {
+    if (path.len == 0) return false;
+    std.Io.Dir.cwd().access(io, path, .{}) catch |err| {
+        if (err != error.FileNotFound) slog.warn("Failed to check the log folder '{s}': {}", .{ path, err });
+        return false;
+    };
+    return true;
 }
 
 /// Asks the shell, since OneDrive can redirect Documents; EVE logs wherever this resolves.

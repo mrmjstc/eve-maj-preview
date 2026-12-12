@@ -13,6 +13,7 @@
 - Linux: Browse buttons, through kdialog or zenity
 - Linux: draw thumbnail space regions
 - Linux: one instance; launching it again opens its settings
+- Linux: log folders found in any Steam library, Lutris or Bottles prefix, or a running client's prefix
 
 ### Fixed
 - --config and --profile work on Linux

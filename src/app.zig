@@ -229,6 +229,8 @@ pub const App = struct {
                 };
             }
         }
+        // Clients already running never show up in a tick's changes.
+        self.followClientLogFolders(self.scout.getWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
         self.wake();
@@ -504,8 +506,38 @@ pub const App = struct {
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
         self.checkOrePrices(scout_result.windows, tick_start);
+        if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);
         self.publishState();
+    }
+
+    /// Off Windows, EVE's Wine prefix is a guess until a client runs; waits while the settings window is open, whose Save would undo it.
+    fn followClientLogFolders(self: *App, windows: []const scout_mod.EveWindow) void {
+        if (builtin.os.tag == .windows) return;
+        if (self.dialog) |dialog| {
+            if (dialog.is_open()) return;
+        }
+        if (!self.global_settings.chatlog.hasMissingDir(self.io)) return;
+        var draft = self.global_settings.clone(self.allocator) catch |err| {
+            slog.warn("Failed to copy the settings to follow a client's log folders: {}", .{err});
+            return;
+        };
+        defer draft.deinit();
+        for (windows) |window| {
+            const changed = draft.chatlog.followClient(self.allocator, self.io, window.process_id) catch |err| {
+                slog.warn("Failed to find the log folders of process {d}: {}", .{ window.process_id, err });
+                continue;
+            };
+            if (changed) break;
+        } else return;
+        slog.info("Following a client's log folders: '{s}' and '{s}'", .{ draft.chatlog.chatlog_dir, draft.chatlog.gamelog_dir });
+        restart.run(self, null, &draft) catch |err| {
+            slog.err("Failed to switch to a client's log folders: {}", .{err});
+            return;
+        };
+        self.global_settings.save(self.io) catch |err| {
+            slog.err("Failed to save the client's log folders: {}", .{err});
+        };
     }
 
     /// First, since every later phase reads the roster it syncs.
