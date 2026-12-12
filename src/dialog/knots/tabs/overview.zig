@@ -8,6 +8,7 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
+const performance = @import("performance.zig");
 const setup = @import("../setup.zig");
 const tab = @import("../tab.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -205,6 +206,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 fn whatsOn(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "What's On", "Turn a feature on or off here; its settings are on its own tab.", &style.section);
     for (std.enums.values(Feature)) |feature| {
+        if (feature == .cpu_priority and !performance.HAS_CPU_PRIORITY) continue;
         var is_on = isOn(window, feature);
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
         const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().label())});

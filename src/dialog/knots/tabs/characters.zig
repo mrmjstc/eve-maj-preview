@@ -13,6 +13,7 @@ const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const performance = @import("performance.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -43,8 +44,9 @@ const POSITION_FLAGS = [_]Flag{
 const EXCLUSION_FLAGS = [_]Flag{
     .{ .field = "exclude_from_minimize", .label = "Exclude from Auto-Minimize", .hint = "This client is never minimized automatically." },
     .{ .field = "exclude_from_close_all", .label = "Exclude from Close All", .hint = "The Close All hotkey leaves this client open." },
+} ++ if (performance.HAS_CPU_PRIORITY) [_]Flag{
     .{ .field = "exclude_from_cpu_priority", .label = "Exclude from CPU Priority", .hint = "CPU Priority never lowers this client or puts it in efficiency mode." },
-};
+} else [_]Flag{};
 const ALERT_FLAGS = [_]Flag{
     .{ .field = "notifications_muted", .label = "Mute Alerts", .hint = "No alerts for this character at all." },
     .{ .field = "exclude_from_chat_alerts", .label = "Exclude from Chat Alerts", .hint = "This client never receives chat alerts." },
