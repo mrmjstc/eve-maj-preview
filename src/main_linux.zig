@@ -15,6 +15,7 @@ const panel_window = @import("platform/panel_window.zig");
 const region_window = @import("platform/region_window.zig");
 const dialog_window = @import("platform/dialog_window.zig");
 const app_mod = @import("app.zig");
+const arguments = @import("arguments.zig");
 const config = @import("config.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const focus = @import("control/focus.zig");
@@ -86,6 +87,22 @@ fn mainImpl(init: std.process.Init) !void {
     config.setEnvironMap(init.environ_map);
     setCwdToExecutableDir(init.io);
     config.migrateLegacyLayout(init.io);
+    // toSlice's result spans several allocations, so it takes an arena.
+    var args_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer args_arena.deinit();
+    const parsed = arguments.parse(try init.minimal.args.toSlice(args_arena.allocator()));
+    if (parsed.protocol_url) |protocol_url| {
+        slog.warn("Failed to forward '{s}': protocol links aren't handled on Linux", .{protocol_url});
+        return;
+    }
+    if (parsed.invalid) |invalid| {
+        switch (invalid) {
+            .missing_profile_name => slog.err("Failed to parse arguments: --profile needs a profile name", .{}),
+            .unknown => |arg| slog.err("Failed to parse arguments: unknown argument '{s}'", .{arg}),
+        }
+        return error.InvalidArguments;
+    }
+
     slog.info("EVE-Maj Preview v{s} for Linux", .{build_options.version});
 
     http_client.startProcess();
@@ -110,7 +127,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer sound.shutdown();
     defer tts.shutdown();
 
-    var app: App = .init(allocator, init.io, {}, try loadFromDisk(allocator, init.io));
+    var app: App = .init(allocator, init.io, {}, try loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -128,6 +145,10 @@ fn mainImpl(init: std.process.Init) !void {
 
     try app.start(loop.mailbox(), null);
     listenForExitSignals();
+
+    const is_first_run = app.global_settings.isFirstRun();
+    if (is_first_run) slog.info("First run, opening the configuration window", .{});
+    if (parsed.should_open_config or is_first_run) knots_host.open();
 
     while (!app.has_exit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
 }
@@ -149,8 +170,8 @@ fn onExitSignal(_: std.posix.SIG) callconv(.c) void {
     g_has_exit_signal.store(true, .release);
 }
 
-/// Without a --profile argument yet, the last used profile loads.
-fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io) !app_mod.Loaded {
+/// `profile_arg`: the --profile argument; without one, the last used profile loads.
+fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
     var global_settings: config.Global = try .load(allocator, io);
     errdefer global_settings.deinit();
     // First, so everything after it logs at the chosen level.
@@ -161,7 +182,7 @@ fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io) !app_mod.Loaded {
     errdefer character_ids.deinit();
 
     const last_used = global_settings.last_used_profile;
-    const profile_name = if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
+    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
     const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
     return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
