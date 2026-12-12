@@ -10,7 +10,6 @@ const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
-const vk = @import("../virtual_keys.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
@@ -264,7 +263,7 @@ fn captureInput(event: *const xlib.XEvent) ?CaptureInput {
         xlib.KeyPress, xlib.KeyRelease => {
             var key_event = event.xkey;
             const keysym: u32 = @truncate(xlib.XLookupKeysym(&key_event, 0));
-            const code = modifierVk(keysym) orelse keysyms.vkFor(keysym) orelse return null;
+            const code = keysyms.modifierVk(keysym) orelse keysyms.vkFor(keysym) orelse return null;
             if (event.type == xlib.KeyPress) return .{ .key_down = .{ .key = code, .is_extended = false } };
             return .{ .key_up = .{ .key = code, .is_fake_shift = false } };
         },
@@ -274,22 +273,10 @@ fn captureInput(event: *const xlib.XEvent) ?CaptureInput {
             else => null,
         },
         xlib.ButtonRelease => return switch (event.xbutton.button) {
-            2 => .{ .button_up = vk.VK_MBUTTON },
-            8 => .{ .button_up = vk.VK_XBUTTON1 },
-            9 => .{ .button_up = vk.VK_XBUTTON2 },
-            else => null,
+            // The wheel's notches were taken at their press.
+            xlib.Button4, xlib.Button5 => null,
+            else => .{ .button_up = keysyms.vkForButton(event.xbutton.button) orelse return null },
         },
         else => return null,
     }
-}
-
-/// The generic code Windows reports for a modifier key, either side; null for any other keysym.
-fn modifierVk(keysym: u32) ?u32 {
-    return switch (keysym) {
-        0xffe1, 0xffe2 => vk.VK_SHIFT,
-        0xffe3, 0xffe4 => vk.VK_CONTROL,
-        0xffe9, 0xffea => vk.VK_MENU,
-        0xffeb, 0xffec => vk.VK_LWIN,
-        else => null,
-    };
 }

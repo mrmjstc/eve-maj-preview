@@ -442,6 +442,8 @@ pub extern "X11" fn XNextEvent(display: *Display, event: *XEvent) c_int;
 pub extern "X11" fn XSendEvent(display: *Display, window: Window, propagate: Bool, event_mask: c_long, event: *XEvent) c_int;
 pub extern "X11" fn XGrabKey(display: *Display, keycode: c_int, modifiers: c_uint, grab_window: Window, owner_events: Bool, pointer_mode: c_int, keyboard_mode: c_int) c_int;
 pub extern "X11" fn XUngrabKey(display: *Display, keycode: c_int, modifiers: c_uint, grab_window: Window) c_int;
+pub extern "X11" fn XGrabButton(display: *Display, button: c_uint, modifiers: c_uint, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: Cursor) c_int;
+pub extern "X11" fn XUngrabButton(display: *Display, button: c_uint, modifiers: c_uint, grab_window: Window) c_int;
 pub extern "X11" fn XKeysymToKeycode(display: *Display, keysym: KeySym) KeyCode;
 pub extern "X11" fn XkbSetDetectableAutoRepeat(display: *Display, detectable: Bool, supported: ?*Bool) Bool;
 pub extern "X11" fn XSync(display: *Display, discard: Bool) c_int;

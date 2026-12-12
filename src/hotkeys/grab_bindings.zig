@@ -1,4 +1,4 @@
-//! Keyboard hotkeys on X11, grabbed on the main thread's connection rather than hooked on a thread of their own; matches post hotkey events as hooks.zig's do.
+//! Keyboard and mouse hotkeys on X11, grabbed on the main thread's connection rather than hooked on a thread of their own; matches post hotkey events as hooks.zig's do.
 const std = @import("std");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
@@ -73,9 +73,12 @@ pub fn deinit() void {
     g_bindings.deinit(allocator);
 }
 
-/// Posts a grabbed key's press as its hotkey; the main loop hands it every X event.
+/// Posts a grabbed key's or button's press as its hotkey; the main loop hands it every X event.
 pub fn handleEvent(event: *const xlib.XEvent) void {
     const press = g_grabs.decode(event) orelse return;
+    if (press.is_modifier) {
+        if (connection_mod.current()) |connection| key_grabs.passOnKeyboard(connection);
+    }
     const id = press_rules.bindingFor(&g_bindings, press.vk_code, press.modifiers, g_requires_exact_modifiers) orelse return;
     const mailbox = g_mailbox orelse return;
     events.AppEvent.post(.{ .hotkey = .{ .id = id, .is_repeat = press.is_repeat } }, mailbox) catch |err| slog.warn("Failed to post hotkey {d}: {}", .{ id, err });

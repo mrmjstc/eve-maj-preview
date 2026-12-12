@@ -1,4 +1,4 @@
-//! The X11 keysym for each Windows virtual-key code a hotkey can be saved with, and the code for a keysym a key press reports; no I/O.
+//! The X11 keysym or button for each Windows virtual-key code a hotkey can be saved with, and the code for a keysym or button X11 reports; no I/O.
 const std = @import("std");
 const vk = @import("../virtual_keys.zig");
 
@@ -58,7 +58,24 @@ const NAMED: []const struct { vk_code: u32, keysym: u32 } = &.{
     .{ .vk_code = vk.VK_MEDIA_NEXT_TRACK, .keysym = 0x1008ff17 },
 };
 
-/// Null for a key X11 can't grab on its own, such as a bare modifier, a mouse button or a key with no keysym.
+/// A modifier's two keys, left then right, each with its own keysym.
+const MODIFIERS: []const struct { vk_code: u32, keysyms: [2]u32 } = &.{
+    .{ .vk_code = vk.VK_SHIFT, .keysyms = .{ 0xffe1, 0xffe2 } },
+    .{ .vk_code = vk.VK_CONTROL, .keysyms = .{ 0xffe3, 0xffe4 } },
+    .{ .vk_code = vk.VK_MENU, .keysyms = .{ 0xffe9, 0xffea } },
+    .{ .vk_code = vk.VK_LWIN, .keysyms = .{ 0xffeb, 0xffec } },
+};
+
+/// X11 numbers the wheel as buttons 4 and 5, each notch a press, and the side buttons after it.
+const BUTTONS: []const struct { vk_code: u32, button: c_uint } = &.{
+    .{ .vk_code = vk.VK_MBUTTON, .button = 2 },
+    .{ .vk_code = vk.VK_WHEELUP, .button = 4 },
+    .{ .vk_code = vk.VK_WHEELDOWN, .button = 5 },
+    .{ .vk_code = vk.VK_XBUTTON1, .button = 8 },
+    .{ .vk_code = vk.VK_XBUTTON2, .button = 9 },
+};
+
+/// Null for a code with no single keysym, such as a bare modifier, a mouse button or a key X11 has no name for.
 pub fn forVk(vk_code: u32) ?u32 {
     switch (vk_code) {
         'A'...'Z' => return vk_code - 'A' + 'a',
@@ -88,6 +105,38 @@ pub fn vkFor(keysym: u32) ?u32 {
     return null;
 }
 
+/// Both keys' keysyms for a bare modifier's generic code, as Windows saves either side's; null for any other code.
+pub fn forModifierVk(vk_code: u32) ?[2]u32 {
+    for (MODIFIERS) |modifier| {
+        if (modifier.vk_code == vk_code) return modifier.keysyms;
+    }
+    return null;
+}
+
+/// The generic code Windows reports for a modifier key, either side; null for any other keysym.
+pub fn modifierVk(keysym: u32) ?u32 {
+    for (MODIFIERS) |modifier| {
+        if (std.mem.findScalar(u32, &modifier.keysyms, keysym) != null) return modifier.vk_code;
+    }
+    return null;
+}
+
+/// Null for a code that isn't a mouse button or wheel direction a hotkey can bind.
+pub fn buttonForVk(vk_code: u32) ?c_uint {
+    for (BUTTONS) |entry| {
+        if (entry.vk_code == vk_code) return entry.button;
+    }
+    return null;
+}
+
+/// Null for a button no hotkey can bind, such as the left or right.
+pub fn vkForButton(button: c_uint) ?u32 {
+    for (BUTTONS) |entry| {
+        if (entry.button == button) return entry.vk_code;
+    }
+    return null;
+}
+
 const testing = std.testing;
 
 test "letters map to their lowercase keysym, and digits to their own" {
@@ -101,10 +150,27 @@ test "function and numpad keys count from their first" {
     try testing.expectEqual(0xffb5, forVk(vk.VK_NUMPAD0 + 5));
 }
 
-test "bare modifiers and mouse buttons have no keysym to grab" {
+test "bare modifiers and mouse buttons have no single keysym" {
     try testing.expectEqual(null, forVk(vk.VK_SHIFT));
     try testing.expectEqual(null, forVk(vk.VK_LWIN));
     try testing.expectEqual(null, forVk(vk.VK_XBUTTON1));
+}
+
+test "a bare modifier grabs both of its keys, and either maps back to it" {
+    const shift_keysyms = forModifierVk(vk.VK_SHIFT) orelse return error.TestUnexpectedResult;
+    for (shift_keysyms) |keysym| try testing.expectEqual(vk.VK_SHIFT, modifierVk(keysym));
+    try testing.expectEqual(vk.VK_LWIN, modifierVk(0xffec));
+    try testing.expectEqual(null, forModifierVk('A'));
+    try testing.expectEqual(null, modifierVk('a'));
+}
+
+test "mouse buttons and wheel directions map to X11's buttons and back" {
+    try testing.expectEqual(2, buttonForVk(vk.VK_MBUTTON));
+    try testing.expectEqual(4, buttonForVk(vk.VK_WHEELUP));
+    try testing.expectEqual(9, buttonForVk(vk.VK_XBUTTON2));
+    for (BUTTONS) |entry| try testing.expectEqual(entry.vk_code, vkForButton(entry.button));
+    try testing.expectEqual(null, buttonForVk(vk.VK_LBUTTON));
+    try testing.expectEqual(null, vkForButton(1));
 }
 
 test "a letter's keysym maps back to its capital's code, either case" {

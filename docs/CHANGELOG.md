@@ -15,6 +15,7 @@
 - Linux: one instance; launching it again opens its settings
 - Linux: log folders found in any Steam library, Lutris or Bottles prefix, or a running client's prefix
 - Linux: hover cursor over thumbnails and Client List rows
+- Linux: mouse button, wheel and bare modifier hotkeys
 
 ### Fixed
 - --config and --profile work on Linux
