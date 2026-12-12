@@ -7,6 +7,7 @@ const popup_window = @import("popup_window.zig");
 const thumbnail_windows = @import("thumbnail_windows.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
+const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
 const fonts = @import("../fonts.zig");
@@ -89,6 +90,7 @@ pub const PanelWindow = struct {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const window: ArgbWindow = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.right - rect.left, .height = rect.bottom - rect.top }, title, .popup);
+        ceiling.keepClear(connection, window.window);
         return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
     }
 
@@ -118,6 +120,7 @@ pub const PanelWindow = struct {
             .settled = .{ .width = width, .height = height },
         };
         panel.setMinimumSize(1, 1);
+        if (is_topmost) window_manager.setAbove(connection, window.window, true) catch |err| slog.warn("Failed to keep the panel on top: {}", .{err});
         return panel;
     }
 
@@ -197,6 +200,7 @@ pub const PanelWindow = struct {
         self.font.deinit(self.allocator);
         self.small_font.deinit(self.allocator);
         const connection = connection_mod.current() orelse return;
+        ceiling.forget(connection, self.window.window);
         self.window.destroy(connection);
     }
 
@@ -224,11 +228,17 @@ pub const PanelWindow = struct {
         _ = xlib.XMoveWindow(connection.display, self.window.window, x, y);
     }
 
-    /// Raised as it turns on, since the window manager doesn't stack the app's own windows.
+    /// A popup is raised as it turns on, as the window manager doesn't stack it; a managed window is kept above by the window manager.
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
-        self.raiseTopmost();
+        switch (self.kind) {
+            .popup => self.raiseTopmost(),
+            .managed => {
+                const connection = connection_mod.current() orelse return;
+                window_manager.setAbove(connection, self.window.window, is_topmost) catch |err| slog.warn("Failed to change whether the panel stays on top: {}", .{err});
+            },
+        }
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {

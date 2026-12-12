@@ -16,6 +16,8 @@ pub const Picture = XID;
 pub const Damage = XID;
 pub const XserverRegion = XID;
 pub const GC = *opaque {};
+/// Names a table of XSaveContext's, kept on the client side.
+pub const XContext = c_int;
 
 pub const None: XID = 0;
 pub const Success = 0;
@@ -33,9 +35,11 @@ pub const ButtonRelease = 5;
 pub const MotionNotify = 6;
 pub const LeaveNotify = 8;
 pub const Expose = 12;
+pub const CreateNotify = 16;
 pub const DestroyNotify = 17;
 pub const UnmapNotify = 18;
 pub const MapNotify = 19;
+pub const ReparentNotify = 21;
 pub const ConfigureNotify = 22;
 pub const PropertyNotify = 28;
 pub const ClientMessage = 33;
@@ -70,6 +74,7 @@ pub const CWColormap: c_ulong = 1 << 13;
 pub const CWBackPixel: c_ulong = 1 << 1;
 pub const CWOverrideRedirect: c_ulong = 1 << 9;
 pub const CWEventMask: c_ulong = 1 << 11;
+pub const IsUnmapped = 0;
 pub const IsViewable = 2;
 pub const PropModeReplace = 0;
 pub const ShapeBounding = 0;
@@ -413,6 +418,14 @@ pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: 
 pub extern "X11" fn XResizeWindow(display: *Display, window: Window, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XMoveResizeWindow(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XRaiseWindow(display: *Display, window: Window) c_int;
+/// `children` comes back bottom to top, freed with XFree.
+pub extern "X11" fn XQueryTree(display: *Display, window: Window, root: *Window, parent: *Window, children: *?[*]Window, child_count: *c_uint) Status;
+/// XUniqueContext, which the header defines as this.
+pub extern "X11" fn XrmUniqueQuark() XContext;
+pub extern "X11" fn XSaveContext(display: *Display, resource: XID, context: XContext, data: ?*const anyopaque) c_int;
+/// 0 once found.
+pub extern "X11" fn XFindContext(display: *Display, resource: XID, context: XContext, data: *?*anyopaque) c_int;
+pub extern "X11" fn XDeleteContext(display: *Display, resource: XID, context: XContext) c_int;
 pub extern "X11" fn XSetWindowBackground(display: *Display, window: Window, background_pixel: c_ulong) c_int;
 pub extern "X11" fn XClearArea(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, exposures: Bool) c_int;
 pub extern "X11" fn XChangeProperty(display: *Display, window: Window, property: Atom, type: Atom, format: c_int, mode: c_int, data: [*]const u8, element_count: c_int) c_int;

@@ -4,6 +4,7 @@ const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
+const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
@@ -78,6 +79,7 @@ pub const DialogWindow = struct {
 
     /// Once the window has closed.
     pub fn detach(self: *DialogWindow) void {
+        ceiling.set(null);
         self.window = null;
     }
 
@@ -114,6 +116,8 @@ pub const DialogWindow = struct {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         window_manager.setAbove(connection, window, is_enabled) catch |err| slog.warn("Failed to keep the configuration window on top: {}", .{err});
+        // Thumbnails and panels would otherwise cover it.
+        ceiling.set(if (is_enabled) window else null);
     }
 
     /// Restarts it if it's running; each firing reaches the route as a timer event with `id`, through the main loop and handleTimer.

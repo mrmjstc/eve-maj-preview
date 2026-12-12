@@ -8,6 +8,7 @@ const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
+const ceiling = @import("platform/x11/ceiling.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
 const dialog_window = @import("platform/dialog_window.zig");
@@ -47,6 +48,7 @@ const MainLoop = struct {
 
     /// Until a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra` is ready, whose `revents` it fills in; then handles what came.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
+        ceiling.settle(self.connection);
         self.connection.flush();
         var watched: [1 + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
@@ -201,6 +203,7 @@ fn deliver(app: *App, delivery: Delivery) void {
 }
 
 fn onXEvent(event: *const xlib.XEvent) void {
+    if (ceiling.handleEvent(event)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     grab_bindings.handleEvent(event);

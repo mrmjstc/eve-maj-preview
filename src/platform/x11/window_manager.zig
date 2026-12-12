@@ -1,4 +1,5 @@
 //! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized or maximized, and activating, minimizing, maximizing, moving, resizing or closing one.
+const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
@@ -64,6 +65,18 @@ pub fn toggleMaximized(connection: *const Connection, window: xlib.Window) !void
 
 /// Keeps it above other windows, or stops keeping it there.
 pub fn setAbove(connection: *const Connection, window: xlib.Window, is_above: bool) !void {
+    var attributes: xlib.XWindowAttributes = undefined;
+    if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0) return error.GetAttributesFailed;
+    // The window manager reads an unmapped window's states as it maps it, and ignores requests until then.
+    if (attributes.map_state == xlib.IsUnmapped) {
+        if (!is_above) {
+            _ = xlib.XDeleteProperty(connection.display, window, connection.atoms.net_wm_state);
+            return;
+        }
+        const states = [_]xlib.Atom{connection.atoms.net_wm_state_above};
+        _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_state, xlib.XA_ATOM, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&states).ptr, states.len);
+        return;
+    }
     const action: c_long = if (is_above) STATE_ADD else STATE_REMOVE;
     try sendToWindowManager(connection, window, connection.atoms.net_wm_state, .{ action, @intCast(connection.atoms.net_wm_state_above), 0, SOURCE_PAGER, 0 });
 }

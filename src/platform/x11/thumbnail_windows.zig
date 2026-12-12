@@ -5,6 +5,7 @@ const connection_mod = @import("connection.zig");
 const argb_window = @import("argb_window.zig");
 const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
+const ceiling = @import("ceiling.zig");
 const win32 = @import("../win32.zig");
 const monitor_id = @import("../monitor_id.zig");
 const text = @import("../text.zig");
@@ -43,6 +44,8 @@ pub const Pair = struct {
         errdefer popup_window.destroy(connection, picture);
         const overlay: ArgbWindow = try .create(connection, position, options.size, title.ptr, .popup);
         const pair: Pair = .{ .picture = picture, .overlay = overlay };
+        ceiling.keepClear(connection, picture);
+        ceiling.keepClear(connection, overlay.window);
         if (options.source) |source| {
             const value: c_ulong = source.toInt();
             pair.setOnBoth(connection.atoms.source_window, xlib.XA_WINDOW, value);
@@ -54,6 +57,8 @@ pub const Pair = struct {
 
     pub fn destroy(self: *const Pair) void {
         const connection = connection_mod.current() orelse return;
+        ceiling.forget(connection, self.picture);
+        ceiling.forget(connection, self.overlay.window);
         self.overlay.destroy(connection);
         popup_window.destroy(connection, self.picture);
     }

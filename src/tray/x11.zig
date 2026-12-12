@@ -7,6 +7,7 @@ const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const ceiling = @import("../platform/x11/ceiling.zig");
 const text = @import("../platform/text.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
@@ -221,6 +222,8 @@ const Menu = struct {
         const area = monitors.monitorBounds(monitor_id.MonitorId.nearestTo(point)).bounds;
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
         errdefer panel.deinit();
+        // Opens over the settings window too, as Windows' own tray menu does.
+        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.window.window);
         var arena: std.heap.ArenaAllocator = .init(icon.allocator);
         errdefer arena.deinit();
         const entries = try icon.commands.build(arena.allocator(), app);

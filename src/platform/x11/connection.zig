@@ -4,6 +4,9 @@ const log = @import("../../log.zig");
 
 const slog = log.Scoped("x11");
 
+/// What the app always hears about the root; the ceiling adds its children moving while it needs that.
+pub const ROOT_EVENT_MASK = xlib.PropertyChangeMask;
+
 /// Longest property read, in 32-bit units: far past a client list or a title.
 const MAX_PROPERTY_UNITS = 1024;
 
@@ -96,7 +99,7 @@ pub const Connection = struct {
         _ = xlib.XSetErrorHandler(onXError);
         const root = xlib.XRootWindow(display, xlib.XDefaultScreen(display));
         // The window manager's client list changing is how new clients are noticed.
-        _ = xlib.XSelectInput(display, root, xlib.PropertyChangeMask);
+        _ = xlib.XSelectInput(display, root, ROOT_EVENT_MASK);
         // A held hotkey then repeats as presses alone, rather than release-press pairs that look like new presses.
         if (xlib.XkbSetDetectableAutoRepeat(display, 1, null) == 0) slog.warn("Failed to make key repeats detectable, so a held hotkey fires as fresh presses", .{});
         return .{ .display = display, .root = root, .atoms = .init(display), .damage_event_base = damageEventBase(display) };

@@ -148,6 +148,7 @@ test {
     _ = @import("platform/window_event.zig");
     _ = @import("platform/window_id.zig");
     _ = @import("platform/linux/wine_documents.zig");
+    _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
     _ = @import("util/atomic_file.zig");
