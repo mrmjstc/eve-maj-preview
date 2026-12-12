@@ -198,7 +198,6 @@ pub const Commands = struct {
                 launch.activateApp(self.global_settings, activate.app_index);
             },
             .open_url => |open_url| {
-                if (builtin.os.tag != .windows) return notOnLinux("Open URL");
                 launch.openUrl(self.allocator, self.global_settings, open_url.url_index);
             },
         }

@@ -9,6 +9,7 @@ const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
+const clipboard = @import("platform/x11/clipboard.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
 const dialog_window = @import("platform/dialog_window.zig");
@@ -92,6 +93,8 @@ fn mainImpl(init: std.process.Init) !void {
     defer connection.close();
     connection_mod.setCurrent(&connection);
     defer connection_mod.setCurrent(null);
+    clipboard.start(&connection, allocator);
+    defer clipboard.stop(&connection);
 
     var loop: EventLoop = try .init();
     defer loop.deinit();
@@ -204,6 +207,7 @@ fn deliver(app: *App, delivery: Delivery) void {
 
 fn onXEvent(event: *const xlib.XEvent) void {
     if (ceiling.handleEvent(event)) return;
+    if (clipboard.handleEvent(event)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     grab_bindings.handleEvent(event);

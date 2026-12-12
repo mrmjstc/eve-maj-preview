@@ -1,8 +1,8 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
 const shell = @import("../../platform/shell.zig");
+const clipboard = @import("../../platform/clipboard.zig");
 const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
@@ -586,11 +586,7 @@ fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: Syste
 fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
     const name = universe.systemName(system);
     const now_ms = clock.Ticks.now().ms;
-    if (builtin.os.tag != .windows) {
-        destinations.showFailureText(.print("Copying isn't on Linux yet", .{}), now_ms);
-        return;
-    }
-    if (win32.setClipboardText(name)) {
+    if (clipboard.setText(name)) {
         destinations.showInfo(.print("Copied {s}", .{name}), now_ms);
         return;
     }
@@ -701,19 +697,14 @@ fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
 fn copySelection(open: *const search.Search) bool {
     const selected = open.selectedText();
     if (selected.len == 0) return false;
-    if (builtin.os.tag != .windows) {
-        slog.info("Copying from the map's search isn't on Linux yet", .{});
-        return false;
-    }
-    if (win32.setClipboardText(selected)) return true;
+    if (clipboard.setText(selected)) return true;
     slog.warn("Failed to copy '{s}' from the map's search to the clipboard", .{selected});
     return false;
 }
 
 fn paste(window: *const MapPanelWindow, open: *search.Search) void {
-    if (builtin.os.tag != .windows) return slog.info("Pasting into the map's search isn't on Linux yet", .{});
     const allocator = window.panel.allocator;
-    const text = win32.getClipboardText(allocator) orelse {
+    const text = clipboard.readText(allocator) orelse {
         slog.debug("The clipboard held no text to paste into the map's search", .{});
         return;
     };

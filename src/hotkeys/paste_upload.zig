@@ -1,7 +1,9 @@
 //! A URL hotkey that uploads the clipboard's text to a paste site and opens the resulting page.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const builtin = @import("builtin");
+const clipboard = @import("../platform/clipboard.zig");
 const http_client = @import("../platform/http_client.zig");
+const shell = @import("../platform/shell.zig");
 const detached = @import("../util/detached.zig");
 const log = @import("../log.zig");
 
@@ -15,7 +17,7 @@ var g_upload_hashes: [MAX_UPLOADS]std.atomic.Value(u64) = @splat(std.atomic.Valu
 
 /// Reads the clipboard now and uploads on a background thread, ignoring text already uploading; main thread only, and `allocator` must be thread-safe.
 pub fn uploadClipboardAndOpenAsync(allocator: std.mem.Allocator, url: []const u8) void {
-    const text = win32.getClipboardText(allocator) orelse {
+    const text = clipboard.readText(allocator) orelse {
         slog.info("Clipboard has no text; opening '{s}' without uploading", .{url});
         openFallback(url);
         return;
@@ -104,12 +106,11 @@ fn uploadAndOpen(allocator: std.mem.Allocator, url: []const u8, text: []const u8
     }
 
     slog.info("Uploaded clipboard, opening {s}", .{response.url});
-    if (!win32.setClipboardText(response.url)) {
+    // X11's clipboard belongs to the main thread, so on Linux the paste is only opened.
+    if (builtin.os.tag == .windows and !clipboard.setText(response.url)) {
         slog.warn("Failed to copy paste URL '{s}' to the clipboard", .{response.url});
     }
-    if (!win32.shellOpenUrl(response.url)) {
-        slog.err("Failed to open uploaded paste URL '{s}'", .{response.url});
-    }
+    shell.openUrl(response.url) catch |err| slog.err("Failed to open uploaded paste URL '{s}': {}", .{ response.url, err });
 }
 
 /// Space becomes '+', as application/x-www-form-urlencoded has it, rather than %20.
@@ -133,9 +134,7 @@ fn formUrlEncode(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
 }
 
 fn openFallback(url: []const u8) void {
-    if (!win32.shellOpenUrl(url)) {
-        slog.err("Failed to open URL '{s}'", .{url});
-    }
+    shell.openUrl(url) catch |err| slog.err("Failed to open URL '{s}': {}", .{ url, err });
 }
 
 test "formUrlEncode keeps unreserved characters and turns spaces into plus" {

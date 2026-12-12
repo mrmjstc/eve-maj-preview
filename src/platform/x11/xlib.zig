@@ -42,6 +42,9 @@ pub const MapNotify = 19;
 pub const ReparentNotify = 21;
 pub const ConfigureNotify = 22;
 pub const PropertyNotify = 28;
+pub const SelectionClear = 29;
+pub const SelectionRequest = 30;
+pub const SelectionNotify = 31;
 pub const ClientMessage = 33;
 pub const FocusOut = 10;
 
@@ -197,6 +200,41 @@ pub const XConfigureEvent = extern struct {
     override_redirect: Bool,
 };
 
+pub const XSelectionRequestEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    owner: Window,
+    requestor: Window,
+    selection: Atom,
+    target: Atom,
+    property: Atom,
+    time: Time,
+};
+
+pub const XSelectionEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    requestor: Window,
+    selection: Atom,
+    target: Atom,
+    property: Atom,
+    time: Time,
+};
+
+pub const XSelectionClearEvent = extern struct {
+    type: c_int,
+    serial: c_ulong,
+    send_event: Bool,
+    display: ?*Display,
+    window: Window,
+    selection: Atom,
+    time: Time,
+};
+
 pub const XRectangle = extern struct { x: c_short, y: c_short, width: c_ushort, height: c_ushort };
 
 pub const XDamageNotifyEvent = extern struct {
@@ -258,6 +296,9 @@ pub const XEvent = extern union {
     xclient: XClientMessageEvent,
     xconfigure: XConfigureEvent,
     xdamage: XDamageNotifyEvent,
+    xselectionrequest: XSelectionRequestEvent,
+    xselection: XSelectionEvent,
+    xselectionclear: XSelectionClearEvent,
     pad: [24]c_long,
 };
 
@@ -401,6 +442,10 @@ pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
 pub extern "X11" fn XGetSelectionOwner(display: *Display, selection: Atom) Window;
+pub extern "X11" fn XSetSelectionOwner(display: *Display, selection: Atom, owner: Window, time: Time) c_int;
+pub extern "X11" fn XConvertSelection(display: *Display, selection: Atom, target: Atom, property: Atom, requestor: Window, time: Time) c_int;
+pub extern "X11" fn XCheckTypedWindowEvent(display: *Display, window: Window, event_type: c_int, event: *XEvent) Bool;
+pub extern "X11" fn XCreateSimpleWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, border: c_ulong, background: c_ulong) Window;
 pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;
 pub extern "X11" fn XSetWMProtocols(display: *Display, window: Window, protocols: [*]const Atom, count: c_int) Status;
 pub extern "X11" fn XLookupKeysym(event: *XKeyEvent, index: c_int) KeySym;

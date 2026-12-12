@@ -7,6 +7,7 @@
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
 - Linux package with a per-user install script
 - Linux: open links and folders
+- Linux: copy and paste, and the URL and paste-upload hotkeys
 
 ### Fixed
 - Settings window stays above thumbnails and panels with Always on Top on
