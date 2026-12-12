@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
+const region_window = @import("../../platform/region_window.zig");
 const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
 const config = @import("../../config.zig");
 const spaces = @import("../../layout/spaces.zig");
@@ -22,10 +23,15 @@ pub const Region = struct {
     target_space_id: ?u32 = null,
     /// The thumbnail windows a selection hid, to show again once it ends; owned, freed by finish.
     hidden: std.ArrayList(thumbnail_windows.OwnWindow) = .empty,
-    overlay: region_select.Overlay = .{},
+    overlay: region_select.Overlay,
 
     pub fn init(allocator: std.mem.Allocator) Region {
-        return .{ .allocator = allocator };
+        return .{ .allocator = allocator, .overlay = .init(allocator) };
+    }
+
+    pub fn deinit(self: *Region) void {
+        self.overlay.deinit();
+        self.hidden.deinit(self.allocator);
     }
 
     /// `is_editing`: adjust the space's rectangle rather than draw a new one.
@@ -40,8 +46,6 @@ pub const Region = struct {
         on_finished: *const fn () void,
         on_selected: *const fn (region_select.Status, win32.RECT) void,
     ) void {
-        // The overlay is drawn with GDI.
-        if (builtin.os.tag != .windows) return status.show(.failure, "Drawing regions isn't on Linux yet", .{});
         const thumbnail_set = session.thumbnailSet() orelse return;
         const current = rect(session, space_id);
         if (is_editing and current == null) return;
@@ -64,10 +68,10 @@ pub const Region = struct {
             other_count += 1;
         }
 
-        const instance = win32.GetModuleHandleA(null) orelse {
+        const instance: region_window.Instance = if (builtin.os.tag == .windows) win32.GetModuleHandleA(null) orelse {
             slog.err("Failed to start the region tool: no module handle", .{});
             return;
-        };
+        } else {};
         thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
         const text_color = thumbnail_set.config.thumbnail.character_name_text.color | 0xFF000000;
         self.overlay.start(instance, .{

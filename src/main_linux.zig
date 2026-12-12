@@ -12,6 +12,7 @@ const ceiling = @import("platform/x11/ceiling.zig");
 const clipboard = @import("platform/x11/clipboard.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
+const region_window = @import("platform/region_window.zig");
 const dialog_window = @import("platform/dialog_window.zig");
 const app_mod = @import("app.zig");
 const config = @import("config.zig");
@@ -214,6 +215,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     const app = app_mod.g_app orelse return;
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.handleXEvent(event, thumbnail_input.handleEvent);
     panel_window.handleXEvent(event);
+    region_window.handleXEvent(event);
     if (app.tray_icon) |*icon| icon.handleXEvent(event, app);
     if (event.type == xlib.PropertyNotify) {
         const connection = connection_mod.current() orelse return;

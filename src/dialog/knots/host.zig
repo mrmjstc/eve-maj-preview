@@ -646,6 +646,7 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
 pub fn deinit() void {
     const host = hostPtr() orelse return;
     host.portraits.deinit();
+    host.region.deinit();
 }
 
 pub fn isOpen() bool {

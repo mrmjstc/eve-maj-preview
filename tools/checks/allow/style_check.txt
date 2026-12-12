@@ -14,6 +14,7 @@ bare-catch dialog/knots/portraits.zig atomic_file.write(self.context.allocator, 
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
 bare-catch protocol/run.zig const command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
+bare-catch dialog/tools/region_select.zig .regular) catch return;  # CachedFont.ensure logs its own failures
 
 # §1: Worker is generic over its log scope, so its slog is built inside the type function from that parameter.
 slog notifications/worker.zig const slog = log.Scoped(scope);  # scope is the type function's comptime parameter
@@ -124,6 +125,9 @@ namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's te
 
 # The Linux entry point logs as main.zig does, since both are the app's start.
 log-scope main_linux.zig Scoped("main")  # shares main.zig's scope
+# The region select's windows log under the overlay's scope, as one feature.
+log-scope platform/windows/region_window.zig Scoped("region_select")  # shares the region select's scope
+log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the region select's scope
 
 # LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature

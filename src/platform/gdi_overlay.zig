@@ -5,15 +5,12 @@ const fonts = @import("fonts.zig");
 const topmost = @import("topmost.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const selected_font = @import("../util/selected_font.zig");
-const box = @import("../util/box.zig");
+const palette = @import("../palette.zig");
 const log = @import("../log.zig");
 
-const Box = box.Box;
 const SelectedFont = selected_font.SelectedFont;
 const slog = log.Scoped("gdi_overlay");
 
-/// Translucent black backing shared by the small hint boxes and labels drawn over the desktop.
-pub const HINT_BACKGROUND_COLOR: u32 = 0xC8000000;
 const HINT_BOX_CLASS_NAME = "EVE_HINT_BOX_CLASS";
 // Same per-line padding the thumbnail overlay gives its text runs.
 const HINT_LINE_PADDING_X = 5;
@@ -92,14 +89,6 @@ pub const OverlayBitmap = struct {
     }
 };
 
-pub const ButtonFace = struct {
-    fill: u32,
-    border: u32,
-    text_color: u32,
-    radius: usize,
-    border_px: usize,
-};
-
 /// One GDI font, remade only when its settings change; thumbnail/font_cache.zig keeps one per slot and DPI.
 pub const CachedFont = struct {
     /// Null until the first ensure, and after one whose font couldn't be created.
@@ -115,7 +104,7 @@ pub const CachedFont = struct {
         self.* = .{};
     }
 
-    /// Makes `handle` match these settings; `context` names the font in log messages.
+    /// Makes `handle` match these settings and logs its own failures, naming the font by `context`.
     pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
         // Unset settings have size 0, which no font setting allows, so the first ensure always makes one.
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
@@ -210,7 +199,7 @@ pub const HintBox = struct {
             slog.err("Failed to allocate hint box bitmap: {}", .{err});
             return;
         };
-        pixel_buffer.fillRect(overlay.canvas(), 0, 0, overlay.width, overlay.height, HINT_BACKGROUND_COLOR);
+        pixel_buffer.fillRect(overlay.canvas(), 0, 0, overlay.width, overlay.height, palette.HINT_BACKGROUND);
 
         const old_font = win32.SelectObject(overlay.mem_dc, font);
         defer {
@@ -246,48 +235,6 @@ pub fn toColorRef(color: u32) u32 {
     return (b << 16) | (g << 8) | r;
 }
 
-/// Truncated to fit.
-pub fn terminatedCopy(comptime buf_size: usize, text: []const u8) [buf_size:0]u8 {
-    var buf: [buf_size:0]u8 = undefined;
-    const copy_length = @min(text.len, buf_size - 1);
-    @memcpy(buf[0..copy_length], text[0..copy_length]);
-    buf[copy_length] = 0;
-    return buf;
-}
-
-/// Measures `text` (truncated to `buf_size - 1` bytes) using the currently selected font; a failed measure reads as empty, since it runs every render.
-pub fn measureTextSize(comptime buf_size: usize, dc: win32.HDC, text: []const u8) win32.SIZE {
-    const buf = terminatedCopy(buf_size, text);
-    const copy_length = @min(text.len, buf_size - 1);
-    var size: win32.SIZE = .{ .cx = 0, .cy = 0 };
-    _ = win32.GetTextExtentPoint32A(dc, &buf, @intCast(copy_length), &size);
-    return size;
-}
-
-/// Up to `buf_size - 1` bytes of `text`, in the selected font on a transparent background; `color` is 0xAARRGGBB.
-pub fn drawText(comptime buf_size: usize, dc: win32.HDC, x: i32, y: i32, text: []const u8, color: u32) void {
-    const buf = terminatedCopy(buf_size, text);
-    const copy_length = @min(text.len, buf_size - 1);
-    _ = win32.SetBkMode(dc, win32.TRANSPARENT);
-    _ = win32.SetTextColor(dc, toColorRef(color));
-    _ = win32.TextOutA(dc, x, y, &buf, @intCast(copy_length));
-}
-
-/// Null if `name` isn't installed, not CreateFontA's substitute; matched by prefix, as GDI may append a weight ("Cascadia Code SemiBold").
-pub fn createInstalledFont(dc: win32.HDC, name: [:0]const u8, height_px: i32, weight: c_int) ?win32.HFONT {
-    const font = fonts.create(name, height_px, weight, false) orelse return null;
-
-    const old_font = win32.SelectObject(dc, font);
-    var face: [64]u8 = @splat(0);
-    const face_length = win32.GetTextFaceA(dc, face.len - 1, &face);
-    if (old_font) |previous_font| _ = win32.SelectObject(dc, previous_font);
-
-    // Read up to the NUL: whether GetTextFaceA's count includes it varies.
-    if (face_length > 0 and std.ascii.startsWithIgnoreCase(std.mem.sliceTo(&face, 0), name)) return font;
-    _ = win32.DeleteObject(font);
-    return null;
-}
-
 /// The font selected into `dc`; logs its own failures, at debug as only the state file loses it.
 pub fn selectedFont(dc: win32.HDC) ?SelectedFont {
     var metrics: win32.TEXTMETRICA = undefined;
@@ -313,26 +260,6 @@ pub fn realizedFont(dc: win32.HDC, font: win32.HFONT) ?SelectedFont {
         if (old_font) |previous_font| _ = win32.SelectObject(dc, previous_font);
     }
     return selectedFont(dc);
-}
-
-/// A filled, bordered, rounded button with `label` centered in `font`; `rect` is in bitmap coordinates.
-pub fn drawButtonFace(bitmap: *const OverlayBitmap, rect: win32.RECT, label: []const u8, font: win32.HFONT, face: ButtonFace) void {
-    const button: Box = .{ .left = rect.left, .top = rect.top, .right = rect.right, .bottom = rect.bottom };
-    pixel_buffer.fillRoundedBox(bitmap.canvas(), button, face.radius, face.border);
-    pixel_buffer.fillRoundedBox(bitmap.canvas(), button.inset(@intCast(face.border_px)), face.radius -| face.border_px, face.fill);
-
-    const old_font = win32.SelectObject(bitmap.mem_dc, font);
-    defer {
-        if (old_font) |previous_font| _ = win32.SelectObject(bitmap.mem_dc, previous_font);
-    }
-    const label_buf_size = 32;
-    const text_size = measureTextSizeUtf8(label_buf_size, bitmap.mem_dc, label);
-    const text_width: usize = @intCast(text_size.cx);
-    const text_height: usize = @intCast(text_size.cy);
-    const text_x = rect.left + @divTrunc(@max(0, win32.rectWidth(rect) - text_size.cx), 2);
-    const text_y = rect.top + @divTrunc(@max(0, win32.rectHeight(rect) - text_size.cy), 2);
-    drawTextUtf8(label_buf_size, bitmap.mem_dc, text_x, text_y, label, face.text_color);
-    pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, text_width, text_height);
 }
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.

@@ -10,6 +10,7 @@
 - Linux: copy and paste, and the URL and paste-upload hotkeys
 - Linux: character portraits and alliance logos
 - Linux: Browse buttons, through kdialog or zenity
+- Linux: draw thumbnail space regions
 
 ### Fixed
 - Settings window stays above thumbnails and panels with Always on Top on

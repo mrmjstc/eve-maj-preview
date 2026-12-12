@@ -5,22 +5,29 @@ const win32 = @import("../../platform/win32.zig");
 const input_state = @import("../../platform/input_state.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
-const gdi_overlay = @import("../../platform/gdi_overlay.zig");
 const fonts = @import("../../platform/fonts.zig");
+const region_window = @import("../../platform/region_window.zig");
+const text_mod = @import("../../platform/text.zig");
+const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
-const focus_grant = @import("../../platform/focus_grant.zig");
+const monitors = @import("../../layout/monitors.zig");
+const box = @import("../../util/box.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const style = @import("../knots/style.zig");
+const palette = @import("../../palette.zig");
 const color_convert = @import("../knots/color_convert.zig");
 const log = @import("../../log.zig");
 
+const Box = box.Box;
+const Cursor = region_window.Cursor;
+const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const Pen = text_mod.Pen;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
-const WINDOW_CLASS_NAME = "EVE_REGION_SELECT_CLASS";
 const REDRAW_THROTTLE_MS: u64 = 16;
 const BORDER_THICKNESS: usize = 1;
 /// Below this, a drag is treated as an accidental click.
@@ -60,25 +67,28 @@ const BUTTON_MARGIN: i32 = 8;
 /// The dialog theme's radius, which its buttons and boxes use.
 const BUTTON_RADIUS: i32 = 6;
 const TEXT_FONT_PX: i32 = 12;
-/// The config dialog's face, first loaded wins; Segoe UI only if the bundled one failed to load.
-const TEXT_FONTS = [_]FontChoice{
-    .{ .name = fonts.UI_FACE, .weight = win32.FW_NORMAL },
-    .{ .name = "Segoe UI", .weight = win32.FW_NORMAL },
-};
 /// Save's face, like the dialog's primary buttons; Geist SemiBold is its own face, since GDI won't embolden a variable font.
-const STRONG_FONTS = [_]FontChoice{
-    .{ .name = fonts.UI_SEMIBOLD_FACE, .weight = win32.FW_NORMAL },
-    .{ .name = "Segoe UI", .weight = win32.FW_SEMIBOLD },
-};
+const STRONG_FACE = fonts.UI_SEMIBOLD_FACE;
+const HINT_PADDING: i32 = 10;
+const HINT_LINE_GAP: i32 = 4;
+// Same per-line padding the thumbnail overlay gives its text runs.
+const HINT_LINE_PADDING_X: i32 = 5;
+const HINT_LINE_PADDING_Y: i32 = 2;
 /// Matches the dialog's accented colour, which form.zig makes 15% toward white.
 const BUTTON_LIGHTEN_PERCENT = 15;
 const EMPTY_RECT: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
-const FontChoice = struct { name: [:0]const u8, weight: c_int };
-
 const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
 const Outline = enum { solid, dashed };
 const Button = enum { save, cancel };
+
+const ControlFace = struct {
+    fill: u32,
+    border: u32,
+    text_color: u32,
+    radius: usize,
+    border_px: usize,
+};
 const Field = enum { width, height };
 
 /// The size fields sit in a row above Save/Cancel, each the width of the button below it.
@@ -124,6 +134,8 @@ const Session = struct {
     virtual_screen: win32.RECT = EMPTY_RECT,
     /// The one monitor a selection is confined to, so it can't spill into the gap between monitors of different sizes.
     bounds: win32.RECT = EMPTY_RECT,
+    /// The monitor the hint is centred on, the cursor's as the selection started.
+    hint_bounds: win32.RECT = EMPTY_RECT,
     ui_scale: f32 = 1.0,
     last_redraw: clock.Ticks = .{},
 
@@ -146,34 +158,33 @@ const Session = struct {
     is_field_untouched: bool = false,
 };
 
-/// The overlay and what it keeps between selections; its window finds it through GWLP_USERDATA, so it must stay put once started.
+/// The overlay and what it keeps between selections; its window finds it, so it must stay put once started.
 pub const Overlay = struct {
+    /// For the fonts' names.
+    allocator: std.mem.Allocator,
     session: Session = .{},
-    is_window_class_registered: bool = false,
-    /// Created on first use, then kept hidden between selections for the rest of the run.
-    hwnd: ?win32.HWND = null,
-    bitmap: ?gdi_overlay.OverlayBitmap = null,
-    /// Like hwnd, kept hidden between selections.
-    hint_box: gdi_overlay.HintBox = .{},
-    cross_cursor: ?win32.HCURSOR = null,
-    text_font_px: i32 = 0,
-    /// Every text on the overlay but Save's, recreated when the scale changes; owned, kept for the rest of the run.
-    text_font: ?win32.HFONT = null,
-    /// Save's text, alongside text_font; owned, kept for the rest of the run.
-    strong_font: ?win32.HFONT = null,
-    hand_cursor: ?win32.HCURSOR = null,
-    arrow_cursor: ?win32.HCURSOR = null,
-    size_we_cursor: ?win32.HCURSOR = null,
-    size_ns_cursor: ?win32.HCURSOR = null,
-    size_nwse_cursor: ?win32.HCURSOR = null,
-    size_nesw_cursor: ?win32.HCURSOR = null,
-    size_all_cursor: ?win32.HCURSOR = null,
-    ibeam_cursor: ?win32.HCURSOR = null,
+    window: region_window.RegionWindow = .{},
+    bitmap: ?OverlayBitmap = null,
+    /// Every text on the overlay but Save's, remade when the scale changes; freed by deinit.
+    text_font: text_mod.CachedFont = .{},
+    /// Save's text, alongside text_font; freed by deinit.
+    strong_font: text_mod.CachedFont = .{},
+
+    pub fn init(allocator: std.mem.Allocator) Overlay {
+        return .{ .allocator = allocator };
+    }
+
+    pub fn deinit(self: *Overlay) void {
+        self.window.deinit();
+        if (self.bitmap) |bitmap| bitmap.deinit();
+        self.bitmap = null;
+        self.text_font.deinit(self.allocator);
+        self.strong_font.deinit(self.allocator);
+    }
 
     /// Starts or restarts the overlay; `on_finished` then `on_result` run as it closes, neither if this fails.
-    pub fn start(self: *Overlay, instance: win32.HINSTANCE, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, win32.RECT) void) !void {
-        try self.registerWindowClass(instance);
-        const virtual_screen = win32.virtualScreenRect();
+    pub fn start(self: *Overlay, instance: region_window.Instance, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, win32.RECT) void) !void {
+        const virtual_screen = monitors.desktopRect();
         const other_region_count = @min(options.other_regions.len, MAX_OTHER_REGIONS);
         self.session = .{
             .on_finished = on_finished,
@@ -188,11 +199,7 @@ pub const Overlay = struct {
             .ui_scale = if (cursorPos()) |point| dpiScaleAt(point) else 1.0,
         };
         @memcpy(self.session.other_regions[0..other_region_count], options.other_regions[0..other_region_count]);
-
-        const left = virtual_screen.left;
-        const top = virtual_screen.top;
-        const width = win32.rectWidth(virtual_screen);
-        const height = win32.rectHeight(virtual_screen);
+        self.session.hint_bounds = if (cursorPos()) |point| self.monitorBoundsAt(point) else virtual_screen;
 
         // A region that's mostly off the current screens clamps to nothing usable, so fall back to a fresh drag.
         if (options.edit_region) |region| {
@@ -201,66 +208,44 @@ pub const Overlay = struct {
             if (isBigEnough(clamped)) self.enterEditMode(clamped);
         }
 
-        if (self.hwnd) |hwnd| {
-            _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, left, top, width, height, win32.SWP_NOACTIVATE);
-        } else {
-            const created = win32.CreateWindowExA(
-                win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW,
-                WINDOW_CLASS_NAME,
-                "",
-                win32.WS_POPUP,
-                left,
-                top,
-                width,
-                height,
-                null,
-                null,
-                instance,
-                null,
-            ) orelse return error.CreateWindowFailed;
-            errdefer _ = win32.DestroyWindow(created);
-            // A previous 0 and a failure look alike but for the last error.
-            win32.SetLastError(0);
-            if (win32.SetWindowLongPtrA(created, win32.GWLP_USERDATA, @bitCast(@intFromPtr(self))) == 0 and win32.GetLastError() != 0) return error.SetWindowLongPtrFailed;
-            // Kept only once it can find this Overlay, so a window that would ignore input isn't reused.
-            self.hwnd = created;
-        }
-
-        const hwnd = self.hwnd.?;
-        self.ensureBitmap(width, height);
+        try self.window.open(instance, virtual_screen, .{ .context = self, .handle = handleWindowEvent });
+        self.ensureBitmap(win32.rectWidth(virtual_screen), win32.rectHeight(virtual_screen));
         self.session.last_redraw = clock.Ticks.now();
         self.redraw();
-
-        _ = win32.ShowWindow(hwnd, win32.SW_SHOW);
-        grabForegroundFocus(hwnd);
-        self.showHint(instance);
+        self.window.reveal();
     }
 
-    /// Shown after the overlay takes focus, so it sits above it.
-    fn showHint(self: *Overlay, instance: win32.HINSTANCE) void {
-        const font = self.text_font orelse return;
-        const bounds = if (cursorPos()) |point| self.monitorBoundsAt(point) else self.session.virtual_screen;
-        const line1 = labelText(if (self.session.is_edit_mode) &self.session.labels.hint_edit else &self.session.labels.hint_new);
-        self.hint_box.show(instance, font, self.session.label_color, line1, labelText(&self.session.labels.hint_confirm), bounds);
-    }
-
-    fn registerWindowClass(self: *Overlay, instance: win32.HINSTANCE) !void {
-        if (self.is_window_class_registered) return;
-        self.cross_cursor = loadSystemCursor(win32.IDC_CROSS, "crosshair");
-        self.arrow_cursor = loadSystemCursor(win32.IDC_ARROW, "arrow");
-        self.size_we_cursor = loadSystemCursor(win32.IDC_SIZEWE, "left-right resize");
-        self.size_ns_cursor = loadSystemCursor(win32.IDC_SIZENS, "up-down resize");
-        self.size_nwse_cursor = loadSystemCursor(win32.IDC_SIZENWSE, "diagonal resize");
-        self.size_nesw_cursor = loadSystemCursor(win32.IDC_SIZENESW, "diagonal resize");
-        self.size_all_cursor = loadSystemCursor(win32.IDC_SIZEALL, "move");
-        self.hand_cursor = loadSystemCursor(win32.IDC_HAND, "hand");
-        self.ibeam_cursor = loadSystemCursor(win32.IDC_IBEAM, "text");
-        try gdi_overlay.registerWindowClass(instance, wndProc, WINDOW_CLASS_NAME, null);
-        self.is_window_class_registered = true;
+    /// Two lines centred on the monitor the selection started on, over everything else.
+    fn drawHint(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen) void {
+        const font = self.text_font.handle orelse return;
+        const lines = [2][]const u8{
+            labelText(if (self.session.is_edit_mode) &self.session.labels.hint_edit else &self.session.labels.hint_new),
+            labelText(&self.session.labels.hint_confirm),
+        };
+        var sizes: [2]text_mod.Size = undefined;
+        var content_width: i32 = 0;
+        for (lines, &sizes) |line, *size| {
+            const measured = pen.measure(font, line);
+            size.* = .{ .width = measured.width + HINT_LINE_PADDING_X * 2, .height = measured.height + HINT_LINE_PADDING_Y * 2 };
+            content_width = @max(content_width, size.width);
+        }
+        const width = content_width + HINT_PADDING * 2;
+        const height = sizes[0].height + sizes[1].height + HINT_LINE_GAP + HINT_PADDING * 2;
+        const bounds = self.toLocal(self.session.hint_bounds);
+        const left = bounds.left + @divTrunc(win32.rectWidth(bounds) - width, 2);
+        const top = bounds.top + @divTrunc(win32.rectHeight(bounds) - height, 2);
+        pixel_buffer.fillRect(bitmap.canvas(), @intCast(@max(0, left)), @intCast(@max(0, top)), @intCast(width), @intCast(height), palette.HINT_BACKGROUND);
+        var line_top = top + HINT_PADDING;
+        for (lines, sizes) |line, size| {
+            pen.draw(font, line, left + HINT_PADDING + HINT_LINE_PADDING_X, line_top + HINT_LINE_PADDING_Y, self.session.label_color);
+            pen.flush();
+            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), left + HINT_PADDING, line_top, @intCast(size.width), @intCast(size.height));
+            line_top += size.height + HINT_LINE_GAP;
+        }
     }
 
     fn ensureBitmap(self: *Overlay, width: i32, height: i32) void {
-        _ = gdi_overlay.OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
+        _ = OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
             slog.err("Failed to allocate region-select overlay bitmap: {}", .{err});
             return;
         };
@@ -276,7 +261,7 @@ pub const Overlay = struct {
     }
 
     /// Cuts `rect` out of the dim layer, fills it with `fill` and outlines it, clipped to the overlay since fillRect skips a rect that runs past the buffer.
-    fn drawRegion(self: *const Overlay, bitmap: *const gdi_overlay.OverlayBitmap, rect: win32.RECT, fill: u32, border: u32, outline: Outline) void {
+    fn drawRegion(self: *const Overlay, bitmap: *const OverlayBitmap, rect: win32.RECT, fill: u32, border: u32, outline: Outline) void {
         const visible = win32.clampRect(rect, self.session.virtual_screen);
         const signed_width = win32.rectWidth(visible);
         const signed_height = win32.rectHeight(visible);
@@ -307,20 +292,15 @@ pub const Overlay = struct {
         self.session.ui_scale = dpiScaleAt(win32.rectCenter(rect));
     }
 
-    fn drawSizeLabel(self: *const Overlay, bitmap: *const gdi_overlay.OverlayBitmap, selection: win32.RECT) void {
-        const font = self.text_font orelse return;
+    fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: win32.RECT) void {
+        const font = self.text_font.handle orelse return;
 
         var text_buf: [32]u8 = undefined;
         const text = std.mem.print(&text_buf, "{d} x {d}", .{ win32.rectWidth(selection), win32.rectHeight(selection) }) catch unreachable;
 
-        const old_font = win32.SelectObject(bitmap.mem_dc, font);
-        defer {
-            if (old_font) |previous_font| _ = win32.SelectObject(bitmap.mem_dc, previous_font);
-        }
-
-        const text_size = gdi_overlay.measureTextSize(text_buf.len, bitmap.mem_dc, text);
-        const label_width: i32 = text_size.cx + @as(i32, LABEL_PADDING_X * 2);
-        const label_height: i32 = text_size.cy + @as(i32, LABEL_PADDING_Y * 2);
+        const text_size = pen.measure(font, text);
+        const label_width: i32 = text_size.width + @as(i32, LABEL_PADDING_X * 2);
+        const label_height: i32 = text_size.height + @as(i32, LABEL_PADDING_Y * 2);
 
         const bounds = self.monitorBoundsAt(self.session.current);
         const bounds_center = win32.rectCenter(bounds);
@@ -333,8 +313,12 @@ pub const Overlay = struct {
 
         const local_x: usize = @intCast(x - self.session.virtual_screen.left);
         const local_y: usize = @intCast(y - self.session.virtual_screen.top);
-        pixel_buffer.fillRect(bitmap.canvas(), local_x, local_y, @intCast(label_width), @intCast(label_height), gdi_overlay.HINT_BACKGROUND_COLOR);
-        gdi_overlay.drawText(text_buf.len, bitmap.mem_dc, @intCast(local_x + LABEL_PADDING_X), @intCast(local_y + LABEL_PADDING_Y), text, self.session.label_color);
+        pixel_buffer.fillRect(bitmap.canvas(), local_x, local_y, @intCast(label_width), @intCast(label_height), palette.HINT_BACKGROUND);
+        const text_x: i32 = @intCast(local_x + LABEL_PADDING_X);
+        const text_y: i32 = @intCast(local_y + LABEL_PADDING_Y);
+        pen.draw(font, text, text_x, text_y, self.session.label_color);
+        pen.flush();
+        pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
     }
 
     fn hitTestEditRect(self: *const Overlay, point: win32.POINT) Handle {
@@ -368,20 +352,18 @@ pub const Overlay = struct {
             .set_cursor => {
                 if (self.session.is_edit_mode) {
                     const point = cursorPos() orelse return true;
-                    const cursor = if (self.session.edit_handle != .none)
-                        self.cursorForHandle(self.session.edit_handle)
+                    const cursor: Cursor = if (self.session.edit_handle != .none)
+                        cursorForHandle(self.session.edit_handle)
                     else if (self.fieldAt(point) != null)
-                        self.ibeam_cursor
+                        .text
                     else if (self.buttonAt(point) != null or self.session.pressed_button != null)
-                        self.hand_cursor
+                        .hand
                     else
-                        self.cursorForHandle(self.hitTestEditRect(point));
-                    _ = win32.SetCursor(cursor orelse return false);
-                    return true;
+                        cursorForHandle(self.hitTestEditRect(point));
+                    return self.window.setCursor(cursor);
                 }
                 // A crosshair, so the whole screen reads as somewhere to drag.
-                _ = win32.SetCursor(self.cross_cursor orelse return false);
-                return true;
+                return self.window.setCursor(.crosshair);
             },
             .left_press => {
                 const point = cursorPos() orelse return true;
@@ -394,7 +376,7 @@ pub const Overlay = struct {
                     // Save commits a typed value in self.finish(), after the release has been matched to the button it pressed.
                     if (self.buttonAt(point)) |button| {
                         self.session.pressed_button = button;
-                        self.capturePointer();
+                        self.window.capturePointer();
                         self.redraw();
                         return true;
                     }
@@ -408,7 +390,7 @@ pub const Overlay = struct {
                     self.session.edit_grab = point;
                     self.session.edit_grab_rect = self.session.edit_rect;
                     self.session.current = point;
-                    self.capturePointer();
+                    self.window.capturePointer();
                     self.redraw();
                     return true;
                 }
@@ -417,7 +399,7 @@ pub const Overlay = struct {
                 self.session.anchor = self.snapPoint(point);
                 self.session.current = self.session.anchor;
                 self.session.is_dragging = true;
-                self.capturePointer();
+                self.window.capturePointer();
                 self.redraw();
                 return true;
             },
@@ -441,21 +423,21 @@ pub const Overlay = struct {
                 if (self.session.is_edit_mode) {
                     if (self.session.pressed_button) |pressed| {
                         self.session.pressed_button = null;
-                        releasePointer();
+                        self.window.releasePointer();
                         const is_released_on_it = if (cursorPos()) |point| self.buttonAt(point) == pressed else false;
                         if (is_released_on_it) self.finish(pressed == .cancel) else self.redraw();
                         return true;
                     }
                     if (self.session.edit_handle == .none) return true;
                     self.session.edit_handle = .none;
-                    releasePointer();
+                    self.window.releasePointer();
                     self.redraw();
                     return true;
                 }
                 if (!self.session.is_dragging) return true;
                 // Cleared first so the capture_lost from releasing the capture doesn't read as a cancel.
                 self.session.is_dragging = false;
-                releasePointer();
+                self.window.releasePointer();
                 const selection = self.normalizedSelection();
                 if (!isBigEnough(selection)) {
                     self.finish(false);
@@ -466,7 +448,7 @@ pub const Overlay = struct {
                 return true;
             },
             .right_press => {
-                if (self.session.is_dragging or self.session.edit_handle != .none) releasePointer();
+                if (self.session.is_dragging or self.session.edit_handle != .none) self.window.releasePointer();
                 self.finish(true);
                 return true;
             },
@@ -478,10 +460,10 @@ pub const Overlay = struct {
                     return true;
                 }
                 if (key == vk.VK_ESCAPE) {
-                    if (self.session.is_dragging or self.session.edit_handle != .none) releasePointer();
+                    if (self.session.is_dragging or self.session.edit_handle != .none) self.window.releasePointer();
                     self.finish(true);
                 } else if (key == vk.VK_RETURN and self.session.is_edit_mode) {
-                    if (self.session.edit_handle != .none) releasePointer();
+                    if (self.session.edit_handle != .none) self.window.releasePointer();
                     self.finish(false);
                 }
                 return true;
@@ -499,21 +481,6 @@ pub const Overlay = struct {
             },
             .pointer_leave, .right_release, .wheel, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
         }
-    }
-
-    fn capturePointer(self: *const Overlay) void {
-        if (self.hwnd) |hwnd| _ = win32.SetCapture(hwnd);
-    }
-
-    fn cursorForHandle(self: *const Overlay, handle: Handle) ?win32.HCURSOR {
-        return switch (handle) {
-            .none => self.arrow_cursor,
-            .move => self.size_all_cursor,
-            .left, .right => self.size_we_cursor,
-            .top, .bottom => self.size_ns_cursor,
-            .top_left, .bottom_right => self.size_nwse_cursor,
-            .top_right, .bottom_left => self.size_nesw_cursor,
-        };
     }
 
     fn applyEditDrag(self: *Overlay, point: win32.POINT) void {
@@ -558,14 +525,14 @@ pub const Overlay = struct {
         return .{ .x = self.snapEdge(point.x, .x), .y = self.snapEdge(point.y, .y) };
     }
 
-    fn drawHandle(self: *const Overlay, bitmap: *const gdi_overlay.OverlayBitmap, center_x: i32, center_y: i32) void {
+    fn drawHandle(self: *const Overlay, bitmap: *const OverlayBitmap, center_x: i32, center_y: i32) void {
         const x = std.math.clamp(center_x - @divTrunc(HANDLE_SIZE, 2), self.session.bounds.left, self.session.bounds.right - HANDLE_SIZE);
         const y = std.math.clamp(center_y - @divTrunc(HANDLE_SIZE, 2), self.session.bounds.top, self.session.bounds.bottom - HANDLE_SIZE);
         const size: usize = @intCast(HANDLE_SIZE);
         pixel_buffer.fillRect(bitmap.canvas(), @intCast(x - self.session.virtual_screen.left), @intCast(y - self.session.virtual_screen.top), size, size, HANDLE_COLOR);
     }
 
-    fn drawEditHandles(self: *const Overlay, bitmap: *const gdi_overlay.OverlayBitmap, rect: win32.RECT) void {
+    fn drawEditHandles(self: *const Overlay, bitmap: *const OverlayBitmap, rect: win32.RECT) void {
         const center = win32.rectCenter(rect);
         const column_x = [3]i32{ rect.left, center.x, rect.right };
         const row_y = [3]i32{ rect.top, center.y, rect.bottom };
@@ -696,23 +663,17 @@ pub const Overlay = struct {
         return true;
     }
 
-    fn ensureTextFonts(self: *Overlay, dc: win32.HDC) void {
+    /// Logs its own failures, after which the overlay shows no text.
+    fn ensureTextFonts(self: *Overlay) void {
         const height_px = self.scaled(TEXT_FONT_PX);
-        if (self.text_font_px == height_px and self.text_font != null) return;
-
-        for ([_]*?win32.HFONT{ &self.text_font, &self.strong_font }) |font| {
-            if (font.*) |old| _ = win32.DeleteObject(old);
-        }
-        self.text_font = firstInstalledFont(dc, &TEXT_FONTS, height_px);
-        self.strong_font = firstInstalledFont(dc, &STRONG_FONTS, height_px);
-        if (self.text_font == null) slog.warn("Failed to create the region overlay's font, so it shows no text", .{});
-        self.text_font_px = height_px;
+        self.text_font.ensure(self.allocator, "region overlay", fonts.UI_FACE, height_px, .regular) catch return;
+        self.strong_font.ensure(self.allocator, "region overlay", STRONG_FACE, height_px, .regular) catch return;
     }
 
-    fn drawButton(self: *const Overlay, bitmap: *const gdi_overlay.OverlayBitmap, rect: win32.RECT, label: []const u8, button: Button) void {
+    fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, label: []const u8, button: Button) void {
         const font = switch (button) {
-            .save => self.strong_font orelse self.text_font,
-            .cancel => self.text_font,
+            .save => self.strong_font.handle orelse self.text_font.handle,
+            .cancel => self.text_font.handle,
         } orelse return;
         const is_hovered = self.session.hovered_button == button or self.session.pressed_button == button;
         const accent = self.session.border_color;
@@ -726,11 +687,11 @@ pub const Overlay = struct {
             },
             .cancel => self.controlFace(fill, if (is_hovered) accent else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT)),
         };
-        gdi_overlay.drawButtonFace(bitmap, self.toLocal(rect), label, font, face);
+        drawControlFace(bitmap, pen, self.toLocal(rect), label, font, face);
     }
 
     /// The buttons' and size fields' shared shape at the current scale.
-    fn controlFace(self: *const Overlay, fill: u32, border: u32, text_color: u32) gdi_overlay.ButtonFace {
+    fn controlFace(self: *const Overlay, fill: u32, border: u32, text_color: u32) ControlFace {
         return .{
             .fill = fill,
             .border = border,
@@ -740,15 +701,15 @@ pub const Overlay = struct {
         };
     }
 
-    fn drawButtons(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap) void {
+    fn drawButtons(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen) void {
         if (self.session.edit_handle != .none) return;
         const rects = self.controlRects(self.session.edit_rect).buttons;
-        self.drawButton(bitmap, rects.get(.save), labelText(&self.session.labels.save), .save);
-        self.drawButton(bitmap, rects.get(.cancel), labelText(&self.session.labels.cancel), .cancel);
+        self.drawButton(bitmap, pen, rects.get(.save), labelText(&self.session.labels.save), .save);
+        self.drawButton(bitmap, pen, rects.get(.cancel), labelText(&self.session.labels.cancel), .cancel);
     }
 
-    fn drawField(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap, rect: win32.RECT, field: Field, length: i32) void {
-        const font = self.text_font orelse return;
+    fn drawField(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, field: Field, length: i32) void {
+        const font = self.text_font.handle orelse return;
         const is_focused = self.session.field_focus == field;
         const prefix = labelText(switch (field) {
             .width => &self.session.labels.width_prefix,
@@ -764,14 +725,14 @@ pub const Overlay = struct {
             std.mem.print(&text_buf, "{s} {d}{s}", .{ prefix, length, caret }) catch unreachable;
 
         const face = self.controlFace(paletteArgb(style.SURFACE), if (is_focused) self.session.border_color else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT));
-        gdi_overlay.drawButtonFace(bitmap, self.toLocal(rect), text, font, face);
+        drawControlFace(bitmap, pen, self.toLocal(rect), text, font, face);
     }
 
     /// Shown while drawing too, so they follow the region as it's dragged out.
-    fn drawFields(self: *Overlay, bitmap: *const gdi_overlay.OverlayBitmap, region: win32.RECT) void {
+    fn drawFields(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, region: win32.RECT) void {
         const rects = self.controlRects(region).fields;
-        self.drawField(bitmap, rects.get(.width), .width, win32.rectWidth(region));
-        self.drawField(bitmap, rects.get(.height), .height, win32.rectHeight(region));
+        self.drawField(bitmap, pen, rects.get(.width), .width, win32.rectWidth(region));
+        self.drawField(bitmap, pen, rects.get(.height), .height, win32.rectHeight(region));
     }
 
     fn toLocal(self: *const Overlay, rect: win32.RECT) win32.RECT {
@@ -784,9 +745,10 @@ pub const Overlay = struct {
     }
 
     fn redraw(self: *Overlay) void {
-        const hwnd = self.hwnd orelse return;
         const bitmap = if (self.bitmap) |*overlay| overlay else return;
-        self.ensureTextFonts(bitmap.mem_dc);
+        self.ensureTextFonts();
+        var pen = thumbnail_windows.penFor(bitmap);
+        defer pen.deinit();
 
         pixel_buffer.fillRect(bitmap.canvas(), 0, 0, bitmap.width, bitmap.height, DIM_COLOR);
         for (self.session.other_regions[0..self.session.other_region_count]) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
@@ -794,19 +756,20 @@ pub const Overlay = struct {
         if (self.session.is_edit_mode) {
             self.drawRegion(bitmap, self.session.edit_rect, HIT_TESTABLE_CLEAR_COLOR, self.session.border_color, .solid);
             self.drawEditHandles(bitmap, self.session.edit_rect);
-            self.drawFields(bitmap, self.session.edit_rect);
-            self.drawButtons(bitmap);
-            if (self.session.edit_handle != .none) self.drawSizeLabel(bitmap, self.session.edit_rect);
+            self.drawFields(bitmap, &pen, self.session.edit_rect);
+            self.drawButtons(bitmap, &pen);
+            if (self.session.edit_handle != .none) self.drawSizeLabel(bitmap, &pen, self.session.edit_rect);
         } else if (self.session.is_dragging) {
             const selection = self.normalizedSelection();
             self.drawRegion(bitmap, selection, CLEAR_COLOR, self.session.border_color, .solid);
             if (win32.rectWidth(selection) > 0 and win32.rectHeight(selection) > 0) {
-                self.drawSizeLabel(bitmap, selection);
-                self.drawFields(bitmap, selection);
+                self.drawSizeLabel(bitmap, &pen, selection);
+                self.drawFields(bitmap, &pen, selection);
             }
         }
+        self.drawHint(bitmap, &pen);
 
-        gdi_overlay.presentLayered(hwnd, bitmap, 255);
+        self.window.present(bitmap);
     }
 
     fn maybeRedrawThrottled(self: *Overlay) void {
@@ -818,8 +781,7 @@ pub const Overlay = struct {
 
     fn finish(self: *Overlay, is_cancelled: bool) void {
         if (is_cancelled) self.session.field_focus = null else self.commitField();
-        if (self.hwnd) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
-        self.hint_box.hide();
+        self.window.hide();
         self.session.is_dragging = false;
 
         if (self.bitmap) |bitmap| bitmap.deinit();
@@ -859,36 +821,6 @@ fn labelText(buf: []const u8) []const u8 {
     return std.mem.sliceTo(buf, 0);
 }
 
-/// Null, logged, if it can't be loaded; WM_SETCURSOR then leaves the class's arrow rather than hiding the pointer.
-fn loadSystemCursor(id: win32.LPCSTR, name: []const u8) ?win32.HCURSOR {
-    return win32.LoadCursorA(null, id) orelse {
-        slog.warn("Failed to load the '{s}' cursor for the region overlay", .{name});
-        return null;
-    };
-}
-
-/// Attaches to the foreground thread so Windows' foreground lock can't refuse SetForegroundWindow, which would leave Escape going nowhere.
-fn grabForegroundFocus(hwnd: win32.HWND) void {
-    const current_thread = win32.GetCurrentThreadId();
-    var attached = false;
-    var foreground_thread: win32.DWORD = 0;
-
-    if (win32.GetForegroundWindow()) |foreground| {
-        foreground_thread = win32.GetWindowThreadProcessId(foreground, null);
-        if (foreground_thread != 0 and foreground_thread != current_thread) {
-            attached = win32.toBool(win32.AttachThreadInput(current_thread, foreground_thread, win32.TRUE));
-        }
-    }
-
-    _ = focus_grant.setForegroundWindow(hwnd);
-    _ = win32.BringWindowToTop(hwnd);
-    _ = win32.SetFocus(hwnd);
-
-    if (attached) {
-        _ = win32.AttachThreadInput(current_thread, foreground_thread, win32.FALSE);
-    }
-}
-
 fn isBigEnough(rect: win32.RECT) bool {
     return win32.rectWidth(rect) >= MIN_DRAG_PX and win32.rectHeight(rect) >= MIN_DRAG_PX;
 }
@@ -898,11 +830,28 @@ fn dpiScaleAt(point: win32.POINT) f32 {
     return win32.dpiToScale(monitor.dpi());
 }
 
-fn firstInstalledFont(dc: win32.HDC, choices: []const FontChoice, height_px: i32) ?win32.HFONT {
-    for (choices) |choice| {
-        if (gdi_overlay.createInstalledFont(dc, choice.name, height_px, choice.weight)) |font| return font;
-    }
-    return null;
+fn cursorForHandle(handle: Handle) Cursor {
+    return switch (handle) {
+        .none => .arrow,
+        .move => .move,
+        .left, .right => .resize_horizontal,
+        .top, .bottom => .resize_vertical,
+        .top_left, .bottom_right => .resize_diagonal_down,
+        .top_right, .bottom_left => .resize_diagonal_up,
+    };
+}
+
+/// A filled, bordered, rounded control with `label` centred in `font`; `rect` is in bitmap coordinates.
+fn drawControlFace(bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, label: []const u8, font: text_mod.Font, face: ControlFace) void {
+    const control: Box = .{ .left = rect.left, .top = rect.top, .right = rect.right, .bottom = rect.bottom };
+    pixel_buffer.fillRoundedBox(bitmap.canvas(), control, face.radius, face.border);
+    pixel_buffer.fillRoundedBox(bitmap.canvas(), control.inset(@intCast(face.border_px)), face.radius -| face.border_px, face.fill);
+    const text_size = pen.measure(font, label);
+    const text_x = rect.left + @divTrunc(@max(0, win32.rectWidth(rect) - text_size.width), 2);
+    const text_y = rect.top + @divTrunc(@max(0, win32.rectHeight(rect) - text_size.height), 2);
+    pen.draw(font, label, text_x, text_y, face.text_color);
+    pen.flush();
+    pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
 }
 
 /// A dialog palette colour for GDI; converted as drawn, since the sRGB maths isn't known to fold at comptime.
@@ -918,20 +867,7 @@ fn cursorPos() ?win32.POINT {
     return .{ .x = point.x, .y = point.y };
 }
 
-/// The Overlay the window was created for, which start stores as soon as the window exists.
-fn overlayOf(hwnd: win32.HWND) ?*Overlay {
-    const user_data = win32.GetWindowLongPtrA(hwnd, win32.GWLP_USERDATA);
-    if (user_data == 0) return null;
-    return @ptrFromInt(@as(usize, @bitCast(user_data)));
-}
-
-fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    const self = overlayOf(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!self.handleEvent(event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event.handledResult();
-}
-
-fn releasePointer() void {
-    _ = win32.ReleaseCapture();
+fn handleWindowEvent(context: *anyopaque, event: WindowEvent) bool {
+    const self: *Overlay = @ptrCast(@alignCast(context));
+    return self.handleEvent(event);
 }

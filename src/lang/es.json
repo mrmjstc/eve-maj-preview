@@ -1032,7 +1032,6 @@
   "Not saved: {key} is used by {holders} (+{count} more)": "No guardado: {key} lo usa {holders} (+{count} más)",
   "Changes saved": "Cambios guardados",
   "No file picker found: install zenity or kdialog, or type the path": "No se encontró un selector de archivos: instala zenity o kdialog, o escribe la ruta",
-  "Drawing regions isn't on Linux yet": "Dibujar regiones aún no está disponible en Linux",
   "Character '{name}'": "Personaje '{name}'",
   "Group '{name}' (forward)": "Grupo '{name}' (avanzar)",
   "Group '{name}' (back)": "Grupo '{name}' (retroceder)",

@@ -12,6 +12,7 @@ pub const KeySym = XID;
 pub const KeyCode = u8;
 pub const Pixmap = XID;
 pub const Colormap = XID;
+pub const Cursor = XID;
 pub const Picture = XID;
 pub const Damage = XID;
 pub const XserverRegion = XID;
@@ -66,6 +67,16 @@ pub const Button3Mask: c_uint = 1 << 10;
 pub const GrabModeAsync = 1;
 pub const GrabSuccess = 0;
 pub const BadAccess = 10;
+
+pub const XC_bottom_right_corner: c_uint = 14;
+pub const XC_crosshair: c_uint = 34;
+pub const XC_fleur: c_uint = 52;
+pub const XC_hand2: c_uint = 60;
+pub const XC_left_ptr: c_uint = 68;
+pub const XC_sb_h_double_arrow: c_uint = 108;
+pub const XC_sb_v_double_arrow: c_uint = 116;
+pub const XC_top_right_corner: c_uint = 136;
+pub const XC_xterm: c_uint = 152;
 
 pub const InputOutput: c_uint = 1;
 pub const TrueColor = 4;
@@ -483,6 +494,12 @@ pub extern "X11" fn XQueryPointer(display: *Display, window: Window, root: *Wind
 pub extern "X11" fn XQueryKeymap(display: *Display, keys: *[32]u8) c_int;
 pub extern "X11" fn XGrabPointer(display: *Display, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: XID, time: Time) c_int;
 pub extern "X11" fn XUngrabPointer(display: *Display, time: Time) c_int;
+pub extern "X11" fn XGrabKeyboard(display: *Display, grab_window: Window, owner_events: Bool, pointer_mode: c_int, keyboard_mode: c_int, time: Time) c_int;
+pub extern "X11" fn XUngrabKeyboard(display: *Display, time: Time) c_int;
+/// `shape`: one of the cursor font's glyphs, the XC_ constants.
+pub extern "X11" fn XCreateFontCursor(display: *Display, shape: c_uint) Cursor;
+pub extern "X11" fn XDefineCursor(display: *Display, window: Window, cursor: Cursor) c_int;
+pub extern "X11" fn XFreeCursor(display: *Display, cursor: Cursor) c_int;
 pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property: Atom) c_int;
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
