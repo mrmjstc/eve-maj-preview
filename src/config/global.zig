@@ -23,7 +23,7 @@ const UNREADABLE_BACKUP_EXTENSION = ".bak";
 const BACKUP_PATH_SIZE = files.GLOBAL_SETTINGS_FILE.len + 32;
 /// Ties the token's encryption to this app, so a tool unprotecting blobs without entropy can't read it.
 const TOKEN_ENTROPY = "EVE-Maj Preview evestarsToken";
-/// Only Windows has DPAPI; elsewhere the token is saved unencrypted, relying on the file's permissions.
+/// Only Windows has DPAPI; elsewhere the token is saved unencrypted, in a file atomic_file makes owner-only.
 const ENCRYPTS_TOKEN = builtin.os.tag == .windows;
 
 /// Only the price is saved; the rest comes from ores.CATALOG.
@@ -425,7 +425,7 @@ pub const Global = struct {
         }
     }
 
-    /// Saves the token encrypted where ENCRYPTS_TOKEN, and leaves chatlog out while a profile's is still to be taken, so a move that failed is tried again next start.
+    /// Encrypts the token where ENCRYPTS_TOKEN; leaves chatlog out until a profile's is taken, so a failed move is retried.
     fn savedJson(self: *const Global, arena: std.mem.Allocator) ![]const u8 {
         var stored = self.*;
         if (ENCRYPTS_TOKEN) {

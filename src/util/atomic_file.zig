@@ -1,9 +1,12 @@
 //! Crash-safe file writes through a temp file renamed over the target, and recognising the temp files a cut-short write leaves.
 const std = @import("std");
+const builtin = @import("builtin");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("atomic_file");
 
+/// Owner-only off Windows, since global settings hold the Eve Stars token unencrypted there.
+const PERMISSIONS: std.Io.File.Permissions = if (builtin.os.tag == .windows) .default_file else .fromMode(0o600);
 const TEMP_FILE_EXTENSION = ".tmp";
 /// A u64 in hex, unpadded.
 const TEMP_FILE_MAX_HEX_DIGITS = 16;
@@ -23,7 +26,7 @@ pub fn write(allocator: std.mem.Allocator, io: std.Io, path: []const u8, content
     defer allocator.free(temp_path);
 
     const cwd = std.Io.Dir.cwd();
-    const temp_file = cwd.createFile(io, temp_path, .{}) catch |err| {
+    const temp_file = cwd.createFile(io, temp_path, .{ .permissions = PERMISSIONS }) catch |err| {
         slog.err("Failed to create temp file '{s}' ({} bytes): {}", .{ temp_path, content.len, err });
         return err;
     };
