@@ -1,0 +1,58 @@
+//! WindowId's questions and requests, answered by the X server and the window manager.
+const win32 = @import("../win32.zig");
+const window_id = @import("../window_id.zig");
+const connection_mod = @import("connection.zig");
+const displays = @import("displays.zig");
+const window_manager = @import("window_manager.zig");
+
+const WindowId = window_id.WindowId;
+
+pub fn exists(window: WindowId) bool {
+    const connection = connection_mod.current() orelse return false;
+    return connection.windowExists(window.toInt());
+}
+
+pub fn isMinimized(window: WindowId) bool {
+    const connection = connection_mod.current() orelse return false;
+    return window_manager.isMinimized(connection, window.toInt());
+}
+
+pub fn isMaximized(window: WindowId) bool {
+    const connection = connection_mod.current() orelse return false;
+    return window_manager.isMaximized(connection, window.toInt());
+}
+
+pub fn frameRect(window: WindowId) ?win32.RECT {
+    const connection = connection_mod.current() orelse return null;
+    return window_manager.frameRect(connection, window.toInt());
+}
+
+pub fn clientSize(window: WindowId) ?win32.SIZE {
+    const rect = displays.windowRect(window.toInt()) orelse return null;
+    return .{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) };
+}
+
+pub fn requestClose(window: WindowId) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.requestClose(connection, window.toInt());
+}
+
+pub fn takeForeground(window: WindowId) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.activate(connection, window.toInt());
+}
+
+pub fn isOwn(window: WindowId) bool {
+    const connection = connection_mod.current() orelse return false;
+    return connection.isOwnWindow(window.toInt());
+}
+
+pub fn isDesktopShell(window: WindowId) bool {
+    const connection = connection_mod.current() orelse return false;
+    return window_manager.isDesktopShell(connection, window.toInt());
+}
+
+pub fn foreground() ?WindowId {
+    const connection = connection_mod.current() orelse return null;
+    return .fromInt(window_manager.activeWindow(connection) orelse return null);
+}
