@@ -1,9 +1,9 @@
-//! Registering this executable as the evemajpreview:// handler for the current user.
+//! Windows' side of registering the evemajpreview:// handler: the current user's URL class in the registry.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const log = @import("../log.zig");
+const win32 = @import("../win32.zig");
+const log = @import("../../log.zig");
 
-const slog = log.Scoped("protocol");
+const slog = log.Scoped("protocol_handler");
 
 /// HKCU rather than HKEY_CLASSES_ROOT: the latter falls back to HKLM for new keys, which requires admin rights.
 const CLASS_KEY = "Software\\Classes\\evemajpreview";
@@ -11,8 +11,9 @@ const COMMAND_KEY = CLASS_KEY ++ "\\shell\\open\\command";
 /// The executable's path plus the quoted arguments around it.
 const COMMAND_SIZE = std.Io.Dir.max_path_bytes + 32;
 
-/// Re-registers whenever the handler points elsewhere, so a moved exe takes it back; logs its failures.
-pub fn ensureRegistered() void {
+pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
+    _ = allocator;
+    _ = io;
     var command_buf: [COMMAND_SIZE]u8 = undefined;
     const command = openCommand(&command_buf) catch |err| {
         slog.warn("Failed to build the protocol handler command: {}", .{err});

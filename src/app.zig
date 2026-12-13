@@ -5,6 +5,7 @@ const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const window_id = @import("platform/window_id.zig");
+const protocol_handler = @import("platform/protocol_handler.zig");
 const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -49,7 +50,6 @@ const travel_left_behind = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
-const registry = @import("protocol/registry.zig");
 const schedule = @import("util/schedule.zig");
 const app_state = @import("diagnostics/app_state.zig");
 const state_file = @import("diagnostics/state_file.zig");
@@ -1109,8 +1109,7 @@ pub fn applyGlobalSettings(allocator: std.mem.Allocator, io: std.Io, settings: *
     if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
     // Every launch too, since the startup entry can be lost or point at a moved executable while the setting stays on.
     run_on_startup.apply(allocator, io, settings.run_on_startup);
-    if (builtin.os.tag != .windows) return;
-    if (settings.auto_register_protocol) registry.ensureRegistered();
+    if (settings.auto_register_protocol) protocol_handler.ensureRegistered(allocator, io);
 }
 
 /// `profile_arg`: the --profile argument; without one, the last used profile loads.

@@ -21,6 +21,7 @@
 - Linux: the paste-upload hotkey copies the new paste's link
 - Linux: Pick Running Window for app hotkeys
 - Linux: Run on Startup
+- Linux: evemajpreview:// links
 
 ### Fixed
 - --config and --profile work on Linux

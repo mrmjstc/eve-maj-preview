@@ -1,0 +1,10 @@
+//! Registering this executable as the evemajpreview:// handler for the current user: a registry URL class on Windows, a desktop entry on Linux.
+const builtin = @import("builtin");
+
+const impl = switch (builtin.os.tag) {
+    .windows => @import("windows/protocol_handler.zig"),
+    else => @import("linux/protocol_handler.zig"),
+};
+
+/// Registers again whenever the handler points elsewhere, so a moved executable takes it back; logs its own failures.
+pub const ensureRegistered = impl.ensureRegistered;
