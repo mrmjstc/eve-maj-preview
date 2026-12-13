@@ -58,7 +58,7 @@ pub const HoverZoom = struct {
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
         const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
 
-        self.live_preview = LivePreview.start(windows.picture, thumbnail.source_window, size) catch |err| {
+        self.live_preview = LivePreview.start(windows.picture(), thumbnail.source_window, size) catch |err| {
             slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };
@@ -95,9 +95,9 @@ pub const HoverZoom = struct {
 
     /// X11's: keeps the zoomed preview drawn and its exposed overlay shown.
     pub fn handleXEvent(self: *HoverZoom, event: *const xlib.XEvent) void {
-        if (self.live_preview) |*preview| preview.handleEvent(event);
+        if (self.live_preview) |*preview| preview.impl.handleEvent(event);
         const windows = if (self.windows) |*created| created else return;
-        if (event.type != xlib.Expose or event.xany.window == windows.picture or !windows.owns(event.xany.window)) return;
+        if (event.type != xlib.Expose or event.xany.window == windows.picture() or !windows.owns(event.xany.window)) return;
         const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
         windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
     }

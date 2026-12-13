@@ -33,7 +33,6 @@ pub const Pair = struct {
     picture: xlib.Window,
     overlay: ArgbWindow,
 
-    /// Both hidden until shown.
     pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const connection = try currentConnection();
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
@@ -71,7 +70,6 @@ pub const Pair = struct {
         return connection.windowExists(self.picture) and connection.windowExists(self.overlay.window);
     }
 
-    /// Asks the server, so it's a round trip.
     pub fn isShown(self: *const Pair) bool {
         return isMapped(self.picture);
     }
@@ -127,7 +125,6 @@ pub const Pair = struct {
         _ = xlib.XRaiseWindow(connection.display, self.overlay.window);
     }
 
-    /// The picture only; the overlay follows on its next present.
     pub fn resize(self: *const Pair, size: Size) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XResizeWindow(connection.display, self.picture, dimensionOf(size.width), dimensionOf(size.height));
@@ -151,7 +148,6 @@ pub const Pair = struct {
         _ = xlib.XClearArea(connection.display, self.picture, 0, 0, 0, 0, 1);
     }
 
-    /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity` through the compositor.
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         const pixels = bitmap.canvas();
@@ -161,13 +157,11 @@ pub const Pair = struct {
         self.overlay.present(connection, pixels) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
     }
 
-    /// The desktop's, the same on every monitor.
     pub fn dpi(self: *const Pair) u32 {
         _ = self;
         return displays.dpi();
     }
 
-    /// The monitor with most of the picture on it, or the nearest; null if neither can be read.
     pub fn monitor(self: *const Pair) ?MonitorId {
         const rect = self.screenRect() orelse return null;
         return .fromDisplay(displays.forRect(rect) orelse return null);

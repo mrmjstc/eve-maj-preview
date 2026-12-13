@@ -33,7 +33,6 @@ pub const Pair = struct {
     /// Layered, drawn by present.
     overlay: win32.HWND,
 
-    /// Both hidden until shown.
     pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
@@ -62,7 +61,6 @@ pub const Pair = struct {
         return window == self.picture or window == self.overlay;
     }
 
-    /// Both windows still exist.
     pub fn exists(self: *const Pair) bool {
         return win32.isWindow(self.picture) and win32.isWindow(self.overlay);
     }
@@ -71,7 +69,6 @@ pub const Pair = struct {
         return win32.isWindowVisible(self.picture);
     }
 
-    /// Never activating either, which would take focus from the client; cheap when nothing changes.
     pub fn show(self: *const Pair, is_shown: bool) void {
         const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
         // ShowWindow is a slow kernel call even when nothing changes, and every render calls this.
@@ -79,13 +76,11 @@ pub const Pair = struct {
         if (win32.isWindowVisible(self.overlay) != is_shown) topmost.show(self.overlay, show_command);
     }
 
-    /// Shows the picture at the top of the topmost band, at `rect`.
     pub fn showPictureAt(self: *const Pair, rect: win32.RECT) void {
         _ = win32.SetWindowPos(self.picture, win32.HWND_TOPMOST, rect.left, rect.top, win32.rectWidth(rect), win32.rectHeight(rect), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreCeiling();
     }
 
-    /// Shows the overlay above the picture at `rect`, once its first present is in place, so it never flashes up empty.
     pub fn showOverlayAt(self: *const Pair, rect: win32.RECT) void {
         _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, rect.left, rect.top, win32.rectWidth(rect), win32.rectHeight(rect), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreCeiling();
@@ -96,27 +91,23 @@ pub const Pair = struct {
         return win32.isWindowVisible(self.overlay);
     }
 
-    /// Picture first, so the overlay ends hidden before the picture shows its empty background.
     pub fn hide(self: *const Pair) void {
         _ = win32.ShowWindow(self.overlay, win32.SW_HIDE);
         _ = win32.ShowWindow(self.picture, win32.SW_HIDE);
     }
 
-    /// The picture's place on screen; null if it can't be read.
     pub fn screenRect(self: *const Pair) ?win32.RECT {
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetWindowRect(self.picture, &rect))) return null;
         return rect;
     }
 
-    /// Null if it can't be read.
     pub fn clientSize(self: *const Pair) ?Size {
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetClientRect(self.picture, &rect))) return null;
         return .{ .width = rect.right, .height = rect.bottom };
     }
 
-    /// Keeps the overlay above the picture; a null `size` keeps theirs.
     pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {
         const width = if (size) |s| s.width else 0;
         const height = if (size) |s| s.height else 0;
@@ -126,7 +117,6 @@ pub const Pair = struct {
         topmost.restoreCeiling();
     }
 
-    /// The picture only; the overlay follows on its next present, which sizes it to the bitmap.
     pub fn resize(self: *const Pair, size: Size) void {
         // HWND_TOP doesn't compile against the non-allowzero HWND; SWP_NOZORDER ignores it anyway.
         _ = win32.SetWindowPos(self.picture, win32.HWND_NOTOPMOST, 0, 0, size.width, size.height, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
@@ -141,7 +131,6 @@ pub const Pair = struct {
         _ = win32.SetLayeredWindowAttributes(self.picture, 0, opacity, win32.LWA_ALPHA);
     }
 
-    /// Both windows, since the topmost overlay is the one that gets the mouse.
     pub fn setClickThrough(self: *const Pair, is_click_through: bool) void {
         win32.setClickThroughStyle(self.picture, is_click_through);
         win32.setClickThroughStyle(self.overlay, is_click_through);
@@ -163,33 +152,28 @@ pub const Pair = struct {
         return true;
     }
 
-    /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity`.
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         gdi_overlay.presentLayered(self.overlay, &bitmap.impl, opacity);
     }
 
-    /// Of the monitor the picture is on now.
     pub fn dpi(self: *const Pair) u32 {
         return win32.GetDpiForWindow(self.picture);
     }
 
-    /// The monitor showing most of the picture, or the nearest; null if the lookup fails.
     pub fn monitor(self: *const Pair) ?MonitorId {
         return .fromOptionalHmonitor(win32.MonitorFromWindow(self.picture, win32.MONITOR_DEFAULTTONEAREST));
     }
 
-    /// Stable while the pair lives, for the diagnostics that key on it.
     pub fn pictureId(self: *const Pair) usize {
         return @intFromPtr(self.picture);
     }
 
-    /// See pictureId.
     pub fn overlayId(self: *const Pair) usize {
         return @intFromPtr(self.overlay);
     }
 };
 
-/// Applied as one DWM update, so a group of thumbnails moves without drifting apart.
+/// Queued with DeferWindowPos and applied as one DWM update.
 pub const Batch = struct {
     /// Null once a step failed, after which DeferWindowPos has freed it.
     hdwp: ?win32.HDWP,
@@ -201,7 +185,6 @@ pub const Batch = struct {
         return .{ .hdwp = hdwp };
     }
 
-    /// Updates nothing else, e.g. a live preview's rect, which the caller does.
     pub fn place(self: *Batch, pair: *const Pair, x: i32, y: i32, size: ?Size) bool {
         const hdwp = self.hdwp orelse return false;
         const width = if (size) |s| s.width else 0;
@@ -212,7 +195,6 @@ pub const Batch = struct {
         return self.hdwp != null;
     }
 
-    /// To the top of the topmost band, picture first, so the overlay stays above it.
     pub fn raise(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
         const after_picture = win32.deferRaiseTopmost(hdwp, pair.picture);

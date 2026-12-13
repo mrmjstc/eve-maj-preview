@@ -147,7 +147,7 @@ pub const ThumbnailSet = struct {
     /// X11's: keeps the live previews drawn and an exposed overlay shown, and hands a thumbnail's input to `handle_input`.
     pub fn handleXEvent(self: *ThumbnailSet, event: *const xlib.XEvent, handle_input: *const fn (OwnWindow, WindowEvent) void) void {
         for (self.thumbnails.items) |*thumbnail| {
-            if (thumbnail.live_preview) |*preview| preview.handleEvent(event);
+            if (thumbnail.live_preview) |*preview| preview.impl.handleEvent(event);
         }
         self.renderer.hover_zoom.handleXEvent(event);
         const own = event.xany.window;
@@ -155,7 +155,7 @@ pub const ThumbnailSet = struct {
         const decoded = WindowEvent.fromXEvent(event) orelse return;
         switch (decoded) {
             // The picture's live preview redraws itself above.
-            .paint => if (own != thumbnail.windows.picture) thumbnail.presentOverlay(),
+            .paint => if (own != thumbnail.windows.picture()) thumbnail.presentOverlay(),
             else => handle_input(own, decoded),
         }
     }
@@ -339,7 +339,7 @@ pub const ThumbnailSet = struct {
         for (self.thumbnails.items) |*thumbnail| {
             if (!thumbnail.isVisible()) continue;
             thumbnail.setVisibility(.hidden_manual);
-            hidden.append(allocator, thumbnail.windows.picture) catch |err| {
+            hidden.append(allocator, thumbnail.windows.picture()) catch |err| {
                 slog.err("Failed to remember a hidden thumbnail to show again: {}", .{err});
             };
             self.renderThumbnailLogged(thumbnail, "hide");

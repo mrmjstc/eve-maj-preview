@@ -168,7 +168,7 @@ pub const ThumbnailWindow = struct {
         if (self.live_preview != null) return;
 
         const size = self.windows.clientSize() orelse return error.GetClientRectFailed;
-        self.live_preview = try .start(self.windows.picture, self.source_window, size);
+        self.live_preview = try .start(self.windows.picture(), self.source_window, size);
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
@@ -179,7 +179,7 @@ pub const ThumbnailWindow = struct {
 
     /// For the picture's WM_ERASEBKGND; black under a live preview, where it only shows before DWM's first frame.
     pub fn fillBackground(self: *const ThumbnailWindow, hdc: win32.HDC) void {
-        if (!self.windows.fillBackground(hdc, self.backgroundColor())) slog.debug("Failed to fill the background of '{s}'", .{self.character_name});
+        if (!self.windows.impl.fillBackground(hdc, self.backgroundColor())) slog.debug("Failed to fill the background of '{s}'", .{self.character_name});
     }
 
     /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.
