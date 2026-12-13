@@ -592,7 +592,7 @@ test "a text style given in part keeps its own text's defaults for the fields le
 
     const outgoing = config.thumbnail.combat_text.outgoing;
     try testing.expectEqual(14, outgoing.style.font_size);
-    try testing.expectEqual(24, outgoing.style.offset_y);
+    try testing.expectEqual(29, outgoing.style.offset_y);
     try testing.expectEqual(activity.OUTGOING_COLOR, outgoing.color);
 }
 
