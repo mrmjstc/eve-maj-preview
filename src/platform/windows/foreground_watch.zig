@@ -9,13 +9,13 @@ const WindowId = window_id.WindowId;
 pub const ForegroundWatch = struct {
     hook: win32.HWINEVENTHOOK,
 
-    pub fn start(handler: Handler) !ForegroundWatch {
+    pub fn open(handler: Handler) !ForegroundWatch {
         const hook = win32.setWinEventHook(win32.EVENT_SYSTEM_FOREGROUND, foregroundProc) orelse return error.SetHookFailed;
         g_handler = handler;
         return .{ .hook = hook };
     }
 
-    pub fn stop(self: *const ForegroundWatch) void {
+    pub fn close(self: *const ForegroundWatch) void {
         _ = win32.UnhookWinEvent(self.hook);
         g_handler = null;
     }

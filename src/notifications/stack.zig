@@ -162,7 +162,7 @@ pub const NotificationStack = struct {
     }
 
     /// Frees every entry's text without resetting the stack; for teardown, where the owning thumbnail is discarded.
-    pub fn deinit(self: *const NotificationStack, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *NotificationStack, allocator: std.mem.Allocator) void {
         for (self.items()) |entry| allocator.free(entry.text);
     }
 

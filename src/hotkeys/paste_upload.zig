@@ -118,7 +118,7 @@ fn uploadAndOpen(allocator: std.mem.Allocator, mailbox: ?Mailbox, url: []const u
     defer session.deinit();
 
     // Paste sites answer with Post/Redirect/Get, which the HTTP client follows to the new paste's page.
-    const response = session.send(allocator, url, .{ .content_type = "application/x-www-form-urlencoded", .payload = body }) catch {
+    var response = session.send(allocator, url, .{ .content_type = "application/x-www-form-urlencoded", .payload = body }) catch {
         openFallback(url);
         return;
     };

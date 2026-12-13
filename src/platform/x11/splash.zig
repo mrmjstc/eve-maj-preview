@@ -43,9 +43,9 @@ pub fn showProgress(fraction: f32) void {
 }
 
 pub fn close() void {
-    const window = g_window orelse return;
+    var window = g_window orelse return;
     const connection = connection_mod.current() orelse return;
-    window.destroy(connection);
+    window.deinit(connection);
     connection.flush();
     g_window = null;
 }
@@ -60,8 +60,8 @@ fn createWindow(connection: *const Connection) !ArgbWindow {
         .y = work_area.top + @divTrunc(work_area.height() - MARK_SIZE, 2),
     };
 
-    const window: ArgbWindow = try .create(connection, position, .{ .width = MARK_SIZE, .height = MARK_SIZE }, "EVE-Maj Preview", .popup);
-    errdefer window.destroy(connection);
+    var window: ArgbWindow = try .init(connection, position, .{ .width = MARK_SIZE, .height = MARK_SIZE }, "EVE-Maj Preview", .popup);
+    errdefer window.deinit(connection);
     popup_window.setClickThrough(connection, window.window, true);
     _ = xlib.XMapRaised(connection.display, window.window);
     // An override-redirect window is mapped once the server has the request, and pixels put before then are lost.

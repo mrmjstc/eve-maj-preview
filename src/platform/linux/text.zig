@@ -31,10 +31,14 @@ pub const CachedFont = struct {
     weight: fonts.FontWeight = .regular,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
-        if (self.handle) |*font| font.deinit();
+        if (self.handle) |*made| made.deinit();
         if (self.library) |*library| library.deinit();
         allocator.free(self.name);
         self.* = .{};
+    }
+
+    pub fn font(self: *const CachedFont) ?Font {
+        return self.handle;
     }
 
     pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
@@ -42,7 +46,7 @@ pub const CachedFont = struct {
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
         if (is_unchanged) return;
 
-        if (self.handle) |*font| font.deinit();
+        if (self.handle) |*made| made.deinit();
         self.handle = null;
         if (self.library == null) self.library = freetype_font.Library.init() catch |err| {
             slog.err("Failed to start FreeType for the {s} font: {}", .{ context, err });
@@ -72,7 +76,7 @@ pub const Pen = struct {
         return .{ .canvas = canvas };
     }
 
-    pub fn deinit(self: *const Pen) void {
+    pub fn deinit(self: *Pen) void {
         _ = self;
     }
 

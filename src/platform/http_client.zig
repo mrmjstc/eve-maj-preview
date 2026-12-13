@@ -58,7 +58,7 @@ pub const Response = struct {
     /// From a Retry-After header given in seconds.
     retry_after_seconds: ?u32 = null,
 
-    pub fn deinit(self: *const Response, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Response, allocator: std.mem.Allocator) void {
         allocator.free(self.body);
         allocator.free(self.url);
     }
@@ -98,7 +98,7 @@ pub const Session = struct {
     /// A GET whose 200 body goes to `sink` as it arrives rather than into memory; logs every failure itself.
     pub fn download(self: *const Session, allocator: std.mem.Allocator, url: []const u8, sink: ChunkSink) !void {
         try requireHttps(url);
-        const response = try self.transport.send(allocator, url, .{}, sink);
+        var response = try self.transport.send(allocator, url, .{}, sink);
         defer response.deinit(allocator);
         if (response.status != 200) {
             slog.warn("Failed to download '{s}': status {d}: {s}", .{ url, response.status, loggedBody(response.body) });

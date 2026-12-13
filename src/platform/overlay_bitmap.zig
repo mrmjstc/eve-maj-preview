@@ -26,7 +26,7 @@ pub const OverlayBitmap = struct {
         return &slot.*.?;
     }
 
-    pub fn deinit(self: *const OverlayBitmap) void {
+    pub fn deinit(self: *OverlayBitmap) void {
         self.impl.deinit();
     }
 

@@ -7,8 +7,6 @@ const geometry = @import("../../util/geometry.zig");
 
 /// Far past any desk.
 pub const MAX_MONITORS = 16;
-/// What X11 assumes without an `Xft.dpi` setting.
-pub const DEFAULT_DPI = 96;
 
 pub const Monitor = struct {
     /// XRandR's name for it, stable while it stays connected.
@@ -73,7 +71,7 @@ pub fn workArea(rect: geometry.Rect) geometry.Rect {
     const left: i32 = @intCast(values[0]);
     const top: i32 = @intCast(values[1]);
     const area: geometry.Rect = .fromSized(.{ .left = left, .top = top, .width = @intCast(values[2]), .height = @intCast(values[3]) });
-    return .{ .left = @max(rect.left, area.left), .top = @max(rect.top, area.top), .right = @min(rect.right, area.right), .bottom = @min(rect.bottom, area.bottom) };
+    return rect.clampTo(area);
 }
 
 /// The whole screen, every monitor included.
@@ -85,9 +83,9 @@ pub fn screenRect() geometry.Rect {
 
 /// The desktop's scaling, the same on every monitor, as X11 has no per-monitor DPI.
 pub fn dpi() u32 {
-    const connection = connection_mod.current() orelse return DEFAULT_DPI;
-    const database = xlib.XResourceManagerString(connection.display) orelse return DEFAULT_DPI;
-    return resources.xftDpi(std.mem.span(database)) orelse DEFAULT_DPI;
+    const connection = connection_mod.current() orelse return geometry.DEFAULT_DPI;
+    const database = xlib.XResourceManagerString(connection.display) orelse return geometry.DEFAULT_DPI;
+    return resources.xftDpi(std.mem.span(database)) orelse geometry.DEFAULT_DPI;
 }
 
 /// Where `window`, another app's window, sits on screen; null if it's gone.

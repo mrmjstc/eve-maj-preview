@@ -20,7 +20,7 @@ pub const ProcessWatch = struct {
     destroy: ?win32.HWINEVENTHOOK,
     minimize: ?win32.HWINEVENTHOOK,
 
-    pub fn start(window: WindowId, process_id: u32) ProcessWatch {
+    pub fn open(window: WindowId, process_id: u32) ProcessWatch {
         _ = window;
         return .{
             .name_change = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_NAMECHANGE, nameChangeCallback, process_id),
@@ -29,7 +29,7 @@ pub const ProcessWatch = struct {
         };
     }
 
-    pub fn stop(self: ProcessWatch) void {
+    pub fn close(self: ProcessWatch) void {
         if (self.name_change) |hook| _ = win32.UnhookWinEvent(hook);
         if (self.destroy) |hook| _ = win32.UnhookWinEvent(hook);
         if (self.minimize) |hook| _ = win32.UnhookWinEvent(hook);

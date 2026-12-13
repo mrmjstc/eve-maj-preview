@@ -50,7 +50,7 @@ fn remoteAddressIn(rows: []const win32.MIB_TCPROW_OWNER_PID, process_id: u32, re
     for (rows) |row| {
         if (row.dwOwningPid != process_id or row.dwState != win32.MIB_TCP_STATE_ESTAB) continue;
         if (std.mem.bigToNative(u16, @truncate(row.dwRemotePort)) != remote_port) continue;
-        return row.dwRemoteAddr;
+        return .fromInt(row.dwRemoteAddr);
     }
     return null;
 }
@@ -77,7 +77,7 @@ test "remoteAddressIn picks the process's established connection to the port ove
         testRow(42, 8, 4, TEST_PORT),
         testRow(42, win32.MIB_TCP_STATE_ESTAB, 5, TEST_PORT),
     };
-    try testing.expectEqual(5, remoteAddressIn(&rows, 42, TEST_PORT));
+    try testing.expectEqual(Ipv4Address.fromInt(5), remoteAddressIn(&rows, 42, TEST_PORT));
     try testing.expectEqual(null, remoteAddressIn(&rows, 99, TEST_PORT));
 }
 

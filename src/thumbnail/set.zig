@@ -118,7 +118,7 @@ pub const ThumbnailSet = struct {
         self.drag_overlays.deinit();
         self.renderer.deinit();
 
-        for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
         self.thumbnails.deinit(self.allocator);
     }
 
@@ -428,7 +428,7 @@ pub const ThumbnailSet = struct {
     pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
         self.view_mode = view_mode;
         if (view_mode.showsThumbnails()) return;
-        for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
         self.thumbnails.clearRetainingCapacity();
     }
 
@@ -471,9 +471,9 @@ pub const ThumbnailSet = struct {
         self.store.setCharacterPositions(entries.items);
     }
 
-    fn destroyThumbnail(self: *ThumbnailSet, thumbnail: ThumbnailWindow) void {
-        window.destroy(&thumbnail);
-        self.freeThumbnailData(thumbnail);
+    fn destroyThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) void {
+        window.destroy(thumbnail);
+        self.freeThumbnailData(thumbnail.*);
     }
 
     /// Frees what it owns in every mode: its strings.
@@ -484,7 +484,8 @@ pub const ThumbnailSet = struct {
     }
 
     fn removeThumbnailAt(self: *ThumbnailSet, index: usize) void {
-        self.destroyThumbnail(self.thumbnails.orderedRemove(index));
+        var removed = self.thumbnails.orderedRemove(index);
+        self.destroyThumbnail(&removed);
     }
 
     fn indexOfSource(self: *const ThumbnailSet, source: window_id.WindowId) ?usize {
@@ -616,7 +617,7 @@ pub const ThumbnailSet = struct {
         const position = place.position;
         const size = place.size;
 
-        const windows: thumbnail_windows.Pair = try .create(self.allocator, .{
+        var windows: thumbnail_windows.Pair = try .create(self.allocator, .{
             .title = name,
             .x = position.x,
             .y = position.y,

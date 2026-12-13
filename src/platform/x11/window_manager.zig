@@ -7,7 +7,7 @@ const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
-const slog = log.Scoped("x11");
+const slog = log.Scoped("window_manager");
 
 /// EWMH's source indication for a request from a pager, which window managers honour without focus-stealing checks.
 const SOURCE_PAGER = 2;

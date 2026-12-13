@@ -203,7 +203,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn deinit(self: *PanelWindow) void {
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         self.font.deinit(self.allocator);
         self.small_font.deinit(self.allocator);
         _ = win32.RemovePropA(self.hwnd, OWNER_PROP);

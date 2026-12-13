@@ -94,14 +94,14 @@ pub const Scout = struct {
     fn watchProcess(self: *Scout, window: WindowId, process_id: u32) void {
         if (self.process_hooks.contains(process_id)) return;
 
-        const hooks: ProcessWatch = .start(window, process_id);
+        const hooks: ProcessWatch = .open(window, process_id);
         if (!hooks.hearsRenames()) slog.warn("Failed to hook title changes for pid {} - character name changes will be noticed within a second instead", .{process_id});
         if (!hooks.hearsDestroys()) slog.warn("Failed to hook window destroys for pid {} - closed windows will be noticed within a second instead", .{process_id});
         if (!hooks.hearsMinimizes()) slog.warn("Failed to hook minimizes for pid {} - minimized clients may be noticed a second late", .{process_id});
 
         self.process_hooks.put(self.allocator, process_id, hooks) catch |err| {
             slog.warn("Failed to record event hooks for pid {}, falling back to scans: {}", .{ process_id, err });
-            hooks.stop();
+            hooks.close();
         };
     }
 
@@ -112,7 +112,7 @@ pub const Scout = struct {
         var it = self.process_hooks.iterator();
         while (it.next()) |entry| {
             if (self.tracksProcess(entry.key_ptr.*)) continue;
-            entry.value_ptr.stop();
+            entry.value_ptr.close();
             self.process_hooks.removeByPtr(entry.key_ptr);
             // Removal invalidates the iterator.
             it = self.process_hooks.iterator();
@@ -144,7 +144,7 @@ pub const Scout = struct {
         }
 
         var hooks = self.process_hooks.valueIterator();
-        while (hooks.next()) |process_hooks| process_hooks.stop();
+        while (hooks.next()) |process_hooks| process_hooks.close();
         self.process_hooks.deinit(self.allocator);
 
         self.pending_destroyed.deinit(self.allocator);

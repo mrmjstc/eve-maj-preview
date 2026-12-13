@@ -81,7 +81,7 @@ fn parseLine(line: []const u8) ?Connection {
     const address_text, const port_text = std.mem.cutScalar(u8, fields[2], ':') orelse return null;
     return .{
         // Printed as the native u32 holding the network-order bytes, so it reads back to the same bytes.
-        .remote_address = std.fmt.parseInt(u32, address_text, 16) catch return null,
+        .remote_address = .fromInt(std.fmt.parseInt(u32, address_text, 16) catch return null),
         .remote_port = std.fmt.parseInt(u16, port_text, 16) catch return null,
         .inode = std.fmt.parseInt(u64, fields[LINE_INODE_FIELD_INDEX], 10) catch return null,
     };
@@ -99,7 +99,7 @@ const testing = std.testing;
 test "parseLine reads an established connection's remote end and inode" {
     const line = "   3: 0F02000A:C350 2B2F3A57:6590 01 00000000:00000000 02:000A7B2F 00000000  1000        0 531623 2 0000000000000000 20 4 30 10 -1";
     const connection = parseLine(line).?;
-    try testing.expectEqual(0x2B2F3A57, connection.remote_address);
+    try testing.expectEqual(0x2B2F3A57, connection.remote_address.toInt());
     try testing.expectEqual(26000, connection.remote_port);
     try testing.expectEqual(531623, connection.inode);
 }

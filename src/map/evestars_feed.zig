@@ -166,7 +166,7 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
                 },
             }
             // Logs its own failures.
-            const response = session.send(allocator, request.url, options) catch return .{ .failure = .unreachedService() };
+            var response = session.send(allocator, request.url, options) catch return .{ .failure = .unreachedService() };
             defer response.deinit(allocator);
 
             var arena: std.heap.ArenaAllocator = .init(allocator);

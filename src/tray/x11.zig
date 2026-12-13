@@ -73,8 +73,8 @@ pub const Icon = struct {
     pub fn init(allocator: std.mem.Allocator, owner: Owner) !Icon {
         _ = owner;
         const connection = connection_mod.current() orelse return error.MissingConnection;
-        const window: ArgbWindow = try .create(connection, .{ .x = 0, .y = 0 }, .{ .width = START_SIZE, .height = START_SIZE }, "EVE-Maj Preview", .managed);
-        errdefer window.destroy(connection);
+        var window: ArgbWindow = try .init(connection, .{ .x = 0, .y = 0 }, .{ .width = START_SIZE, .height = START_SIZE }, "EVE-Maj Preview", .managed);
+        errdefer window.deinit(connection);
         const xembed_info = xlib.XInternAtom(connection.display, "_XEMBED_INFO", 0);
         // The protocol's version, then its flags.
         const info = [2]c_ulong{ 0, XEMBED_MAPPED };
@@ -109,9 +109,9 @@ pub const Icon = struct {
         if (self.is_status_notifier) status_notifier.stop();
         self.closeMenu();
         self.commands.deinit();
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         const connection = connection_mod.current() orelse return;
-        self.window.destroy(connection);
+        self.window.deinit(connection);
     }
 
     /// Docks into a tray that has started or restarted since.

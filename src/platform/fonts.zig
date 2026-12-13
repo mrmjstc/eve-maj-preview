@@ -1,7 +1,7 @@
 //! The bundled fonts, and the weight/style choice every font setting uses.
 const std = @import("std");
 
-/// The config dialog's face, which GDI-drawn parts of the dialog, like the region overlay, match.
+/// The config dialog's face, which the parts drawn outside knots, like the region overlay, match.
 pub const UI_FACE = "Geist";
 /// The dialog's semibold face, e.g. on its primary buttons.
 pub const UI_SEMIBOLD_FACE = "Geist SemiBold";

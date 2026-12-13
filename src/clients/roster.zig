@@ -95,7 +95,7 @@ pub const Roster = struct {
     }
 
     pub fn deinit(self: *Roster) void {
-        for (self.clients.items) |client| self.freeClient(client);
+        for (self.clients.items) |*client| self.freeClient(client);
         self.clients.deinit(self.allocator);
     }
 
@@ -288,7 +288,7 @@ pub const Roster = struct {
         client.revision +%= 1;
     }
 
-    fn freeClient(self: *const Roster, client: Client) void {
+    fn freeClient(self: *const Roster, client: *Client) void {
         self.allocator.free(client.character_name);
         self.allocator.free(client.system_name);
         self.allocator.free(client.display_name);
@@ -299,7 +299,7 @@ pub const Roster = struct {
         var index = self.clients.items.len;
         while (index > 0) {
             index -= 1;
-            const client = self.clients.items[index];
+            const client = &self.clients.items[index];
             if (isListed(windows, client.window)) continue;
             slog.debug("Dropped '{s}' from the roster", .{client.character_name});
             self.freeClient(client);

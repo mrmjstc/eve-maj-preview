@@ -18,11 +18,11 @@ pub const ForegroundWatch = struct {
     impl: impl.ForegroundWatch,
 
     /// Doesn't log.
-    pub fn start(handler: Handler) !ForegroundWatch {
-        return .{ .impl = try .start(handler) };
+    pub fn open(handler: Handler) !ForegroundWatch {
+        return .{ .impl = try .open(handler) };
     }
 
-    pub fn stop(self: *ForegroundWatch) void {
-        self.impl.stop();
+    pub fn close(self: *ForegroundWatch) void {
+        self.impl.close();
     }
 };

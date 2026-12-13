@@ -90,7 +90,7 @@ pub const PanelWindow = struct {
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
-        const window: ArgbWindow = try .create(connection, rect.topLeft(), rect.size(), title, .popup);
+        const window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .popup);
         ceiling.keepClear(connection, window.window);
         return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
@@ -101,8 +101,8 @@ pub const PanelWindow = struct {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const width = client_rect.width();
         const height = client_rect.height();
-        const window: ArgbWindow = try .create(connection, client_rect.topLeft(), .{ .width = width, .height = height }, title, .managed);
-        errdefer window.destroy(connection);
+        var window: ArgbWindow = try .init(connection, client_rect.topLeft(), .{ .width = width, .height = height }, title, .managed);
+        errdefer window.deinit(connection);
         const atoms = connection.atoms;
         // Flags, functions, decorations, input mode and status, as Motif's window managers read them; every EWMH one does too.
         const motif_hints = [5]c_ulong{ MOTIF_HINTS_DECORATIONS, 0, 0, 0, 0 };
@@ -202,12 +202,12 @@ pub const PanelWindow = struct {
 
     pub fn deinit(self: *PanelWindow) void {
         unregister(self.window.window);
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         self.font.deinit(self.allocator);
         self.small_font.deinit(self.allocator);
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.window.window);
-        self.window.destroy(connection);
+        self.window.deinit(connection);
     }
 
     /// Through the registry, which handleXEvent reads.

@@ -6,6 +6,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 const Canvas = pixel_buffer.Canvas;
 const Connection = connection_mod.Connection;
+const Point = geometry.Point;
 const Size = geometry.Size;
 
 const ARGB_DEPTH = 32;
@@ -23,7 +24,7 @@ pub const ArgbWindow = struct {
     gc: xlib.GC,
 
     /// Hidden until mapped, and clear until the first present; reports its exposures and the pointer's presses, moves and leaving.
-    pub fn create(connection: *const Connection, position: geometry.Point, size: Size, name: [*:0]const u8, kind: Kind) !ArgbWindow {
+    pub fn init(connection: *const Connection, position: Point, size: Size, name: [*:0]const u8, kind: Kind) !ArgbWindow {
         var info: xlib.XVisualInfo = undefined;
         if (xlib.XMatchVisualInfo(connection.display, xlib.XDefaultScreen(connection.display), ARGB_DEPTH, xlib.TrueColor, &info) == 0) return error.MissingArgbVisual;
         const visual = info.visual orelse return error.MissingArgbVisual;
@@ -50,7 +51,7 @@ pub const ArgbWindow = struct {
         return .{ .window = window, .colormap = colormap, .gc = gc };
     }
 
-    pub fn destroy(self: *const ArgbWindow, connection: *const Connection) void {
+    pub fn deinit(self: *ArgbWindow, connection: *const Connection) void {
         _ = xlib.XFreeGC(connection.display, self.gc);
         _ = xlib.XDestroyWindow(connection.display, self.window);
         _ = xlib.XFreeColormap(connection.display, self.colormap);

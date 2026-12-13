@@ -12,12 +12,12 @@ pub const FolderWatch = struct {
     impl: impl.FolderWatch,
 
     /// Null while the folder can't be watched.
-    pub fn start(allocator: std.mem.Allocator, dir: []const u8) ?FolderWatch {
-        return .{ .impl = impl.FolderWatch.start(allocator, dir) orelse return null };
+    pub fn open(allocator: std.mem.Allocator, dir: []const u8) ?FolderWatch {
+        return .{ .impl = impl.FolderWatch.open(allocator, dir) orelse return null };
     }
 
-    pub fn stop(self: *const FolderWatch) void {
-        self.impl.stop();
+    pub fn close(self: *FolderWatch) void {
+        self.impl.close();
     }
 
     /// True from a change until `rearm`.
@@ -25,7 +25,7 @@ pub const FolderWatch = struct {
         return self.impl.hasChanged();
     }
 
-    /// False once the watch is lost, e.g. its folder was deleted; the caller then `stop`s it and starts another.
+    /// False once the watch is lost, e.g. its folder was deleted; the caller then `close`s it and opens another.
     pub fn rearm(self: *FolderWatch) bool {
         return self.impl.rearm();
     }

@@ -49,8 +49,6 @@ catch-fallback * catch "---";  # overlay text
 catch-fallback * catch "?";  # format.zig's short labels
 # §4 exception, the logger's own code.
 catch-fallback log.zig catch  # the logger's timestamp and file paths
-# The clipboard reports failure through its return value.
-catch-fallback platform/windows/clipboard.zig catch null;  # the caller logs
 
 # §6 anytype: bind.zig's header documents its `ref`, always a session.Ref.
 anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file header
@@ -131,6 +129,7 @@ log-scope platform/windows/region_window.zig Scoped("region_select")  # shares t
 log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the region select's scope
 log-scope panels/map_panel/windows/move_loop.zig Scoped("drag")  # shares panels/drag.zig's scope: both are panel drags
 log-scope platform/windows/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope: both handle forwarded protocol commands
+log-scope platform/x11/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope, as the Windows backend does
 
 # LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature

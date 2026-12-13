@@ -8,12 +8,12 @@ const Handler = foreground_watch.Handler;
 const WindowId = window_id.WindowId;
 
 pub const ForegroundWatch = struct {
-    pub fn start(handler: Handler) !ForegroundWatch {
+    pub fn open(handler: Handler) !ForegroundWatch {
         g_handler = handler;
         return .{};
     }
 
-    pub fn stop(_: *const ForegroundWatch) void {
+    pub fn close(_: *const ForegroundWatch) void {
         g_handler = null;
     }
 };

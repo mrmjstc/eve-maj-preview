@@ -33,7 +33,7 @@ pub const ScreenMap = struct {
     /// Each monitor's box, primary first; borrows from the frame arena.
     screen_boxes: []const Box,
     /// Each monitor's size in desktop pixels, in screen_boxes' order; borrows from the frame arena.
-    screen_sizes: []const [2]i32,
+    screen_sizes: []const geometry.Size,
 
     /// Draws the monitors, shrunk to fit their section; boxes added afterwards go over them.
     pub fn init(context: *ui.Frame, key: ui.Key) !ScreenMap {
@@ -52,10 +52,10 @@ pub const ScreenMap = struct {
             screens = monitor_buffer[0..1];
         }
         const screen_boxes = try arena.alloc(Box, screens.len);
-        const screen_sizes = try arena.alloc([2]i32, screens.len);
+        const screen_sizes = try arena.alloc(geometry.Size, screens.len);
         for (screens, screen_boxes, screen_sizes) |screen, *screen_box, *size| {
             screen_box.* = map.frame.box(screen);
-            size.* = .{ screen.width(), screen.height() };
+            size.* = screen.size();
             try map.addBox(arena, screen_box.*, style.BG.value, style.BORDER.value);
         }
         map.screen_boxes = screen_boxes;
@@ -114,7 +114,7 @@ pub const ScreenMap = struct {
             });
             const size = self.screen_sizes[screen_index];
             var room = box[3] - NUMBER_LINE_HEIGHT;
-            const size_text = try arena.print("{d}\u{00D7}{d}", .{ size[0], size[1] });
+            const size_text = try arena.print("{d}\u{00D7}{d}", .{ size.width, size.height });
             if (try detail(context, label_base.indexed(screen_index).indexed(2), size_text, box, &room)) {
                 if (screen_index == 0 and self.screen_boxes.len > 1) _ = try detail(context, label_base.indexed(screen_index).indexed(3), lang.text("Primary"), box, &room);
             }

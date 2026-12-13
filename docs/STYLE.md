@@ -141,6 +141,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 ## 5. Memory and ownership
 
 - A type that owns resources has `pub fn init(...) T` (or `!T`) and `pub fn deinit(self: *T) void`. Heap-allocated singletons use `create`/`destroy`.
+  - **Exception, one OS handle:** a type wrapping a single OS handle (a folder listing, a socket, a hook) opens with `open` and ends with `close`, as std's `File` and `Dir` do.
 - `deinit` frees everything the type owns and never fails.
 - Store an `allocator` field only when the struct owns allocations it has to free later. Otherwise take it as a parameter.
 - `std.ArrayList` is unmanaged (since 0.16): pass the allocator to `append`/`deinit`, and don't wrap it to hide that.
@@ -152,7 +153,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 ## 6. Idioms
 
 - **Decl literals:** prefer `.init`, `.empty`, `.{}` and `.fromMilliseconds(1)` where the result type is known: `.names = .init(allocator)`. For a local, put the type on the left so it is: `var arena: std.heap.ArenaAllocator = .init(allocator);`, not `var arena = std.heap.ArenaAllocator.init(allocator);`. The same goes for `try .init(...)` and struct literals (`const entry: PendingAutoMove = .{ ... }`).
-  - **Exception, `catch`:** `catch` doesn't pass the result type to its left side, so `var session = Session.init() catch ...` keeps the type on the right.
+  - **Exception, `catch` and `orelse`:** neither passes the result type to its left side, so `var session = Session.init() catch ...` and `var files = MatchingFiles.init(...) orelse ...` keep the type on the right.
   - **Deviation: knots UI.** Files importing `ui` build their trees from `const row = Rect{ ... }` literals; keep that form there.
 - **Deprecated std:** don't use what the standard library marks `/// Deprecated` (`std.fmt.bufPrint`, `std.mem.indexOf`, `std.StaticBitSet`, ...); use what its doc comment names. `style_check.py` reads them from the installed std.
 - **`Self`:** use `const Self = @This();` only inside a type-returning function (generics). Everywhere else, name the type: `self: *ProfileStore`.

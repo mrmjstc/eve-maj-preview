@@ -232,7 +232,7 @@ const DecodedPcm = struct {
     samples_per_second: u32,
     bits_per_sample: u16,
 
-    fn deinit(self: *const DecodedPcm, allocator: std.mem.Allocator) void {
+    fn deinit(self: *DecodedPcm, allocator: std.mem.Allocator) void {
         allocator.free(self.data);
     }
 };
@@ -335,7 +335,7 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
     const path_utf16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
     defer allocator.free(path_utf16);
 
-    const pcm = try decodeToPcm(allocator, path_utf16);
+    var pcm = try decodeToPcm(allocator, path_utf16);
     defer pcm.deinit(allocator);
 
     const format: WAVEFORMATEX = .{

@@ -118,7 +118,7 @@ pub const HoverZoom = struct {
 
     pub fn deinit(self: *HoverZoom) void {
         self.hide();
-        if (self.windows) |windows| windows.destroy();
+        if (self.windows) |*windows| windows.destroy();
         self.windows = null;
         self.render_cache.deinit();
     }

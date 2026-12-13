@@ -7,8 +7,9 @@ const slog = log.Scoped("speech");
 
 /// SAPI's rate runs -10 to 10, speech-dispatcher's -100 to 100.
 const RATE_SCALE = 10;
-/// How long a phrase may take: a base, plus far more per character than any voice speaks it.
+/// A phrase's time limit before SPEAK_MS_PER_CHARACTER is added for each character.
 const BASE_SPEAK_MS = 5000;
+/// Far more per character than any voice takes.
 const SPEAK_MS_PER_CHARACTER = 150;
 
 pub const Voice = struct {
@@ -41,8 +42,8 @@ pub const Voice = struct {
         // Both fit, as each is a small whole number.
         const rate = std.mem.print(&rate_buffer, "{d}", .{self.rate}) catch unreachable;
         const volume = std.mem.print(&volume_buffer, "{d}", .{self.volume}) catch unreachable;
-        // After "--", so text opening with a dash isn't read as an option.
         const timeout_ms = BASE_SPEAK_MS + SPEAK_MS_PER_CHARACTER * @as(u64, text.len);
+        // After "--", so text opening with a dash isn't read as an option.
         child_process.runWithin(io, &.{ "spd-say", "-w", "-r", rate, "-i", volume, "--", text }, timeout_ms) catch |err| {
             slog.warn("Failed to speak an alert through spd-say: {}", .{err});
         };

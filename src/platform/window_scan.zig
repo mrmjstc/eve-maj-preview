@@ -21,12 +21,12 @@ pub const MAX_DISPLAY_TITLE_LENGTH = impl.MAX_DISPLAY_TITLE_LENGTH;
 pub const ProcessWatch = struct {
     impl: impl.ProcessWatch,
 
-    pub fn start(window: WindowId, process_id: u32) ProcessWatch {
-        return .{ .impl = .start(window, process_id) };
+    pub fn open(window: WindowId, process_id: u32) ProcessWatch {
+        return .{ .impl = .open(window, process_id) };
     }
 
-    pub fn stop(self: ProcessWatch) void {
-        self.impl.stop();
+    pub fn close(self: ProcessWatch) void {
+        self.impl.close();
     }
 
     /// False leaves the caller to re-read titles itself.

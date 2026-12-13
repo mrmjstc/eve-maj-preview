@@ -76,7 +76,7 @@ fn present(hwnd: win32.HWND, position: ?geometry.Point, coloured_rows: u32) !voi
     const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
     defer _ = win32.ReleaseDC(null, screen_dc);
     // UpdateLayeredWindow keeps its own copy, so the bitmap goes once it's shown.
-    const bitmap: gdi_overlay.OverlayBitmap = try .init(screen_dc, MARK_SIZE, MARK_SIZE);
+    var bitmap: gdi_overlay.OverlayBitmap = try .init(screen_dc, MARK_SIZE, MARK_SIZE);
     defer bitmap.deinit();
 
     try app_mark.unpackSplash(bitmap.pixels[0 .. MARK_SIZE * MARK_SIZE], coloured_rows);

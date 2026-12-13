@@ -57,8 +57,8 @@ pub const LogFinder = struct {
             .chatlog_dir = owned_chatlog_dir,
             .gamelog_dir = owned_gamelog_dir,
             .character_ids = character_ids,
-            .chatlog_watcher = FolderWatch.start(allocator, chatlog_dir),
-            .gamelog_watcher = FolderWatch.start(allocator, gamelog_dir),
+            .chatlog_watcher = .open(allocator, chatlog_dir),
+            .gamelog_watcher = .open(allocator, gamelog_dir),
         };
         if (finder.chatlog_watcher == null) slog.warn("Failed to watch '{s}', retrying until it exists", .{chatlog_dir});
         if (finder.gamelog_watcher == null) slog.warn("Failed to watch '{s}', retrying until it exists", .{gamelog_dir});
@@ -66,8 +66,8 @@ pub const LogFinder = struct {
     }
 
     pub fn deinit(self: *LogFinder) void {
-        if (self.chatlog_watcher) |watcher| watcher.stop();
-        if (self.gamelog_watcher) |watcher| watcher.stop();
+        if (self.chatlog_watcher) |*watcher| watcher.close();
+        if (self.gamelog_watcher) |*watcher| watcher.close();
         self.allocator.free(self.chatlog_dir);
         self.allocator.free(self.gamelog_dir);
     }
@@ -82,7 +82,7 @@ pub const LogFinder = struct {
 
     fn folderChanged(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) bool {
         if (watcher.*) |*watch| return watch.hasChanged();
-        watcher.* = FolderWatch.start(self.allocator, dir) orelse return false;
+        watcher.* = FolderWatch.open(self.allocator, dir) orelse return false;
         is_new.* = true;
         slog.info("Watching '{s}' for new logs", .{dir});
         return true;
@@ -242,7 +242,7 @@ fn rewatch(watcher: *?FolderWatch, is_new: *bool, dir: []const u8) void {
     }
     const watch = if (watcher.*) |*active| active else return;
     if (watch.rearm()) return;
-    watch.stop();
+    watch.close();
     watcher.* = null;
     slog.warn("Failed to keep watching '{s}', retrying until it exists", .{dir});
 }

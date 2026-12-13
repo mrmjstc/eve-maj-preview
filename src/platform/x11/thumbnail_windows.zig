@@ -40,7 +40,7 @@ pub const Pair = struct {
         const position: geometry.Point = .{ .x = options.x, .y = options.y };
         const picture = try popup_window.create(connection, position, options.size, title.ptr);
         errdefer popup_window.destroy(connection, picture);
-        const overlay: ArgbWindow = try .create(connection, position, options.size, title.ptr, .popup);
+        const overlay: ArgbWindow = try .init(connection, position, options.size, title.ptr, .popup);
         const pair: Pair = .{ .picture = picture, .overlay = overlay };
         ceiling.keepClear(connection, picture);
         ceiling.keepClear(connection, overlay.window);
@@ -53,11 +53,11 @@ pub const Pair = struct {
         return pair;
     }
 
-    pub fn destroy(self: *const Pair) void {
+    pub fn destroy(self: *Pair) void {
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.picture);
         ceiling.forget(connection, self.overlay.window);
-        self.overlay.destroy(connection);
+        self.overlay.deinit(connection);
         popup_window.destroy(connection, self.picture);
     }
 

@@ -33,12 +33,12 @@ pub const Picked = struct {
     target: Target,
     /// Which item the path is for, e.g. the notification type of a sound.
     index: usize,
-    /// Owned; freed by the main thread with `deinit`.
+    /// Owned; freed by the main thread with `destroy`.
     path: []const u8,
     /// The next result, linked by handoff.Stack.
     next: ?*Picked = null,
 
-    pub fn deinit(self: *Picked) void {
+    pub fn destroy(self: *Picked) void {
         self.allocator.free(self.path);
         self.allocator.destroy(self);
     }
@@ -56,7 +56,7 @@ pub const Pickers = struct {
         return .{ .allocator = allocator };
     }
 
-    /// Main thread: the paths picked since the last call, oldest first through `next`; the caller deinits each.
+    /// Main thread: the paths picked since the last call, oldest first through `next`; the caller destroys each.
     pub fn takeAll(self: *Pickers) ?*Picked {
         return self.results.takeAll();
     }

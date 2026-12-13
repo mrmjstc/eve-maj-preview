@@ -23,7 +23,7 @@ pub const Pen = struct {
         return .{ .dc = dc };
     }
 
-    pub fn deinit(self: *const Pen) void {
+    pub fn deinit(self: *Pen) void {
         if (self.original_font) |font| _ = win32.SelectObject(self.dc, font);
     }
 

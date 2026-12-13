@@ -103,10 +103,10 @@ fn parsePidFromInstanceName(name: []const u8) ?win32.DWORD {
     const pid_index = std.mem.find(u8, name, PID_TOKEN) orelse return null;
     var process_id: win32.DWORD = 0;
     var digit_count: usize = 0;
-    for (name[pid_index + PID_TOKEN.len ..]) |char| {
-        if (!std.ascii.isDigit(char)) break;
+    for (name[pid_index + PID_TOKEN.len ..]) |character| {
+        if (!std.ascii.isDigit(character)) break;
         const shifted = @mulWithOverflow(process_id, 10);
-        const added = @addWithOverflow(shifted[0], @as(win32.DWORD, char - '0'));
+        const added = @addWithOverflow(shifted[0], @as(win32.DWORD, character - '0'));
         if (shifted[1] != 0 or added[1] != 0) return null;
         process_id = added[0];
         digit_count += 1;

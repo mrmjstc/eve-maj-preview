@@ -5,7 +5,7 @@ const connection_mod = @import("connection.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
-const slog = log.Scoped("x11");
+const slog = log.Scoped("protocol");
 
 const SELECTION_NAME = "_EVE_MAJ_PREVIEW_INSTANCE";
 /// Commands are appended to this property on the instance's window, each ending in a NUL.

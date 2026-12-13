@@ -127,7 +127,7 @@ fn paint(hwnd: win32.HWND) void {
     if (!win32.toBool(win32.GetClientRect(hwnd, &rect))) return;
     if (g_background) |brush| _ = win32_sim.FillRect(hdc, &rect, brush);
     _ = win32.SetBkMode(hdc, win32.TRANSPARENT);
-    const middle = @divTrunc(rect.top + rect.bottom, 2);
+    const middle = rect.center().y;
     _ = win32.SetTextColor(hdc, gdi_overlay.toColorRef(TEXT_COLOR));
     centeredText(hdc, rect, middle - NAME_RISE, g_name_font, g_name);
     _ = win32.SetTextColor(hdc, gdi_overlay.toColorRef(MUTED_COLOR));
@@ -141,7 +141,7 @@ fn centeredText(hdc: win32.HDC, rect: geometry.Rect, top: c_int, font: ?win32.HF
     };
     var size: geometry.Size = .{ .width = 0, .height = 0 };
     _ = win32.GetTextExtentPoint32A(hdc, @ptrCast(text.ptr), @intCast(text.len), &size);
-    const left = @divTrunc(rect.left + rect.right - size.width, 2);
+    const left = rect.center().x - @divTrunc(size.width, 2);
     _ = win32.TextOutA(hdc, left, top, @ptrCast(text.ptr), @intCast(text.len));
 }
 

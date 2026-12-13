@@ -66,7 +66,7 @@ pub const OverlayBitmap = struct {
         };
     }
 
-    pub fn deinit(self: *const OverlayBitmap) void {
+    pub fn deinit(self: *OverlayBitmap) void {
         _ = win32.SelectObject(self.mem_dc, self.old_bitmap);
         _ = win32.DeleteObject(self.bitmap);
         _ = win32.DeleteDC(self.mem_dc);
@@ -109,9 +109,13 @@ pub const CachedFont = struct {
     weight: fonts.FontWeight = .regular,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
-        if (self.handle) |font| _ = win32.DeleteObject(font);
+        if (self.handle) |old| _ = win32.DeleteObject(old);
         allocator.free(self.name);
         self.* = .{};
+    }
+
+    pub fn font(self: *const CachedFont) ?win32.HFONT {
+        return self.handle;
     }
 
     pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
@@ -152,7 +156,7 @@ pub const HintBox = struct {
     pub const Colors = struct { text: u32, background: u32 };
 
     pub fn deinit(self: *HintBox) void {
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
     }
 

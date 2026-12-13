@@ -21,7 +21,7 @@ pub const OverlayBitmap = struct {
         return self.width == clamped(width) and self.height == clamped(height);
     }
 
-    pub fn deinit(self: *const OverlayBitmap) void {
+    pub fn deinit(self: *OverlayBitmap) void {
         std.heap.page_allocator.free(self.pixels);
     }
 

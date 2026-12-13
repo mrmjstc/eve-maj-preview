@@ -38,7 +38,7 @@ fn system(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("notifications");
     const section = try window.widgets.openSection(context, "Alerts", "Alerts for game events like fleet invites. Set each one up on Game Events.", &style.section);
     try window.bind.toggle(context, ref, "enabled", "Enable Alerts");
-    // Its placement and font are edited from its text on the Appearance tab's thumbnail preview.
+    // The alert text's placement and font are edited from the Alert part of the Appearance tab's thumbnail preview.
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
     try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long Suppress After Click, on each game event, holds back alerts for a character you click.");

@@ -1,17 +1,29 @@
 //! Windows' clipboard, holding text as UTF-16.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const log = @import("../../log.zig");
+
+const slog = log.Scoped("clipboard");
 
 pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
-    if (!win32.toBool(win32.OpenClipboard(null))) return null;
+    if (!win32.toBool(win32.OpenClipboard(null))) {
+        slog.warn("Failed to open the clipboard: error {}", .{win32.GetLastError()});
+        return null;
+    }
     defer _ = win32.CloseClipboard();
 
     const handle = win32.GetClipboardData(win32.CF_UNICODETEXT) orelse return null;
-    const locked = win32.GlobalLock(handle) orelse return null;
+    const locked = win32.GlobalLock(handle) orelse {
+        slog.warn("Failed to lock the clipboard's text: error {}", .{win32.GetLastError()});
+        return null;
+    };
     defer _ = win32.GlobalUnlock(handle);
 
     const text: [*:0]const u16 = @ptrCast(@alignCast(locked));
-    return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(text)) catch null;
+    return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(text)) catch |err| {
+        slog.err("Failed to copy the clipboard's text: {}", .{err});
+        return null;
+    };
 }
 
 /// Hands the clipboard its memory.

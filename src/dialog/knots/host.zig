@@ -465,7 +465,7 @@ pub const Host = struct {
         var next = self.pickers.takeAll();
         while (next) |picked| {
             next = picked.next;
-            defer picked.deinit();
+            defer picked.destroy();
             // The window may have closed while the picker was open.
             if (self.window) |window| usePicked(window, picked);
         }

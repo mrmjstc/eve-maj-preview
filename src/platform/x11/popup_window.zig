@@ -5,10 +5,11 @@ const connection_mod = @import("connection.zig");
 const geometry = @import("../../util/geometry.zig");
 
 const Connection = connection_mod.Connection;
+const Point = geometry.Point;
 const Size = geometry.Size;
 
 /// Hidden until mapped; black until something draws into it, and reports its exposures and the pointer's presses, moves and leaving.
-pub fn create(connection: *const Connection, position: geometry.Point, size: Size, name: [*:0]const u8) !xlib.Window {
+pub fn create(connection: *const Connection, position: Point, size: Size, name: [*:0]const u8) !xlib.Window {
     const screen = xlib.XDefaultScreen(connection.display);
     var attributes: xlib.XSetWindowAttributes = .{
         .background_pixel = 0,

@@ -40,7 +40,7 @@ pub const Fetched = struct {
     /// The next result, linked by handoff.Stack.
     next: ?*Fetched = null,
 
-    pub fn deinit(self: *Fetched) void {
+    pub fn destroy(self: *Fetched) void {
         var arena = self.arena;
         self.allocator.destroy(self);
         arena.deinit();
@@ -64,11 +64,11 @@ pub const Fetcher = struct {
         var next = self.takeAll();
         while (next) |fetched| {
             next = fetched.next;
-            fetched.deinit();
+            fetched.destroy();
         }
     }
 
-    /// Main thread: the fetches finished since the last call, oldest first through `next`; the caller deinits each.
+    /// Main thread: the fetches finished since the last call, oldest first through `next`; the caller destroys each.
     pub fn takeAll(self: *Fetcher) ?*Fetched {
         return self.results.takeAll();
     }

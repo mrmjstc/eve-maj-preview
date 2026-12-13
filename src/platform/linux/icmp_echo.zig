@@ -40,12 +40,12 @@ pub const Echo = struct {
         _ = channel;
         const socket = try openSocket();
         errdefer _ = std.c.close(socket);
-        const destination: std.c.sockaddr.in = .{ .port = 0, .addr = address };
+        const destination: std.c.sockaddr.in = .{ .port = 0, .addr = address.toInt() };
         if (std.c.connect(socket, @ptrCast(&destination), @sizeOf(std.c.sockaddr.in)) != 0) return error.ConnectFailed;
         return .{ .socket = socket };
     }
 
-    pub fn deinit(self: *Echo, is_pending: bool) bool {
+    pub fn release(self: *const Echo, is_pending: bool) bool {
         _ = is_pending;
         _ = std.c.close(self.socket);
         return true;
@@ -57,7 +57,7 @@ pub const Echo = struct {
         const sent = std.c.send(self.socket, &request, request.len, 0);
         if (sent < 0) {
             // Debug: an unreachable network would repeat this every sample.
-            const octets: [4]u8 = @bitCast(address);
+            const octets = address.octets();
             slog.debug("Failed to ping {d}.{d}.{d}.{d}: {}", .{ octets[0], octets[1], octets[2], octets[3], std.c.errno(sent) });
             return false;
         }

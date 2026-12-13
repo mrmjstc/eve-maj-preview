@@ -35,7 +35,7 @@ pub const CachedFont = struct {
 
     /// Null until the first ensure, and after one whose font couldn't be made.
     pub fn font(self: *const CachedFont) ?Font {
-        return .{ .impl = self.impl.handle orelse return null };
+        return .{ .impl = self.impl.font() orelse return null };
     }
 };
 
@@ -43,7 +43,7 @@ pub const CachedFont = struct {
 pub const Pen = struct {
     impl: impl.Pen,
 
-    pub fn deinit(self: *const Pen) void {
+    pub fn deinit(self: *Pen) void {
         self.impl.deinit();
     }
 

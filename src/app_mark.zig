@@ -6,7 +6,7 @@ const PACKED = @embedFile("assets/icon_36x36.rgba.zlib");
 const PACKED_SIZE = 36;
 /// The 256px frame of assets/icon.ico.
 const PACKED_SPLASH = @embedFile("assets/icon_256x256.rgba.zlib");
-/// Its width and height in pixels.
+/// The mark's width and height in pixels.
 pub const SIZE = PACKED_SIZE / 2;
 /// The packed art's width and height, for a tray drawing icons at double size.
 pub const FULL_SIZE = PACKED_SIZE;

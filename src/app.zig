@@ -388,7 +388,7 @@ pub const App = struct {
         var next = self.persistent.ore_prices.takeAll();
         while (next) |fetched| {
             next = fetched.next;
-            defer fetched.deinit();
+            defer fetched.destroy();
             switch (fetched.origin) {
                 .button => {},
                 .stale => if (!self.adoptOrePrices(fetched)) continue,

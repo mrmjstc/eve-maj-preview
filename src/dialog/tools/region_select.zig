@@ -175,7 +175,7 @@ pub const Overlay = struct {
 
     pub fn deinit(self: *Overlay) void {
         self.window.deinit();
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         self.bitmap = null;
         self.text_font.deinit(self.allocator);
         self.strong_font.deinit(self.allocator);
@@ -784,7 +784,7 @@ pub const Overlay = struct {
         self.window.hide();
         self.session.is_dragging = false;
 
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         self.bitmap = null;
 
         if (self.session.on_finished) |callback| callback();

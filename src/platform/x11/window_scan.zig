@@ -22,13 +22,13 @@ pub const ProcessWatch = struct {
     window: WindowId,
 
     /// `process_id` isn't needed: X11 hands out events per window.
-    pub fn start(window: WindowId, process_id: u32) ProcessWatch {
+    pub fn open(window: WindowId, process_id: u32) ProcessWatch {
         _ = process_id;
         if (connection_mod.current()) |connection| _ = xlib.XSelectInput(connection.display, window.toInt(), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
         return .{ .window = window };
     }
 
-    pub fn stop(self: ProcessWatch) void {
+    pub fn close(self: ProcessWatch) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XSelectInput(connection.display, self.window.toInt(), xlib.NoEventMask);
     }
@@ -102,9 +102,9 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
 /// 0 if the window doesn't say.
 pub fn processId(window: WindowId) u32 {
     const connection = connection_mod.current() orelse return 0;
-    const pid = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
-    defer pid.free();
-    return std.math.cast(u32, pid.longs()[0]) orelse 0;
+    const property = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
+    defer property.free();
+    return std.math.cast(u32, property.longs()[0]) orelse 0;
 }
 
 /// The program the process runs, a Windows path to the .exe for a Wine one.

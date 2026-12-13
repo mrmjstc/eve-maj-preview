@@ -72,7 +72,7 @@ const GhostOverlay = struct {
 
     pub fn deinit(self: *GhostOverlay) void {
         self.clearGroups();
-        if (self.bitmap) |bitmap| bitmap.deinit();
+        if (self.bitmap) |*bitmap| bitmap.deinit();
         if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
     }
 

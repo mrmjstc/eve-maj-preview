@@ -2,7 +2,7 @@
 const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
 const window_id = @import("../platform/window_id.zig");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const universe = @import("../map/universe.zig");
 const roster_mod = @import("../clients/roster.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
@@ -17,7 +17,7 @@ const ThumbnailSet = set.ThumbnailSet;
 pub const Context = struct {
     allocator: std.mem.Allocator,
     /// Borrowed from App, which outlives every panel.
-    store: *config_mod.ProfileStore,
+    store: *config.ProfileStore,
     /// Borrowed from App, which outlives every panel.
     auto_colors: *auto_colors_mod.AutoColorStore,
     instance: panel_window.Instance,

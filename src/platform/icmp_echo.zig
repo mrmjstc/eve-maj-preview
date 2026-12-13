@@ -48,7 +48,7 @@ pub const Echo = struct {
     /// May wait out TIMEOUT_MS for an echo in flight.
     pub fn destroy(self: *Echo, allocator: std.mem.Allocator) void {
         // Leaked rather than freed while the OS may still write into it.
-        if (!self.impl.deinit(self.is_pending)) return;
+        if (!self.impl.release(self.is_pending)) return;
         allocator.destroy(self);
     }
 

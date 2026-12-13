@@ -9,7 +9,23 @@ const impl = switch (builtin.os.tag) {
 };
 
 /// IPv4, its bytes in network order in memory, as both OSes' tables hold it.
-pub const Ipv4Address = u32;
+pub const Ipv4Address = enum(u32) {
+    _,
+
+    /// `value` holds the bytes in network order, as the OS's tables and sockets do.
+    pub fn fromInt(value: u32) Ipv4Address {
+        return @fromBackingInt(value);
+    }
+
+    pub fn toInt(self: Ipv4Address) u32 {
+        return @backingInt(self);
+    }
+
+    /// For logs: the dotted form's four numbers, in order.
+    pub fn octets(self: Ipv4Address) [4]u8 {
+        return @bitCast(self.toInt());
+    }
+};
 
 /// The IPv4 connections, as of the last `refresh`.
 pub const Table = struct {

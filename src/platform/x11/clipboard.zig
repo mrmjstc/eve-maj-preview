@@ -6,7 +6,7 @@ const clock = @import("../clock.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
-const slog = log.Scoped("x11");
+const slog = log.Scoped("clipboard");
 
 /// How long a paste waits for the clipboard's owner to send its text.
 const PASTE_TIMEOUT_MS = 1000;

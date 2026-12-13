@@ -28,8 +28,8 @@ pub const FolderWatch = struct {
     /// The folder was deleted, moved or unmounted.
     is_lost: bool = false,
 
-    /// Logs at debug only, as the caller retries it every worker loop.
-    pub fn start(allocator: std.mem.Allocator, dir: []const u8) ?FolderWatch {
+    /// Logs a failure to watch the folder at debug only, as the caller retries it every worker loop.
+    pub fn open(allocator: std.mem.Allocator, dir: []const u8) ?FolderWatch {
         const terminated_dir = allocator.dupeSentinel(u8, dir, 0) catch |err| {
             slog.debug("Failed to copy '{s}' to watch it: {}", .{ dir, err });
             return null;
@@ -56,7 +56,7 @@ pub const FolderWatch = struct {
         return watch;
     }
 
-    pub fn stop(self: *const FolderWatch) void {
+    pub fn close(self: *FolderWatch) void {
         _ = std.c.close(self.fd);
     }
 

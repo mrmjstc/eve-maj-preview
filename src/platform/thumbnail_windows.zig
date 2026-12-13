@@ -61,7 +61,7 @@ pub const Pair = struct {
         return .{ .impl = try .create(allocator, options) };
     }
 
-    pub fn destroy(self: *const Pair) void {
+    pub fn destroy(self: *Pair) void {
         self.impl.destroy();
     }
 

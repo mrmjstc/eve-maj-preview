@@ -39,7 +39,7 @@ pub const Echo = struct {
     }
 
     /// False while Windows may still write the reply into it, so it must be leaked rather than freed.
-    pub fn deinit(self: *Echo, is_pending: bool) bool {
+    pub fn release(self: *const Echo, is_pending: bool) bool {
         if (is_pending and win32.WaitForSingleObject(self.event, icmp_echo.TIMEOUT_MS) != win32.WAIT_OBJECT_0) return false;
         _ = win32.CloseHandle(self.event);
         return true;
@@ -47,12 +47,12 @@ pub const Echo = struct {
 
     pub fn send(self: *Echo, address: Ipv4Address) bool {
         _ = win32.ResetEvent(self.event);
-        const result = win32.IcmpSendEcho2(self.icmp, self.event, null, null, address, icmp_echo.PAYLOAD, icmp_echo.PAYLOAD.len, null, &self.reply, self.reply.len, icmp_echo.TIMEOUT_MS);
+        const result = win32.IcmpSendEcho2(self.icmp, self.event, null, null, address.toInt(), icmp_echo.PAYLOAD, icmp_echo.PAYLOAD.len, null, &self.reply, self.reply.len, icmp_echo.TIMEOUT_MS);
         // Given an event, success is 0 with ERROR_IO_PENDING, and the event signals the reply.
         const last_error = win32.GetLastError();
         if (result == 0 and last_error == win32.ERROR_IO_PENDING) return true;
         // Debug: an unreachable network would repeat this every sample.
-        const octets: [4]u8 = @bitCast(address);
+        const octets = address.octets();
         slog.debug("Failed to ping {d}.{d}.{d}.{d}: {}", .{ octets[0], octets[1], octets[2], octets[3], last_error });
         return false;
     }

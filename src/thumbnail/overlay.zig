@@ -194,8 +194,8 @@ pub const RenderCache = struct {
         self.connection_labels = .{};
     }
 
-    pub fn deinit(self: *const RenderCache) void {
-        if (self.bitmap) |bitmap| bitmap.deinit();
+    pub fn deinit(self: *RenderCache) void {
+        if (self.bitmap) |*bitmap| bitmap.deinit();
     }
 };
 

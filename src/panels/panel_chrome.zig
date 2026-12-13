@@ -105,7 +105,7 @@ pub const Writer = struct {
     }
 
     /// Puts back the bitmap's own font, which can't be deleted while it's selected when the settings change it.
-    pub fn deinit(self: *const Writer) void {
+    pub fn deinit(self: *Writer) void {
         self.pen.deinit();
     }
 
@@ -203,7 +203,7 @@ pub const Frame = struct {
     summary_left: i32,
 
     /// Deferred straight after beginFrame, so a failed draw doesn't leave the panel's font selected or its text recording.
-    pub fn end(self: *const Frame) void {
+    pub fn end(self: *Frame) void {
         self.writer.deinit();
         stopRecording();
     }

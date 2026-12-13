@@ -27,7 +27,7 @@ pub const Tracker = struct {
     last_non_eve_foreground: ?WindowId = null,
 
     pub fn start(self: *Tracker) void {
-        self.watch = ForegroundWatch.start(onForeground) catch |err| {
+        self.watch = ForegroundWatch.open(onForeground) catch |err| {
             slog.err("Failed to start following the foreground window: {}", .{err});
             return;
         };
@@ -35,7 +35,7 @@ pub const Tracker = struct {
 
     /// Before the main loop's window is destroyed.
     pub fn deinit(self: *Tracker, main_mailbox: ?Mailbox) void {
-        if (self.watch) |*watch| watch.stop();
+        if (self.watch) |*watch| watch.close();
         self.watch = null;
         self.cancelHideTimer(main_mailbox);
     }

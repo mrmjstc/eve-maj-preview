@@ -45,14 +45,14 @@ pub const NotifiedQueue = struct {
         };
     }
 
-    /// Oldest first, borrowing the queue's storage until the next track call; the caller frees the list with out_allocator.
-    pub fn namesWithin(self: *const NotifiedQueue, out_allocator: std.mem.Allocator, retention_ms: u64, now: clock.Ticks) !std.ArrayList([]const u8) {
+    /// Oldest first, borrowing the queue's storage until the next track call; the caller frees the list with `allocator`.
+    pub fn namesWithin(self: *const NotifiedQueue, allocator: std.mem.Allocator, retention_ms: u64, now: clock.Ticks) !std.ArrayList([]const u8) {
         var result: std.ArrayList([]const u8) = .empty;
-        errdefer result.deinit(out_allocator);
+        errdefer result.deinit(allocator);
 
         for (self.entries.items) |entry| {
             if (now.elapsedSince(entry.notified_at) <= retention_ms) {
-                try result.append(out_allocator, entry.character_name);
+                try result.append(allocator, entry.character_name);
             }
         }
         return result;

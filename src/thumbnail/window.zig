@@ -193,7 +193,7 @@ pub const ThumbnailWindow = struct {
 };
 
 /// Render cache bitmap first, and the live preview before the window it draws into.
-pub fn destroy(thumbnail: *const ThumbnailWindow) void {
+pub fn destroy(thumbnail: *ThumbnailWindow) void {
     thumbnail.render_cache.deinit();
     if (thumbnail.live_preview) |preview| preview.stop();
     thumbnail.windows.destroy();

@@ -57,7 +57,7 @@ pub const LabelSprites = struct {
     pub fn deinit(self: *LabelSprites) void {
         self.clear();
         self.sprites.deinit(self.allocator);
-        if (self.scratch) |scratch| scratch.deinit();
+        if (self.scratch) |*scratch| scratch.deinit();
         self.scratch = null;
     }
 

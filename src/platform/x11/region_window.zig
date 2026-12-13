@@ -44,7 +44,7 @@ pub const RegionWindow = struct {
     pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         self.hide();
-        self.window = try .create(connection, rect.topLeft(), rect.size(), "EVE-Maj Preview region", .popup);
+        self.window = try .init(connection, rect.topLeft(), rect.size(), "EVE-Maj Preview region", .popup);
         self.handler = handler;
         g_open = self;
     }
@@ -68,11 +68,11 @@ pub const RegionWindow = struct {
     }
 
     pub fn hide(self: *RegionWindow) void {
-        const window = self.window orelse return;
+        var window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         _ = xlib.XUngrabKeyboard(connection.display, xlib.CurrentTime);
         pointer.ungrab();
-        window.destroy(connection);
+        window.deinit(connection);
         self.window = null;
         self.presented = null;
         self.shown_cursor = null;
