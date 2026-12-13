@@ -3,7 +3,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
 const window_id = @import("window_id.zig");
-const displays = @import("x11/displays.zig");
 
 const WindowId = window_id.WindowId;
 
@@ -12,6 +11,9 @@ const impl = switch (builtin.os.tag) {
     .linux => @import("x11/monitor_id.zig"),
     else => @compileError("Unsupported OS"),
 };
+
+/// Far past any desk.
+pub const MAX_COUNT = 16;
 
 /// A plain value, so it compares, hashes and copies like an integer; on X11, XRandR's name atom for it.
 pub const MonitorId = enum(usize) {
@@ -30,8 +32,32 @@ pub const MonitorId = enum(usize) {
         return @ptrFromInt(@backingInt(self));
     }
 
-    pub fn fromDisplay(monitor: displays.Monitor) MonitorId {
-        return @fromBackingInt(monitor.name);
+    pub fn fromInt(value: usize) MonitorId {
+        return @fromBackingInt(value);
+    }
+
+    pub fn toInt(self: MonitorId) usize {
+        return @backingInt(self);
+    }
+
+    /// In the OS's order, the one Display.monitor_index counts in: enumeration order on Windows, the primary first on X11; empty if they can't be listed.
+    pub fn list(buffer: *[MAX_COUNT]MonitorId) []MonitorId {
+        return impl.list(buffer);
+    }
+
+    /// Null if the lookup fails.
+    pub fn primary() ?MonitorId {
+        return impl.primary();
+    }
+
+    /// Every monitor together, in screen coordinates.
+    pub fn desktopRect() win32.RECT {
+        return impl.desktopRect();
+    }
+
+    /// The DPI for a window on no monitor in particular.
+    pub fn systemDpi() u32 {
+        return impl.systemDpi();
     }
 
     /// The monitor showing most of `window`, or the nearest; null if the lookup fails.

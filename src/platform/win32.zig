@@ -738,8 +738,6 @@ pub extern "shell32" fn ShellExecuteA(
     nShowCmd: c_int,
 ) callconv(.c) ?HANDLE;
 
-pub const SM_CXSCREEN = 0;
-pub const SM_CYSCREEN = 1;
 pub const SM_XVIRTUALSCREEN = 76;
 pub const SM_YVIRTUALSCREEN = 77;
 pub const SM_CXVIRTUALSCREEN = 78;
@@ -1296,6 +1294,7 @@ pub extern "user32" fn GetMonitorInfoA(
     lpmi: *MONITORINFO,
 ) callconv(.c) BOOL;
 
+pub const MONITOR_DEFAULTTOPRIMARY: DWORD = 0x00000001;
 pub const MONITOR_DEFAULTTONEAREST: DWORD = 0x00000002;
 
 pub extern "user32" fn MonitorFromPoint(

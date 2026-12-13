@@ -169,7 +169,7 @@ pub const Pair = struct {
 
     pub fn monitor(self: *const Pair) ?MonitorId {
         const rect = self.screenRect() orelse return null;
-        return .fromDisplay(displays.forRect(rect) orelse return null);
+        return .fromInt((displays.forRect(rect) orelse return null).name);
     }
 
     pub fn pictureId(self: *const Pair) usize {

@@ -1,5 +1,4 @@
 //! Snapping a dragged window to screen edges, other thumbnails, panels and saved (ghost) positions.
-const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -70,9 +69,8 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
     return result;
 }
 
-/// The monitor the dragged window is on; on X11, the one nearest its centre where it would land.
+/// The bounds of the monitor nearest the centre of where the dragged window would land.
 fn monitorBoundsOf(drag: Drag) win32.RECT {
-    if (builtin.os.tag == .windows) return monitors.nearestMonitorBounds(drag.window).bounds;
     const center: win32.POINT = .{ .x = drag.x + @divTrunc(drag.width, 2), .y = drag.y + @divTrunc(drag.height, 2) };
     return monitors.monitorBounds(monitor_id.MonitorId.nearestTo(center)).bounds;
 }
