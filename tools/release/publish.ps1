@@ -12,12 +12,14 @@
 # -RequireInstaller fails without Inno Setup rather than releasing the zip alone.
 # The updater's signing key comes from UPDATE_SIGNING_KEY, or locally from tools\update-signing-key.ps1's
 # saved one; -RequireSignature fails without one rather than releasing what the app won't install itself.
+# -LinuxArchive adds tools\release\package-linux.sh's archive, built elsewhere, to the assets and their checksums.
 
 param(
     [Parameter(Mandatory)][string]$Tag,
     [switch]$DryRun,
     [switch]$RequireInstaller,
-    [switch]$RequireSignature
+    [switch]$RequireSignature,
+    [string]$LinuxArchive
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,6 +43,10 @@ try {
     $assets = @(New-PortableZip $version)
     $installer = New-Installer $version -Required:$RequireInstaller
     if ($installer) { $assets += $installer }
+    if ($LinuxArchive) {
+        if (-not (Test-Path $LinuxArchive)) { throw "Linux archive '$LinuxArchive' not found" }
+        $assets += $LinuxArchive
+    }
     $sums = New-Checksums $assets
     $assets += $sums
     $signingKey = $env:UPDATE_SIGNING_KEY
