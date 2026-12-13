@@ -25,6 +25,7 @@
 - Linux: Update Now and Auto-Update
 - Linux: tray icon on GNOME (AppIndicator) and Sway trays
 - Linux: debug log level opens a terminal showing the log
+- Linux: ping and CPU, RAM and VRAM use on thumbnails
 
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s

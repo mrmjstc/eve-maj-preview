@@ -24,6 +24,7 @@ slog notifications/worker.zig //!  # the file-level check, satisfied by the gene
 receiver activity/runtime.zig fn reconcile(  # writes the tracker slot it's handed, a field of self
 receiver activity/runtime.zig fn setupSampler(  # writes the tracker slot it's handed, a field of self
 receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
+receiver platform/linux/process_usage.zig pub fn read(  # matches Windows' VideoMemory.read, which reuses its buffer
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
@@ -42,6 +43,7 @@ bool-name platform/linux/session_bus.zig pub fn boolean(self: *Writer, value: bo
 catch-fallback * std.fmt.parseInt(  # unparsable text is a normal miss
 catch-fallback * std.fmt.parseFloat(  # unparsable text is a normal miss
 catch-fallback * std.math.add(  # overflow means the digits aren't a value
+catch-fallback platform/linux/process_usage.zig return std.math.mul(u64, amount, multiplier) catch null;  # overflow means the size isn't a value
 catch-fallback main_linux.zig var bus: ?Bus = Bus.open() catch null;  # Bus.open logs its own failure, and the app runs without the bus
 catch-fallback panels/panel_chrome.zig std.unicode.utf8ByteSequenceLength(  # a stray byte is drawn as a character of its own, not a failure
 # §4 exception, bounded formatting whose fallback text is visible.
@@ -187,7 +189,6 @@ backend-import thumbnail/hover_zoom.zig platform/x11/  # stage 3: X events reach
 backend-import thumbnail/set.zig platform/x11/  # stage 3: X events reach thumbnails as a facade's native event type
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 os-branch app.zig builtin.os.tag  # stage 4: capability constants and a requestQuit on the event loop
-os-branch activity/runtime.zig builtin.os.tag  # stage 4: the activity facades in progress replace these
 os-branch control/focus.zig builtin.os.tag  # stage 4: capability constants; the foreground hook behind a facade
 os-branch thumbnail/set.zig builtin.os.tag  # stage 4: the destroy hook and drag overlays behind facades
 os-branch panels/map/window.zig builtin.os.tag  # stage 4: refresh rate, minimum size and frame through the panel facade

@@ -57,7 +57,12 @@ press_drag_threshold_sq  # knots' constant, outside src/
 was_maximized  # named to explain why no such state is kept
 stb_image  # the image decoder the Linux build uses for portraits and logos
 xdg  # xdg-open, the freedesktop launcher that opens links and folders on Linux
-MiB  # mebibyte, a unit
+ping_group_range  # net.ipv4.ping_group_range, the Linux setting that lets groups open ping sockets
+net  # the net.ipv4 sysctl namespace
+ipv4  # the net.ipv4 sysctl namespace
+st  # /proc/net/tcp's connection state column
+drm  # the kernel's drm-* fdinfo keys
+vram  # drm-memory-vram, the kernel's fdinfo key for video memory
 # The app's command line.
 p  # the -p short form of --profile
 # D-Bus interfaces the Linux tray speaks.

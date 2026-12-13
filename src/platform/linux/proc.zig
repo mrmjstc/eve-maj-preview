@@ -1,14 +1,15 @@
-//! What Linux's /proc says about a process: the program it runs, its environment and when it started.
+//! What Linux's /proc says about a process: the program it runs, its environment, when it started, and reading its files.
 const std = @import("std");
 
 /// The rate of /proc's clock ticks, which the kernel fixes at 100 for user space on x86 and ARM.
-const USER_HZ = 100;
+pub const USER_HZ = 100;
 /// /proc/<pid>/stat's field holding the start time, counted from 1 as proc(5) does.
 const START_TIME_FIELD = 22;
 /// The first field after the command name, which may itself hold spaces and parentheses.
 const FIRST_FIELD_AFTER_NAME = 3;
 /// Far past a Proton game's environment, which runs to tens of KB.
 const MAX_ENVIRONMENT_SIZE = 512 * 1024;
+const READ_CHUNK_SIZE = 16 * 1024;
 
 /// The process's first argument, Wine's Windows path to the .exe for a Wine program, copied into `buffer`; null if unreadable.
 pub fn program(process_id: u32, buffer: []u8) ?[]const u8 {
@@ -48,6 +49,22 @@ pub fn startSeconds(process_id: u32) ?i64 {
     return boot_seconds + @as(i64, @intCast(start_ticks / USER_HZ));
 }
 
+/// Any file, however long, into `text`, read until the end since /proc files report a size of 0.
+pub fn readGrowing(allocator: std.mem.Allocator, path: [*:0]const u8, text: *std.ArrayList(u8)) !void {
+    text.clearRetainingCapacity();
+    const fd = std.c.open(path, .{ .ACCMODE = .RDONLY, .CLOEXEC = true });
+    if (fd < 0) return error.OpenFailed;
+    defer _ = std.c.close(fd);
+    while (true) {
+        try text.ensureUnusedCapacity(allocator, READ_CHUNK_SIZE);
+        const spare = text.unusedCapacitySlice();
+        const read_count = std.c.read(fd, spare.ptr, spare.len);
+        if (read_count < 0) return error.ReadFailed;
+        if (read_count == 0) return;
+        text.items.len += @intCast(read_count);
+    }
+}
+
 /// Any small file, read until the end rather than by size, since /proc files report a size of 0; null if it can't be opened.
 pub fn readAll(path: [*:0]const u8, buffer: []u8) ?[]const u8 {
     const fd = std.c.open(path, .{ .ACCMODE = .RDONLY, .CLOEXEC = true });
@@ -62,15 +79,20 @@ pub fn readAll(path: [*:0]const u8, buffer: []u8) ?[]const u8 {
     return buffer[0..length];
 }
 
-/// From /proc/<pid>/stat's text: clock ticks after boot.
-fn startTicks(stat: []const u8) ?u64 {
+/// From /proc/<pid>/stat's text: field `number`, counted from 1 as proc(5) does, from past the command name.
+pub fn statField(stat: []const u8, number: usize) ?u64 {
     const name_end = std.mem.findScalarLast(u8, stat, ')') orelse return null;
-    var fields = std.mem.tokenizeScalar(u8, stat[name_end + 1 ..], ' ');
+    var fields = std.mem.tokenizeAny(u8, stat[name_end + 1 ..], " \n");
     var field_number: usize = FIRST_FIELD_AFTER_NAME;
     while (fields.next()) |field| : (field_number += 1) {
-        if (field_number == START_TIME_FIELD) return std.fmt.parseInt(u64, field, 10) catch null;
+        if (field_number == number) return std.fmt.parseInt(u64, field, 10) catch null;
     }
     return null;
+}
+
+/// From /proc/<pid>/stat's text: clock ticks after boot.
+fn startTicks(stat: []const u8) ?u64 {
+    return statField(stat, START_TIME_FIELD);
 }
 
 /// From /proc/stat's text: the boot time in UTC Unix seconds.

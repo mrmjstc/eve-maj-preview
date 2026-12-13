@@ -6,7 +6,6 @@ test {
     _ = @import("activity/lasers.zig");
     _ = @import("activity/lines.zig");
     _ = @import("activity/ores.zig");
-    _ = @import("activity/ping.zig");
     _ = @import("activity/resources.zig");
     _ = @import("activity/stat_text.zig");
     _ = @import("activity/stats.zig");
@@ -152,6 +151,11 @@ test {
     _ = @import("platform/linux/settings_folder.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/linux/wine_documents.zig");
+    _ = @import("platform/linux/icmp_echo.zig");
+    _ = @import("platform/linux/process_usage.zig");
+    _ = @import("platform/linux/tcp_connections.zig");
+    _ = @import("platform/windows/process_usage.zig");
+    _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
