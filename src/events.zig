@@ -49,6 +49,8 @@ pub const AppEvent = union(enum) {
     /// A combo Windows would act on before the recording config dialog sees it, combined as virtual_keys.combineKey makes it.
     key_captured: u32,
     hotkeys_state_changed,
+    /// The paste's page waits in paste_upload.copyUploadedPage.
+    paste_uploaded,
 
     const Kind = std.meta.Tag(AppEvent);
 
@@ -69,6 +71,7 @@ pub const AppEvent = union(enum) {
             .hotkey => .{ .hotkey = .{ .id = @bitCast(@as(u32, @truncate(event_payload >> 1))), .is_repeat = event_payload & 1 != 0 } },
             .key_captured => .{ .key_captured = std.math.cast(u32, event_payload) orelse return null },
             .hotkeys_state_changed => .hotkeys_state_changed,
+            .paste_uploaded => .paste_uploaded,
         };
     }
 
@@ -82,7 +85,7 @@ pub const AppEvent = union(enum) {
 
     fn payload(self: AppEvent) usize {
         return switch (self) {
-            .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
+            .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed, .paste_uploaded => 0,
             .knots_command => |command| command,
             .timer => |timer| @backingInt(timer),
             // The ID above a repeat bit, through its bits, so even a negative one survives.
@@ -105,6 +108,7 @@ test "every event decodes back to itself" {
         .{ .hotkey = .{ .id = -1, .is_repeat = false } },
         .{ .key_captured = 0x8041 },
         .hotkeys_state_changed,
+        .paste_uploaded,
     };
     for (sent) |event| {
         try testing.expectEqual(event, AppEvent.decode(@backingInt(std.meta.activeTag(event)), event.payload()));

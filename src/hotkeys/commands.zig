@@ -1,5 +1,6 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
@@ -73,6 +74,8 @@ pub const Commands = struct {
     roster: *roster_mod.Roster,
     /// Borrowed from App, which resets it whenever it recreates the hotkey manager.
     cycle: *cycling.CycleState,
+    /// Null before App starts; where a background job posts what it finished.
+    mailbox: ?mailbox_mod.Mailbox,
 
     /// The running copy, including the dialog's unsaved edits.
     pub fn live(self: *const Commands) *const config_mod.Config {
@@ -188,7 +191,7 @@ pub const Commands = struct {
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
             .activate_app => |activate| launch.activateApp(self.global_settings, activate.app_index),
             .open_url => |open_url| {
-                launch.openUrl(self.allocator, self.global_settings, open_url.url_index);
+                launch.openUrl(self.allocator, self.mailbox, self.global_settings, open_url.url_index);
             },
         }
         return .none;

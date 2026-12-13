@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const focus_grant = @import("../platform/focus_grant.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_scan = @import("../platform/window_scan.zig");
@@ -73,7 +74,8 @@ pub fn cycleApps(global_settings: *const config.Global, is_forward: bool) void {
     slog.debug("Cycle apps hotkey pressed - no other app in the App Hotkeys list is running", .{});
 }
 
-pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Global, url_index: usize) void {
+/// `mailbox`: where a clipboard upload posts its page to be copied; null skips the copy.
+pub fn openUrl(allocator: std.mem.Allocator, mailbox: ?mailbox_mod.Mailbox, global_settings: *const config.Global, url_index: usize) void {
     if (url_index >= global_settings.url_hotkeys.items.len) {
         slog.err("Failed to open URL: hotkey index {} is out of range", .{url_index});
         return;
@@ -90,7 +92,7 @@ pub fn openUrl(allocator: std.mem.Allocator, global_settings: *const config.Glob
 
     if (url_hotkey.upload_clipboard) {
         slog.info("Open URL hotkey pressed (uploading clipboard): {s}", .{url_hotkey.url});
-        paste_upload.uploadClipboardAndOpenAsync(allocator, url_hotkey.url);
+        paste_upload.uploadClipboardAndOpenAsync(allocator, mailbox, url_hotkey.url);
         return;
     }
 

@@ -18,6 +18,7 @@
 - Linux: mouse button, wheel and bare modifier hotkeys
 - Linux: Require EVE Focus lets hotkeys reach other apps
 - Linux: app hotkeys and Return to Last App
+- Linux: the paste-upload hotkey copies the new paste's link
 
 ### Fixed
 - --config and --profile work on Linux

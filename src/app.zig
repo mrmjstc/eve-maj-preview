@@ -28,6 +28,7 @@ const membership = @import("hotkeys/membership.zig");
 const hook_bindings = @import("hotkeys/hook_bindings.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const launch = @import("hotkeys/launch.zig");
+const paste_upload = @import("hotkeys/paste_upload.zig");
 const profile_switch = @import("hotkeys/profile_switch.zig");
 const center = @import("notifications/center.zig");
 const alert_effects = @import("notifications/alert_effects.zig");
@@ -320,6 +321,7 @@ pub const App = struct {
             .notifier = self.notifier(),
             .roster = &self.persistent.roster,
             .cycle = &self.cycle,
+            .mailbox = self.mailbox(),
         };
     }
 
@@ -956,6 +958,7 @@ pub const App = struct {
             },
             .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
             .key_captured => |combo| hooks.onKeyCaptured(combo),
+            .paste_uploaded => paste_upload.copyUploadedPage(),
             .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| self.notifier().notifyAll(.{
                 .notification_type = .hotkey_suspend,
                 .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
