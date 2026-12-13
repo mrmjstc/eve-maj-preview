@@ -1,8 +1,6 @@
 //! Drawing a thumbnail space on screen with the app's region overlay, and storing the result in the edited profile; main thread only.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("../../platform/win32.zig");
-const region_window = @import("../../platform/region_window.zig");
 const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
 const config = @import("../../config.zig");
 const spaces = @import("../../layout/spaces.zig");
@@ -68,13 +66,9 @@ pub const Region = struct {
             other_count += 1;
         }
 
-        const instance: region_window.Instance = if (builtin.os.tag == .windows) win32.GetModuleHandleA(null) orelse {
-            slog.err("Failed to start the region tool: no module handle", .{});
-            return;
-        } else {};
         thumbnail_set.hideVisibleThumbnails(self.allocator, &self.hidden);
         const text_color = thumbnail_set.config.thumbnail.character_name_text.color | 0xFF000000;
-        self.overlay.start(instance, .{
+        self.overlay.start(.{
             .accent_color = thumbnail_set.config.accent_color,
             .label_color = text_color,
             .edit_region = edit_region,

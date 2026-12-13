@@ -12,8 +12,6 @@ const Handler = region_window.Handler;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
-pub const Instance = win32.HINSTANCE;
-
 const WINDOW_CLASS_NAME = "EVE_REGION_SELECT_CLASS";
 
 const CURSOR_IDS: std.EnumArray(Cursor, win32.LPCSTR) = .init(.{
@@ -37,7 +35,8 @@ pub const RegionWindow = struct {
     cursors: std.EnumArray(Cursor, ?win32.HCURSOR) = .initFill(null),
     is_class_registered: bool = false,
 
-    pub fn open(self: *RegionWindow, instance: Instance, rect: win32.RECT, handler: Handler) !void {
+    pub fn open(self: *RegionWindow, rect: win32.RECT, handler: Handler) !void {
+        const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         try self.registerClass(instance);
         self.handler = handler;
         const width = win32.rectWidth(rect);
@@ -103,7 +102,7 @@ pub const RegionWindow = struct {
         self.hwnd = null;
     }
 
-    fn registerClass(self: *RegionWindow, instance: Instance) !void {
+    fn registerClass(self: *RegionWindow, instance: win32.HINSTANCE) !void {
         if (self.is_class_registered) return;
         for (std.enums.values(Cursor)) |cursor| {
             self.cursors.set(cursor, win32.LoadCursorA(null, CURSOR_IDS.get(cursor)) orelse blk: {

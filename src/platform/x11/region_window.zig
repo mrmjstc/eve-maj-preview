@@ -31,8 +31,6 @@ const CURSOR_SHAPES: std.EnumArray(Cursor, c_uint) = .init(.{
     .resize_diagonal_up = xlib.XC_top_right_corner,
 });
 
-pub const Instance = void;
-
 /// Main thread only; handleXEvent finds it while it's open, so it must stay put until hide.
 pub const RegionWindow = struct {
     /// Made by open and destroyed by hide, as the desktop may have changed size between selections.
@@ -44,7 +42,7 @@ pub const RegionWindow = struct {
     cursors: std.EnumArray(Cursor, xlib.Cursor) = .initFill(xlib.None),
     shown_cursor: ?Cursor = null,
 
-    pub fn open(self: *RegionWindow, _: Instance, rect: win32.RECT, handler: Handler) !void {
+    pub fn open(self: *RegionWindow, rect: win32.RECT, handler: Handler) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         self.hide();
         self.window = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) }, "EVE-Maj Preview region", .popup);

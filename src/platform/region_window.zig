@@ -16,9 +16,7 @@ pub const Handler = struct {
     handle: *const fn (context: *anyopaque, event: window_event.WindowEvent) bool,
 };
 
-/// What the window is made with: Windows' module handle, nothing on X11.
-pub const Instance = impl.Instance;
-/// `open(instance, rect, handler)`: hidden over `rect` until `reveal` takes the keyboard; must stay put until `hide`.
+/// `open(rect, handler)`: hidden over `rect` until `reveal` takes the keyboard; must stay put until `hide`.
 /// `present(bitmap)`: shows a thumbnail_windows.OverlayBitmap.
 /// `setCursor(cursor)`: false if the cursor couldn't be shown.
 pub const RegionWindow = impl.RegionWindow;

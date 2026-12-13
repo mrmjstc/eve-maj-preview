@@ -183,7 +183,7 @@ pub const Overlay = struct {
     }
 
     /// Starts or restarts the overlay; `on_finished` then `on_result` run as it closes, neither if this fails.
-    pub fn start(self: *Overlay, instance: region_window.Instance, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, win32.RECT) void) !void {
+    pub fn start(self: *Overlay, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, win32.RECT) void) !void {
         const virtual_screen = monitors.desktopRect();
         const other_region_count = @min(options.other_regions.len, MAX_OTHER_REGIONS);
         self.session = .{
@@ -208,7 +208,7 @@ pub const Overlay = struct {
             if (isBigEnough(clamped)) self.enterEditMode(clamped);
         }
 
-        try self.window.open(instance, virtual_screen, .{ .context = self, .handle = handleWindowEvent });
+        try self.window.open(virtual_screen, .{ .context = self, .handle = handleWindowEvent });
         self.ensureBitmap(win32.rectWidth(virtual_screen), win32.rectHeight(virtual_screen));
         self.session.last_redraw = clock.Ticks.now();
         self.redraw();
