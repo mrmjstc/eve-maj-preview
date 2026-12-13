@@ -35,9 +35,7 @@ const slog = log.Scoped("main");
 
 const INSTANCE_WAIT_ATTEMPTS = 100;
 const INSTANCE_WAIT_INTERVAL_MS = 100;
-/// Enough for a request finishing as the app exits, without holding exit up; past it, main ends the process rather than returning.
-const DETACHED_EXIT_WAIT_MS = 2000;
-/// Far past the replaced version's exit, which waits at most DETACHED_EXIT_WAIT_MS for its threads.
+/// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 /// Nothing shows while it waits, so a slow network barely holds up startup; Update Now offers what a late check finds.
 const UPDATE_CHECK_WAIT_MS = 3000;
@@ -130,7 +128,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
     // Before anything starts a thread, so it runs before the deinits of the state they use, even on a failed startup.
-    defer waitForBackgroundThreads(&app, init.io);
+    defer app.waitForBackgroundThreads();
 
     defer tts.shutdown();
     defer sound.shutdown();
@@ -209,13 +207,6 @@ fn createTimerWindow() !win32.HWND {
         slog.warn("Failed to let commands through to an elevated instance, so protocol links and second launches may not reach it: error {d}", .{win32.GetLastError()});
     }
     return hwnd;
-}
-
-/// Past the wait, ending the process is safer than tearing down what a thread still uses.
-fn waitForBackgroundThreads(app: *App, io: std.Io) void {
-    if (detached.waitForAll(io, DETACHED_EXIT_WAIT_MS)) return;
-    app.saveBeforeAbruptExit();
-    std.process.exit(0);
 }
 
 /// Before the App shows anything: true once a newer release has taken over, so this copy exits.

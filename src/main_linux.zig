@@ -91,6 +91,8 @@ const MainLoop = struct {
 var g_has_exit_signal: std.atomic.Value(bool) = .init(false);
 
 pub fn main(init: std.process.Init) void {
+    // First, so it runs after every other defer.
+    defer detached.exitIfAnyRunning();
     log.setIo(init.io);
     defer log.deinitFile();
 
@@ -172,6 +174,8 @@ fn mainImpl(init: std.process.Init) !void {
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
+    // Before anything starts a thread, so it runs before the deinits of the state they use, even on a failed startup.
+    defer app.waitForBackgroundThreads();
 
     var main_loop: MainLoop = .{ .app = &app, .loop = &loop, .connection = &connection, .bus = if (bus) |*open_bus| open_bus else null };
     // The configuration window's own wait runs the loop, so the app keeps going while it's open.

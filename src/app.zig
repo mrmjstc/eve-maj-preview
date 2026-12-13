@@ -51,6 +51,7 @@ const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const schedule = @import("util/schedule.zig");
+const detached = @import("util/detached.zig");
 const app_state = @import("diagnostics/app_state.zig");
 const state_file = @import("diagnostics/state_file.zig");
 const events = @import("events.zig");
@@ -70,6 +71,8 @@ const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
 /// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
 const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
+/// Enough for a request finishing as the app exits, without holding exit up; past it, the process ends rather than returning.
+const DETACHED_EXIT_WAIT_MS = 2000;
 /// What the panels ask of App, which they can't import.
 pub const PANEL_HOST: panel_host.Host = .{
     .thumbnail_set = currentThumbnailSet,
@@ -700,6 +703,13 @@ pub const App = struct {
         self.persistent.auto_colors.flush();
         if (builtin.os.tag == .windows) self.persistent.cpu_priority.restoreAll();
         log.flush();
+    }
+
+    /// At exit, before the deinits of the state background threads use; past the wait, ending the process is safer than tearing that state down.
+    pub fn waitForBackgroundThreads(self: *App) void {
+        if (detached.waitForAll(self.io, DETACHED_EXIT_WAIT_MS)) return;
+        self.saveBeforeAbruptExit();
+        std.process.exit(0);
     }
 
     /// Temporary; not saved to the profile.
