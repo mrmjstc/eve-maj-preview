@@ -175,7 +175,7 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
 fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, version: []const u8) void {
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11 });
     const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version) });
-    for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype", "curl" }) |library| exe.root_module.linkSystemLibrary(library, .{});
+    for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype", "curl", "dbus-1" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
     linux_step.dependOn(&install.step);

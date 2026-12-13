@@ -23,6 +23,7 @@
 - Linux: Run on Startup
 - Linux: evemajpreview:// links
 - Linux: Update Now and Auto-Update
+- Linux: tray icon on GNOME (AppIndicator) and Sway trays
 
 ### Fixed
 - --config and --profile work on Linux

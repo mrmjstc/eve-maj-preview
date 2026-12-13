@@ -12,6 +12,7 @@ const ceiling = @import("platform/x11/ceiling.zig");
 const clipboard = @import("platform/x11/clipboard.zig");
 const single_instance = @import("platform/x11/single_instance.zig");
 const settings_folder = @import("platform/linux/settings_folder.zig");
+const session_bus = @import("platform/linux/session_bus.zig");
 const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/panel_window.zig");
 const region_window = @import("platform/region_window.zig");
@@ -37,6 +38,7 @@ const detached = @import("util/detached.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
+const Bus = session_bus.Bus;
 const Connection = connection_mod.Connection;
 const Delivery = mailbox.Delivery;
 const EventLoop = event_loop.EventLoop;
@@ -47,6 +49,8 @@ pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLog
 
 /// The configuration window's fds: its own X connection and knots' wake pipe.
 const MAX_DIALOG_FDS = 2;
+/// The X connection's and the session bus's.
+const MAX_OWN_FDS = 2;
 /// Far past how long the replaced version takes to exit.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 const UPDATE_CHECK_WAIT_MS = 3000;
@@ -57,19 +61,28 @@ const MainLoop = struct {
     app: *App,
     loop: *EventLoop,
     connection: *Connection,
+    /// Null when the session bus couldn't be reached.
+    bus: ?*const Bus,
 
     /// Until a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra` is ready, whose `revents` it fills in; then handles what came.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
         ceiling.settle(self.connection);
         self.connection.flush();
-        var watched: [1 + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
+        var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
-        @memcpy(watched[1..][0..extra.len], extra);
-        try self.loop.wait(watched[0 .. 1 + extra.len], timeout_ms, self.app, deliver);
-        @memcpy(extra, watched[1..][0..extra.len]);
+        var own_count: usize = 1;
+        if (self.bus) |bus| {
+            bus.dispatch();
+            watched[own_count] = .{ .fd = bus.fd, .events = std.posix.POLL.IN, .revents = 0 };
+            own_count += 1;
+        }
+        @memcpy(watched[own_count..][0..extra.len], extra);
+        try self.loop.wait(watched[0 .. own_count + extra.len], timeout_ms, self.app, deliver);
+        @memcpy(extra, watched[own_count..][0..extra.len]);
         // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
         self.connection.drainEvents(onXEvent);
+        if (self.bus) |bus| bus.dispatch();
         log.flushConsole();
     }
 };
@@ -133,6 +146,12 @@ fn mainImpl(init: std.process.Init) !void {
     var loop: EventLoop = try .init();
     defer loop.deinit();
 
+    // Before App, whose tray icon serves its menu on it; open logs its own failure.
+    var bus: ?Bus = Bus.open() catch null;
+    defer if (bus) |*open_bus| open_bus.close();
+    session_bus.setCurrent(if (bus) |*open_bus| open_bus else null);
+    defer session_bus.setCurrent(null);
+
     hooks.setAllocator(allocator);
     defer hooks.deinit();
     // Before App, whose panels start timers through it.
@@ -154,7 +173,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
 
-    var main_loop: MainLoop = .{ .app = &app, .loop = &loop, .connection = &connection };
+    var main_loop: MainLoop = .{ .app = &app, .loop = &loop, .connection = &connection, .bus = if (bus) |*open_bus| open_bus else null };
     // The configuration window's own wait runs the loop, so the app keeps going while it's open.
     dialog_window.setLoopWait(.{ .context = &main_loop, .wait = waitForDialog });
     defer dialog_window.setLoopWait(null);

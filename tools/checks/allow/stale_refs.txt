@@ -60,3 +60,6 @@ xdg  # xdg-open, the freedesktop launcher that opens links and folders on Linux
 MiB  # mebibyte, a unit
 # The app's command line.
 p  # the -p short form of --profile
+# D-Bus interfaces the Linux tray speaks.
+StatusNotifierItem  # the freedesktop D-Bus tray interface
+StatusNotifierWatcher  # the D-Bus service trays run to collect StatusNotifierItems

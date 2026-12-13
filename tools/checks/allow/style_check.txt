@@ -36,11 +36,13 @@ receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window 
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
 bool-name update/release.zig draft: bool  # GitHub's release JSON field, parsed straight into the struct
 bool-name update/release.zig prerelease: bool  # GitHub's release JSON field, parsed straight into the struct
+bool-name platform/linux/session_bus.zig pub fn boolean(self: *Writer, value: bool)  # a D-Bus boolean written as given, with no meaning to name
 
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.
 catch-fallback * std.fmt.parseInt(  # unparsable text is a normal miss
 catch-fallback * std.fmt.parseFloat(  # unparsable text is a normal miss
 catch-fallback * std.math.add(  # overflow means the digits aren't a value
+catch-fallback main_linux.zig var bus: ?Bus = Bus.open() catch null;  # Bus.open logs its own failure, and the app runs without the bus
 catch-fallback panels/panel_chrome.zig std.unicode.utf8ByteSequenceLength(  # a stray byte is drawn as a character of its own, not a failure
 # §4 exception, bounded formatting whose fallback text is visible.
 catch-fallback * catch "---";  # overlay text

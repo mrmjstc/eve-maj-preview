@@ -1,7 +1,8 @@
-//! X11's tray icon, docked into the desktop's system tray by the XEmbed protocol, and its menu, drawn as the panels' popup menus are.
+//! Linux's tray icon: a StatusNotifierItem where the desktop's tray takes one, else docked by the XEmbed protocol with its menu drawn as the panels' popup menus are.
 const std = @import("std");
 const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
+const session_bus = @import("../platform/linux/session_bus.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
@@ -14,6 +15,7 @@ const window_event = @import("../platform/window_event.zig");
 const app_mod = @import("../app.zig");
 const app_mark = @import("../app_mark.zig");
 const menu_mod = @import("menu.zig");
+const status_notifier = @import("status_notifier.zig");
 const palette = @import("../palette.zig");
 const double_click_mod = @import("../panels/double_click.zig");
 const panel_chrome = @import("../panels/panel_chrome.zig");
@@ -62,6 +64,8 @@ pub const Icon = struct {
     double_click: double_click_mod.DoubleClick = .{},
     /// While it's open; it points back at this Icon, which mustn't move meanwhile.
     menu: ?Menu = null,
+    /// The desktop's tray took the icon over D-Bus, so the X window stays undocked.
+    is_status_notifier: bool = false,
 
     /// A tray that isn't running yet is looked for again from the tick.
     pub fn init(allocator: std.mem.Allocator) !Icon {
@@ -91,12 +95,15 @@ pub const Icon = struct {
             .tray_selection = xlib.XInternAtom(connection.display, selection_name.ptr, 0),
             .opcode_atom = xlib.XInternAtom(connection.display, "_NET_SYSTEM_TRAY_OPCODE", 0),
         };
+        if (session_bus.current()) |bus| icon.is_status_notifier = status_notifier.start(allocator, bus);
+        if (icon.is_status_notifier) return icon;
         icon.dock(connection);
         if (icon.docked_tray == xlib.None) slog.warn("Failed to find a system tray, retrying until one runs", .{});
         return icon;
     }
 
     pub fn deinit(self: *Icon) void {
+        if (self.is_status_notifier) status_notifier.stop();
         self.closeMenu();
         self.commands.deinit();
         if (self.bitmap) |bitmap| bitmap.deinit();
@@ -106,6 +113,7 @@ pub const Icon = struct {
 
     /// From the tick: docks into a tray that has started or restarted since, at most every RETRY_INTERVAL_MS.
     pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
+        if (self.is_status_notifier) return;
         if (now.elapsedSince(self.last_dock_attempt) < RETRY_INTERVAL_MS) return;
         const connection = connection_mod.current() orelse return;
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
