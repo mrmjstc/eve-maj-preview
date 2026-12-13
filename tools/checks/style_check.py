@@ -37,6 +37,11 @@ WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nC
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
 SCHEMA_FILES = ("platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/wic.zig", "platform/http_client.zig")
+# §8: folders, or a feature's file stems, holding one OS's code behind a facade.
+BACKEND_NAMES = {"windows", "x11", "linux"}
+# §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
+OS_ROOT_FILES = {"main.zig", "main_linux.zig", "tests.zig"}
+OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
@@ -810,6 +815,43 @@ def check_win32(s):
             s.add(i, "callconv", "a window procedure uses callconv(.c)")
 
 
+def is_backend(path):
+    """Whether a path under src/ is one OS's code: under a windows/, x11/ or linux/ folder, or a feature's file named for its OS."""
+    return any(part in BACKEND_NAMES for part in path.removesuffix(".zig").split("/"))
+
+
+def check_platform(s):
+    """§8: shared code reaches the OS through facades; only backends call the OS, and only a selector tests which OS it is."""
+    is_os_root = s.path in OS_ROOT_FILES
+    if not s.path.startswith("platform/") and not is_os_root and not is_backend(s.path):
+        for i, line in enumerate(s.lines):
+            if "@import(" not in s.codes[i]:
+                continue
+            for m in re.finditer(r'@import\("([^"]+\.zig)"\)', line):
+                target = os.path.normpath(os.path.join(os.path.dirname(s.path), m.group(1))).replace(os.sep, "/")
+                if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
+                    s.add(i, "backend-import", f"reach {target} through its platform/ facade")
+    for i, code in enumerate(s.codes):
+        if "builtin.os.tag" not in code:
+            continue
+        if not OS_SELECTOR.match(s.lines[i].strip()):
+            if not is_os_root:
+                s.add(i, "os-branch", "test the OS only in a `const impl = switch (builtin.os.tag)` selector; elsewhere call the facade or read its capability constant")
+            continue
+        arms = []
+        for line in s.codes[i + 1:]:
+            if line.strip().startswith("}"):
+                break
+            arms.append(line.strip())
+        has_compile_error = any(re.match(r"else\s*=>\s*@compileError\(", arm) for arm in arms)
+        if not (any(arm.startswith(".windows") for arm in arms) and any(arm.startswith(".linux") for arm in arms) and has_compile_error):
+            s.add(i, "os-selector", "name .windows and .linux, and end with else => @compileError(\"Unsupported OS\"), so no other OS silently gets Linux's backend")
+    if re.fullmatch(r"platform/[^/]+\.zig", s.path) and s.path != "platform/win32.zig":
+        for i, code in enumerate(s.codes):
+            if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
+                s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
+
+
 def check_tests(s, tests_imports):
     """§10: tests run under zig build test, pure modules have them, and each is a named claim on the testing allocator without I/O."""
     if s.has_tests and s.path not in tests_imports and s.path != "tests.zig":
@@ -858,6 +900,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_errors(s)
     check_idioms(s)
     check_win32(s)
+    check_platform(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]
 

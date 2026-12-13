@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/panel_window.zig"),
-    else => @import("x11/panel_window.zig"),
+    .linux => @import("x11/panel_window.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Every shown panel's rect but one's, for snapping to them.

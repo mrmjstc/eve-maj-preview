@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/matching_files.zig"),
-    else => @import("linux/matching_files.zig"),
+    .linux => @import("linux/matching_files.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// The longest name `next` returns, in bytes.

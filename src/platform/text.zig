@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/text.zig"),
-    else => @import("linux/text.zig"),
+    .linux => @import("linux/text.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// A handle a CachedFont owns; valid until its next `ensure` or `deinit`.

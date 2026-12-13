@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/folder_watch.zig"),
-    else => @import("linux/folder_watch.zig"),
+    .linux => @import("linux/folder_watch.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// `start(allocator, dir)`: null while the folder can't be watched.

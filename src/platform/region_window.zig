@@ -4,7 +4,8 @@ const window_event = @import("window_event.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/region_window.zig"),
-    else => @import("x11/region_window.zig"),
+    .linux => @import("x11/region_window.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 pub const Cursor = enum { arrow, crosshair, hand, text, move, resize_horizontal, resize_vertical, resize_diagonal_down, resize_diagonal_up };

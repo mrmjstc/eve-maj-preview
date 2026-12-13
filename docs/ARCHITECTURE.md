@@ -28,7 +28,7 @@ util/, log.zig            shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`.
-- A `platform/` facade whose backends hold code of their own picks a module (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); one whose every function is a single call per OS may branch inside each function instead.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS). Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 - `sim.zig` is a second entry point, for the client simulator. It uses features and below, never `App`.
 
 ## Overview

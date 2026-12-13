@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/run_on_startup.zig"),
-    else => @import("linux/run_on_startup.zig"),
+    .linux => @import("linux/run_on_startup.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Adds the startup entry, pointing at this executable, or removes it; logs its own failures.

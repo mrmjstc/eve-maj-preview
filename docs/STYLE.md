@@ -181,7 +181,39 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Every field that more than one thread can reach has a doc comment naming its owning thread or the mutex that guards it. Declare the mutex next to the fields it guards.
 - Data owned by one thread stays owned by that thread. Hand data over through a queue (`chatlog/queue.zig`) rather than sharing it under a lock.
 
-## 8. Win32
+## 8. Platforms
+
+### Facades
+
+Shared code reaches the OS through a facade: a top-level `platform/` file that picks one backend for the OS it's built for.
+
+```zig
+const impl = switch (builtin.os.tag) {
+    .windows => @import("windows/folder_watch.zig"),
+    .linux => @import("linux/folder_watch.zig"),
+    else => @compileError("Unsupported OS"),
+};
+
+pub const FolderWatch = struct {
+    impl: impl.FolderWatch,
+
+    /// False once the watch is lost, e.g. its folder was deleted.
+    pub fn rearm(self: *FolderWatch) bool {
+        return self.impl.rearm();
+    }
+};
+```
+
+- Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS). A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
+- The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration with a doc listing its signatures.
+- A facade picks a module even when each function is a single call, so every facade reads the same.
+- A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
+- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`) and `tests.zig` import a backend.
+- Nothing outside a selector and the entry points tests `builtin.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
+- A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
+- Use std where it already covers both OSes; a facade is for what std doesn't.
+
+### Declarations
 
 - Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
 - Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/linux/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.

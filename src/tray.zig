@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("tray/windows.zig"),
-    else => @import("tray/x11.zig"),
+    .linux => @import("tray/x11.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 pub const Icon = impl.Icon;

@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/live_preview.zig"),
-    else => @import("x11/live_preview.zig"),
+    .linux => @import("x11/live_preview.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// `start`, `resize` and `stop`; X11's also has `handleEvent`, since nothing redraws it there as DWM does.

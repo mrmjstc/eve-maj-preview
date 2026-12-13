@@ -5,7 +5,8 @@ const key_capture = @import("key_capture.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/dialog_window.zig"),
-    else => @import("x11/dialog_window.zig"),
+    .linux => @import("x11/dialog_window.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// A message for when the window can't run at all, where the user will see it.

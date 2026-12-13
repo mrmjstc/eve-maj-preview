@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/clock.zig"),
-    else => @import("linux/clock.zig"),
+    .linux => @import("linux/clock.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.

@@ -4,7 +4,8 @@ const vk = @import("virtual_keys.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/input_state.zig"),
-    else => @import("x11/input_state.zig"),
+    .linux => @import("x11/input_state.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// `virtual_key` is a `virtual_keys.zig` code, mouse buttons included.

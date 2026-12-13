@@ -3,7 +3,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/wic.zig"),
-    else => @import("linux/image.zig"),
+    .linux => @import("linux/image.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// `pixels`: RGBA, `width` * 4 bytes a row, freed by `deinit(allocator)`.

@@ -15,7 +15,8 @@ const MAX_LOGGED_BODY_BYTES = 200;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/http_client.zig"),
-    else => @import("linux/http_client.zig"),
+    .linux => @import("linux/http_client.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Once, before any thread sends a request; Linux's libcurl sets itself up here, as its first request otherwise would, unsafely.

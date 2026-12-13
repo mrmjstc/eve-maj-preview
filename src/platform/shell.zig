@@ -5,7 +5,8 @@ const win32 = @import("win32.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/shell.zig"),
-    else => @import("linux/shell.zig"),
+    .linux => @import("linux/shell.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Only http(s) links, so a link can't run a file or another handler; doesn't log.

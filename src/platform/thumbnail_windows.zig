@@ -7,7 +7,8 @@ pub const Size = live_preview.Size;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/thumbnail_windows.zig"),
-    else => @import("x11/thumbnail_windows.zig"),
+    .linux => @import("x11/thumbnail_windows.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// The pen that draws text into an OverlayBitmap.

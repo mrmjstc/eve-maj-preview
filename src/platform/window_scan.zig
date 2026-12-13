@@ -7,7 +7,8 @@ const WindowId = window_id.WindowId;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/window_scan.zig"),
-    else => @import("x11/window_scan.zig"),
+    .linux => @import("x11/window_scan.zig"),
+    else => @compileError("Unsupported OS"),
 };
 
 /// Whether windows have a class name to match filters by; X11 shows a Wine window's program, not its Windows class.
