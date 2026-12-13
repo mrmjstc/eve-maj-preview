@@ -4,13 +4,13 @@ const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/windows/win32.zig");
 const clock = @import("platform/clock.zig");
+const splash = @import("platform/splash.zig");
 const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("platform/windows/crash.zig");
 const single_instance = @import("platform/windows/single_instance.zig");
-const splash = @import("platform/windows/splash.zig");
 const messages = @import("platform/windows/messages.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
@@ -138,7 +138,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer tts.shutdown();
     defer sound.shutdown();
 
-    if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
+    if (updateBeforeStart(allocator, init.io, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
@@ -218,7 +218,7 @@ fn createTimerWindow() !win32.HWND {
 }
 
 /// Before the App shows anything: true once a newer release has taken over, so this copy exits.
-fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
     if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
@@ -229,11 +229,11 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
     if (is_after_update or !settings.auto_update) return false;
-    return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
+    return installFoundUpdate(allocator, io, timer_hwnd, settings);
 }
 
 /// True once a found release has taken over.
-fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global) bool {
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global) bool {
     switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {
@@ -252,7 +252,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     }
     slog.info("Installing {s} before starting", .{found.version});
     // Left up as this copy exits, since the new one shows none.
-    splash.show(instance);
+    splash.show();
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
     // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
     const is_handed_over = knots_host.installAtStartup(.{ .impl = .{ .target = timer_hwnd } }, found, install.detectKind()) and

@@ -14,6 +14,7 @@ const single_instance = @import("platform/x11/single_instance.zig");
 const settings_folder = @import("platform/linux/settings_folder.zig");
 const session_bus = @import("platform/linux/session_bus.zig");
 const http_client = @import("platform/http_client.zig");
+const splash = @import("platform/splash.zig");
 const panel_window = @import("platform/x11/panel_window.zig");
 const region_window = @import("platform/x11/region_window.zig");
 const dialog_window = @import("platform/x11/dialog_window.zig");
@@ -224,7 +225,7 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mail
     return installFoundUpdate(allocator, io, app_mailbox, settings);
 }
 
-/// True once a found release has taken over; shows nothing meanwhile, as Linux has no splash.
+/// True once a found release has taken over.
 fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.Mailbox, settings: *config.Global) bool {
     if (!waitUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
@@ -239,10 +240,14 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mai
         return false;
     }
     slog.info("Installing {s} before starting", .{found.version});
+    // Left up as this copy exits, since the new one shows none.
+    splash.show();
     // HTTP timeouts bound the download, so the wait needs no limit of its own; its progress posts wait in the mailbox.
-    if (!knots_host.installAtStartup(app_mailbox, found, install.detectKind())) return false;
-    _ = waitUntil(io, isInstallDone, null);
-    if (!knots_host.hasHandedOver()) return false;
+    if (knots_host.installAtStartup(app_mailbox, found, install.detectKind())) _ = waitUntil(io, showInstallProgress, null);
+    if (!knots_host.hasHandedOver()) {
+        splash.close();
+        return false;
+    }
     // Saved before this copy lets go of the instance selection, which the new copy waits on before reading settings.
     settings.saveLastAutoUpdateVersion(io, found.version) catch |err| {
         slog.warn("Failed to record '{s}' as installed, so if it didn't take it installs again next start: {}", .{ found.version, err });
@@ -267,7 +272,9 @@ fn isUpdateCheckFinished() bool {
     return update.g_update_status.checks_finished.load(.acquire) > 0;
 }
 
-fn isInstallDone() bool {
+/// Colours the splash in as the install gets further; true once the install stops or hands over.
+fn showInstallProgress() bool {
+    splash.showProgress(knots_host.installDoneFraction());
     return knots_host.hasHandedOver() or !knots_host.isInstalling();
 }
 

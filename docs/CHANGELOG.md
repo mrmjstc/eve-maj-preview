@@ -23,6 +23,7 @@
 - Linux: Run on Startup
 - Linux: evemajpreview:// links
 - Linux: Update Now and Auto-Update
+- Linux: the update splash while Auto-Update installs
 - Linux: tray icon on GNOME (AppIndicator) and Sway trays
 - Linux: debug log level opens a terminal showing the log
 - Linux: ping and CPU, RAM and VRAM use on thumbnails
