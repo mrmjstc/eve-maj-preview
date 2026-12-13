@@ -774,13 +774,13 @@ pub const MapPanelWindow = struct {
 
     /// Null if a font couldn't be created, which leaves the panel without text.
     fn mapFonts(self: *const MapPanelWindow, writer: *Writer) ?MapFonts {
-        const name_font = self.ui_font.handle orelse return null;
-        const small_font = self.ui_small_font.handle orelse return null;
-        const semibold_font = self.ui_semibold_font.handle orelse return null;
-        const small_semibold_font = self.ui_small_semibold_font.handle orelse return null;
-        const heading_font = self.ui_heading_font.handle orelse return null;
-        const label_font = self.label_font.handle orelse return null;
-        const title_font = self.title_font.handle orelse return null;
+        const name_font = self.ui_font.font() orelse return null;
+        const small_font = self.ui_small_font.font() orelse return null;
+        const semibold_font = self.ui_semibold_font.font() orelse return null;
+        const small_semibold_font = self.ui_small_semibold_font.font() orelse return null;
+        const heading_font = self.ui_heading_font.font() orelse return null;
+        const label_font = self.label_font.font() orelse return null;
+        const title_font = self.title_font.font() orelse return null;
         writer.select(small_font);
         const small_height = writer.lineHeight();
         writer.select(heading_font);
@@ -844,7 +844,7 @@ pub const MapPanelWindow = struct {
         const areas = self.currentAreas();
 
         const fonts = self.mapFonts(&writer);
-        if (self.label_font.handle) |font| self.label_sprites.useFont(font, self.labelFontSignature());
+        if (self.label_font.font()) |font| self.label_sprites.useFont(font, self.labelFontSignature());
         self.ensureLayout(areas);
         self.ensurePortals(scene);
         if (self.state.is_picking_region) self.ensureOverview(&writer, areas, fonts);

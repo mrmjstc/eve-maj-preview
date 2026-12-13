@@ -147,9 +147,9 @@ pub const PanelMenu = struct {
         if (self.dragged_opacity) |opacity| contents.opacity = opacity;
         self.row_count = panel_menu_look.rows(&contents, &self.row_buf).len;
         const height = panel_menu_look.layOut(self.rows(), @splat(0)).height;
-        const label_font = self.label_font.handle orelse return error.MissingFont;
-        const small_font = self.small_font.handle orelse return error.MissingFont;
-        const picked_font = self.picked_font.handle orelse return error.MissingFont;
+        const label_font = self.label_font.font() orelse return error.MissingFont;
+        const small_font = self.small_font.font() orelse return error.MissingFont;
+        const picked_font = self.picked_font.font() orelse return error.MissingFont;
 
         const bitmap = try window.beginFrame(panel_menu_look.WIDTH, height);
         var writer_state: panel_chrome.Writer = .init(bitmap);

@@ -150,7 +150,7 @@ pub const TitleBar = struct {
         const is_maximized = panel.isMaximized();
         for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
 
-        writer.select(self.font.handle orelse return);
+        writer.select(self.font.font() orelse return);
         const text_left = palette.PADDING_X + MARK_SIZE + GAP;
         const text_top = @divTrunc(HEIGHT - writer.lineHeight(), 2);
         _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);

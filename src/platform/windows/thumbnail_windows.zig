@@ -265,7 +265,7 @@ pub fn idOf(window: OwnWindow) WindowId {
 }
 
 pub fn penFor(bitmap: *const OverlayBitmap) text_mod.Pen {
-    return .init(bitmap.mem_dc);
+    return .{ .impl = .init(bitmap.mem_dc) };
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

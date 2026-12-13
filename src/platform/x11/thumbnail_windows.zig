@@ -272,7 +272,7 @@ pub fn idOf(window: OwnWindow) WindowId {
 }
 
 pub fn penFor(bitmap: *const OverlayBitmap) text.Pen {
-    return .init(bitmap.canvas());
+    return .{ .impl = .init(bitmap.canvas()) };
 }
 
 fn currentConnection() !*Connection {

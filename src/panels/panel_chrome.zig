@@ -223,7 +223,7 @@ pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const
     fillHeader(canvas, header);
     var writer: Writer = .init(bitmap);
     const summary_left = drawHeaderText(&writer, fonts, header);
-    writer.select(panel.font.handle);
+    writer.select(panel.font.font());
     return .{ .bitmap = bitmap, .writer = writer, .canvas = canvas, .summary_left = summary_left };
 }
 
@@ -251,7 +251,7 @@ pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, f
 
 /// A collapsed panel's summary from `left` to `right` in the small header font, a gap between runs, cut short where it runs out of room.
 pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, left: i32, right: i32, runs: []const Run) void {
-    const small_font = fonts.small.handle orelse return;
+    const small_font = fonts.small.font() orelse return;
     writer.select(small_font);
     const text_height = writer.lineHeight();
     const y = @divTrunc(panel_header.HEIGHT - text_height, 2);
@@ -323,12 +323,12 @@ fn fillHeader(canvas: Canvas, header: *const Header) void {
 /// The title, then its count; returns where a collapsed panel's summary starts, a gap after them.
 fn drawHeaderText(writer: *Writer, fonts: *const HeaderFonts, header: *const Header) i32 {
     const layout = &header.layout;
-    const title_font = fonts.title.handle orelse return layout.title_left;
+    const title_font = fonts.title.font() orelse return layout.title_left;
     writer.select(title_font);
     const title_y = @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2);
     var x = layout.title_left + writer.drawFitted(header.title, layout.title_left, title_y, palette.TEXT, layout.content_right - layout.title_left) + HEADER_TEXT_GAP;
     if (header.count.len == 0) return x;
-    const small_font = fonts.small.handle orelse return x;
+    const small_font = fonts.small.font() orelse return x;
     writer.select(small_font);
     x += writer.drawFitted(header.count, x, @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2), palette.MUTED, layout.content_right - x) + HEADER_TEXT_GAP;
     return x;

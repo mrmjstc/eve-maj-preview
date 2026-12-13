@@ -530,16 +530,16 @@ pub const ListWindow = struct {
             self.drawSummary(canvas, writer, clients, focus, frame.summary_left, panel_header_state.layout.content_right);
         } else {
             var row_text: ?RowText = null;
-            if (self.panel.font.handle) |regular_font| {
-                if (self.panel.small_font.handle) |small_font| {
-                    const name_font = self.bold_font.handle orelse regular_font;
+            if (self.panel.font.font()) |regular_font| {
+                if (self.panel.small_font.font()) |small_font| {
+                    const name_font = self.bold_font.font() orelse regular_font;
                     writer.select(small_font);
                     const small_height = writer.lineHeight();
                     writer.select(name_font);
                     row_text = .{
                         .name_font = name_font,
                         .small_font = small_font,
-                        .slot_font = self.small_bold_font.handle orelse small_font,
+                        .slot_font = self.small_bold_font.font() orelse small_font,
                         .name_height = writer.lineHeight(),
                         .small_height = small_height,
                     };
@@ -585,7 +585,7 @@ pub const ListWindow = struct {
 
     /// The system's name and security, a rule, and how many clients are there.
     fn drawHeading(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, clients: []const Client, line: Line, panel_width: i32) void {
-        const font = self.header_fonts.small.handle orelse return;
+        const font = self.header_fonts.small.font() orelse return;
         writer.select(font);
         const text_height = writer.lineHeight();
         const y = line.top + @divTrunc(line.bottom - line.top - text_height, 2);

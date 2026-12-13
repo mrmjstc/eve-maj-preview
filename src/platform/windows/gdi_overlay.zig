@@ -89,7 +89,6 @@ pub const OverlayBitmap = struct {
     }
 };
 
-/// One GDI font, remade only when its settings change; thumbnail/font_cache.zig keeps one per slot and DPI.
 pub const CachedFont = struct {
     /// Null until the first ensure, and after one whose font couldn't be created.
     handle: ?win32.HFONT = null,
@@ -104,7 +103,6 @@ pub const CachedFont = struct {
         self.* = .{};
     }
 
-    /// Makes `handle` match these settings and logs its own failures, naming the font by `context`.
     pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
         // Unset settings have size 0, which no font setting allows, so the first ensure always makes one.
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;

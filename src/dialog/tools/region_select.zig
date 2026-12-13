@@ -217,7 +217,7 @@ pub const Overlay = struct {
 
     /// Two lines centred on the monitor the selection started on, over everything else.
     fn drawHint(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen) void {
-        const font = self.text_font.handle orelse return;
+        const font = self.text_font.font() orelse return;
         const lines = [2][]const u8{
             labelText(if (self.session.is_edit_mode) &self.session.labels.hint_edit else &self.session.labels.hint_new),
             labelText(&self.session.labels.hint_confirm),
@@ -293,7 +293,7 @@ pub const Overlay = struct {
     }
 
     fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: win32.RECT) void {
-        const font = self.text_font.handle orelse return;
+        const font = self.text_font.font() orelse return;
 
         var text_buffer: [32]u8 = undefined;
         const text = std.mem.print(&text_buffer, "{d} x {d}", .{ win32.rectWidth(selection), win32.rectHeight(selection) }) catch unreachable;
@@ -672,8 +672,8 @@ pub const Overlay = struct {
 
     fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, label: []const u8, button: Button) void {
         const font = switch (button) {
-            .save => self.strong_font.handle orelse self.text_font.handle,
-            .cancel => self.text_font.handle,
+            .save => self.strong_font.font() orelse self.text_font.font(),
+            .cancel => self.text_font.font(),
         } orelse return;
         const is_hovered = self.session.hovered_button == button or self.session.pressed_button == button;
         const accent = self.session.border_color;
@@ -709,7 +709,7 @@ pub const Overlay = struct {
     }
 
     fn drawField(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, field: Field, length: i32) void {
-        const font = self.text_font.handle orelse return;
+        const font = self.text_font.font() orelse return;
         const is_focused = self.session.field_focus == field;
         const prefix = labelText(switch (field) {
             .width => &self.session.labels.width_prefix,

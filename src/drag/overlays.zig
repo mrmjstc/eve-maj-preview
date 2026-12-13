@@ -2,7 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
-const text = @import("../platform/text.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const topmost = @import("../platform/windows/topmost.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
@@ -17,7 +17,6 @@ const log = @import("../log.zig");
 
 const Config = config_mod.Config;
 const FontCache = font_cache_mod.FontCache;
-const Pen = text.Pen;
 const slog = log.Scoped("drag_overlays");
 
 pub const GhostGroup = ghost_groups.GhostGroup;
@@ -152,7 +151,7 @@ const GhostOverlay = struct {
             slog.err("Failed to get font for ghost overlay: {}", .{err});
             return;
         };
-        var pen: Pen = .init(overlay.mem_dc);
+        var pen = thumbnail_windows.penFor(overlay);
         defer pen.deinit();
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
@@ -195,5 +194,5 @@ fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cach
         return;
     };
     const colors: gdi_overlay.HintBox.Colors = .{ .text = color.withAlpha(config.thumbnail.character_name_text.color, 0xFF), .background = palette.HINT_BACKGROUND };
-    hint_box.show(instance, font, colors, lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
+    hint_box.show(instance, font.impl, colors, lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
 }

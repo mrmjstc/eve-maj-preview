@@ -205,7 +205,7 @@ const Content = struct {
 
     /// The category chips under the header, each counting its entries; returns where they sit, or null without the header's font.
     fn drawChips(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, panel_width: i32) ?history_look.ChipLayout {
-        const font = window.header_fonts.small.handle orelse return null;
+        const font = window.header_fonts.small.font() orelse return null;
         writer.select(font);
         const text_height = writer.lineHeight();
         var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
@@ -260,7 +260,7 @@ const Content = struct {
             const is_new = isNew(window, entries, row);
             if (follows_new and !is_new) {
                 if (y + history_look.EARLIER_HEIGHT > bottom) return;
-                if (window.header_fonts.small.handle) |font| history_rows.drawEarlier(canvas, writer, font, y, panel_width);
+                if (window.header_fonts.small.font()) |font| history_rows.drawEarlier(canvas, writer, font, y, panel_width);
                 y += history_look.EARLIER_HEIGHT;
             }
             follows_new = is_new;
@@ -294,9 +294,9 @@ const Content = struct {
 
     /// Null if a font couldn't be created; a missing bold font falls back to the regular one.
     fn historyText(window: *const Window, writer: *Writer) ?history_rows.HistoryText {
-        const message_font = window.panel.font.handle orelse return null;
-        const small_font = window.panel.small_font.handle orelse return null;
-        const name_font = window.bold_font.handle orelse message_font;
+        const message_font = window.panel.font.font() orelse return null;
+        const small_font = window.panel.small_font.font() orelse return null;
+        const name_font = window.bold_font.font() orelse message_font;
         writer.select(small_font);
         const small_height = writer.lineHeight();
         writer.select(name_font);

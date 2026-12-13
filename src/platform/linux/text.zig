@@ -19,7 +19,7 @@ pub const Font = freetype_font.Font;
 const NORMAL_WEIGHT = 400;
 const BOLD_WEIGHT = 700;
 
-/// One font, remade only when its settings change; drawn in the bundled face fonts.bundledData picks for them.
+/// Drawn in the bundled face fonts.bundledData picks for its settings.
 pub const CachedFont = struct {
     /// Its own, which a cache of a dozen fonts can afford; null until the first ensure.
     library: ?freetype_font.Library = null,
@@ -37,7 +37,6 @@ pub const CachedFont = struct {
         self.* = .{};
     }
 
-    /// Makes `handle` match these settings and logs its own failures, naming the font by `context`.
     pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
         // Unset settings have size 0, which no font setting allows, so the first ensure always makes one.
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
@@ -83,13 +82,12 @@ pub const Pen = struct {
         return .{ .width = size.width, .height = size.height };
     }
 
-    /// `left` and `top` are the text's own corner; opaque whatever `argb`'s alpha, as on Windows.
     pub fn draw(self: *Pen, font: Font, text: []const u8, left: i32, top: i32, argb: u32) void {
         font.draw(self.canvas, left, top, text, argb | 0xFF00_0000);
     }
 
-    /// FreeType draws straight into the canvas, so there's nothing waiting.
     pub fn flush(self: *const Pen) void {
+        // FreeType draws straight into the canvas, so there's nothing waiting.
         _ = self;
     }
 

@@ -38,7 +38,7 @@ pub const FontCache = struct {
         if (!lookup.found_existing) lookup.value_ptr.* = .{};
         const entry = lookup.value_ptr;
         try entry.ensure(self.allocator, @tagName(slot), font_name, font_size, font_weight);
-        return entry.handle orelse error.CreateFontFailed;
+        return entry.font() orelse error.CreateFontFailed;
     }
 };
 

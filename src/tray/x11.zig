@@ -262,8 +262,8 @@ const Menu = struct {
         try self.panel.ensureSmallFont("tray menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
         try self.title_font.ensure(allocator, "tray menu title", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
         try self.heading_font.ensure(allocator, "tray menu heading", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
-        const name_font = self.panel.font.handle orelse return error.MissingFont;
-        const small_font = self.panel.small_font.handle orelse return error.MissingFont;
+        const name_font = self.panel.font.font() orelse return error.MissingFont;
+        const small_font = self.panel.small_font.font() orelse return error.MissingFont;
 
         const area = self.panel.bounds() orelse return error.MissingBounds;
         const width = area.right - area.left;
@@ -276,8 +276,8 @@ const Menu = struct {
         writer.select(name_font);
         const fonts: popup_menu.Fonts = .{
             .chrome = .{ .name_font = name_font, .small_font = small_font, .name_height = writer.lineHeight(), .small_height = small_height },
-            .title = self.title_font.handle orelse name_font,
-            .heading = self.heading_font.handle orelse small_font,
+            .title = self.title_font.font() orelse name_font,
+            .heading = self.heading_font.font() orelse small_font,
         };
         self.popup.draw(bitmap, fonts, .{ .left = 0, .top = 0, .right = width, .bottom = height }, self.anchor, .{
             .rows = self.rows,
