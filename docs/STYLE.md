@@ -136,7 +136,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
-- Each root (`main.zig`, `sim.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
+- Each root (`main.zig`, `main_linux.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
 
 ## 5. Memory and ownership
 
@@ -210,7 +210,7 @@ pub const FolderWatch = struct {
 - The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration (`pub const Window = impl.Window;`): wrap a type as a struct holding `impl` and a function as one that forwards. Constants and native handle types are the exceptions.
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
-- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`, and the Windows-only simulator `sim.zig` with `sim/`) and `tests.zig` import a backend.
+- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`) and `tests.zig` import a backend.
 - Nothing outside a selector and the entry points tests `builtin.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
 - A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
 - Use std where it already covers both OSes; a facade is for what std doesn't.

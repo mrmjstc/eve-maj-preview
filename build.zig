@@ -102,27 +102,6 @@ pub fn build(b: *std.Build) void {
     const config_step = b.step("config", "Run the app with the configuration window open");
     config_step.dependOn(&config_run.step);
 
-    // Stands in for EVE clients, so the app can be tested without the game.
-    const sim = b.addExecutable(.{
-        .name = "eve-maj-sim",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/sim.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-    });
-    sim.subsystem = .windows;
-    sim.stack_size = 16 * 1024 * 1024;
-    for ([_][]const u8{ "c", "user32", "gdi32", "dwmapi", "shell32", "ole32", "advapi32" }) |library| sim.root_module.linkSystemLibrary(library, .{});
-    sim.root_module.addWin32ResourceFile(.{ .file = b.path("sim.rc") });
-    sim.root_module.addImport("knots", knots.module("knots"));
-    sim.root_module.addImport("ui", knots.module("ui"));
-    b.installArtifact(sim);
-    const sim_run = b.addRunArtifact(sim);
-    sim_run.step.dependOn(b.getInstallStep());
-    const sim_step = b.step("sim", "Build and run the client simulator");
-    sim_step.dependOn(&sim_run.step);
-
     // Signs a release's SHA256SUMS.txt for the updater; tools/release/publish.ps1 runs it.
     const sign_sums = b.addExecutable(.{
         .name = "sign-sums",
@@ -143,14 +122,8 @@ pub fn build(b: *std.Build) void {
         .name = "eve-maj-preview",
         .root_module = exe.root_module,
     });
-    // Zig skips code nothing references, so the simulator needs its own check to catch breaks in sim-only files.
-    const sim_check = b.addExecutable(.{
-        .name = "eve-maj-sim",
-        .root_module = sim.root_module,
-    });
-    const check_step = b.step("check", "Type-check the app and the simulator without building them");
+    const check_step = b.step("check", "Type-check the app without building it");
     check_step.dependOn(&exe_check.step);
-    check_step.dependOn(&sim_check.step);
 
     addTests(b, target, knots);
 }

@@ -39,9 +39,8 @@ WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux"}
-# §8: each OS's startup, the Windows-only simulator, and every OS's tests, which may import a backend or test the OS.
-OS_ROOT_FILES = {"main.zig", "main_linux.zig", "sim.zig", "tests.zig"}
-OS_ROOT_FOLDERS = ("sim/",)
+# §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
+OS_ROOT_FILES = {"main.zig", "main_linux.zig", "tests.zig"}
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
@@ -59,7 +58,7 @@ DEPRECATED_STD = {
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
                      "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
 # §4: the roots, which route std.log into the log file.
-ROOT_FILES = {"main.zig", "sim.zig"}
+ROOT_FILES = {"main.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
 # §6: read from the installed std by main; see std_deprecations.
 STD_DEPRECATIONS = {}
@@ -865,7 +864,7 @@ def is_backend(path):
 
 def check_platform(s):
     """§8: shared code reaches the OS through facades; only backends call the OS, and only a selector tests which OS it is."""
-    is_os_root = s.path in OS_ROOT_FILES or s.path.startswith(OS_ROOT_FOLDERS)
+    is_os_root = s.path in OS_ROOT_FILES
     if not s.path.startswith("platform/") and not is_os_root and not is_backend(s.path):
         for i, line in enumerate(s.lines):
             if "@import(" not in s.codes[i]:

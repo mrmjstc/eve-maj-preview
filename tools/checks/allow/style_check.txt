@@ -93,10 +93,6 @@ comparator-pair util/color.zig const a = chroma  # OKLab a
 comparator-pair util/color.zig const b = chroma  # OKLab b
 # The Map Panel split across files; its messages stay under one scope (STYLE.md section 2).
 
-# §8 exception, the client simulator's own Win32 declarations, kept out of platform/windows/win32.zig at the owner's request.
-extern sim/win32_sim.zig pub extern  # process creation, file copy and FillRect, used by the simulator alone
-decl-order sim/win32_sim.zig pub extern  # declarations grouped by API area, as win32.zig's are (§8)
-field-case sim/win32_sim.zig :  # STARTUPINFOA, PROCESS_INFORMATION and CreateProcessA mirror Win32's names
 tag-case config/wire.zig const Titled = enum { Already };  # tests that an enum whose tags already read as saved is its own WireEnum
 bare-catch map/activity_feed.zig const last_hour = fetch(allocator, urls[0], header) catch return;  # fetch is Session.fetch, which logs every failure itself
 bare-catch map/activity_feed.zig const two_hours = fetch(allocator, urls[1], header) catch return;  # fetch is Session.fetch, which logs every failure itself

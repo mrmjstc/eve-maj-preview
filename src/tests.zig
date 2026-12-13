@@ -151,10 +151,6 @@ test {
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
     _ = @import("protocol/url.zig");
-    _ = @import("sim/journal.zig");
-    _ = @import("sim/lines.zig");
-    _ = @import("sim/scenarios.zig");
-    _ = @import("sim/schedule.zig");
     _ = @import("thumbnail/draw.zig");
     _ = @import("thumbnail/look.zig");
     _ = @import("thumbnail/state.zig");

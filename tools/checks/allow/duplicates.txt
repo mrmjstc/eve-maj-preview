@@ -4,16 +4,6 @@
 # COM vtables: every slot is listed in Windows' order, so two interfaces from the same base repeat it.
 platform/windows/sound_player.zig const anyopaque  # IMFMediaType/IMFAttributes vtable slots
 
-# The client simulator's window copies the configuration window's chrome, so the dialog's files stay untouched.
-dialog/knots/host.zig style.FONT_SEMIBOLD_DATA  # knots theme and fonts
-sim/window.zig style.FONT_SEMIBOLD_DATA  # knots theme and fonts
-dialog/knots/form.zig ui.Key.str("knots.tab.glyph")  # sidebar tab item
-sim/view.zig ui.Key.str("sim.tab.glyph")  # sidebar tab item
-dialog/knots/form.zig const root_style = try context.arena().create(ui.Style);  # frame root
-sim/view.zig const root_style = try context.arena().create(ui.Style);  # frame root
-dialog/knots/form.zig try sidebar(window, context, offered);  # body row
-sim/view.zig try sidebar(context, controls);  # body row
-
 # The map's ESI and EVE-Scout parsers each open by reading their rows into an arena; a helper saved a line apiece.
 map/*.zig std.json.parseFromSliceLeaky([]const Row, arena.allocator(), body  # parse/apply/add preambles
 

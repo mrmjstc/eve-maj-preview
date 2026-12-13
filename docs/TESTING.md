@@ -16,7 +16,7 @@ Tests sit at the bottom of the file they test, and each such file is listed in `
 ### Requirements
 
 - Windows 10 or 11, and Python 3.10+ with only the standard library.
-- `zig build` output: `eve-maj-preview.exe` and the simulator `eve-maj-sim.exe` in `zig-out\bin`.
+- `zig build` output, `eve-maj-preview.exe` in `zig-out\bin`, and beside it the client simulator `eve-maj-sim.exe`, which is no longer built in this repo.
 - No other EVE-Maj Preview running; the app is single-instance.
 - 1920x1080 at 100% scaling. Some tests place windows at fixed positions or count pixels.
 - Vulkan 1.3, for the config dialog tests.

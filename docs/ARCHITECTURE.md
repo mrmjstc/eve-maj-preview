@@ -29,13 +29,12 @@ util/, log.zig            shared helpers, the log
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`.
 - Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS). Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
-- `sim.zig` is a second entry point, for the client simulator. It uses features and below, never `App`.
 
 ## Overview
 
 - One executable, `eve-maj-preview.exe` (`src/main.zig`), built for the Windows subsystem. A console opens only when the log level is `debug`.
 - The configuration window runs in-process on the main thread using `knots` and Vulkan. `zig build config` launches the app with `--config`.
-- `zig build test` runs `src/tests.zig` (Debug build), which imports every tested module. `zig build check` type-checks the app and the simulator without emitting a binary; ZLS runs it on save. End-to-end tests live in `tools/ui_tests/`.
+- `zig build test` runs `src/tests.zig` (Debug build), which imports every tested module. `zig build check` type-checks the app without emitting a binary; ZLS runs it on save. End-to-end tests live in `tools/ui_tests/`.
 - `knots` is vendored in `deps/knots/`. Local changes are marked `EVE-Maj patch` and listed in `deps/knots/PATCHES.md`.
 
 ## Files on disk
@@ -569,26 +568,6 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.
 - Pure logic is split into its own file (marked "no I/O" in its header) and tested.
 
-## Client simulator (`sim.zig`, `sim/`)
-
-A second exe, `eve-maj-sim` (`zig build sim`), that stands in for EVE clients so the app can be tested without the game. It reuses only leaf modules, never `App` or anything that runs the app:
-
-- the dialog's look: `dialog/knots/style.zig`, `widgets.zig` with the `search.zig` it indexes into, `glyphs.zig`, `images.zig`, `color_convert.zig`;
-- `platform/windows/win32.zig`, `platform/clock.zig`, `platform/windows/gdi_overlay.zig` and `log.zig`;
-- the embedded map (`map/universe.zig`);
-- the log parsers it writes for (`chatlog/lines.zig`, `notifications/gamelog_events.zig`).
-
-Its own files:
-
-- `sim.zig`: entry point; runs in `%TEMP%\EveMajSimulator`. With `--client <name>` it becomes one client instead. `EVE_MAJ_SIM_CLIENT_LAG_MS`, inherited by the clients, delays every message a client handles, to reproduce focus races under load.
-- `client_window.zig`: a client. One `trinityWindow` per process, titled `EVE - <name>`; the controller posts `WM_SIM_LOGIN` / `WM_SIM_LOGOUT` to change the title.
-- `fleet.zig`: the controller. Copies itself to `exefile.exe` (Scout's filter needs that name), starts and ends client processes, and writes their chatlogs, gamelogs and channel logs.
-- `lines.zig` *(pure, tested against `chatlog/lines.zig` and `gamelog_events.zig`)*: every log name, header and line it writes.
-- `schedule.zig` (pure, tested): timed steps for bursts, routes and guided tests, run from a 100 ms timer so the window never blocks. `scenarios.zig`: the guided tests.
-- `journal.zig` (pure, tested): the activity feed: what it wrote, what to expect, and what went wrong.
-- `view.zig`, `window.zig`: the knots window, laid out like the configuration window.
-- `win32_sim.zig`: Win32 declarations only the simulator uses, an allowed exception to keeping them in `platform/windows/win32.zig`.
-
 ## End-to-end tests (`tools/ui_tests/`)
 
 Python (stdlib and ctypes only) that drives the built app against simulated clients. Run `python tools/ui_tests/run.py [name-substring ...]` with the app closed, since it's single-instance.
@@ -645,7 +624,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see below). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
-| `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or from libc's `localtime_r` on Linux (`linux/clock.zig`), which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
+| `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or from libc's `localtime_r` on Linux (`linux/clock.zig`), which stamps the log, and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/http_client.zig` | One-shot HTTPS, every phase under a timeout: `Session` refuses any other URL, and each backend refuses a redirect off https. The feeds, ESI prices, portraits, paste upload and update checks use it. WinHTTP on Windows (`windows/http_client.zig`); libcurl on Linux (`linux/http_client.zig`, declarations in `linux/curl.zig`), as std's HTTP client has no timeouts, with connecting and each stall bounded instead, and `startProcess` setting libcurl up before any thread sends. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, and `bundledData`, the bundled face Linux draws a font setting in. On Windows `windows/gdi_fonts.zig` registers them process-private, and its `create` makes every GDI font. |
 | `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache and the drag ghosts draw through it. |
