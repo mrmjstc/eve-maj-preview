@@ -4,14 +4,12 @@ const win32 = @import("win32.zig");
 const image = @import("../image.zig");
 
 const Decoded = image.Decoded;
+const MAX_SIDE = image.MAX_SIDE;
 const HRESULT = win32.HRESULT;
 
 const CLSID_WIC_IMAGING_FACTORY: win32.GUID = .{ .Data1 = 0xcacaf262, .Data2 = 0x9370, .Data3 = 0x4615, .Data4 = .{ 0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a } };
 const IID_IWIC_IMAGING_FACTORY: win32.GUID = .{ .Data1 = 0xec5ec8a9, .Data2 = 0xc395, .Data3 = 0x4314, .Data4 = .{ 0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70 } };
 const GUID_WIC_PIXEL_FORMAT_32BPP_RGBA: win32.GUID = .{ .Data1 = 0xf5c7ad2d, .Data2 = 0x6a8d, .Data3 = 0x43dd, .Data4 = .{ 0xa7, 0xa8, 0xa2, 0x99, 0x35, 0x26, 0x1a, 0xe9 } };
-
-/// Larger images are refused rather than decoded.
-const MAX_SIDE = 1024;
 
 /// Vtable slots, counting IUnknown's three, of the few WIC methods used.
 const RELEASE = 2;
@@ -32,7 +30,7 @@ pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
     if (init_hr < 0) return error.ComInitFailed;
     defer win32.CoUninitialize();
 
-    var factory_pointer: ?*anyopaque = null;
+    var factory_pointer: ?*Object = null;
     if (win32.CoCreateInstance(&CLSID_WIC_IMAGING_FACTORY, null, win32.CLSCTX_INPROC_SERVER, &IID_IWIC_IMAGING_FACTORY, &factory_pointer) < 0) return error.CreateFactoryFailed;
     const factory = factory_pointer orelse return error.CreateFactoryFailed;
     defer release(factory);

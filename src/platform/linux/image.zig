@@ -3,9 +3,8 @@ const std = @import("std");
 const image = @import("../image.zig");
 
 const Decoded = image.Decoded;
+const MAX_SIDE = image.MAX_SIDE;
 
-/// Larger images are refused rather than decoded, as on Windows.
-const MAX_SIDE = 1024;
 const RGBA_CHANNELS = 4;
 
 extern fn stbi_info_from_memory(buffer: [*]const u8, length: c_int, width: *c_int, height: *c_int, channels_in_file: *c_int) c_int;

@@ -3,10 +3,13 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
-    .windows => @import("windows/wic.zig"),
+    .windows => @import("windows/image.zig"),
     .linux => @import("linux/image.zig"),
     else => @compileError("Unsupported OS"),
 };
+
+/// Larger images are refused rather than decoded.
+pub const MAX_SIDE = 1024;
 
 pub const Decoded = struct {
     /// RGBA, `width` * 4 bytes a row; owned, freed by deinit.
@@ -19,7 +22,7 @@ pub const Decoded = struct {
     }
 };
 
-/// The first frame, refusing images over 1024 pixels a side; doesn't log.
+/// The first frame, refusing images over MAX_SIDE pixels a side; doesn't log.
 pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
     return impl.decodeRgba(allocator, encoded);
 }

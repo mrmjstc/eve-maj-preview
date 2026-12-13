@@ -36,7 +36,7 @@ HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
-SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/wic.zig", "platform/http_client.zig")
+SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux"}
 # §8: each OS's startup, the Windows-only simulator, and every OS's tests, which may import a backend or test the OS.
