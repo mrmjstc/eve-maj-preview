@@ -79,9 +79,9 @@ fn mainImpl(init: std.process.Init) !void {
     config.migrateLegacyLayout(init.io);
 
     // toSlice's result spans several allocations, so it takes an arena.
-    var args_arena: std.heap.ArenaAllocator = .init(allocator);
-    defer args_arena.deinit();
-    const parsed = arguments.parse(try init.minimal.args.toSlice(args_arena.allocator()));
+    var arguments_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arguments_arena.deinit();
+    const parsed = arguments.parse(try init.minimal.args.toSlice(arguments_arena.allocator()));
 
     // Before the mutex check, so commands work even when another instance is already running.
     if (parsed.protocol_url) |protocol_url| {

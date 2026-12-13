@@ -189,7 +189,7 @@ pub const Fleet = struct {
         try fleet.chatlog_dir.print(allocator, "{s}\\EVE\\logs\\Chatlogs", .{documents_dir});
         try fleet.gamelog_dir.print(allocator, "{s}\\EVE\\logs\\Gamelogs", .{documents_dir});
         try fleet.channel_list.appendSlice(allocator, DEFAULT_CHANNELS);
-        fleet.refreshClientExe();
+        fleet.refreshClientExecutable();
         return fleet;
     }
 
@@ -477,7 +477,7 @@ pub const Fleet = struct {
     }
 
     /// Adds to the activity feed, stamped with local time.
-    pub fn note(self: *Fleet, kind: journal_mod.Kind, comptime text_format: []const u8, args: anytype) void {
+    pub fn note(self: *Fleet, kind: journal_mod.Kind, comptime text_format: []const u8, arguments: anytype) void {
         const now = clock_mod.localNow() orelse {
             slog.warn("Failed to read the local time for the activity feed", .{});
             return;
@@ -485,7 +485,7 @@ pub const Fleet = struct {
         var clock: journal_mod.Clock = undefined;
         // `% 100` keeps each part to two digits, so the clock always fits.
         _ = std.mem.print(&clock, "{d:0>2}:{d:0>2}:{d:0>2}", .{ now.hour % 100, now.minute % 100, now.second % 100 }) catch unreachable;
-        self.journal.add(kind, clock, text_format, args);
+        self.journal.add(kind, clock, text_format, arguments);
     }
 
     /// The channels every session joins, from the Setup tab's list; borrows from it.
@@ -795,7 +795,7 @@ pub const Fleet = struct {
     }
 
     /// Re-copied each start, so clients run this build; a copy still running from a crashed simulator keeps the old one.
-    fn refreshClientExe(self: *Fleet) void {
+    fn refreshClientExecutable(self: *Fleet) void {
         var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
         const own_path = win32.selfExecutablePath(&path_buffer) catch |err| {
             slog.err("Failed to find the simulator's own executable: {}", .{err});
@@ -856,7 +856,7 @@ fn findWindowCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32
     _ = win32.GetWindowThreadProcessId(hwnd, &process_id);
     if (process_id != search.process_id) return win32.TRUE;
     var class_buffer: [64]u8 = undefined;
-    const class_name = win32.getClassName(hwnd, &class_buffer) orelse return win32.TRUE;
+    const class_name = win32.className(hwnd, &class_buffer) orelse return win32.TRUE;
     if (!std.mem.eql(u8, class_name, client_window.CLASS_NAME)) return win32.TRUE;
     search.found = hwnd;
     return win32.FALSE;

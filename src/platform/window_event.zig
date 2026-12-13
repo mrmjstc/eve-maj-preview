@@ -60,7 +60,7 @@ pub const WindowEvent = union(enum) {
             win32.WM_LBUTTONUP => .{ .left_release = point },
             win32.WM_RBUTTONDOWN => .{ .right_press = point },
             win32.WM_RBUTTONUP => .{ .right_release = point },
-            win32.WM_MOUSEWHEEL => .{ .wheel = .{ .screen = point, .delta = win32.getWheelDelta(@truncate(wParam)) } },
+            win32.WM_MOUSEWHEEL => .{ .wheel = .{ .screen = point, .delta = win32.wheelDelta(@truncate(wParam)) } },
             win32.WM_KEYDOWN => .{ .key_press = @truncate(wParam) },
             win32.WM_CHAR => .{ .text_input = @truncate(wParam) },
             win32.WM_KILLFOCUS => .focus_lost,

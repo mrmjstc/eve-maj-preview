@@ -15,7 +15,6 @@ pub const MAX_DISPLAY_TITLE_LENGTH = win32.WINDOW_TITLE_MAX_UNITS * 3;
 /// Far past any real desktop's few hundred top-level windows, so only a walk looping through a z-order change reaches it.
 const MAX_WALKED_WINDOWS = 10_000;
 
-/// Hears one process's windows being renamed, minimized or closed, through setReports' functions.
 pub const ProcessWatch = struct {
     name_change: ?win32.HWINEVENTHOOK,
     destroy: ?win32.HWINEVENTHOOK,
@@ -57,12 +56,10 @@ const Walk = struct {
 /// Set by setReports, for the hook callbacks alone.
 var g_reports: ?Reports = null;
 
-/// Null stops reporting; main thread only.
 pub fn setReports(reports: ?Reports) void {
     g_reports = reports;
 }
 
-/// Each top-level window, front to back when it can; `visit` gets `context` and the window.
 pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, WindowId) void) !void {
     const walk: Walk = .{ .context = context, .visit = visit };
     if (walkTopLevel(&walk)) return;
@@ -74,9 +71,8 @@ pub fn isShown(window: WindowId) bool {
     return win32.isWindowVisible(window.toHwnd());
 }
 
-/// Null if it couldn't be read.
 pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]const u8 {
-    return win32.getClassName(window.toHwnd(), buffer);
+    return win32.className(window.toHwnd(), buffer);
 }
 
 pub fn processId(window: WindowId) u32 {
@@ -85,21 +81,18 @@ pub fn processId(window: WindowId) u32 {
     return process_id;
 }
 
-/// Null if the process can't be queried.
 pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const u8 {
     return win32.queryProcessExecutablePath(process_id, buffer);
 }
 
-/// error.MissingWindowTitle for a window without one.
 pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
-    return win32.getWindowTitle(window.toHwnd(), buffer);
+    return win32.windowTitle(window.toHwnd(), buffer);
 }
 
 pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
-    return win32.getWindowTitleUtf8(window.toHwnd(), buffer);
+    return win32.windowTitleUtf8(window.toHwnd(), buffer);
 }
 
-/// UTC Unix seconds; null if the process can't be queried.
 pub fn processStartSeconds(process_id: u32) ?i64 {
     const started = win32.processStartTime(process_id) orelse return null;
     return started.toUnixSeconds();

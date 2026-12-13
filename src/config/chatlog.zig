@@ -123,7 +123,7 @@ fn isDirPresent(io: std.Io, path: []const u8) bool {
 
 /// Asks the shell, since OneDrive can redirect Documents; EVE logs wherever this resolves.
 fn documentsDir(allocator: std.mem.Allocator) ![]u8 {
-    return win32.getKnownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| {
+    return win32.knownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| {
         slog.warn("Failed to resolve the Documents folder, falling back to USERPROFILE\\Documents: {}", .{err});
         const user_profile = files.environmentVariable("USERPROFILE") orelse {
             slog.warn("Failed to read USERPROFILE", .{});

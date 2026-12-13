@@ -1337,7 +1337,7 @@ pub extern "kernel32" fn GetStdHandle(nStdHandle: DWORD) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn GetConsoleMode(hConsoleHandle: HANDLE, lpMode: *DWORD) callconv(.c) BOOL;
 pub extern "kernel32" fn SetConsoleMode(hConsoleHandle: HANDLE, dwMode: DWORD) callconv(.c) BOOL;
 
-pub fn getWindowTitle(hwnd: HWND, buffer: []u8) ![]const u8 {
+pub fn windowTitle(hwnd: HWND, buffer: []u8) ![]const u8 {
     if (buffer.len == 0) return error.BufferTooSmall;
     const buffer_ptr: [*:0]u8 = @ptrCast(buffer.ptr);
     const title_length = GetWindowTextA(hwnd, buffer_ptr, @intCast(buffer.len));
@@ -1345,11 +1345,11 @@ pub fn getWindowTitle(hwnd: HWND, buffer: []u8) ![]const u8 {
     return buffer[0..@intCast(title_length)];
 }
 
-/// Longest title getWindowTitleUtf8 reads, in UTF-16 units; its buffer needs 3 bytes per unit.
+/// Longest title windowTitleUtf8 reads, in UTF-16 units; its buffer needs 3 bytes per unit.
 pub const WINDOW_TITLE_MAX_UNITS = 512;
 
 /// The title as UTF-8, read as UTF-16 since GetWindowTextA's code-page text isn't UTF-8 past ASCII; null if there's none or it can't be converted.
-pub fn getWindowTitleUtf8(hwnd: HWND, buffer: *[WINDOW_TITLE_MAX_UNITS * 3]u8) ?[]const u8 {
+pub fn windowTitleUtf8(hwnd: HWND, buffer: *[WINDOW_TITLE_MAX_UNITS * 3]u8) ?[]const u8 {
     var wide: [WINDOW_TITLE_MAX_UNITS:0]u16 = undefined;
     const wide_length = GetWindowTextW(hwnd, &wide, wide.len);
     if (wide_length <= 0) return null;
@@ -1357,7 +1357,7 @@ pub fn getWindowTitleUtf8(hwnd: HWND, buffer: *[WINDOW_TITLE_MAX_UNITS * 3]u8) ?
     return buffer[0..length];
 }
 
-pub fn getClassName(hwnd: HWND, buffer: []u8) ?[]const u8 {
+pub fn className(hwnd: HWND, buffer: []u8) ?[]const u8 {
     if (buffer.len == 0) return null;
     const buffer_ptr: [*:0]u8 = @ptrCast(buffer.ptr);
     const class_length = GetClassNameA(hwnd, buffer_ptr, @intCast(buffer.len));
@@ -1401,7 +1401,7 @@ pub fn isOwnProcessWindow(hwnd: HWND) bool {
 /// Progman or a WorkerW.
 pub fn isDesktopShellWindow(hwnd: HWND) bool {
     var class_buffer: [32]u8 = undefined;
-    const class_name = getClassName(hwnd, &class_buffer) orelse return false;
+    const class_name = className(hwnd, &class_buffer) orelse return false;
     return std.mem.eql(u8, class_name, "Progman") or std.mem.eql(u8, class_name, "WorkerW");
 }
 
@@ -1720,7 +1720,7 @@ pub const FOLDERID_Documents: GUID = .{
 };
 
 /// Caller frees; backslash-separated, as Windows returns it.
-pub fn getKnownFolderPath(allocator: std.mem.Allocator, folder_id: GUID) ![]u8 {
+pub fn knownFolderPath(allocator: std.mem.Allocator, folder_id: GUID) ![]u8 {
     var path_ptr: ?[*:0]u16 = null;
     const hr = SHGetKnownFolderPath(&folder_id, 0, null, &path_ptr);
     // Freed even on failure, as SHGetKnownFolderPath's contract asks.
@@ -1819,12 +1819,12 @@ pub fn isWinPressed() bool {
     return isKeyDown(VK_LWIN) or isKeyDown(VK_RWIN);
 }
 
-pub fn getXButton(mouse_data: DWORD) WORD {
+pub fn xButton(mouse_data: DWORD) WORD {
     return @truncate(mouse_data >> 16);
 }
 
 /// The signed wheel delta in the high word of MSLLHOOKSTRUCT's mouseData or WM_MOUSEWHEEL's wParam, 120 a notch, positive scrolling up.
-pub fn getWheelDelta(mouse_data: DWORD) i16 {
+pub fn wheelDelta(mouse_data: DWORD) i16 {
     return @bitCast(@as(u16, @truncate(mouse_data >> 16)));
 }
 

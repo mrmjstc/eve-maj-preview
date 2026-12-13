@@ -196,10 +196,10 @@ pub const Overlay = struct {
             .virtual_screen = virtual_screen,
             .bounds = virtual_screen,
             // Sizes the text for the monitor the cursor is on until a region picks one.
-            .ui_scale = if (cursorPos()) |point| dpiScaleAt(point) else 1.0,
+            .ui_scale = if (cursorPosition()) |point| dpiScaleAt(point) else 1.0,
         };
         @memcpy(self.session.other_regions[0..other_region_count], options.other_regions[0..other_region_count]);
-        self.session.hint_bounds = if (cursorPos()) |point| self.monitorBoundsAt(point) else virtual_screen;
+        self.session.hint_bounds = if (cursorPosition()) |point| self.monitorBoundsAt(point) else virtual_screen;
 
         // A region that's mostly off the current screens clamps to nothing usable, so fall back to a fresh drag.
         if (options.edit_region) |region| {
@@ -295,8 +295,8 @@ pub const Overlay = struct {
     fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: win32.RECT) void {
         const font = self.text_font.handle orelse return;
 
-        var text_buf: [32]u8 = undefined;
-        const text = std.mem.print(&text_buf, "{d} x {d}", .{ win32.rectWidth(selection), win32.rectHeight(selection) }) catch unreachable;
+        var text_buffer: [32]u8 = undefined;
+        const text = std.mem.print(&text_buffer, "{d} x {d}", .{ win32.rectWidth(selection), win32.rectHeight(selection) }) catch unreachable;
 
         const text_size = pen.measure(font, text);
         const label_width: i32 = text_size.width + @as(i32, LABEL_PADDING_X * 2);
@@ -351,7 +351,7 @@ pub const Overlay = struct {
         switch (event) {
             .set_cursor => {
                 if (self.session.is_edit_mode) {
-                    const point = cursorPos() orelse return true;
+                    const point = cursorPosition() orelse return true;
                     const cursor: Cursor = if (self.session.edit_handle != .none)
                         cursorForHandle(self.session.edit_handle)
                     else if (self.fieldAt(point) != null)
@@ -366,7 +366,7 @@ pub const Overlay = struct {
                 return self.window.setCursor(.crosshair);
             },
             .left_press => {
-                const point = cursorPos() orelse return true;
+                const point = cursorPosition() orelse return true;
                 if (self.session.is_edit_mode) {
                     if (self.fieldAt(point)) |field| {
                         if (self.session.field_focus != field) self.focusField(field);
@@ -404,7 +404,7 @@ pub const Overlay = struct {
                 return true;
             },
             .pointer_move => {
-                const point = cursorPos() orelse return true;
+                const point = cursorPosition() orelse return true;
                 if (self.session.is_edit_mode and self.session.edit_handle == .none) {
                     const hovered = self.buttonAt(point);
                     if (hovered != self.session.hovered_button) {
@@ -424,7 +424,7 @@ pub const Overlay = struct {
                     if (self.session.pressed_button) |pressed| {
                         self.session.pressed_button = null;
                         self.window.releasePointer();
-                        const is_released_on_it = if (cursorPos()) |point| self.buttonAt(point) == pressed else false;
+                        const is_released_on_it = if (cursorPosition()) |point| self.buttonAt(point) == pressed else false;
                         if (is_released_on_it) self.finish(pressed == .cancel) else self.redraw();
                         return true;
                     }
@@ -718,11 +718,11 @@ pub const Overlay = struct {
         const caret = if (is_focused) "_" else "";
 
         // Fits the longest prefix, a space, any i32 and the caret.
-        var text_buf: [FIELD_PREFIX_SIZE + 13]u8 = undefined;
+        var text_buffer: [FIELD_PREFIX_SIZE + 13]u8 = undefined;
         const text = if (is_focused and !self.session.is_field_untouched)
-            std.mem.print(&text_buf, "{s} {s}{s}", .{ prefix, self.session.field_digits[0..self.session.field_digit_count], caret }) catch unreachable
+            std.mem.print(&text_buffer, "{s} {s}{s}", .{ prefix, self.session.field_digits[0..self.session.field_digit_count], caret }) catch unreachable
         else
-            std.mem.print(&text_buf, "{s} {d}{s}", .{ prefix, length, caret }) catch unreachable;
+            std.mem.print(&text_buffer, "{s} {d}{s}", .{ prefix, length, caret }) catch unreachable;
 
         const face = self.controlFace(paletteArgb(style.SURFACE), if (is_focused) self.session.border_color else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT));
         drawControlFace(bitmap, pen, self.toLocal(rect), text, font, face);
@@ -817,8 +817,8 @@ pub fn fixedText(comptime size: usize, text: []const u8) [size]u8 {
 }
 
 /// The text in a fixed-size, NUL-padded label buffer.
-fn labelText(buf: []const u8) []const u8 {
-    return std.mem.sliceTo(buf, 0);
+fn labelText(buffer: []const u8) []const u8 {
+    return std.mem.sliceTo(buffer, 0);
 }
 
 fn isBigEnough(rect: win32.RECT) bool {
@@ -859,7 +859,7 @@ fn paletteArgb(palette_color: ui.Color) u32 {
     return color_convert.toArgb(palette_color);
 }
 
-fn cursorPos() ?win32.POINT {
+fn cursorPosition() ?win32.POINT {
     const point = input_state.cursorPosition() orelse {
         slog.debug("Failed to read the cursor position for the region overlay", .{});
         return null;

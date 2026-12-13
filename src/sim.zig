@@ -33,9 +33,9 @@ pub fn main(init: std.process.Init) void {
 
 fn mainImpl(init: std.process.Init) !void {
     const allocator = init.gpa;
-    var args_arena: std.heap.ArenaAllocator = .init(allocator);
-    defer args_arena.deinit();
-    const args = try init.minimal.args.toSlice(args_arena.allocator());
+    var arguments_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arguments_arena.deinit();
+    const arguments = try init.minimal.args.toSlice(arguments_arena.allocator());
 
     const temp_dir = init.environ_map.get("TEMP") orelse return error.MissingTempDir;
     const work_dir = try std.Io.Dir.path.join(allocator, &.{ temp_dir, WORK_DIR_NAME });
@@ -43,9 +43,9 @@ fn mainImpl(init: std.process.Init) !void {
     // First, so even a client's log lands in the work folder rather than beside the exe.
     try useWorkDir(init.io, work_dir);
 
-    if (args.len >= 3 and std.mem.eql(u8, args[1], CLIENT_FLAG)) return client_window.run(args[2], clientLagMs(init.environ_map.get(CLIENT_LAG_ENV)));
+    if (arguments.len >= 3 and std.mem.eql(u8, arguments[1], CLIENT_FLAG)) return client_window.run(arguments[2], clientLagMs(init.environ_map.get(CLIENT_LAG_ENV)));
 
-    const documents_dir = win32.getKnownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| blk: {
+    const documents_dir = win32.knownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| blk: {
         slog.warn("Failed to resolve the Documents folder, using USERPROFILE\\Documents: {}", .{err});
         const user_profile = init.environ_map.get("USERPROFILE") orelse return error.MissingUserProfile;
         break :blk try std.Io.Dir.path.join(allocator, &.{ user_profile, "Documents" });
@@ -68,8 +68,8 @@ fn clientLagMs(value: ?[]const u8) u32 {
 
 fn useWorkDir(io: std.Io, work_dir: []const u8) !void {
     try std.Io.Dir.cwd().createDirPath(io, work_dir);
-    var terminated_buf: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
-    const terminated = try std.mem.printSentinel(&terminated_buf, "{s}", .{work_dir}, 0);
+    var terminated_buffer: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
+    const terminated = try std.mem.printSentinel(&terminated_buffer, "{s}", .{work_dir}, 0);
     if (!win32.toBool(win32.SetCurrentDirectoryA(terminated))) {
         slog.err("Failed to work in '{s}': error {d}", .{ work_dir, win32.GetLastError() });
         return error.SetCurrentDirectoryFailed;

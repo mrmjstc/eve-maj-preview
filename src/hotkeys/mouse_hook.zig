@@ -39,7 +39,7 @@ fn buttonVk(button: Button) u32 {
 
 /// Null for a side button beyond the two Windows names.
 fn sideButton(info: *const win32.MSLLHOOKSTRUCT) ?Button {
-    return switch (win32.getXButton(info.mouseData)) {
+    return switch (win32.xButton(info.mouseData)) {
         win32.XBUTTON1 => .x1,
         win32.XBUTTON2 => .x2,
         else => null,
@@ -62,7 +62,7 @@ fn onButtonUp(button: Button) bool {
 
 /// Whether to swallow it; each notch is a press of its own.
 fn onWheel(info: *const win32.MSLLHOOKSTRUCT) bool {
-    const wheel_vk: u32 = if (win32.getWheelDelta(info.mouseData) > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN;
+    const wheel_vk: u32 = if (win32.wheelDelta(info.mouseData) > 0) vk.VK_WHEELUP else vk.VK_WHEELDOWN;
     return g_hook.dispatch(wheel_vk, input_state.heldModifiers(), false);
 }
 

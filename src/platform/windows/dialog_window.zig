@@ -195,7 +195,7 @@ fn captureInput(msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?Ca
         },
         win32.WM_MBUTTONUP => .{ .button_up = vk.VK_MBUTTON },
         win32.WM_XBUTTONUP => .{ .button_up = if (@as(u16, @truncate(wParam >> 16)) == win32.XBUTTON1) vk.VK_XBUTTON1 else vk.VK_XBUTTON2 },
-        win32.WM_MOUSEWHEEL => .{ .wheel = win32.getWheelDelta(@truncate(wParam)) },
+        win32.WM_MOUSEWHEEL => .{ .wheel = win32.wheelDelta(@truncate(wParam)) },
         else => null,
     };
 }
