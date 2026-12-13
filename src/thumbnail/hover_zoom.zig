@@ -40,7 +40,7 @@ pub const HoverZoom = struct {
 
         const windows = self.windows orelse blk: {
             // Click-through, so the thumbnail underneath keeps the mouse and decides when the zoom closes.
-            const created: thumbnail_windows.Pair = thumbnail_windows.Pair.create(allocator, .{ .is_click_through = true }) catch |err| {
+            const created = thumbnail_windows.Pair.create(allocator, .{ .is_click_through = true }) catch |err| {
                 slog.err("Failed to create the hover zoom windows: {}", .{err});
                 return;
             };
@@ -85,7 +85,7 @@ pub const HoverZoom = struct {
     }
 
     pub fn hide(self: *HoverZoom) void {
-        // Hidden before unregistering, so the window never shows its empty background.
+        // Hidden before the preview stops, so the window never shows its empty background.
         if (self.windows) |windows| windows.hide();
         if (self.live_preview) |preview| preview.stop();
         self.live_preview = null;

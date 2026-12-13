@@ -9,7 +9,7 @@ const log = @import("../log.zig");
 const App = app_mod.App;
 const slog = log.Scoped("activation");
 
-/// Restores the client first if it's minimized.
+/// Unminimizes the client if it's minimized.
 pub fn activate(app: *App, source: window_id.WindowId) void {
     const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
     focus.beforeActivate(app, source);

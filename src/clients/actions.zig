@@ -45,8 +45,7 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     const monitor = monitor_id.MonitorId.nearestTo(probe) orelse return position;
     const monitor_rect = monitor.rect() orelse return position;
     // The nearest monitor holds the probe unless it's off every screen.
-    const is_on_monitor = probe.x >= monitor_rect.left and probe.x < monitor_rect.right and probe.y >= monitor_rect.top and probe.y < monitor_rect.bottom;
-    if (!is_on_monitor) return clampToRect(position, monitor_rect);
+    if (!win32.rectContains(monitor_rect, probe)) return clampToRect(position, monitor_rect);
 
     // Windows rescales a DPI-unaware window's position when its corner lands on a monitor of another scale.
     const corner_monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y }) orelse return position;
