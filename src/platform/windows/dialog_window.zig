@@ -1,6 +1,7 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
+const file_picker = @import("../file_picker.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const key_capture = @import("../key_capture.zig");
@@ -84,6 +85,10 @@ pub const DialogWindow = struct {
         if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_CLOSE, 0, 0))) {
             slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
         }
+    }
+
+    pub fn pickerOwner(self: *const DialogWindow) file_picker.Owner {
+        return self.hwnd;
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {

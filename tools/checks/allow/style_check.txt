@@ -51,8 +51,8 @@ catch-fallback * catch "---";  # overlay text
 catch-fallback * catch "?";  # format.zig's short labels
 # §4 exception, the logger's own code.
 catch-fallback log.zig catch  # the logger's timestamp and file paths
-# §8: win32.zig doesn't log; its helpers report failure through their return value.
-catch-fallback platform/win32.zig catch null;  # the caller logs
+# The clipboard reports failure through its return value.
+catch-fallback platform/windows/clipboard.zig catch null;  # the caller logs
 
 # §6 anytype: bind.zig's header documents its `ref`, always a session.Ref.
 anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file header
@@ -151,21 +151,16 @@ backend-import splash.zig platform/windows/gdi_overlay.zig  # drawn as main.zig 
 
 # §8 facades: sites still to move behind one, each tagged with its stage of the facade plan; each stage deletes its entries.
 # Stage 2, facade shape: these top-level platform/ files still branch or call the OS themselves.
-os-branch platform/clipboard.zig builtin.os.tag  # stage 2: Windows side moves out of win32.zig into a backend
 os-branch platform/cursor.zig builtin.os.tag  # stage 2: splits into windows/ and x11/ backends
 facade-os-call platform/cursor.zig win32.  # stage 2: splits into windows/ and x11/ backends
 facade-os-call platform/cursor.zig xlib.X  # stage 2: splits into windows/ and x11/ backends
-os-branch platform/file_picker.zig builtin.os.tag  # stage 2: Windows side moves out of win32.zig; the dialog hands over its own Owner
 os-branch platform/monitor_id.zig builtin.os.tag  # stage 2: splits into backends
 facade-os-call platform/monitor_id.zig win32.  # stage 2: splits into backends
-os-branch platform/pointer_capture.zig builtin.os.tag  # stage 2: splits into backends
-facade-os-call platform/pointer_capture.zig win32.  # stage 2: splits into backends
 os-branch platform/window_id.zig builtin.os.tag  # stage 2: splits into backends
 facade-os-call platform/window_id.zig win32.  # stage 2: splits into backends
 os-branch platform/virtual_keys.zig builtin.os.tag  # stage 2: keyboard-layout lookups move behind a facade
 facade-os-call platform/virtual_keys.zig win32.  # stage 2: keyboard-layout lookups move behind a facade
 facade-os-call platform/key_capture.zig win32.  # stage 2: Windows' fake-Shift peek moves into windows/dialog_window.zig
-os-branch dialog/knots/host.zig file_picker.Owner  # stage 2: the dialog window hands over its own picker owner
 os-branch dialog/knots/region.zig region_window.Instance  # stage 2: the region window fetches its own module handle
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 backend-import clients/actions.zig platform/x11/  # stage 3: restore and move become WindowId methods

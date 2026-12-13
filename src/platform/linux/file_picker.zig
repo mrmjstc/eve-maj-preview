@@ -1,5 +1,8 @@
 //! Folder and file pickers on Linux: the desktop's own, kdialog on KDE and zenity elsewhere, each a program that prints the path picked.
 const std = @import("std");
+const file_picker = @import("../file_picker.zig");
+
+const Request = file_picker.Request;
 
 /// Far past any path a picker prints.
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -8,28 +11,13 @@ const CANCELLED_EXIT_CODE = 1;
 
 const Program = enum { kdialog, zenity };
 
-pub const Request = struct {
-    title: []const u8,
-    /// Null picks a folder.
-    filter: ?Filter = null,
-    /// Where the picker opens; null for the home folder.
-    start_folder: ?[]const u8 = null,
-    /// The X11 window the picker stays above, as kdialog's --attach.
-    owner: ?c_ulong = null,
-};
+/// An X11 window's ID, as kdialog's --attach takes.
+pub const Owner = ?c_ulong;
 
-pub const Filter = struct {
-    name: []const u8,
-    /// e.g. "*.wav;*.mp3", as on Windows.
-    spec: []const u8,
-};
-
-/// Whether kdialog or zenity is on PATH.
 pub fn isAvailable() bool {
     return isOnPath("kdialog") or isOnPath("zenity");
 }
 
-/// Caller frees the result, null if cancelled; blocks until the picker closes and doesn't log.
 pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]const u8 {
     var arena_state: std.heap.ArenaAllocator = .init(allocator);
     defer arena_state.deinit();

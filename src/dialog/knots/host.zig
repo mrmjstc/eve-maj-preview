@@ -205,8 +205,7 @@ pub const Host = struct {
             slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        const owner: file_picker.Owner = if (builtin.os.tag == .windows) self.native.hwnd else self.native.window;
-        self.pickers.browse(self.io, target, index, title, owner, mailbox, @backingInt(Command.picked));
+        self.pickers.browse(self.io, target, index, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.

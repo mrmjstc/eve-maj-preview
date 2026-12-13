@@ -83,12 +83,17 @@ pub const Pickers = struct {
         defer self.allocator.free(title);
         defer self.allocator.free(file_type_name);
         const shown = switch (target) {
-            .chatlog_dir, .gamelog_dir => file_picker.showFolder(self.allocator, io, title, owner),
+            .chatlog_dir, .gamelog_dir => file_picker.show(self.allocator, io, .{ .title = title, .owner = owner }),
             .sound_file, .rule_sound_file => sound: {
-                var sounds_folder_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-                break :sound file_picker.showFile(self.allocator, io, title, file_type_name, "*.wav;*.mp3", soundsFolderPath(io, &sounds_folder_buf), owner);
+                var sounds_folder_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+                break :sound file_picker.show(self.allocator, io, .{
+                    .title = title,
+                    .filter = .{ .name = file_type_name, .spec = "*.wav;*.mp3" },
+                    .start_folder = soundsFolderPath(io, &sounds_folder_buffer),
+                    .owner = owner,
+                });
             },
-            .import_file => file_picker.showFile(self.allocator, io, title, file_type_name, "*.json;*.ini", null, owner),
+            .import_file => file_picker.show(self.allocator, io, .{ .title = title, .filter = .{ .name = file_type_name, .spec = "*.json;*.ini" }, .owner = owner }),
         };
         const path = shown catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
@@ -108,14 +113,14 @@ pub const Pickers = struct {
 };
 
 /// Null if the exe's folder can't be found, so the picker opens where it last was, or the home folder on Linux.
-fn soundsFolderPath(io: std.Io, buf: []u8) ?[]const u8 {
-    var executable_dir_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const length = std.process.executableDirPath(io, &executable_dir_buf) catch |err| {
+fn soundsFolderPath(io: std.Io, buffer: []u8) ?[]const u8 {
+    var executable_dir_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const length = std.process.executableDirPath(io, &executable_dir_buffer) catch |err| {
         slog.warn("Failed to resolve the executable directory for the sounds folder: {}", .{err});
         return null;
     };
-    const executable_dir = executable_dir_buf[0..length];
-    return std.mem.print(buf, "{s}" ++ std.Io.Dir.path.sep_str ++ SOUNDS_FOLDER, .{executable_dir}) catch |err| {
+    const executable_dir = executable_dir_buffer[0..length];
+    return std.mem.print(buffer, "{s}" ++ std.Io.Dir.path.sep_str ++ SOUNDS_FOLDER, .{executable_dir}) catch |err| {
         slog.warn("Failed to build the sounds folder path under '{s}': {}", .{ executable_dir, err });
         return null;
     };

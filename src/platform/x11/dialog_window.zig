@@ -8,6 +8,7 @@ const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
+const file_picker = @import("../file_picker.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -109,6 +110,10 @@ pub const DialogWindow = struct {
         } };
         if (xlib.XSendEvent(connection.display, window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close the knots configuration window", .{});
         connection.flush();
+    }
+
+    pub fn pickerOwner(self: *const DialogWindow) file_picker.Owner {
+        return self.window;
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {

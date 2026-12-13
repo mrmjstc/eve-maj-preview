@@ -606,7 +606,6 @@ pub extern "user32" fn SetCapture(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn ReleaseCapture() callconv(.c) BOOL;
 pub extern "user32" fn ScreenToClient(hWnd: HWND, lpPoint: *POINT) callconv(.c) BOOL;
 pub extern "user32" fn TrackMouseEvent(lpEventTrack: *TRACKMOUSEEVENT) callconv(.c) BOOL;
-pub extern "user32" fn GetParent(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetSystemMetrics(nIndex: c_int) callconv(.c) c_int;
 pub extern "user32" fn GetSystemMetricsForDpi(nIndex: c_int, dpi: UINT) callconv(.c) c_int;
 pub extern "user32" fn GetAsyncKeyState(vKey: c_int) callconv(.c) c_short;
@@ -1468,49 +1467,8 @@ pub extern "kernel32" fn GlobalLock(hMem: HANDLE) callconv(.c) ?*anyopaque;
 pub extern "kernel32" fn GlobalUnlock(hMem: HANDLE) callconv(.c) BOOL;
 
 /// UTF-16, since CF_TEXT is in the system code page and garbles anything past ASCII.
-const CF_UNICODETEXT: UINT = 13;
-const GMEM_MOVEABLE: UINT = 0x0002;
-
-/// Caller-owned UTF-8 copy of the clipboard's text, or null if there's none or it isn't valid UTF-16.
-pub fn getClipboardText(allocator: std.mem.Allocator) ?[]u8 {
-    if (!toBool(OpenClipboard(null))) return null;
-    defer _ = CloseClipboard();
-
-    const handle = GetClipboardData(CF_UNICODETEXT) orelse return null;
-    const locked = GlobalLock(handle) orelse return null;
-    defer _ = GlobalUnlock(handle);
-
-    const text: [*:0]const u16 = @ptrCast(@alignCast(locked));
-    return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(text)) catch null;
-}
-
-/// Replaces the clipboard contents with UTF-8 `text`, handing the clipboard its memory; false if it isn't valid UTF-8 or the clipboard refuses it.
-pub fn setClipboardText(text: []const u8) bool {
-    const unit_count = std.unicode.calcUtf16LeLen(text) catch return false;
-    if (!toBool(OpenClipboard(null))) return false;
-    defer _ = CloseClipboard();
-
-    const handle = GlobalAlloc(GMEM_MOVEABLE, (unit_count + 1) * @sizeOf(u16)) orelse return false;
-    const locked = GlobalLock(handle) orelse {
-        _ = GlobalFree(handle);
-        return false;
-    };
-    const units: [*]u16 = @ptrCast(@alignCast(locked));
-    _ = std.unicode.utf8ToUtf16Le(units[0..unit_count], text) catch {
-        _ = GlobalUnlock(handle);
-        _ = GlobalFree(handle);
-        return false;
-    };
-    units[unit_count] = 0;
-    _ = GlobalUnlock(handle);
-
-    _ = EmptyClipboard();
-    if (SetClipboardData(CF_UNICODETEXT, handle) == null) {
-        _ = GlobalFree(handle);
-        return false;
-    }
-    return true;
-}
+pub const CF_UNICODETEXT: UINT = 13;
+pub const GMEM_MOVEABLE: UINT = 0x0002;
 
 /// The longest menu item text appendMenuText takes, in UTF-16 units.
 pub const MENU_TEXT_MAX_UNITS = 256;
@@ -1543,22 +1501,22 @@ pub const GUID = extern struct {
     Data4: [8]u8,
 };
 
-const CLSID_FileOpenDialog: GUID = .{
+pub const CLSID_FileOpenDialog: GUID = .{
     .Data1 = 0xDC1C5A9C,
     .Data2 = 0xE88A,
     .Data3 = 0x4dde,
     .Data4 = .{ 0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7 },
 };
 
-const IID_IFileOpenDialog: GUID = .{
+pub const IID_IFileOpenDialog: GUID = .{
     .Data1 = 0xD57C7288,
     .Data2 = 0xD4AD,
     .Data3 = 0x4768,
     .Data4 = .{ 0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60 },
 };
 
-const FOS_PICKFOLDERS: u32 = 0x00000020;
-const SIGDN_FILESYSPATH: u32 = 0x80058000;
+pub const FOS_PICKFOLDERS: u32 = 0x00000020;
+pub const SIGDN_FILESYSPATH: u32 = 0x80058000;
 
 /// CoInitializeEx's "already initialized on this thread", which is fine.
 pub const S_FALSE: HRESULT = 0x1;
@@ -1577,9 +1535,9 @@ pub extern "ole32" fn CoCreateInstance(
     ppv: *?*anyopaque,
 ) callconv(.c) HRESULT;
 pub extern "ole32" fn CLSIDFromProgID(lpszProgID: [*:0]const u16, lpclsid: *GUID) callconv(.c) HRESULT;
-extern "ole32" fn CoTaskMemFree(pv: ?*anyopaque) callconv(.c) void;
+pub extern "ole32" fn CoTaskMemFree(pv: ?*anyopaque) callconv(.c) void;
 
-const IFileOpenDialog = extern struct {
+pub const IFileOpenDialog = extern struct {
     vtable: *const IFileOpenDialogVtbl,
 
     const IFileOpenDialogVtbl = extern struct {
@@ -1612,44 +1570,44 @@ const IFileOpenDialog = extern struct {
         SetFilter: *const fn (*IFileOpenDialog, ?*anyopaque) callconv(.c) HRESULT,
     };
 
-    fn release(self: *IFileOpenDialog) void {
+    pub fn release(self: *IFileOpenDialog) void {
         _ = self.vtable.Release(self);
     }
 
-    fn setOptions(self: *IFileOpenDialog, options: u32) HRESULT {
+    pub fn setOptions(self: *IFileOpenDialog, options: u32) HRESULT {
         return self.vtable.SetOptions(self, options);
     }
 
-    fn setTitle(self: *IFileOpenDialog, title: [*:0]const u16) HRESULT {
+    pub fn setTitle(self: *IFileOpenDialog, title: [*:0]const u16) HRESULT {
         return self.vtable.SetTitle(self, title);
     }
 
-    fn show(self: *IFileOpenDialog, hwnd: ?HWND) HRESULT {
+    pub fn show(self: *IFileOpenDialog, hwnd: ?HWND) HRESULT {
         return self.vtable.Show(self, hwnd);
     }
 
-    fn getResult(self: *IFileOpenDialog) ?*IShellItem {
+    pub fn getResult(self: *IFileOpenDialog) ?*IShellItem {
         var result: ?*IShellItem = null;
         const hr = self.vtable.GetResult(self, &result);
         if (hr < 0) return null;
         return result;
     }
 
-    fn setFileTypes(self: *IFileOpenDialog, specs: []const COMDLG_FILTERSPEC) HRESULT {
+    pub fn setFileTypes(self: *IFileOpenDialog, specs: []const COMDLG_FILTERSPEC) HRESULT {
         return self.vtable.SetFileTypes(self, @intCast(specs.len), specs.ptr);
     }
 
-    fn setFolder(self: *IFileOpenDialog, folder: *IShellItem) HRESULT {
+    pub fn setFolder(self: *IFileOpenDialog, folder: *IShellItem) HRESULT {
         return self.vtable.SetFolder(self, folder);
     }
 };
 
-const COMDLG_FILTERSPEC = extern struct {
+pub const COMDLG_FILTERSPEC = extern struct {
     pszName: [*:0]const u16,
     pszSpec: [*:0]const u16,
 };
 
-const IShellItem = extern struct {
+pub const IShellItem = extern struct {
     vtable: *const IShellItemVtbl,
 
     const IShellItemVtbl = extern struct {
@@ -1663,11 +1621,11 @@ const IShellItem = extern struct {
         Compare: *const fn (*IShellItem, *IShellItem, u32, *i32) callconv(.c) HRESULT,
     };
 
-    fn release(self: *IShellItem) void {
+    pub fn release(self: *IShellItem) void {
         _ = self.vtable.Release(self);
     }
 
-    fn getDisplayName(self: *IShellItem, sigdn_name: u32) ?[*:0]u16 {
+    pub fn getDisplayName(self: *IShellItem, sigdn_name: u32) ?[*:0]u16 {
         var name: [*:0]u16 = undefined;
         const hr = self.vtable.GetDisplayName(self, sigdn_name, &name);
         if (hr < 0) return null;
@@ -1675,88 +1633,14 @@ const IShellItem = extern struct {
     }
 };
 
-const IID_IShellItem: GUID = .{
+pub const IID_IShellItem: GUID = .{
     .Data1 = 0x43826D1E,
     .Data2 = 0xE718,
     .Data3 = 0x42EE,
     .Data4 = .{ 0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE },
 };
 
-extern "shell32" fn SHCreateItemFromParsingName(pszPath: [*:0]const u16, pbc: ?*anyopaque, riid: *const GUID, ppv: *?*IShellItem) callconv(.c) HRESULT;
-
-/// The folder the user picks (caller frees), or null if cancelled; a given `owner` keeps the picker above it, even when the owner is topmost.
-pub fn showFolderPicker(allocator: std.mem.Allocator, title: []const u8, owner: ?HWND) !?[]const u8 {
-    try initDialogCom();
-    defer CoUninitialize();
-    const dialog = try createFileOpenDialog();
-    defer dialog.release();
-
-    _ = dialog.setOptions(FOS_PICKFOLDERS);
-    const title_wide = try std.unicode.utf8ToUtf16LeAllocZ(allocator, title);
-    defer allocator.free(title_wide);
-    _ = dialog.setTitle(title_wide.ptr);
-
-    return showAndGetPath(allocator, dialog, owner);
-}
-
-/// Restricted to `filter_spec` (e.g. "*.wav;*.mp3") and opened in `start_folder` when it exists.
-pub fn showFilePicker(allocator: std.mem.Allocator, title: []const u8, filter_name: []const u8, filter_spec: []const u8, start_folder: ?[]const u8, owner: ?HWND) !?[]const u8 {
-    try initDialogCom();
-    defer CoUninitialize();
-    const dialog = try createFileOpenDialog();
-    defer dialog.release();
-
-    if (start_folder) |folder| {
-        const folder_wide = try std.unicode.utf8ToUtf16LeAllocZ(allocator, folder);
-        defer allocator.free(folder_wide);
-        var folder_item: ?*IShellItem = null;
-        // A missing folder leaves the picker where Windows last left it.
-        if (SHCreateItemFromParsingName(folder_wide.ptr, null, &IID_IShellItem, &folder_item) >= 0) {
-            if (folder_item) |item| {
-                defer item.release();
-                _ = dialog.setFolder(item);
-            }
-        }
-    }
-
-    const title_wide = try std.unicode.utf8ToUtf16LeAllocZ(allocator, title);
-    defer allocator.free(title_wide);
-    _ = dialog.setTitle(title_wide.ptr);
-
-    const filter_name_wide = try std.unicode.utf8ToUtf16LeAllocZ(allocator, filter_name);
-    defer allocator.free(filter_name_wide);
-    const filter_spec_wide = try std.unicode.utf8ToUtf16LeAllocZ(allocator, filter_spec);
-    defer allocator.free(filter_spec_wide);
-    const specs = [_]COMDLG_FILTERSPEC{.{ .pszName = filter_name_wide.ptr, .pszSpec = filter_spec_wide.ptr }};
-    _ = dialog.setFileTypes(&specs);
-
-    return showAndGetPath(allocator, dialog, owner);
-}
-
-/// The caller pairs it with CoUninitialize.
-fn initDialogCom() !void {
-    const hr = CoInitializeEx(null, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    if (hr < 0 and hr != S_FALSE) return error.ComInitFailed;
-}
-
-/// Caller releases it.
-fn createFileOpenDialog() !*IFileOpenDialog {
-    var dialog_ptr: ?*anyopaque = null;
-    if (CoCreateInstance(&CLSID_FileOpenDialog, null, CLSCTX_INPROC_SERVER, &IID_IFileOpenDialog, &dialog_ptr) < 0) return error.CreateDialogFailed;
-    const created = dialog_ptr orelse return error.CreateDialogFailed;
-    return @ptrCast(@alignCast(created));
-}
-
-/// Caller frees; null if cancelled.
-fn showAndGetPath(allocator: std.mem.Allocator, dialog: *IFileOpenDialog, owner: ?HWND) !?[]const u8 {
-    if (dialog.show(owner) < 0) return null;
-    const result_item = dialog.getResult() orelse return null;
-    defer result_item.release();
-
-    const path_wide = result_item.getDisplayName(SIGDN_FILESYSPATH) orelse return null;
-    defer CoTaskMemFree(path_wide);
-    return try std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path_wide));
-}
+pub extern "shell32" fn SHCreateItemFromParsingName(pszPath: [*:0]const u16, pbc: ?*anyopaque, riid: *const GUID, ppv: *?*IShellItem) callconv(.c) HRESULT;
 
 /// CoInitializeEx's "already initialized as multithreaded", which still lets this thread use COM.
 const RPC_E_CHANGED_MODE: HRESULT = @bitCast(@as(u32, 0x80010106));
