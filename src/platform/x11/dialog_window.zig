@@ -62,8 +62,7 @@ pub const DialogWindow = struct {
         _ = self;
     }
 
-    /// Once knots has made `raw_window`; `position` is where it goes.
-    /// `mailbox`: where the window's timers run.
+    /// `raw_window` is an X window; without `position`, it goes where beginPlacement was given.
     pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?Mailbox) void {
         g_window = self;
         self.window = raw_window;
@@ -77,7 +76,6 @@ pub const DialogWindow = struct {
         window_manager.moveTo(connection, raw_window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
     }
 
-    /// Once the window has closed.
     pub fn detach(self: *DialogWindow) void {
         ceiling.set(null);
         self.window = null;
@@ -94,7 +92,7 @@ pub const DialogWindow = struct {
         return self.is_rounded;
     }
 
-    /// Arrives as close_requested, through knots' event filter, as the window manager's close does.
+    /// Through knots' event filter, as the window manager's close does.
     pub fn requestClose(self: *const DialogWindow) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
@@ -121,11 +119,10 @@ pub const DialogWindow = struct {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         window_manager.setAbove(connection, window, is_enabled) catch |err| slog.warn("Failed to keep the configuration window on top: {}", .{err});
-        // Thumbnails and panels would otherwise cover it.
         ceiling.set(if (is_enabled) window else null);
     }
 
-    /// Restarts it if it's running; each firing reaches the route as a timer event with `id`, through the main loop and handleTimer.
+    /// Through the main loop and handleTimer.
     pub fn startTimer(self: *const DialogWindow, id: usize, interval_ms: u32) !void {
         const mailbox = self.mailbox orelse return error.MissingMailbox;
         try mailbox.startTimer(TIMER_ID_BASE + id, interval_ms);
@@ -136,14 +133,12 @@ pub const DialogWindow = struct {
         mailbox.stopTimer(TIMER_ID_BASE + id);
     }
 
-    /// Restored if it's minimized.
     pub fn focus(self: *const DialogWindow) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         window_manager.activate(connection, window) catch |err| slog.warn("Failed to bring the configuration window forward: {}", .{err});
     }
 
-    /// By `change` logical pixels, keeping its left edge unless that would push it off its monitor.
     pub fn widen(self: *const DialogWindow, change: i32) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
@@ -158,7 +153,6 @@ pub const DialogWindow = struct {
         connection.flush();
     }
 
-    /// Null, logged, if it can't be read.
     pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
         const window = self.window orelse return null;
         const rect = displays.windowRect(window) orelse {
@@ -166,6 +160,32 @@ pub const DialogWindow = struct {
             return null;
         };
         return .{ .x = rect.left, .y = rect.top };
+    }
+
+    pub fn filterEvent(self: *DialogWindow, event: *const anyopaque) bool {
+        const window = self.window orelse return false;
+        const x_event: *const xlib.XEvent = @ptrCast(@alignCast(event));
+        if (x_event.xany.window != window) return false;
+        // Left for knots too, which sizes its swapchain on these.
+        if (x_event.type == xlib.ConfigureNotify) {
+            const size: win32.SIZE = .{ .cx = x_event.xconfigure.width, .cy = x_event.xconfigure.height };
+            if (size.cx != self.rounded_size.cx or size.cy != self.rounded_size.cy) self.roundCorners(size);
+            return false;
+        }
+        if (x_event.type == xlib.PropertyNotify) {
+            const connection = connection_mod.current() orelse return false;
+            if (x_event.xproperty.atom == connection.atoms.net_wm_state) self.roundCorners(self.rounded_size);
+            return false;
+        }
+        const route = self.route;
+        if (x_event.type == xlib.ClientMessage) {
+            const connection = connection_mod.current() orelse return false;
+            const message = &x_event.xclient;
+            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window) return false;
+            return route.handle(route.context, .{ .event = .close_requested });
+        }
+        const input = captureInput(x_event) orelse return false;
+        return route.handle(route.context, .{ .capture = input });
     }
 
     /// Clipped like the panels' corners, as the window manager gives the frameless window none; maximized, it stays square.
@@ -208,35 +228,7 @@ pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
 }
 
-/// knots' event filter: `context` is the DialogWindow; whether the route took `event`, an XEvent of knots' connection.
-pub fn filterEvent(context: *anyopaque, event: *const anyopaque) bool {
-    const self: *DialogWindow = @ptrCast(@alignCast(context));
-    const window = self.window orelse return false;
-    const x_event: *const xlib.XEvent = @ptrCast(@alignCast(event));
-    if (x_event.xany.window != window) return false;
-    // Left for knots too, which sizes its swapchain on these.
-    if (x_event.type == xlib.ConfigureNotify) {
-        const size: win32.SIZE = .{ .cx = x_event.xconfigure.width, .cy = x_event.xconfigure.height };
-        if (size.cx != self.rounded_size.cx or size.cy != self.rounded_size.cy) self.roundCorners(size);
-        return false;
-    }
-    if (x_event.type == xlib.PropertyNotify) {
-        const connection = connection_mod.current() orelse return false;
-        if (x_event.xproperty.atom == connection.atoms.net_wm_state) self.roundCorners(self.rounded_size);
-        return false;
-    }
-    const route = self.route;
-    if (x_event.type == xlib.ClientMessage) {
-        const connection = connection_mod.current() orelse return false;
-        const message = &x_event.xclient;
-        if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window) return false;
-        return route.handle(route.context, .{ .event = .close_requested });
-    }
-    const input = captureInput(x_event) orelse return false;
-    return route.handle(route.context, .{ .capture = input });
-}
-
-/// knots' wait, run through the main loop's once setLoopWait has given it; `context` is unused.
+/// Through the main loop's once setLoopWait has given it.
 pub fn waitForKnots(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) void {
     _ = context;
     const loop_wait = g_loop_wait orelse {

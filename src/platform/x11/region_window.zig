@@ -79,7 +79,7 @@ pub const RegionWindow = struct {
         if (g_open == self) g_open = null;
     }
 
-    /// False without a window.
+    /// False only without a window.
     pub fn setCursor(self: *RegionWindow, cursor: Cursor) bool {
         const window = self.window orelse return false;
         const connection = connection_mod.current() orelse return false;

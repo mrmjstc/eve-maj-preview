@@ -109,12 +109,12 @@ pub const TitleBar = struct {
     /// The client area's input, before the window's own handling.
     pub fn handleEvent(self: *TitleBar, panel: *const PanelWindow, event: WindowEvent) Reaction {
         switch (event) {
-            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.width, point)) },
+            .pointer_move => |point| return .{ .needs_redraw = self.setHovered(buttonAt(panel.clientSize().width, point)) },
             // The cursor can leave the client area for the maximize button.
             .pointer_leave => return .{ .needs_redraw = !isButton(self.hovered, .maximize) and self.setHovered(null) },
             .left_press => |point| {
                 if (point.y >= HEIGHT) return .{};
-                const button = buttonAt(panel.width, point) orelse {
+                const button = buttonAt(panel.clientSize().width, point) orelse {
                     if (!self.double_click.isDoubleClick(point)) return .{ .is_handled = true, .starts_drag = true };
                     panel.toggleMaximized();
                     return .{ .is_handled = true };
@@ -127,7 +127,7 @@ pub const TitleBar = struct {
                 const button = self.pressed orelse return .{};
                 self.pressed = null;
                 panel.releasePointer();
-                if (isButton(buttonAt(panel.width, point), button)) click(panel, button);
+                if (isButton(buttonAt(panel.clientSize().width, point), button)) click(panel, button);
                 return .{ .is_handled = true, .needs_redraw = true };
             },
             .capture_lost => {

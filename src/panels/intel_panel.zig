@@ -239,7 +239,7 @@ const Content = struct {
     /// "Within", the range as the panels' segmented control, and how many reports it leaves; returns where they sit, or null without the fonts.
     fn drawRangeBar(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
         const small_font = window.header_fonts.small.font() orelse return null;
-        const label_font = window.panel.font.font() orelse return null;
+        const label_font = window.panel.font().font() orelse return null;
         // The header's title font is segmented.PICKED_FACE at its size.
         const picked_font = window.header_fonts.title.font() orelse label_font;
         const picked = window.section().range;
@@ -285,8 +285,8 @@ const Content = struct {
 
     /// From `top` down, as many as fit; records where each landed.
     fn drawRows(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
-        const message_font = window.panel.font.font() orelse return;
-        const small_font = window.panel.small_font.font() orelse return;
+        const message_font = window.panel.font().font() orelse return;
+        const small_font = window.panel.smallFont().font() orelse return;
         writer.select(message_font);
         const text: RowText = .{
             .system_font = window.bold_font.font() orelse message_font,

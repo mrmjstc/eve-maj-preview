@@ -83,7 +83,6 @@ pub const RegionWindow = struct {
         if (self.hwnd) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
     }
 
-    /// False leaves Windows its own cursor.
     pub fn setCursor(self: *const RegionWindow, cursor: Cursor) bool {
         _ = win32.SetCursor(self.cursors.get(cursor) orelse return false);
         return true;

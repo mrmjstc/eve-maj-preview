@@ -220,7 +220,7 @@ pub const App = struct {
         if (builtin.os.tag == .windows) {
             if (timer_hwnd) |hwnd| self.tray_icon = try tray.Icon.init(self.allocator, hwnd);
         } else {
-            self.tray_icon = tray.Icon.init(self.allocator) catch |err| blk: {
+            self.tray_icon = tray.Icon.init(self.allocator, {}) catch |err| blk: {
                 slog.warn("Failed to make the tray icon, so the app runs without one: {}", .{err});
                 break :blk null;
             };
@@ -688,10 +688,10 @@ pub const App = struct {
             .history = &self.persistent.notifications.history,
             .intel_history = &self.persistent.intel.history,
             .panel_hwnds = if (builtin.os.tag != .windows) .initFill(null) else .init(.{
-                .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
-                .history = if (self.persistent.history_panel.window) |*window| window.panel.hwnd else null,
-                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
-                .map = if (self.persistent.map_panel.window) |*window| window.panel.hwnd else null,
+                .client_list = if (self.rebuilt.list_window) |*window| window.panel.ownWindow() else null,
+                .history = if (self.persistent.history_panel.window) |*window| window.panel.ownWindow() else null,
+                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.ownWindow() else null,
+                .map = if (self.persistent.map_panel.window) |*window| window.panel.ownWindow() else null,
             }),
             .are_alerts_muted = self.persistent.notifications.alert_effects.is_muted,
             .recorders = self.recorders,
@@ -858,16 +858,16 @@ pub const App = struct {
     fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
         const target = hwnd orelse return false;
         if (self.rebuilt.list_window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.history_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.intel_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.map_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         return false;
     }

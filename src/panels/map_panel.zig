@@ -331,7 +331,7 @@ pub const MapPanel = struct {
             .timer => |id| {
                 switch (id) {
                     FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
-                    PUMP_TIMER_ID => self.pump(window.panel.allocator),
+                    PUMP_TIMER_ID => self.pump(window.panel.panelAllocator()),
                     else => {},
                 }
                 self.redrawAfterInput();

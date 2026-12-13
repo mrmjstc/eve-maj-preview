@@ -46,6 +46,8 @@ const SYSTEM_TRAY_REQUEST_DOCK = 0;
 const XEMBED_MAPPED = 1;
 const MENU_CLASS = "EVE_TRAY_MENU_CLASS";
 
+pub const Owner = void;
+
 pub const Icon = struct {
     allocator: std.mem.Allocator,
     commands: menu_mod.Commands,
@@ -67,8 +69,9 @@ pub const Icon = struct {
     /// The desktop's tray took the icon over D-Bus, so the X window stays undocked.
     is_status_notifier: bool = false,
 
-    /// A tray that isn't running yet is looked for again from the tick.
-    pub fn init(allocator: std.mem.Allocator) !Icon {
+    /// Fails without an X connection or window, too.
+    pub fn init(allocator: std.mem.Allocator, owner: Owner) !Icon {
+        _ = owner;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const window: ArgbWindow = try .create(connection, .{ .x = 0, .y = 0 }, .{ .width = START_SIZE, .height = START_SIZE }, "EVE-Maj Preview", .managed);
         errdefer window.destroy(connection);
@@ -111,7 +114,7 @@ pub const Icon = struct {
         self.window.destroy(connection);
     }
 
-    /// From the tick: docks into a tray that has started or restarted since, at most every RETRY_INTERVAL_MS.
+    /// Docks into a tray that has started or restarted since.
     pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
         if (self.is_status_notifier) return;
         if (now.elapsedSince(self.last_dock_attempt) < RETRY_INTERVAL_MS) return;
@@ -230,7 +233,7 @@ const Menu = struct {
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
         errdefer panel.deinit();
         // Opens over the settings window too, as Windows' own tray menu does.
-        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.window.window);
+        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.ownWindow());
         var arena: std.heap.ArenaAllocator = .init(icon.allocator);
         errdefer arena.deinit();
         const entries = try icon.commands.build(arena.allocator(), app);
@@ -262,8 +265,8 @@ const Menu = struct {
         try self.panel.ensureSmallFont("tray menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
         try self.title_font.ensure(allocator, "tray menu title", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
         try self.heading_font.ensure(allocator, "tray menu heading", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
-        const name_font = self.panel.font.font() orelse return error.MissingFont;
-        const small_font = self.panel.small_font.font() orelse return error.MissingFont;
+        const name_font = self.panel.font().font() orelse return error.MissingFont;
+        const small_font = self.panel.smallFont().font() orelse return error.MissingFont;
 
         const area = self.panel.bounds() orelse return error.MissingBounds;
         const width = area.right - area.left;

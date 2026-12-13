@@ -13,6 +13,8 @@ const App = app_mod.App;
 const Entry = menu_mod.Entry;
 const slog = log.Scoped("tray");
 
+pub const Owner = win32.HWND;
+
 /// How often a missing icon is added again, in case Explorer's TaskbarCreated never arrives.
 const RETRY_INTERVAL_MS: u64 = 5000;
 
@@ -27,8 +29,7 @@ pub const Icon = struct {
     /// Explorer's TaskbarCreated message, or 0 if it couldn't be registered.
     taskbar_created_message: win32.UINT = 0,
 
-    /// Fails only without an icon to show; a notification area that isn't ready yet is retried.
-    pub fn init(allocator: std.mem.Allocator, hwnd: win32.HWND) !Icon {
+    pub fn init(allocator: std.mem.Allocator, hwnd: Owner) !Icon {
         var tray: Icon = .{
             .hwnd = hwnd,
             .icon_data = std.mem.zeroes(win32.NOTIFYICONDATAA),
@@ -90,7 +91,6 @@ pub const Icon = struct {
         return true;
     }
 
-    /// From the tick: adds a missing icon at most every RETRY_INTERVAL_MS.
     pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
         if (self.is_shown or now.elapsedSince(self.last_show_attempt) < RETRY_INTERVAL_MS) return;
         self.show();

@@ -294,8 +294,8 @@ const Content = struct {
 
     /// Null if a font couldn't be created; a missing bold font falls back to the regular one.
     fn historyText(window: *const Window, writer: *Writer) ?history_rows.HistoryText {
-        const message_font = window.panel.font.font() orelse return null;
-        const small_font = window.panel.small_font.font() orelse return null;
+        const message_font = window.panel.font().font() orelse return null;
+        const small_font = window.panel.smallFont().font() orelse return null;
         const name_font = window.bold_font.font() orelse message_font;
         writer.select(small_font);
         const small_height = writer.lineHeight();

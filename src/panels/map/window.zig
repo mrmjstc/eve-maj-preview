@@ -145,14 +145,14 @@ pub const MapPanelWindow = struct {
     pub fn deinit(self: *MapPanelWindow) void {
         self.label_sprites.deinit();
         if (self.mask) |*mask| mask.deinit();
-        self.label_font.deinit(self.panel.allocator);
-        self.title_font.deinit(self.panel.allocator);
-        self.ui_font.deinit(self.panel.allocator);
-        self.ui_small_font.deinit(self.panel.allocator);
-        self.ui_semibold_font.deinit(self.panel.allocator);
-        self.ui_small_semibold_font.deinit(self.panel.allocator);
-        self.ui_heading_font.deinit(self.panel.allocator);
-        self.title_bar.deinit(self.panel.allocator);
+        self.label_font.deinit(self.panel.panelAllocator());
+        self.title_font.deinit(self.panel.panelAllocator());
+        self.ui_font.deinit(self.panel.panelAllocator());
+        self.ui_small_font.deinit(self.panel.panelAllocator());
+        self.ui_semibold_font.deinit(self.panel.panelAllocator());
+        self.ui_small_semibold_font.deinit(self.panel.panelAllocator());
+        self.ui_heading_font.deinit(self.panel.panelAllocator());
+        self.title_bar.deinit(self.panel.panelAllocator());
         self.panel.deinit();
     }
 
@@ -180,7 +180,8 @@ pub const MapPanelWindow = struct {
     fn saveWindowPlacement(self: *const MapPanelWindow) void {
         const map_settings = &self.config.map_panel;
         if (self.panel.isMaximized()) return;
-        self.store.update(.{ .map_panel = .{ .width = self.panel.width, .height = self.panel.height } });
+        const client_size = self.panel.clientSize();
+        self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
         if (!map_settings.remember_position) return;
         const top_left = self.panel.topLeft() orelse return;
         self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
@@ -266,16 +267,13 @@ pub const MapPanelWindow = struct {
 
     /// Stops the window being dragged smaller than the settings allow.
     pub fn limitSize(self: *const MapPanelWindow, limits: *win32.MINMAXINFO) void {
-        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.hwnd));
+        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.ownWindow()));
         limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
     }
 
     /// Whether the size changed, and so the panel needs a redraw.
     pub fn onSize(self: *MapPanelWindow, width: i32, height: i32) bool {
-        if (width == self.panel.width and height == self.panel.height) return false;
-        self.panel.width = width;
-        self.panel.height = height;
-        return true;
+        return self.panel.setClientSize(.{ .width = width, .height = height });
     }
 
     /// Empty while the Intel Panel isn't inside the map.
@@ -454,7 +452,8 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
-        const bounds: Box = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = self.panel.width, .bottom = self.panel.height };
+        const client_size = self.panel.clientSize();
+        const bounds: Box = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
         return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
@@ -815,14 +814,14 @@ pub const MapPanelWindow = struct {
         self.panel.followTopmost(map_settings.always_on_top);
         const intel_settings = &self.config.intel_panel;
         try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
-        try self.label_font.ensure(self.panel.allocator, "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
-        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
-        try self.ui_font.ensure(self.panel.allocator, "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_font.ensure(self.panel.allocator, "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_semibold_font.ensure(self.panel.allocator, "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_heading_font.ensure(self.panel.allocator, "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
-        try self.title_bar.ensureFont(self.panel.allocator);
+        try self.label_font.ensure(self.panel.panelAllocator(), "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
+        try self.title_font.ensure(self.panel.panelAllocator(), "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
+        try self.ui_font.ensure(self.panel.panelAllocator(), "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_font.ensure(self.panel.panelAllocator(), "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_heading_font.ensure(self.panel.panelAllocator(), "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
+        try self.title_bar.ensureFont(self.panel.panelAllocator());
 
         self.updateMarks(scene);
         self.followActive();
@@ -836,8 +835,9 @@ pub const MapPanelWindow = struct {
         if (self.panel.isUnchanged(signature)) return;
 
         self.last_frame_us = clock.microsecondsNow();
-        const panel_width: i32 = @max(1, self.panel.width);
-        const panel_height: i32 = @max(1, self.panel.height);
+        const client_size = self.panel.clientSize();
+        const panel_width: i32 = @max(1, client_size.width);
+        const panel_height: i32 = @max(1, client_size.height);
         const bitmap = try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
         var writer: Writer = .init(bitmap);
         defer writer.deinit();
@@ -880,7 +880,7 @@ pub const MapPanelWindow = struct {
         self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
         panel_chrome.startRecording(self.panel.recordKey());
         defer panel_chrome.stopRecording();
-        painter.draw(self.panel.allocator, bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
+        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.
         self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
         // Linux gives the window no frame, so it rounds itself like the other panels; maximized, it stays square.
@@ -994,7 +994,7 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
 /// One refresh of the screen `panel` is on; X11's is taken as FALLBACK_REFRESH_HZ.
 fn frameIntervalOf(panel: *const PanelWindow) u64 {
     if (builtin.os.tag != .windows) return std.time.us_per_s / FALLBACK_REFRESH_HZ;
-    const hwnd = panel.hwnd;
+    const hwnd = panel.ownWindow();
     const dc = win32.GetDC(hwnd) orelse {
         slog.warn("Failed to read the screen's refresh rate, so the map assumes {d} Hz", .{FALLBACK_REFRESH_HZ});
         return std.time.us_per_s / FALLBACK_REFRESH_HZ;

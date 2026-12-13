@@ -105,9 +105,9 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn deinit(self: *Self) void {
-            self.menu.deinit(self.panel.allocator);
-            self.header_fonts.deinit(self.panel.allocator);
-            self.bold_font.deinit(self.panel.allocator);
+            self.menu.deinit(self.panel.panelAllocator());
+            self.header_fonts.deinit(self.panel.panelAllocator());
+            self.bold_font.deinit(self.panel.panelAllocator());
             self.panel.deinit();
         }
 
@@ -132,7 +132,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         pub fn runHeaderAction(self: *Self, action: panel_header.Action) void {
             switch (action) {
                 .pin => panel_section.toggleOnTop(self.store, Content.SECTION),
-                .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
+                .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
                 .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.SECTION, .{ .mute_sounds = !self.section().mute_sounds }),
                 .clear => if (comptime @hasDecl(Content, "clear")) Content.clear(self),
             }
@@ -235,8 +235,8 @@ pub fn HistoryWindow(comptime Content: type) type {
             const settings = self.section();
             self.panel.followTopmost(settings.always_on_top);
             try panel_chrome.ensureFonts(&self.panel, settings.font_name, settings.font_size, settings.font_weight);
-            try self.bold_font.ensure(self.panel.allocator, Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
-            try self.header_fonts.ensure(self.panel.allocator);
+            try self.bold_font.ensure(self.panel.panelAllocator(), Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
+            try self.header_fonts.ensure(self.panel.panelAllocator());
 
             var entry_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
             const all_entries = self.history.snapshot(&entry_buffer);

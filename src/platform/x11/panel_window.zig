@@ -43,7 +43,6 @@ const MOTIF_HINTS_DECORATIONS = 1 << 1;
 /// Fits a key press's text.
 const KEY_TEXT_MAX = 16;
 
-/// X11 needs nothing to make a window with.
 pub const Instance = void;
 
 /// Type-erased, so one registry holds every kind of owner.
@@ -87,7 +86,6 @@ pub const PanelWindow = struct {
     /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
     settled: ?window_event.Size = null,
 
-    /// Hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: win32.RECT, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
@@ -96,7 +94,7 @@ pub const PanelWindow = struct {
         return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
     }
 
-    /// The window manager's window, on the taskbar, without its frame, as the panel draws its own title bar; `client_rect` is the whole window.
+    /// The window manager's, without its frame; `client_rect` is the whole window.
     pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
@@ -126,14 +124,13 @@ pub const PanelWindow = struct {
         return panel;
     }
 
-    /// Kept to while the user resizes a managed window; also where the window manager first places it.
+    /// Also where the window manager first places it.
     pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
         const connection = connection_mod.current() orelse return;
         const hints: xlib.XSizeHints = .{ .flags = xlib.PPosition | xlib.PMinSize, .x = self.placed.x, .y = self.placed.y, .min_width = width, .min_height = height };
         xlib.XSetWMNormalHints(connection.display, self.window.window, &hints);
     }
 
-    /// Resizes a managed window when its configured size changes; a maximized one waits until it's restored.
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
         const settled = if (self.settled) |*size| size else return;
         if (settled.width == width and settled.height == height) return;
@@ -162,7 +159,6 @@ pub const PanelWindow = struct {
         window_manager.toggleMaximized(connection, self.window.window) catch |err| slog.warn("Failed to maximize or restore a panel: {}", .{err});
     }
 
-    /// Arrives as close_requested, once this event is handled, as the window manager's close does.
     pub fn requestClose(self: *const PanelWindow) void {
         const connection = connection_mod.current() orelse return;
         var event: xlib.XEvent = .{ .xclient = .{
@@ -178,14 +174,13 @@ pub const PanelWindow = struct {
         if (xlib.XSendEvent(connection.display, self.window.window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close a panel", .{});
     }
 
-    /// As the taskbar shows it.
     pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XStoreName(connection.display, self.window.window, title.ptr);
         _ = xlib.XChangeProperty(connection.display, self.window.window, connection.atoms.net_wm_name, connection.atoms.utf8_string, 8, xlib.PropModeReplace, title.ptr, @intCast(title.len));
     }
 
-    /// Brings a managed window forward with the keyboard, through the window manager.
+    /// Through the window manager.
     pub fn takeKeyboard(self: *const PanelWindow) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         try window_manager.activate(connection, self.window.window);
@@ -206,7 +201,7 @@ pub const PanelWindow = struct {
         self.window.destroy(connection);
     }
 
-    /// Routes the window's input to `owner`, through its class's handler; call once `owner` and the panel are where they stay.
+    /// Through the registry, which handleXEvent reads.
     pub fn attachOwner(self: *const PanelWindow, owner: *anyopaque) !void {
         const handler = classHandler(self.class_name) orelse return error.MissingClass;
         for (&g_entries) |*slot| {
@@ -217,13 +212,11 @@ pub const PanelWindow = struct {
         return error.TooManyPanels;
     }
 
-    /// Moves the panel when its configured position changes.
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
         if (self.placed.x == x and self.placed.y == y) return;
         self.dragTo(x, y);
     }
 
-    /// Moves the panel under the user's drag; followPosition then sees the saved position as reached.
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
         const connection = connection_mod.current() orelse return;
@@ -257,28 +250,24 @@ pub const PanelWindow = struct {
         try self.small_font.ensure(self.allocator, context, name, size, weight);
     }
 
-    /// Whether `signature` matches the last frame shown, so there's nothing to redraw; keeps the window shown either way.
     pub fn isUnchanged(self: *PanelWindow, signature: u64) bool {
         if (self.bitmap == null or self.last_signature != signature) return false;
         self.show();
         return true;
     }
 
-    /// Sizes the window and its bitmap to `width`×`height`, and returns the bitmap cleared for drawing.
     pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
         bitmap.clear();
         return bitmap;
     }
 
-    /// Like beginFrame, filled with `argb` rather than cleared.
     pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
         bitmap.fill(argb);
         return bitmap;
     }
 
-    /// Shows the frame drawn since beginFrame; `signature` identifies it for isUnchanged.
     pub fn present(self: *PanelWindow, opacity: u8, signature: u64) void {
         self.last_signature = signature;
         const connection = connection_mod.current() orelse return;
@@ -297,7 +286,7 @@ pub const PanelWindow = struct {
         _ = xlib.XUnmapWindow(connection.display, self.window.window);
     }
 
-    /// On the screen, as a managed window sits inside the window manager's own; null, logged, if it can't be read.
+    /// A managed window's own, inside the window manager's.
     pub fn bounds(self: *const PanelWindow) ?win32.RECT {
         return displays.windowRect(self.window.window) orelse {
             slog.warn("Failed to read the panel's position", .{});
@@ -305,7 +294,6 @@ pub const PanelWindow = struct {
         };
     }
 
-    /// Null, logged, if the window's position can't be read.
     pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
@@ -328,7 +316,6 @@ pub const PanelWindow = struct {
         return .fromInt(self.window.window);
     }
 
-    /// `screen` in the window's own pixels.
     pub fn clientPoint(self: *const PanelWindow, screen: window_event.Point) window_event.Point {
         const top_left = self.topLeft() orelse return screen;
         return .{ .x = screen.x - top_left.x, .y = screen.y - top_left.y };
@@ -349,7 +336,7 @@ pub const PanelWindow = struct {
         pointer_capture.release();
     }
 
-    /// Restarts the timer if it's running; each firing arrives as a timer event with `id`, through the main loop and handleTimer.
+    /// Through the main loop and handleTimer.
     pub fn startTimer(self: *const PanelWindow, id: usize, interval_ms: u32) !void {
         const mailbox = g_mailbox orelse return error.MissingMailbox;
         try mailbox.startTimer(try self.loopTimerId(id), interval_ms);
@@ -482,7 +469,6 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     return true;
 }
 
-/// The shown panels' rects, but `except`'s; as many as `buffer` holds.
 pub fn shownBounds(except: xlib.Window, buffer: []win32.RECT) []win32.RECT {
     var count: usize = 0;
     for (g_entries) |slot| {

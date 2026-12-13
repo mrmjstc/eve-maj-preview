@@ -205,7 +205,7 @@ pub const FolderWatch = struct {
 ```
 
 - Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS). A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
-- The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration with a doc listing its signatures.
+- The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration (`pub const Window = impl.Window;`): wrap a type as a struct holding `impl` and a function as one that forwards. Constants and native handle types are the exceptions.
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
 - Only `platform/`, the entry points (`main.zig`, `main_linux.zig`, and the Windows-only simulator `sim.zig` with `sim/`) and `tests.zig` import a backend.

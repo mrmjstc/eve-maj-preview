@@ -320,11 +320,11 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
     }
     switch (msg) {
         messages.WM_TRAYICON => {
-            if (app.tray_icon) |*icon| icon.handleTrayMessage(lParam, app);
+            if (app.tray_icon) |*icon| icon.impl.handleTrayMessage(lParam, app);
             return 0;
         },
         win32.WM_COMMAND => {
-            if (app.tray_icon) |*icon| icon.handleMenuCommand(@truncate(wParam), app);
+            if (app.tray_icon) |*icon| icon.impl.handleMenuCommand(@truncate(wParam), app);
             return 0;
         },
         win32.WM_HOTKEY => {
@@ -350,7 +350,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         },
         else => {
             if (app.tray_icon) |*icon| {
-                if (icon.handleTaskbarCreated(msg)) {
+                if (icon.impl.handleTaskbarCreated(msg)) {
                     app.taskbar_marks = null;
                     return 0;
                 }

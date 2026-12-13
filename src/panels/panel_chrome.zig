@@ -223,7 +223,7 @@ pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const
     fillHeader(canvas, header);
     var writer: Writer = .init(bitmap);
     const summary_left = drawHeaderText(&writer, fonts, header);
-    writer.select(panel.font.font());
+    writer.select(panel.font().font());
     return .{ .bitmap = bitmap, .writer = writer, .canvas = canvas, .summary_left = summary_left };
 }
 

@@ -150,6 +150,11 @@ receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux wa
 backend-import splash.zig platform/windows/gdi_overlay.zig  # drawn as main.zig starts, before the App; Linux shows none
 
 # §8 facades: sites still to move behind one, each tagged with its stage of the facade plan; each stage deletes its entries.
+facade-reexport platform/live_preview.zig pub const Destination  # a native window handle, passed through untouched
+facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loop's native event, passed through untouched
+facade-reexport platform/panel_window.zig pub const Instance  # a native module handle, or void
+facade-reexport tray.zig pub const Owner  # a native window handle, or void
+facade-reexport platform/thumbnail_windows.zig pub const OwnWindow  # stage 3: a WindowId-like handle type
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 backend-import clients/actions.zig platform/x11/  # stage 3: restore and move become WindowId methods
 os-branch clients/actions.zig builtin.os.tag  # stage 3: restore and move become WindowId methods

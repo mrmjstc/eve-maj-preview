@@ -203,16 +203,16 @@ pub const ListWindow = struct {
     }
 
     pub fn deinit(self: *ListWindow) void {
-        self.menu.deinit(self.panel.allocator);
-        self.header_fonts.deinit(self.panel.allocator);
-        self.bold_font.deinit(self.panel.allocator);
-        self.small_bold_font.deinit(self.panel.allocator);
-        self.rows.deinit(self.panel.allocator);
-        self.looks.deinit(self.panel.allocator);
-        self.look_keys.deinit(self.panel.allocator);
-        self.names.deinit(self.panel.allocator);
-        self.row_sources.deinit(self.panel.allocator);
-        self.lines.deinit(self.panel.allocator);
+        self.menu.deinit(self.panel.panelAllocator());
+        self.header_fonts.deinit(self.panel.panelAllocator());
+        self.bold_font.deinit(self.panel.panelAllocator());
+        self.small_bold_font.deinit(self.panel.panelAllocator());
+        self.rows.deinit(self.panel.panelAllocator());
+        self.looks.deinit(self.panel.panelAllocator());
+        self.look_keys.deinit(self.panel.panelAllocator());
+        self.names.deinit(self.panel.panelAllocator());
+        self.row_sources.deinit(self.panel.panelAllocator());
+        self.lines.deinit(self.panel.panelAllocator());
         self.panel.deinit();
     }
 
@@ -246,7 +246,7 @@ pub const ListWindow = struct {
 
     /// As last drawn.
     pub fn headerLayout(self: *const ListWindow) panel_header.Layout {
-        return .init(@max(1, self.panel.width), &HEADER_ACTIONS);
+        return .init(@max(1, self.panel.clientSize().width), &HEADER_ACTIONS);
     }
 
     pub fn toggleCollapsed(self: *ListWindow) void {
@@ -257,7 +257,7 @@ pub const ListWindow = struct {
     pub fn runHeaderAction(self: *ListWindow, action: panel_header.Action) void {
         switch (action) {
             .pin => panel_section.toggleOnTop(self.store, SETTINGS_SECTION),
-            .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(ListWindow, self), self.menuButton() orelse return),
+            .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(ListWindow, self), self.menuButton() orelse return),
             .clear, .mute => {},
         }
         self.redraw();
@@ -362,12 +362,12 @@ pub const ListWindow = struct {
     /// Puts `rows` in the configured order and records each row's client.
     fn sortRows(self: *ListWindow, clients: []const Client) !void {
         const list_settings = &self.config.list_view;
-        try list_look.orderRows(self.panel.allocator, self.rows.items, self.names.items, .{
+        try list_look.orderRows(self.panel.panelAllocator(), self.rows.items, self.names.items, .{
             .order = list_settings.order,
             .configured = self.config.characters.items,
             .groups_by_system = list_settings.group_by_system,
         });
-        try self.row_sources.resize(self.panel.allocator, self.rows.items.len);
+        try self.row_sources.resize(self.panel.panelAllocator(), self.rows.items.len);
         for (self.rows.items, self.row_sources.items) |client_index, *source| source.* = clients[client_index].window;
     }
 
@@ -465,16 +465,16 @@ pub const ListWindow = struct {
         self.panel.followTopmost(list_settings.always_on_top);
         try self.panel.ensureFont("List View", list_settings.font_name, list_settings.font_size, list_settings.font_weight);
         try self.panel.ensureSmallFont("List View small", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight);
-        try self.bold_font.ensure(self.panel.allocator, "List View names", list_settings.font_name, list_settings.font_size, list_settings.font_weight.bolded());
-        try self.small_bold_font.ensure(self.panel.allocator, "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
+        try self.bold_font.ensure(self.panel.panelAllocator(), "List View names", list_settings.font_name, list_settings.font_size, list_settings.font_weight.bolded());
+        try self.small_bold_font.ensure(self.panel.panelAllocator(), "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
         const focus: Focus = .{ .active = roster.active, .dragged = view.dragged, .now = clock.Ticks.now() };
         const known_count = self.look_keys.items.len;
-        try self.looks.resize(self.panel.allocator, clients.len);
-        try self.look_keys.resize(self.panel.allocator, clients.len);
+        try self.looks.resize(self.panel.panelAllocator(), clients.len);
+        try self.look_keys.resize(self.panel.panelAllocator(), clients.len);
         if (clients.len > known_count) @memset(self.look_keys.items[known_count..], null);
-        try self.names.resize(self.panel.allocator, clients.len);
+        try self.names.resize(self.panel.panelAllocator(), clients.len);
         self.rows.clearRetainingCapacity();
         var has_visible_row = false;
         for (clients, self.looks.items, self.look_keys.items, self.names.items, 0..) |*client, *look, *look_key, *row_names, i| {
@@ -485,7 +485,7 @@ pub const ListWindow = struct {
             }
             row_names.* = .{ .display_name = client.display_name, .character_name = client.character_name, .system_name = client.system_name };
             if (look.is_hidden) continue;
-            try self.rows.append(self.panel.allocator, i);
+            try self.rows.append(self.panel.panelAllocator(), i);
             // Shown for the same reasons a hidden thumbnail stays up: a revealing alert or a drag.
             if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.window == view.dragged) has_visible_row = true;
         }
@@ -508,13 +508,13 @@ pub const ListWindow = struct {
         try self.sortRows(clients);
         // Room for stats whether or not there are any yet, so the list doesn't grow when combat starts.
         const row_height = if (list_look.showsAnyStat(self.statSettings())) sizes.stats_row_height else sizes.row_height;
-        const lines_bottom = try list_look.layOutLines(self.panel.allocator, &self.lines, self.rows.items, self.names.items, .{
+        const lines_bottom = try list_look.layOutLines(self.panel.panelAllocator(), &self.lines, self.rows.items, self.names.items, .{
             .columns = @intCast(columns),
             .groups_by_system = list_settings.group_by_system,
             .top = sizes.header_height,
             .row_height = row_height,
         });
-        try self.header_fonts.ensure(self.panel.allocator);
+        try self.header_fonts.ensure(self.panel.panelAllocator());
 
         const is_collapsed = list_settings.collapsed;
         // Kept while every rate is zero, so the list doesn't grow when combat starts; it pads the bottom itself.
@@ -530,8 +530,8 @@ pub const ListWindow = struct {
             self.drawSummary(canvas, writer, clients, focus, frame.summary_left, panel_header_state.layout.content_right);
         } else {
             var row_text: ?RowText = null;
-            if (self.panel.font.font()) |regular_font| {
-                if (self.panel.small_font.font()) |small_font| {
+            if (self.panel.font().font()) |regular_font| {
+                if (self.panel.smallFont().font()) |small_font| {
                     const name_font = self.bold_font.font() orelse regular_font;
                     writer.select(small_font);
                     const small_height = writer.lineHeight();

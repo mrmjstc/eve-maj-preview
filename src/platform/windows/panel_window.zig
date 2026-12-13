@@ -16,7 +16,6 @@ const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
 
-/// Panels make their windows with the module handle.
 pub const Instance = win32.HINSTANCE;
 
 const NATIVE_STYLE: win32.DWORD = win32.WS_OVERLAPPEDWINDOW;
@@ -75,9 +74,7 @@ pub const PanelWindow = struct {
         return .{ .hwnd = hwnd, .allocator = allocator, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
     }
 
-    /// A framed window on the taskbar, painted on WM_PAINT through `paint`, that draws its own title bar.
-    /// `class_name`: its window procedure passes WM_NCCALCSIZE to calcClientArea.
-    /// `client_rect`: the area inside its frame.
+    /// Painted on WM_PAINT through `paint`; `class_name`'s window procedure passes WM_NCCALCSIZE to calcClientArea.
     pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
         const width = win32.rectWidth(client_rect);
         const height = win32.rectHeight(client_rect);
@@ -105,7 +102,6 @@ pub const PanelWindow = struct {
         };
     }
 
-    /// A normal window's full size for a client area of `width`×`height`, its frame drawn at `dpi`.
     pub fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
         var rect: win32.RECT = .{ .left = 0, .top = 0, .right = width, .bottom = height };
         if (!win32.toBool(win32.AdjustWindowRectExForDpi(&rect, NATIVE_STYLE, win32.FALSE, NATIVE_EX_STYLE, dpi))) slog.warn("Failed to measure the window's frame: error {d}", .{win32.GetLastError()});
@@ -113,7 +109,6 @@ pub const PanelWindow = struct {
         return .{ .cx = win32.rectWidth(rect), .cy = rect.bottom };
     }
 
-    /// Moves the panel when its configured position changes.
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
         if (self.placed.x == x and self.placed.y == y) return;
         self.placed = .{ .x = x, .y = y };
@@ -122,13 +117,11 @@ pub const PanelWindow = struct {
         topmost.restoreCeiling();
     }
 
-    /// Moves the panel under the user's drag, keeping its place in the z-order; followPosition then sees the saved position as reached.
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, x, y, 0, 0, win32.SWP_NOZORDER | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
     }
 
-    /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
         const native = if (self.native) |*state| state else return;
         if (native.settled.cx == width and native.settled.cy == height) return;
@@ -138,7 +131,6 @@ pub const PanelWindow = struct {
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, outer.cx, outer.cy, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
-    /// Minimized counts as shown.
     pub fn isShown(self: *const PanelWindow) bool {
         return win32.isWindowVisible(self.hwnd);
     }
@@ -155,12 +147,10 @@ pub const PanelWindow = struct {
         self.postCommand(if (self.isMaximized()) win32.SC_RESTORE else win32.SC_MAXIMIZE);
     }
 
-    /// Arrives as close_requested, once this message is handled, as the frame's close button does.
     pub fn requestClose(self: *const PanelWindow) void {
         self.postCommand(win32.SC_CLOSE);
     }
 
-    /// As the taskbar shows it.
     pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {
         _ = win32.SetWindowTextA(self.hwnd, title.ptr);
     }
@@ -175,7 +165,6 @@ pub const PanelWindow = struct {
         if (!win32.toBool(win32.PostMessageA(self.hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to send a panel window command {d}: error {d}", .{ command, win32.GetLastError() });
     }
 
-    /// Only touches the window when `is_topmost` changes, so it can be called every frame.
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
@@ -183,7 +172,6 @@ pub const PanelWindow = struct {
         if (is_topmost) topmost.restoreCeiling();
     }
 
-    /// Back above the other topmost windows, such as a panel that raised itself over this popup.
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
@@ -199,36 +187,31 @@ pub const PanelWindow = struct {
         _ = win32.DestroyWindow(self.hwnd);
     }
 
-    /// Lets the window proc find `owner` through ownerOf; call once `owner` is where it stays, as messages before then find none.
+    /// The window procedure finds `owner` through ownerOf.
     pub fn attachOwner(self: *const PanelWindow, owner: *anyopaque) !void {
         if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return error.SetPropFailed;
     }
 
-    /// Makes `font` match these settings, recreating it after a live-previewed change.
     pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
         try self.font.ensure(self.allocator, context, name, size, weight);
     }
 
-    /// Like ensureFont, for `small_font`.
     pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
         try self.small_font.ensure(self.allocator, context, name, size, weight);
     }
 
-    /// Whether `signature` matches the last frame shown, so there's nothing to redraw; keeps the window shown either way.
     pub fn isUnchanged(self: *const PanelWindow, signature: u64) bool {
         if (self.bitmap == null or self.last_signature != signature) return false;
         self.show();
         return true;
     }
 
-    /// Sizes the window and its bitmap to `width`×`height`, and returns the bitmap cleared for drawing.
     pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
         bitmap.clear();
         return bitmap;
     }
 
-    /// Like beginFrame, filled with `argb` rather than cleared, for a panel whose background covers it all anyway.
     pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
         bitmap.fill(argb);
@@ -252,7 +235,6 @@ pub const PanelWindow = struct {
         return .{ .insert_after = win32.HWND_NOTOPMOST, .flags = win32.SWP_NOZORDER };
     }
 
-    /// Shows the frame drawn since beginFrame; `signature` identifies it for isUnchanged.
     pub fn present(self: *PanelWindow, opacity: u8, signature: u64) void {
         self.last_signature = signature;
         if (self.native) |*native| {
@@ -270,7 +252,6 @@ pub const PanelWindow = struct {
         self.show();
     }
 
-    /// For a normal window's WM_PAINT.
     pub fn paint(self: *const PanelWindow) void {
         var paint_info: win32.PAINTSTRUCT = undefined;
         const dc = win32.BeginPaint(self.hwnd, &paint_info) orelse return;
@@ -292,7 +273,6 @@ pub const PanelWindow = struct {
         _ = win32.ShowWindow(self.hwnd, win32.SW_HIDE);
     }
 
-    /// Null, logged, if the window's position can't be read.
     pub fn bounds(self: *const PanelWindow) ?win32.RECT {
         var rect: win32.RECT = undefined;
         if (!win32.toBool(win32.GetWindowRect(self.hwnd, &rect))) {
@@ -302,18 +282,15 @@ pub const PanelWindow = struct {
         return rect;
     }
 
-    /// Null, logged, if the window's position can't be read.
     pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
     }
 
-    /// Stable while the panel lives, for the diagnostics that key its drawn text on it.
     pub fn recordKey(self: *const PanelWindow) usize {
         return @intFromPtr(self.hwnd);
     }
 
-    /// The window input arrives on, as snapping and drags name it.
     pub fn ownWindow(self: *const PanelWindow) win32.HWND {
         return self.hwnd;
     }
@@ -326,30 +303,25 @@ pub const PanelWindow = struct {
         return .fromHwnd(self.hwnd);
     }
 
-    /// `screen` in the window's client pixels.
     pub fn clientPoint(self: *const PanelWindow, screen: window_event.Point) window_event.Point {
         var point: win32.POINT = .{ .x = screen.x, .y = screen.y };
         _ = win32.ScreenToClient(self.hwnd, &point);
         return .{ .x = point.x, .y = point.y };
     }
 
-    /// Asks for one pointer_leave when the pointer next leaves; false if it couldn't be armed.
     pub fn trackPointerLeave(self: *const PanelWindow) bool {
         return win32.trackMouseLeave(self.hwnd);
     }
 
-    /// Sends the pointer's moves and release here even outside the window, until releasePointer.
     pub fn capturePointer(self: *const PanelWindow) void {
         _ = win32.SetCapture(self.hwnd);
     }
 
-    /// Ends capturePointer, which sends this window a capture_lost.
     pub fn releasePointer(self: *const PanelWindow) void {
         _ = self;
         _ = win32.ReleaseCapture();
     }
 
-    /// Restarts the timer if it's running; each firing arrives as a timer event with `id`.
     pub fn startTimer(self: *const PanelWindow, id: usize, interval_ms: u32) !void {
         if (win32.SetTimer(self.hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
     }
@@ -359,7 +331,6 @@ pub const PanelWindow = struct {
     }
 };
 
-/// A window class whose procedure hands each panel window's input, as a WindowEvent, to `handle` on the `Owner` attachOwner stored.
 pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comptime handle: fn (*Owner, WindowEvent) bool) type {
     return struct {
         pub const register = gdi_overlay.WindowClass(class_name, windowProc).register;
@@ -375,7 +346,7 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
     };
 }
 
-/// The shown panels' visible rects, but `except`'s; as many as `buffer` holds.
+/// Visible rects, without DWM's invisible resize borders.
 pub fn shownBounds(except: win32.HWND, buffer: []win32.RECT) []win32.RECT {
     const Context = struct {
         buffer: []win32.RECT,
@@ -432,7 +403,6 @@ pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM
     return win32.HTTOP;
 }
 
-/// What attachOwner stored on `hwnd`, which must be an `Owner`; null before then and once the panel is torn down.
 pub fn ownerOf(comptime Owner: type, hwnd: win32.HWND) ?*Owner {
     const owner = win32.GetPropA(hwnd, OWNER_PROP) orelse return null;
     return @ptrCast(@alignCast(owner));

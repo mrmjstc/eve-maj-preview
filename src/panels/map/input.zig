@@ -431,8 +431,8 @@ fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex
     window.state.hover = .none;
     if (!window.hasEveStars()) return;
     const now_ms = clock.Ticks.now().ms;
-    context.destinations.refreshTargets(window.panel.allocator, window.evestarsToken(), 0, now_ms);
-    context.destinations.refreshAvoid(window.panel.allocator, window.evestarsToken(), destinations_mod.AVOID_MENU_STALE_MS, now_ms);
+    context.destinations.refreshTargets(window.panel.panelAllocator(), window.evestarsToken(), 0, now_ms);
+    context.destinations.refreshAvoid(window.panel.panelAllocator(), window.evestarsToken(), destinations_mod.AVOID_MENU_STALE_MS, now_ms);
 }
 
 /// A system's name counts as well as its marker, though only the marker takes a hover.
@@ -512,7 +512,7 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
         .none => {},
         .show_route => planRoute(window, destinations, menu.system, now_ms),
         .toggle_pin => togglePin(window, destinations, menu.system, now_ms),
-        .avoid_system => destinations.toggleAvoid(window.panel.allocator, window.evestarsToken(), menu.system, now_ms),
+        .avoid_system => destinations.toggleAvoid(window.panel.panelAllocator(), window.evestarsToken(), menu.system, now_ms),
         .copy_name => copySystemName(destinations, menu.system),
         .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, menu.system)),
         .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
@@ -604,7 +604,7 @@ fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.T
 
 /// `options` must outlive the request.
 fn routeRequest(window: *const MapPanelWindow, options: *const evestars.RouteOptions, now_ms: u64) destinations_mod.RouteRequest {
-    return .{ .allocator = window.panel.allocator, .token = window.evestarsToken(), .options = options, .now_ms = now_ms };
+    return .{ .allocator = window.panel.panelAllocator(), .token = window.evestarsToken(), .options = options, .now_ms = now_ms };
 }
 
 fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
@@ -703,7 +703,7 @@ fn copySelection(open: *const search.Search) bool {
 }
 
 fn paste(window: *const MapPanelWindow, open: *search.Search) void {
-    const allocator = window.panel.allocator;
+    const allocator = window.panel.panelAllocator();
     const text = clipboard.readText(allocator) orelse {
         slog.debug("The clipboard held no text to paste into the map's search", .{});
         return;

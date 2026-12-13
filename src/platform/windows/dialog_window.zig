@@ -30,7 +30,7 @@ pub const DialogWindow = struct {
         return .{ .route = route };
     }
 
-    /// Makes the next top-level window this thread creates start at `position`; false, logged, if it couldn't.
+    /// Through a CBT hook on the next top-level window this thread creates.
     pub fn beginPlacement(self: *DialogWindow, position: win32.POINT) bool {
         g_window = self;
         self.spawn_position = position;
@@ -48,8 +48,7 @@ pub const DialogWindow = struct {
         self.spawn_position = null;
     }
 
-    /// Once knots has made `raw_window`, its HWND; `position` is where it goes when beginPlacement couldn't put it there.
-    /// `mailbox`: unused, as Windows times the window itself.
+    /// `raw_window` is an HWND; `mailbox` is unused, as Windows times the window itself.
     pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?mailbox_mod.Mailbox) void {
         _ = mailbox;
         const hwnd: win32.HWND = @ptrFromInt(raw_window);
@@ -61,13 +60,13 @@ pub const DialogWindow = struct {
         if (position) |point| _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, point.x, point.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
-    /// Once the window has closed; its timers went with it.
+    /// Its timers went with the window.
     pub fn detach(self: *DialogWindow) void {
         topmost.setCeiling(null);
         self.hwnd = null;
     }
 
-    /// Dark system menu and a border in `border_argb`.
+    /// Dark system menu, too.
     pub fn styleFrame(self: *const DialogWindow, border_argb: u32) void {
         const hwnd = self.hwnd orelse return;
         setWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
@@ -80,7 +79,7 @@ pub const DialogWindow = struct {
         return false;
     }
 
-    /// Arrives as close_requested once this message is done, as the title bar's close button does.
+    /// Once this message is done.
     pub fn requestClose(self: *const DialogWindow) void {
         const hwnd = self.hwnd orelse return;
         if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_CLOSE, 0, 0))) {
@@ -96,11 +95,9 @@ pub const DialogWindow = struct {
         const hwnd = self.hwnd orelse return;
         const insert_after = if (is_enabled) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST;
         _ = win32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        // Thumbnails and panels raising themselves would otherwise cover it.
         topmost.setCeiling(if (is_enabled) hwnd else null);
     }
 
-    /// Restarts it if it's running; each firing reaches the route as a timer event with `id`.
     pub fn startTimer(self: *const DialogWindow, id: usize, interval_ms: u32) !void {
         const hwnd = self.hwnd orelse return error.MissingWindow;
         if (win32.SetTimer(hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
@@ -111,14 +108,12 @@ pub const DialogWindow = struct {
         _ = win32.KillTimer(hwnd, id);
     }
 
-    /// Restored if it's minimized.
     pub fn focus(self: *const DialogWindow) void {
         const hwnd = self.hwnd orelse return;
         if (win32.toBool(win32.IsIconic(hwnd))) _ = win32.ShowWindow(hwnd, win32.SW_RESTORE);
         _ = focus_grant.setForegroundWindow(hwnd);
     }
 
-    /// By `change` logical pixels, keeping its left edge unless that would push it off its monitor.
     pub fn widen(self: *const DialogWindow, change: i32) void {
         const hwnd = self.hwnd orelse return;
         var rect: win32.RECT = undefined;
@@ -135,7 +130,6 @@ pub const DialogWindow = struct {
         _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, win32.rectHeight(rect), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
-    /// Null, logged, if it can't be read.
     pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
         const hwnd = self.hwnd orelse return null;
         var rect: win32.RECT = undefined;

@@ -848,6 +848,11 @@ def check_platform(s):
         has_compile_error = any(re.match(r"else\s*=>\s*@compileError\(", arm) for arm in arms)
         if not (any(arm.startswith(".windows") for arm in arms) and any(arm.startswith(".linux") for arm in arms) and has_compile_error):
             s.add(i, "os-selector", "name .windows and .linux, and end with else => @compileError(\"Unsupported OS\"), so no other OS silently gets Linux's backend")
+    if any(OS_SELECTOR.match(line) for line in s.lines):
+        for i, code in enumerate(s.codes):
+            m = re.match(r"pub const (\w+) = impl\.\w+;", code.strip())
+            if m and not re.fullmatch(r"[A-Z][A-Z0-9_]*", m.group(1)):
+                s.add(i, "facade-reexport", "wrap the backend's declaration: a type as a struct holding `impl: impl.X` whose methods forward, a function as one that forwards, so the facade carries the API and its docs")
     if re.fullmatch(r"platform/[^/]+\.zig", s.path) and s.path != "platform/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
