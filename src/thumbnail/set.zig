@@ -26,7 +26,7 @@ const connections = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
-const OwnWindow = thumbnail_windows.OwnWindow;
+const OwnWindow = window_id.OwnWindow;
 const Roster = roster_mod.Roster;
 const slog = log.Scoped("thumbnail_set");
 
@@ -179,15 +179,15 @@ pub const ThumbnailSet = struct {
         return self.renderer.hover_zoom.deferRaise(batch);
     }
 
-    /// Once per drag of either of `dragging_hwnd`'s windows; Windows only, as the ghost outlines and drag hint aren't drawn on X11 yet.
-    pub fn showDragOverlays(self: *ThumbnailSet, dragging_hwnd: OwnWindow) void {
+    /// Once per drag of either of `dragging`'s pair's windows; Windows only, as the ghost outlines and drag hint aren't drawn on X11 yet.
+    pub fn showDragOverlays(self: *ThumbnailSet, dragging: OwnWindow) void {
         if (builtin.os.tag != .windows) return;
         const instance = win32.GetModuleHandleA(null) orelse {
             slog.warn("Failed to show the drag overlays: no module handle", .{});
             return;
         };
-        const dragged_character = if (self.getThumbnailByWindow(dragging_hwnd)) |thumbnail| thumbnail.character_name else null;
-        self.drag_overlays.show(instance, &self.renderer.font_cache, self.config, dragging_hwnd, dragged_character);
+        const dragged_character = if (self.getThumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
+        self.drag_overlays.show(instance, &self.renderer.font_cache, self.config, dragging, dragged_character);
     }
 
     pub fn hideDragOverlays(self: *ThumbnailSet) void {

@@ -22,11 +22,10 @@ const Handler = thumbnail_windows.Handler;
 const MonitorId = monitor_id.MonitorId;
 const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const OwnWindow = window_id.OwnWindow;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
-
-pub const OwnWindow = xlib.Window;
 
 const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
 
@@ -62,8 +61,13 @@ pub const Pair = struct {
         popup_window.destroy(connection, self.picture);
     }
 
+    pub fn pictureWindow(self: *const Pair) OwnWindow {
+        return .fromInt(self.picture);
+    }
+
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
-        return window == self.picture or window == self.overlay.window;
+        const x_window = window.toInt();
+        return x_window == self.picture or x_window == self.overlay.window;
     }
 
     pub fn exists(self: *const Pair) bool {
@@ -219,7 +223,7 @@ pub fn registerClasses(handler: Handler) !void {
 
 pub fn handleNativeEvent(event: NativeEvent) bool {
     const handler = g_handler orelse return false;
-    const own = event.xany.window;
+    const own: OwnWindow = .fromInt(event.xany.window);
     const decoded = event_decoder.fromXEvent(event) orelse return false;
     if (decoded == .paint) {
         handler.exposed(own);
@@ -227,27 +231,17 @@ pub fn handleNativeEvent(event: NativeEvent) bool {
     }
     if (!handler.input(own, decoded)) return false;
     // X has no WM_SETCURSOR, so the cursor is picked again after each move.
-    if (decoded == .pointer_move and !handler.input(own, .set_cursor)) cursor.reset(idOf(own));
+    if (decoded == .pointer_move and !handler.input(own, .set_cursor)) cursor.reset(own.windowId());
     return true;
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
     const connection = connection_mod.current() orelse return null;
-    const property = connection.property(window, connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
+    const property = connection.property(window.toInt(), connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
     defer property.free();
     const values = property.longs();
     if (values.len == 0) return null;
     return .fromInt(values[0]);
-}
-
-/// X reports every leave anyway, as the windows ask for LeaveNotify.
-pub fn trackPointerLeave(window: OwnWindow) bool {
-    _ = window;
-    return true;
-}
-
-pub fn idOf(window: OwnWindow) WindowId {
-    return .fromInt(window);
 }
 
 fn currentConnection() !*Connection {

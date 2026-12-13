@@ -1,7 +1,7 @@
 //! Drawing a thumbnail space on screen with the app's region overlay, and storing the result in the edited profile; main thread only.
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
-const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
+const window_id = @import("../../platform/window_id.zig");
 const config = @import("../../config.zig");
 const spaces = @import("../../layout/spaces.zig");
 const region_select = @import("../tools/region_select.zig");
@@ -20,7 +20,7 @@ pub const Region = struct {
     /// By id, so a reorder or removal mid-selection can't redirect it; null when none is running.
     target_space_id: ?u32 = null,
     /// The thumbnail windows a selection hid, to show again once it ends; owned, freed by finish.
-    hidden: std.ArrayList(thumbnail_windows.OwnWindow) = .empty,
+    hidden: std.ArrayList(window_id.OwnWindow) = .empty,
     overlay: region_select.Overlay,
 
     pub fn init(allocator: std.mem.Allocator) Region {

@@ -2,7 +2,7 @@
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const pointer_capture = @import("../platform/pointer_capture.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const window_id = @import("../platform/window_id.zig");
 const window_event = @import("../platform/window_event.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("snapping.zig");
@@ -10,7 +10,7 @@ const arrange = @import("../thumbnail/arrange.zig");
 const spaces = @import("../layout/spaces.zig");
 const log = @import("../log.zig");
 
-const OwnWindow = thumbnail_windows.OwnWindow;
+const OwnWindow = window_id.OwnWindow;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 

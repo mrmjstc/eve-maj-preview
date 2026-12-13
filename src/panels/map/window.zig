@@ -267,7 +267,7 @@ pub const MapPanelWindow = struct {
 
     /// Stops the window being dragged smaller than the settings allow.
     pub fn limitSize(self: *const MapPanelWindow, limits: *win32.MINMAXINFO) void {
-        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.ownWindow()));
+        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.ownWindow().toHwnd()));
         limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
     }
 
@@ -994,7 +994,7 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
 /// One refresh of the screen `panel` is on; X11's is taken as FALLBACK_REFRESH_HZ.
 fn frameIntervalOf(panel: *const PanelWindow) u64 {
     if (builtin.os.tag != .windows) return std.time.us_per_s / FALLBACK_REFRESH_HZ;
-    const hwnd = panel.ownWindow();
+    const hwnd = panel.ownWindow().toHwnd();
     const dc = win32.GetDC(hwnd) orelse {
         slog.warn("Failed to read the screen's refresh rate, so the map assumes {d} Hz", .{FALLBACK_REFRESH_HZ});
         return std.time.us_per_s / FALLBACK_REFRESH_HZ;

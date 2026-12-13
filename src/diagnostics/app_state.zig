@@ -1,6 +1,5 @@
 //! Gathers the state file's snapshot from the app's parts, and owns the recorders it reads of renders and alert sounds.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const window_id = @import("../platform/window_id.zig");
 const config = @import("../config.zig");
 const wire = @import("../config/wire.zig");
@@ -59,7 +58,7 @@ pub const Sources = struct {
     /// Borrowed for one capture.
     intel_history: *const history_mod.NotificationHistory,
     /// Null for a panel whose window is closed.
-    panel_hwnds: std.enums.EnumArray(Snapshot.PanelKind, ?win32.HWND),
+    panel_windows: std.enums.EnumArray(Snapshot.PanelKind, ?window_id.OwnWindow),
     are_alerts_muted: bool,
     /// Borrowed for one capture; null when they couldn't be made, so no overlay, panel text or play counts are reported.
     recorders: ?*const Recorders,
@@ -133,8 +132,8 @@ fn panelSnapshots(arena: std.mem.Allocator, sources: Sources) ![]const Snapshot.
     const recorders = sources.recorders orelse return &.{};
     var panels: std.ArrayList(Snapshot.Panel) = .empty;
     for (std.enums.values(Snapshot.PanelKind)) |kind| {
-        const hwnd = sources.panel_hwnds.get(kind) orelse continue;
-        try panels.append(arena, try panelSnapshot(arena, kind, hwnd, &recorders.panel_texts));
+        const panel = sources.panel_windows.get(kind) orelse continue;
+        try panels.append(arena, try panelSnapshot(arena, kind, panel, &recorders.panel_texts));
     }
     return panels.items;
 }
@@ -197,8 +196,8 @@ fn historyEntries(arena: std.mem.Allocator, source: *const history_mod.Notificat
 }
 
 /// Borrows from `text_recorder`; no texts before the panel's first recorded render.
-fn panelSnapshot(arena: std.mem.Allocator, kind: Snapshot.PanelKind, panel_hwnd: win32.HWND, text_recorder: *const panel_chrome.TextRecorder) !Snapshot.Panel {
-    const hwnd = @intFromPtr(panel_hwnd);
+fn panelSnapshot(arena: std.mem.Allocator, kind: Snapshot.PanelKind, panel: window_id.OwnWindow, text_recorder: *const panel_chrome.TextRecorder) !Snapshot.Panel {
+    const hwnd = panel.toInt();
     const record = text_recorder.find(hwnd) orelse return .{ .kind = kind, .hwnd = hwnd, .texts = &.{} };
     const recorded = record.items();
     const texts = try arena.alloc(Snapshot.PanelText, recorded.len);

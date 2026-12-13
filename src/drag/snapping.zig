@@ -2,7 +2,7 @@
 const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const set = @import("../thumbnail/set.zig");
 const monitors = @import("../layout/monitors.zig");
@@ -26,7 +26,7 @@ pub const Drag = struct {
     width: i32,
     height: i32,
     /// Never snapped to itself.
-    window: thumbnail_windows.OwnWindow,
+    window: window_id.OwnWindow,
 
     fn movedTo(self: Drag, snapped: SnapPosition) Drag {
         var moved = self;

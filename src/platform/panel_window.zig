@@ -5,12 +5,11 @@ const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
 const text = @import("text.zig");
-const thumbnail_windows = @import("thumbnail_windows.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
 
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
-const OwnWindow = thumbnail_windows.OwnWindow;
+const OwnWindow = window_id.OwnWindow;
 const Point = window_event.Point;
 const Size = window_event.Size;
 const WindowEvent = window_event.WindowEvent;

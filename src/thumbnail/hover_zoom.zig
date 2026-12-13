@@ -98,7 +98,7 @@ pub const HoverZoom = struct {
     }
 
     /// Shows the overlay again if `own` is it, after X11 lost it.
-    pub fn presentExposed(self: *const HoverZoom, own: thumbnail_windows.OwnWindow) void {
+    pub fn presentExposed(self: *const HoverZoom, own: window_id.OwnWindow) void {
         const windows = if (self.windows) |*created| created else return;
         if (own == windows.picture() or !windows.owns(own)) return;
         const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;

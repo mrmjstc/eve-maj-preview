@@ -76,3 +76,8 @@ pub fn foreground() ?WindowId {
     const connection = connection_mod.current() orelse return null;
     return .fromInt(window_manager.activeWindow(connection) orelse return null);
 }
+
+/// X reports every leave anyway, as the windows ask for LeaveNotify.
+pub fn trackPointerLeave(_: window_id.OwnWindow) bool {
+    return true;
+}

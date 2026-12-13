@@ -11,7 +11,7 @@ const activation = @import("activation.zig");
 const thumbnail_drag = @import("../drag/thumbnail.zig");
 const log = @import("../log.zig");
 
-const OwnWindow = thumbnail_windows.OwnWindow;
+const OwnWindow = window_id.OwnWindow;
 const Point = window_event.Point;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
@@ -82,7 +82,7 @@ pub fn applyHoverCursor(window: WindowId) bool {
 pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const hwnd = event_hwnd orelse return;
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    thumbnail_set.removeDestroyedOverlay(hwnd);
+    thumbnail_set.removeDestroyedOverlay(.fromHwnd(hwnd));
 }
 
 /// A thumbnail's only, as the hover zoom takes no input.
@@ -163,7 +163,7 @@ fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
 
 fn handleLeftPress(own: OwnWindow) void {
     const source = thumbnail_windows.sourceOf(own) orelse return;
-    press(thumbnail_windows.idOf(own), source);
+    press(own.windowId(), source);
 }
 
 fn handlePointerMove(own: OwnWindow) void {
@@ -174,7 +174,7 @@ fn handlePointerMove(own: OwnWindow) void {
     if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.
-    if (!thumbnail_windows.trackPointerLeave(own)) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});
+    if (!own.trackPointerLeave()) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});
     thumbnail_set.showHoverZoom(thumbnail);
 }
 
@@ -182,13 +182,13 @@ fn handlePointerMove(own: OwnWindow) void {
 fn handle(own: OwnWindow, event: WindowEvent) bool {
     switch (event) {
         .left_press => handleLeftPress(own),
-        .left_release => release(thumbnail_windows.idOf(own)),
+        .left_release => release(own.windowId()),
         .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, own, point),
         // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one releasing the capture sends.
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
         .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
-        .set_cursor => return applyHoverCursor(thumbnail_windows.idOf(own)),
+        .set_cursor => return applyHoverCursor(own.windowId()),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
     return true;

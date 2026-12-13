@@ -233,7 +233,7 @@ const Menu = struct {
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
         errdefer panel.deinit();
         // Opens over the settings window too, as Windows' own tray menu does.
-        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.ownWindow());
+        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.ownWindow().toInt());
         var arena: std.heap.ArenaAllocator = .init(icon.allocator);
         errdefer arena.deinit();
         const entries = try icon.commands.build(arena.allocator(), app);

@@ -1,5 +1,6 @@
 //! What the X server says the pointer and keyboard hold right now, and grabbing the pointer for a drag.
 const xlib = @import("xlib.zig");
+const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
 
 pub const State = struct {
@@ -34,10 +35,10 @@ pub fn isKeysymDown(keysym: u32) bool {
 }
 
 /// Sends the pointer's moves and releases to `window` until ungrab; false if another app holds it.
-pub fn grab(window: xlib.Window) bool {
+pub fn grab(window: window_id.OwnWindow) bool {
     const connection = connection_mod.current() orelse return false;
     const mask: c_uint = @intCast(xlib.ButtonReleaseMask | xlib.PointerMotionMask);
-    return xlib.XGrabPointer(connection.display, window, 0, mask, xlib.GrabModeAsync, xlib.GrabModeAsync, xlib.None, xlib.None, xlib.CurrentTime) == xlib.GrabSuccess;
+    return xlib.XGrabPointer(connection.display, window.toInt(), 0, mask, xlib.GrabModeAsync, xlib.GrabModeAsync, xlib.None, xlib.None, xlib.CurrentTime) == xlib.GrabSuccess;
 }
 
 pub fn ungrab() void {

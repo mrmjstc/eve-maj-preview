@@ -687,7 +687,7 @@ pub const App = struct {
             .clients = self.persistent.roster.clients.items,
             .history = &self.persistent.notifications.history,
             .intel_history = &self.persistent.intel.history,
-            .panel_hwnds = if (builtin.os.tag != .windows) .initFill(null) else .init(.{
+            .panel_windows = if (builtin.os.tag != .windows) .initFill(null) else .init(.{
                 .client_list = if (self.rebuilt.list_window) |*window| window.panel.ownWindow() else null,
                 .history = if (self.persistent.history_panel.window) |*window| window.panel.ownWindow() else null,
                 .intel = if (self.persistent.intel_panel.window) |*window| window.panel.ownWindow() else null,
@@ -856,7 +856,7 @@ pub const App = struct {
     }
 
     fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
-        const target = hwnd orelse return false;
+        const target: window_id.OwnWindow = .fromHwnd(hwnd orelse return false);
         if (self.rebuilt.list_window) |*window| {
             if (window.panel.ownWindow() == target) return true;
         }

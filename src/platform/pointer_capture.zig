@@ -1,9 +1,9 @@
 //! Keeping the pointer's events on one of the app's own windows while a drag runs, wherever the pointer goes.
 const builtin = @import("builtin");
-const thumbnail_windows = @import("thumbnail_windows.zig");
+const window_id = @import("window_id.zig");
 const log = @import("../log.zig");
 
-const OwnWindow = thumbnail_windows.OwnWindow;
+const OwnWindow = window_id.OwnWindow;
 const slog = log.Scoped("pointer_capture");
 
 const impl = switch (builtin.os.tag) {

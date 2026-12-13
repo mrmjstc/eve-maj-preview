@@ -299,8 +299,8 @@ pub const PanelWindow = struct {
         return .{ .x = rect.left, .y = rect.top };
     }
 
-    pub fn ownWindow(self: *const PanelWindow) xlib.Window {
-        return self.window.window;
+    pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
+        return .fromInt(self.window.window);
     }
 
     pub fn recordKey(self: *const PanelWindow) usize {
@@ -328,7 +328,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn capturePointer(self: *const PanelWindow) void {
-        pointer_capture.capture(self.window.window);
+        pointer_capture.capture(self.ownWindow());
     }
 
     pub fn releasePointer(self: *const PanelWindow) void {
@@ -469,11 +469,11 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     return true;
 }
 
-pub fn shownBounds(except: xlib.Window, buffer: []win32.RECT) []win32.RECT {
+pub fn shownBounds(except: window_id.OwnWindow, buffer: []win32.RECT) []win32.RECT {
     var count: usize = 0;
     for (g_entries) |slot| {
         const entry = slot orelse continue;
-        if (entry.window == except or !entry.panel.is_shown) continue;
+        if (entry.window == except.toInt() or !entry.panel.is_shown) continue;
         if (count == buffer.len) break;
         buffer[count] = entry.panel.bounds() orelse continue;
         count += 1;

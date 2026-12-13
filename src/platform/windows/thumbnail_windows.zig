@@ -15,11 +15,10 @@ const Handler = thumbnail_windows.Handler;
 const MonitorId = monitor_id.MonitorId;
 const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const OwnWindow = window_id.OwnWindow;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
-
-pub const OwnWindow = win32.HWND;
 
 /// Shared by every pair, the thumbnails' and the hover zoom's.
 const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
@@ -56,8 +55,13 @@ pub const Pair = struct {
         _ = win32.DestroyWindow(self.picture);
     }
 
+    pub fn pictureWindow(self: *const Pair) OwnWindow {
+        return .fromHwnd(self.picture);
+    }
+
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
-        return window == self.picture or window == self.overlay;
+        const hwnd = window.toHwnd();
+        return hwnd == self.picture or hwnd == self.overlay;
     }
 
     pub fn exists(self: *const Pair) bool {
@@ -231,26 +235,18 @@ pub fn handleNativeEvent(event: NativeEvent) bool {
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
-    const source: win32.HWND = @ptrCast(win32.GetPropA(window, SOURCE_HWND_PROP) orelse return null);
+    const source: win32.HWND = @ptrCast(win32.GetPropA(window.toHwnd(), SOURCE_HWND_PROP) orelse return null);
     return .fromHwnd(source);
-}
-
-pub fn trackPointerLeave(window: OwnWindow) bool {
-    return win32.trackMouseLeave(window);
-}
-
-pub fn idOf(window: OwnWindow) WindowId {
-    return .fromHwnd(window);
 }
 
 fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     switch (msg) {
-        win32.WM_ACTIVATE => handler.activated(hwnd),
+        win32.WM_ACTIVATE => handler.activated(.fromHwnd(hwnd)),
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
             const suggested = win32.lparamToPtr(win32.RECT, lParam);
-            handler.dpi_changed(hwnd, .{ .x = suggested.left, .y = suggested.top });
+            handler.dpi_changed(.fromHwnd(hwnd), .{ .x = suggested.left, .y = suggested.top });
             return 0;
         },
         else => {},
@@ -262,7 +258,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
 fn overlayProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!handler.input(hwnd, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!handler.input(.fromHwnd(hwnd), event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     return event_decoder.handledResult(event);
 }
 

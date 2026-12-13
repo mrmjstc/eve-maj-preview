@@ -9,6 +9,7 @@ const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
 
 const MonitorId = monitor_id.MonitorId;
+const OwnWindow = window_id.OwnWindow;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Point = window_event.Point;
 const WindowEvent = window_event.WindowEvent;
@@ -22,9 +23,6 @@ const impl = switch (builtin.os.tag) {
     .linux => @import("x11/thumbnail_windows.zig"),
     else => @compileError("Unsupported OS"),
 };
-
-/// One of the app's own windows, as input arrives on it: an HWND, or an X11 window.
-pub const OwnWindow = impl.OwnWindow;
 
 /// What happens on any pair's windows, which input handling above thumbnail/ decides.
 pub const Handler = struct {
@@ -67,7 +65,7 @@ pub const Pair = struct {
 
     /// A live preview's destination.
     pub fn picture(self: *const Pair) OwnWindow {
-        return self.impl.picture;
+        return self.impl.pictureWindow();
     }
 
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
@@ -207,14 +205,4 @@ pub fn handleNativeEvent(event: NativeEvent) bool {
 /// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
 pub fn sourceOf(window: OwnWindow) ?WindowId {
     return impl.sourceOf(window);
-}
-
-/// Asks for one pointer_leave when the pointer next leaves `window`; false if it couldn't be armed.
-pub fn trackPointerLeave(window: OwnWindow) bool {
-    return impl.trackPointerLeave(window);
-}
-
-/// One of the app's own windows as a WindowId, for code that keys on either kind.
-pub fn idOf(window: OwnWindow) WindowId {
-    return impl.idOf(window);
 }

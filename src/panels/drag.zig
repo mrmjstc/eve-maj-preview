@@ -113,7 +113,7 @@ pub const PanelDrag = struct {
             .y = intended_y,
             .width = visible_width,
             .height = visible_height,
-            .window = hwnd,
+            .window = .fromHwnd(hwnd),
         }) else .{ .x = intended_x, .y = intended_y };
 
         rect.left = snapped.x - inset.left;

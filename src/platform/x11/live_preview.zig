@@ -5,10 +5,9 @@ const window_id = @import("../window_id.zig");
 const live_preview = @import("../live_preview.zig");
 
 const Connection = connection_mod.Connection;
+const OwnWindow = window_id.OwnWindow;
 const Size = live_preview.Size;
 const WindowId = window_id.WindowId;
-
-pub const Destination = xlib.Window;
 
 /// XRender's 16.16 fixed point.
 const FIXED_ONE = 1 << 16;
@@ -24,12 +23,13 @@ pub const LivePreview = struct {
     source_pixmap: xlib.Pixmap = xlib.None,
     /// None alongside source_pixmap.
     source_picture: xlib.Picture = xlib.None,
-    destination: Destination,
+    destination: xlib.Window,
     destination_picture: xlib.Picture,
     damage: xlib.Damage,
     size: Size,
 
-    pub fn start(destination: Destination, source: WindowId, size: Size) !LivePreview {
+    pub fn start(destination_window: OwnWindow, source: WindowId, size: Size) !LivePreview {
+        const destination = destination_window.toInt();
         const connection = connection_mod.current() orelse return error.MissingConnection;
         if (connection.damage_event_base == null) return error.MissingDamageExtension;
         var source_attributes: xlib.XWindowAttributes = undefined;

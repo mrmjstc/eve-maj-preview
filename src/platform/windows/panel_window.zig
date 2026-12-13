@@ -291,8 +291,8 @@ pub const PanelWindow = struct {
         return @intFromPtr(self.hwnd);
     }
 
-    pub fn ownWindow(self: *const PanelWindow) win32.HWND {
-        return self.hwnd;
+    pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
+        return .fromHwnd(self.hwnd);
     }
 
     pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
@@ -347,7 +347,7 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
 }
 
 /// Visible rects, without DWM's invisible resize borders.
-pub fn shownBounds(except: win32.HWND, buffer: []win32.RECT) []win32.RECT {
+pub fn shownBounds(except: window_id.OwnWindow, buffer: []win32.RECT) []win32.RECT {
     const Context = struct {
         buffer: []win32.RECT,
         count: usize = 0,
@@ -366,7 +366,7 @@ pub fn shownBounds(except: win32.HWND, buffer: []win32.RECT) []win32.RECT {
             return win32.TRUE;
         }
     };
-    var context: Context = .{ .buffer = buffer, .except = except };
+    var context: Context = .{ .buffer = buffer, .except = except.toHwnd() };
     _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
     return buffer[0..context.count];
 }

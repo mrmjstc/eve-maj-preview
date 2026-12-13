@@ -150,14 +150,13 @@ receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux wa
 backend-import splash.zig platform/windows/gdi_overlay.zig  # drawn as main.zig starts, before the App; Linux shows none
 
 # §8 facades: sites still to move behind one, each tagged with its stage of the facade plan; each stage deletes its entries.
-facade-reexport platform/live_preview.zig pub const Destination  # a native window handle, passed through untouched
 facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loop's native event, passed through untouched
 facade-reexport platform/panel_window.zig pub const Instance  # a native module handle, or void
 facade-reexport tray.zig pub const Owner  # a native window handle, or void
-facade-reexport platform/thumbnail_windows.zig pub const OwnWindow  # stage 3: a WindowId-like handle type
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 backend-import layout/monitors.zig platform/x11/  # stage 3: monitor listing moves behind monitor_id
 os-branch layout/monitors.zig builtin.os.tag  # stage 3: monitor listing moves behind monitor_id
+window-id-hwnd layout/monitors.zig .toHwnd()  # stage 3: a window's monitor comes from monitor_id
 os-branch drag/snapping.zig builtin.os.tag  # stage 3: one monitor lookup once monitor_id lists monitors
 backend-import config/chatlog.zig platform/linux/  # stage 3: a documents-folder facade finds EVE's logs
 os-branch config/chatlog.zig builtin.os.tag  # stage 3: a documents-folder facade finds EVE's logs
@@ -171,6 +170,7 @@ window-id-hwnd clients/taskbar.zig .toHwnd()  # stage 4: the taskbar list goes b
 os-branch thumbnail/set.zig builtin.os.tag  # stage 4: the destroy hook and drag overlays behind facades
 backend-import drag/overlays.zig platform/windows/  # stage 4: the drag ghosts behind a facade
 os-branch panels/map/window.zig builtin.os.tag  # stage 4: refresh rate, minimum size and frame through the panel facade
+window-id-hwnd panels/map/window.zig .toHwnd()  # stage 4: refresh rate and minimum size through the panel facade
 os-branch panels/map_panel.zig builtin.os.tag  # stage 4: one window class through the panel facade
 backend-import panels/map_panel.zig platform/windows/  # stage 4: one window class through the panel facade, which keeps the topmost ceiling
 os-branch dialog/knots/host.zig builtin.os.tag  # stage 4: knots' event hooks and the saved position through dialog_window

@@ -79,6 +79,10 @@ pub fn foreground() ?WindowId {
     return .fromOptionalHwnd(win32.GetForegroundWindow());
 }
 
+pub fn trackPointerLeave(own: window_id.OwnWindow) bool {
+    return win32.trackMouseLeave(own.toHwnd());
+}
+
 fn placementOf(hwnd: win32.HWND) !win32.WINDOWPLACEMENT {
     var placement: win32.WINDOWPLACEMENT = undefined;
     placement.length = @sizeOf(win32.WINDOWPLACEMENT);

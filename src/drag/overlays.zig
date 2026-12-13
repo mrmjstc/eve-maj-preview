@@ -4,6 +4,7 @@ const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const topmost = @import("../platform/windows/topmost.zig");
+const window_id = @import("../platform/window_id.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
 const draw = @import("../thumbnail/draw.zig");
@@ -38,12 +39,12 @@ pub const DragOverlays = struct {
         self.hint.deinit();
     }
 
-    /// Called once when a drag starts; `dragged_character` is null when `dragging_hwnd` isn't a thumbnail's, which leaves out the ghosts.
-    pub fn show(self: *DragOverlays, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging_hwnd: win32.HWND, dragged_character: ?[]const u8) void {
+    /// Called once when a drag starts; `dragged_character` is null when `dragging` isn't a thumbnail's, which leaves out the ghosts.
+    pub fn show(self: *DragOverlays, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging: window_id.OwnWindow, dragged_character: ?[]const u8) void {
         if (dragged_character) |name| {
             if (config.snapping.show_ghost_position_borders) self.ghost.show(instance, font_cache, config, name);
         }
-        showHint(&self.hint, instance, font_cache, config, dragging_hwnd);
+        showHint(&self.hint, instance, font_cache, config, dragging);
     }
 
     pub fn hide(self: *DragOverlays) void {
@@ -186,9 +187,9 @@ const GhostOverlay = struct {
 
 const GhostClass = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, win32.DefWindowProcA);
 
-/// Centred on the monitor nearest `dragging_hwnd`, and static for the drag.
-fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging_hwnd: win32.HWND) void {
-    const nearest = monitors.nearestMonitorBounds(dragging_hwnd);
+/// Centred on the monitor nearest `dragging`, and static for the drag.
+fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cache: *FontCache, config: *const Config, dragging: window_id.OwnWindow) void {
+    const nearest = monitors.nearestMonitorBounds(dragging);
     const font = font_cache.characterNameFont(&config.thumbnail, monitors.dpiForMonitor(nearest.monitor)) catch |err| {
         slog.err("Failed to get font for drag hint: {}", .{err});
         return;

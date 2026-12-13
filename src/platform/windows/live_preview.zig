@@ -3,18 +3,18 @@ const win32 = @import("../win32.zig");
 const window_id = @import("../window_id.zig");
 const live_preview = @import("../live_preview.zig");
 
+const OwnWindow = window_id.OwnWindow;
 const Size = live_preview.Size;
 const WindowId = window_id.WindowId;
 
-pub const Destination = win32.HWND;
 pub const NativeEvent = void;
 
 pub const LivePreview = struct {
     id: win32.HTHUMBNAIL,
 
-    pub fn start(destination: Destination, source: WindowId, size: Size) !LivePreview {
+    pub fn start(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
         var id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(destination, source.toHwnd(), &id) != 0) return error.DwmRegisterThumbnailFailed;
+        if (win32.DwmRegisterThumbnail(destination.toHwnd(), source.toHwnd(), &id) != 0) return error.DwmRegisterThumbnailFailed;
         errdefer _ = win32.DwmUnregisterThumbnail(id);
         const properties = thumbnailProperties(size, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);
         if (win32.DwmUpdateThumbnailProperties(id, &properties) != 0) return error.DwmUpdateThumbnailPropertiesFailed;

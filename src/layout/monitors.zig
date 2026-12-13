@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
+const window_id = @import("../platform/window_id.zig");
 const displays = @import("../platform/x11/displays.zig");
 const config = @import("../config.zig");
 const log = @import("../log.zig");
@@ -30,8 +31,8 @@ const RectList = struct {
 };
 
 /// Falls back to the primary monitor's bounds, with a null monitor, if the lookup fails.
-pub fn nearestMonitorBounds(hwnd: win32.HWND) MonitorBounds {
-    return monitorBounds(.fromOptionalHmonitor(win32.MonitorFromWindow(hwnd, win32.MONITOR_DEFAULTTONEAREST)));
+pub fn nearestMonitorBounds(window: window_id.OwnWindow) MonitorBounds {
+    return monitorBounds(.fromOptionalHmonitor(win32.MonitorFromWindow(window.toHwnd(), win32.MONITOR_DEFAULTTONEAREST)));
 }
 
 /// DPI of whichever monitor a window currently sits on; queried live, nothing to invalidate.

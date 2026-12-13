@@ -92,7 +92,7 @@ pub const RegionWindow = struct {
 
     pub fn capturePointer(self: *const RegionWindow) void {
         const window = self.window orelse return;
-        if (!pointer.grab(window.window)) slog.debug("Failed to grab the pointer for the region overlay's drag", .{});
+        if (!pointer.grab(.fromInt(window.window))) slog.debug("Failed to grab the pointer for the region overlay's drag", .{});
     }
 
     pub fn releasePointer(self: *const RegionWindow) void {
