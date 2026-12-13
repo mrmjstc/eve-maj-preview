@@ -918,7 +918,8 @@ pub const WINHTTP_QUERY_STATUS_CODE: DWORD = 19;
 pub const WINHTTP_QUERY_RETRY_AFTER: DWORD = 36;
 pub const WINHTTP_QUERY_FLAG_NUMBER: DWORD = 0x20000000;
 pub const WINHTTP_OPTION_URL: DWORD = 34;
-pub const INTERNET_SCHEME_HTTPS: c_int = 2;
+pub const WINHTTP_OPTION_REDIRECT_POLICY: DWORD = 88;
+pub const WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP: DWORD = 1;
 pub const ERROR_WINHTTP_TIMEOUT: DWORD = 12002;
 
 pub const URL_COMPONENTS = extern struct {
@@ -947,6 +948,7 @@ pub extern "winhttp" fn WinHttpOpenRequest(connection: HINTERNET, verb: [*:0]con
 pub extern "winhttp" fn WinHttpSendRequest(request: HINTERNET, headers: ?[*]const u16, headers_length: DWORD, optional: ?*const anyopaque, optional_length: DWORD, total_length: DWORD, context: usize) callconv(.c) BOOL;
 pub extern "winhttp" fn WinHttpReceiveResponse(request: HINTERNET, reserved: ?*anyopaque) callconv(.c) BOOL;
 pub extern "winhttp" fn WinHttpQueryHeaders(request: HINTERNET, info_level: DWORD, name: ?[*:0]const u16, buffer: ?*anyopaque, buffer_length: *DWORD, index: ?*DWORD) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpSetOption(handle: HINTERNET, option: DWORD, buffer: ?*const anyopaque, buffer_length: DWORD) callconv(.c) BOOL;
 pub extern "winhttp" fn WinHttpQueryOption(handle: HINTERNET, option: DWORD, buffer: ?*anyopaque, buffer_length: *DWORD) callconv(.c) BOOL;
 pub extern "winhttp" fn WinHttpReadData(request: HINTERNET, buffer: [*]u8, bytes_to_read: DWORD, bytes_read: *DWORD) callconv(.c) BOOL;
 pub extern "winhttp" fn WinHttpCloseHandle(handle: HINTERNET) callconv(.c) BOOL;

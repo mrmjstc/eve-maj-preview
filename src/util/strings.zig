@@ -43,6 +43,11 @@ pub fn isWebUrl(url: []const u8) bool {
     return std.ascii.startsWithIgnoreCase(url, "https://") or std.ascii.startsWithIgnoreCase(url, "http://");
 }
 
+/// Whether `url` is https, the only scheme the app's own requests may use.
+pub fn isHttpsUrl(url: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(url, "https://");
+}
+
 /// The digits from `index.*` on without leading zeros, leaving `index` past them.
 fn digitRun(text: []const u8, index: *usize) []const u8 {
     while (index.* + 1 < text.len and text[index.*] == '0' and std.ascii.isDigit(text[index.* + 1])) index.* += 1;
@@ -66,6 +71,13 @@ test "utf8Prefix doesn't cut a character in two" {
     try testing.expectEqualStrings("Ma", utf8Prefix("Main", 2));
     // "Ко" is four bytes; three would end inside the "о".
     try testing.expectEqualStrings("К", utf8Prefix("Копия", 3));
+}
+
+test "isHttpsUrl takes https in any case, and refuses plain http" {
+    try testing.expect(isHttpsUrl("https://api.github.com/repos"));
+    try testing.expect(isHttpsUrl("HTTPS://example.com"));
+    try testing.expect(!isHttpsUrl("http://example.com"));
+    try testing.expect(!isHttpsUrl("ftp://example.com"));
 }
 
 test "isWebUrl takes http and https links in any case, and nothing else" {

@@ -48,6 +48,12 @@ pub const Transport = struct {
             slog.warn("Failed to set WinHTTP timeouts: error {d}", .{win32.GetLastError()});
             return error.SetTimeoutsFailed;
         }
+        // WinHTTP's default too, set so no default change can let a redirect drop to plain http.
+        const redirect_policy: DWORD = win32.WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+        if (!win32.toBool(win32.WinHttpSetOption(handle, win32.WINHTTP_OPTION_REDIRECT_POLICY, &redirect_policy, @sizeOf(DWORD)))) {
+            slog.warn("Failed to keep WinHTTP's redirects on https: error {d}", .{win32.GetLastError()});
+            return error.SetRedirectPolicyFailed;
+        }
         return .{ .handle = handle };
     }
 
@@ -96,8 +102,8 @@ pub const Transport = struct {
             .post => std.unicode.utf8ToUtf16LeStringLiteral("POST"),
             .put => std.unicode.utf8ToUtf16LeStringLiteral("PUT"),
         };
-        const flags: DWORD = if (parts.nScheme == win32.INTERNET_SCHEME_HTTPS) win32.WINHTTP_FLAG_SECURE else 0;
-        const request = win32.WinHttpOpenRequest(connection, verb, object, null, null, null, flags) orelse return winHttpFailure(win32_error, error.OpenRequestFailed);
+        // Session.send has already refused any URL but https.
+        const request = win32.WinHttpOpenRequest(connection, verb, object, null, null, null, win32.WINHTTP_FLAG_SECURE) orelse return winHttpFailure(win32_error, error.OpenRequestFailed);
         defer _ = win32.WinHttpCloseHandle(request);
 
         if (options.receive_timeout_ms) |timeout_ms| {

@@ -26,8 +26,12 @@ pub const CURLOPT_FOLLOWLOCATION: c_int = 52;
 pub const CURLOPT_POSTFIELDSIZE: c_int = 60;
 pub const CURLOPT_NOSIGNAL: c_int = 99;
 pub const CURLOPT_CONNECTTIMEOUT_MS: c_int = 156;
+pub const CURLOPT_PROTOCOLS: c_int = 181;
+pub const CURLOPT_REDIR_PROTOCOLS: c_int = 182;
 pub const CURLOPT_WRITEFUNCTION: c_int = 20011;
 pub const CURLOPT_HEADERFUNCTION: c_int = 20079;
+
+pub const CURLPROTO_HTTPS: c_long = 1 << 1;
 
 pub const CURLINFO_EFFECTIVE_URL: c_int = 0x100000 + 1;
 pub const CURLINFO_RESPONSE_CODE: c_int = 0x200000 + 2;

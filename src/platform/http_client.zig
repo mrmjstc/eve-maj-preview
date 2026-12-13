@@ -1,6 +1,7 @@
-//! One-shot HTTP requests, each bounded by timeouts so none can hang its thread: WinHTTP on Windows, libcurl on Linux.
+//! One-shot HTTPS requests, each bounded by timeouts so none can hang its thread: WinHTTP on Windows, libcurl on Linux.
 const std = @import("std");
 const builtin = @import("builtin");
+const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("http_client");
@@ -88,13 +89,15 @@ pub const Session = struct {
         return response.body;
     }
 
-    /// Follows redirects and returns whatever status the final response has; logs every failure itself.
+    /// Follows redirects, to https only, and returns whatever status the final response has; logs every failure itself.
     pub fn send(self: *const Session, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions) !Response {
+        try requireHttps(url);
         return self.transport.send(allocator, url, options, null);
     }
 
     /// A GET whose 200 body goes to `sink` as it arrives rather than into memory; logs every failure itself.
     pub fn download(self: *const Session, allocator: std.mem.Allocator, url: []const u8, sink: ChunkSink) !void {
+        try requireHttps(url);
         const response = try self.transport.send(allocator, url, .{}, sink);
         defer response.deinit(allocator);
         if (response.status != 200) {
@@ -112,4 +115,11 @@ pub fn startProcess() void {
 /// The start of a response body, short enough to log.
 pub fn loggedBody(body: []const u8) []const u8 {
     return body[0..@min(body.len, MAX_LOGGED_BODY_BYTES)];
+}
+
+/// The backends refuse a redirect to anything else.
+fn requireHttps(url: []const u8) !void {
+    if (strings.isHttpsUrl(url)) return;
+    slog.err("Failed to fetch '{s}': only https is allowed", .{url});
+    return error.InsecureUrl;
 }

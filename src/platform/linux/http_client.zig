@@ -103,6 +103,9 @@ fn sendUnlogged(allocator: std.mem.Allocator, url: []const u8, options: FetchOpt
     try setOption(handle, curl.CURLOPT_URL, terminated_url.ptr);
     try setOption(handle, curl.CURLOPT_USERAGENT, @as([*:0]const u8, http_client.USER_AGENT));
     try setOption(handle, curl.CURLOPT_FOLLOWLOCATION, @as(c_long, 1));
+    // The bitmask forms, as the _STR ones need libcurl 7.85, newer than the oldest distribution the package runs on.
+    try setOption(handle, curl.CURLOPT_PROTOCOLS, curl.CURLPROTO_HTTPS);
+    try setOption(handle, curl.CURLOPT_REDIR_PROTOCOLS, curl.CURLPROTO_HTTPS);
     // Threads mustn't take signals for curl's timeouts.
     try setOption(handle, curl.CURLOPT_NOSIGNAL, @as(c_long, 1));
     try setOption(handle, curl.CURLOPT_CONNECTTIMEOUT_MS, @as(c_long, http_client.TIMEOUT_MS));

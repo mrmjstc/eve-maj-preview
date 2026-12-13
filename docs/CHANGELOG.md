@@ -28,6 +28,9 @@
 - Linux: debug log level opens a terminal showing the log
 - Linux: ping and CPU, RAM and VRAM use on thumbnails
 
+### Changed
+- Web requests and updates use https only, redirects included
+
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
 - --config and --profile work on Linux
