@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
+const detached_process = @import("../platform/linux/detached_process.zig");
 const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
 const events = @import("../events.zig");
@@ -161,10 +162,9 @@ const Download = struct {
     }
 };
 
-/// Installed when the installer's record points at this exe's folder; any other copy updates as a portable one.
+/// Installed when the installer's record points at this exe's folder; any other Windows copy updates as a portable one.
 pub fn detectKind() Kind {
-    // Linux has no installer.
-    if (builtin.os.tag != .windows) return .portable;
+    if (builtin.os.tag != .windows) return .linux_archive;
     var executable_dir_buf: [Dir.max_path_bytes]u8 = undefined;
     const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
         slog.warn("Failed to find the exe's folder, so updating it as a portable copy: {}", .{err});
@@ -201,7 +201,7 @@ fn handOver(install: *Install, job: *Job) ?Failure {
     const arena = job.arena.allocator();
     const asset = job.files.asset;
     var executable_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_path = win32.selfExecutablePath(&executable_path_buf) catch |err| {
+    const executable_path = swap.selfExecutablePath(io, &executable_path_buf) catch |err| {
         slog.err("Failed to find the exe to update: {}", .{err});
         return .install;
     };
@@ -252,7 +252,7 @@ fn handOver(install: *Install, job: *Job) ?Failure {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
             return .install;
         },
-        .portable => {
+        .portable, .linux_archive => {
             swap.apply(io, arena, executable_dir, staging, asset.name, executable_path) catch |err| {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;
@@ -282,6 +282,7 @@ fn downloadAsset(install: *Install, job: *Job, session: *const http_client.Sessi
 }
 
 fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, installer_name: []const u8) !void {
+    if (builtin.os.tag != .windows) return error.MissingInstaller;
     const staging_path = try arena.printSentinel("{s}\\{s}", .{ executable_dir_path, swap.STAGING_DIR }, 0);
     const installer_path = try arena.printSentinel("{s}\\{s}", .{ staging_path, installer_name }, 0);
     if (!win32.shellRun(installer_path, INSTALLER_PARAMETERS, staging_path)) {
@@ -292,6 +293,7 @@ fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, ins
 
 fn startUpdated(arena: std.mem.Allocator, executable_path: []const u8, executable_dir_path: []const u8) !void {
     const terminated_executable_path = try arena.dupeSentinel(u8, executable_path, 0);
+    if (builtin.os.tag != .windows) return detached_process.start(&[_:null]?[*:0]const u8{ terminated_executable_path.ptr, arguments.AFTER_UPDATE });
     const terminated_dir_path = try arena.dupeSentinel(u8, executable_dir_path, 0);
     if (!win32.shellRun(terminated_executable_path, arguments.AFTER_UPDATE, terminated_dir_path)) {
         slog.err("Failed to run '{s}': error {d}", .{ executable_path, win32.GetLastError() });

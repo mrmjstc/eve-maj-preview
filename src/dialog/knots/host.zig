@@ -134,11 +134,6 @@ pub const Host = struct {
 
     /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
     pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
-        // The releases are Windows builds.
-        if (builtin.os.tag != .windows) {
-            slog.info("Installing updates isn't on Linux yet", .{});
-            return false;
-        }
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to install the update: the main loop isn't ready", .{});
             return false;
@@ -678,6 +673,12 @@ pub fn installAtStartup(mailbox: mailbox_mod.Mailbox, found: release.Found, kind
 pub fn isInstalling() bool {
     const host = currentHost() orelse return false;
     return host.install.isRunning();
+}
+
+/// True once the new version is starting, so this one should exit.
+pub fn hasHandedOver() bool {
+    const host = currentHost() orelse return false;
+    return host.install.stage.load(.acquire) == .restarting;
 }
 
 /// See Install.doneFraction.

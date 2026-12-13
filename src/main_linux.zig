@@ -31,6 +31,9 @@ const hooks = @import("hotkeys/hooks.zig");
 const events = @import("events.zig");
 const lang = @import("lang/lang.zig");
 const update = @import("update.zig");
+const install = @import("update/install.zig");
+const swap = @import("update/swap.zig");
+const detached = @import("util/detached.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
@@ -44,6 +47,10 @@ pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLog
 
 /// The configuration window's fds: its own X connection and knots' wake pipe.
 const MAX_DIALOG_FDS = 2;
+/// Far past how long the replaced version takes to exit.
+const REPLACED_EXIT_WAIT_MS = 30_000;
+const UPDATE_CHECK_WAIT_MS = 3000;
+const POLL_INTERVAL_MS = 15;
 
 /// What one turn of the main loop works on; main thread only.
 const MainLoop = struct {
@@ -96,11 +103,12 @@ fn mainImpl(init: std.process.Init) !void {
 
     var connection: Connection = try .open();
     defer connection.close();
-    switch (try single_instance.claim(&connection)) {
+    switch (try claimSingleInstance(init.io, &connection, parsed.is_after_update)) {
         .claimed => {},
         .running => |window| return forwardToRunningInstance(&connection, window, parsed.protocol_url),
     }
     defer single_instance.release(&connection);
+    swap.sweepLeftovers(init.io);
     if (parsed.protocol_url) |protocol_url| {
         slog.err("Failed to forward '{s}': no running instance", .{protocol_url});
         return error.MissingInstance;
@@ -151,6 +159,7 @@ fn mainImpl(init: std.process.Init) !void {
     dialog_window.setLoopWait(.{ .context = &main_loop, .wait = waitForDialog });
     defer dialog_window.setLoopWait(null);
 
+    if (updateBeforeStart(allocator, init.io, loop.mailbox(), &app.global_settings, parsed.is_after_update)) return;
     try app.start(loop.mailbox(), null);
     listenForExitSignals();
 
@@ -159,6 +168,85 @@ fn mainImpl(init: std.process.Init) !void {
     if (parsed.should_open_config or is_first_run) knots_host.open();
 
     while (!app.has_exit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
+}
+
+/// `is_after_update`: the running instance is the one this copy replaced, so this waits for it to exit instead.
+fn claimSingleInstance(io: std.Io, connection: *const Connection, is_after_update: bool) !single_instance.Claim {
+    var claim = try single_instance.claim(connection);
+    if (claim == .claimed or !is_after_update) return claim;
+    slog.info("Waiting for the replaced version to exit", .{});
+    var waited_ms: u32 = 0;
+    while (claim == .running) : (waited_ms += POLL_INTERVAL_MS) {
+        if (waited_ms >= REPLACED_EXIT_WAIT_MS) {
+            slog.err("Failed to start after an update: the replaced version is still running", .{});
+            return error.AlreadyRunning;
+        }
+        try std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake);
+        claim = try single_instance.claim(connection);
+    }
+    return claim;
+}
+
+/// Before the App starts: true once a newer release has taken over, so this copy exits.
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.Mailbox, settings: *config.Global, is_after_update: bool) bool {
+    if (settings.disable_update_checks) {
+        slog.info("Update checks are disabled", .{});
+        return false;
+    }
+    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
+        slog.warn("Failed to start update check thread: {}", .{err});
+        return false;
+    };
+    // A release that still reads as newer once installed would otherwise restart the app over and over.
+    if (is_after_update or !settings.auto_update) return false;
+    return installFoundUpdate(allocator, io, app_mailbox, settings);
+}
+
+/// True once a found release has taken over; shows nothing meanwhile, as Linux has no splash.
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.Mailbox, settings: *config.Global) bool {
+    if (!waitUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
+        slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
+        return false;
+    }
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
+    // Still offered after restarting into it, so installing again would repeat at every start.
+    if (std.mem.eql(u8, found.version, settings.last_auto_update_version)) {
+        slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
+        return false;
+    }
+    slog.info("Installing {s} before starting", .{found.version});
+    // HTTP timeouts bound the download, so the wait needs no limit of its own; its progress posts wait in the mailbox.
+    if (!knots_host.installAtStartup(app_mailbox, found, install.detectKind())) return false;
+    _ = waitUntil(io, isInstallDone, null);
+    if (!knots_host.hasHandedOver()) return false;
+    // Saved before this copy lets go of the instance selection, which the new copy waits on before reading settings.
+    settings.saveLastAutoUpdateVersion(io, found.version) catch |err| {
+        slog.warn("Failed to record '{s}' as installed, so if it didn't take it installs again next start: {}", .{ found.version, err });
+    };
+    return true;
+}
+
+/// False if `timeout_ms` passed first.
+fn waitUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u32) bool {
+    var waited_ms: u32 = 0;
+    while (!is_done()) : (waited_ms +|= POLL_INTERVAL_MS) {
+        if (timeout_ms) |limit| if (waited_ms >= limit) return false;
+        std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake) catch |err| {
+            slog.warn("Failed to wait for the update: {}", .{err});
+            return false;
+        };
+    }
+    return true;
+}
+
+fn isUpdateCheckFinished() bool {
+    return update.g_update_status.checks_finished.load(.acquire) > 0;
+}
+
+fn isInstallDone() bool {
+    return knots_host.hasHandedOver() or !knots_host.isInstalling();
 }
 
 /// knots' wait while the configuration window is open; an exit signal closes the window, so the app can end.

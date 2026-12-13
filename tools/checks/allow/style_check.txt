@@ -34,6 +34,8 @@ receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window 
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
+bool-name update/release.zig draft: bool  # GitHub's release JSON field, parsed straight into the struct
+bool-name update/release.zig prerelease: bool  # GitHub's release JSON field, parsed straight into the struct
 
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.
 catch-fallback * std.fmt.parseInt(  # unparsable text is a normal miss

@@ -22,6 +22,7 @@
 - Linux: Pick Running Window for app hotkeys
 - Linux: Run on Startup
 - Linux: evemajpreview:// links
+- Linux: Update Now and Auto-Update
 
 ### Fixed
 - --config and --profile work on Linux

@@ -10,9 +10,16 @@ pub const SIGNATURE_NAME = SUMS_NAME ++ ".sig";
 const DOWNLOAD_PREFIX = RELEASES_URL ++ "/download/";
 const INSTALLER_SUFFIX = "-setup.exe";
 const PORTABLE_SUFFIX = "-portable.zip";
+/// tools/release/package-linux.sh's archive.
+const LINUX_ARCHIVE_SUFFIX = "-linux-x86_64.tar.gz";
 
 /// How this copy of the app was put on the PC, which decides the file an update installs from.
-pub const Kind = enum { installed, portable };
+pub const Kind = enum {
+    installed,
+    portable,
+    /// From the Linux archive, whether its install.sh copied it or it runs where it was unpacked.
+    linux_archive,
+};
 
 pub const Asset = struct {
     /// Borrows from Found's owner.
@@ -31,6 +38,7 @@ pub const Asset = struct {
 pub const Assets = struct {
     installer: ?Asset = null,
     portable: ?Asset = null,
+    linux_archive: ?Asset = null,
     sums: ?Asset = null,
     signature: ?Asset = null,
 };
@@ -53,6 +61,7 @@ pub const Found = struct {
             .assets = .{
                 .installer = try cloneAsset(self.assets.installer, arena),
                 .portable = try cloneAsset(self.assets.portable, arena),
+                .linux_archive = try cloneAsset(self.assets.linux_archive, arena),
                 .sums = try cloneAsset(self.assets.sums, arena),
                 .signature = try cloneAsset(self.assets.signature, arena),
             },
@@ -100,6 +109,7 @@ pub fn filesFor(found: Found, kind: Kind) ?Files {
     const asset = switch (kind) {
         .installed => found.assets.installer,
         .portable => found.assets.portable,
+        .linux_archive => found.assets.linux_archive,
     } orelse return null;
     return .{ .asset = asset, .sums = found.assets.sums orelse return null, .signature = found.assets.signature orelse return null };
 }
@@ -195,6 +205,8 @@ fn readAssets(release: *const Release) Assets {
             assets.installer = asset;
         } else if (std.mem.endsWith(u8, shipped.name, PORTABLE_SUFFIX)) {
             assets.portable = asset;
+        } else if (std.mem.endsWith(u8, shipped.name, LINUX_ARCHIVE_SUFFIX)) {
+            assets.linux_archive = asset;
         } else if (std.mem.eql(u8, shipped.name, SUMS_NAME)) {
             assets.sums = asset;
         } else if (std.mem.eql(u8, shipped.name, SIGNATURE_NAME)) {
@@ -223,6 +235,8 @@ const TEST_RELEASES =
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-setup.exe"},
     \\     {"name": "eve-maj-preview-v1.0.10-portable.zip", "size": 5900000,
     \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-portable.zip"},
+    \\     {"name": "eve-maj-preview-v1.0.10-linux-x86_64.tar.gz", "size": 4100000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-linux-x86_64.tar.gz"},
     \\     {"name": "SHA256SUMS.txt", "size": 200,
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/SHA256SUMS.txt"},
     \\     {"name": "SHA256SUMS.txt.sig", "size": 128,
@@ -291,6 +305,7 @@ test "pickNewest keeps only this repo's downloads" {
     try testing.expectEqualStrings("eve-maj-preview-v1.0.10-setup.exe", found.assets.installer.?.name);
     try testing.expectEqual(6000000, found.assets.installer.?.size_bytes);
     try testing.expectEqual(null, found.assets.portable);
+    try testing.expectEqual(4100000, found.assets.linux_archive.?.size_bytes);
     try testing.expect(found.assets.sums != null);
     try testing.expect(found.assets.signature != null);
 }
