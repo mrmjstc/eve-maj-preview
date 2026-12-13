@@ -1,16 +1,11 @@
 //! Registering hotkeys and gating each press, which then runs through App's Commands; suspending hotkeys is its own.
 const std = @import("std");
-const builtin = @import("builtin");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
-const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const config_mod = @import("../config.zig");
 const set = @import("../thumbnail/set.zig");
-const keyboard_hook = @import("keyboard_hook.zig");
 const hooks = @import("hooks.zig");
-const hook_bindings = @import("hook_bindings.zig");
-const grab_bindings = @import("grab_bindings.zig");
 const bindings = @import("bindings.zig");
 const plan_mod = @import("plan.zig");
 const cycle_order = @import("cycle_order.zig");
@@ -20,7 +15,6 @@ const log = @import("../log.zig");
 
 const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
-const WindowId = window_id.WindowId;
 const Commands = commands_mod.Commands;
 const Outcome = commands_mod.Outcome;
 const slog = log.Scoped("hotkeys");
@@ -54,8 +48,7 @@ pub const HotkeyManager = struct {
     is_dialog_suspended: bool = false,
     /// Whether a text box outside the config dialog has the keyboard.
     is_typing_suspended: bool = false,
-    /// What syncFocusFilter last handed the hook thread; null until it first does, so a recreated manager sends it again.
-    sent_focus_filter: ?hook_bindings.FocusFilter = null,
+    focus_sync: hooks.FocusSync = .{},
     /// Once per manager, since registerHotkeys runs again on every resume and only a Save changes the bindings.
     has_warned_conflicts: bool = false,
 
@@ -212,22 +205,7 @@ pub const HotkeyManager = struct {
 
     /// Per tick and at each focus change, so keys reach other apps while hotkeys need EVE in front.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
-        if (builtin.os.tag != .windows) {
-            grab_bindings.setWithdrawn(self.live().hotkeys.require_eve_focus and !isAnyFocused(windows), bindings.globalId(.suspend_hotkeys));
-            return;
-        }
-        var filter: hook_bindings.FocusFilter = .{
-            .is_required = self.live().hotkeys.require_eve_focus,
-            .exempt_id = bindings.globalId(.suspend_hotkeys),
-        };
-        const is_complete = for (windows) |eve_window| {
-            if (!filter.add(eve_window.window.toHwnd())) break false;
-        } else true;
-        if (self.sent_focus_filter) |*sent| {
-            if (sent.eql(&filter)) return;
-        }
-        if (!is_complete) slog.warn("Failed to pass every window to the require-EVE-focus check: over {} tracked, so hotkeys pass through in the rest", .{filter.window_count});
-        if (hook_bindings.setFocusFilter(filter)) self.sent_focus_filter = filter;
+        self.focus_sync.sync(self.live().hotkeys.require_eve_focus, bindings.globalId(.suspend_hotkeys), windows);
     }
 
     /// For the suspend hotkey's own press, the tray and a protocol link.
@@ -262,8 +240,8 @@ pub const HotkeyManager = struct {
         if (self.is_dialog_suspended) return;
         slog.debug("Config dialog is recording a hotkey - unregistering live hotkeys", .{});
         self.is_dialog_suspended = true;
-        // Armed first, so the keyboard hook stays installed and keeps the presses still held; X11 has no hook, as the dialog reads its own keys.
-        if (builtin.os.tag == .windows) keyboard_hook.armKeyCapture(self.mailbox);
+        // Armed first, so the keyboard hook stays installed and keeps the presses still held.
+        hooks.armKeyCapture(self.mailbox);
         self.unregisterAll();
     }
 
@@ -276,7 +254,7 @@ pub const HotkeyManager = struct {
             slog.err("Failed to re-register hotkeys after dialog recording: {}", .{err});
         };
         // Disarmed after, so the keyboard hook stays installed throughout.
-        if (builtin.os.tag == .windows) keyboard_hook.disarmKeyCapture();
+        hooks.disarmKeyCapture();
     }
 
     /// Unbinds rather than gates, since the hooks would otherwise swallow the letters typed; hotkeys already suspended stay as they are.
@@ -315,12 +293,3 @@ pub const HotkeyManager = struct {
         self.hotkey_map.deinit(self.allocator);
     }
 };
-
-/// Whether the window in front is one of `windows`.
-fn isAnyFocused(windows: []const scout.EveWindow) bool {
-    const foreground = WindowId.foreground() orelse return false;
-    for (windows) |eve_window| {
-        if (eve_window.window == foreground) return true;
-    }
-    return false;
-}

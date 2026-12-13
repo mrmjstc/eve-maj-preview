@@ -24,7 +24,7 @@ const config = @import("config.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const protocol_run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
-const grab_bindings = @import("hotkeys/grab_bindings.zig");
+const hotkeys_x11 = @import("hotkeys/x11.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
 const hooks = @import("hotkeys/hooks.zig");
@@ -369,7 +369,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     if (single_instance.handleEvent(event, runForwardedCommand)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
-    grab_bindings.handleEvent(event);
+    hotkeys_x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {
         if (thumbnail_set.handleNativeEvent(event)) app.wake();

@@ -149,10 +149,3 @@ facade-reexport tray.zig pub const Owner  # a native window handle, or void
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 # Stage 5, feature backends: OS code that needs app types selects a backend named for its OS.
-os-branch hotkeys/hooks.zig builtin.os.tag  # stage 5: an impl selector over the hook and grab backends
-os-branch hotkeys/manager.zig builtin.os.tag  # stage 5: goes through hotkeys/hooks.zig
-window-id-hwnd hotkeys/manager.zig .toHwnd()  # stage 5: the focus filter goes through hotkeys/hooks.zig
-backend-import hotkeys/grab_bindings.zig platform/x11/  # stage 5: renamed as hotkeys' X11 backend
-backend-import tray/status_notifier.zig platform/linux/  # stage 5: renamed as part of the tray's Linux backend
-backend-import log.zig platform/linux/  # stage 5: a debug-console facade
-os-branch log.zig builtin.os.tag  # stage 5: a debug-console facade

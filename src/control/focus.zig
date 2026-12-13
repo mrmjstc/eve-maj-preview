@@ -3,7 +3,7 @@ const clock = @import("../platform/clock.zig");
 const foreground_watch = @import("../platform/foreground_watch.zig");
 const window_id = @import("../platform/window_id.zig");
 const mailbox = @import("../platform/mailbox.zig");
-const keyboard_hook = @import("../hotkeys/keyboard_hook.zig");
+const hooks = @import("../hotkeys/hooks.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -168,7 +168,7 @@ fn onForeground(foreground: ?WindowId) void {
 
 /// Diagnostics for switch-backs: what took the foreground, and how long since a key press reached a window.
 fn logForegroundEvent(window: WindowId) void {
-    const last_press_ms = keyboard_hook.lastPassedPressMs();
+    const last_press_ms = hooks.lastPassedPressMs();
     // The low-level hook stamps presses with the same 32-bit tick count.
     const now_ms: u32 = @truncate(clock.Ticks.now().ms);
     const since_press_ms: ?u32 = if (last_press_ms == 0) null else now_ms -% last_press_ms;

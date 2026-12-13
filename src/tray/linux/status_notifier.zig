@@ -1,12 +1,12 @@
 //! The Linux tray icon as a StatusNotifierItem, for desktops whose tray takes icons over D-Bus, with its menu served as a dbusmenu.
 const std = @import("std");
-const dbus = @import("../platform/linux/dbus.zig");
-const session_bus = @import("../platform/linux/session_bus.zig");
-const app_mod = @import("../app.zig");
-const app_mark = @import("../app_mark.zig");
-const menu = @import("menu.zig");
-const menu_layout = @import("menu_layout.zig");
-const log = @import("../log.zig");
+const dbus = @import("../../platform/linux/dbus.zig");
+const session_bus = @import("../../platform/linux/session_bus.zig");
+const app_mod = @import("../../app.zig");
+const app_mark = @import("../../app_mark.zig");
+const menu = @import("../menu.zig");
+const menu_layout = @import("../menu_layout.zig");
+const log = @import("../../log.zig");
 
 const Bus = session_bus.Bus;
 const Entry = menu.Entry;

@@ -1,9 +1,8 @@
 //! The app's log file, rotated at 20MB, with a scoped logger per module and an optional debug console.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
-const debug_terminal = @import("platform/linux/debug_terminal.zig");
+const debug_console = @import("platform/debug_console.zig");
 
 const slog = Scoped("log");
 
@@ -41,10 +40,8 @@ pub const Level = enum(u8) {
 var g_level: std.atomic.Value(Level) = .init(.err);
 /// Until the first setLevel, lines below err are held rather than filtered, since the level they'd be judged by isn't known yet.
 var g_is_level_set: std.atomic.Value(bool) = .init(false);
-/// Main thread writes it under g_log_mutex; printing before AllocConsole would cache a dead stderr handle.
+/// Main thread writes it under g_log_mutex; printing before Windows allocates the console would cache a dead stderr handle.
 var g_is_console_shown = false;
-/// The console is hidden rather than freed, since a reallocated one would get a handle the cached one doesn't match.
-var g_has_console = false;
 
 /// Set once by setIo before any thread logs, then only read.
 var g_io: std.Io = undefined;
@@ -76,28 +73,20 @@ pub fn setIo(io: std.Io) void {
     g_io = io;
 }
 
-/// Allocates or re-shows a console on Windows, whose GUI subsystem has none, and opens a terminal window on Linux.
+/// Mirrors the log to debug_console from now on, showing it.
 pub fn openDebugConsole() void {
     if (g_is_console_shown) return;
-    if (builtin.os.tag != .windows) return openDebugTerminal();
-    if (g_has_console) {
-        if (win32.GetConsoleWindow()) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_SHOW);
-    } else {
-        _ = win32.AllocConsole();
-        g_has_console = true;
-        // Closing the console ends the process before any defer runs, so its ctrl handler flushes instead.
-        _ = win32.SetConsoleCtrlHandler(consoleCtrlHandler, win32.TRUE);
-        disableQuickEdit();
-    }
-    setConsoleShown(true);
+    const is_quick_edit_on = showConsole() catch |err| {
+        slog.warn("Failed to open the debug console, so the debug log is only in the log file: {}", .{err});
+        return;
+    };
+    if (is_quick_edit_on) slog.warn("Failed to disable console QuickEdit; clicking the debug console can pause the app", .{});
 }
 
-/// Hides the console, or closes Linux's terminal window, and stops mirroring to it; openDebugConsole shows it again.
+/// Stops mirroring to the console and hides it; openDebugConsole shows it again.
 pub fn closeDebugConsole() void {
     if (!g_is_console_shown) return;
-    setConsoleShown(false);
-    if (builtin.os.tag != .windows) return;
-    if (win32.GetConsoleWindow()) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
+    hideConsole();
 }
 
 /// From the app's tick, so console lines show within one tick of being logged.
@@ -120,7 +109,7 @@ pub fn deinitFile() void {
     defer g_log_mutex.unlock(g_io);
     flushLocked();
     flushConsoleLocked();
-    if (builtin.os.tag == .linux) debug_terminal.close();
+    debug_console.close();
     if (g_log_file) |f| {
         f.close(g_io);
         g_log_file = null;
@@ -183,47 +172,13 @@ pub fn stdLogFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), c
     Scoped(@tagName(scope)).logImpl(log_level, text_format, args);
 }
 
-/// Linux's console is a terminal window, unless the app was started from a terminal, which shows its stderr already.
-fn openDebugTerminal() void {
-    if (builtin.os.tag != .linux) return;
-    if (!debug_terminal.hasOwnTerminal()) {
-        openTerminalUnderLock() catch |err| {
-            slog.warn("Failed to open a terminal for the debug log, so it's only in the log file: {}", .{err});
-            return;
-        };
-    }
-    setConsoleShown(true);
-}
-
-fn openTerminalUnderLock() !void {
+/// Whether QuickEdit stayed on, which the caller reports once the lock is let go.
+fn showConsole() !bool {
     try g_log_mutex.lock(g_io);
     defer g_log_mutex.unlock(g_io);
-    try debug_terminal.open();
-}
-
-/// A click in a QuickEdit console starts a selection that blocks every console write until it ends, freezing whichever thread logs next.
-fn disableQuickEdit() void {
-    const input = win32.GetStdHandle(win32.STD_INPUT_HANDLE) orelse {
-        slog.warn("Failed to get the console input handle; clicking the debug console can pause the app", .{});
-        return;
-    };
-    var mode: win32.DWORD = 0;
-    if (!win32.toBool(win32.GetConsoleMode(input, &mode)) or
-        !win32.toBool(win32.SetConsoleMode(input, (mode & ~win32.ENABLE_QUICK_EDIT_MODE) | win32.ENABLE_EXTENDED_FLAGS)))
-    {
-        slog.warn("Failed to disable console QuickEdit; clicking the debug console can pause the app", .{});
-    }
-}
-
-fn consoleCtrlHandler(ctrl_type: win32.DWORD) callconv(.c) win32.BOOL {
-    switch (ctrl_type) {
-        win32.CTRL_C_EVENT, win32.CTRL_BREAK_EVENT, win32.CTRL_CLOSE_EVENT, win32.CTRL_LOGOFF_EVENT, win32.CTRL_SHUTDOWN_EVENT => {
-            flush();
-        },
-        else => {},
-    }
-    // Unhandled, so the event's default action (e.g. ending the process) still runs.
-    return win32.FALSE;
+    const is_quick_edit_on = try debug_console.show(flush);
+    g_is_console_shown = true;
+    return is_quick_edit_on;
 }
 
 /// Opened lazily, so a session that never logs never touches disk; caller holds g_log_mutex.
@@ -239,13 +194,13 @@ fn logFile() ?std.Io.File {
     return g_log_file;
 }
 
-/// Main thread only; on hiding, writes out what the console has buffered first.
-fn setConsoleShown(is_shown: bool) void {
+/// Main thread only; writes out what the console has buffered first.
+fn hideConsole() void {
     g_log_mutex.lock(g_io) catch return;
     defer g_log_mutex.unlock(g_io);
-    if (!is_shown) flushConsoleLocked();
-    g_is_console_shown = is_shown;
-    if (builtin.os.tag == .linux and !is_shown) debug_terminal.close();
+    flushConsoleLocked();
+    g_is_console_shown = false;
+    debug_console.hide();
 }
 
 fn shouldLog(level: Level) bool {
@@ -350,7 +305,7 @@ fn flushConsoleLocked() void {
     defer g_console_buffer_length = 0;
     if (!g_is_console_shown) return;
     const lines = g_console_buffer[0..g_console_buffer_length];
-    if (builtin.os.tag == .linux and debug_terminal.isOpen()) debug_terminal.write(lines) else std.debug.print("{s}", .{lines});
+    if (!debug_console.write(lines)) std.debug.print("{s}", .{lines});
 }
 
 /// Buffers the line for the file, and the console while it's shown; warnings and errors flush at once, so they survive a crash right after.
