@@ -10,7 +10,7 @@ Every place that names the version, as of 0.17.1:
 |---|---|
 | `build.zig.zon` | `minimum_zig_version` |
 | `deps/knots/build.zig.zon`, `deps/knots/lib/*/build.zig.zon` | `minimum_zig_version`, a local knots patch listed in `deps/knots/PATCHES.md` |
-| `.github/workflows/ci.yml`, `.github/workflows/release.yml` | `mlugg/setup-zig`'s `version` |
+| `.github/workflows/ci.yml`, `.github/workflows/linux.yml`, `.github/workflows/release.yml` | `mlugg/setup-zig`'s `version` |
 | `docs/BUILDING.md` | The "Requires Zig" line |
 | `.vscode/settings.json` (untracked) | The Zig path, if your editor points at a versioned folder |
 

@@ -44,7 +44,7 @@ python tools/checks/run_all.py
 
 It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request.
+GitHub Actions runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request (`.github/workflows/ci.yml`), and the unit tests and the Linux app build on Linux (`.github/workflows/linux.yml`).
 
 ## Version
 
@@ -70,7 +70,7 @@ iscc /DMyAppVersion=0.95.0 installer\eve-maj-preview.iss
 
 ### Linux
 
-`tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType and libcurl development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases don't build it yet.
+`tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType, libcurl and libdbus development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases build it on GitHub Actions and publish it beside the Windows downloads.
 
 The archive holds `installer/linux/install.sh`, which installs per-user into `~/.local/share/eve-maj-preview` (no root) with a menu entry, icon and `~/.local/bin/eve-maj-preview` link, and upgrades an earlier install in place. The app keeps its profiles, logs and data in `$XDG_CONFIG_HOME/eve-maj-preview` (`~/.config/eve-maj-preview`), moving in what earlier builds kept next to the program, and `uninstall.sh` leaves them. Both scripts refuse to run while the app is.
 

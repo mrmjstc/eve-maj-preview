@@ -3,7 +3,8 @@
 
 # EVE-Maj Preview
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=CI)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![Windows build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=Windows%20build)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![Linux build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/linux.yml?branch=main&label=Linux%20build&logo=linux&logoColor=white)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/linux.yml)
 [![Release](https://img.shields.io/github/v/release/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mrmjstc/eve-maj-preview/total)](https://github.com/mrmjstc/eve-maj-preview/releases)
 [![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
@@ -12,7 +13,7 @@
 ![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
 ![EVE-Maj Preview thumbnails](http://i.mjst.cc/IAfbC0m7wR.gif)
 
-A *very* lightweight Windows tool for displaying DWM-based thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
+A *very* lightweight Windows and Linux tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
 ## What EVE-Maj Preview Isn't
 
@@ -20,16 +21,16 @@ It's **never** going to let you input broadcast, display cropped portions of you
 
 ## Features
 
-- **Live Thumbnails**: Real-time DWM thumbnails of EVE client windows
+- **Live Thumbnails**: Real-time thumbnails of EVE client windows (DWM on Windows, XComposite on Linux)
 - **Configuration Editor**: A settings window for editing profiles without touching files directly
 - **Compact List View**: Single-panel alternative to thumbnails, one row per client with state, name, and system/notification text
 - **Map Panel**: A region map with its gates, security, kills, jumps and sovereignty, your characters on it, and intel reports pinned to their systems
 - **Intel Panel**: Every report from your intel channels in one list, beside the map or on its own
 - **Alert History**: A panel of recent alerts, so one you missed is still there
-- **Multi-Application Support**: Configurable window filters to track any Windows app
+- **Multi-Application Support**: Configurable window filters to track any app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
 - **Chat Events**: Alerts on messages in the chat channels you choose
-- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI, with per-type opt-in and adjustable volume/rate
+- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI or Speech Dispatcher on Linux, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
 - **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
@@ -38,7 +39,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Notified-Character Cycling**: Hotkey to jump between recently notified characters
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
-- **CPU Priority**: Gives the client you're on more of the PC than the ones in the background
+- **CPU Priority**: Gives the client you're on more of the PC than the ones in the background (Windows only)
 - **Ultra Potato Mode**: Sets EVE's heaviest graphics options to their lowest quality
 - **Per-Character Customization**: Override colors, sizes, names, hotkeys, and more
 - **Log Monitoring**: Tracks system changes and combat/mining events from EVE logs
@@ -75,15 +76,26 @@ Download the latest release, either:
 - **Portable** (`eve-maj-preview-vX.Y.Z-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
 - **Linux** (`eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`): extract it and run `./install.sh`, which installs per-user under `~/.local/share/eve-maj-preview` (no root) with a menu entry; `uninstall.sh` there removes it
 
-Everything, including the configuration window, runs from the single `eve-maj-preview.exe`. Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.
+Everything, including the configuration window, runs from the single `eve-maj-preview.exe` (`eve-maj-preview` on Linux, linked into `~/.local/bin` by the installer). Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.
 
 To build from source, see [docs/BUILDING.md](docs/BUILDING.md).
+
+### Linux
+
+The Linux build runs on X11 desktops and on Wayland desktops through XWayland, which is where EVE under Steam's Proton, Lutris or Wine opens its windows. It's tested on KDE Plasma 6 (Wayland) and Xfce (X11), and needs glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later).
+
+- **Hotkeys on Wayland** only work while an X11 window, such as an EVE client, has focus: Wayland doesn't let an app see keys pressed in other apps' windows
+- **Log Monitoring** finds EVE's logs in the first Wine or Proton prefix that has them: `WINEPREFIX`, EVE's Proton prefix in each Steam library, Lutris and Bottles prefixes, then `~/.wine`; set the folders by hand in the settings window if yours are elsewhere
+- **Sounds and speech** play through `paplay` and `spd-say` (Speech Dispatcher)
+- **Browse buttons** in the settings window open `kdialog` or `zenity`, whichever is installed
+- **Tray icon** shows as a StatusNotifierItem, or in an XEmbed tray on desktops without one
+- **Windows only**: CPU Priority and Hide Taskbar Over Clients, which the settings window hides on Linux
 
 ## Usage
 
 ### Basic Usage
 
-Just run eve-maj-preview.exe and start some EVE clients.
+Just run eve-maj-preview.exe (or EVE-Maj Preview from your Linux desktop's menu) and start some EVE clients.
 
 The application will:
 1. Create a `profiles` directory if it doesn't exist
@@ -100,9 +112,14 @@ Logs and crash dumps go in `logs\`, and app data in `data\`, next to the exe; on
 .\eve-maj-preview.exe --config
 ```
 
+```sh
+eve-maj-preview --profile pvp.json
+eve-maj-preview --config
+```
+
 - `--profile <name>` / `-p <name>`: Load a specific profile by filename (relative to the `profiles` directory - do not include the `profiles\` prefix)
 - `--config`: Open the configuration window on the running profile, starting the app first if it isn't already running
-- `--protocol <url>`: Internal flag used when Windows invokes the registered `evemajpreview://` protocol handler; not intended for manual use
+- `--protocol <url>`: Internal flag used when the OS opens an `evemajpreview://` link through the registered protocol handler; not intended for manual use
 
 ### Configuration Editor
 
