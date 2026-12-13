@@ -1,7 +1,7 @@
 //! Virtual-key codes, and the combined key+modifier value hotkeys are stored as, with its names and parsing.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("win32.zig");
+const keyboard_layout = @import("keyboard_layout.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("virtual_keys");
@@ -95,14 +95,10 @@ pub const DISPLAY_CHARACTER_SIZE = 2;
 
 const VK_MASK: u32 = 0xFF;
 const MOD_MASK: u32 = 0x0F;
-/// MapVirtualKeyW sets this on a dead key's character.
-const DEAD_KEY_BIT: u32 = 0x8000_0000;
 /// End of the Cyrillic block, the last the dialog's font covers without gaps.
 const LAST_DRAWABLE_CHARACTER: u32 = 0x052F;
 const NO_BREAK_SPACE: u32 = 0xA0;
 const SOFT_HYPHEN: u32 = 0xAD;
-/// VkKeyScanW's shift state for a character typed with Shift or nothing.
-const SCAN_SHIFT_ONLY: u16 = 0x01;
 
 /// The prefix each modifier flag is written with, in the order they're written.
 pub const MODIFIER_NAMES = [_]struct { flag: u32, name: []const u8 }{
@@ -233,9 +229,10 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
 
 /// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buf` backs the character.
 pub fn displayKeyName(vk_code: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
-    // X11's keys are named by the US layout, as KEY_NAMES does.
-    if (builtin.os.tag == .windows and isLayoutKey(vk_code)) {
-        if (characterLabel(win32.MapVirtualKeyW(vk_code, win32.MAPVK_VK_TO_CHAR) & ~DEAD_KEY_BIT, buf)) |label| return label;
+    if (isLayoutKey(vk_code)) {
+        if (keyboard_layout.typedCharacter(vk_code)) |character| {
+            if (characterLabel(character, buf)) |label| return label;
+        }
     }
     return keyName(vk_code);
 }
@@ -363,11 +360,8 @@ fn parseBaseKey(key_text: []const u8) ?u32 {
 
 /// A character typeable on this thread's layout, else what parseBaseKey makes of the text.
 fn parseTypedBaseKey(key_text: []const u8) ?u32 {
-    if (builtin.os.tag != .windows) return parseBaseKey(key_text);
     if (loneCharacter(key_text)) |character| {
-        if (character <= std.math.maxInt(u16)) {
-            if (keyFromScan(@bitCast(win32.VkKeyScanW(@intCast(character))))) |vk_code| return vk_code;
-        }
+        if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
     }
     return parseBaseKey(key_text);
 }
@@ -377,13 +371,6 @@ fn loneCharacter(key_text: []const u8) ?u21 {
     var characters = view.iterator();
     const character = characters.nextCodepoint() orelse return null;
     return if (characters.nextCodepoint() == null) character else null;
-}
-
-/// The key in VkKeyScanW's result, or null for no key, or one needing Ctrl or Alt (AltGr), which a character alone can't say.
-fn keyFromScan(scan: u16) ?u32 {
-    const vk_code: u32 = scan & VK_MASK;
-    if (vk_code == VK_MASK or scan >> 8 & ~SCAN_SHIFT_ONLY != 0) return null;
-    return vk_code;
 }
 
 /// Keys that type a different character from one layout to another; letters and digits keep their name, as games and shortcuts call them.
@@ -491,13 +478,6 @@ test "characterLabel encodes printable characters and refuses the rest" {
     for ([_]u32{ 0, ' ', 0x7F, NO_BREAK_SPACE, SOFT_HYPHEN, 0x3042 }) |character| {
         try testing.expect(characterLabel(character, &buf) == null);
     }
-}
-
-test "keyFromScan keeps plain and shifted keys only" {
-    try testing.expectEqual(VK_OEM_102, keyFromScan(0x00E2).?);
-    try testing.expectEqual(VK_OEM_102, keyFromScan(0x01E2).?);
-    try testing.expect(keyFromScan(0x0637) == null);
-    try testing.expect(keyFromScan(0xFFFF) == null);
 }
 
 test "loneCharacter reads exactly one UTF-8 character" {

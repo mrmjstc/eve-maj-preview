@@ -141,6 +141,7 @@ test {
     _ = @import("platform/win32.zig");
     _ = @import("platform/window_event.zig");
     _ = @import("platform/window_id.zig");
+    _ = @import("platform/windows/keyboard_layout.zig");
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/x11/cut_out.zig");

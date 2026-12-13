@@ -9,6 +9,7 @@ const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const monitor_id = @import("../monitor_id.zig");
+const vk = @import("../virtual_keys.zig");
 const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
@@ -174,13 +175,36 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     // attach installs it, so there's always a window; without one there's no knots procedure to forward to either.
     const window = g_window orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const route = window.route;
-    if (CaptureInput.fromMessage(msg, wParam, lParam)) |input| {
+    if (captureInput(msg, wParam, lParam)) |input| {
         if (route.handle(route.context, .{ .capture = input })) return 0;
     }
     if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
         if (route.handle(route.context, .{ .event = event })) return event.handledResult();
     }
     return win32.CallWindowProcW(window.knots_proc, hwnd, msg, wParam, lParam);
+}
+
+/// Null for a message recording doesn't take; Alt combos and F10 are included.
+fn captureInput(msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?CaptureInput {
+    return switch (msg) {
+        win32.WM_KEYDOWN, win32.WM_SYSKEYDOWN => .{ .key_down = .{ .key = @truncate(wParam), .is_extended = lParam & win32.KEY_EXTENDED_BIT != 0 } },
+        win32.WM_KEYUP, win32.WM_SYSKEYUP => {
+            const key: u32 = @truncate(wParam);
+            return .{ .key_up = .{ .key = key, .is_fake_shift = key == vk.VK_SHIFT and isFakeShiftRelease(lParam) } };
+        },
+        win32.WM_MBUTTONUP => .{ .button_up = vk.VK_MBUTTON },
+        win32.WM_XBUTTONUP => .{ .button_up = if (@as(u16, @truncate(wParam >> 16)) == win32.XBUTTON1) vk.VK_XBUTTON1 else vk.VK_XBUTTON2 },
+        win32.WM_MOUSEWHEEL => .{ .wheel = win32.getWheelDelta(@truncate(wParam)) },
+        else => null,
+    };
+}
+
+/// Marked extended, or followed by a queued numpad navigation key-down.
+fn isFakeShiftRelease(lParam: win32.LPARAM) bool {
+    if (lParam & win32.KEY_EXTENDED_BIT != 0) return true;
+    var next: win32.MSG = undefined;
+    if (!win32.toBool(win32.PeekMessageA(&next, null, win32.WM_KEYDOWN, win32.WM_KEYDOWN, win32.PM_NOREMOVE))) return false;
+    return next.lParam & win32.KEY_EXTENDED_BIT == 0 and vk.numpadForNavigation(@truncate(next.wParam)) != null;
 }
 
 fn setIcon(hwnd: win32.HWND) void {

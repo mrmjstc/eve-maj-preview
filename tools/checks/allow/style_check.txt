@@ -151,9 +151,6 @@ backend-import splash.zig platform/windows/gdi_overlay.zig  # drawn as main.zig 
 
 # §8 facades: sites still to move behind one, each tagged with its stage of the facade plan; each stage deletes its entries.
 # Stage 2, facade shape: these top-level platform/ files still branch or call the OS themselves.
-os-branch platform/virtual_keys.zig builtin.os.tag  # stage 2: keyboard-layout lookups move behind a facade
-facade-os-call platform/virtual_keys.zig win32.  # stage 2: keyboard-layout lookups move behind a facade
-facade-os-call platform/key_capture.zig win32.  # stage 2: Windows' fake-Shift peek moves into windows/dialog_window.zig
 os-branch dialog/knots/region.zig region_window.Instance  # stage 2: the region window fetches its own module handle
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 backend-import clients/actions.zig platform/x11/  # stage 3: restore and move become WindowId methods
