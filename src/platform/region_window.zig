@@ -20,5 +20,3 @@ pub const Handler = struct {
 /// `present(bitmap)`: shows a thumbnail_windows.OverlayBitmap.
 /// `setCursor(cursor)`: false if the cursor couldn't be shown.
 pub const RegionWindow = impl.RegionWindow;
-/// X11 only: the main loop hands every X event here.
-pub const handleXEvent = impl.handleXEvent;

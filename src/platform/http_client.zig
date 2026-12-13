@@ -19,9 +19,6 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Once, before any thread sends a request; Linux's libcurl sets itself up here, as its first request otherwise would, unsafely.
-pub const startProcess = impl.startProcess;
-
 pub const Header = struct {
     /// Borrows from the caller.
     name: []const u8,
@@ -106,6 +103,11 @@ pub const Session = struct {
         }
     }
 };
+
+/// Once, before any thread sends a request; Linux's libcurl sets itself up here, as its first request otherwise would, unsafely.
+pub fn startProcess() void {
+    impl.startProcess();
+}
 
 /// The start of a response body, short enough to log.
 pub fn loggedBody(body: []const u8) []const u8 {

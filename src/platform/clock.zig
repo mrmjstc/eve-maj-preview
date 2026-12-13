@@ -7,15 +7,6 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.
-pub const microsecondsNow = impl.microsecondsNow;
-
-/// UTC; 0 if the clock can't be read, which no caller's date ever is.
-pub const unixSecondsNow = impl.unixSecondsNow;
-
-/// Null only on Linux, when the clock or the time zone can't be read.
-pub const localNow = impl.localNow;
-
 pub const LocalTime = struct {
     year: u16,
     /// 1 to 12.
@@ -45,3 +36,18 @@ pub const Ticks = struct {
         return self.ms == 0;
     }
 };
+
+/// Monotonic microseconds, for timing work too short for Ticks; 0 if the counter can't be read.
+pub fn microsecondsNow() u64 {
+    return impl.microsecondsNow();
+}
+
+/// UTC; 0 if the clock can't be read, which no caller's date ever is.
+pub fn unixSecondsNow() i64 {
+    return impl.unixSecondsNow();
+}
+
+/// Null only on Linux, when the clock or the time zone can't be read.
+pub fn localNow() ?LocalTime {
+    return impl.localNow();
+}

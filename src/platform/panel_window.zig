@@ -13,11 +13,6 @@ pub const shownBounds = impl.shownBounds;
 pub const ownerOf = impl.ownerOf;
 pub const calcClientArea = impl.calcClientArea;
 pub const hitTestFrame = impl.hitTestFrame;
-/// X11 only: the main loop hands every X event, and each delivery that may be a panel's timer, here.
-pub const handleXEvent = impl.handleXEvent;
-pub const handleTimer = impl.handleTimer;
-/// X11 only: where panel timers go, once before any panel starts one.
-pub const setMailbox = impl.setMailbox;
 /// What panels make their windows with: Windows' module handle, nothing on X11.
 pub const Instance = impl.Instance;
 pub const PanelWindow = impl.PanelWindow;

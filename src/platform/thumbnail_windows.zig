@@ -2,6 +2,9 @@
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 const live_preview = @import("live_preview.zig");
+const text = @import("text.zig");
+
+const WindowId = window_id.WindowId;
 
 pub const Size = live_preview.Size;
 
@@ -11,16 +14,8 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// The pen that draws text into an OverlayBitmap.
-pub const penFor = impl.penFor;
 /// Once per process, before the first pair; Windows takes its window procedures, X11 nothing.
 pub const registerClasses = impl.registerClasses;
-/// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
-pub const sourceOf = impl.sourceOf;
-/// Asks for one pointer_leave when the pointer next leaves `window`; false if it couldn't be armed.
-pub const trackPointerLeave = impl.trackPointerLeave;
-/// One of the app's own windows as a WindowId, for code that keys on either kind.
-pub const idOf = impl.idOf;
 
 /// One of the app's own windows, as input arrives on it: an HWND, or an X11 window.
 pub const OwnWindow = impl.OwnWindow;
@@ -44,5 +39,25 @@ pub const CreateOptions = struct {
     /// Clicks go to whatever is beneath; the hover zoom is always so.
     is_click_through: bool,
     /// What `sourceOf` gives back for either window; null for none.
-    source: ?window_id.WindowId = null,
+    source: ?WindowId = null,
 };
+
+/// The pen that draws text into an OverlayBitmap.
+pub fn penFor(bitmap: *const OverlayBitmap) text.Pen {
+    return impl.penFor(bitmap);
+}
+
+/// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
+pub fn sourceOf(window: OwnWindow) ?WindowId {
+    return impl.sourceOf(window);
+}
+
+/// Asks for one pointer_leave when the pointer next leaves `window`; false if it couldn't be armed.
+pub fn trackPointerLeave(window: OwnWindow) bool {
+    return impl.trackPointerLeave(window);
+}
+
+/// One of the app's own windows as a WindowId, for code that keys on either kind.
+pub fn idOf(window: OwnWindow) WindowId {
+    return impl.idOf(window);
+}

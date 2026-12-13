@@ -21,4 +21,3 @@ pub const CaptureInput = union(enum) {
     /// WHEEL_DELTA per notch, positive away from the user.
     wheel: i16,
 };
-

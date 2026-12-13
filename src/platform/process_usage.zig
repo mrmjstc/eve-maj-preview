@@ -7,11 +7,6 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Null if the process can't be opened, e.g. once it has exited.
-pub const usageOf = impl.usageOf;
-/// At least 1.
-pub const logicalProcessorCount = impl.logicalProcessorCount;
-
 pub const Usage = struct {
     /// User and kernel time together; null if unreadable.
     cpu_time_ms: ?u64,
@@ -22,3 +17,13 @@ pub const Usage = struct {
 /// `init()` logs why, if it will never read anything; `deinit(allocator)`.
 /// `read(allocator, process_ids, bytes)`: fills each `bytes[i]` with `process_ids[i]`'s use, null where the OS or driver doesn't say.
 pub const VideoMemory = impl.VideoMemory;
+
+/// Null if the process can't be opened, e.g. once it has exited.
+pub fn usageOf(process_id: u32) ?Usage {
+    return impl.usageOf(process_id);
+}
+
+/// At least 1.
+pub fn logicalProcessorCount() u32 {
+    return impl.logicalProcessorCount();
+}

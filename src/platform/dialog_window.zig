@@ -9,13 +9,9 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// A message for when the window can't run at all, where the user will see it.
-pub const showError = impl.showError;
-/// X11 only: knots' event filter and wait, its window's timers from the main loop, and the main loop's turn the wait runs.
+/// X11 only: knots' event filter and wait.
 pub const filterEvent = impl.filterEvent;
 pub const waitForKnots = impl.waitForKnots;
-pub const handleTimer = impl.handleTimer;
-pub const setLoopWait = impl.setLoopWait;
 
 /// What the host sees of the window's input before knots does.
 pub const Input = union(enum) {
@@ -32,3 +28,8 @@ pub const Route = struct {
 
 /// One per configuration window, made with `init(route)`; its methods are the same on both systems.
 pub const DialogWindow = impl.DialogWindow;
+
+/// A message for when the window can't run at all, where the user will see it.
+pub fn showError(message: [*:0]const u8) void {
+    impl.showError(message);
+}

@@ -1,4 +1,5 @@
 //! Registering this executable as the evemajpreview:// handler for the current user: a registry URL class on Windows, a desktop entry on Linux.
+const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
@@ -8,4 +9,6 @@ const impl = switch (builtin.os.tag) {
 };
 
 /// Registers again whenever the handler points elsewhere, so a moved executable takes it back; logs its own failures.
-pub const ensureRegistered = impl.ensureRegistered;
+pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
+    impl.ensureRegistered(allocator, io);
+}
