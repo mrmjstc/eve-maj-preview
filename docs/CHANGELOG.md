@@ -24,6 +24,7 @@
 - Linux: evemajpreview:// links
 - Linux: Update Now and Auto-Update
 - Linux: tray icon on GNOME (AppIndicator) and Sway trays
+- Linux: debug log level opens a terminal showing the log
 
 ### Fixed
 - --config and --profile work on Linux

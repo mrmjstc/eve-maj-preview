@@ -637,7 +637,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | Module | Role |
 |---|---|
 | `arguments.zig` | *(pure)* The command line, parsed once into what `main.zig` acts on. |
-| `log.zig` | Buffered rotating file log, `Scoped(name)`, debug console. |
+| `log.zig` | Buffered rotating file log, `Scoped(name)`, debug console: on Linux a terminal window reading a named pipe (`platform/linux/debug_terminal.zig`), unless the app was started from a terminal. |
 | `crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
 | `palette.zig` | The app's colours, sizes and fonts; the GDI panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
 | `tray.zig` | Tray icon and menu. `tray/menu.zig` lists the menu's entries from App's state as it opens, and runs the one picked (`Commands`); its toggles run as hotkey actions through `App.commands().runGlobal`. `tray/windows.zig` shows the icon through `Shell_NotifyIconA` and the entries as a Win32 popup menu; `tray/x11.zig` registers a StatusNotifierItem (`tray/status_notifier.zig`) where a StatusNotifierWatcher runs (Plasma, GNOME's AppIndicator extension, waybar), its menu served as a dbusmenu numbered by `tray/menu_layout.zig` *(pure)* and the mark sent at each size a tray may draw it unscaled, registering again when the watcher restarts. Otherwise it docks an XEmbed icon into the desktop's system tray, docking again when a tray starts or restarts, and draws the entries with `panels/popup_menu.zig` in a clear window over the monitor, so a press beside the menu closes it. The app's mark, which it and the Map Panel's title bar draw, is `app_mark.zig`'s. |
