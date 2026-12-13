@@ -11,6 +11,7 @@ const slog = log.Scoped("window_scan");
 pub const HAS_CLASS_NAMES = true;
 pub const MAX_CLASS_NAME_LENGTH = 64;
 pub const MAX_PATH_LENGTH = win32.MAX_PATH;
+pub const MAX_DISPLAY_TITLE_LENGTH = win32.WINDOW_TITLE_MAX_UNITS * 3;
 /// Far past any real desktop's few hundred top-level windows, so only a walk looping through a z-order change reaches it.
 const MAX_WALKED_WINDOWS = 10_000;
 
@@ -93,6 +94,10 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
 /// error.MissingWindowTitle for a window without one.
 pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
     return win32.getWindowTitle(window.toHwnd(), buffer);
+}
+
+pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
+    return win32.getWindowTitleUtf8(window.toHwnd(), buffer);
 }
 
 /// UTC Unix seconds; null if the process can't be queried.

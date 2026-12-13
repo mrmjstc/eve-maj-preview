@@ -1384,15 +1384,6 @@ pub fn processStartTime(process_id: DWORD) ?FILETIME {
     return created;
 }
 
-/// The file name alone, borrowing executable_path_buffer; null if its process can't be queried.
-pub fn windowExecutableName(hwnd: HWND, executable_path_buffer: *[MAX_PATH:0]u8) ?[]const u8 {
-    var process_id: DWORD = 0;
-    _ = GetWindowThreadProcessId(hwnd, &process_id);
-    if (process_id == 0) return null;
-    const path = queryProcessExecutablePath(process_id, executable_path_buffer) orelse return null;
-    return std.Io.Dir.path.basename(path);
-}
-
 /// Sets WS_EX_TRANSPARENT on a live window, so click_through applies without recreating it.
 pub fn setClickThroughStyle(hwnd: HWND, is_click_through: bool) void {
     const current = GetWindowLongPtrA(hwnd, GWL_EXSTYLE);

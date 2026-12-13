@@ -5,14 +5,17 @@ const connection_mod = @import("connection.zig");
 const proc = @import("../linux/proc.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
+const log = @import("../../log.zig");
 
 const Reports = window_scan.Reports;
 const WindowId = window_id.WindowId;
+const slog = log.Scoped("window_scan");
 
 pub const HAS_CLASS_NAMES = false;
 pub const MAX_CLASS_NAME_LENGTH = 64;
 /// Long enough for a Wine program's Windows path.
 pub const MAX_PATH_LENGTH = 4096;
+pub const MAX_DISPLAY_TITLE_LENGTH = 1024;
 
 /// Hears one window being renamed, minimized or closed; handleEvent reports what the X server sends for it.
 pub const ProcessWatch = struct {
@@ -119,6 +122,18 @@ pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
     const length = @min(name.item_count, buffer.len);
     @memcpy(buffer[0..length], name.bytes()[0..length]);
     return buffer[0..length];
+}
+
+/// Null for a window without a title, or an old WM_NAME that isn't UTF-8.
+pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
+    const text = title(window, buffer) catch |err| switch (err) {
+        error.MissingWindowTitle => return null,
+        error.MissingConnection => {
+            slog.warn("Failed to read a window's title: {}", .{err});
+            return null;
+        },
+    };
+    return if (std.unicode.utf8ValidateSlice(text)) text else null;
 }
 
 pub fn processStartSeconds(process_id: u32) ?i64 {

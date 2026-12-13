@@ -19,6 +19,7 @@
 - Linux: Require EVE Focus lets hotkeys reach other apps
 - Linux: app hotkeys and Return to Last App
 - Linux: the paste-upload hotkey copies the new paste's link
+- Linux: Pick Running Window for app hotkeys
 
 ### Fixed
 - --config and --profile work on Linux

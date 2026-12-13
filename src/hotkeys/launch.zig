@@ -104,7 +104,7 @@ fn findByExecutable(context_pointer: *anyopaque, window: WindowId) void {
     const context: *FindByExecutableContext = @ptrCast(@alignCast(context_pointer));
     if (context.found != null or !window_scan.isShown(window)) return;
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
-    const executable_name = executableName(window, &executable_path_buffer) orelse return;
+    const executable_name = window_scan.executableName(window, &executable_path_buffer) orelse return;
     if (std.ascii.eqlIgnoreCase(executable_name, context.executable_name)) context.found = window;
 }
 
@@ -116,16 +116,6 @@ fn findWindowByExecutable(executable_name: []const u8) ?WindowId {
         return null;
     };
     return context.found;
-}
-
-/// The program's file name without its folder; null if the process can't be queried.
-fn executableName(window: WindowId, buffer: *[window_scan.MAX_PATH_LENGTH:0]u8) ?[]const u8 {
-    const process_id = window_scan.processId(window);
-    if (process_id == 0) return null;
-    const path = window_scan.executablePath(process_id, buffer) orelse return null;
-    // A Wine program's is a Windows path, with backslashes even on Linux.
-    const name_start = if (std.mem.findLastAny(u8, path, "/\\")) |separator_index| separator_index + 1 else 0;
-    return path[name_start..];
 }
 
 /// Restored if it's minimized.
@@ -143,7 +133,7 @@ fn focusWindow(target: WindowId) void {
 fn foregroundAppIndex(apps: []const global_config.AppHotkey) ?usize {
     const foreground = WindowId.foreground() orelse return null;
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
-    const executable_name = executableName(foreground, &executable_path_buffer) orelse return null;
+    const executable_name = window_scan.executableName(foreground, &executable_path_buffer) orelse return null;
     for (apps, 0..) |app, index| {
         if (std.ascii.eqlIgnoreCase(app.executable_name, executable_name)) return index;
     }

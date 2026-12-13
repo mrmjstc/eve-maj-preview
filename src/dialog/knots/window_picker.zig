@@ -1,14 +1,15 @@
-//! The "Pick Running Window" dropdown that window filters and app hotkeys share: the open windows, scanned on request, until one is picked; main thread only.
+//! App Hotkeys' "Pick Running Window" dropdown: the open windows, scanned on request, until one is picked; main thread only.
 const std = @import("std");
-const builtin = @import("builtin");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
+const window_id = @import("../../platform/window_id.zig");
+const window_scan = @import("../../platform/window_scan.zig");
 const status_mod = @import("status.zig");
 const style = @import("style.zig");
 const lang = @import("../../lang/lang.zig");
 const log = @import("../../log.zig");
 
 const SelectInput = ui.component.SelectInput;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_knots");
 
 const PROMPT = "-- Select a running window --";
@@ -81,10 +82,8 @@ pub fn select(context: *ui.Frame, picker: *const ?Picker, key: ui.Key, index: us
 
 /// Sorted by executable name; everything borrows from `arena`.
 fn runningWindows(arena: std.mem.Allocator) ![]const RunningWindow {
-    // Windows' own scan; X11's windows have no class to filter by.
-    if (builtin.os.tag != .windows) return &.{};
     var scan: WindowScan = .{ .arena = arena };
-    _ = win32.EnumWindows(collectWindow, win32.ptrToLparam(&scan));
+    try window_scan.forEachTopLevel(&scan, collectWindow);
     if (scan.scan_error) |err| return err;
     std.sort.pdq(RunningWindow, scan.windows.items, {}, struct {
         fn lessThan(_: void, first: RunningWindow, second: RunningWindow) bool {
@@ -94,21 +93,23 @@ fn runningWindows(arena: std.mem.Allocator) ![]const RunningWindow {
     return scan.windows.items;
 }
 
-fn collectWindow(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-    const scan: *WindowScan = win32.lparamToPtr(WindowScan, lParam);
-    if (!win32.isWindowVisible(hwnd)) return win32.TRUE;
+fn collectWindow(context: *anyopaque, window: WindowId) void {
+    const scan: *WindowScan = @ptrCast(@alignCast(context));
+    if (scan.scan_error != null or !window_scan.isShown(window)) return;
 
-    var title_buffer: [win32.WINDOW_TITLE_MAX_UNITS * 3]u8 = undefined;
+    var title_buffer: [window_scan.MAX_DISPLAY_TITLE_LENGTH]u8 = undefined;
     // UTF-8, since the dialog's text, picked labels included, must be.
-    const title = win32.getWindowTitleUtf8(hwnd, &title_buffer) orelse return win32.TRUE;
-    var class_buffer: [64:0]u8 = undefined;
-    const class = win32.getClassName(hwnd, &class_buffer) orelse return win32.TRUE;
-    var executable_buffer: [win32.MAX_PATH:0]u8 = undefined;
-    const executable = win32.windowExecutableName(hwnd, &executable_buffer) orelse return win32.TRUE;
-    if (executable.len == 0) return win32.TRUE;
+    const title = window_scan.displayTitle(window, &title_buffer) orelse return;
+    if (title.len == 0) return;
+    var class_buffer: [window_scan.MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
+    // X11 windows have no class, so they're told apart by executable alone.
+    const class = if (window_scan.HAS_CLASS_NAMES) window_scan.className(window, &class_buffer) orelse return else "";
+    var executable_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
+    const executable = window_scan.executableName(window, &executable_buffer) orelse return;
+    if (executable.len == 0) return;
 
     for (scan.windows.items) |existing| {
-        if (std.mem.eql(u8, existing.class, class) and std.ascii.eqlIgnoreCase(existing.executable, executable)) return win32.TRUE;
+        if (std.mem.eql(u8, existing.class, class) and std.ascii.eqlIgnoreCase(existing.executable, executable)) return;
     }
     const entry: RunningWindow = .{
         .class = scan.arena.dupe(u8, class) catch |err| return stopScan(scan, err),
@@ -116,10 +117,8 @@ fn collectWindow(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL
         .title = scan.arena.dupe(u8, title) catch |err| return stopScan(scan, err),
     };
     scan.windows.append(scan.arena, entry) catch |err| return stopScan(scan, err);
-    return win32.TRUE;
 }
 
-fn stopScan(scan: *WindowScan, err: anyerror) win32.BOOL {
+fn stopScan(scan: *WindowScan, err: anyerror) void {
     scan.scan_error = err;
-    return win32.FALSE;
 }
