@@ -1,8 +1,8 @@
 //! Mouse button and wheel hotkeys through WH_MOUSE_LL; matches post hotkey events like keyboard_hook.zig's, from hook_thread.zig's thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const vk = @import("../platform/virtual_keys.zig");
-const input_state = @import("../platform/input_state.zig");
+const win32 = @import("../../platform/windows/win32.zig");
+const vk = @import("../../platform/virtual_keys.zig");
+const input_state = @import("../../platform/input_state.zig");
 const hook_bindings = @import("hook_bindings.zig");
 
 const HookBindings = hook_bindings.HookBindings;
@@ -20,7 +20,7 @@ var g_hook: HookBindings = .{
 /// Hook thread only: whether each button's current press was swallowed, so its release follows it like keyboard_hook.zig's keys.
 var g_swallowed_presses: std.EnumArray(Button, bool) = .initFill(false);
 
-/// For hooks.zig, which sends each binding to the hook that sees it.
+/// For windows.zig, which sends each binding to the hook that sees it.
 pub fn bindings() *HookBindings {
     return &g_hook;
 }

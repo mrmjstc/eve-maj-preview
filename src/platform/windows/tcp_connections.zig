@@ -1,6 +1,6 @@
 //! Windows' side of finding a process's TCP connections: the extended TCP table, which names each connection's process.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const tcp_connections = @import("../tcp_connections.zig");
 
 const Ipv4Address = tcp_connections.Ipv4Address;

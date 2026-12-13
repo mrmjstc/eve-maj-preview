@@ -1,6 +1,6 @@
 //! Windows' drag overlays: a layered window outlining the saved positions, and the hint box.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const win32 = @import("../../platform/windows/win32.zig");
 const gdi_overlay = @import("../../platform/windows/gdi_overlay.zig");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const topmost = @import("../../platform/windows/topmost.zig");
@@ -106,8 +106,8 @@ const GhostOverlay = struct {
             bounds.bottom = @max(bounds.bottom, group.rect.bottom);
         }
 
-        const width = bounds.right - bounds.left;
-        const height = bounds.bottom - bounds.top;
+        const width = bounds.width();
+        const height = bounds.height();
         if (width <= 0 or height <= 0) {
             self.hide();
             return;
@@ -148,7 +148,7 @@ const GhostOverlay = struct {
         };
         overlay.clear();
 
-        const font = font_cache.characterNameFont(&config.thumbnail, monitors.windowDpi(hwnd)) catch |err| {
+        const font = font_cache.characterNameFont(&config.thumbnail, win32.GetDpiForWindow(hwnd)) catch |err| {
             slog.err("Failed to get font for ghost overlay: {}", .{err});
             return;
         };
@@ -162,8 +162,8 @@ const GhostOverlay = struct {
         for (groups) |group| {
             const local_x = group.rect.left - bounds.left;
             const local_y = group.rect.top - bounds.top;
-            const rect_width: usize = @intCast(group.rect.right - group.rect.left);
-            const rect_height: usize = @intCast(group.rect.bottom - group.rect.top);
+            const rect_width: usize = @intCast(group.rect.width());
+            const rect_height: usize = @intCast(group.rect.height());
 
             pixel_buffer.drawRectOutline(overlay.canvas(), local_x, local_y, rect_width, rect_height, OUTLINE_THICKNESS, outline_color);
 

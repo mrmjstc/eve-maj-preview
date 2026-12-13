@@ -1,6 +1,6 @@
 //! Windows' event decoder: a window message decoded into a WindowEvent, and what the window procedure returns for one handled.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const window_event = @import("../window_event.zig");
 const geometry = @import("../../util/geometry.zig");
 

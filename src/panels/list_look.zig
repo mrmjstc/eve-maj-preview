@@ -156,6 +156,10 @@ pub const Line = struct {
     row_count: usize,
     /// A system's heading over those rows, rather than the rows themselves.
     is_heading: bool = false,
+
+    pub fn height(self: Line) i32 {
+        return self.bottom - self.top;
+    }
 };
 
 pub const LineSettings = struct {

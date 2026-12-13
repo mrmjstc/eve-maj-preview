@@ -1,6 +1,5 @@
 //! Monitor bounds and DPI lookups.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");
@@ -20,11 +19,6 @@ pub const MonitorBounds = struct { bounds: geometry.Rect, monitor: ?MonitorId };
 /// Falls back to the primary monitor's bounds, with a null monitor, if the lookup fails.
 pub fn nearestMonitorBounds(window: window_id.OwnWindow) MonitorBounds {
     return monitorBounds(.forWindow(window.windowId()));
-}
-
-/// DPI of whichever monitor a window currently sits on; queried live, nothing to invalidate.
-pub fn windowDpi(hwnd: win32.HWND) u32 {
-    return win32.GetDpiForWindow(hwnd);
 }
 
 /// `monitor`'s DPI, or the system DPI when there isn't one.

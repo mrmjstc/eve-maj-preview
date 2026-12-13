@@ -2,15 +2,13 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
-const live_preview = @import("../live_preview.zig");
+const geometry = @import("../../util/geometry.zig");
 
 const Connection = connection_mod.Connection;
-const Size = live_preview.Size;
-
-pub const Position = struct { x: i32, y: i32 };
+const Size = geometry.Size;
 
 /// Hidden until mapped; black until something draws into it, and reports its exposures and the pointer's presses, moves and leaving.
-pub fn create(connection: *const Connection, position: Position, size: Size, name: [*:0]const u8) !xlib.Window {
+pub fn create(connection: *const Connection, position: geometry.Point, size: Size, name: [*:0]const u8) !xlib.Window {
     const screen = xlib.XDefaultScreen(connection.display);
     var attributes: xlib.XSetWindowAttributes = .{
         .background_pixel = 0,

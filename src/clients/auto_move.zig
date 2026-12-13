@@ -99,7 +99,7 @@ pub const Verifier = struct {
                 continue;
             }
 
-            entry.last_seen_position = .{ .x = rect.left, .y = rect.top };
+            entry.last_seen_position = rect.topLeft();
             i += 1;
         }
     }

@@ -1,6 +1,6 @@
 //! Windows' HTTP: WinHTTP, which follows redirects and the system proxy, with each phase under a timeout.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const http_client = @import("../http_client.zig");
 const log = @import("../../log.zig");
 

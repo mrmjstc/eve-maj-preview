@@ -1,6 +1,6 @@
 //! Windows' side of process usage: GetProcessTimes and GetProcessMemoryInfo, and video memory from PDH's GPU Process Memory counters.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const process_usage = @import("../process_usage.zig");
 const log = @import("../../log.zig");
 

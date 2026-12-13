@@ -2,31 +2,32 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
-const win32 = @import("platform/win32.zig");
+const win32 = @import("platform/windows/win32.zig");
 const clock = @import("platform/clock.zig");
 const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
-const crash = @import("crash.zig");
+const crash = @import("platform/windows/crash.zig");
+const single_instance = @import("platform/windows/single_instance.zig");
+const splash = @import("platform/windows/splash.zig");
+const messages = @import("platform/windows/messages.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
+const waking_messages = @import("control/windows/waking_messages.zig");
 const config = @import("config.zig");
 const hooks = @import("hotkeys/hooks.zig");
-const hook_thread = @import("hotkeys/hook_thread.zig");
+const hook_thread = @import("hotkeys/windows/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
 const sound = @import("notifications/sound.zig");
-const ipc = @import("protocol/ipc.zig");
 const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const install = @import("update/install.zig");
-const splash = @import("splash.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
-const messages = @import("messages.zig");
 const events = @import("events.zig");
 const log = @import("log.zig");
 
@@ -86,7 +87,7 @@ fn mainImpl(init: std.process.Init) !void {
     // Before the mutex check, so commands work even when another instance is already running.
     if (parsed.protocol_url) |protocol_url| {
         slog.info("Protocol handler invoked: {s}", .{protocol_url});
-        return ipc.forwardToRunningInstance(protocol_url);
+        return single_instance.forwardToRunningInstance(protocol_url);
     }
 
     const instance_mutex = try claimSingleInstance(init.io, parsed.is_after_update) orelse return;
@@ -148,7 +149,11 @@ fn mainImpl(init: std.process.Init) !void {
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
-        app.wakeForMessage(&msg);
+        if (waking_messages.isPointerMove(msg.message)) {
+            app.wakeForPointerMove(if (msg.hwnd) |hwnd| .fromHwnd(hwnd) else null);
+        } else if (waking_messages.isWaking(msg.message)) {
+            app.wake();
+        }
         _ = win32.TranslateMessage(&msg);
         _ = win32.DispatchMessageA(&msg);
     }
@@ -171,7 +176,7 @@ fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
         slog.info("Another instance of EVE-Maj Preview is already running", .{});
         return error.AlreadyRunning;
     };
-    try ipc.send(hwnd, url.OPEN_CONFIG_URL);
+    try single_instance.send(hwnd, url.OPEN_CONFIG_URL);
     return null;
 }
 
@@ -191,20 +196,20 @@ fn waitForReplacedInstance(instance_mutex: win32.HANDLE) !win32.HANDLE {
 /// Polls because the other instance may hold the mutex but still be starting up, e.g. when the installer launches both at once.
 fn waitForInstanceWindow(io: std.Io) ?win32.HWND {
     for (0..INSTANCE_WAIT_ATTEMPTS) |_| {
-        if (ipc.findExistingInstance()) |hwnd| return hwnd;
+        if (single_instance.findExistingInstance()) |hwnd| return hwnd;
         std.Io.sleep(io, .fromMilliseconds(INSTANCE_WAIT_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the running instance's window: {}", .{err});
             return null;
         };
     }
-    return ipc.findExistingInstance();
+    return single_instance.findExistingInstance();
 }
 
 /// The hidden window whose WM_TIMER drives the app; never shown, so its class's cursor never shows either.
 fn createTimerWindow() !win32.HWND {
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
-    try gdi_overlay.registerWindowClass(instance, timerWindowProc, ipc.MAIN_WINDOW_CLASS, null);
-    const hwnd = win32.CreateWindowExA(0, ipc.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return error.CreateWindowFailed;
+    try gdi_overlay.registerWindowClass(instance, timerWindowProc, single_instance.MAIN_WINDOW_CLASS, null);
+    const hwnd = win32.CreateWindowExA(0, single_instance.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return error.CreateWindowFailed;
     // An elevated instance otherwise never receives commands from an unelevated second launch or browser link.
     if (!win32.toBool(win32.ChangeWindowMessageFilterEx(hwnd, win32.WM_COPYDATA, win32.MSGFLT_ALLOW, null))) {
         slog.warn("Failed to let commands through to an elevated instance, so protocol links and second launches may not reach it: error {d}", .{win32.GetLastError()});
@@ -340,7 +345,12 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
-            run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
+            const copy_data = win32.lparamToPtr(win32.COPYDATASTRUCT, lParam);
+            const text = single_instance.receivedUrl(copy_data) orelse {
+                slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
+                return 0;
+            };
+            run.handleText(app, text);
             return 0;
         },
         win32.WM_ENDSESSION => {

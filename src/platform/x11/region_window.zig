@@ -44,7 +44,7 @@ pub const RegionWindow = struct {
     pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         self.hide();
-        self.window = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.width(), .height = rect.height() }, "EVE-Maj Preview region", .popup);
+        self.window = try .create(connection, rect.topLeft(), rect.size(), "EVE-Maj Preview region", .popup);
         self.handler = handler;
         g_open = self;
     }

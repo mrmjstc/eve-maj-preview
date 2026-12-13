@@ -1,5 +1,5 @@
 //! A process's priority class and power throttling.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const process_priority = @import("../process_priority.zig");
 
 const Priority = process_priority.Priority;

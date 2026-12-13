@@ -97,8 +97,8 @@ pub const Overview = struct {
             max_y = @max(max_y, center[1]);
         }
         // Stretched to the area rather than kept in proportion, which fits about a dozen more names at the default size.
-        const scale_x = @max(1, @as(f32, @floatFromInt(self.area.right - self.area.left - 2 * MARGIN))) / (max_x - min_x);
-        const scale_y = @max(1, @as(f32, @floatFromInt(self.area.bottom - self.area.top - 2 * MARGIN))) / (max_y - min_y);
+        const scale_x = @max(1, @as(f32, @floatFromInt(self.area.width() - 2 * MARGIN))) / (max_x - min_x);
+        const scale_y = @max(1, @as(f32, @floatFromInt(self.area.height() - 2 * MARGIN))) / (max_y - min_y);
         const left: f32 = @floatFromInt(self.area.left + MARGIN);
         const top: f32 = @floatFromInt(self.area.top + MARGIN);
         for (&self.bubbles, centers) |*bubble, center| {

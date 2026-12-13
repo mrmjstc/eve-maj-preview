@@ -29,7 +29,7 @@ pub fn frameRect(window: WindowId) ?geometry.Rect {
 
 pub fn clientSize(window: WindowId) ?geometry.Size {
     const rect = displays.windowRect(window.toInt()) orelse return null;
-    return .{ .width = rect.width(), .height = rect.height() };
+    return rect.size();
 }
 
 pub fn requestClose(window: WindowId) !void {

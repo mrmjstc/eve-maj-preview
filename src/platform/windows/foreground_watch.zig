@@ -1,5 +1,5 @@
 //! The foreground's changes, through an EVENT_SYSTEM_FOREGROUND WinEvent hook.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const foreground_watch = @import("../foreground_watch.zig");
 const window_id = @import("../window_id.zig");
 

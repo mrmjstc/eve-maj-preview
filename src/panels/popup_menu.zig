@@ -187,7 +187,7 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
     }
     for (rows, 0..) |*row, index| {
         const cell = grid.cell(index);
-        const middle = cell.top + @divTrunc(cell.bottom - cell.top, 2);
+        const middle = cell.top + @divTrunc(cell.height(), 2);
         if (row.has_rule_below) pixel_buffer.fillBox(canvas, .{
             .left = cell.left,
             .top = cell.bottom - 1,
@@ -205,8 +205,8 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
             const columns = accentColumns(writer, rows);
             for (rows, 0..) |*row, index| {
                 const cell = grid.cell(index);
-                const y = cell.top + @divTrunc(cell.bottom - cell.top - text.name_height, 2);
-                drawListRow(writer, row, cell.left + popup_look.POPUP_TEXT_INSET, y, cell.right - cell.left - 2 * popup_look.POPUP_TEXT_INSET, columns);
+                const y = cell.top + @divTrunc(cell.height() - text.name_height, 2);
+                drawListRow(writer, row, cell.left + popup_look.POPUP_TEXT_INSET, y, cell.width() - 2 * popup_look.POPUP_TEXT_INSET, columns);
             }
         },
         .menu, .menu_without_checks => {
@@ -221,7 +221,7 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
 fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Rect, arrow_room: i32, kind: Kind) void {
     const text = fonts.chrome;
     const left = cell.left + menuTextLeft(row.role, kind);
-    const height = cell.bottom - cell.top;
+    const height = cell.height();
     if (row.role == .heading) {
         writer.select(fonts.heading);
         _ = writer.drawFitted(row.text.slice(), left, cell.top + @divTrunc(height - text.small_height, 2), popup_look.MENU_MUTED, cell.right - popup_look.MENU_RIGHT_INSET - left);

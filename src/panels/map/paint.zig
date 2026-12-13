@@ -452,7 +452,7 @@ pub const Painter = struct {
         look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
 
         writer.select(text.name_font);
-        const y = box.top + @divTrunc(box.bottom - box.top - text.name_height, 2);
+        const y = box.top + @divTrunc(box.height() - text.name_height, 2);
         const left = box.left + look.SEARCH_TEXT_INSET;
         const right = box.right - look.TOGGLE_PADDING_X;
         const open = if (self.state.search) |*shown| shown else {
@@ -580,7 +580,7 @@ pub const Painter = struct {
         look.drawTitleCard(canvas, title_box, if (is_title_lit) accent else null);
         const title_x = title_box.left + look.TITLE_PADDING_X;
         // Centred, as the card grows when the metric bar drops below it.
-        const title_y = title_box.top + @divTrunc(title_box.bottom - title_box.top - fonts.heading_height, 2);
+        const title_y = title_box.top + @divTrunc(title_box.height() - fonts.heading_height, 2);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
         look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region);
 
@@ -615,7 +615,7 @@ pub const Painter = struct {
             const label = text_mod.metricLabel(metric_segments.shownMetric(segment, map_settings.metric));
             const label_color = segmented.labelColor(self.segmentState(segment, picked_segment), accent);
             // Centred, as each segment is sized for its label in semibold.
-            const label_x = box.left + @divTrunc(box.right - box.left - writer.width(label), 2);
+            const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
             writer.draw(label, label_x, centredTop(box, name_height), label_color);
         }
         if (chrome.span_bar.right > chrome.span_bar.left) {
@@ -623,7 +623,7 @@ pub const Painter = struct {
                 const state = self.spanState(span);
                 writer.select(if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
                 const label = text_mod.spanLabel(span);
-                const label_x = box.left + @divTrunc(box.right - box.left - writer.width(label), 2);
+                const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
                 writer.draw(label, label_x, centredTop(box, name_height), segmented.labelColor(state, accent));
             }
         }
@@ -983,7 +983,7 @@ pub const Painter = struct {
             const shown_campaigns = campaigns orelse continue;
             const campaign = shown_campaigns.soonestIn(node.system) orelse continue;
             // A timed name's box is two lines tall, the timer on the second.
-            self.drawName(bitmap, writer, text_mod.timerText(campaign, scene.now_seconds).slice(), label.left, label.top + @divTrunc(label.bottom - label.top, 2), look.SOV_TIMER);
+            self.drawName(bitmap, writer, text_mod.timerText(campaign, scene.now_seconds).slice(), label.left, label.top + @divTrunc(label.height(), 2), look.SOV_TIMER);
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
             const label = exit.label orelse continue;
@@ -1104,7 +1104,7 @@ pub const Painter = struct {
             .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
             .lit_row = self.litPopupRow(),
             .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,
-            .row_height = if (is_searching) popup_look.rowHeightForBox(search_box.bottom - search_box.top) else null,
+            .row_height = if (is_searching) popup_look.rowHeightForBox(search_box.height()) else null,
         };
         var submenu_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
         var nested_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
@@ -1211,7 +1211,7 @@ fn legendBox(writer: *Writer, legends: []const text_mod.Legend, areas: look.Area
     var top = area.bottom - look.CARD_MARGIN - box_height;
     if (left + box_width > avoid.left and top + box_height > avoid.top) top = @min(top, avoid.top - look.CARD_GAP - box_height);
     if (legends.len == 0 or top < area.top or left + box_width > area.right) return null;
-    return .{ .left = left, .top = top, .right = left + box_width, .bottom = top + box_height };
+    return .fromSized(.{ .left = left, .top = top, .width = box_width, .height = box_height });
 }
 
 /// Its uppercase heading, its ramp, then its rows: a swatch, a name, and any value flush right.
@@ -1299,7 +1299,7 @@ fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *cons
     const middle = @divTrunc(toggle_bar.left + toggle_bar.right, 2);
     const left = std.math.clamp(middle - @divTrunc(size.x, 2), area.left, @max(area.left, area.right - size.x));
     const top = @max(area.top, toggle_bar.top - 2 * look.CARD_GAP - size.y);
-    drawTextBox(bitmap, writer, &tooltip, .{ .left = left, .top = top, .right = left + size.x, .bottom = top + size.y }, fonts, shape);
+    drawTextBox(bitmap, writer, &tooltip, .fromSized(.{ .left = left, .top = top, .width = size.x, .height = size.y }), fonts, shape);
 }
 
 /// A tooltip's title, its accent and aside, then each line, its label in a column of its own; `tooltip` has a title.
@@ -1382,7 +1382,7 @@ fn tooltipTitleFont(tooltip: *const text_mod.Tooltip, fonts: MapFonts) Font {
 }
 
 fn centredTop(box: Rect, height: i32) i32 {
-    return box.top + @divTrunc(box.bottom - box.top - height, 2);
+    return box.top + @divTrunc(box.height() - height, 2);
 }
 
 /// A dark outline, so a name stays readable across the gates running behind it; the systems' names come from LabelSprites, which draws them this way.

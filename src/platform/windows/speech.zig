@@ -1,6 +1,6 @@
 //! Windows' spoken alerts: SAPI's SpVoice, driven through its IDispatch interface.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const HRESULT = win32.HRESULT;

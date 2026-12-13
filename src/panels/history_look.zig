@@ -142,7 +142,7 @@ pub fn layOutChips(widths: [CATEGORY_COUNT]i32, panel_width: i32, top: i32) Chip
             x = CHIPS_PADDING_X;
             y += CHIP_HEIGHT + CHIP_GAP;
         }
-        chip.* = .{ .left = x, .top = y, .right = x + width, .bottom = y + CHIP_HEIGHT };
+        chip.* = .fromSized(.{ .left = x, .top = y, .width = width, .height = CHIP_HEIGHT });
         x += width + CHIP_GAP;
     }
     layout.bottom = y + CHIP_HEIGHT + CHIPS_PADDING_BOTTOM + 1;

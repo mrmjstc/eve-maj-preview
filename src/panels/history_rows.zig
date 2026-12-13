@@ -36,6 +36,10 @@ pub const StackedArea = struct {
     shows_timestamp: bool,
     /// When off, the first line takes the name colour rather than the lead's.
     shows_leads: bool,
+
+    pub fn width(self: StackedArea) i32 {
+        return self.right - self.left;
+    }
 };
 
 /// A History Panel row's fonts, and the heights of the lines they draw.
@@ -135,7 +139,7 @@ pub fn drawStacked(writer: *Writer, text: panel_chrome.Text, entries: []const hi
         writer.select(text.name_font);
     }
     if (message.len == 0) return;
-    _ = writer.drawFitted(message, area.left, area.top + text.name_height + area.line_gap, messageColor(notifications, entry), area.right - area.left);
+    _ = writer.drawFitted(message, area.left, area.top + text.name_height + area.line_gap, messageColor(notifications, entry), area.width());
 }
 
 /// Breaks after a name's comma where the line would pass `width`; the small font must be selected.

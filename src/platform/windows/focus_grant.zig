@@ -1,5 +1,5 @@
 //! Brings a window to the foreground from a hook-dispatched hotkey, borrowing WM_HOTKEY's foreground rights through an unreachable "conduit" hotkey, and can lock it there.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const vk = @import("../virtual_keys.zig");
 const log = @import("../../log.zig");
 

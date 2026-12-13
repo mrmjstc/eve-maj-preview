@@ -1,7 +1,7 @@
 //! Windows as shared code holds them, an HWND on Windows and an X11 Window on Linux, and what shared code asks of them.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
+const win32 = @import("windows/win32.zig");
 const geometry = @import("../util/geometry.zig");
 
 const impl = switch (builtin.os.tag) {

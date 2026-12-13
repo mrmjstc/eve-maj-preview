@@ -1,6 +1,6 @@
 //! Windows' folder watch: a change notification, signalled from a change until it's rearmed.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("folder_watch");

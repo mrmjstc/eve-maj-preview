@@ -1,6 +1,5 @@
 //! A normal panel window's title bar, drawn in its client area to match the configuration window's: the app's mark, the title and the window's buttons; main thread only.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
@@ -29,13 +28,6 @@ const GAP = 8;
 const FONT_SIZE = 14;
 
 pub const Button = enum { minimize, maximize, close };
-
-/// What a frame message did to the title bar.
-pub const Outcome = struct {
-    /// What the window procedure returns; null leaves the message to the window's own handling.
-    result: ?win32.LRESULT = null,
-    needs_redraw: bool = false,
-};
 
 /// What an event did to the title bar.
 pub const Reaction = struct {
@@ -78,32 +70,6 @@ pub const TitleBar = struct {
     pub fn hash(self: *const TitleBar, hasher: *std.hash.Wyhash, panel: *const PanelWindow) void {
         const state = [_]u8{ buttonCode(self.hovered), buttonCode(self.pressed), @intFromBool(panel.isMaximized()) };
         hasher.update(&state);
-    }
-
-    /// The window frame's messages, before the window's own handling of every message but WM_NCCALCSIZE.
-    pub fn handleFrameMessage(self: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) Outcome {
-        switch (msg) {
-            win32.WM_NCHITTEST => return .{ .result = hitTest(hwnd, wParam, lParam) },
-            win32.WM_NCMOUSEMOVE => {
-                // Windows' own button, as hitTest reports it, so Snap Layouts opens over it.
-                const is_over_maximize = wParam == @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON));
-                if (is_over_maximize and !self.is_tracking_frame_leave) self.is_tracking_frame_leave = win32.trackFrameMouseLeave(hwnd);
-                const needs_redraw = self.setHovered(if (is_over_maximize) .maximize else null);
-                return .{ .result = if (is_over_maximize) 0 else null, .needs_redraw = needs_redraw };
-            },
-            win32.WM_NCMOUSELEAVE => {
-                self.is_tracking_frame_leave = false;
-                return .{ .needs_redraw = isButton(self.hovered, .maximize) and self.setHovered(null) };
-            },
-            win32.WM_NCLBUTTONDOWN, win32.WM_NCLBUTTONDBLCLK => {
-                // Left to Windows, its press would draw its own button.
-                if (wParam != @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON))) return .{};
-                _ = win32.SetCapture(hwnd);
-                self.pressed = .maximize;
-                return .{ .result = 0, .needs_redraw = true };
-            },
-            else => return .{},
-        }
     }
 
     /// The client area's input, before the window's own handling.
@@ -156,6 +122,13 @@ pub const TitleBar = struct {
         _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
     }
 
+    /// Whether the hover changed.
+    pub fn setHovered(self: *TitleBar, button: ?Button) bool {
+        if (buttonCode(self.hovered) == buttonCode(button)) return false;
+        self.hovered = button;
+        return true;
+    }
+
     /// Lit as the configuration window's are: red under the cursor for close, lighter while held for the others.
     fn drawButton(self: *const TitleBar, canvas: pixel_buffer.Canvas, width: i32, button: Button, is_maximized: bool) void {
         const button_box = buttonBox(width, button);
@@ -174,26 +147,20 @@ pub const TitleBar = struct {
         const top = @divTrunc(HEIGHT - glyphs.SIZE, 2);
         glyphs.draw(canvas, glyph, left, top, if (is_hovered) palette.TEXT else palette.MUTED);
     }
-
-    /// Whether the hover changed.
-    fn setHovered(self: *TitleBar, button: ?Button) bool {
-        if (buttonCode(self.hovered) == buttonCode(button)) return false;
-        self.hovered = button;
-        return true;
-    }
 };
 
-/// Windows' frame, the bar's buttons, and the rest of the bar to drag the window by.
-fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
-    const frame_hit = panel_window.hitTestFrame(hwnd, wParam, lParam);
-    if (frame_hit != win32.HTCLIENT) return frame_hit;
-    var point: geometry.Point = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
-    _ = win32.ScreenToClient(hwnd, &point);
-    if (point.y >= HEIGHT) return win32.HTCLIENT;
-    var client: Rect = undefined;
-    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTCAPTION;
-    const button = buttonAt(client.right, point) orelse return win32.HTCAPTION;
-    return if (button == .maximize) win32.HTMAXBUTTON else win32.HTCLIENT;
+/// `width` is the window's client area's.
+pub fn buttonAt(width: i32, point: geometry.Point) ?Button {
+    if (point.y < 0 or point.y >= HEIGHT) return null;
+    for (std.enums.values(Button)) |button| {
+        if (buttonBox(width, button).containsPoint(point)) return button;
+    }
+    return null;
+}
+
+pub fn isButton(found: ?Button, button: Button) bool {
+    const present = found orelse return false;
+    return present == button;
 }
 
 fn click(panel: *const PanelWindow, button: Button) void {
@@ -204,15 +171,6 @@ fn click(panel: *const PanelWindow, button: Button) void {
     }
 }
 
-/// `width` is the window's client area's.
-fn buttonAt(width: i32, point: geometry.Point) ?Button {
-    if (point.y < 0 or point.y >= HEIGHT) return null;
-    for (std.enums.values(Button)) |button| {
-        if (buttonBox(width, button).containsPoint(point)) return button;
-    }
-    return null;
-}
-
 /// Flush with the bar's top and the window's right edge, close last.
 fn buttonBox(width: i32, button: Button) Rect {
     const from_right: i32 = switch (button) {
@@ -221,12 +179,7 @@ fn buttonBox(width: i32, button: Button) Rect {
         .close => 1,
     };
     const left = width - from_right * palette.CAPTION_BUTTON_WIDTH;
-    return .{ .left = left, .top = 0, .right = left + palette.CAPTION_BUTTON_WIDTH, .bottom = HEIGHT };
-}
-
-fn isButton(found: ?Button, button: Button) bool {
-    const present = found orelse return false;
-    return present == button;
+    return .fromSized(.{ .left = left, .top = 0, .width = palette.CAPTION_BUTTON_WIDTH, .height = HEIGHT });
 }
 
 /// 0 for none, so a hash or comparison never reads a null's undefined payload.

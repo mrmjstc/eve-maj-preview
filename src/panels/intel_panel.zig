@@ -262,7 +262,7 @@ const Content = struct {
         for (intel_look.RANGE_ORDER, layout.segments) |range, segment| {
             if (segmented.buttonFill(rangeState(window, range), accent)) |fill| segmented.fillButton(canvas, segment, fill);
         }
-        const small_y = bar.top + @divTrunc(bar.bottom - bar.top - small_height, 2);
+        const small_y = bar.top + @divTrunc(bar.height() - small_height, 2);
         writer.select(small_font);
         writer.draw(intel_look.RANGE_LABEL, intel_look.PADDING_X, small_y, palette.MUTED);
         const count_left = panel_width - intel_look.PADDING_X - count_width;
@@ -271,8 +271,8 @@ const Content = struct {
             const is_picked = range == picked;
             writer.select(if (is_picked) picked_font else label_font);
             const label = intel_look.rangeLabel(range);
-            const label_x = segment.left + @divTrunc(segment.right - segment.left - writer.width(label), 2);
-            writer.draw(label, label_x, segment.top + @divTrunc(segment.bottom - segment.top - writer.lineHeight(), 2), segmented.labelColor(rangeState(window, range), accent));
+            const label_x = segment.left + @divTrunc(segment.width() - writer.width(label), 2);
+            writer.draw(label, label_x, segment.top + @divTrunc(segment.height() - writer.lineHeight(), 2), segmented.labelColor(rangeState(window, range), accent));
         }
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
         return layout;
@@ -322,7 +322,7 @@ const Content = struct {
         const is_hovered = window.hovered_row == index;
         if (is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
         const is_old = now.elapsedSince(entry.timestamp) > intel_look.OLD_AFTER_MS;
-        const center_y = row_box.top + @divTrunc(row_box.bottom - row_box.top, 2);
+        const center_y = row_box.top + @divTrunc(row_box.height(), 2);
 
         writer.select(text.small_font);
         const small_height = writer.lineHeight();

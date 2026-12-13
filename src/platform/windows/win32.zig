@@ -1,6 +1,7 @@
 //! Win32 declarations and thin helpers over them; helpers report failure through their return value and leave logging to callers.
 const std = @import("std");
-const geometry = @import("../util/geometry.zig");
+const geometry = @import("../../util/geometry.zig");
+const strings = @import("../../util/strings.zig");
 
 pub const BOOL = c_int;
 pub const BYTE = u8;
@@ -228,7 +229,7 @@ pub const RECT = geometry.Rect;
 pub fn virtualScreenRect() RECT {
     const left = GetSystemMetrics(SM_XVIRTUALSCREEN);
     const top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-    return .{ .left = left, .top = top, .right = left + GetSystemMetrics(SM_CXVIRTUALSCREEN), .bottom = top + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    return .fromSized(.{ .left = left, .top = top, .width = GetSystemMetrics(SM_CXVIRTUALSCREEN), .height = GetSystemMetrics(SM_CYVIRTUALSCREEN) });
 }
 
 pub const USER_DEFAULT_SCREEN_DPI = geometry.DEFAULT_DPI;
@@ -1395,14 +1396,9 @@ pub fn shellRun(path: [*:0]const u8, parameters: ?[*:0]const u8, working_directo
     return @intFromPtr(result) > 32;
 }
 
-/// Whether `url` is http(s), so the shell opens it in a browser rather than running a file or another handler.
-pub fn isWebUrl(url: []const u8) bool {
-    return std.ascii.startsWithIgnoreCase(url, "https://") or std.ascii.startsWithIgnoreCase(url, "http://");
-}
-
-/// shellOpen for an unterminated web URL; false if it isn't isWebUrl, is too long to terminate, or the shell refuses it.
+/// shellOpen for an unterminated web URL; false if it isn't strings.isWebUrl, is too long to terminate, or the shell refuses it.
 pub fn shellOpenUrl(url: []const u8) bool {
-    if (!isWebUrl(url)) return false;
+    if (!strings.isWebUrl(url)) return false;
     var buffer: [1024]u8 = undefined;
     const terminated_url = std.mem.printSentinel(&buffer, "{s}", .{url}, 0) catch return false;
     return shellOpen(terminated_url.ptr, null);
@@ -1778,13 +1774,4 @@ pub fn xButton(mouse_data: DWORD) WORD {
 /// The signed wheel delta in the high word of MSLLHOOKSTRUCT's mouseData or WM_MOUSEWHEEL's wParam, 120 a notch, positive scrolling up.
 pub fn wheelDelta(mouse_data: DWORD) i16 {
     return @bitCast(@as(u16, @truncate(mouse_data >> 16)));
-}
-
-test "isWebUrl takes http and https links in any case, and nothing else" {
-    try std.testing.expect(isWebUrl("https://adashboard.info/intel"));
-    try std.testing.expect(isWebUrl("HTTP://example.com"));
-    try std.testing.expect(!isWebUrl("opened.cmd"));
-    try std.testing.expect(!isWebUrl("file:///C:/Windows/notepad.exe"));
-    try std.testing.expect(!isWebUrl("C:\\Windows\\notepad.exe"));
-    try std.testing.expect(!isWebUrl("https:"));
 }

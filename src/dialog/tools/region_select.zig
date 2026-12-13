@@ -584,11 +584,11 @@ pub const Overlay = struct {
 
         return .{
             .fields = .init(.{
-                .width = .{ .left = x, .top = y, .right = x + width, .bottom = y + height },
+                .width = .fromSized(.{ .left = x, .top = y, .width = width, .height = height }),
                 .height = .{ .left = x + width + gap, .top = y, .right = x + group_width, .bottom = y + height },
             }),
             .buttons = .init(.{
-                .save = .{ .left = x, .top = button_y, .right = x + width, .bottom = button_y + height },
+                .save = .fromSized(.{ .left = x, .top = button_y, .width = width, .height = height }),
                 .cancel = .{ .left = x + width + gap, .top = button_y, .right = x + group_width, .bottom = button_y + height },
             }),
         };

@@ -1,6 +1,6 @@
 //! Windows' clipboard, holding text as UTF-16.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     if (!win32.toBool(win32.OpenClipboard(null))) return null;

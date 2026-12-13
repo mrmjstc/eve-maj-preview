@@ -1,5 +1,5 @@
 //! WindowId's questions and requests, answered by Win32.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -30,7 +30,7 @@ pub fn frameRect(window: WindowId) ?geometry.Rect {
 pub fn clientSize(window: WindowId) ?geometry.Size {
     var rect: geometry.Rect = undefined;
     if (!win32.toBool(win32.GetClientRect(window.toHwnd(), &rect))) return null;
-    return .{ .width = rect.width(), .height = rect.height() };
+    return rect.size();
 }
 
 pub fn requestClose(window: WindowId) !void {

@@ -1,6 +1,6 @@
 //! Windows' matching files: FindFirstFileW, which filters by the pattern itself, so a folder of tens of thousands of logs lists quickly.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("matching_files");

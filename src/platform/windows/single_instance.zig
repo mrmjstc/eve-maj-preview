@@ -1,6 +1,6 @@
 //! Hands evemajpreview:// URLs from a second process to the running instance over WM_COPYDATA.
-const win32 = @import("../platform/win32.zig");
-const log = @import("../log.zig");
+const win32 = @import("win32.zig");
+const log = @import("../../log.zig");
 
 const slog = log.Scoped("protocol");
 

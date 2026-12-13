@@ -1,6 +1,6 @@
 //! The clocks clock.zig offers, read through Win32.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const clock = @import("../clock.zig");
 
 const LocalTime = clock.LocalTime;

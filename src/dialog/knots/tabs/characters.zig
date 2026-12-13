@@ -344,7 +344,7 @@ fn positionMap(context: *ui.Frame, character: CharacterRef) !void {
         const size = character.get("window_size");
         const width = if (size) |saved| saved.width else 0;
         const height = if (size) |saved| saved.height else 0;
-        const window_box = map.frame.box(.{ .left = position.x, .top = position.y, .right = position.x + width, .bottom = position.y + height });
+        const window_box = map.frame.box(.fromSized(.{ .left = position.x, .top = position.y, .width = width, .height = height }));
         const box: screen_math.Box = if (window_box[2] >= 1 and window_box[3] >= 1) window_box else .{ window_box[0], window_box[1], POSITION_MARKER_SIZE, POSITION_MARKER_SIZE };
         try map.addSavedPosition(context, box);
     }

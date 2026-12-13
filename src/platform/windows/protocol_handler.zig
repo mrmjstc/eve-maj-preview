@@ -1,6 +1,6 @@
 //! Windows' side of registering the evemajpreview:// handler: the current user's URL class in the registry.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("protocol_handler");

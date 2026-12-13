@@ -18,7 +18,7 @@ const LivePreview = live_preview_mod.LivePreview;
 const ThumbnailState = config_mod.ThumbnailState;
 const slog = log.Scoped("thumbnail");
 
-pub const Size = live_preview_mod.Size;
+const Size = geometry.Size;
 
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };

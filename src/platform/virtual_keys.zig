@@ -1,6 +1,5 @@
 //! Virtual-key codes, and the combined key+modifier value hotkeys are stored as, with its names and parsing.
 const std = @import("std");
-const win32 = @import("win32.zig");
 const keyboard_layout = @import("keyboard_layout.zig");
 const log = @import("../log.zig");
 
@@ -14,13 +13,13 @@ pub const VK_KANA: u32 = 0x15;
 pub const VK_KANJI: u32 = 0x19;
 pub const VK_CONVERT: u32 = 0x1C;
 pub const VK_NONCONVERT: u32 = 0x1D;
-pub const VK_SHIFT: u32 = win32.VK_SHIFT;
-pub const VK_CONTROL: u32 = win32.VK_CONTROL;
+pub const VK_SHIFT: u32 = 0x10;
+pub const VK_CONTROL: u32 = 0x11;
 /// Reserved/unassigned in the Windows VK table, so no physical key generates it.
 pub const VK_FOCUS_GRANT: u32 = 0xE8;
-pub const VK_MENU: u32 = win32.VK_MENU;
-pub const VK_LWIN: u32 = win32.VK_LWIN;
-pub const VK_RWIN: u32 = win32.VK_RWIN;
+pub const VK_MENU: u32 = 0x12;
+pub const VK_LWIN: u32 = 0x5B;
+pub const VK_RWIN: u32 = 0x5C;
 pub const VK_CLEAR: u32 = 0x0C;
 pub const VK_SPACE: u32 = 0x20;
 pub const VK_PRIOR: u32 = 0x21;

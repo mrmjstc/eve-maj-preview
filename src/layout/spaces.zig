@@ -56,7 +56,7 @@ pub fn rect(space: *const ThumbnailSpace) ?geometry.Rect {
     const y = space.y orelse return null;
     const width = space.width orelse return null;
     const height = space.height orelse return null;
-    return .{ .left = x, .top = y, .right = x + width, .bottom = y + height };
+    return .fromSized(.{ .left = x, .top = y, .width = width, .height = height });
 }
 
 /// The rectangle of a space that places thumbnails: enabled, with its region drawn.

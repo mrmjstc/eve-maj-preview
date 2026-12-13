@@ -14,6 +14,14 @@ pub const Size = extern struct {
     height: i32,
 };
 
+/// A rect given by its top-left corner and its size, for Rect.fromSized.
+pub const SizedRect = struct {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+};
+
 /// `right` and `bottom` exclusive.
 pub const Rect = extern struct {
     left: i32,
@@ -21,12 +29,24 @@ pub const Rect = extern struct {
     right: i32,
     bottom: i32,
 
+    pub fn fromSized(sized: SizedRect) Rect {
+        return .{ .left = sized.left, .top = sized.top, .right = sized.left + sized.width, .bottom = sized.top + sized.height };
+    }
+
     pub fn width(self: Rect) i32 {
         return self.right - self.left;
     }
 
     pub fn height(self: Rect) i32 {
         return self.bottom - self.top;
+    }
+
+    pub fn size(self: Rect) Size {
+        return .{ .width = self.width(), .height = self.height() };
+    }
+
+    pub fn topLeft(self: Rect) Point {
+        return .{ .x = self.left, .y = self.top };
     }
 
     pub fn center(self: Rect) Point {
@@ -84,7 +104,14 @@ const TEST_RECT: Rect = .{ .left = 10, .top = 20, .right = 110, .bottom = 70 };
 test "width, height and center measure from the left and top edges" {
     try testing.expectEqual(100, TEST_RECT.width());
     try testing.expectEqual(50, TEST_RECT.height());
+    try testing.expectEqual(Size{ .width = 100, .height = 50 }, TEST_RECT.size());
+    try testing.expectEqual(Point{ .x = 10, .y = 20 }, TEST_RECT.topLeft());
     try testing.expectEqual(Point{ .x = 60, .y = 45 }, TEST_RECT.center());
+}
+
+test "fromSized builds the rect that topLeft and size read back" {
+    const rect: Rect = .fromSized(.{ .left = 10, .top = 20, .width = 100, .height = 50 });
+    try testing.expectEqual(TEST_RECT, rect);
 }
 
 test "containsPoint excludes the right and bottom edges" {

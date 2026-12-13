@@ -2,11 +2,11 @@
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const window_id = @import("../window_id.zig");
-const live_preview = @import("../live_preview.zig");
+const geometry = @import("../../util/geometry.zig");
 
 const Connection = connection_mod.Connection;
 const OwnWindow = window_id.OwnWindow;
-const Size = live_preview.Size;
+const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
 /// XRender's 16.16 fixed point.

@@ -1,24 +1,13 @@
 //! Runs a forwarded protocol command in the running instance, through the same code as its hotkey or tray item.
-const win32 = @import("../platform/win32.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const activation = @import("../control/activation.zig");
 const knots_host = @import("../dialog/knots/host.zig");
-const ipc = @import("ipc.zig");
 const url = @import("url.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
 const slog = log.Scoped("protocol");
-
-/// For the main window's WM_COPYDATA.
-pub fn handleCopyData(app: *App, copy_data: *const win32.COPYDATASTRUCT) void {
-    const text = ipc.receivedUrl(copy_data) orelse {
-        slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
-        return;
-    };
-    handleText(app, text);
-}
 
 /// A URL another launch forwarded.
 pub fn handleText(app: *App, text: []const u8) void {

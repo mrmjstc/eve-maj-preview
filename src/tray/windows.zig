@@ -1,13 +1,13 @@
 //! Windows' notification-area icon, through Shell_NotifyIconA, and its right-click menu as a Win32 popup menu.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("../platform/windows/win32.zig");
 const clock = @import("../platform/clock.zig");
 const focus_grant = @import("../platform/windows/focus_grant.zig");
+const messages = @import("../platform/windows/messages.zig");
 const geometry = @import("../util/geometry.zig");
 const app_mod = @import("../app.zig");
 const knots_host = @import("../dialog/knots/host.zig");
 const menu_mod = @import("menu.zig");
-const messages = @import("../messages.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;

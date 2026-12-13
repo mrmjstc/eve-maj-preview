@@ -28,7 +28,7 @@ pub fn collect(allocator: std.mem.Allocator, config: *const Config, exclude_char
         const size = config.handPlacedSize(character_config.name);
         try raw.append(allocator, .{
             .name = character_config.name,
-            .rect = .{ .left = position.x, .top = position.y, .right = position.x + size.width, .bottom = position.y + size.height },
+            .rect = .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }),
         });
     }
 
@@ -89,7 +89,7 @@ test "characters saved at the same rect share one ghost, named in profile order"
     const size = config.handPlacedSize("Alpha");
     try testing.expectEqual(2, groups.len);
     try testing.expectEqualStrings("Alpha, Charlie", groups[0].names);
-    try testing.expectEqual(geometry.Rect{ .left = 10, .top = 20, .right = 10 + size.width, .bottom = 20 + size.height }, groups[0].rect);
+    try testing.expectEqual(geometry.Rect.fromSized(.{ .left = 10, .top = 20, .width = size.width, .height = size.height }), groups[0].rect);
     try testing.expectEqualStrings("Bravo", groups[1].names);
 }
 

@@ -1,6 +1,6 @@
 //! A file's read-only attribute.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 pub fn isReadOnly(allocator: std.mem.Allocator, _: std.Io, path: []const u8) !bool {
     const terminated_path = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);

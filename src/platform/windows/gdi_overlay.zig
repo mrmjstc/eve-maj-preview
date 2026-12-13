@@ -1,6 +1,6 @@
 //! GDI drawing into DIB-backed layered windows: the bitmap, text helpers, and the hint box.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const fonts = @import("../fonts.zig");
 const gdi_fonts = @import("gdi_fonts.zig");
 const topmost = @import("topmost.zig");
@@ -174,8 +174,8 @@ pub const HintBox = struct {
         const width: i32 = @intCast(content_width + box_padding * 2);
         const height: i32 = @intCast(content_height + box_padding * 2);
 
-        const x = bounds.left + @divTrunc((bounds.right - bounds.left) - width, 2);
-        const y = bounds.top + @divTrunc((bounds.bottom - bounds.top) - height, 2);
+        const x = bounds.left + @divTrunc((bounds.width()) - width, 2);
+        const y = bounds.top + @divTrunc((bounds.height()) - height, 2);
 
         if (self.hwnd) |hwnd| {
             _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, x, y, width, height, win32.SWP_NOACTIVATE);

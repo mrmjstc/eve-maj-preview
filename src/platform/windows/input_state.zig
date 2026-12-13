@@ -1,5 +1,5 @@
 //! What the keyboard and pointer hold right now, as Win32 reports it.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const vk = @import("../virtual_keys.zig");
 const geometry = @import("../../util/geometry.zig");
 

@@ -1,5 +1,5 @@
 //! MonitorId's lookups, answered by Win32.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const monitor_id = @import("../monitor_id.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");

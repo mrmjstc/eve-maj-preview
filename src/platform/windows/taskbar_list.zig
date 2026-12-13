@@ -1,5 +1,5 @@
 //! Explorer's taskbar list, through win32.zig's COM wrapper.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const window_id = @import("../window_id.zig");
 
 const WindowId = window_id.WindowId;

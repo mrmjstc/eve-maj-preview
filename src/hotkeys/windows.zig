@@ -3,9 +3,9 @@ const std = @import("std");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const scout = @import("../clients/scout.zig");
-const keyboard_hook = @import("keyboard_hook.zig");
-const mouse_hook = @import("mouse_hook.zig");
-const hook_bindings = @import("hook_bindings.zig");
+const keyboard_hook = @import("windows/keyboard_hook.zig");
+const mouse_hook = @import("windows/mouse_hook.zig");
+const hook_bindings = @import("windows/hook_bindings.zig");
 const log = @import("../log.zig");
 
 const FocusFilter = hook_bindings.FocusFilter;
@@ -20,7 +20,7 @@ pub const FocusSync = struct {
     pub fn sync(self: *FocusSync, is_required: bool, exempt_id: c_int, windows: []const scout.EveWindow) void {
         var filter: FocusFilter = .{ .is_required = is_required, .exempt_id = exempt_id };
         const is_complete = for (windows) |eve_window| {
-            if (!filter.add(eve_window.window.toHwnd())) break false;
+            if (!filter.add(eve_window.window)) break false;
         } else true;
         if (self.sent) |*sent| {
             if (sent.eql(&filter)) return;

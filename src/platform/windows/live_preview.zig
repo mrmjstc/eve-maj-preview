@@ -1,10 +1,10 @@
 //! Windows' live preview: a DWM thumbnail, which DWM keeps drawn by itself.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const window_id = @import("../window_id.zig");
-const live_preview = @import("../live_preview.zig");
+const geometry = @import("../../util/geometry.zig");
 
 const OwnWindow = window_id.OwnWindow;
-const Size = live_preview.Size;
+const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
 pub const NativeEvent = void;

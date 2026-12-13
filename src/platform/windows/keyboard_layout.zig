@@ -1,6 +1,6 @@
 //! What keys type on this thread's keyboard layout, as Win32 maps them.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const vk = @import("../virtual_keys.zig");
 
 const VK_MASK: u16 = 0xFF;

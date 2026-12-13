@@ -61,7 +61,7 @@ pub const MapPanel = struct {
     window: ?MapPanelWindow = null,
     visibility: panel_look.Visibility = .{},
     /// Windows' move loop, which it runs for the title bar.
-    panel_drag: drag.PanelDrag = .{},
+    panel_drag: impl.PanelDrag = .{},
     /// X11's drag by the title bar, which the panel runs itself; null while none is held.
     title_drag: ?drag.PointerDrag = null,
     feed: stats_feed.StatsFeed = .{},

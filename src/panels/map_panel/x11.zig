@@ -6,6 +6,9 @@ const map_panel_mod = @import("../map_panel.zig");
 const MapPanel = map_panel_mod.MapPanel;
 const WindowEvent = window_event.WindowEvent;
 
+/// X11 has no move loop: the panel drags itself, through MapPanel.title_drag.
+pub const PanelDrag = struct {};
+
 pub const Class = panel_window.PanelClass(MapPanel, map_panel_mod.WINDOW_CLASS_NAME, handleOwnEvent);
 
 fn handleOwnEvent(map_panel: *MapPanel, event: WindowEvent) bool {

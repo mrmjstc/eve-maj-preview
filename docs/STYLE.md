@@ -11,7 +11,7 @@ Every file follows this order:
 ```zig
 //! One sentence: what this module owns or does.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const folder_watch = @import("../platform/folder_watch.zig");
 const config_mod = @import("../config.zig");
 const lines = @import("lines.zig");
 const log = @import("../log.zig");
@@ -52,7 +52,7 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 
 - **Deviation: constants.** Upstream Zig uses `snake_case` for constants. This codebase uses `SCREAMING_SNAKE` for module-level values (numbers, strings, IDs) so they stand out from locals. Keep it consistent; don't mix. Local `const` inside a function stays `snake_case`.
 - **Deviation: style values.** `dialog/knots/style.zig`'s `Style` values and theme are named like what they style (`pub const section: Style`), not `SCREAMING_SNAKE`. The plain numbers and colours there still are (`CONTROL_HEIGHT`, `BORDER`).
-- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
+- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/windows/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
 - **Deviation: Win32 message parameters.** Parameters carrying a Win32 message or hook's raw values keep their Win32 names, `wParam`, `lParam` and `nCode`, wherever they're passed on (window procedures, hook and enum callbacks, and helpers they hand them to). Never `lparam` or `code`. Other parameters of those callbacks follow the normal rules (`hwnd`, `msg`, `id_object`).
 - **Import aliases** use the file stem (`lines`, `wire`, `scout`). Add `_mod` only when the bare stem would clash with a field, local, parameter, capture, or declaration in that file (`config_mod`, because `config` is a common field name). Don't add `_mod` pre-emptively. The one exception is `platform/virtual_keys.zig`, imported as `vk` after the Win32 term (`VK_*`).
 - **Allocators**: `allocator` for a general allocator, `arena` when the caller is expected to pass an arena and the callee never frees. Not `alloc` or `gpa`.
@@ -167,6 +167,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
 - **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either. A lookup returns that type, not a bare `?u16` (`Layout.nodeAt` returns a `NodeIndex`).
 - **JSON is parsed into structs** whose fields are the JSON's names, with `.ignore_unknown_fields = true` for other programs' replies, or `std.json.ArrayHashMap` for an object of arbitrary keys. A `std.json.Value` is for JSON whose shape isn't known, or that's changed rather than read: `config/`'s field-by-field reading and migrations.
+- **Rect extents** come from the type's methods: `rect.width()`, `rect.topLeft()`, `rect.size()`, and `Rect.fromSized` to build one from a corner and a size, never `rect.right - rect.left`. Any other type with edges gets its own `width()` and `height()`.
 - **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.
@@ -215,7 +216,7 @@ pub const FolderWatch = struct {
 
 ### Declarations
 
-- Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
+- Win32 declarations live in `platform/windows/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
 - Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/linux/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.

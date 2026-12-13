@@ -1,6 +1,6 @@
 //! Windows' Documents folder, as the shell resolves it.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("documents_folder");

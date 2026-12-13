@@ -55,7 +55,7 @@ pub const HoverZoom = struct {
         };
         const bounds = monitors.monitorBounds(thumbnail.windows.monitor()).bounds;
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
-        const size: window.Size = .{ .width = rect.width(), .height = rect.height() };
+        const size: geometry.Size = rect.size();
 
         self.live_preview = LivePreview.start(windows.picture(), thumbnail.source_window, size) catch |err| {
             slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });

@@ -1,9 +1,9 @@
 //! The thread the low-level keyboard and mouse hooks run on, so a busy main thread never delays system-wide input or gets the hooks removed by Windows.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const messages = @import("../messages.zig");
-const threads = @import("../util/threads.zig");
-const log = @import("../log.zig");
+const win32 = @import("../../platform/windows/win32.zig");
+const messages = @import("../../platform/windows/messages.zig");
+const threads = @import("../../util/threads.zig");
+const log = @import("../../log.zig");
 
 const slog = log.Scoped("hotkeys");
 

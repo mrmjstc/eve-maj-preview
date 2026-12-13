@@ -1,5 +1,5 @@
 //! GDI's fonts: the bundled faces registered for this process, and fonts made from a font setting.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const fonts = @import("../fonts.zig");
 const log = @import("../../log.zig");
 

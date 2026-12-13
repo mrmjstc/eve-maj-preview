@@ -2,13 +2,11 @@
 const std = @import("std");
 const geometry = @import("../util/geometry.zig");
 
-pub const SnapPosition = struct { x: i32, y: i32 };
-
 /// Moves a dragged window onto the saved position whose top-left corner is nearest by Chebyshev distance, within the threshold; later ones win ties.
 pub const Dock = struct {
     /// Where the window started; every candidate is measured from here.
-    from: SnapPosition,
-    position: SnapPosition,
+    from: geometry.Point,
+    position: geometry.Point,
     best_distance: i32,
 
     pub fn init(x: i32, y: i32, threshold: i32) Dock {
@@ -19,7 +17,7 @@ pub const Dock = struct {
         const distance: i32 = @intCast(@max(@abs(self.from.x - saved.left), @abs(self.from.y - saved.top)));
         if (distance > self.best_distance) return;
         self.best_distance = distance;
-        self.position = .{ .x = saved.left, .y = saved.top };
+        self.position = saved.topLeft();
     }
 };
 
@@ -59,7 +57,7 @@ pub const EdgeSnap = struct {
         }
     }
 
-    pub fn position(self: *const EdgeSnap) SnapPosition {
+    pub fn position(self: *const EdgeSnap) geometry.Point {
         return .{ .x = self.x, .y = self.y };
     }
 
@@ -79,8 +77,8 @@ pub const EdgeSnap = struct {
 };
 
 /// Each edge of a `width` x `height` window at (`x`, `y`) within `threshold` of the same edge of `bounds` moves onto it.
-pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: geometry.Rect) SnapPosition {
-    var snapped: SnapPosition = .{ .x = x, .y = y };
+pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: geometry.Rect) geometry.Point {
+    var snapped: geometry.Point = .{ .x = x, .y = y };
     if (@abs(x - bounds.left) < threshold) snapped.x = bounds.left;
     if (@abs(x + width - bounds.right) < threshold) snapped.x = bounds.right - width;
     if (@abs(y - bounds.top) < threshold) snapped.y = bounds.top;
@@ -97,43 +95,43 @@ fn rectOf(left: i32, top: i32, right: i32, bottom: i32) geometry.Rect {
 const SCREEN = rectOf(0, 0, 1920, 1080);
 
 /// Docks (`x`, `y`) against `saved` with a 10 px threshold.
-fn docked(x: i32, y: i32, saved: []const geometry.Rect) SnapPosition {
+fn docked(x: i32, y: i32, saved: []const geometry.Rect) geometry.Point {
     var dock: Dock = .init(x, y, 10);
     for (saved) |rect| dock.consider(rect);
     return dock.position;
 }
 
 test "a window within the threshold of a screen edge moves onto it" {
-    try testing.expectEqual(SnapPosition{ .x = 0, .y = 0 }, screenEdges(5, 9, 200, 100, 10, SCREEN));
-    try testing.expectEqual(SnapPosition{ .x = 1720, .y = 980 }, screenEdges(1715, 975, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 0, .y = 0 }, screenEdges(5, 9, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 1720, .y = 980 }, screenEdges(1715, 975, 200, 100, 10, SCREEN));
 }
 
 test "a window at or past the threshold from every screen edge stays put" {
-    try testing.expectEqual(SnapPosition{ .x = 10, .y = 500 }, screenEdges(10, 500, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 10, .y = 500 }, screenEdges(10, 500, 200, 100, 10, SCREEN));
 }
 
 test "docking takes the nearest saved corner within the threshold" {
     const saved = [_]geometry.Rect{ rectOf(100, 100, 300, 200), rectOf(108, 95, 308, 195) };
-    try testing.expectEqual(SnapPosition{ .x = 108, .y = 95 }, docked(106, 97, &saved));
-    try testing.expectEqual(SnapPosition{ .x = 100, .y = 100 }, docked(102, 101, &saved));
-    try testing.expectEqual(SnapPosition{ .x = 150, .y = 150 }, docked(150, 150, &saved));
+    try testing.expectEqual(geometry.Point{ .x = 108, .y = 95 }, docked(106, 97, &saved));
+    try testing.expectEqual(geometry.Point{ .x = 100, .y = 100 }, docked(102, 101, &saved));
+    try testing.expectEqual(geometry.Point{ .x = 150, .y = 150 }, docked(150, 150, &saved));
 }
 
 test "a window beside another lines its left edge up with the other's right" {
     var snap: EdgeSnap = .init(305, 120, 200, 100, 10);
     snap.toward(rectOf(100, 100, 300, 200));
-    try testing.expectEqual(SnapPosition{ .x = 300, .y = 120 }, snap.position());
+    try testing.expectEqual(geometry.Point{ .x = 300, .y = 120 }, snap.position());
 }
 
 test "a window that doesn't overlap another along the other axis isn't pulled in line" {
     var snap: EdgeSnap = .init(305, 500, 200, 100, 10);
     snap.toward(rectOf(100, 100, 300, 200));
-    try testing.expectEqual(SnapPosition{ .x = 305, .y = 500 }, snap.position());
+    try testing.expectEqual(geometry.Point{ .x = 305, .y = 500 }, snap.position());
 }
 
 test "across several rects each axis keeps the closest edge" {
     var snap: EdgeSnap = .init(305, 150, 200, 100, 10);
     snap.toward(rectOf(100, 100, 298, 200));
     snap.toward(rectOf(100, 100, 304, 200));
-    try testing.expectEqual(SnapPosition{ .x = 304, .y = 150 }, snap.position());
+    try testing.expectEqual(geometry.Point{ .x = 304, .y = 150 }, snap.position());
 }

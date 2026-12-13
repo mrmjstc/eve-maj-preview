@@ -39,7 +39,7 @@ pub const Layout = struct {
     /// `actions` left to right, at most MAX_BUTTONS of them.
     pub fn init(width: i32, actions: []const Action) Layout {
         const top = @divTrunc(HEIGHT - BUTTON_SIZE, 2);
-        const chevron: Rect = .{ .left = PADDING_LEFT, .top = top, .right = PADDING_LEFT + BUTTON_SIZE, .bottom = top + BUTTON_SIZE };
+        const chevron: Rect = .fromSized(.{ .left = PADDING_LEFT, .top = top, .width = BUTTON_SIZE, .height = BUTTON_SIZE });
         var layout: Layout = .{ .chevron = chevron, .title_left = chevron.right + TITLE_GAP, .content_right = width - PADDING_RIGHT };
         const count = @min(actions.len, MAX_BUTTONS);
         var right = width - PADDING_RIGHT;

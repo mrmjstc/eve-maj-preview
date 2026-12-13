@@ -11,7 +11,7 @@ const log = @import("../log.zig");
 
 const ThumbnailSet = set.ThumbnailSet;
 const ThumbnailWindow = window.ThumbnailWindow;
-const Size = window.Size;
+const Size = geometry.Size;
 const slog = log.Scoped("arrange");
 
 pub const Place = struct { position: config_mod.Position, size: Size };

@@ -1,6 +1,6 @@
 //! The app's own window messages, each kept unique here.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
+const win32 = @import("win32.zig");
 
 pub const WM_TRAYICON = win32.WM_USER + 1;
 /// Posted to the hotkey hook thread, with a request in lParam.

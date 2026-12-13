@@ -1,7 +1,6 @@
 //! A panel redrawn into a bitmap, shared by the client list, the History, Map and Intel panels and their menus: its window, font, bitmap and redraw skipping; on Windows a layered popup or a framed window, on X11 an ARGB window.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
 const fonts = @import("fonts.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
 const text = @import("text.zig");
@@ -237,7 +236,7 @@ pub const PanelWindow = struct {
     }
 
     /// setMinimumSize's size with Windows' frame around it, for WM_GETMINMAXINFO; null without a native frame.
-    pub fn minimumOuterSize(self: *const PanelWindow) ?geometry.Size {
+    pub fn minimumOuterSize(self: *const PanelWindow) ?Size {
         return self.impl.minimumOuterSize();
     }
 
@@ -255,19 +254,4 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
 /// The shown panels' rects, but `except`'s, for snapping to them; as many as `buffer` holds.
 pub fn shownBounds(except: OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
     return impl.shownBounds(except, buffer);
-}
-
-/// Windows only: a normal window's WM_NCCALCSIZE, which gives the caption's room to the client area.
-pub fn calcClientArea(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
-    return impl.calcClientArea(hwnd, wParam, lParam);
-}
-
-/// Windows only: a normal window's WM_NCHITTEST for its frame; HTCLIENT away from it.
-pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
-    return impl.hitTestFrame(hwnd, wParam, lParam);
-}
-
-/// Windows only: what attachOwner stored on `hwnd`, which must be an `Owner`; null before then and once the panel is torn down.
-pub fn ownerOf(comptime Owner: type, hwnd: win32.HWND) ?*Owner {
-    return impl.ownerOf(Owner, hwnd);
 }

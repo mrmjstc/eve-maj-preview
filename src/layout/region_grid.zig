@@ -33,8 +33,8 @@ const GridFit = struct {
 /// Grows from one full-region cell a column or row at a time, whichever gives the bigger cell.
 pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?RegionFitCap) RegionFitGrid {
     const cell_count: u32 = @intCast(@max(count, 1));
-    const region_width = region.right - region.left;
-    const region_height = region.bottom - region.top;
+    const region_width = region.width();
+    const region_height = region.height();
 
     // Under a cap both axes often tie; prefer the one with more room so a column or row fills first.
     const prefers_rows_on_tie = if (max_cell) |cap|

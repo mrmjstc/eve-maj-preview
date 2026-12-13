@@ -112,7 +112,7 @@ pub const PopupGrid = struct {
         const wanted_left = if (right_left + shape.width <= area.right) right_left else parent.left + SUBMENU_OVERLAP - shape.width;
         const left = std.math.clamp(wanted_left, area.left, @max(area.left, area.right - shape.width));
         const top = std.math.clamp(row_top - POPUP_PADDING, area.top, @max(area.top, area.bottom - shape.height));
-        const box: Rect = .{ .left = left, .top = top, .right = left + shape.width, .bottom = top + shape.height };
+        const box: Rect = .fromSized(.{ .left = left, .top = top, .width = shape.width, .height = shape.height });
         return .{
             .box = box,
             .row_count = row_count,
@@ -126,7 +126,7 @@ pub const PopupGrid = struct {
         const signed_index: i32 = @intCast(index);
         const left = self.box.left + POPUP_PADDING + @divTrunc(signed_index, self.rows_per_column) * self.column_width;
         const top = self.box.top + POPUP_PADDING + @mod(signed_index, self.rows_per_column) * self.row_height;
-        return .{ .left = left, .top = top, .right = left + self.column_width, .bottom = top + self.row_height };
+        return .fromSized(.{ .left = left, .top = top, .width = self.column_width, .height = self.row_height });
     }
 
     /// Searched linearly, so it agrees with `cell`.
@@ -163,12 +163,12 @@ pub fn tooltipBox(area: Rect, x: i32, y: i32, width: i32, height: i32) Rect {
     const top = if (below <= area.bottom) y + TOOLTIP_PADDING else y - TOOLTIP_PADDING - height;
     const clamped_left = std.math.clamp(left, area.left, @max(area.left, area.right - width));
     const clamped_top = std.math.clamp(top, area.top, @max(area.top, area.bottom - height));
-    return .{ .left = clamped_left, .top = clamped_top, .right = clamped_left + width, .bottom = clamped_top + height };
+    return .fromSized(.{ .left = clamped_left, .top = clamped_top, .width = width, .height = height });
 }
 
 /// A rounded box with a one-pixel border, as the dialog draws its tooltips, menus and cards.
 pub fn drawBorderedBox(canvas: pixel_buffer.Canvas, box: Rect, radius: usize, fill: u32, border: u32) void {
-    if (box.right - box.left < 2 or box.bottom - box.top < 2) return;
+    if (box.width() < 2 or box.height() < 2) return;
     pixel_buffer.fillRoundedBox(canvas, box, radius, border);
     pixel_buffer.fillRoundedBox(canvas, box.inset(1), radius -| 1, fill);
 }
@@ -190,7 +190,7 @@ pub fn drawSubmenuArrow(canvas: pixel_buffer.Canvas, right: i32, y: i32, arrow_c
 
 fn popupShape(area: Rect, row_count: usize, column_width: i32, row_height: i32) PopupShape {
     const signed_count: i32 = @intCast(@max(1, row_count));
-    const rows_that_fit = @max(1, @divTrunc(area.bottom - area.top - 2 * POPUP_PADDING, row_height));
+    const rows_that_fit = @max(1, @divTrunc(area.height() - 2 * POPUP_PADDING, row_height));
     const rows_per_column = @min(signed_count, rows_that_fit);
     const column_count = @divTrunc(signed_count - 1, rows_per_column) + 1;
     return .{
@@ -217,7 +217,7 @@ test "a popup too tall for its area runs on into another column" {
 
 test "rowHeightForBox gives a one-row popup the height asked for" {
     const grid: PopupGrid = .init(TEST_AREA, 100, 100, 1, 120, rowHeightForBox(24));
-    try testing.expectEqual(24, grid.box.bottom - grid.box.top);
+    try testing.expectEqual(24, grid.box.height());
 }
 
 test "a popup finds no row outside itself" {

@@ -76,7 +76,7 @@ fn liveWindow(session: *Session, character_name: []const u8) !LiveWindow {
     // A minimized window sits at the off-screen parking spot, not a real position.
     if (window.isMinimized()) return error.CharacterWindowIsMinimized;
     const rect = window.frameRect() orelse return error.GetWindowRectFailed;
-    return .{ .position = .{ .x = rect.left, .y = rect.top }, .size = .{ .width = rect.width(), .height = rect.height() } };
+    return .{ .position = rect.topLeft(), .size = rect.size() };
 }
 
 fn setWindowPositions(session: *Session, character_name: ?[]const u8, live_window: ?LiveWindow) !void {

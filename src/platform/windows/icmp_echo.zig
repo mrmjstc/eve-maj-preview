@@ -1,5 +1,5 @@
 //! Windows' side of ICMP echoes: IcmpSendEcho2, which signals an event once the reply, or the timeout, has been written.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const icmp_echo = @import("../icmp_echo.zig");
 const tcp_connections = @import("../tcp_connections.zig");
 const log = @import("../../log.zig");

@@ -1,6 +1,5 @@
 //! The running app: owns every long-lived subsystem, rebuilds them on a profile switch or Save, and runs each tick.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
 const documents_folder = @import("platform/documents_folder.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
@@ -69,7 +68,7 @@ pub const Instance = panel_window.Instance;
 /// Timed, not counted in ticks, so a slower scan interval doesn't stretch it.
 const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing happening, the tick only keeps up with the forced scan.
-const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
+const IDLE_TICK_INTERVAL_MS: u32 = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
 /// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
 const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
@@ -160,7 +159,7 @@ pub const App = struct {
     /// Borrows from pending_profile_buffer.
     pending_profile: ?[]const u8 = null,
     last_forced_scan: clock.Ticks = .{},
-    tick_interval_ms: win32.UINT = 0,
+    tick_interval_ms: u32 = 0,
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
     last_wake: clock.Ticks = .{},
     last_travel_check: clock.Ticks = .{},
@@ -805,7 +804,7 @@ pub const App = struct {
         dialog.redraw();
     }
 
-    pub fn tickIntervalFor(self: *const App, window_count: usize) win32.UINT {
+    pub fn tickIntervalFor(self: *const App, window_count: usize) u32 {
         const now = clock.Ticks.now();
         return tick_pace.intervalFor(.{
             .has_windows = window_count > 0,
@@ -826,16 +825,16 @@ pub const App = struct {
         };
     }
 
-    /// Before the message loop dispatches `msg`.
-    pub fn wakeForMessage(self: *App, msg: *const win32.MSG) void {
-        if (!tick_pace.isWakingMessage(msg.message)) return;
+    /// The cursor moved, entered or left `over`; wakes like `wake` unless it's a panel's.
+    pub fn wakeForPointerMove(self: *App, over: ?window_id.OwnWindow) void {
         // The panels follow the cursor in their own window procedures, unlike thumbnails, whose hover zoom waits on the tick.
-        if (tick_pace.isPointerMove(msg.message) and self.isPanelWindow(msg.hwnd)) return;
+        if (over) |target| {
+            if (self.isPanelWindow(target)) return;
+        }
         self.wake();
     }
 
-    fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
-        const target: window_id.OwnWindow = .fromHwnd(hwnd orelse return false);
+    fn isPanelWindow(self: *const App, target: window_id.OwnWindow) bool {
         if (self.rebuilt.list_window) |*window| {
             if (window.panel.ownWindow() == target) return true;
         }

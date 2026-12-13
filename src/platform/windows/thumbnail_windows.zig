@@ -1,6 +1,6 @@
 //! Windows' thumbnail windows: two layered popups, the DWM preview's and the text overlay's, placed together through DeferWindowPos.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const monitor_id = @import("../monitor_id.zig");
@@ -17,7 +17,7 @@ const MonitorId = monitor_id.MonitorId;
 const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const OwnWindow = window_id.OwnWindow;
-const Size = thumbnail_windows.Size;
+const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
@@ -265,7 +265,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
             const suggested = win32.lparamToPtr(geometry.Rect, lParam);
-            handler.dpi_changed(.fromHwnd(hwnd), .{ .x = suggested.left, .y = suggested.top });
+            handler.dpi_changed(.fromHwnd(hwnd), suggested.topLeft());
             return 0;
         },
         else => {},

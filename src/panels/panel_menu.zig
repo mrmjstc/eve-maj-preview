@@ -185,7 +185,7 @@ pub const PanelMenu = struct {
     }
 
     fn drawRow(self: *const PanelMenu, canvas: Canvas, writer: *Writer, contents: *const Contents, row: Row, row_box: Rect, index: usize, fonts: Fonts) void {
-        const middle = row_box.top + @divTrunc(row_box.bottom - row_box.top, 2);
+        const middle = row_box.top + @divTrunc(row_box.height(), 2);
         const text_left = row_box.left + popup_look.MENU_TEXT_LEFT;
         const text_right = row_box.right - popup_look.MENU_RIGHT_INSET;
         const is_lit = if (self.hovered) |hit| std.meta.eql(hit, Hit{ .row = index }) else false;
@@ -221,13 +221,13 @@ pub const PanelMenu = struct {
                     writer.select(if (state == .picked) fonts.picked else fonts.label);
                     const label = panel_menu_look.orderLabel(order);
                     const label_width = writer.width(label);
-                    writer.draw(label, segment.left + @divTrunc(segment.right - segment.left - label_width, 2), middle - @divTrunc(writer.lineHeight(), 2), segmented.labelColor(state, contents.accent));
+                    writer.draw(label, segment.left + @divTrunc(segment.width() - label_width, 2), middle - @divTrunc(writer.lineHeight(), 2), segmented.labelColor(state, contents.accent));
                 }
             },
             .opacity => {
                 const track = self.layout.track;
                 drawLabel(writer, fonts.label, panel_menu_look.OPACITY_LABEL, text_left, middle, track.left, palette.TEXT);
-                const track_radius: usize = @intCast(@divTrunc(track.bottom - track.top, 2));
+                const track_radius: usize = @intCast(@divTrunc(track.height(), 2));
                 pixel_buffer.fillRoundedBox(canvas, track, track_radius, palette.BORDER);
                 const knob_x = panel_menu_look.knobX(track, contents.opacity);
                 var filled = track;

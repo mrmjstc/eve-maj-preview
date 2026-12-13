@@ -56,5 +56,5 @@ pub fn install(comptime Window: type, slot: *?Window, created: anyerror!Window, 
 
 /// Where a panel's settings section, with x, y, width and height, puts its window.
 pub fn windowRect(settings: anytype) geometry.Rect {
-    return .{ .left = settings.x, .top = settings.y, .right = settings.x + settings.width, .bottom = settings.y + settings.height };
+    return .fromSized(.{ .left = settings.x, .top = settings.y, .width = settings.width, .height = settings.height });
 }

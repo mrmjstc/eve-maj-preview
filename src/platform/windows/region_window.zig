@@ -1,6 +1,6 @@
 //! Windows' side of the region select's window: a topmost layered popup that takes the foreground, with the system's cursors.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");

@@ -1,6 +1,6 @@
 //! Entry point of the client simulator, which stands in for EVE clients so the app can be tested without the game.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
+const win32 = @import("platform/windows/win32.zig");
 const fleet_mod = @import("sim/fleet.zig");
 const client_window = @import("sim/client_window.zig");
 const window = @import("sim/window.zig");

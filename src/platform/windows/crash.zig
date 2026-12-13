@@ -1,7 +1,7 @@
 //! Crash reporting: fault and panic lines in eve-maj.log, and a minidump of the latest crash.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
-const log = @import("log.zig");
+const win32 = @import("win32.zig");
+const log = @import("../../log.zig");
 
 /// Overwritten on every crash, so a crash loop can't fill the disk; the crash line written just before creates its folder.
 const MINIDUMP_FILE_NAME = std.unicode.utf8ToUtf16LeStringLiteral(log.MINIDUMP_FILE_NAME);

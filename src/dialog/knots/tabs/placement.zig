@@ -493,8 +493,8 @@ fn dotColor(context: *ui.Frame, space_id: u32) ui.Color {
 fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
     const current = region.rect(window.session, space_id);
     const shown = if (current) |rect| try lang.format(context.arena(), "{width} \u{00D7} {height} at {x}, {y}", .{
-        .width = rect.right - rect.left,
-        .height = rect.bottom - rect.top,
+        .width = rect.width(),
+        .height = rect.height(),
         .x = rect.left,
         .y = rect.top,
     }) else lang.text("Not drawn yet");

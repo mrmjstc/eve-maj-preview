@@ -1,7 +1,7 @@
 //! Opening a link in the user's browser, or a folder in their file manager.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
+const strings = @import("../util/strings.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/shell.zig"),
@@ -11,7 +11,7 @@ const impl = switch (builtin.os.tag) {
 
 /// Only http(s) links, so a link can't run a file or another handler; doesn't log.
 pub fn openUrl(url: []const u8) !void {
-    if (!win32.isWebUrl(url)) return error.InvalidUrl;
+    if (!strings.isWebUrl(url)) return error.InvalidUrl;
     try impl.openUrl(url);
 }
 

@@ -1,5 +1,5 @@
-//! The Win32 declarations only the simulator uses, kept here so it adds nothing to platform/win32.zig.
-const win32 = @import("../platform/win32.zig");
+//! The Win32 declarations only the simulator uses, kept here so it adds nothing to platform/windows/win32.zig.
+const win32 = @import("../platform/windows/win32.zig");
 const geometry = @import("../util/geometry.zig");
 
 const BOOL = win32.BOOL;

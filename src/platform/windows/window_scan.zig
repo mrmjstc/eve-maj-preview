@@ -1,5 +1,5 @@
 //! Windows' side of finding client windows: walking the top-level windows, what each one is, and WinEvent hooks for renames, minimizes and closes.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
 const log = @import("../../log.zig");

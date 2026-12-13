@@ -1,6 +1,6 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const fonts = @import("../fonts.zig");
@@ -66,8 +66,8 @@ pub const PanelWindow = struct {
             win32.WS_POPUP,
             rect.left,
             rect.top,
-            rect.right - rect.left,
-            rect.bottom - rect.top,
+            rect.width(),
+            rect.height(),
             null,
             null,
             instance,
@@ -75,14 +75,14 @@ pub const PanelWindow = struct {
         ) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
-        return .{ .hwnd = hwnd, .allocator = allocator, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
+        return .{ .hwnd = hwnd, .allocator = allocator, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
     /// Painted on WM_PAINT through `paint`; `class_name`'s window procedure passes WM_NCCALCSIZE to calcClientArea.
     pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const width = client_rect.width();
         const height = client_rect.height();
-        const outer = outerSize(width, height, win32.dpiForPoint(.{ .x = client_rect.left, .y = client_rect.top }));
+        const outer = outerSize(width, height, win32.dpiForPoint(client_rect.topLeft()));
         const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
@@ -99,7 +99,7 @@ pub const PanelWindow = struct {
             .hwnd = hwnd,
             .allocator = allocator,
             .is_topmost = is_topmost,
-            .placed = .{ .x = client_rect.left, .y = client_rect.top },
+            .placed = client_rect.topLeft(),
             .width = width,
             .height = height,
             .native = .{ .settled = .{ .width = width, .height = height } },
@@ -308,7 +308,7 @@ pub const PanelWindow = struct {
 
     pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
         const rect = self.bounds() orelse return null;
-        return .{ .x = rect.left, .y = rect.top };
+        return rect.topLeft();
     }
 
     pub fn recordKey(self: *const PanelWindow) usize {
@@ -427,6 +427,7 @@ pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM
     return win32.HTTOP;
 }
 
+/// What attachOwner stored on `hwnd`, which must be an `Owner`; null before then and once the panel is torn down.
 pub fn ownerOf(comptime Owner: type, hwnd: win32.HWND) ?*Owner {
     const owner = win32.GetPropA(hwnd, OWNER_PROP) orelse return null;
     return @ptrCast(@alignCast(owner));

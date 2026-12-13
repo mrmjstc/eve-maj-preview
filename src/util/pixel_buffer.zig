@@ -153,10 +153,37 @@ const RowSpan = struct {
 };
 
 /// A rect's part inside a pixel buffer, and how thick its outline can be.
-const ClippedRect = struct { left: usize, top: usize, right: usize, bottom: usize, thickness: usize };
+const ClippedRect = struct {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    thickness: usize,
+
+    fn width(self: ClippedRect) usize {
+        return self.right - self.left;
+    }
+
+    fn height(self: ClippedRect) usize {
+        return self.bottom - self.top;
+    }
+};
 
 /// A box's part inside a pixel buffer, as pixel indices.
-const ClippedBox = struct { left: usize, top: usize, right: usize, bottom: usize };
+const ClippedBox = struct {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+
+    fn width(self: ClippedBox) usize {
+        return self.right - self.left;
+    }
+
+    fn height(self: ClippedBox) usize {
+        return self.bottom - self.top;
+    }
+};
 
 /// GDI text leaves alpha at 0, so non-black pixels still at 0 become opaque; alpha other drawing set is kept.
 pub fn fixTextAlphaRect(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize) void {
@@ -196,7 +223,7 @@ pub fn fillRect(canvas: Canvas, x: usize, y: usize, rect_width: usize, rect_heig
 /// Clipped to the canvas; an empty box draws nothing.
 pub fn fillBox(canvas: Canvas, box: Rect, argb: u32) void {
     const clipped = clippedBox(canvas, box) orelse return;
-    fillRect(canvas, clipped.left, clipped.top, clipped.right - clipped.left, clipped.bottom - clipped.top, argb);
+    fillRect(canvas, clipped.left, clipped.top, clipped.width(), clipped.height(), argb);
 }
 
 /// Corners anti-aliased as fillCircle; clipped to the canvas, keeping the corners that fall on it.
@@ -213,10 +240,10 @@ pub fn fillCornersRounded(canvas: Canvas, box: Rect, radius: usize, corners: Cor
 pub fn drawRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, color: u32) void {
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
     const line = clipped.thickness;
-    fillRect(canvas, clipped.left, clipped.top, clipped.right - clipped.left, line, color);
-    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.right - clipped.left, line, color);
-    fillRect(canvas, clipped.left, clipped.top, line, clipped.bottom - clipped.top, color);
-    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.bottom - clipped.top, color);
+    fillRect(canvas, clipped.left, clipped.top, clipped.width(), line, color);
+    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.width(), line, color);
+    fillRect(canvas, clipped.left, clipped.top, line, clipped.height(), color);
+    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.height(), color);
 }
 
 /// Like drawRectOutline, in `dash`-px dashes with gaps as long, each side starting from its top or left corner.
@@ -436,8 +463,8 @@ fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
 /// `edge_argb`: blended into the arcs' partly covered pixels.
 fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
     if (box.right <= box.left or box.bottom <= box.top) return;
-    const box_width: usize = @intCast(box.right - box.left);
-    const box_height: usize = @intCast(box.bottom - box.top);
+    const box_width: usize = @intCast(box.width());
+    const box_height: usize = @intCast(box.height());
     const corner_radius = @min(radius, @min(box_width, box_height) / 2);
     const corner: i32 = @intCast(corner_radius);
     const arc_radius: f32 = @floatFromInt(corner_radius);

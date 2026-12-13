@@ -1,6 +1,6 @@
 //! Secrets encrypted to the Windows account with DPAPI.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 pub const IS_ENCRYPTED = true;
 pub const FILE_PERMISSIONS: std.Io.File.Permissions = .default_file;

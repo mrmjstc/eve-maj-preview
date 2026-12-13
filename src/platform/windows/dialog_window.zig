@@ -1,5 +1,5 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
@@ -141,7 +141,7 @@ pub const DialogWindow = struct {
             slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
             return null;
         }
-        return .{ .x = rect.left, .y = rect.top };
+        return rect.topLeft();
     }
 };
 

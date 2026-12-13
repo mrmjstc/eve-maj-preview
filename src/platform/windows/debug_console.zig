@@ -1,5 +1,5 @@
 //! A console allocated for the app, whose GUI subsystem has none.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 /// Hidden rather than freed, since a reallocated console would get a handle std's cached one doesn't match; under the log's mutex.
 var g_has_console = false;

@@ -635,7 +635,7 @@ pub const ThumbnailSet = struct {
         errdefer thumbnail.render_cache.deinit();
         try self.renderThumbnail(&thumbnail);
         const is_shown = if (thumbnail.render_cache.settings) |settings| settings.show_thumbnail else false;
-        if (is_shown) windows.showOverlayAt(.{ .left = position.x, .top = position.y, .right = position.x + size.width, .bottom = position.y + size.height });
+        if (is_shown) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
 
         try self.addThumbnail(thumbnail);
 
@@ -647,6 +647,6 @@ pub const ThumbnailSet = struct {
             slog.warn("Failed to get the position of '{s}' to save it", .{thumbnail.character_name});
             return null;
         };
-        return .{ .name = thumbnail.character_name, .position = .{ .x = rect.left, .y = rect.top } };
+        return .{ .name = thumbnail.character_name, .position = rect.topLeft() };
     }
 };

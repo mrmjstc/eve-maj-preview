@@ -1,12 +1,12 @@
 //! Keyboard hotkeys through WH_KEYBOARD_LL, which unlike RegisterHotKey can bind a bare modifier; matches post hotkey events like mouse_hook.zig's, from hook_thread.zig's thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const mailbox_mod = @import("../platform/mailbox.zig");
-const vk = @import("../platform/virtual_keys.zig");
-const input_state = @import("../platform/input_state.zig");
+const win32 = @import("../../platform/windows/win32.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
+const vk = @import("../../platform/virtual_keys.zig");
+const input_state = @import("../../platform/input_state.zig");
 const hook_bindings = @import("hook_bindings.zig");
-const press_rules = @import("press_rules.zig");
-const events = @import("../events.zig");
+const press_rules = @import("../press_rules.zig");
+const events = @import("../../events.zig");
 
 const HookBindings = hook_bindings.HookBindings;
 
@@ -24,7 +24,7 @@ var g_last_passed_press_ms: std.atomic.Value(u32) = .init(0);
 /// Main thread only: given each combo the hook captures while the config dialog records; set by the dialog.
 pub var g_on_key_captured: ?*const fn (combo: u32) void = null;
 
-/// For hooks.zig, which sends each binding to the hook that sees it.
+/// For windows.zig, which sends each binding to the hook that sees it.
 pub fn bindings() *HookBindings {
     return &g_hook;
 }

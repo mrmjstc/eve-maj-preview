@@ -25,7 +25,7 @@ pub fn list(buffer: *[MAX_MONITORS]Monitor) []Monitor {
     var count: usize = 0;
     for (monitors[0..@intCast(monitor_count)]) |info| {
         if (count == buffer.len) break;
-        buffer[count] = .{ .name = info.name, .rect = .{ .left = info.x, .top = info.y, .right = info.x + info.width, .bottom = info.y + info.height } };
+        buffer[count] = .{ .name = info.name, .rect = .fromSized(.{ .left = info.x, .top = info.y, .width = info.width, .height = info.height }) };
         if (info.primary != 0) std.mem.swap(Monitor, &buffer[0], &buffer[count]);
         count += 1;
     }
@@ -72,7 +72,7 @@ pub fn workArea(rect: geometry.Rect) geometry.Rect {
     if (values.len < 4) return rect;
     const left: i32 = @intCast(values[0]);
     const top: i32 = @intCast(values[1]);
-    const area: geometry.Rect = .{ .left = left, .top = top, .right = left + @as(i32, @intCast(values[2])), .bottom = top + @as(i32, @intCast(values[3])) };
+    const area: geometry.Rect = .fromSized(.{ .left = left, .top = top, .width = @intCast(values[2]), .height = @intCast(values[3]) });
     return .{ .left = @max(rect.left, area.left), .top = @max(rect.top, area.top), .right = @min(rect.right, area.right), .bottom = @min(rect.bottom, area.bottom) };
 }
 
@@ -106,7 +106,7 @@ pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     var screen_y: c_int = 0;
     var child: xlib.Window = undefined;
     if (xlib.XTranslateCoordinates(connection.display, window, connection.root, 0, 0, &screen_x, &screen_y, &child) == 0) return null;
-    return .{ .left = screen_x, .top = screen_y, .right = screen_x + @as(i32, @intCast(width)), .bottom = screen_y + @as(i32, @intCast(height)) };
+    return .fromSized(.{ .left = screen_x, .top = screen_y, .width = @intCast(width), .height = @intCast(height) });
 }
 
 fn nearestTo(monitors: []const Monitor, point: geometry.Point) ?Monitor {

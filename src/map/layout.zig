@@ -131,8 +131,8 @@ pub const View = struct {
 
     /// So the map's edge can't pass the middle of the area, which leaves half the area to pan at full fit.
     fn clamped(self: View, area: Rect) View {
-        const reach_x = @as(f32, @floatFromInt(area.right - area.left)) * self.zoom / 2;
-        const reach_y = @as(f32, @floatFromInt(area.bottom - area.top)) * self.zoom / 2;
+        const reach_x = @as(f32, @floatFromInt(area.width())) * self.zoom / 2;
+        const reach_y = @as(f32, @floatFromInt(area.height())) * self.zoom / 2;
         return .{ .zoom = self.zoom, .pan_x = std.math.clamp(self.pan_x, -reach_x, reach_x), .pan_y = std.math.clamp(self.pan_y, -reach_y, reach_y) };
     }
 };
@@ -286,7 +286,7 @@ const RegionLabelSpot = struct {
             .inside_top => around.top + REGION_LABEL_GAP,
             .inside_bottom => around.bottom - REGION_LABEL_GAP - line_height,
         };
-        return .{ .left = left, .top = top, .right = left + width, .bottom = top + line_height };
+        return .fromSized(.{ .left = left, .top = top, .width = width, .height = line_height });
     }
 };
 
@@ -897,8 +897,8 @@ const Bounds = struct {
 
     /// Keeps the map's proportions, centred; a lone system sits in the middle.
     fn fitTo(self: Bounds, area: Rect) Fit {
-        const room_x: f32 = @floatFromInt(@max(1, area.right - area.left - 2 * MARGIN));
-        const room_y: f32 = @floatFromInt(@max(1, area.bottom - area.top - 2 * MARGIN));
+        const room_x: f32 = @floatFromInt(@max(1, area.width() - 2 * MARGIN));
+        const room_y: f32 = @floatFromInt(@max(1, area.height() - 2 * MARGIN));
         const span_x: f32 = @floatFromInt(self.max_x - self.min_x);
         const span_y: f32 = @floatFromInt(self.max_y - self.min_y);
         const scale_x = if (span_x > 0) room_x / span_x else std.math.inf(f32);
@@ -909,8 +909,8 @@ const Bounds = struct {
             .scale = scale,
             .origin_x = self.min_x,
             .origin_y = self.min_y,
-            .left = @as(f32, @floatFromInt(area.left)) + (@as(f32, @floatFromInt(area.right - area.left)) - span_x * scale) / 2,
-            .top = @as(f32, @floatFromInt(area.top)) + (@as(f32, @floatFromInt(area.bottom - area.top)) - span_y * scale) / 2,
+            .left = @as(f32, @floatFromInt(area.left)) + (@as(f32, @floatFromInt(area.width())) - span_x * scale) / 2,
+            .top = @as(f32, @floatFromInt(area.top)) + (@as(f32, @floatFromInt(area.height())) - span_y * scale) / 2,
             .center_x = centerOf(area.left, area.right),
             .center_y = centerOf(area.top, area.bottom),
         };
@@ -1419,7 +1419,7 @@ test "a label's shape gives it more lines and more room from its system" {
     layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .node_shapes = &.{.{ .line_count = 2, .clearance = 30 }} }, TEST_LINE_HEIGHT, 20);
     const label = layout.nodes[0].label.?;
     try testing.expectEqual(layout.nodes[0].y + 30, label.top);
-    try testing.expectEqual(2 * TEST_LINE_HEIGHT, label.bottom - label.top);
+    try testing.expectEqual(2 * TEST_LINE_HEIGHT, label.height());
 }
 
 test "a label keeps clear of what covers the map" {

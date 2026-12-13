@@ -1,5 +1,5 @@
 //! Keeps the settings window above the app's own topmost windows while it's open with Always on Top, as they raise themselves.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 /// The settings window while it's open and Always on Top; main thread only.
 var g_ceiling: ?win32.HWND = null;

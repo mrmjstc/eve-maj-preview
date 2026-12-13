@@ -1,6 +1,6 @@
 //! Opening links and folders through the Windows shell.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 pub fn openUrl(url: []const u8) !void {
     if (!win32.shellOpenUrl(url)) return error.OpenFailed;

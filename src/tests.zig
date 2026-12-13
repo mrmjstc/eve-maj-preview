@@ -51,6 +51,7 @@ test {
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
     _ = @import("control/tick_pace.zig");
+    _ = @import("control/windows/waking_messages.zig");
     _ = @import("diagnostics/recorder.zig");
     _ = @import("diagnostics/state_file.zig");
     _ = @import("dialog/knots/color_convert.zig");
@@ -138,7 +139,7 @@ test {
     _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/monitor_id.zig");
     _ = @import("platform/virtual_keys.zig");
-    _ = @import("platform/win32.zig");
+    _ = @import("platform/windows/win32.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/window_id.zig");
@@ -180,7 +181,7 @@ test {
 // Modules only Windows builds use, such as the low-level input hooks.
 test {
     if (builtin.os.tag == .windows) {
-        _ = @import("hotkeys/hook_bindings.zig");
+        _ = @import("hotkeys/windows/hook_bindings.zig");
     }
 }
 

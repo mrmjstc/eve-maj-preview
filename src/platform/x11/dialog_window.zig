@@ -71,7 +71,7 @@ pub const DialogWindow = struct {
         self.window = raw_window;
         self.mailbox = mailbox;
         if (displays.windowRect(raw_window)) |rect| {
-            self.roundCorners(.{ .width = rect.width(), .height = rect.height() });
+            self.roundCorners(rect.size());
         } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
         const point = position orelse self.placement orelse return;
         self.placement = null;
@@ -162,7 +162,7 @@ pub const DialogWindow = struct {
             slog.warn("Failed to read the configuration window's position", .{});
             return null;
         };
-        return .{ .x = rect.left, .y = rect.top };
+        return rect.topLeft();
     }
 
     pub fn filterEvent(self: *DialogWindow, event: *const anyopaque) bool {

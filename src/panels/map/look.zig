@@ -534,8 +534,8 @@ pub const Chrome = struct {
         const toggle_width = segmented.barWidth(&toggle_widths, TOGGLE_GAP, TOGGLE_DIVIDER_ROOM);
 
         // Centred alone, the span bar hanging off its right, so showing it moves neither bar.
-        const metric_centred = body.left + @divTrunc(body.right - body.left - metric_width, 2);
-        const toggle_centred = body.left + @divTrunc(body.right - body.left - toggle_width, 2);
+        const metric_centred = body.left + @divTrunc(body.width() - metric_width, 2);
+        const toggle_centred = body.left + @divTrunc(body.width() - toggle_width, 2);
         const legend_right = if (text.legend_width > 0) left + text.legend_width + CARD_GAP else left;
         // Kept left rather than pushing the legends up a row; a control's width to spare before the zoom controls, as crowding them reads as misplaced.
         const right_limit = areas.zoomStack().left - CARD_GAP - areas.card_height;
@@ -753,7 +753,7 @@ pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View) void
     while (y < area.bottom) : (y += GRID_SPACING) {
         var x = start_x;
         while (x < area.right) : (x += GRID_SPACING) {
-            pixel_buffer.fillBox(canvas, .{ .left = x, .top = y, .right = x + 1, .bottom = y + 1 }, GRID_DOT);
+            pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), GRID_DOT);
         }
     }
 }
@@ -827,7 +827,7 @@ pub fn drawZoomStack(canvas: pixel_buffer.Canvas, areas: Areas, hovered: ?MapCon
 /// A legend row's swatch, `line_height` tall around its middle: solid like a marker, or tinted inside a rim like an area.
 pub fn drawLegendSwatch(canvas: pixel_buffer.Canvas, left: i32, top: i32, line_height: i32, shade: u32, is_area: bool) void {
     const swatch_top = top + @divTrunc(line_height - LEGEND_SWATCH_SIZE, 2);
-    const swatch: Rect = .{ .left = left, .top = swatch_top, .right = left + LEGEND_SWATCH_SIZE, .bottom = swatch_top + LEGEND_SWATCH_SIZE };
+    const swatch: Rect = .fromSized(.{ .left = left, .top = swatch_top, .width = LEGEND_SWATCH_SIZE, .height = LEGEND_SWATCH_SIZE });
     if (is_area) {
         popup_look.drawBorderedBox(canvas, swatch, LEGEND_SWATCH_RADIUS, color.mix(shade, CONTROL_FILL, LEGEND_AREA_TINT_PERCENT), shade);
     } else {
@@ -879,7 +879,7 @@ pub fn clientTagBox(area: Rect, x: i32, y: i32, offset: i32, width: i32, height:
     for (0..2 * CLIENT_TAG_STEPS + 1) |attempt| {
         const distance: i32 = @intCast((attempt + 1) / 2);
         const top = if (attempt % 2 == 1) centred_top - distance * step else centred_top + distance * step;
-        const box: Rect = .{ .left = left, .top = top, .right = left + width, .bottom = top + height };
+        const box: Rect = .fromSized(.{ .left = left, .top = top, .width = width, .height = height });
         if (!area.contains(box)) continue;
         if (!layout.chipBox(box).overlapsAny(taken)) return box;
     }
@@ -1054,7 +1054,7 @@ fn drawPart(canvas: pixel_buffer.Canvas, from: [2]f32, unit_x: f32, unit_y: f32,
 
 /// Top right, narrowing with the map's `body` so the map keeps room.
 fn searchBox(body: Rect, card_height: i32) Rect {
-    const width = @min(SIDE_COLUMN_WIDTH, @divTrunc(body.right - body.left, 3));
+    const width = @min(SIDE_COLUMN_WIDTH, @divTrunc(body.width(), 3));
     const right = body.right - CARD_MARGIN;
     const top = body.top + CARD_MARGIN;
     return .{ .left = right - width, .top = top, .right = right, .bottom = top + card_height };
@@ -1117,11 +1117,11 @@ test "a rise in NPC kills is warm, a fall cool, and none quiet" {
 
 test "the search box spans the side column top right, and narrows with the map" {
     const wide: Areas = .init(sized(800, 600), 22, false);
-    try testing.expectEqual(SIDE_COLUMN_WIDTH, wide.search_box.right - wide.search_box.left);
+    try testing.expectEqual(SIDE_COLUMN_WIDTH, wide.search_box.width());
     try testing.expectEqual(wide.mapControlBox(.fit).right, wide.search_box.right);
     try testing.expectEqual(wide.body.top + CARD_MARGIN, wide.search_box.top);
     const narrow: Areas = .init(sized(300, 200), 22, false);
-    try testing.expectEqual(100, narrow.search_box.right - narrow.search_box.left);
+    try testing.expectEqual(100, narrow.search_box.width());
 }
 
 test "a body below a title bar moves the search box and the map's top down, and keeps its bottom" {

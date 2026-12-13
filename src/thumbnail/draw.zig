@@ -141,7 +141,7 @@ pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, tex
     const end_x = @min(start_x + text_width, canvas.width);
     if (end_x <= start_x or end_y <= start_y) return;
     const box: Rect = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
-    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.right - box.left, box.bottom - box.top }, .{ @intCast(canvas.width), @intCast(canvas.height) });
+    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.width(), box.height() }, .{ @intCast(canvas.width), @intCast(canvas.height) });
     // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
     pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);
 }

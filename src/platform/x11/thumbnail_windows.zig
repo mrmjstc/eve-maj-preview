@@ -23,7 +23,7 @@ const MonitorId = monitor_id.MonitorId;
 const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const OwnWindow = window_id.OwnWindow;
-const Size = thumbnail_windows.Size;
+const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
@@ -37,7 +37,7 @@ pub const Pair = struct {
         const connection = try currentConnection();
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
-        const position: popup_window.Position = .{ .x = options.x, .y = options.y };
+        const position: geometry.Point = .{ .x = options.x, .y = options.y };
         const picture = try popup_window.create(connection, position, options.size, title.ptr);
         errdefer popup_window.destroy(connection, picture);
         const overlay: ArgbWindow = try .create(connection, position, options.size, title.ptr, .popup);
@@ -92,13 +92,13 @@ pub const Pair = struct {
 
     pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMoveResizeWindow(connection.display, self.picture, rect.left, rect.top, dimensionOf(rect.right - rect.left), dimensionOf(rect.bottom - rect.top));
+        _ = xlib.XMoveResizeWindow(connection.display, self.picture, rect.left, rect.top, dimensionOf(rect.width()), dimensionOf(rect.height()));
         _ = xlib.XMapRaised(connection.display, self.picture);
     }
 
     pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMoveResizeWindow(connection.display, self.overlay.window, rect.left, rect.top, dimensionOf(rect.right - rect.left), dimensionOf(rect.bottom - rect.top));
+        _ = xlib.XMoveResizeWindow(connection.display, self.overlay.window, rect.left, rect.top, dimensionOf(rect.width()), dimensionOf(rect.height()));
         _ = xlib.XMapRaised(connection.display, self.overlay.window);
     }
 
@@ -115,7 +115,7 @@ pub const Pair = struct {
     /// An override-redirect window's geometry is relative to the root, so it's already on screen.
     pub fn screenRect(self: *const Pair) ?geometry.Rect {
         const picture = geometryOf(self.picture) orelse return null;
-        return .{ .left = picture.x, .top = picture.y, .right = picture.x + picture.width, .bottom = picture.y + picture.height };
+        return .fromSized(.{ .left = picture.x, .top = picture.y, .width = picture.width, .height = picture.height });
     }
 
     pub fn clientSize(self: *const Pair) ?Size {

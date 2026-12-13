@@ -1,6 +1,6 @@
 //! The simulated EVE clients: their processes and windows, the log files they write, and the steps queued for them; main thread only.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("../platform/windows/win32.zig");
 const clock_mod = @import("../platform/clock.zig");
 const win32_sim = @import("win32_sim.zig");
 const universe = @import("../map/universe.zig");

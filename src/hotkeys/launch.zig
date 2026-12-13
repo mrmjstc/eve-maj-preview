@@ -1,6 +1,5 @@
 //! Hotkeys that switch to another app or open a URL.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -9,6 +8,7 @@ const config = @import("../config.zig");
 const global_config = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
 const paste_upload = @import("paste_upload.zig");
+const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
 const WindowId = window_id.WindowId;
@@ -83,7 +83,7 @@ pub fn openUrl(allocator: std.mem.Allocator, mailbox: ?mailbox_mod.Mailbox, glob
         slog.debug("Open URL hotkey pressed - no URL set", .{});
         return;
     }
-    if (!win32.isWebUrl(url_hotkey.url)) {
+    if (!strings.isWebUrl(url_hotkey.url)) {
         slog.warn("Failed to open URL '{s}': only http:// and https:// links open", .{url_hotkey.url});
         return;
     }

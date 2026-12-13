@@ -1,6 +1,6 @@
 //! Windows' release: the installer, found through Inno Setup's record, or the portable zip.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("../platform/windows/win32.zig");
 const release = @import("release.zig");
 const log = @import("../log.zig");
 

@@ -90,18 +90,18 @@ pub const PanelWindow = struct {
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
-        const window: ArgbWindow = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.right - rect.left, .height = rect.bottom - rect.top }, title, .popup);
+        const window: ArgbWindow = try .create(connection, rect.topLeft(), rect.size(), title, .popup);
         ceiling.keepClear(connection, window.window);
-        return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = .{ .x = rect.left, .y = rect.top } };
+        return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
     /// The window manager's, without its frame; `client_rect` is the whole window.
     pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
-        const width = client_rect.right - client_rect.left;
-        const height = client_rect.bottom - client_rect.top;
-        const window: ArgbWindow = try .create(connection, .{ .x = client_rect.left, .y = client_rect.top }, .{ .width = width, .height = height }, title, .managed);
+        const width = client_rect.width();
+        const height = client_rect.height();
+        const window: ArgbWindow = try .create(connection, client_rect.topLeft(), .{ .width = width, .height = height }, title, .managed);
         errdefer window.destroy(connection);
         const atoms = connection.atoms;
         // Flags, functions, decorations, input mode and status, as Motif's window managers read them; every EWMH one does too.
@@ -114,7 +114,7 @@ pub const PanelWindow = struct {
             .allocator = allocator,
             .class_name = class_name,
             .is_topmost = is_topmost,
-            .placed = .{ .x = client_rect.left, .y = client_rect.top },
+            .placed = client_rect.topLeft(),
             .width = width,
             .height = height,
             .kind = .managed,
@@ -305,7 +305,7 @@ pub const PanelWindow = struct {
 
     pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
         const rect = self.bounds() orelse return null;
-        return .{ .x = rect.left, .y = rect.top };
+        return rect.topLeft();
     }
 
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {

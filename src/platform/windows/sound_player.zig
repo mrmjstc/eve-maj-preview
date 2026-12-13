@@ -1,6 +1,6 @@
 //! Windows' alert sounds: Media Foundation decodes WAV or MP3 to PCM, and winmm plays it to its end.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 
 const GUID = win32.GUID;
 const HANDLE = win32.HANDLE;

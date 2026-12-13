@@ -24,19 +24,19 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
-HEADER_FILES = {"platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
+HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
-SCHEMA_FILES = ("platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/wic.zig", "platform/http_client.zig")
+SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/wic.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux"}
 # §8: each OS's startup, the Windows-only simulator, and every OS's tests, which may import a backend or test the OS.
@@ -802,7 +802,7 @@ def check_win32(s):
     if s.path not in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             if re.search(r"\bextern\s+(\"\w*\"\s+)?fn\b", code):
-                s.add(i, "extern", "Win32 declarations live in platform/win32.zig")
+                s.add(i, "extern", "Win32 declarations live in platform/windows/win32.zig")
     if s.path in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             m = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*(\??)\s*(\*anyopaque|(?:win32\.)?HANDLE|\*opaque\s*\{\s*\})\s*;", code)
@@ -812,11 +812,11 @@ def check_win32(s):
                 s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
             elif not m.group(3).startswith("*opaque"):
                 s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
-    if s.path == "platform/win32.zig":
+    if s.path == "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):
                 s.add(i, "win32-logging", "win32.zig doesn't log; its helpers report failure through their return value")
-    if s.path != "platform/win32.zig":
+    if s.path != "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             m = re.search(r"\bwin32\.(RECT|POINT|SIZE|USER_DEFAULT_SCREEN_DPI|rectWidth|rectHeight|rectCenter|rectContains|clampRect|dpiToScale|scalePixels)\b", code)
             if m:
@@ -824,6 +824,36 @@ def check_win32(s):
     for i, line in enumerate(s.lines):
         if re.search(r"\bfn \w+\(\s*hwnd:\s*(win32\.)?HWND,\s*msg:\s*(win32\.)?UINT,\s*wParam", line) and "callconv(.c)" not in line:
             s.add(i, "callconv", "a window procedure uses callconv(.c)")
+
+
+RECT_EXPRESSION = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+RECT_EXTENTS = (
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.right - \1\.left(?![\w(])"), "width()"),
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.bottom - \1\.top(?![\w(])"), "height()"),
+)
+RECT_HELPERS = (
+    (re.compile(rf"\.\{{ \.x = ({RECT_EXPRESSION})\.left, \.y = \1\.top \}}"), "topLeft()"),
+    (re.compile(rf"\.\{{ \.width = ({RECT_EXPRESSION})\.width\(\), \.height = \1\.height\(\) \}}"), "size()"),
+    (re.compile(r"\.left = ([\w.]+), \.top = ([\w.]+), \.right = \1 \+ [^,]+, \.bottom = \2 \+ "), "Rect.fromSized"),
+)
+
+
+def check_geometry(s):
+    """§6: a rect's extent comes from its methods, which every type with edges has, rather than arithmetic on its edges."""
+    if s.path == "util/geometry.zig":
+        return
+    for i, code in enumerate(s.codes):
+        for pattern, method in RECT_EXTENTS:
+            for m in pattern.finditer(code):
+                before = code[: m.start()].rstrip()
+                after = code[m.end() :].lstrip()
+                # Inside `a - r.right - r.left` or `r.right - r.left * 2` the subtraction isn't the extent.
+                if m.group(1) == "self" or before.endswith(("-", "*", "/", "%")) or after.startswith(("*", "/", "%")):
+                    continue
+                s.add(i, "rect-extent", f"write {m.group(1)}.{method}")
+        for pattern, helper in RECT_HELPERS:
+            if pattern.search(code):
+                s.add(i, "rect-extent", f"write {helper}")
 
 
 def is_backend(path):
@@ -865,7 +895,7 @@ def check_platform(s):
             m = re.match(r"pub const (\w+) = impl\.\w+;", code.strip())
             if m and not re.fullmatch(r"[A-Z][A-Z0-9_]*", m.group(1)):
                 s.add(i, "facade-reexport", "wrap the backend's declaration: a type as a struct holding `impl: impl.X` whose methods forward, a function as one that forwards, so the facade carries the API and its docs")
-    if re.fullmatch(r"platform/[^/]+\.zig", s.path) and s.path != "platform/win32.zig":
+    if re.fullmatch(r"platform/[^/]+\.zig", s.path):
         for i, code in enumerate(s.codes):
             if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
                 s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
@@ -919,6 +949,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_errors(s)
     check_idioms(s)
     check_win32(s)
+    check_geometry(s)
     check_platform(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]

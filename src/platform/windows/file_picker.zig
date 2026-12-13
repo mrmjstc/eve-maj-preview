@@ -1,6 +1,6 @@
 //! Windows' folder and file pickers: the shell's IFileOpenDialog.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const file_picker = @import("../file_picker.zig");
 
 const Request = file_picker.Request;

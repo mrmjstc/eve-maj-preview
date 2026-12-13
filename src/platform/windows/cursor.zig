@@ -1,6 +1,6 @@
 //! The pointer's shape, set at once as WM_SETCURSOR asks.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const cursor = @import("../cursor.zig");
 const window_id = @import("../window_id.zig");
 

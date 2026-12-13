@@ -1,6 +1,6 @@
 //! Windows' side of starting the app at sign-in: the current user's Run registry key.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("run_on_startup");

@@ -1,6 +1,6 @@
 //! A stand-in EVE client: one "trinityWindow" per process, titled with the character logged in.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const win32 = @import("../platform/windows/win32.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const geometry = @import("../util/geometry.zig");
 const win32_sim = @import("win32_sim.zig");

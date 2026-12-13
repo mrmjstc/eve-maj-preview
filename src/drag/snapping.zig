@@ -13,8 +13,6 @@ const ThumbnailSet = set.ThumbnailSet;
 const GhostGroup = ghost_groups.GhostGroup;
 const slog = log.Scoped("drag");
 
-pub const SnapPosition = snap_math.SnapPosition;
-
 /// Far past the panels and their menus open at once.
 const MAX_SNAPPED_PANELS = 16;
 
@@ -27,20 +25,20 @@ pub const Drag = struct {
     /// Never snapped to itself.
     window: window_id.OwnWindow,
 
-    fn movedTo(self: Drag, snapped: SnapPosition) Drag {
+    fn movedTo(self: Drag, snapped: geometry.Point) Drag {
         var moved = self;
         moved.x = snapped.x;
         moved.y = snapped.y;
         return moved;
     }
 
-    fn position(self: Drag) SnapPosition {
+    fn position(self: Drag) geometry.Point {
         return .{ .x = self.x, .y = self.y };
     }
 };
 
 /// For a thumbnail: screen edges, then thumbnail edges, then panel edges, then ghost positions, each snapping the previous result.
-pub fn applySnapping(thumbnail_set: *ThumbnailSet, drag: Drag) SnapPosition {
+pub fn applySnapping(thumbnail_set: *ThumbnailSet, drag: Drag) geometry.Point {
     const settings = &thumbnail_set.config.snapping;
     if (!settings.enabled) return drag.position();
     const snapped = snapToEdges(thumbnail_set, settings, drag);
@@ -49,18 +47,18 @@ pub fn applySnapping(thumbnail_set: *ThumbnailSet, drag: Drag) SnapPosition {
 }
 
 /// Like applySnapping for a panel, by the panels' own settings and without ghost positions.
-pub fn applyPanelSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag) SnapPosition {
+pub fn applyPanelSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag) geometry.Point {
     const settings = &thumbnail_set.config.panel_snapping;
     if (!settings.enabled) return drag.position();
     return snapToEdges(thumbnail_set, settings, drag);
 }
 
-pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
+pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) geometry.Point {
     return snap_math.screenEdges(drag.x, drag.y, drag.width, drag.height, threshold, monitorBoundsOf(drag));
 }
 
 /// Screen edges, then thumbnail edges, then panel edges, as `settings` (a Snapping or PanelSnapping) turns each on.
-fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag) SnapPosition {
+fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag) geometry.Point {
     const threshold = settings.threshold;
     var result = drag.position();
     if (settings.screen_edges) result = applyScreenEdgeSnapping(drag.movedTo(result), threshold);
@@ -75,7 +73,7 @@ fn monitorBoundsOf(drag: Drag) geometry.Rect {
     return monitors.monitorBounds(monitor_id.MonitorId.nearestTo(center)).bounds;
 }
 
-fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
+fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, threshold: i32) geometry.Point {
     var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
         if (thumbnail.windows.owns(drag.window) or !thumbnail.windows.exists()) continue;
@@ -90,7 +88,7 @@ fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, th
 }
 
 /// Lines up against the visible panels on this thread, which owns every panel and thumbnail.
-fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
+fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) geometry.Point {
     var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
     var buffer: [MAX_SNAPPED_PANELS]geometry.Rect = undefined;
     for (panel_window.shownBounds(drag.window, &buffer)) |other_rect| snap.toward(other_rect);
@@ -98,7 +96,7 @@ fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
 }
 
 /// Docks onto a saved position within `threshold` px (Chebyshev), then aligns edges against the ghosts.
-fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
+fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) geometry.Point {
     const character_name = if (thumbnail_set.thumbnailByWindow(drag.window)) |t| t.character_name else "";
 
     // A drag without outlines has no cached groups, so it gets an uncached copy.

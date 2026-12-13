@@ -1,8 +1,8 @@
 //! Windows' main-loop mailbox: posts and timers through the hidden timer window's message queue.
 const std = @import("std");
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const mailbox = @import("../mailbox.zig");
-const messages = @import("../../messages.zig");
+const messages = @import("messages.zig");
 
 const Delivery = mailbox.Delivery;
 

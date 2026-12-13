@@ -1,17 +1,17 @@
 //! The update splash: the app mark, centred on the primary screen while a startup update installs; main thread only.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
-const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
-const geometry = @import("util/geometry.zig");
-const rgba = @import("util/rgba.zig");
-const log = @import("log.zig");
+const win32 = @import("win32.zig");
+const gdi_overlay = @import("gdi_overlay.zig");
+const geometry = @import("../../util/geometry.zig");
+const rgba = @import("../../util/rgba.zig");
+const log = @import("../../log.zig");
 
 const slog = log.Scoped("splash");
 
 const MARK_SIZE = 256;
 const WINDOW_CLASS_NAME = "EVE_SPLASH_CLASS";
 /// Straight RGBA, from the 256px frame of assets/icon.ico.
-const PACKED_MARK = @embedFile("assets/icon_256x256.rgba.zlib");
+const PACKED_MARK = @embedFile("../../assets/icon_256x256.rgba.zlib");
 
 const Class = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, &win32.DefWindowProcA);
 
@@ -51,8 +51,8 @@ fn createWindow(instance: win32.HINSTANCE) !win32.HWND {
     try Class.register(instance);
     var work_area: geometry.Rect = undefined;
     if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETWORKAREA, 0, &work_area, 0))) return error.GetWorkAreaFailed;
-    const x = work_area.left + @divTrunc(work_area.right - work_area.left - MARK_SIZE, 2);
-    const y = work_area.top + @divTrunc(work_area.bottom - work_area.top - MARK_SIZE, 2);
+    const x = work_area.left + @divTrunc(work_area.width() - MARK_SIZE, 2);
+    const y = work_area.top + @divTrunc(work_area.height() - MARK_SIZE, 2);
 
     const hwnd = win32.CreateWindowExA(
         win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | win32.WS_EX_TRANSPARENT,

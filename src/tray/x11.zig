@@ -269,8 +269,8 @@ const Menu = struct {
         const small_font = self.panel.smallFont().font() orelse return error.MissingFont;
 
         const area = self.panel.bounds() orelse return error.MissingBounds;
-        const width = area.right - area.left;
-        const height = area.bottom - area.top;
+        const width = area.width();
+        const height = area.height();
         const bitmap = try self.panel.beginFrame(width, height);
         var writer: Writer = .init(bitmap);
         defer writer.deinit();

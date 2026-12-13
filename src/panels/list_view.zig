@@ -588,7 +588,7 @@ pub const ListWindow = struct {
         const font = self.header_fonts.small.font() orelse return;
         writer.select(font);
         const text_height = writer.lineHeight();
-        const y = line.top + @divTrunc(line.bottom - line.top - text_height, 2);
+        const y = line.top + @divTrunc(line.height() - text_height, 2);
         const right = panel_width - list_look.PADDING_X;
         const system_name = clients[self.rows.items[line.first_row_index]].system_name;
         var heading_buffer: [HEADING_TEXT_MAX]u8 = undefined;
@@ -610,7 +610,7 @@ pub const ListWindow = struct {
             if (x < text_right) x += writer.drawFitted(security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(security_tenths), text_right - x);
         }
         const rule_left = x + list_look.GROUP_HEADING_GAP;
-        const rule_top = line.top + @divTrunc(line.bottom - line.top, 2);
+        const rule_top = line.top + @divTrunc(line.height(), 2);
         pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = text_right, .bottom = rule_top + 1 }, list_look.DIVIDER);
     }
 
@@ -639,7 +639,7 @@ pub const ListWindow = struct {
         const client = &clients[client_index];
         const look = &self.looks.items[client_index];
         const row_top = line.top;
-        const row_height = line.bottom - line.top;
+        const row_height = line.height();
         const column_left: i32 = @as(i32, @intCast(column)) * column_width;
         const render_state = focus.stateOf(client);
         const is_active = focus.isActive(client);

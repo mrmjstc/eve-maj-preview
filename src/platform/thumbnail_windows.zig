@@ -16,7 +16,7 @@ const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
 pub const NativeEvent = live_preview.NativeEvent;
-pub const Size = live_preview.Size;
+const Size = geometry.Size;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/thumbnail_windows.zig"),

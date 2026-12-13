@@ -1,7 +1,7 @@
 //! A display as shared code holds it, an HMONITOR on Windows and an X11 monitor on Linux, and what shared code asks of it.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
+const win32 = @import("windows/win32.zig");
 const window_id = @import("window_id.zig");
 const geometry = @import("../util/geometry.zig");
 

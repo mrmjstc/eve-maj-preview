@@ -26,7 +26,7 @@ pub fn zoomedRect(base: geometry.Rect, percent: u16, anchor: TextPosition, bound
     const top = base.top - @divTrunc((height - base_height) * halves.y, 2);
     const x = std.math.clamp(left, bounds.left, bounds.right - width);
     const y = std.math.clamp(top, bounds.top, bounds.bottom - height);
-    return .{ .left = x, .top = y, .right = x + width, .bottom = y + height };
+    return .fromSized(.{ .left = x, .top = y, .width = width, .height = height });
 }
 
 fn anchorHalves(anchor: TextPosition) Halves {
@@ -48,7 +48,7 @@ const testing = std.testing;
 const MONITOR: geometry.Rect = .{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 };
 
 fn rect(left: i32, top: i32, width: i32, height: i32) geometry.Rect {
-    return .{ .left = left, .top = top, .right = left + width, .bottom = top + height };
+    return .fromSized(.{ .left = left, .top = top, .width = width, .height = height });
 }
 
 test "top-left anchor keeps the top-left corner and doubles the size" {

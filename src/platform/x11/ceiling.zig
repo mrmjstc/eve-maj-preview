@@ -91,7 +91,7 @@ fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?geometry.R
     };
     var rectangles: [4]xlib.XRectangle = undefined;
     for (shown, rectangles[0..shown.len]) |strip, *rectangle| {
-        rectangle.* = .{ .x = @intCast(strip.left), .y = @intCast(strip.top), .width = @intCast(strip.right - strip.left), .height = @intCast(strip.bottom - strip.top) };
+        rectangle.* = .{ .x = @intCast(strip.left), .y = @intCast(strip.top), .width = @intCast(strip.width()), .height = @intCast(strip.height()) };
     }
     const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(shown.len));
     defer xlib.XFixesDestroyRegion(connection.display, region);

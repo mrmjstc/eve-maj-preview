@@ -84,7 +84,7 @@ const testing = std.testing;
 test "placeButtons fills barWidth exactly, divider room included" {
     const widths = [_]i32{ 30, 40, 50 };
     const width = barWidth(&widths, GAP, 5);
-    const bar: Rect = .{ .left = 10, .top = 0, .right = 10 + width, .bottom = 28 };
+    const bar: Rect = .fromSized(.{ .left = 10, .top = 0, .width = width, .height = 28 });
     var buttons: [widths.len]Rect = undefined;
     placeButtons(bar, &widths, GAP, 2, 5, &buttons);
     try testing.expectEqual(bar.left + BAR_INSET, buttons[0].left);

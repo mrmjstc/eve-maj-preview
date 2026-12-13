@@ -1,5 +1,5 @@
 //! Windows' text: GDI fonts, drawn into an overlay bitmap's memory DC.
-const win32 = @import("../win32.zig");
+const win32 = @import("win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const text_mod = @import("../text.zig");
 const selected_font = @import("../../util/selected_font.zig");

@@ -456,7 +456,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
     if (connection_font != null) {
         const area = connection_map.area;
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), area.left, area.top, @intCast(area.right - area.left), @intCast(area.bottom - area.top));
+        pixel_buffer.fixTextAlphaRect(overlay.canvas(), area.left, area.top, @intCast(area.width()), @intCast(area.height()));
     }
     if (notifications) |block| {
         pixel_buffer.fixTextAlphaRect(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height);
@@ -527,8 +527,8 @@ fn recordDrawn(pen: *const Pen, lines: []const DrawLine, notifications: ?Notific
     if (connection_area) |area| drawn.connection_map = .{
         .left = area.left,
         .top = area.top,
-        .width = @intCast(area.right - area.left),
-        .height = @intCast(area.bottom - area.top),
+        .width = @intCast(area.width()),
+        .height = @intCast(area.height()),
     };
     return drawn;
 }
@@ -819,7 +819,7 @@ fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) 
 }
 
 /// A space's window size as already laid out, else the configured or per-character size at the window's DPI.
-fn overlaySize(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, dpi_scale: f32) window.Size {
+fn overlaySize(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, dpi_scale: f32) geometry.Size {
     if (spaces.spaceFor(config, thumbnail.character_name) != null) {
         if (thumbnail.windows.clientSize()) |laid_out| {
             if (laid_out.width > 0 and laid_out.height > 0) return laid_out;

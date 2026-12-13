@@ -1,13 +1,12 @@
 //! Windows with per-pixel alpha (a 32-bit ARGB visual) that the compositor blends over what's beneath: X11's layered windows, as a thumbnail's text and border use.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
-const popup_window = @import("popup_window.zig");
-const live_preview = @import("../live_preview.zig");
+const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 const Canvas = pixel_buffer.Canvas;
 const Connection = connection_mod.Connection;
-const Size = live_preview.Size;
+const Size = geometry.Size;
 
 const ARGB_DEPTH = 32;
 
@@ -24,7 +23,7 @@ pub const ArgbWindow = struct {
     gc: xlib.GC,
 
     /// Hidden until mapped, and clear until the first present; reports its exposures and the pointer's presses, moves and leaving.
-    pub fn create(connection: *const Connection, position: popup_window.Position, size: Size, name: [*:0]const u8, kind: Kind) !ArgbWindow {
+    pub fn create(connection: *const Connection, position: geometry.Point, size: Size, name: [*:0]const u8, kind: Kind) !ArgbWindow {
         var info: xlib.XVisualInfo = undefined;
         if (xlib.XMatchVisualInfo(connection.display, xlib.XDefaultScreen(connection.display), ARGB_DEPTH, xlib.TrueColor, &info) == 0) return error.MissingArgbVisual;
         const visual = info.visual orelse return error.MissingArgbVisual;
