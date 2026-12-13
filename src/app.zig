@@ -398,7 +398,7 @@ pub const App = struct {
         if (save.global_draft == null) return;
 
         try self.global_settings.save(self.io);
-        applyGlobalSettings(&self.global_settings);
+        applyGlobalSettings(self.allocator, self.io, &self.global_settings);
     }
 
     /// On ore_prices_fetched: a refresh is saved, then every result goes to the configuration window.
@@ -1103,13 +1103,13 @@ pub fn requestExit() void {
     if (builtin.os.tag == .windows) win32.PostQuitMessage(0);
 }
 
-/// The settings that reach outside the app: the log, the Run key and the protocol handler.
-pub fn applyGlobalSettings(settings: *const config.Global) void {
+/// The settings that reach outside the app: the log, the startup entry and the protocol handler.
+pub fn applyGlobalSettings(allocator: std.mem.Allocator, io: std.Io, settings: *const config.Global) void {
     log.setLevel(settings.log_level);
     if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
+    // Every launch too, since the startup entry can be lost or point at a moved executable while the setting stays on.
+    run_on_startup.apply(allocator, io, settings.run_on_startup);
     if (builtin.os.tag != .windows) return;
-    // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.
-    run_on_startup.apply(settings.run_on_startup);
     if (settings.auto_register_protocol) registry.ensureRegistered();
 }
 
@@ -1118,7 +1118,7 @@ pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]co
     var global_settings: config.Global = try .load(allocator, io);
     errdefer global_settings.deinit();
     // First, so everything after it logs at the chosen level.
-    applyGlobalSettings(&global_settings);
+    applyGlobalSettings(allocator, io, &global_settings);
     // Before the dump, so it shows any Log Monitoring a profile brings along.
     global_settings.finishLoading(io);
     global_settings.logSettings();

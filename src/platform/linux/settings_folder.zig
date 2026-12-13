@@ -1,5 +1,6 @@
 //! Where the Linux build keeps its settings, data and logs: its own folder in XDG's config home.
 const std = @import("std");
+const xdg_dirs = @import("xdg_dirs.zig");
 
 const APP_FOLDER_NAME = "eve-maj-preview";
 
@@ -7,13 +8,7 @@ const APP_FOLDER_NAME = "eve-maj-preview";
 /// `xdg_config_home`: the environment variable, null when unset.
 /// `home`: the environment variable, null when unset.
 pub fn folderPath(buffer: []u8, xdg_config_home: ?[]const u8, home: ?[]const u8) error{NoSpaceLeft}!?[]const u8 {
-    // The XDG spec says to ignore a relative XDG_CONFIG_HOME.
-    if (xdg_config_home) |config_home| {
-        if (std.Io.Dir.path.isAbsolutePosix(config_home)) return try std.mem.print(buffer, "{s}/" ++ APP_FOLDER_NAME, .{config_home});
-    }
-    const home_path = home orelse return null;
-    if (!std.Io.Dir.path.isAbsolutePosix(home_path)) return null;
-    return try std.mem.print(buffer, "{s}/.config/" ++ APP_FOLDER_NAME, .{home_path});
+    return xdg_dirs.path(buffer, .config, xdg_config_home, home, APP_FOLDER_NAME);
 }
 
 const testing = std.testing;

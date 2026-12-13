@@ -17,6 +17,7 @@ if command -v pgrep >/dev/null 2>&1 && pgrep -x "$APP_ID" >/dev/null 2>&1; then
 fi
 
 rm -f "$data_home/applications/$APP_ID.desktop"
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$APP_ID.desktop"
 rm -f "$data_home/icons/hicolor/scalable/apps/$APP_ID.svg" "$data_home/icons/hicolor/128x128/apps/$APP_ID.png"
 if [ "$(readlink "$bin_dir/$APP_ID" 2>/dev/null)" = "$install_dir/$APP_ID" ]; then
     rm -f "$bin_dir/$APP_ID"

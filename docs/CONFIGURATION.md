@@ -840,7 +840,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
 | `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
-| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry, re-applied each launch, and removed while off. |
+| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux; re-applied each launch, and removed while off. |
 | `autoRegisterProtocol` | bool | `true` | Register `evemajpreview://` at startup if missing. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
 | `protocolLinks.allowCloseAll` | bool | `false` | Let `hotkey/close_all` URLs run. Off, they're refused and logged, since any web page can open a link. |

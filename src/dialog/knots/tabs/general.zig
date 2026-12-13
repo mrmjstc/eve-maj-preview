@@ -1,4 +1,5 @@
 //! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
+const builtin = @import("builtin");
 const ui = @import("ui");
 const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
@@ -36,10 +37,11 @@ fn preferences(window: *Window, context: *ui.Frame) !void {
 }
 
 fn startup(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSharedSection(context, "Startup", "Starting with Windows.", &style.section);
+    const is_windows = builtin.os.tag == .windows;
+    const section = try window.widgets.openSharedSection(context, "Startup", if (is_windows) "Starting with Windows." else "Starting when you log in.", &style.section);
     const global = window.session.global();
     try window.bind.toggle(context, global, "run_on_startup", "Run on Startup");
-    try window.widgets.hintText(context, .src(@src()), "Starts EVE-Maj Preview when you sign in to Windows.");
+    try window.widgets.hintText(context, .src(@src()), if (is_windows) "Starts EVE-Maj Preview when you sign in to Windows." else "Starts EVE-Maj Preview when you log in.");
     try section.close(context);
 }
 

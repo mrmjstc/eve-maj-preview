@@ -147,7 +147,9 @@ test {
     _ = @import("platform/monitor_id.zig");
     _ = @import("platform/window_event.zig");
     _ = @import("platform/window_id.zig");
+    _ = @import("platform/linux/desktop_entry.zig");
     _ = @import("platform/linux/settings_folder.zig");
+    _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/keysyms.zig");
