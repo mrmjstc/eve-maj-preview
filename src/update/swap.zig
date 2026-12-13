@@ -1,7 +1,7 @@
 //! Putting a downloaded release archive in place of the running one, and clearing what an update leaves behind.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
+const os_release = @import("os_release.zig");
 const log = @import("../log.zig");
 
 const Dir = std.Io.Dir;
@@ -12,7 +12,7 @@ pub const STAGING_DIR = "update";
 /// Appended to the running exe's name while the new one takes its place; deleted at the next start.
 const OLD_EXECUTABLE_SUFFIX = ".old";
 /// What the release's archive calls the app's exe.
-const RELEASE_EXECUTABLE_NAME = if (builtin.os.tag == .windows) "eve-maj-preview.exe" else "eve-maj-preview";
+const RELEASE_EXECUTABLE_NAME = "eve-maj-preview" ++ builtin.target.exeFileExt();
 const UNPACKED_DIR = "unpacked";
 const ARCHIVE_BUFFER_BYTES = 16 * 1024;
 
@@ -71,7 +71,6 @@ pub fn sweepLeftovers(io: std.Io) void {
 
 /// The running exe's path, in `buffer`.
 pub fn selfExecutablePath(io: std.Io, buffer: []u8) ![]const u8 {
-    if (builtin.os.tag == .windows) return win32.selfExecutablePath(buffer);
     return buffer[0..try std.process.executablePath(io, buffer)];
 }
 
@@ -83,19 +82,11 @@ fn unpack(io: std.Io, staging: Dir, archive_name: []const u8) !Dir {
     var reader = archive_file.reader(io, &buffer);
     var unpacked = try staging.createDirPathOpen(io, UNPACKED_DIR, .{ .open_options = .{ .iterate = true } });
     errdefer unpacked.close(io);
-    extract(io, unpacked, &reader) catch |err| {
+    os_release.extract(io, unpacked, &reader) catch |err| {
         slog.err("Failed to unpack '{s}': {}", .{ archive_name, err });
         return err;
     };
     return unpacked;
-}
-
-/// The portable zip on Windows; on Linux, the gzipped tar, whose files sit in one top folder.
-fn extract(io: std.Io, unpacked: Dir, reader: *std.Io.File.Reader) !void {
-    if (builtin.os.tag == .windows) return std.zip.extract(unpacked, reader, .{ .allow_backslashes = true });
-    var window: [std.compress.flate.max_window_len]u8 = undefined;
-    var decompress: std.compress.flate.Decompress = .init(&reader.interface, .gzip, &window);
-    try std.tar.extract(io, unpacked, &decompress.reader, .{ .strip_components = 1 });
 }
 
 /// Every file but the exe, relative to `unpacked`; allocated in `arena`.
@@ -105,13 +96,12 @@ fn otherFilePaths(io: std.Io, arena: std.mem.Allocator, unpacked: Dir, executabl
     defer walker.deinit();
     while (try walker.next(io)) |entry| {
         if (entry.kind != .file or std.mem.eql(u8, entry.path, RELEASE_EXECUTABLE_NAME)) continue;
-        if (builtin.os.tag != .windows and !hasTopLevelEntry(io, executable_dir, entry.path)) continue;
+        if (os_release.LEAVES_OUT_NEW_ENTRIES and !hasTopLevelEntry(io, executable_dir, entry.path)) continue;
         try paths.append(arena, try arena.dupe(u8, entry.path));
     }
     return paths.items;
 }
 
-/// Keeps install.sh and the icons out of a copy that install.sh put in place, which has neither.
 fn hasTopLevelEntry(io: std.Io, executable_dir: Dir, path: []const u8) bool {
     const top_level = path[0 .. std.mem.findScalar(u8, path, '/') orelse path.len];
     executable_dir.access(io, top_level, .{}) catch |err| switch (err) {
@@ -136,23 +126,17 @@ fn replaceExecutable(io: std.Io, arena: std.mem.Allocator, executable_dir: Dir, 
             return err;
         },
     };
-    moveFile(io, terminated_path, old_path) catch |err| {
+    os_release.moveFile(io, terminated_path, old_path) catch |err| {
         slog.err("Failed to move the running exe '{s}' aside: {}", .{ executable_path, err });
         return err;
     };
     Dir.rename(unpacked, RELEASE_EXECUTABLE_NAME, executable_dir, executable_name, io) catch |err| {
         slog.err("Failed to move the new exe into place as '{s}': {}", .{ executable_name, err });
-        moveFile(io, old_path, terminated_path) catch |restore_err| {
+        os_release.moveFile(io, old_path, terminated_path) catch |restore_err| {
             slog.err("Failed to put the running exe back as '{s}': {}", .{ executable_path, restore_err });
         };
         return err;
     };
-}
-
-/// Doesn't log.
-fn moveFile(io: std.Io, from: [:0]const u8, to: [:0]const u8) !void {
-    if (builtin.os.tag != .windows) return Dir.renameAbsolute(from, to, io);
-    if (!win32.toBool(win32.MoveFileExA(from, to, 0))) return error.MoveFileFailed;
 }
 
 /// A file that can't be replaced keeps its old version, which still works with the new exe.

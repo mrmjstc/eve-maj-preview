@@ -17,10 +17,10 @@ const http_client = @import("platform/http_client.zig");
 const panel_window = @import("platform/x11/panel_window.zig");
 const region_window = @import("platform/x11/region_window.zig");
 const dialog_window = @import("platform/x11/dialog_window.zig");
+const foreground_watch = @import("platform/x11/foreground_watch.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
-const focus = @import("control/focus.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const protocol_run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
@@ -163,7 +163,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer sound.shutdown();
     defer tts.shutdown();
 
-    var app: App = .init(allocator, init.io, {}, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
+    var app: App = .init(allocator, init.io, {}, loop.mailbox(), try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -182,14 +182,14 @@ fn mainImpl(init: std.process.Init) !void {
     defer dialog_window.setLoopWait(null);
 
     if (updateBeforeStart(allocator, init.io, loop.mailbox(), &app.global_settings, parsed.is_after_update)) return;
-    try app.start(loop.mailbox(), null);
+    try app.start({});
     listenForExitSignals();
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
     if (parsed.should_open_config or is_first_run) knots_host.open();
 
-    while (!app.has_exit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
+    while (!loop.has_quit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
 }
 
 /// `is_after_update`: the running instance is the one this copy replaced, so this waits for it to exit instead.
@@ -377,8 +377,5 @@ fn onXEvent(event: *const xlib.XEvent) void {
     panel_window.handleXEvent(event);
     region_window.handleXEvent(event);
     if (app.tray_icon) |*icon| icon.impl.handleXEvent(event, app);
-    if (event.type == xlib.PropertyNotify) {
-        const connection = connection_mod.current() orelse return;
-        if (event.xproperty.window == connection.root and event.xproperty.atom == connection.atoms.net_active_window) focus.onForegroundChanged(app);
-    }
+    foreground_watch.handleXEvent(event);
 }

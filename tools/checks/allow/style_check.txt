@@ -29,9 +29,7 @@ receiver config/store.zig pub fn previewSection(  # writes self.live through @fi
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
-receiver dialog/knots/hotkey.zig fn manualEditFor(  # returns a mutable pointer into self.manual
 receiver dialog/knots/pickers.zig fn startPicker(  # hands self to the picker thread, which clears is_busy
-receiver app.zig pub fn restyleThumbnails(  # syncs and redraws the list window it holds by value, through a pointer capture
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
@@ -86,8 +84,6 @@ bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Sessio
 bare-catch panels/map/text.zig writer.print(  # high-frequency formatting exception
 bare-catch util/fixed_text.zig writer.print(format, args) catch {};  # FixedText.print, per popup row per render; a cut line is visible
 receiver map/evestars_feed.zig fn spawnCall(  # hands self to the thread as the mutable slot it delivers into
-receiver platform/windows/panel_window.zig pub fn followSize(  # writes `native` through a pointer capture, which the script reads as no write
-receiver platform/x11/panel_window.zig pub fn followSize(  # writes `settled` through a pointer capture, which the script reads as no write
 
 # Mirrors Win32 structs and an extern parameter, which keep their names.
 abbreviation platform/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way
@@ -136,8 +132,6 @@ log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the r
 
 # LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
-receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview
-receiver thumbnail/hover_zoom.zig pub fn handleNativeEvent(  # updates its live preview through |*preview|
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
 receiver platform/linux/text.zig pub fn measure(  # matches the Windows pen, which selects the font into its DC
@@ -153,27 +147,7 @@ facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loo
 facade-reexport platform/panel_window.zig pub const Instance  # a native module handle, or void
 facade-reexport tray.zig pub const Owner  # a native window handle, or void
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
-os-branch update/install.zig builtin.os.tag  # stage 4: detectKind reads Inno Setup's registry record and picks the archive kind per OS
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
-os-branch app.zig builtin.os.tag  # stage 4: capability constants and a requestQuit on the event loop
-os-branch control/focus.zig builtin.os.tag  # stage 4: capability constants; the foreground hook behind a facade
-backend-import control/focus.zig platform/windows/  # stage 4: unlocking the foreground goes through a facade
-window-id-hwnd clients/taskbar.zig .toHwnd()  # stage 4: the taskbar list goes behind a facade
-os-branch thumbnail/set.zig builtin.os.tag  # stage 4: the destroy hook and drag overlays behind facades
-backend-import drag/overlays.zig platform/windows/  # stage 4: the drag ghosts behind a facade
-os-branch panels/map/window.zig builtin.os.tag  # stage 4: refresh rate, minimum size and frame through the panel facade
-window-id-hwnd panels/map/window.zig .toHwnd()  # stage 4: refresh rate and minimum size through the panel facade
-os-branch panels/map_panel.zig builtin.os.tag  # stage 4: one window class through the panel facade
-backend-import panels/map_panel.zig platform/windows/  # stage 4: one window class through the panel facade, which keeps the topmost ceiling
-os-branch dialog/knots/host.zig builtin.os.tag  # stage 4: knots' event hooks and the saved position through dialog_window
-os-branch dialog/knots/tabs/client_windows.zig builtin.os.tag  # stage 4: a capability constant
-os-branch dialog/knots/tabs/general.zig builtin.os.tag  # stage 4: run_on_startup's wording
-os-branch dialog/knots/tabs/performance.zig builtin.os.tag  # stage 4: a capability constant
-os-branch dialog/tools/settings_lock.zig builtin.os.tag  # stage 4: read-only files behind a facade
-os-branch config/global.zig builtin.os.tag  # stage 4: a secrets facade
-os-branch config/legacy_dpi.zig builtin.os.tag  # stage 4: a capability constant
-os-branch update/swap.zig builtin.os.tag  # stage 4: std where it covers both, a facade for the release format
-os-branch util/atomic_file.zig builtin.os.tag  # stage 4: file permissions behind a facade or std
 # Stage 5, feature backends: OS code that needs app types selects a backend named for its OS.
 os-branch hotkeys/hooks.zig builtin.os.tag  # stage 5: an impl selector over the hook and grab backends
 os-branch hotkeys/manager.zig builtin.os.tag  # stage 5: goes through hotkeys/hooks.zig

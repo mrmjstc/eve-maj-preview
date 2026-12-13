@@ -106,6 +106,17 @@ pub const WindowId = enum(usize) {
         return impl.isOwn(self);
     }
 
+    /// Null unless it's one of the app's own windows.
+    pub fn ownWindow(self: WindowId) ?OwnWindow {
+        if (!self.isOwn()) return null;
+        return .fromInt(self.toInt());
+    }
+
+    /// Topmost and not the shell's, which Windows stacks above the thumbnails' topmost band; never on X11.
+    pub fn isTopmostApp(self: WindowId) bool {
+        return impl.isTopmostApp(self);
+    }
+
     /// The desktop, or on X11 a panel of the desktop's, which focus can land on without the user switching apps.
     pub fn isDesktopShell(self: WindowId) bool {
         return impl.isDesktopShell(self);
@@ -148,6 +159,11 @@ pub const OwnWindow = enum(usize) {
         return impl.trackPointerLeave(self);
     }
 };
+
+/// Lifts the foreground lock ActivateOptions.locks took, which Windows keeps when focus leaves EVE other than by a click or Alt; nothing on X11.
+pub fn unlockForeground() void {
+    impl.unlockForeground();
+}
 
 test "a window ID round-trips through its HWND" {
     const hwnd: win32.HWND = @ptrFromInt(0x1230);

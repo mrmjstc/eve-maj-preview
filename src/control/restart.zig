@@ -27,11 +27,11 @@ const Restart = struct {
     is_recording_hotkey: bool = false,
 };
 
-/// Takes ownership of `replacement`, which becomes the running store; fails, changing nothing, while the main loop isn't ready.
+/// Takes ownership of `replacement`, which becomes the running store.
 pub fn run(app: *App, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
     var pending = replacement;
     errdefer if (pending) |*store| store.deinit();
-    const main_mailbox = app.mailbox() orelse return error.MissingMailbox;
+    const main_mailbox = app.mailbox();
     // Shared by every profile, so a Save's global draft holds what comes next.
     const next_chatlog = if (global_draft) |draft| &draft.chatlog else &app.global_settings.chatlog;
 

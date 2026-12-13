@@ -1,7 +1,5 @@
 //! Downloading the found release, checking it against the signed checksums, and handing over to it.
 const std = @import("std");
-const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const detached_start = @import("../platform/detached_start.zig");
@@ -9,6 +7,7 @@ const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
 const events = @import("../events.zig");
 const release = @import("release.zig");
+const os_release = @import("os_release.zig");
 const signature = @import("signature.zig");
 const swap = @import("swap.zig");
 const log = @import("../log.zig");
@@ -19,9 +18,8 @@ const Kind = release.Kind;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const slog = log.Scoped("update");
 
-/// Inno Setup's record of where the installer put the app, named for installer/eve-maj-preview.iss's app ID.
-const UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{250B696E-4677-48C1-B75B-F8B810155B6D}_is1";
-const INSTALL_PATH_VALUE = "Inno Setup: App Path";
+pub const detectKind = os_release.detectKind;
+
 /// installer/eve-maj-preview.iss waits for the app to exit, then starts it again for /relaunch=1.
 const INSTALLER_ARGUMENTS = [_][:0]const u8{ "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1" };
 const PROGRESS_STEP_BYTES = 256 * 1024;
@@ -161,25 +159,6 @@ const Download = struct {
         post(self.notify, self.notify.progress_command);
     }
 };
-
-/// Installed when the installer's record points at this exe's folder; any other Windows copy updates as a portable one.
-pub fn detectKind() Kind {
-    if (builtin.os.tag != .windows) return .linux_archive;
-    var executable_dir_buffer: [Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buffer) catch |err| {
-        slog.warn("Failed to find the exe's folder, so updating it as a portable copy: {}", .{err});
-        return .portable;
-    };
-    var install_path_buffer: [Dir.max_path_bytes]u8 = undefined;
-    var size: win32.DWORD = install_path_buffer.len;
-    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, UNINSTALL_KEY, INSTALL_PATH_VALUE, win32.RRF_RT_REG_SZ, null, &install_path_buffer, &size);
-    if (result != win32.ERROR_SUCCESS) {
-        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read where the installer put the app, so updating as a portable copy: error {d}", .{result});
-        return .portable;
-    }
-    const install_path = std.mem.sliceTo(&install_path_buffer, 0);
-    return if (release.isSameFolder(install_path, executable_dir)) .installed else .portable;
-}
 
 /// The install thread's entry point.
 fn run(install: *Install, job: *Job) void {

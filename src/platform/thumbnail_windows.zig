@@ -34,6 +34,8 @@ pub const Handler = struct {
     activated: *const fn (window: OwnWindow) void,
     /// Windows only: a picture moved to a monitor with another DPI; `top_left` is where Windows suggests, as the size follows the app's own scale.
     dpi_changed: *const fn (window: OwnWindow, top_left: Point) void,
+    /// Windows only: one of the app's own windows went away, which may be a pair's that the app didn't destroy.
+    destroyed: *const fn (window: OwnWindow) void,
 };
 
 pub const CreateOptions = struct {
@@ -195,6 +197,11 @@ pub const Batch = struct {
 /// Before the first pair; `handler` replaces any earlier one.
 pub fn registerClasses(handler: Handler) !void {
     return impl.registerClasses(handler);
+}
+
+/// Drops the handler registerClasses took, so nothing reaches it once its owner has gone.
+pub fn unregisterHandler() void {
+    impl.unregisterHandler();
 }
 
 /// X11's: a pair's input and exposure, given every X event; true if `Handler.input` handled one.

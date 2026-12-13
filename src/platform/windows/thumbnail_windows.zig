@@ -208,9 +208,16 @@ var g_handler: ?Handler = null;
 var g_has_registered_thumbnail_class: bool = false;
 /// Set once TEXT_WINDOW_CLASS_NAME registers.
 var g_has_registered_text_class: bool = false;
+/// The EVENT_OBJECT_DESTROY hook on the app's own windows, from registerClasses to unregisterHandler.
+var g_destroy_hook: ?win32.HWINEVENTHOOK = null;
 
 pub fn registerClasses(handler: Handler) !void {
     g_handler = handler;
+    if (g_destroy_hook == null) {
+        // Own process only: the handler acts on the app's windows alone.
+        g_destroy_hook = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, destroyProc, win32.GetCurrentProcessId());
+        if (g_destroy_hook == null) slog.err("Failed to set up destroy event hook", .{});
+    }
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
@@ -229,6 +236,12 @@ pub fn registerClasses(handler: Handler) !void {
     }
 }
 
+pub fn unregisterHandler() void {
+    if (g_destroy_hook) |hook| _ = win32.UnhookWinEvent(hook);
+    g_destroy_hook = null;
+    g_handler = null;
+}
+
 pub fn handleNativeEvent(event: NativeEvent) bool {
     _ = event;
     return false;
@@ -237,6 +250,11 @@ pub fn handleNativeEvent(event: NativeEvent) bool {
 pub fn sourceOf(window: OwnWindow) ?WindowId {
     const source: win32.HWND = @ptrCast(win32.GetPropA(window.toHwnd(), SOURCE_HWND_PROP) orelse return null);
     return .fromHwnd(source);
+}
+
+fn destroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
+    const handler = g_handler orelse return;
+    handler.destroyed(.fromHwnd(event_hwnd orelse return));
 }
 
 fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {

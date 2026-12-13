@@ -79,6 +79,16 @@ pub fn foreground() ?WindowId {
     return .fromOptionalHwnd(win32.GetForegroundWindow());
 }
 
+pub fn isTopmostApp(window: WindowId) bool {
+    const hwnd = window.toHwnd();
+    const ex_style = win32.GetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE);
+    return ex_style & win32.WS_EX_TOPMOST != 0 and !win32.isExplorerOwned(hwnd);
+}
+
+pub fn unlockForeground() void {
+    focus_grant.unlock();
+}
+
 pub fn trackPointerLeave(own: window_id.OwnWindow) bool {
     return win32.trackMouseLeave(own.toHwnd());
 }

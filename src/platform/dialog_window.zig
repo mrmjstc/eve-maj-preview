@@ -16,6 +16,11 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// knots' window needs filterEvent and waitForKnots, as X11's has its own connection; Windows' shares the message loop.
+pub const HOOKS_KNOTS_LOOP: bool = impl.HOOKS_KNOTS_LOOP;
+/// The OS says when a move by hand ends, so the window's place is saved then; on X11 it's saved as the window closes.
+pub const REPORTS_MOVE_END: bool = impl.REPORTS_MOVE_END;
+
 /// What the host sees of the window's input before knots does.
 pub const Input = union(enum) {
     event: window_event.WindowEvent,

@@ -29,6 +29,8 @@ pub const EventLoop = struct {
     write_fd: std.c.fd_t,
     /// Main thread only.
     timers: [MAX_TIMERS]?Timer = @splat(null),
+    /// Main thread only; set by Mailbox.requestQuit, and read by the entry point's loop.
+    has_quit_request: bool = false,
 
     pub fn init() !EventLoop {
         var fds: [2]std.c.fd_t = undefined;
@@ -135,6 +137,10 @@ pub const Mailbox = struct {
     pub fn stopTimer(self: Mailbox, id: usize) void {
         const slot = self.loop.slotOf(id) orelse return;
         slot.* = null;
+    }
+
+    pub fn requestQuit(self: Mailbox) void {
+        self.loop.has_quit_request = true;
     }
 };
 

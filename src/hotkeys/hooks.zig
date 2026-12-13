@@ -61,6 +61,18 @@ pub fn deinit() void {
     keyboard_hook.bindings().deinit();
 }
 
+/// Main thread, per tick: logs the presses Windows' hook thread couldn't pass on since the last call; X11's grabs post from the main thread.
+pub fn logFailedPosts() void {
+    if (builtin.os.tag != .windows) return;
+    hook_bindings.logFailedPosts();
+}
+
+/// Given each combo Windows' keyboard hook captures while the configuration window records, or null to stop; X11's recorder reads keys itself.
+pub fn setKeyCapturedHandler(handler: ?*const fn (combo: u32) void) void {
+    if (builtin.os.tag != .windows) return;
+    keyboard_hook.g_on_key_captured = handler;
+}
+
 /// Only Windows' keyboard hook posts key_captured; X11's key recorder reads keys itself.
 pub fn onKeyCaptured(combo: u32) void {
     if (builtin.os.tag != .windows) return;

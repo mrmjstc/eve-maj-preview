@@ -28,6 +28,9 @@ const CORNER_RADIUS = 8;
 /// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
 const MAX_CORNER_PIXELS = 32;
 
+pub const HOOKS_KNOTS_LOOP = true;
+pub const REPORTS_MOVE_END = false;
+
 /// The main loop's turn, which knots' wait runs so the app's own events keep coming while the window is open.
 pub const LoopWait = struct {
     context: *anyopaque,

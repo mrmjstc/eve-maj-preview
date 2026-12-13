@@ -21,6 +21,10 @@ pub const Mailbox = struct {
     pub fn stopTimer(self: Mailbox, id: usize) void {
         _ = win32.KillTimer(self.target, id);
     }
+
+    pub fn requestQuit(_: Mailbox) void {
+        win32.PostQuitMessage(0);
+    }
 };
 
 /// Null for a message that isn't a Mailbox's.

@@ -1,12 +1,8 @@
 //! The Map Panel: a schematic of one region or a few side by side, with live stats, where the clients are and chat intel, and New Eden for picking a region.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
-const event_decoder = @import("../platform/windows/event_decoder.zig");
 const clock = @import("../platform/clock.zig");
-const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
-const topmost = @import("../platform/windows/topmost.zig");
 const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
 const history = @import("../notifications/history.zig");
@@ -28,7 +24,6 @@ const intel_mod = @import("../map/intel.zig");
 const zkill = @import("../map/zkill.zig");
 const zkill_feed = @import("../map/zkill_feed.zig");
 const drag = @import("drag.zig");
-const title_bar = @import("title_bar.zig");
 const log = @import("../log.zig");
 
 const Destinations = destinations_mod.Destinations;
@@ -40,7 +35,7 @@ const SystemIndex = universe.SystemIndex;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("map_panel");
 
-const MAP_PANEL_WINDOW_CLASS = "EVE_MAP_PANEL_CLASS";
+pub const WINDOW_CLASS_NAME = "EVE_MAP_PANEL_CLASS";
 /// While a popup or an Eve Stars call is open, or Ctrl-clicked regions wait for Ctrl's release, as the app's tick can be a second apart.
 const PUMP_TIMER_ID: usize = 1;
 const PUMP_INTERVAL_MS: u32 = 100;
@@ -53,8 +48,11 @@ const RIPPLE_FRAME_MS: u32 = 16;
 /// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
 
-/// Windows' frame needs a window procedure of its own; X11's panels go through the shared one.
-const Class = if (builtin.os.tag == .windows) gdi_overlay.WindowClass(MAP_PANEL_WINDOW_CLASS, mapPanelWindowProc) else panel_window.PanelClass(MapPanel, MAP_PANEL_WINDOW_CLASS, handleOwnEvent);
+const impl = switch (builtin.os.tag) {
+    .windows => @import("map_panel/windows.zig"),
+    .linux => @import("map_panel/x11.zig"),
+    else => @compileError("Unsupported OS"),
+};
 
 /// Owns the Map Panel window and its figures: map_panel.show creates the window, and the stats outlive it.
 pub const MapPanel = struct {
@@ -291,7 +289,7 @@ pub const MapPanel = struct {
     }
 
     /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
-    fn redrawAfterInput(self: *MapPanel) void {
+    pub fn redrawAfterInput(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
         if (!window.panel.isShown()) return;
         self.redraw();
@@ -316,7 +314,7 @@ pub const MapPanel = struct {
     }
 
     /// False for an event left to the OS.
-    fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
+    pub fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
         if (self.followTitleDrag(window, event)) return true;
         const bar = window.title_bar.handleEvent(&window.panel, event);
         if (bar.starts_drag) self.startTitleDrag(window);
@@ -377,8 +375,8 @@ pub const MapPanel = struct {
 };
 
 fn initWindow(context: panel_host.Context, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
-    try Class.register(context.instance);
-    return MapPanelWindow.init(context, MAP_PANEL_WINDOW_CLASS, intel_history, global);
+    try impl.Class.register(context.instance);
+    return MapPanelWindow.init(context, WINDOW_CLASS_NAME, intel_history, global);
 }
 
 fn setPumping(window: *MapPanelWindow, is_wanted: bool) void {
@@ -399,53 +397,4 @@ fn setTimerRunning(panel: *const panel_window.PanelWindow, is_running: *bool, id
     }
     try panel.startTimer(id, interval_ms);
     is_running.* = true;
-}
-
-/// X11's panels' input, through PanelClass.
-fn handleOwnEvent(map_panel: *MapPanel, event: WindowEvent) bool {
-    const window = if (map_panel.window) |*open| open else return false;
-    return map_panel.handle(window, event);
-}
-
-/// Nothing until the window is attached.
-fn titleBarFrameOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) title_bar.Outcome {
-    const map_panel = owner orelse return .{};
-    const window = if (map_panel.window) |*open| open else return .{};
-    return window.title_bar.handleFrameMessage(hwnd, msg, wParam, lParam);
-}
-
-fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    if (msg == win32.WM_NCCALCSIZE) return panel_window.calcClientArea(hwnd, wParam, lParam);
-    // Being activated lifts it over every topmost window, the settings window included.
-    if (msg == win32.WM_ACTIVATE and wParam & 0xFFFF != win32.WA_INACTIVE) topmost.restoreCeiling();
-    // Messages sent while the window is created come before it's attached.
-    const owner = panel_window.ownerOf(MapPanel, hwnd);
-    const frame_outcome = titleBarFrameOutcome(owner, hwnd, msg, wParam, lParam);
-    if (frame_outcome.needs_redraw) {
-        if (owner) |map_panel| map_panel.redrawAfterInput();
-    }
-    if (frame_outcome.result) |result| return result;
-    // The title bar hit-tests the frame.
-    if (msg != win32.WM_NCHITTEST) {
-        const thumbnail_set = if (owner) |map_panel| map_panel.host.thumbnail_set() else null;
-        const panel_drag = if (owner) |map_panel| &map_panel.panel_drag else null;
-        if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam)) |result| return result;
-    }
-    const map_panel = owner orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    const window = if (map_panel.window) |*open| open else return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    switch (msg) {
-        win32.WM_SYSCOMMAND => {
-            // A title bar drag asks to move by this, so a locked map stays put; sizing still works.
-            if (wParam & 0xFFF0 == win32.SC_MOVE and window.config.map_panel.lock_position) return 0;
-            return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-        },
-        win32.WM_GETMINMAXINFO => {
-            window.limitSize(win32.lparamToPtr(win32.MINMAXINFO, lParam));
-            return 0;
-        },
-        else => {},
-    }
-    const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!map_panel.handle(window, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event_decoder.handledResult(event);
 }

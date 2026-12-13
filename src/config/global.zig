@@ -1,7 +1,6 @@
 //! Settings shared by every profile (`profiles/global.settings.json`).
 const std = @import("std");
-const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
+const secrets = @import("../platform/secrets.zig");
 const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
 const files = @import("files.zig");
@@ -23,8 +22,6 @@ const UNREADABLE_BACKUP_EXTENSION = ".bak";
 const BACKUP_PATH_SIZE = files.GLOBAL_SETTINGS_FILE.len + 32;
 /// Ties the token's encryption to this app, so a tool unprotecting blobs without entropy can't read it.
 const TOKEN_ENTROPY = "EVE-Maj Preview evestarsToken";
-/// Only Windows has DPAPI; elsewhere the token is saved unencrypted, in a file atomic_file makes owner-only.
-const ENCRYPTS_TOKEN = builtin.os.tag == .windows;
 
 /// Only the price is saved; the rest comes from ores.CATALOG.
 pub const OrePrice = struct {
@@ -142,9 +139,9 @@ pub const Global = struct {
     /// Unix seconds of the last successful price fetch, or 0 if never.
     ore_prices_fetched_at_seconds: i64 = 0,
     evestars_enabled: bool = true,
-    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected where ENCRYPTS_TOKEN.
+    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected where secrets.IS_ENCRYPTED.
     evestars_token: []const u8 = "",
-    /// On disk only: evestars_token encrypted to the Windows account (DPAPI), in base64; empty in memory.
+    /// On disk only: evestars_token as secrets.protect encrypts it, in base64; empty in memory.
     evestars_token_protected: []const u8 = "",
     dialog_x: ?i32 = null,
     dialog_y: ?i32 = null,
@@ -232,7 +229,7 @@ pub const Global = struct {
     fn readProtectedToken(self: *Global) void {
         const protected = self.evestars_token_protected;
         if (protected.len == 0) {
-            self.load_report.has_plain_token = ENCRYPTS_TOKEN and self.evestars_token.len > 0;
+            self.load_report.has_plain_token = secrets.IS_ENCRYPTED and self.evestars_token.len > 0;
             return;
         }
         defer {
@@ -240,11 +237,11 @@ pub const Global = struct {
             self.evestars_token_protected = "";
         }
         if (self.evestars_token.len > 0) {
-            self.load_report.has_plain_token = ENCRYPTS_TOKEN;
+            self.load_report.has_plain_token = secrets.IS_ENCRYPTED;
             return;
         }
-        if (!ENCRYPTS_TOKEN) {
-            self.load_report.token_error = error.MissingDpapi;
+        if (!secrets.IS_ENCRYPTED) {
+            self.load_report.token_error = error.MissingEncryption;
             return;
         }
         self.evestars_token = unprotectToken(self.allocator, protected) catch |err| {
@@ -425,10 +422,10 @@ pub const Global = struct {
         }
     }
 
-    /// Encrypts the token where ENCRYPTS_TOKEN; leaves chatlog out until a profile's is taken, so a failed move is retried.
+    /// Encrypts the token where secrets.IS_ENCRYPTED; leaves chatlog out until a profile's is taken, so a failed move is retried.
     fn savedJson(self: *const Global, arena: std.mem.Allocator) ![]const u8 {
         var stored = self.*;
-        if (ENCRYPTS_TOKEN) {
+        if (secrets.IS_ENCRYPTED) {
             stored.evestars_token = "";
             stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
         }
@@ -474,10 +471,10 @@ fn hasChatlog(allocator: std.mem.Allocator, content: []const u8) !bool {
     return migrate.hasSharedChatlog(parsed.value);
 }
 
-/// Base64 of the DPAPI blob, in `arena`; empty for no token.
+/// Base64 of secrets.protect's blob, in `arena`; empty for no token.
 fn protectToken(arena: std.mem.Allocator, token: []const u8) ![]const u8 {
     if (token.len == 0) return "";
-    const blob = try win32.protectData(arena, token, TOKEN_ENTROPY);
+    const blob = try secrets.protect(arena, token, TOKEN_ENTROPY);
     const encoder = std.base64.standard.Encoder;
     return encoder.encode(try arena.alloc(u8, encoder.calcSize(blob.len)), blob);
 }
@@ -488,7 +485,7 @@ fn unprotectToken(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
     const blob = try allocator.alloc(u8, try decoder.calcSizeForSlice(text));
     defer allocator.free(blob);
     try decoder.decode(blob, text);
-    return win32.unprotectData(allocator, blob, TOKEN_ENTROPY);
+    return secrets.unprotect(allocator, blob, TOKEN_ENTROPY);
 }
 
 /// `<file>.<seconds>.bak` in `buffer`.

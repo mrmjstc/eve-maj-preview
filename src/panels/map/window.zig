@@ -1,7 +1,5 @@
 //! The Map Panel's window: its settings, the regions it shows, and drawing each frame.
 const std = @import("std");
-const builtin = @import("builtin");
-const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
 const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
@@ -38,7 +36,6 @@ const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const log = @import("../../log.zig");
 
 const Box = layout.Box;
 const Campaigns = campaigns_mod.Campaigns;
@@ -54,7 +51,6 @@ const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
 const SystemIndex = universe.SystemIndex;
 const TitleBar = title_bar_mod.TitleBar;
-const slog = log.Scoped("map_panel");
 
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
 const AGE_BUCKET_MS: u64 = 15_000;
@@ -125,9 +121,8 @@ pub const MapPanelWindow = struct {
     /// `class_name` must already be registered.
     pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
-        const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
-        // Windows asks for the least size through WM_GETMINMAXINFO instead; see limitSize.
-        if (builtin.os.tag != .windows) panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
+        var panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
+        panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
         return .{
             .panel = panel,
             .label_sprites = .init(context.allocator),
@@ -263,12 +258,6 @@ pub const MapPanelWindow = struct {
         if (!self.isIntelInside()) return .kills;
         if (!self.config.map_panel.show_kills) return .intel;
         return self.state.card_tab;
-    }
-
-    /// Stops the window being dragged smaller than the settings allow.
-    pub fn limitSize(self: *const MapPanelWindow, limits: *win32.MINMAXINFO) void {
-        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.ownWindow().toHwnd()));
-        limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
     }
 
     /// Whether the size changed, and so the panel needs a redraw.
@@ -883,8 +872,8 @@ pub const MapPanelWindow = struct {
         painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.
         self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
-        // Linux gives the window no frame, so it rounds itself like the other panels; maximized, it stays square.
-        if (builtin.os.tag != .windows and !self.panel.isMaximized()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
+        // Rounded like the other panels where the OS draws no frame; maximized, it stays square.
+        if (!panel_window.HAS_NATIVE_FRAME and !self.panel.isMaximized()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
 
         self.panel.present(map_settings.opacity, signature);
     }
@@ -991,17 +980,8 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
     return ids;
 }
 
-/// One refresh of the screen `panel` is on; X11's is taken as FALLBACK_REFRESH_HZ.
+/// One refresh of the screen `panel` is on, or of FALLBACK_REFRESH_HZ where that can't be read.
 fn frameIntervalOf(panel: *const PanelWindow) u64 {
-    if (builtin.os.tag != .windows) return std.time.us_per_s / FALLBACK_REFRESH_HZ;
-    const hwnd = panel.ownWindow().toHwnd();
-    const dc = win32.GetDC(hwnd) orelse {
-        slog.warn("Failed to read the screen's refresh rate, so the map assumes {d} Hz", .{FALLBACK_REFRESH_HZ});
-        return std.time.us_per_s / FALLBACK_REFRESH_HZ;
-    };
-    defer _ = win32.ReleaseDC(hwnd, dc);
-    const rate = win32.GetDeviceCaps(dc, win32.VREFRESH);
-    // 0 and 1 stand for the hardware's default rate.
-    const refresh_hz: u64 = if (rate > 1) @intCast(rate) else FALLBACK_REFRESH_HZ;
+    const refresh_hz: u64 = panel.refreshHz() orelse FALLBACK_REFRESH_HZ;
     return std.time.us_per_s / refresh_hz;
 }

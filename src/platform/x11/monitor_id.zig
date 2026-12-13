@@ -7,6 +7,8 @@ const displays = @import("displays.zig");
 const MonitorId = monitor_id.MonitorId;
 const WindowId = window_id.WindowId;
 
+pub const VIRTUALIZES_DPI = false;
+
 pub fn forWindow(window: WindowId) ?MonitorId {
     return idOf(displays.forRect(displays.windowRect(window.toInt()) orelse return null) orelse return null);
 }

@@ -14,6 +14,8 @@ const impl = switch (builtin.os.tag) {
 
 /// Far past any desk.
 pub const MAX_COUNT = 16;
+/// The OS scales a DPI-unaware process's coordinates, so positions one saved need scaling into this app's.
+pub const VIRTUALIZES_DPI: bool = impl.VIRTUALIZES_DPI;
 
 /// A plain value, so it compares, hashes and copies like an integer; on X11, XRandR's name atom for it.
 pub const MonitorId = enum(usize) {

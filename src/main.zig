@@ -117,7 +117,11 @@ fn mainImpl(init: std.process.Init) !void {
         hook_thread.stop();
     }
 
-    var app: App = .init(allocator, init.io, instance, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
+    // Before the App, which posts to it and whose deinit still needs it.
+    const timer_hwnd = try createTimerWindow();
+    defer _ = win32.DestroyWindow(timer_hwnd);
+
+    var app: App = .init(allocator, init.io, instance, .{ .impl = .{ .target = timer_hwnd } }, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -133,9 +137,8 @@ fn mainImpl(init: std.process.Init) !void {
     defer tts.shutdown();
     defer sound.shutdown();
 
-    const timer_hwnd = try createTimerWindow();
     if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
-    try app.start(.{ .impl = .{ .target = timer_hwnd } }, timer_hwnd);
+    try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
 

@@ -210,7 +210,7 @@ pub const HotkeyManager = struct {
         return .none;
     }
 
-    /// Per tick, and on X11 at each focus change, so keys reach other apps while hotkeys need EVE in front.
+    /// Per tick and at each focus change, so keys reach other apps while hotkeys need EVE in front.
     pub fn syncFocusFilter(self: *HotkeyManager, windows: []const scout.EveWindow) void {
         if (builtin.os.tag != .windows) {
             grab_bindings.setWithdrawn(self.live().hotkeys.require_eve_focus and !isAnyFocused(windows), bindings.globalId(.suspend_hotkeys));

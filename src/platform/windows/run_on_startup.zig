@@ -9,9 +9,9 @@ const STARTUP_RUN_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const STARTUP_RUN_VALUE_NAME = "EVE-Maj Preview";
 const EXECUTABLE_NAME = "eve-maj-preview.exe";
 
-pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
-    _ = allocator;
-    _ = io;
+pub const STARTS_WITH_WINDOWS = true;
+
+pub fn apply(_: std.mem.Allocator, _: std.Io, is_enabled: bool) void {
     if (!is_enabled) {
         var key: win32.HKEY = undefined;
         const open_result = win32.RegOpenKeyExA(win32.HKEY_CURRENT_USER, STARTUP_RUN_KEY, 0, win32.KEY_WRITE, &key);
@@ -28,8 +28,8 @@ pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
         return;
     }
 
-    var executable_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_path_buffer) catch |err| {
+    var executable_dir_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buffer) catch |err| {
         slog.err("Failed to find the executable directory for startup registration: {}", .{err});
         return;
     };

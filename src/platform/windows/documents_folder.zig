@@ -5,6 +5,8 @@ const log = @import("../../log.zig");
 
 const slog = log.Scoped("documents_folder");
 
+pub const FINDS_CLIENT_FOLDERS = false;
+
 pub fn find(allocator: std.mem.Allocator, environ_map: *const std.process.Environ.Map) !?[]u8 {
     // The shell's answer, since OneDrive can redirect Documents and EVE logs wherever it resolves.
     return win32.knownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| {

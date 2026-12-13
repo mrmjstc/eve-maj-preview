@@ -77,6 +77,12 @@ pub fn foreground() ?WindowId {
     return .fromInt(window_manager.activeWindow(connection) orelse return null);
 }
 
+pub fn isTopmostApp(_: WindowId) bool {
+    return false;
+}
+
+pub fn unlockForeground() void {}
+
 /// X reports every leave anyway, as the windows ask for LeaveNotify.
 pub fn trackPointerLeave(_: window_id.OwnWindow) bool {
     return true;

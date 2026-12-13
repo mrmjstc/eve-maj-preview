@@ -17,6 +17,7 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
 
 pub const Instance = win32.HINSTANCE;
+pub const HAS_NATIVE_FRAME = true;
 
 const NATIVE_STYLE: win32.DWORD = win32.WS_OVERLAPPEDWINDOW;
 /// Layered only for its opacity; SetLayeredWindowAttributes leaves painting to WM_PAINT.
@@ -32,6 +33,8 @@ const NativeState = struct {
     /// The client size the settings last asked for, so a resize by hand isn't undone until they change.
     settled: win32.SIZE,
     opacity: u8 = 255,
+    /// The least client area, which WM_GETMINMAXINFO keeps a resize to.
+    minimum: win32.SIZE = .{ .cx = 0, .cy = 0 },
 };
 
 const ZOrder = struct { insert_after: win32.HWND, flags: win32.UINT };
@@ -102,11 +105,32 @@ pub const PanelWindow = struct {
         };
     }
 
-    pub fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
+    fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
         var rect: win32.RECT = .{ .left = 0, .top = 0, .right = width, .bottom = height };
         if (!win32.toBool(win32.AdjustWindowRectExForDpi(&rect, NATIVE_STYLE, win32.FALSE, NATIVE_EX_STYLE, dpi))) slog.warn("Failed to measure the window's frame: error {d}", .{win32.GetLastError()});
         // No frame above, as calcClientArea gives the caption's room to the client area.
         return .{ .cx = win32.rectWidth(rect), .cy = rect.bottom };
+    }
+
+    pub fn setMinimumSize(self: *PanelWindow, width: i32, height: i32) void {
+        if (self.native) |*native| native.minimum = .{ .cx = width, .cy = height };
+    }
+
+    pub fn limitSize(self: *const PanelWindow, limits: *win32.MINMAXINFO) void {
+        const native = self.native orelse return;
+        const outer = outerSize(native.minimum.cx, native.minimum.cy, win32.GetDpiForWindow(self.hwnd));
+        limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
+    }
+
+    pub fn refreshHz(self: *const PanelWindow) ?u32 {
+        const dc = win32.GetDC(self.hwnd) orelse {
+            slog.warn("Failed to read the screen's refresh rate", .{});
+            return null;
+        };
+        defer _ = win32.ReleaseDC(self.hwnd, dc);
+        const rate = win32.GetDeviceCaps(dc, win32.VREFRESH);
+        // 0 and 1 stand for the hardware's default rate.
+        return if (rate > 1) @intCast(rate) else null;
     }
 
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {

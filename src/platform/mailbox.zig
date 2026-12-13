@@ -33,4 +33,9 @@ pub const Mailbox = struct {
     pub fn stopTimer(self: Mailbox, id: usize) void {
         self.impl.stopTimer(id);
     }
+
+    /// Main thread; the main loop ends once it has handled what's queued.
+    pub fn requestQuit(self: Mailbox) void {
+        self.impl.requestQuit();
+    }
 };

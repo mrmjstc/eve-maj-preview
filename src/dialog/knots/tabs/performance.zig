@@ -1,7 +1,7 @@
 //! The configuration window's Performance tab: CPU Priority and Ultra Potato Mode; main thread only.
 const std = @import("std");
-const builtin = @import("builtin");
 const ui = @import("ui");
+const process_priority = @import("../../../platform/process_priority.zig");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
 const settings_lock = @import("../../tools/settings_lock.zig");
@@ -18,8 +18,7 @@ const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-/// Windows only: Linux won't raise a lowered priority back without root, and changes one thread of a Wine client's many.
-pub const HAS_CPU_PRIORITY = builtin.os.tag == .windows;
+pub const HAS_CPU_PRIORITY = process_priority.IS_SUPPORTED;
 
 const PotatoScan = union(enum) {
     not_scanned,

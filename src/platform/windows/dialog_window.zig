@@ -17,6 +17,9 @@ const Route = dialog_window.Route;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
+pub const HOOKS_KNOTS_LOOP = false;
+pub const REPORTS_MOVE_END = true;
+
 pub const DialogWindow = struct {
     route: Route,
     hwnd: ?win32.HWND = null,

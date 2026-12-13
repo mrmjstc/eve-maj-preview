@@ -1,15 +1,9 @@
 //! Locks an EVE settings profile by marking its settings files read-only, so a client can't save over them.
 const std = @import("std");
-const builtin = @import("builtin");
-const win32 = @import("../../platform/win32.zig");
+const read_only_file = @import("../../platform/read_only_file.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("settings_lock");
-
-/// Linux's write permission for the owner, group and everyone, which a Wine client needs to save.
-const WRITE_BITS = 0o222;
-/// What unlocking gives back: the owner's write permission.
-const OWNER_WRITE = 0o200;
 
 /// Followed by a character ID, or by nothing for the account-wide file.
 const SETTINGS_PREFIXES = [_][]const u8{ "core_user_", "core_char_" };
@@ -29,7 +23,7 @@ pub fn lockState(allocator: std.mem.Allocator, io: std.Io, profile_dir: []const 
         if (entry.kind != .file or !isSettingsFile(entry.name)) continue;
         const path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ profile_dir, entry.name });
         defer allocator.free(path);
-        if (try isReadOnly(allocator, io, path)) locked_count += 1 else unlocked_count += 1;
+        if (try read_only_file.isReadOnly(allocator, io, path)) locked_count += 1 else unlocked_count += 1;
     }
     return combinedState(locked_count, unlocked_count);
 }
@@ -50,45 +44,12 @@ pub fn setLocked(allocator: std.mem.Allocator, io: std.Io, profile_dir: []const 
         if (entry.kind != .file or !isSettingsFile(entry.name)) continue;
         const path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ profile_dir, entry.name });
         defer allocator.free(path);
-        setReadOnly(allocator, io, path, should_lock) catch |err| {
+        read_only_file.setReadOnly(allocator, io, path, should_lock) catch |err| {
             slog.err("Failed to {s} '{s}': {}", .{ if (should_lock) "lock" else "unlock", path, err });
             return err;
         };
     }
     slog.info("{s} EVE settings in '{s}'", .{ if (should_lock) "Locked" else "Unlocked", profile_dir });
-}
-
-pub fn isReadOnly(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
-    if (builtin.os.tag != .windows) return try fileMode(io, path) & WRITE_BITS == 0;
-    const terminated_path = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
-    defer allocator.free(terminated_path);
-    const attributes = win32.GetFileAttributesW(terminated_path.ptr);
-    if (attributes == win32.INVALID_FILE_ATTRIBUTES) return error.GetFileAttributesFailed;
-    return attributes & win32.FILE_ATTRIBUTE_READONLY != 0;
-}
-
-pub fn setReadOnly(allocator: std.mem.Allocator, io: std.Io, path: []const u8, is_read_only: bool) !void {
-    if (builtin.os.tag != .windows) return setWritable(io, path, !is_read_only);
-    const terminated_path = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
-    defer allocator.free(terminated_path);
-    const attributes = win32.GetFileAttributesW(terminated_path.ptr);
-    if (attributes == win32.INVALID_FILE_ATTRIBUTES) return error.GetFileAttributesFailed;
-    const cleared = attributes & ~@as(win32.DWORD, win32.FILE_ATTRIBUTE_READONLY);
-    const updated = if (is_read_only) attributes | win32.FILE_ATTRIBUTE_READONLY else if (cleared == 0) win32.FILE_ATTRIBUTE_NORMAL else cleared;
-    if (updated == attributes) return;
-    if (win32.SetFileAttributesW(terminated_path.ptr, updated) == 0) return error.SetFileAttributesFailed;
-}
-
-fn fileMode(io: std.Io, path: []const u8) !std.posix.mode_t {
-    const stat = try std.Io.Dir.cwd().statFile(io, path, .{});
-    return stat.permissions.toMode();
-}
-
-fn setWritable(io: std.Io, path: []const u8, is_writable: bool) !void {
-    const mode = try fileMode(io, path);
-    const updated = if (is_writable) mode | OWNER_WRITE else mode & ~@as(std.posix.mode_t, WRITE_BITS);
-    if (updated == mode) return;
-    try std.Io.Dir.cwd().setFilePermissions(io, path, @fromBackingInt(updated), .{});
 }
 
 /// EVE's own settings files, not other tools' numbered copies of them.

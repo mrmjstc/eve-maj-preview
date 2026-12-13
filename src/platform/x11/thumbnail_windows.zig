@@ -221,6 +221,10 @@ pub fn registerClasses(handler: Handler) !void {
     g_handler = handler;
 }
 
+pub fn unregisterHandler() void {
+    g_handler = null;
+}
+
 pub fn handleNativeEvent(event: NativeEvent) bool {
     const handler = g_handler orelse return false;
     const own: OwnWindow = .fromInt(event.xany.window);

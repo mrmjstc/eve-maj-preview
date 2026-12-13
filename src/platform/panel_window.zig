@@ -21,6 +21,8 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// A normal window gets the OS's frame and its rounded corners; X11's is undecorated, so a panel draws its own.
+pub const HAS_NATIVE_FRAME: bool = impl.HAS_NATIVE_FRAME;
 /// What panels make their windows with: Windows' module handle, nothing on X11.
 pub const Instance = impl.Instance;
 
@@ -228,14 +230,19 @@ pub const PanelWindow = struct {
         self.impl.stopTimer(id);
     }
 
-    /// X11 only: kept to while the user resizes a normal window; Windows asks through WM_GETMINMAXINFO and outerSize instead.
-    pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
+    /// The client area a normal window keeps to while the user resizes it.
+    pub fn setMinimumSize(self: *PanelWindow, width: i32, height: i32) void {
         self.impl.setMinimumSize(width, height);
     }
 
-    /// Windows only: a normal window's full size for a client area of `width`×`height`, its frame drawn at `dpi`.
-    pub fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
-        return impl.PanelWindow.outerSize(width, height, dpi);
+    /// Windows only: a normal window's WM_GETMINMAXINFO, holding it to setMinimumSize's size.
+    pub fn limitSize(self: *const PanelWindow, limits: *win32.MINMAXINFO) void {
+        self.impl.limitSize(limits);
+    }
+
+    /// Of the screen the window is on; null on X11, or if it can't be read, which the Windows backend logs.
+    pub fn refreshHz(self: *const PanelWindow) ?u32 {
+        return self.impl.refreshHz();
     }
 };
 

@@ -43,6 +43,7 @@ const MOTIF_HINTS_DECORATIONS = 1 << 1;
 /// Fits a key press's text.
 const KEY_TEXT_MAX = 16;
 
+pub const HAS_NATIVE_FRAME = false;
 pub const Instance = void;
 
 /// Type-erased, so one registry holds every kind of owner.
@@ -129,6 +130,12 @@ pub const PanelWindow = struct {
         const connection = connection_mod.current() orelse return;
         const hints: xlib.XSizeHints = .{ .flags = xlib.PPosition | xlib.PMinSize, .x = self.placed.x, .y = self.placed.y, .min_width = width, .min_height = height };
         xlib.XSetWMNormalHints(connection.display, self.window.window, &hints);
+    }
+
+    pub fn limitSize(_: *const PanelWindow, _: *win32.MINMAXINFO) void {}
+
+    pub fn refreshHz(_: *const PanelWindow) ?u32 {
+        return null;
     }
 
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {

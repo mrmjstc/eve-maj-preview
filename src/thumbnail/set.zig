@@ -1,6 +1,5 @@
 //! Owns the thumbnail for every tracked EVE client: keeps the set in step with Scout, shows which is focused and which are hidden, and renders them each tick.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
@@ -52,7 +51,6 @@ pub const ThumbnailSet = struct {
     exclusions: *const exclusions_mod.Exclusions,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     check_marks: *const exclusions_mod.Exclusions,
-    destroy_event_hook: ?win32.HWINEVENTHOOK = null,
     renderer: renderer_mod.Renderer,
     drag_overlays: drag_overlays_mod.DragOverlays,
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
@@ -83,13 +81,6 @@ pub const ThumbnailSet = struct {
         roster: *const Roster,
     };
 
-    /// Passed in, since input handling sits above thumbnail/.
-    pub const Callbacks = struct {
-        handler: thumbnail_windows.Handler,
-        /// The EVENT_OBJECT_DESTROY hook on our own process's windows; Windows only, as X11 reports our windows' destruction in the event loop.
-        destroy_hook: ?win32.WINEVENTPROC,
-    };
-
     const ThumbnailStrings = struct {
         /// Owned.
         character_name: []const u8,
@@ -99,7 +90,8 @@ pub const ThumbnailSet = struct {
         group_badge_label: []const u8,
     };
 
-    pub fn init(allocator: std.mem.Allocator, borrowed: Borrowed, callbacks: Callbacks) !ThumbnailSet {
+    /// `handler`: passed in, since input handling sits above thumbnail/.
+    pub fn init(allocator: std.mem.Allocator, borrowed: Borrowed, handler: thumbnail_windows.Handler) !ThumbnailSet {
         const config = &borrowed.store.live;
 
         var thumbnail_set: ThumbnailSet = .{
@@ -117,24 +109,13 @@ pub const ThumbnailSet = struct {
         };
         thumbnail_set.resetVisibility();
 
-        try thumbnail_windows.registerClasses(callbacks.handler);
-
-        if (builtin.os.tag == .windows) {
-            // Own process only: removeDestroyedOverlay acts on our overlay windows alone.
-            if (callbacks.destroy_hook) |hook| thumbnail_set.destroy_event_hook = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, hook, win32.GetCurrentProcessId());
-            if (thumbnail_set.destroy_event_hook == null) slog.err("Failed to set up destroy event hook", .{});
-        }
-
+        try thumbnail_windows.registerClasses(handler);
         return thumbnail_set;
     }
 
     pub fn deinit(self: *ThumbnailSet) void {
-        if (builtin.os.tag == .windows) {
-            if (self.destroy_event_hook) |hook| _ = win32.UnhookWinEvent(hook);
-        }
-
-        // Windows only, as are the overlays.
-        if (builtin.os.tag == .windows) self.drag_overlays.deinit();
+        thumbnail_windows.unregisterHandler();
+        self.drag_overlays.deinit();
         self.renderer.deinit();
 
         for (self.thumbnails.items) |thumbnail| self.destroyThumbnail(thumbnail);
@@ -179,19 +160,14 @@ pub const ThumbnailSet = struct {
         return self.renderer.hover_zoom.deferRaise(batch);
     }
 
-    /// Once per drag of either of `dragging`'s pair's windows; Windows only, as the ghost outlines and drag hint aren't drawn on X11 yet.
+    /// Once per drag of either of `dragging`'s pair's windows.
     pub fn showDragOverlays(self: *ThumbnailSet, dragging: OwnWindow) void {
-        if (builtin.os.tag != .windows) return;
-        const instance = win32.GetModuleHandleA(null) orelse {
-            slog.warn("Failed to show the drag overlays: no module handle", .{});
-            return;
-        };
         const dragged_character = if (self.thumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
-        self.drag_overlays.show(instance, &self.renderer.font_cache, self.config, dragging, dragged_character);
+        self.drag_overlays.show(&self.renderer.font_cache, self.config, dragging, dragged_character);
     }
 
     pub fn hideDragOverlays(self: *ThumbnailSet) void {
-        if (builtin.os.tag == .windows) self.drag_overlays.hide();
+        self.drag_overlays.hide();
     }
 
     /// Cached for the drag by showDragOverlays; null when the ghost outlines aren't shown.

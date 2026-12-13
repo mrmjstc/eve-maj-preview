@@ -8,6 +8,8 @@ const MonitorId = monitor_id.MonitorId;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("monitor_id");
 
+pub const VIRTUALIZES_DPI = true;
+
 const ListContext = struct {
     buffer: []MonitorId,
     count: usize = 0,

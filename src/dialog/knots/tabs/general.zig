@@ -1,6 +1,6 @@
 //! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
-const builtin = @import("builtin");
 const ui = @import("ui");
+const run_on_startup = @import("../../../platform/run_on_startup.zig");
 const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
 const chatlog = @import("chatlog.zig");
@@ -37,7 +37,7 @@ fn preferences(window: *Window, context: *ui.Frame) !void {
 }
 
 fn startup(window: *Window, context: *ui.Frame) !void {
-    const is_windows = builtin.os.tag == .windows;
+    const is_windows = run_on_startup.STARTS_WITH_WINDOWS;
     const section = try window.widgets.openSharedSection(context, "Startup", if (is_windows) "Starting with Windows." else "Starting when you log in.", &style.section);
     const global = window.session.global();
     try window.bind.toggle(context, global, "run_on_startup", "Run on Startup");

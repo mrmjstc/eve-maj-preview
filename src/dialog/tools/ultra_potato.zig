@@ -1,7 +1,7 @@
 //! Ultra Potato Mode: forces EVE's graphics settings files to their lowest quality, and keeps dated backups of them to restore.
 const std = @import("std");
 const clock = @import("../../platform/clock.zig");
-const settings_lock = @import("settings_lock.zig");
+const read_only_file = @import("../../platform/read_only_file.zig");
 const atomic_file = @import("../../util/atomic_file.zig");
 const log = @import("../../log.zig");
 
@@ -270,12 +270,12 @@ fn matchesNewestBackup(allocator: std.mem.Allocator, io: std.Io, path: []const u
 
 /// Clears `path`'s read-only flag, returning whether it was set; logs its own failures.
 fn unlockForWrite(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
-    const is_locked = settings_lock.isReadOnly(allocator, io, path) catch |err| {
+    const is_locked = read_only_file.isReadOnly(allocator, io, path) catch |err| {
         slog.err("Failed to check whether '{s}' is locked: {}", .{ path, err });
         return err;
     };
     if (!is_locked) return false;
-    settings_lock.setReadOnly(allocator, io, path, false) catch |err| {
+    read_only_file.setReadOnly(allocator, io, path, false) catch |err| {
         slog.err("Failed to unlock '{s}' to write it: {}", .{ path, err });
         return err;
     };
@@ -283,7 +283,7 @@ fn unlockForWrite(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !b
 }
 
 fn relock(allocator: std.mem.Allocator, io: std.Io, path: []const u8) void {
-    settings_lock.setReadOnly(allocator, io, path, true) catch |err| {
+    read_only_file.setReadOnly(allocator, io, path, true) catch |err| {
         slog.err("Failed to lock '{s}' again: {}", .{ path, err });
     };
 }

@@ -8,6 +8,9 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// The entry runs as the user signs in to Windows, which the setting's wording names; false for a desktop's autostart.
+pub const STARTS_WITH_WINDOWS: bool = impl.STARTS_WITH_WINDOWS;
+
 /// Adds the startup entry, pointing at this executable, or removes it; logs its own failures.
 pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
     impl.apply(allocator, io, is_enabled);

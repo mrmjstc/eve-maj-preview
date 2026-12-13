@@ -421,12 +421,12 @@ def check_names(s):
                 s.add(i, "unit", f"'{name}': include its unit in the name", True)
         for m in re.finditer(r"\b(?:const|var)\s+(\w+)\s*:\s*bool\b|[(,]\s*(\w+)\s*:\s*bool\s*[,)]|^\s+(\w+)\s*:\s*bool\s*[,=]", code):
             name = m.group(1) or m.group(2) or m.group(3)
-            if not name or not name.islower() and "_" not in name and any(c.isupper() for c in name):
+            if not name or name == "_" or not name.islower() and "_" not in name and any(c.isupper() for c in name):
                 continue
             # Config fields are the profile JSON's names, which keep their spelling.
             if m.group(3) and path.startswith("config/"):
                 continue
-            if not reads_as_statement(name):
+            if not reads_as_statement(name.lower()):
                 s.add(i, "bool-name", f"'{name}': name a boolean as a statement (is_, has_, should_, a past tense or a third-person verb)", True)
 
     for i, code in enumerate(codes):
@@ -748,7 +748,8 @@ def check_receivers(s):
         if m:
             by_type.setdefault(m.group(2), []).append((name, start, end, m.group(1) == "*"))
     writes = [
-        re.compile(r"self\.[\w.\[\]]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"self\.[\w.\[\]?]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"\(self\.[\w.]+\)\s*\|\*"),
         re.compile(r"&self\.\w+"),
         re.compile(r"=\s*self\s*[,}]"),
         re.compile(r"[(,]\s*self\s*[,)]"),

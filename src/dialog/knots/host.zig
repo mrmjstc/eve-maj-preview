@@ -1,6 +1,5 @@
 //! The knots configuration window, run as a nested loop on the main thread.
 const std = @import("std");
-const builtin = @import("builtin");
 const knots = @import("knots");
 const ui = @import("ui");
 const win32 = @import("../../platform/win32.zig");
@@ -16,7 +15,7 @@ const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
-const keyboard_hook = @import("../../hotkeys/keyboard_hook.zig");
+const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
 const dialog_host = @import("../dialog_host.zig");
 const session_mod = @import("session.zig");
@@ -364,11 +363,9 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        // Windows' keyboard hook reports what reaches no window; X11 has no hook.
-        if (builtin.os.tag == .windows) keyboard_hook.g_on_key_captured = onKeyCaptured;
-        defer if (builtin.os.tag == .windows) {
-            keyboard_hook.g_on_key_captured = null;
-        };
+        // Windows' keyboard hook reports what reaches no window.
+        hooks.setKeyCapturedHandler(onKeyCaptured);
+        defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
         self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
         for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
@@ -389,8 +386,8 @@ pub const Host = struct {
                     // header.zig draws the title bar.
                     .decorations = .none,
                     .app_id = "eve-maj-preview",
-                    .external_wait = if (builtin.os.tag == .windows) null else .{ .context = self, .wait = dialog_window.waitForKnots },
-                    .event_filter = if (builtin.os.tag == .windows) null else .{ .context = &self.native, .filter = dialog_window.filterEvent },
+                    .external_wait = if (dialog_window.HOOKS_KNOTS_LOOP) .{ .context = self, .wait = dialog_window.waitForKnots } else null,
+                    .event_filter = if (dialog_window.HOOKS_KNOTS_LOOP) .{ .context = &self.native, .filter = dialog_window.filterEvent } else null,
                 },
                 .ui = .{
                     .theme = style.theme,
@@ -535,8 +532,7 @@ pub const Host = struct {
 
     fn onClosed(self: *Host) void {
         slog.info("Knots configuration window closed", .{});
-        // X11 says nothing when a move ends, so the place it was left in is saved as it closes.
-        if (builtin.os.tag != .windows) self.savePosition();
+        if (!dialog_window.REPORTS_MOVE_END) self.savePosition();
         if (self.is_watching) self.native.stopTimer(WATCH_TIMER_ID);
         self.native.stopTimer(STATUS_TIMER_ID);
         self.native.detach();

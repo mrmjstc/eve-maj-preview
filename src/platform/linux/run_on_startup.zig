@@ -6,6 +6,8 @@ const log = @import("../../log.zig");
 
 const slog = log.Scoped("run_on_startup");
 
+pub const STARTS_WITH_WINDOWS = false;
+
 pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
     var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const entry_path = desktop_files.path(&path_buffer, .config, "autostart/" ++ desktop_entry.AUTOSTART_NAME) catch |err| {

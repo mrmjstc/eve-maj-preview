@@ -1,5 +1,4 @@
 //! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
-const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const cursor = @import("../platform/cursor.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
@@ -23,6 +22,7 @@ pub const HANDLER: thumbnail_windows.Handler = .{
     .exposed = presentExposed,
     .activated = raiseTextOverlay,
     .dpi_changed = handleDpiChanged,
+    .destroyed = removeDestroyed,
 };
 
 const ClickModifier = enum { none, shift, ctrl };
@@ -78,11 +78,9 @@ pub fn applyHoverCursor(window: WindowId) bool {
     return cursor.show(window, shape);
 }
 
-/// The EVENT_OBJECT_DESTROY hook ThumbnailSet.init sets on our own process's windows.
-pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
-    const hwnd = event_hwnd orelse return;
+fn removeDestroyed(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    thumbnail_set.removeDestroyedOverlay(.fromHwnd(hwnd));
+    thumbnail_set.removeDestroyedOverlay(own);
 }
 
 /// A thumbnail's only, as the hover zoom takes no input.
