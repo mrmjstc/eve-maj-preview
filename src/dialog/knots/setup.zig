@@ -113,9 +113,9 @@ pub const State = struct {
 /// Opens setup at `step`, from the Overview's Get Started, starting from the settings as they are.
 pub fn open(window: *Window, step: Step) void {
     window.setup.deinit(window.allocator);
-    const thumbnail = &window.session.profile().ptr.thumbnail;
+    const thumbnail = &window.session.profile().target.thumbnail;
     window.setup = .{ .is_open = true, .step = step, .draft = .{
-        .is_log_monitoring_on = window.session.global().ptr.chatlog.enabled,
+        .is_log_monitoring_on = window.session.global().target.chatlog.enabled,
         .shows_system_name = thumbnail.system_name_text.shown,
         .shows_combat = thumbnail.combat_text.shown,
         .shows_mining = thumbnail.mining_text.shown,
@@ -189,7 +189,7 @@ fn hotkeyGroup(window: *Window, context: *ui.Frame) !void {
     const draft = &window.setup.draft;
     try modalText(context, .src(@src()), "List the characters to cycle through, then press the key that switches to the next one.");
     const name_row = try window.widgets.openModalRow(context, .src(@src()), "Group Name");
-    const placeholder = try lang.format(context.arena(), hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = window.session.profile().ptr.hotkey_groups.items.len + 1 });
+    const placeholder = try lang.format(context.arena(), hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = window.session.profile().target.hotkey_groups.items.len + 1 });
     try context.e(TextInput{ .key = NAME_KEY, .buf = &draft.name, .allocator = window.allocator, .style = &style.text_input_aligned, .placeholder = placeholder });
     try name_row.close(context);
     const keys: DraftKeys = .{ .draft = draft };
@@ -207,7 +207,7 @@ fn hotkeyGroup(window: *Window, context: *ui.Frame) !void {
 
 fn placement(window: *Window, context: *ui.Frame) !void {
     try modalText(context, .src(@src()), "Drag any thumbnail to where you want it on screen. Each one is remembered, so it comes back there next time.");
-    const is_placed = isPlaced(window.session.profile().ptr);
+    const is_placed = isPlaced(window.session.profile().target);
     const row = Rect{ .key = .src(@src()), .style = &style.setup_status };
     _ = try row.open(context);
     const glyph_box = Rect{ .key = .src(@src()), .style = &style.overview_step_box };

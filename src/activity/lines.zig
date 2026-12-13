@@ -25,11 +25,11 @@ pub const ParsedMiningEvent = struct {
     amount: u32,
     /// A critical success's extra, logged with a normal yield rather than by a laser of its own.
     is_critical: bool = false,
-    name_buf: [64]u8 = undefined,
+    name_buffer: [64]u8 = undefined,
     name_length: u8 = 0,
 
     pub fn name(self: *const ParsedMiningEvent) []const u8 {
-        return self.name_buf[0..self.name_length];
+        return self.name_buffer[0..self.name_length];
     }
 };
 
@@ -93,8 +93,8 @@ pub fn parseBountyLine(line: []const u8) ?f32 {
     const bounty_index = std.mem.find(u8, line, bounty_prefix) orelse return null;
     const payload = std.mem.trimStart(u8, line[bounty_index + bounty_prefix.len ..], " \t");
 
-    var stripped_buf: [MAX_STRIPPED_LENGTH]u8 = undefined;
-    const stripped = stripHtml(payload, &stripped_buf);
+    var stripped_buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
+    const stripped = stripHtml(payload, &stripped_buffer);
 
     // u64, as a single payout can pass u32's 4.3 billion.
     var amount: u64 = 0;
@@ -126,8 +126,8 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
     const mining_index = std.mem.find(u8, line, mining_prefix) orelse return null;
     const payload = std.mem.trimStart(u8, line[mining_index + mining_prefix.len ..], " \t");
 
-    var stripped_buf: [MAX_STRIPPED_LENGTH]u8 = undefined;
-    const stripped = stripHtml(payload, &stripped_buf);
+    var stripped_buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
+    const stripped = stripHtml(payload, &stripped_buffer);
 
     if (std.mem.find(u8, stripped, "depleted from asteroid as residue") != null) return null;
 
@@ -152,27 +152,27 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
     if (ore_name.len == 0) return null;
 
     var result: ParsedMiningEvent = .{ .amount = leading.amount, .is_critical = is_critical };
-    if (ore_name.len > result.name_buf.len) return null;
-    @memcpy(result.name_buf[0..ore_name.len], ore_name);
+    if (ore_name.len > result.name_buffer.len) return null;
+    @memcpy(result.name_buffer[0..ore_name.len], ore_name);
     result.name_length = @intCast(ore_name.len);
     return result;
 }
 
-/// Drops tags and decodes entities in one pass, so a decoded "<ALLY>" isn't then taken for a tag; truncated to `out_buf`'s length.
-pub fn stripHtml(html: []const u8, out_buf: []u8) []const u8 {
+/// Drops tags and decodes entities in one pass, so a decoded "<ALLY>" isn't then taken for a tag; truncated to `out_buffer`'s length.
+pub fn stripHtml(html: []const u8, out_buffer: []u8) []const u8 {
     var out_length: usize = 0;
     var is_in_tag = false;
     var i: usize = 0;
-    while (i < html.len and out_length < out_buf.len) : (i += 1) {
+    while (i < html.len and out_length < out_buffer.len) : (i += 1) {
         const byte = html[i];
         switch (byte) {
             '<' => is_in_tag = true,
             '>' => is_in_tag = false,
             else => if (!is_in_tag) {
-                out_buf[out_length] = byte;
+                out_buffer[out_length] = byte;
                 if (byte == '&') {
                     if (decodeEntity(html[i..])) |entity| {
-                        out_buf[out_length] = entity.char;
+                        out_buffer[out_length] = entity.char;
                         i += entity.length - 1;
                     }
                 }
@@ -180,7 +180,7 @@ pub fn stripHtml(html: []const u8, out_buf: []u8) []const u8 {
             },
         }
     }
-    return out_buf[0..out_length];
+    return out_buffer[0..out_length];
 }
 
 /// The whole number after leading spaces and tabs, and where its digits end; null for none, zero or one too large for u32.
@@ -292,14 +292,14 @@ test "parseMiningLine reads normal and critical yields but not residue" {
 }
 
 test "stripHtml decodes an alliance ticker's entities without taking it for a tag" {
-    var buf: [128]u8 = undefined;
-    try testing.expectEqualStrings("Skiff <IR-W>[B0RT] Killer Madullier ", stripHtml("<b>Skiff &lt;IR-W&gt;[B0RT] Killer Madullier </b>", &buf));
-    try testing.expectEqualStrings("A & B \"q\" 'x' &unknown; &", stripHtml("A &amp; B &quot;q&quot; &#39;x&#39; &unknown; &", &buf));
+    var buffer: [128]u8 = undefined;
+    try testing.expectEqualStrings("Skiff <IR-W>[B0RT] Killer Madullier ", stripHtml("<b>Skiff &lt;IR-W&gt;[B0RT] Killer Madullier </b>", &buffer));
+    try testing.expectEqualStrings("A & B \"q\" 'x' &unknown; &", stripHtml("A &amp; B &quot;q&quot; &#39;x&#39; &unknown; &", &buffer));
 }
 
 test "stripHtml drops tags and truncates to the buffer" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("You mined 1 units", stripHtml("<color=0x77ffffff>You mined <b>1</b> units", &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("You mined 1 units", stripHtml("<color=0x77ffffff>You mined <b>1</b> units", &buffer));
     var small: [3]u8 = undefined;
     try testing.expectEqualStrings("abc", stripHtml("<b>abcdef</b>", &small));
 }

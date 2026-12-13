@@ -238,10 +238,10 @@ pub fn HistoryWindow(comptime Content: type) type {
             try self.bold_font.ensure(self.panel.allocator, Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
             try self.header_fonts.ensure(self.panel.allocator);
 
-            var entry_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const all_entries = self.history.snapshot(&entry_buf);
-            var shown_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const entries = Content.buildRows(self, all_entries, &shown_buf);
+            var entry_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const all_entries = self.history.snapshot(&entry_buffer);
+            var shown_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const entries = Content.buildRows(self, all_entries, &shown_buffer);
             const panel_header_state = self.header();
             const signature = self.computeRenderSignature(entries, all_entries.len, &panel_header_state);
             if (self.panel.isUnchanged(signature)) return;

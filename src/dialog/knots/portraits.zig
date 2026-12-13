@@ -224,8 +224,8 @@ pub const Portraits = struct {
 
     /// From the disk cache, or else fetched once and saved there; a cached file is never fetched again.
     fn load(self: *const Portraits, io: std.Io, id: []const u8) !image_mod.Decoded {
-        var path_buf: [128]u8 = undefined;
-        const path = try std.mem.print(&path_buf, PATH_FORMAT, .{id});
+        var path_buffer: [128]u8 = undefined;
+        const path = try std.mem.print(&path_buffer, PATH_FORMAT, .{id});
         if (self.readCached(io, path)) |cached| {
             defer self.context.allocator.free(cached);
             if (self.decode(cached)) |decoded| return decoded else |err| {
@@ -258,8 +258,8 @@ pub const Portraits = struct {
     fn fetch(self: *const Portraits, id: []const u8) ![]u8 {
         var http_session: http_client.Session = try .init();
         defer http_session.deinit();
-        var url_buf: [128]u8 = undefined;
-        const url = try std.mem.print(&url_buf, URL_FORMAT, .{ id, FETCH_SIZE });
+        var url_buffer: [128]u8 = undefined;
+        const url = try std.mem.print(&url_buffer, URL_FORMAT, .{ id, FETCH_SIZE });
         return http_session.fetch(self.context.allocator, url, .{});
     }
 

@@ -23,20 +23,20 @@ pub fn siteName(site: Site) []const u8 {
 
 pub fn siteUrl(site: Site, system: SystemIndex) evestars.Text {
     const info = universe.systemInfo(system);
-    var name_buf: [MAX_NAME_LENGTH]u8 = undefined;
+    var name_buffer: [MAX_NAME_LENGTH]u8 = undefined;
     return switch (site) {
-        .dotlan => .print("https://evemaps.dotlan.net/system/{s}", .{dotlanName(&name_buf, universe.systemName(system))}),
+        .dotlan => .print("https://evemaps.dotlan.net/system/{s}", .{dotlanName(&name_buffer, universe.systemName(system))}),
         .zkillboard => .print("https://zkillboard.com/system/{d}/", .{info.id}),
-        .eve_stars => .print(evestars.SITE_URL ++ "/{s}", .{eveStarsName(&name_buf, universe.systemName(system))}),
+        .eve_stars => .print(evestars.SITE_URL ++ "/{s}", .{eveStarsName(&name_buffer, universe.systemName(system))}),
     };
 }
 
 pub fn regionUrl(site: Site, region: RegionIndex) evestars.Text {
-    var name_buf: [MAX_NAME_LENGTH]u8 = undefined;
+    var name_buffer: [MAX_NAME_LENGTH]u8 = undefined;
     return switch (site) {
-        .dotlan => .print("https://evemaps.dotlan.net/map/{s}", .{dotlanName(&name_buf, universe.regionName(region))}),
+        .dotlan => .print("https://evemaps.dotlan.net/map/{s}", .{dotlanName(&name_buffer, universe.regionName(region))}),
         .zkillboard => .print("https://zkillboard.com/region/{d}/", .{universe.regionId(region)}),
-        .eve_stars => .print(evestars.SITE_URL ++ "/{s}", .{eveStarsName(&name_buf, universe.regionName(region))}),
+        .eve_stars => .print(evestars.SITE_URL ++ "/{s}", .{eveStarsName(&name_buffer, universe.regionName(region))}),
     };
 }
 

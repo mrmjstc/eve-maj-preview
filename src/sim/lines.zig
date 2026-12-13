@@ -226,8 +226,8 @@ const Thousands = struct {
     value: u32,
 
     pub fn format(self: Thousands, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-        var digits_buf: [10]u8 = undefined;
-        const digits = std.mem.print(&digits_buf, "{d}", .{self.value}) catch unreachable;
+        var digits_buffer: [10]u8 = undefined;
+        const digits = std.mem.print(&digits_buffer, "{d}", .{self.value}) catch unreachable;
         for (digits, 0..) |digit, index| {
             if (index > 0 and (digits.len - index) % 3 == 0) try writer.writeByte(',');
             try writer.writeByte(digit);
@@ -276,8 +276,8 @@ pub fn writeChatlogHeader(writer: *std.Io.Writer, channel: []const u8, listener:
     try writer.writeAll("\n" ++ dashes ++ "\n\n");
     if (std.mem.eql(u8, channel, LOCAL_CHANNEL)) return writeLocalChange(writer, started, system);
     // Names a system and a keyword, as a real MOTD can: EVE's own lines must never alert.
-    var motd_buf: [160]u8 = undefined;
-    const motd = std.mem.print(&motd_buf, "Channel MOTD: Welcome to {s}. Report every bubble near Jita and Perimeter.", .{channel[0..@min(channel.len, MAX_SYSTEM_NAME_LENGTH)]}) catch unreachable;
+    var motd_buffer: [160]u8 = undefined;
+    const motd = std.mem.print(&motd_buffer, "Channel MOTD: Welcome to {s}. Report every bubble near Jita and Perimeter.", .{channel[0..@min(channel.len, MAX_SYSTEM_NAME_LENGTH)]}) catch unreachable;
     try writeChatLine(writer, started, "EVE System", motd);
 }
 
@@ -289,8 +289,8 @@ pub fn writeChatLine(writer: *std.Io.Writer, stamp: Stamp, speaker: []const u8, 
 }
 
 pub fn writeLocalChange(writer: *std.Io.Writer, stamp: Stamp, system: []const u8) std.Io.Writer.Error!void {
-    var text_buf: [128]u8 = undefined;
-    const text = std.mem.print(&text_buf, "Channel changed to Local : {s}", .{system[0..@min(system.len, MAX_SYSTEM_NAME_LENGTH)]}) catch unreachable;
+    var text_buffer: [128]u8 = undefined;
+    const text = std.mem.print(&text_buffer, "Channel changed to Local : {s}", .{system[0..@min(system.len, MAX_SYSTEM_NAME_LENGTH)]}) catch unreachable;
     try writeChatLine(writer, stamp, "EVE System", text);
 }
 
@@ -311,8 +311,8 @@ pub fn writeGameLine(writer: *std.Io.Writer, stamp: Stamp, text: []const u8) std
 }
 
 pub fn writeJump(writer: *std.Io.Writer, stamp: Stamp, from: []const u8, to: []const u8) std.Io.Writer.Error!void {
-    var text_buf: [160]u8 = undefined;
-    const text = std.mem.print(&text_buf, "Jumping from {s} to {s}", .{ from[0..@min(from.len, MAX_SYSTEM_NAME_LENGTH)], to[0..@min(to.len, MAX_SYSTEM_NAME_LENGTH)] }) catch unreachable;
+    var text_buffer: [160]u8 = undefined;
+    const text = std.mem.print(&text_buffer, "Jumping from {s} to {s}", .{ from[0..@min(from.len, MAX_SYSTEM_NAME_LENGTH)], to[0..@min(to.len, MAX_SYSTEM_NAME_LENGTH)] }) catch unreachable;
     try writeGameLine(writer, stamp, text);
 }
 
@@ -344,8 +344,8 @@ const TEST_SECONDS = 1793999045;
 const TEST_LINE_START = "[ 2026.11.06 21:04:05 ] ";
 
 test "a log name's stamp reads back as the same moment" {
-    var name_buf: [64]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&name_buf);
+    var name_buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&name_buffer);
     try writeGamelogName(&writer, Stamp.fromUnix(TEST_SECONDS), 1480182092);
     const timestamp = chat_lines.logFileTimestamp(writer.buffered(), false);
     try testing.expectEqual(TEST_SECONDS, chat_lines.logTimestampToUnixSeconds(timestamp));
@@ -357,15 +357,15 @@ test "character IDs match the PowerShell simulator's" {
 }
 
 test "a player channel's ID is its name's MD5" {
-    var id_buf: [64]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&id_buf);
+    var id_buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&id_buffer);
     try writeChannelId(&writer, "Intel Test");
     try testing.expectEqualStrings("player_feab51c03054529f1fd22f1bf014a53d", writer.buffered());
 }
 
 test "a chatlog name gives the app its channel and character ID" {
-    var name_buf: [96]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&name_buf);
+    var name_buffer: [96]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&name_buffer);
     try writeChatlogName(&writer, "east.imperium", Stamp.fromUnix(TEST_SECONDS), 1480182092);
     const channel_file = chat_lines.channelFile(writer.buffered()) orelse return error.TestUnexpectedResult;
     try testing.expectEqualStrings("east.imperium", channel_file.channel);
@@ -373,16 +373,16 @@ test "a chatlog name gives the app its channel and character ID" {
 }
 
 test "a Local header names its listener and system" {
-    var header_buf: [1024]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&header_buf);
+    var header_buffer: [1024]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&header_buffer);
     try writeChatlogHeader(&writer, LOCAL_CHANNEL, "Test Client 1", Stamp.fromUnix(TEST_SECONDS), "Jita");
     try testing.expectEqualStrings("Test Client 1", chat_lines.listenerName(writer.buffered()) orelse "");
     try testing.expectEqualStrings("Jita", (chat_lines.lastSystemInChat(writer.buffered()) orelse return error.TestUnexpectedResult).system);
 }
 
 test "another channel's MOTD is never read as someone talking" {
-    var header_buf: [1024]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&header_buf);
+    var header_buffer: [1024]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&header_buffer);
     try writeChatlogHeader(&writer, "Intel Test", "Test Client 1", Stamp.fromUnix(TEST_SECONDS), "Jita");
     const header = writer.buffered();
     const last_line_start = std.mem.findLast(u8, header, LINE_BOM) orelse return error.TestUnexpectedResult;
@@ -390,8 +390,8 @@ test "another channel's MOTD is never read as someone talking" {
 }
 
 test "a chat line reads back as its speaker and message" {
-    var line_buf: [128]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&line_buf);
+    var line_buffer: [128]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&line_buffer);
     try writeChatLine(&writer, Stamp.fromUnix(TEST_SECONDS), "Scout One", "Perimeter 3 hostiles on gate");
     const message = chat_lines.parseChatMessage(std.mem.trimEnd(u8, writer.buffered(), "\r\n")) orelse return error.TestUnexpectedResult;
     try testing.expectEqualStrings("Scout One", message.speaker);
@@ -399,8 +399,8 @@ test "a chat line reads back as its speaker and message" {
 }
 
 test "a jump line moves the character to its destination" {
-    var line_buf: [128]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&line_buf);
+    var line_buffer: [128]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&line_buffer);
     try writeJump(&writer, Stamp.fromUnix(TEST_SECONDS), "Jita", "New Caldari");
     const change = chat_lines.parseGameLine(writer.buffered()).system orelse return error.TestUnexpectedResult;
     try testing.expectEqualStrings("New Caldari", change.system);
@@ -409,8 +409,8 @@ test "a jump line moves the character to its destination" {
 
 test "every alert line raises the notification it's named for" {
     for (std.enums.values(Alert)) |alert| {
-        var line_buf: [256]u8 = undefined;
-        var writer: std.Io.Writer = .fixed(&line_buf);
+        var line_buffer: [256]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&line_buffer);
         try writer.writeAll(TEST_LINE_START);
         try alert.write(&writer, "Amarr");
         const raised = gamelog_events.classify(writer.buffered()) orelse return error.TestUnexpectedResult;
@@ -419,8 +419,8 @@ test "every alert line raises the notification it's named for" {
 }
 
 test "a conduit jump also moves the character" {
-    var line_buf: [128]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&line_buf);
+    var line_buffer: [128]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&line_buffer);
     try writer.writeAll(TEST_LINE_START);
     try Alert.conduit_jump.write(&writer, "Amarr");
     const change = chat_lines.parseGameLine(writer.buffered()).system orelse return error.TestUnexpectedResult;
@@ -436,8 +436,8 @@ test "activity lines are counted as their activity" {
         .{ .miss, .event },
     };
     for (expected) |pair| {
-        var line_buf: [512]u8 = undefined;
-        var writer: std.Io.Writer = .fixed(&line_buf);
+        var line_buffer: [512]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&line_buffer);
         try writer.writeAll(TEST_LINE_START);
         try pair[0].write(&writer, random_source.random());
         try testing.expectEqual(pair[1], chat_lines.parseGameLine(writer.buffered()).activity);
@@ -464,7 +464,7 @@ test "the one-idle replay mines with both lasers until the stop, then one yield 
 }
 
 test "ISK amounts are grouped in thousands" {
-    var amount_buf: [16]u8 = undefined;
-    try testing.expectEqualStrings("1,234,567", try std.mem.print(&amount_buf, "{f}", .{Thousands{ .value = 1234567 }}));
-    try testing.expectEqualStrings("999", try std.mem.print(&amount_buf, "{f}", .{Thousands{ .value = 999 }}));
+    var amount_buffer: [16]u8 = undefined;
+    try testing.expectEqualStrings("1,234,567", try std.mem.print(&amount_buffer, "{f}", .{Thousands{ .value = 1234567 }}));
+    try testing.expectEqualStrings("999", try std.mem.print(&amount_buffer, "{f}", .{Thousands{ .value = 999 }}));
 }

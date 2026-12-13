@@ -52,13 +52,13 @@ var g_io: std.Io = undefined;
 var g_log_mutex: std.Io.Mutex = .init;
 var g_log_file: ?std.Io.File = null;
 /// Buffers debug/info lines, so the frequent debug-level scan tick costs a memcpy rather than a write syscall.
-var g_log_buf: [16 * 1024]u8 = undefined;
-var g_log_buf_length: usize = 0;
+var g_log_buffer: [16 * 1024]u8 = undefined;
+var g_log_buffer_length: usize = 0;
 /// The console's copy of the lines, written out together by flushConsole: each console write costs far more than a file write.
-var g_console_buf: [16 * 1024]u8 = undefined;
-var g_console_buf_length: usize = 0;
+var g_console_buffer: [16 * 1024]u8 = undefined;
+var g_console_buffer_length: usize = 0;
 /// Lines logged before the first setLevel, each after its HELD_HEADER_SIZE header; guarded by g_log_mutex.
-var g_held_buf: [16 * 1024]u8 = undefined;
+var g_held_buffer: [16 * 1024]u8 = undefined;
 var g_held_length: usize = 0;
 /// Held lines that didn't fit; guarded by g_log_mutex.
 var g_held_dropped_count: usize = 0;
@@ -140,17 +140,17 @@ pub fn writeCrashLine(comptime text_format: []const u8, args: anytype) void {
 
     flushLocked();
     flushConsoleLocked();
-    var timestamp_buf: [23]u8 = undefined;
-    var line_buf: [512]u8 = undefined;
-    appendLocked(formatLine(&line_buf, "[{s}][CRASH] " ++ text_format ++ "\n", .{formatTimestamp(&timestamp_buf)} ++ args));
+    var timestamp_buffer: [23]u8 = undefined;
+    var line_buffer: [512]u8 = undefined;
+    appendLocked(formatLine(&line_buffer, "[{s}][CRASH] " ++ text_format ++ "\n", .{formatTimestamp(&timestamp_buffer)} ++ args));
 }
 
 pub fn Scoped(comptime scope: []const u8) type {
     return struct {
         fn logImpl(comptime level: Level, comptime text_format: []const u8, args: anytype) void {
             if (shouldLog(level)) {
-                var timestamp_buf: [23]u8 = undefined;
-                writeLine(level, formatTimestamp(&timestamp_buf), scope, text_format, args);
+                var timestamp_buffer: [23]u8 = undefined;
+                writeLine(level, formatTimestamp(&timestamp_buffer), scope, text_format, args);
             }
         }
 
@@ -261,9 +261,9 @@ fn releaseHeld(level: Level) usize {
     defer g_log_mutex.unlock(g_io);
     var index: usize = 0;
     while (index < g_held_length) {
-        const line_level: Level = @fromBackingInt(g_held_buf[index]);
-        const line_length = std.mem.readInt(u16, g_held_buf[index + 1 ..][0..2], .little);
-        const line = g_held_buf[index + HELD_HEADER_SIZE ..][0..line_length];
+        const line_level: Level = @fromBackingInt(g_held_buffer[index]);
+        const line_length = std.mem.readInt(u16, g_held_buffer[index + 1 ..][0..2], .little);
+        const line = g_held_buffer[index + HELD_HEADER_SIZE ..][0..line_length];
         index += HELD_HEADER_SIZE + line_length;
         if (@backingInt(line_level) >= @backingInt(level)) bufferLocked(line);
     }
@@ -274,20 +274,20 @@ fn releaseHeld(level: Level) usize {
     return dropped_count;
 }
 
-fn formatTimestamp(buf: *[23]u8) []const u8 {
+fn formatTimestamp(buffer: *[23]u8) []const u8 {
     const unknown = "????-??-?? ??:??:??.???";
     const now = clock.localNow() orelse return unknown;
-    return std.mem.print(buf, "{d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}", .{
+    return std.mem.print(buffer, "{d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}", .{
         now.year, now.month, now.day, now.hour, now.minute, now.second, now.millisecond,
     }) catch unknown;
 }
 
 /// Keeps what fits of an overlong line, marked as cut, rather than losing it.
-fn formatLine(buf: []u8, comptime text_format: []const u8, args: anytype) []const u8 {
-    var writer: std.Io.Writer = .fixed(buf);
+fn formatLine(buffer: []u8, comptime text_format: []const u8, args: anytype) []const u8 {
+    var writer: std.Io.Writer = .fixed(buffer);
     writer.print(text_format, args) catch {
-        @memcpy(buf[buf.len - TRUNCATED_MARKER.len ..], TRUNCATED_MARKER);
-        return buf;
+        @memcpy(buffer[buffer.len - TRUNCATED_MARKER.len ..], TRUNCATED_MARKER);
+        return buffer;
     };
     return writer.buffered();
 }
@@ -320,36 +320,36 @@ fn appendLocked(bytes: []const u8) void {
 
 /// Caller holds g_log_mutex.
 fn flushLocked() void {
-    if (g_log_buf_length == 0) return;
-    defer g_log_buf_length = 0;
-    appendLocked(g_log_buf[0..g_log_buf_length]);
+    if (g_log_buffer_length == 0) return;
+    defer g_log_buffer_length = 0;
+    appendLocked(g_log_buffer[0..g_log_buffer_length]);
 }
 
 /// Caller holds g_log_mutex.
 fn bufferLocked(line: []const u8) void {
-    if (line.len > g_log_buf.len - g_log_buf_length) flushLocked();
-    @memcpy(g_log_buf[g_log_buf_length..][0..line.len], line);
-    g_log_buf_length += line.len;
+    if (line.len > g_log_buffer.len - g_log_buffer_length) flushLocked();
+    @memcpy(g_log_buffer[g_log_buffer_length..][0..line.len], line);
+    g_log_buffer_length += line.len;
 }
 
 /// Caller holds g_log_mutex.
 fn holdLocked(level: Level, line: []const u8) void {
-    if (HELD_HEADER_SIZE + line.len > g_held_buf.len - g_held_length) {
+    if (HELD_HEADER_SIZE + line.len > g_held_buffer.len - g_held_length) {
         g_held_dropped_count += 1;
         return;
     }
-    g_held_buf[g_held_length] = @backingInt(level);
-    std.mem.writeInt(u16, g_held_buf[g_held_length + 1 ..][0..2], @intCast(line.len), .little);
-    @memcpy(g_held_buf[g_held_length + HELD_HEADER_SIZE ..][0..line.len], line);
+    g_held_buffer[g_held_length] = @backingInt(level);
+    std.mem.writeInt(u16, g_held_buffer[g_held_length + 1 ..][0..2], @intCast(line.len), .little);
+    @memcpy(g_held_buffer[g_held_length + HELD_HEADER_SIZE ..][0..line.len], line);
     g_held_length += HELD_HEADER_SIZE + line.len;
 }
 
 /// Caller holds g_log_mutex.
 fn flushConsoleLocked() void {
-    if (g_console_buf_length == 0) return;
-    defer g_console_buf_length = 0;
+    if (g_console_buffer_length == 0) return;
+    defer g_console_buffer_length = 0;
     if (!g_is_console_shown) return;
-    const lines = g_console_buf[0..g_console_buf_length];
+    const lines = g_console_buffer[0..g_console_buffer_length];
     if (builtin.os.tag == .linux and debug_terminal.isOpen()) debug_terminal.write(lines) else std.debug.print("{s}", .{lines});
 }
 
@@ -358,8 +358,8 @@ fn writeLine(comptime level: Level, timestamp: []const u8, comptime scope: []con
     g_log_mutex.lock(g_io) catch return;
     defer g_log_mutex.unlock(g_io);
 
-    var line_buf: [2048]u8 = undefined;
-    const line = formatLine(&line_buf, "[{s}][{s}][{s}] " ++ text_format ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
+    var line_buffer: [2048]u8 = undefined;
+    const line = formatLine(&line_buffer, "[{s}][{s}][{s}] " ++ text_format ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
 
     // An error passes any level, so it's written at once, in case startup crashes before the level is set.
     if (comptime level != .err) {
@@ -368,9 +368,9 @@ fn writeLine(comptime level: Level, timestamp: []const u8, comptime scope: []con
     bufferLocked(line);
 
     if (g_is_console_shown) {
-        if (line.len > g_console_buf.len - g_console_buf_length) flushConsoleLocked();
-        @memcpy(g_console_buf[g_console_buf_length..][0..line.len], line);
-        g_console_buf_length += line.len;
+        if (line.len > g_console_buffer.len - g_console_buffer_length) flushConsoleLocked();
+        @memcpy(g_console_buffer[g_console_buffer_length..][0..line.len], line);
+        g_console_buffer_length += line.len;
     }
 
     if (comptime @backingInt(level) >= @backingInt(Level.warn)) {

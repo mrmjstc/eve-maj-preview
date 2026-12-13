@@ -83,9 +83,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 /// Left out once every step is done.
 fn getStarted(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const steps = [_]Step{
-        .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().ptr.chatlog.enabled },
+        .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },
         .{ .label = "Make a Hotkey Group", .missing = "No group with a Cycle Forward key yet", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
         .{ .label = "Place Your Thumbnails", .missing = "Drag one where you want it, or use Thumbnail Spaces", .target = .placement, .is_done = setup.isPlaced(profile) },
     };
@@ -122,8 +122,8 @@ fn getStarted(window: *Window, context: *ui.Frame) !void {
 /// Left out while nothing does.
 fn needsAttention(window: *Window, context: *ui.Frame) !void {
     const arena = context.arena();
-    const global = window.session.global().ptr;
-    const profile = window.session.profile().ptr;
+    const global = window.session.global().target;
+    const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
     const is_alerts_without_logs = profile.notifications.enabled and !global.chatlog.enabled;
     if (conflicts.len == 0 and !is_alerts_without_logs) return;
@@ -144,7 +144,7 @@ fn needsAttention(window: *Window, context: *ui.Frame) !void {
 }
 
 fn yourGroups(window: *Window, context: *ui.Frame) !void {
-    const groups = window.session.profile().ptr.hotkey_groups.items;
+    const groups = window.session.profile().target.hotkey_groups.items;
     const section = try window.widgets.openSection(context, "Your Groups", "Characters you cycle through with a key. Click one to edit it.", &style.section);
     if (groups.len == 0) {
         const row = try window.widgets.openRow(context, .src(@src()));
@@ -218,8 +218,8 @@ fn whatsOn(window: *Window, context: *ui.Frame) !void {
 }
 
 fn isOn(window: *Window, feature: Feature) bool {
-    const global = window.session.global().ptr;
-    const profile = window.session.profile().ptr;
+    const global = window.session.global().target;
+    const profile = window.session.profile().target;
     const view_mode = profile.display.view_mode;
     return switch (feature) {
         .thumbnails => view_mode == .thumbnails or view_mode == .thumbnails_and_list,

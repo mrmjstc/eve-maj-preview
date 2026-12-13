@@ -144,9 +144,9 @@ fn formUrlEncode(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
             'A'...'Z', 'a'...'z', '0'...'9', '-', '_', '.', '~' => try out.append(allocator, c),
             ' ' => try out.append(allocator, '+'),
             else => {
-                var hex_buf: [3]u8 = undefined;
-                _ = std.mem.print(&hex_buf, "%{X:0>2}", .{c}) catch unreachable;
-                try out.appendSlice(allocator, &hex_buf);
+                var hex_buffer: [3]u8 = undefined;
+                _ = std.mem.print(&hex_buffer, "%{X:0>2}", .{c}) catch unreachable;
+                try out.appendSlice(allocator, &hex_buffer);
             },
         }
     }

@@ -151,9 +151,9 @@ pub fn legacyBaseKey(token: []const u8) ?u32 {
         const upper = std.ascii.toUpper(trimmed[0]);
         if (std.ascii.isAlphabetic(upper) or std.ascii.isDigit(upper)) return upper;
     }
-    var lower_buf: [32]u8 = undefined;
-    if (trimmed.len > lower_buf.len) return null;
-    const lower = std.ascii.lowerString(&lower_buf, trimmed);
+    var lower_buffer: [32]u8 = undefined;
+    if (trimmed.len > lower_buffer.len) return null;
+    const lower = std.ascii.lowerString(&lower_buffer, trimmed);
     if (lower.len >= 2 and lower.len <= 3 and lower[0] == 'f') {
         const f_number = std.fmt.parseInt(u32, lower[1..], 10) catch return null;
         if (lower[1] != '0' and f_number >= 1 and f_number <= 24) return vk.VK_F1 + f_number - 1;

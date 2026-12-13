@@ -28,14 +28,14 @@ pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
         return;
     }
 
-    var executable_path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_path_buf) catch |err| {
+    var executable_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const executable_dir = win32.selfExecutableDirPath(&executable_path_buffer) catch |err| {
         slog.err("Failed to find the executable directory for startup registration: {}", .{err});
         return;
     };
     // Room for the two quotes, the separator and the sentinel.
-    var command_buf: [std.Io.Dir.max_path_bytes + EXECUTABLE_NAME.len + 4]u8 = undefined;
-    const command = std.mem.printSentinel(&command_buf, "\"{s}\\" ++ EXECUTABLE_NAME ++ "\"", .{executable_dir}, 0) catch unreachable;
+    var command_buffer: [std.Io.Dir.max_path_bytes + EXECUTABLE_NAME.len + 4]u8 = undefined;
+    const command = std.mem.printSentinel(&command_buffer, "\"{s}\\" ++ EXECUTABLE_NAME ++ "\"", .{executable_dir}, 0) catch unreachable;
 
     var key: win32.HKEY = undefined;
     var disposition: win32.DWORD = undefined;

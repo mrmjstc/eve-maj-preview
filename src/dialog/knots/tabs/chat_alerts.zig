@@ -23,13 +23,13 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const is_enabled = profile.ptr.notifications.enabled;
+    const is_enabled = profile.target.notifications.enabled;
     if (!is_enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
-    } else if (!window.session.global().ptr.chatlog.enabled) {
+    } else if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", .general);
     }
-    const rule_count = profile.ptr.chat_alerts.items.len;
+    const rule_count = profile.target.chat_alerts.items.len;
     const section = try window.widgets.openSection(context, "Chat Events", "Alert on messages in the chat channels you choose.", if (rule_count == 0) &style.fill_section else &style.card_columns);
     const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
     if (rule_count == 0) {
@@ -60,7 +60,7 @@ fn addRule(window: *Window, profile: ProfileRef) void {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const list = try window.widgets.openCardRoster(context, .str("knots.chat_alerts.roster"), true);
-    for (profile.ptr.chat_alerts.items, 0..) |entry, index| {
+    for (profile.target.chat_alerts.items, 0..) |entry, index| {
         const row = try roster_mod.Row.open(&window.widgets, context, ui.Key.str("knots.chat_alerts.row").indexed(index), index == window.kept.chat_alerts.selected.index, null);
         if (row.is_picked) window.kept.chat_alerts.selected.index = index;
         try context.e(Rect{ .key = ui.Key.str("knots.chat_alerts.dot").indexed(index), .style = if (entry.enabled) &style.event_dot_on else &style.event_dot_off });
@@ -85,7 +85,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     const removed = try window.bind.textWithRemove(context, entry, "name", "Name", "e.g. Home intel");
     const enabled = try window.widgets.switchRowWithButton(context, ui.Key.str("knots.chat_alerts.enabled").indexed(index), "Enabled", "\u{25B6} Test", is_enabled, &is_enabled);
     if (enabled.is_flipped) entry.set("enabled", is_enabled);
-    if (enabled.is_action_clicked) event_alerts.testAlert(window, notification_type, alert.ptr.*);
+    if (enabled.is_action_clicked) event_alerts.testAlert(window, notification_type, alert.target.*);
     try window.widgets.hintText(context, .src(@src()), "Turns this rule on or off.");
     try rule.close(context);
 
@@ -137,6 +137,6 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
 
     if (removed) {
         profile.remove("chat_alerts", index);
-        window.kept.chat_alerts.selected.afterRemove(index, profile.ptr.chat_alerts.items.len);
+        window.kept.chat_alerts.selected.afterRemove(index, profile.target.chat_alerts.items.len);
     }
 }

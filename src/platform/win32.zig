@@ -1339,8 +1339,8 @@ pub extern "kernel32" fn SetConsoleMode(hConsoleHandle: HANDLE, dwMode: DWORD) c
 
 pub fn windowTitle(hwnd: HWND, buffer: []u8) ![]const u8 {
     if (buffer.len == 0) return error.BufferTooSmall;
-    const buffer_ptr: [*:0]u8 = @ptrCast(buffer.ptr);
-    const title_length = GetWindowTextA(hwnd, buffer_ptr, @intCast(buffer.len));
+    const buffer_pointer: [*:0]u8 = @ptrCast(buffer.ptr);
+    const title_length = GetWindowTextA(hwnd, buffer_pointer, @intCast(buffer.len));
     if (title_length == 0) return error.MissingWindowTitle;
     return buffer[0..@intCast(title_length)];
 }
@@ -1359,8 +1359,8 @@ pub fn windowTitleUtf8(hwnd: HWND, buffer: *[WINDOW_TITLE_MAX_UNITS * 3]u8) ?[]c
 
 pub fn className(hwnd: HWND, buffer: []u8) ?[]const u8 {
     if (buffer.len == 0) return null;
-    const buffer_ptr: [*:0]u8 = @ptrCast(buffer.ptr);
-    const class_length = GetClassNameA(hwnd, buffer_ptr, @intCast(buffer.len));
+    const buffer_pointer: [*:0]u8 = @ptrCast(buffer.ptr);
+    const class_length = GetClassNameA(hwnd, buffer_pointer, @intCast(buffer.len));
     if (class_length <= 0) return null;
     return buffer[0..@intCast(class_length)];
 }
@@ -1686,9 +1686,9 @@ pub const TaskbarList = struct {
         if (hr < 0 and hr != RPC_E_CHANGED_MODE) return error.ComInitFailed;
         const owns_com = hr >= 0;
         errdefer if (owns_com) CoUninitialize();
-        var list_ptr: ?*anyopaque = null;
-        if (CoCreateInstance(&CLSID_TaskbarList, null, CLSCTX_INPROC_SERVER, &IID_ITaskbarList2, &list_ptr) < 0) return error.CreateTaskbarListFailed;
-        const list: *ITaskbarList2 = @ptrCast(@alignCast(list_ptr orelse return error.CreateTaskbarListFailed));
+        var list_pointer: ?*anyopaque = null;
+        if (CoCreateInstance(&CLSID_TaskbarList, null, CLSCTX_INPROC_SERVER, &IID_ITaskbarList2, &list_pointer) < 0) return error.CreateTaskbarListFailed;
+        const list: *ITaskbarList2 = @ptrCast(@alignCast(list_pointer orelse return error.CreateTaskbarListFailed));
         errdefer _ = list.vtable.Release(list);
         if (list.vtable.HrInit(list) < 0) return error.TaskbarListInitFailed;
         return .{ .list = list, .owns_com = owns_com };
@@ -1721,12 +1721,12 @@ pub const FOLDERID_Documents: GUID = .{
 
 /// Caller frees; backslash-separated, as Windows returns it.
 pub fn knownFolderPath(allocator: std.mem.Allocator, folder_id: GUID) ![]u8 {
-    var path_ptr: ?[*:0]u16 = null;
-    const hr = SHGetKnownFolderPath(&folder_id, 0, null, &path_ptr);
+    var path_pointer: ?[*:0]u16 = null;
+    const hr = SHGetKnownFolderPath(&folder_id, 0, null, &path_pointer);
     // Freed even on failure, as SHGetKnownFolderPath's contract asks.
-    defer CoTaskMemFree(path_ptr);
+    defer CoTaskMemFree(path_pointer);
     if (hr < 0) return error.KnownFolderFailed;
-    const path = path_ptr orelse return error.KnownFolderFailed;
+    const path = path_pointer orelse return error.KnownFolderFailed;
 
     return std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path));
 }

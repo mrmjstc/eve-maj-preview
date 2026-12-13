@@ -87,8 +87,8 @@ fn versionFact(window: *Window, context: *ui.Frame) !void {
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Version:"), .style = &style.fact_label });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = build_options.version, .style = &style.hint_plain });
-    var buf: [VERSION_TEXT_MAX]u8 = undefined;
-    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buf)) |version| {
+    var buffer: [VERSION_TEXT_MAX]u8 = undefined;
+    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buffer)) |version| {
         const label = try lang.format(context.arena(), "{version} available", .{ .version = version });
         if (try widgets.link(context, .src(@src()), label)) {
             update_notice.openIfAvailable(window);

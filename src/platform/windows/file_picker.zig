@@ -52,9 +52,9 @@ fn initDialogCom() !void {
 
 /// Caller releases it.
 fn createFileOpenDialog() !*win32.IFileOpenDialog {
-    var dialog_ptr: ?*anyopaque = null;
-    if (win32.CoCreateInstance(&win32.CLSID_FileOpenDialog, null, win32.CLSCTX_INPROC_SERVER, &win32.IID_IFileOpenDialog, &dialog_ptr) < 0) return error.CreateDialogFailed;
-    const created = dialog_ptr orelse return error.CreateDialogFailed;
+    var dialog_pointer: ?*anyopaque = null;
+    if (win32.CoCreateInstance(&win32.CLSID_FileOpenDialog, null, win32.CLSCTX_INPROC_SERVER, &win32.IID_IFileOpenDialog, &dialog_pointer) < 0) return error.CreateDialogFailed;
+    const created = dialog_pointer orelse return error.CreateDialogFailed;
     return @ptrCast(@alignCast(created));
 }
 

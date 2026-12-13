@@ -115,7 +115,7 @@ const ProfileSwitch = struct {
     }
 
     fn find(self: ProfileSwitch) ?usize {
-        for (self.window.session.global().ptr.profile_switch_hotkeys.items, 0..) |entry, index| {
+        for (self.window.session.global().target.profile_switch_hotkeys.items, 0..) |entry, index| {
             if (std.mem.eql(u8, entry.target_profile, self.target)) return index;
         }
         return null;
@@ -183,8 +183,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         .suspend_exit = boundCount(profile_hotkeys, &SUSPEND_ROWS),
         .profile_switching = boundCount(global, &PROFILE_ROWS) + boundProfileSwitches(window),
         .outside = boundCount(global, &OUTSIDE_ROWS),
-        .apps = boundEntries(global.ptr.app_hotkeys.items),
-        .urls = boundEntries(global.ptr.url_hotkeys.items),
+        .apps = boundEntries(global.target.app_hotkeys.items),
+        .urls = boundEntries(global.target.url_hotkeys.items),
     };
     const is_bound_only = window.hotkeys.is_bound_only;
     const filter_options = [_][]const u8{ "All", try lang.format(context.arena(), "Bound ({n})", .{ .n = counts.total() }) };
@@ -387,7 +387,7 @@ fn profileSwitchRows(window: *Window, context: *ui.Frame) !void {
 fn appHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;
-    while (index < global.ptr.app_hotkeys.items.len) : (index += 1) {
+    while (index < global.target.app_hotkeys.items.len) : (index += 1) {
         const entry = global.item("app_hotkeys", index);
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.app").indexed(index), .style = &style.list_row };
@@ -403,7 +403,7 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
             break;
         }
     }
-    if (!window.hotkeys.is_bound_only) try draftAppRow(window, context, global.ptr.app_hotkeys.items.len);
+    if (!window.hotkeys.is_bound_only) try draftAppRow(window, context, global.target.app_hotkeys.items.len);
 }
 
 /// Keeps the list from looking empty; typing, binding or picking into it adds the entry.
@@ -438,7 +438,7 @@ fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.App
 fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;
-    while (index < global.ptr.url_hotkeys.items.len) : (index += 1) {
+    while (index < global.target.url_hotkeys.items.len) : (index += 1) {
         const entry = global.item("url_hotkeys", index);
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.url").indexed(index), .style = &style.list_row };
@@ -462,7 +462,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     }
     if (window.hotkeys.is_bound_only) return;
     // The presets wait, filled in, until they're bound, so they're offered without being saved.
-    const count = global.ptr.url_hotkeys.items.len;
+    const count = global.target.url_hotkeys.items.len;
     if (!hasUrlHotkey(window, isDotlan)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.dotlan"), count, DOTLAN_URL);
     if (!hasUrlHotkey(window, isAdashboard)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.adashboard"), count + 1, ADASHBOARD_URL);
     const add = Rect{ .key = .src(@src()), .style = &style.button_row_end };
@@ -474,7 +474,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
 }
 
 fn hasUrlHotkey(window: *Window, comptime matches: fn ([]const u8) bool) bool {
-    for (window.session.global().ptr.url_hotkeys.items) |entry| {
+    for (window.session.global().target.url_hotkeys.items) |entry| {
         if (matches(entry.url)) return true;
     }
     return false;

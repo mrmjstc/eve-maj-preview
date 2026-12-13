@@ -95,8 +95,8 @@ pub const HotkeyManager = struct {
             slog.warn("Failed to check the hotkeys for keys bound twice: {}", .{err});
             return;
         };
-        var key_name_buf: [KEY_NAME_SIZE]u8 = undefined;
-        for (found) |combo| slog.warn("Hotkey {s} is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buf)});
+        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
+        for (found) |combo| slog.warn("Hotkey {s} is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
     }
 
     fn formatKeyName(virtual_key: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
@@ -111,15 +111,15 @@ pub const HotkeyManager = struct {
 
     /// Tracks the entry's action once if any key registers, since they all post one ID; logs each failure itself and returns how many failed.
     fn registerKeys(self: *HotkeyManager, entry: plan_mod.Entry) usize {
-        var key_name_buf: [KEY_NAME_SIZE]u8 = undefined;
+        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
         var registered: config_mod.KeyList = .empty;
         for (entry.keys.slice()) |virtual_key| {
             hooks.register(self.mailbox, virtual_key, entry.id) catch |err| {
-                slog.err("Failed to register hotkey {s} ({s}): {}", .{ formatKeyName(virtual_key, &key_name_buf), entry.description, err });
+                slog.err("Failed to register hotkey {s} ({s}): {}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description, err });
                 continue;
             };
             _ = registered.append(virtual_key);
-            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(virtual_key, &key_name_buf), entry.description });
+            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description });
         }
         if (registered.isEmpty()) return entry.keys.len;
 

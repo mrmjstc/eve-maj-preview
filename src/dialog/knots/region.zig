@@ -60,7 +60,7 @@ pub const Region = struct {
         comptime std.debug.assert(region_select.MAX_OTHER_REGIONS >= spaces.MAX_SPACES);
         var others: [region_select.MAX_OTHER_REGIONS]win32.RECT = undefined;
         var other_count: usize = 0;
-        for (session.profile().ptr.thumbnail_spaces.items) |*space| {
+        for (session.profile().target.thumbnail_spaces.items) |*space| {
             if (space.id == space_id or other_count == others.len) continue;
             others[other_count] = spaces.rect(space) orelse continue;
             other_count += 1;
@@ -120,7 +120,7 @@ pub const Region = struct {
 /// The space's rectangle, or null while it's unset, which greys out Edit and Clear.
 pub fn rect(session: *Session, space_id: u32) ?win32.RECT {
     const space = find(session, space_id) orelse return null;
-    return spaces.rect(space.ptr);
+    return spaces.rect(space.target);
 }
 
 pub fn clear(session: *Session, space_id: u32) void {
@@ -129,7 +129,7 @@ pub fn clear(session: *Session, space_id: u32) void {
 
 fn find(session: *Session, space_id: u32) ?session_mod.Ref(config.ThumbnailSpace) {
     const profile = session.profile();
-    for (profile.ptr.thumbnail_spaces.items, 0..) |space, i| {
+    for (profile.target.thumbnail_spaces.items, 0..) |space, i| {
         if (space.id == space_id) return profile.item("thumbnail_spaces", i);
     }
     return null;

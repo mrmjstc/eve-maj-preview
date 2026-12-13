@@ -44,7 +44,7 @@ pub fn stampPricesFetched(window: *Window, fetched_at_seconds: i64) void {
 /// Global settings only hold prices that differ from the catalogue's.
 pub fn setOrePrice(window: *Window, name: []const u8, price: f64) void {
     const global = window.session.global();
-    for (global.ptr.ore_table.items, 0..) |override, index| {
+    for (global.target.ore_table.items, 0..) |override, index| {
         if (std.mem.eql(u8, override.name, name)) return global.item("ore_table", index).set("price", price);
     }
     for (ores.CATALOG) |entry| {
@@ -117,7 +117,7 @@ fn oreCell(window: *Window, context: *ui.Frame, catalog_index: usize) !void {
 
 /// The saved override, or the catalogue's own price.
 fn orePrice(window: *Window, entry: ores.Ore) f64 {
-    for (window.session.global().ptr.ore_table.items) |override| {
+    for (window.session.global().target.ore_table.items) |override| {
         if (std.mem.eql(u8, override.name, entry.name)) return override.price;
     }
     return entry.price;

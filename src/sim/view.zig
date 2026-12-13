@@ -363,8 +363,8 @@ fn clientRow(context: *ui.Frame, fleet: *const Fleet, client: *fleet_mod.Client,
 fn addTestClients(fleet: *Fleet) void {
     var started_count: usize = 0;
     for (1..QUICK_CLIENT_COUNT + 1) |number| {
-        var name_buf: [32]u8 = undefined;
-        const name = std.mem.print(&name_buf, "Test Client {d}", .{number}) catch unreachable;
+        var name_buffer: [32]u8 = undefined;
+        const name = std.mem.print(&name_buffer, "Test Client {d}", .{number}) catch unreachable;
         if (fleet.indexOf(name)) |index| {
             if (fleet.clients.items[index].state != .exited) continue;
         }

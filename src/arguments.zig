@@ -23,28 +23,28 @@ pub const Invalid = union(enum) {
     unknown: []const u8,
 };
 
-/// `args` includes the program name first, as the process receives them.
-pub fn parse(args: []const []const u8) Arguments {
+/// `arguments` includes the program name first, as the process receives them.
+pub fn parse(arguments: []const []const u8) Arguments {
     var result: Arguments = .{};
     var index: usize = 1;
-    while (index < args.len) : (index += 1) {
-        const arg = args[index];
-        if (std.mem.eql(u8, arg, "--profile") or std.mem.eql(u8, arg, "-p")) {
+    while (index < arguments.len) : (index += 1) {
+        const argument = arguments[index];
+        if (std.mem.eql(u8, argument, "--profile") or std.mem.eql(u8, argument, "-p")) {
             index += 1;
-            if (index < args.len) {
-                result.profile = args[index];
+            if (index < arguments.len) {
+                result.profile = arguments[index];
             } else if (result.invalid == null) {
                 result.invalid = .missing_profile_name;
             }
-        } else if (std.mem.eql(u8, arg, "--config")) {
+        } else if (std.mem.eql(u8, argument, "--config")) {
             result.should_open_config = true;
-        } else if (std.mem.eql(u8, arg, AFTER_UPDATE)) {
+        } else if (std.mem.eql(u8, argument, AFTER_UPDATE)) {
             result.is_after_update = true;
-        } else if (std.mem.eql(u8, arg, "--protocol")) {
+        } else if (std.mem.eql(u8, argument, "--protocol")) {
             index += 1;
-            if (index < args.len) result.protocol_url = args[index];
+            if (index < arguments.len) result.protocol_url = arguments[index];
         } else if (result.invalid == null) {
-            result.invalid = .{ .unknown = arg };
+            result.invalid = .{ .unknown = argument };
         }
     }
     return result;

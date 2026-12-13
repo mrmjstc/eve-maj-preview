@@ -118,12 +118,12 @@ pub fn drawStacked(writer: *Writer, text: panel_chrome.Text, entries: []const hi
     writer.select(text.small_font);
     const small_top = area.top + @divTrunc(text.name_height - text.small_height, 2);
     if (area.shows_timestamp) {
-        var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(writer, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), area.left, &heading_right, small_top);
+        var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+        drawMutedBefore(writer, panel_look.relativeTime(&time_buffer, now.elapsedSince(entry.timestamp)), area.left, &heading_right, small_top);
     }
     if (row.count > 1) {
-        var count_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(writer, history_look.mergedText(&count_buf, row.count), area.left, &heading_right, small_top);
+        var count_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
+        drawMutedBefore(writer, history_look.mergedText(&count_buffer, row.count), area.left, &heading_right, small_top);
     }
 
     writer.select(text.name_font);
@@ -194,17 +194,17 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
     writer.select(text.small_font);
     var message_right = right;
     if (place.shows_timestamp) {
-        var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-        drawMutedBefore(writer, panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp)), text_left, &message_right, small_y);
+        var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+        drawMutedBefore(writer, panel_look.relativeTime(&time_buffer, now.elapsedSince(entry.timestamp)), text_left, &message_right, small_y);
     }
-    var merged_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-    const merged = if (row.count > 1) history_look.mergedText(&merged_buf, row.count) else "";
+    var merged_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
+    const merged = if (row.count > 1) history_look.mergedText(&merged_buffer, row.count) else "";
     const merged_width = if (merged.len > 0) writer.width(merged) + 2 * history_look.MERGED_PADDING_X + history_look.TEXT_GAP else 0;
 
     const y = row_box.top + @divTrunc(place.line_height - text.name_height, 2);
-    var who_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
+    var who_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
     const is_crowd = if (place.names) |names| names.count > 1 else false;
-    const who = if (place.names) |names| (if (is_crowd) history_look.clientsText(&who_buf, names.count) else names.only) else entry.characterName();
+    const who = if (place.names) |names| (if (is_crowd) history_look.clientsText(&who_buffer, names.count) else names.only) else entry.characterName();
     const plain_name_color = if (place.is_new) list_look.ACTIVE_NAME else list_look.NAME;
     const name_color = if (is_crowd) plain_name_color else entry.character_color orelse plain_name_color;
     const name_max = @divTrunc(@max(0, message_right - merged_width - text_left) * history_look.NAME_MAX_PERCENT, 100);

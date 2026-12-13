@@ -117,12 +117,12 @@ pub const ResourceTracker = struct {
         defer stale.deinit(self.allocator);
 
         var it = self.stats.keyIterator();
-        outer: while (it.next()) |process_id_ptr| {
+        outer: while (it.next()) |process_id| {
             for (windows) |eve_window| {
-                if (eve_window.process_id == process_id_ptr.*) continue :outer;
+                if (eve_window.process_id == process_id.*) continue :outer;
             }
-            stale.append(self.allocator, process_id_ptr.*) catch |err| {
-                slog.warn("Failed to queue pid {} for pruning: {}", .{ process_id_ptr.*, err });
+            stale.append(self.allocator, process_id.*) catch |err| {
+                slog.warn("Failed to queue pid {} for pruning: {}", .{ process_id.*, err });
                 continue;
             };
         }

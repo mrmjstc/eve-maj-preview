@@ -317,9 +317,9 @@ test "AutoColors evicts the least recently seen name past MAX_ENTRIES" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 
-    var name_buf: [16]u8 = undefined;
+    var name_buffer: [16]u8 = undefined;
     for (0..AutoColors.MAX_ENTRIES + 1) |i| {
-        const name = std.mem.print(&name_buf, "Pilot {d}", .{i}) catch unreachable;
+        const name = std.mem.print(&name_buffer, "Pilot {d}", .{i}) catch unreachable;
         _ = colors.colorFor(testing.allocator, name, &.{});
     }
     try testing.expectEqual(AutoColors.MAX_ENTRIES, colors.entries.items.len);

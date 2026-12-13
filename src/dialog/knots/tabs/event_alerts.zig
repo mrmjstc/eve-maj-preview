@@ -58,15 +58,15 @@ pub const Kept = struct {
 
 /// A notification type's own settings, by its index in notification.Kind.
 pub fn typeRef(window: *Window, index: usize) TypeRef {
-    const configs = &window.session.profile().ptr.notifications.type_configs;
-    return .{ .session = window.session, .doc = .profile, .ptr = &configs.map.values[index], .layout = .none, .index = index };
+    const configs = &window.session.profile().target.notifications.type_configs;
+    return .{ .session = window.session, .doc = .profile, .target = &configs.map.values[index], .layout = .none, .index = index };
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const is_enabled = window.session.profile().ptr.notifications.enabled;
+    const is_enabled = window.session.profile().target.notifications.enabled;
     if (!is_enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
-    } else if (!window.session.global().ptr.chatlog.enabled) {
+    } else if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     const section = try window.widgets.openSection(context, "Game Events", "How each game event alerts you. Pick an event on the left to edit it.", &style.card_columns);
@@ -155,7 +155,7 @@ fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notificati
     var is_enabled: bool = ref.get("enabled");
     const enabled = try window.widgets.switchRowWithButton(context, ui.Key.str("knots.events.enabled").indexed(ref.index), "Enabled", "\u{25B6} Test", is_enabled, &is_enabled);
     if (enabled.is_flipped) ref.set("enabled", is_enabled);
-    if (enabled.is_action_clicked) testAlert(window, notification_type, ref.ptr.*);
+    if (enabled.is_action_clicked) testAlert(window, notification_type, ref.target.*);
     try window.widgets.hintText(context, .src(@src()), "When off, this event never alerts.");
     try event.close(context);
 
@@ -416,10 +416,10 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     try window.bind.toggle(context, ref, "show_text", "Show Text");
     try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
     const shown_text = try window.widgets.openGroup(context, .src(@src()), ref.get("show_text"));
-    try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().ptr.notifications.color);
+    try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().target.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
     if (window.session.showsClientList()) {
-        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.list_view.notification_chip_color));
+        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().target.list_view.notification_chip_color));
         try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
     }
     if (notification_type == .chat_intel) {

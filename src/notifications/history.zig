@@ -28,9 +28,9 @@ pub const IntelFacts = struct {
 pub const Entry = struct {
     source_window: WindowId,
     notification_type: notification.Kind,
-    character_name_buf: [64]u8 = undefined,
+    character_name_buffer: [64]u8 = undefined,
     character_name_length: u8 = 0,
-    text_buf: [96]u8 = undefined,
+    text_buffer: [96]u8 = undefined,
     text_length: u8 = 0,
     timestamp: clock.Ticks = .{},
     /// Fixed at push time, so the panel doesn't re-resolve it every render.
@@ -45,11 +45,11 @@ pub const Entry = struct {
     intel: ?IntelFacts = null,
 
     pub fn characterName(self: *const Entry) []const u8 {
-        return self.character_name_buf[0..self.character_name_length];
+        return self.character_name_buffer[0..self.character_name_length];
     }
 
     pub fn text(self: *const Entry) []const u8 {
-        return self.text_buf[0..self.text_length];
+        return self.text_buffer[0..self.text_length];
     }
 };
 
@@ -89,11 +89,11 @@ pub const NotificationHistory = struct {
             .intel = new_entry.intel,
         };
 
-        const name_length = @min(new_entry.character_name.len, entry.character_name_buf.len);
-        @memcpy(entry.character_name_buf[0..name_length], new_entry.character_name[0..name_length]);
+        const name_length = @min(new_entry.character_name.len, entry.character_name_buffer.len);
+        @memcpy(entry.character_name_buffer[0..name_length], new_entry.character_name[0..name_length]);
         entry.character_name_length = @intCast(name_length);
 
-        entry.text_length = @intCast(template.oneLine(new_entry.text, &entry.text_buf).len);
+        entry.text_length = @intCast(template.oneLine(new_entry.text, &entry.text_buffer).len);
         if (new_entry.lead) |shown| entry.lead = .{ .length = @min(shown.length, entry.text_length), .color = shown.color };
 
         self.entries[self.head] = entry;
@@ -154,13 +154,13 @@ test "snapshot lists entries newest first" {
 
 test "past CAPACITY each push overwrites the oldest entry" {
     var history: NotificationHistory = .{};
-    var text_buf: [8]u8 = undefined;
-    for (0..CAPACITY + 3) |i| pushText(&history, std.mem.print(&text_buf, "{d}", .{i}) catch unreachable, i);
+    var text_buffer: [8]u8 = undefined;
+    for (0..CAPACITY + 3) |i| pushText(&history, std.mem.print(&text_buffer, "{d}", .{i}) catch unreachable, i);
 
     var out: [CAPACITY]Entry = undefined;
     const entries = history.snapshot(&out);
     try testing.expectEqual(CAPACITY, entries.len);
-    try testing.expectEqualStrings(std.mem.print(&text_buf, "{d}", .{CAPACITY + 2}) catch unreachable, entries[0].text());
+    try testing.expectEqualStrings(std.mem.print(&text_buffer, "{d}", .{CAPACITY + 2}) catch unreachable, entries[0].text());
     try testing.expectEqualStrings("3", entries[CAPACITY - 1].text());
 }
 

@@ -1122,8 +1122,8 @@ pub fn applyGlobalSettings(allocator: std.mem.Allocator, io: std.Io, settings: *
     if (settings.auto_register_protocol) protocol_handler.ensureRegistered(allocator, io);
 }
 
-/// `profile_arg`: the --profile argument; without one, the last used profile loads.
-pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !Loaded {
+/// `profile_argument`: the --profile argument; without one, the last used profile loads.
+pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_argument: ?[]const u8) !Loaded {
     var global_settings: config.Global = try .load(allocator, io);
     errdefer global_settings.deinit();
     // First, so everything after it logs at the chosen level.
@@ -1135,7 +1135,7 @@ pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]co
     errdefer character_ids.deinit();
 
     const last_used = global_settings.last_used_profile;
-    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
+    const profile_name = profile_argument orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
     const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
     return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }

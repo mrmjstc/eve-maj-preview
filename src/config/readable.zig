@@ -11,21 +11,21 @@ const Check = struct {
     arena: std.mem.Allocator,
     skipped: ?*std.ArrayList([]const u8),
     /// Segments past the buffer are cut off.
-    path_buf: [256]u8 = undefined,
+    path_buffer: [256]u8 = undefined,
     path_length: usize = 0,
 
     /// Returns the length to restore once done with the segment.
     fn push(self: *Check, comptime text_format: []const u8, args: anytype) usize {
         const start = self.path_length;
         const separator: []const u8 = if (start == 0) "" else ".";
-        var writer: std.Io.Writer = .fixed(self.path_buf[start..]);
+        var writer: std.Io.Writer = .fixed(self.path_buffer[start..]);
         writer.print("{s}" ++ text_format, .{separator} ++ args) catch {};
         self.path_length = start + writer.end;
         return start;
     }
 
     fn drop(self: *const Check, comptime outcome: []const u8) void {
-        const path = self.path_buf[0..self.path_length];
+        const path = self.path_buffer[0..self.path_length];
         slog.warn("Failed to read setting '{s}', " ++ outcome, .{path});
         const skipped = self.skipped orelse return;
         const owned = self.arena.dupe(u8, path) catch |err| {

@@ -12,7 +12,7 @@ pub const MatchingFiles = struct {
     handle: win32.HANDLE,
     find_data: win32.WIN32_FIND_DATAW,
     has_pending: bool,
-    name_buf: [MAX_NAME_LENGTH]u8 = undefined,
+    name_buffer: [MAX_NAME_LENGTH]u8 = undefined,
 
     pub fn open(allocator: std.mem.Allocator, io: std.Io, dir: []const u8, pattern: []const u8) ?MatchingFiles {
         _ = io;
@@ -51,11 +51,11 @@ pub const MatchingFiles = struct {
             if (self.find_data.dwFileAttributes & win32.FILE_ATTRIBUTE_DIRECTORY != 0) continue;
             const raw_name: []const u16 = self.find_data.cFileName[0..];
             const name_length = std.mem.findScalar(u16, raw_name, 0) orelse raw_name.len;
-            const written = std.unicode.utf16LeToUtf8(&self.name_buf, raw_name[0..name_length]) catch |err| {
+            const written = std.unicode.utf16LeToUtf8(&self.name_buffer, raw_name[0..name_length]) catch |err| {
                 slog.warn("Failed to decode a file name: {}", .{err});
                 continue;
             };
-            return self.name_buf[0..written];
+            return self.name_buffer[0..written];
         }
     }
 };

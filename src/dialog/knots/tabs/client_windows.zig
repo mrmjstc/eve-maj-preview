@@ -139,7 +139,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
 
 /// `saved_count` out of the profile's characters, e.g. "4 of 30 characters".
 fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
-    const total = window.session.profile().ptr.characters.items.len;
+    const total = window.session.profile().target.characters.items.len;
     const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
     const shown = try lang.format(context.arena(), format, .{ .saved = saved_count, .total = total });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
@@ -147,7 +147,7 @@ fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
 
 fn savedPositionCount(window: *Window) usize {
     var count: usize = 0;
-    for (window.session.profile().ptr.characters.items) |character| count += @intFromBool(character.window_position != null);
+    for (window.session.profile().target.characters.items) |character| count += @intFromBool(character.window_position != null);
     return count;
 }
 

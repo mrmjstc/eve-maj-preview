@@ -213,25 +213,25 @@ pub const Interpreter = struct {
         const alert_rules = if (self.alert_rules) |*alert_rules| alert_rules else return;
         if (!alert_rules.followsChannel(file.channel_name)) return;
         var message = lines.parseChatMessage(line) orelse return;
-        var body_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        message.body = lines.collapseSpaces(message.body, &body_buf);
+        var body_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
+        message.body = lines.collapseSpaces(message.body, &body_buffer);
         self.queueIntelSightings(alert_rules, file.channel_name, message, now);
 
-        var client_buf: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
-        const clients = self.client_systems.alertable(alert_rules, &client_buf);
-        var recipient_buf: [alert_rules_mod.MAX_CLIENTS][]const u8 = undefined;
+        var client_buffer: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
+        const clients = self.client_systems.alertable(alert_rules, &client_buffer);
+        var recipient_buffer: [alert_rules_mod.MAX_CLIENTS][]const u8 = undefined;
         const heard: routing.Heard = .{
             .channel = file.channel_name,
             .listener = file.character_name,
             .message = message,
             .is_own_character = self.own_characters.contains(message.speaker),
         };
-        const alert = routing.route(alert_rules, &self.recent_hits, heard, clients, now.ms, &recipient_buf) orelse return;
+        const alert = routing.route(alert_rules, &self.recent_hits, heard, clients, now.ms, &recipient_buffer) orelse return;
         const hit = alert.hit;
 
-        var jumps_buf: [3]u8 = undefined;
+        var jumps_buffer: [3]u8 = undefined;
         // A u8 is at most three digits.
-        const jumps: ?[]const u8 = if (hit.jumps) |count| std.mem.print(&jumps_buf, "{d}", .{count}) catch unreachable else null;
+        const jumps: ?[]const u8 = if (hit.jumps) |count| std.mem.print(&jumps_buffer, "{d}", .{count}) catch unreachable else null;
         const notification: notification_mod.Notification = .{
             .notification_type = hit.notification_type,
             .source = message.speaker,
@@ -252,8 +252,8 @@ pub const Interpreter = struct {
         const message_key = alert_rules_mod.messageKey(message);
         // Before reading the systems, as every client's log repeats the message.
         if (self.recent_sightings.contains(message_key, now.ms)) return;
-        var mention_buf: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
-        const report = alert_rules.intelReport(channel, message, &mention_buf);
+        var mention_buffer: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
+        const report = alert_rules.intelReport(channel, message, &mention_buffer);
         if (report.systems.len == 0) return;
         if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
         for (report.systems, 0..) |system, index| {
@@ -291,8 +291,8 @@ pub const Interpreter = struct {
 
     fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         // Stripped once for both uses; this is the highest-volume line type.
-        var stripped_buf: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
-        const stripped_text = activity_lines.stripHtml(event_text, &stripped_buf);
+        var stripped_buffer: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
+        const stripped_text = activity_lines.stripHtml(event_text, &stripped_buffer);
 
         if (self.combat_tracker) |tracker| {
             if (activity_lines.parseCombatLine(stripped_text)) |parsed| {

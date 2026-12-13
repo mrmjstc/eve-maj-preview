@@ -14,8 +14,8 @@ const COMMAND_SIZE = std.Io.Dir.max_path_bytes + 32;
 pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
     _ = allocator;
     _ = io;
-    var command_buf: [COMMAND_SIZE]u8 = undefined;
-    const command = openCommand(&command_buf) catch |err| {
+    var command_buffer: [COMMAND_SIZE]u8 = undefined;
+    const command = openCommand(&command_buffer) catch |err| {
         slog.warn("Failed to build the protocol handler command: {}", .{err});
         return;
     };
@@ -32,18 +32,18 @@ pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
 
 /// `"<this exe>" --protocol "%1"`, borrowed from `buffer`.
 fn openCommand(buffer: *[COMMAND_SIZE]u8) ![:0]const u8 {
-    var executable_path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_path = try win32.selfExecutablePath(&executable_path_buf);
+    var executable_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const executable_path = try win32.selfExecutablePath(&executable_path_buffer);
     return std.mem.printSentinel(buffer, "\"{s}\" --protocol \"%1\"", .{executable_path}, 0);
 }
 
 fn isRegisteredAs(command: []const u8) bool {
-    var registered_buf: [COMMAND_SIZE]u8 = undefined;
-    var size: win32.DWORD = registered_buf.len;
-    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, COMMAND_KEY, null, win32.RRF_RT_REG_SZ, null, &registered_buf, &size);
+    var registered_buffer: [COMMAND_SIZE]u8 = undefined;
+    var size: win32.DWORD = registered_buffer.len;
+    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, COMMAND_KEY, null, win32.RRF_RT_REG_SZ, null, &registered_buffer, &size);
     if (result != win32.ERROR_SUCCESS) return false;
     // `size` counts the terminator.
-    return std.mem.eql(u8, registered_buf[0..size -| 1], command);
+    return std.mem.eql(u8, registered_buffer[0..size -| 1], command);
 }
 
 fn register(command: [:0]const u8) !void {

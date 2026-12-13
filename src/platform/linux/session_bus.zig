@@ -230,8 +230,8 @@ pub const Reader = struct {
 
     /// A string or object path; borrows from the message.
     pub fn string(self: *Reader) ?[:0]const u8 {
-        const arg_type = self.argType();
-        if (arg_type != dbus.DBUS_TYPE_STRING and arg_type != dbus.DBUS_TYPE_OBJECT_PATH) return null;
+        const argument_type = self.argType();
+        if (argument_type != dbus.DBUS_TYPE_STRING and argument_type != dbus.DBUS_TYPE_OBJECT_PATH) return null;
         var text: [*:0]const u8 = undefined;
         dbus.dbus_message_iter_get_basic(&self.iter, @ptrCast(&text));
         _ = dbus.dbus_message_iter_next(&self.iter);

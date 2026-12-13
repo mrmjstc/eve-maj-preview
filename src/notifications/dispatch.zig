@@ -56,8 +56,8 @@ pub const Context = struct {
 pub fn notify(context: Context, client: *Client, notification: notification_mod.Notification) void {
     const settings = &context.config.notifications;
     const type_config = alertFor(context.config, notification);
-    var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.text(notification, type_config.customText(), client.character_name, &text_buf);
+    var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    const text = notification_mod.text(notification, type_config.customText(), client.character_name, &text_buffer);
     const lead = if (type_config.color_system_name) systemLead(context, notification, text, .assign) else null;
     const now = clock.Ticks.now();
     const hold = holdFor(context, client, notification.notification_type, type_config, now);
@@ -96,17 +96,17 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
         .{ .client = firstEveClient(clients) orelse return, .jumps = 0 };
     const client = nearest.client;
 
-    var jumps_buf: [3]u8 = undefined;
+    var jumps_buffer: [3]u8 = undefined;
     // A u8 is at most three digits.
-    const jumps = std.mem.print(&jumps_buf, "{d}", .{nearest.jumps}) catch unreachable;
+    const jumps = std.mem.print(&jumps_buffer, "{d}", .{nearest.jumps}) catch unreachable;
     const notification: notification_mod.Notification = .{
         .notification_type = .chat_intel,
         .target = universe.systemName(system),
         .message = message,
         .jumps = jumps,
     };
-    var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.defaultText(notification, &text_buf);
+    var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    const text = notification_mod.defaultText(notification, &text_buffer);
     intel_history.push(.{
         .source_window = client.window,
         .character_name = client.character_name,
@@ -124,8 +124,8 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
 pub fn notifyAll(context: Context, clients: []Client, notification: notification_mod.Notification) void {
     const settings = &context.config.notifications;
     const type_config = settings.alertFor(notification.notification_type);
-    var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.text(notification, type_config.customText(), null, &text_buf);
+    var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    const text = notification_mod.text(notification, type_config.customText(), null, &text_buffer);
 
     const now = clock.Ticks.now();
     var has_shown_any = false;
@@ -144,8 +144,8 @@ pub fn notifyAll(context: Context, clients: []Client, notification: notification
 /// Bypasses every suppression, shows hidden thumbnails and skips history and cycle tracking; alerts play once, not per client.
 pub fn showTest(context: Context, clients: []Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
     const example = notification_mod.sample(notification_type);
-    var text_buf: [notification_mod.TEXT_MAX]u8 = undefined;
-    var spoken_buf: [notification_mod.TEXT_MAX]u8 = undefined;
+    var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    var spoken_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken: ?[]const u8 = null;
     const now = clock.Ticks.now();
     // A permanent (0) duration would never clear a test.
@@ -154,10 +154,10 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
         const character_name: ?[]const u8 = if (client.character_name.len > 0) client.character_name else notification_mod.SAMPLE_CHARACTER;
-        const text = notification_mod.text(example, type_config.customText(), character_name, &text_buf);
+        const text = notification_mod.text(example, type_config.customText(), character_name, &text_buffer);
         if (spoken == null) {
-            @memcpy(spoken_buf[0..text.len], text);
-            spoken = spoken_buf[0..text.len];
+            @memcpy(spoken_buffer[0..text.len], text);
+            spoken = spoken_buffer[0..text.len];
         }
         var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, type_config, now, duration_ms);
         entry.reveals_thumbnail = true;
@@ -165,7 +165,7 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
         push(context.allocator, client, entry);
     }
 
-    const speech = spoken orelse notification_mod.text(example, type_config.customText(), notification_mod.SAMPLE_CHARACTER, &spoken_buf);
+    const speech = spoken orelse notification_mod.text(example, type_config.customText(), notification_mod.SAMPLE_CHARACTER, &spoken_buffer);
     context.alert_effects.playUnmuted(&context.config.notifications, type_config, speech, null, false);
 }
 

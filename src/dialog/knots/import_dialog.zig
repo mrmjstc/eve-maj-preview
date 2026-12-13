@@ -160,7 +160,7 @@ pub fn applyImport(window: *Window) !void {
         if (section.is_available and section.is_chosen) try chosen.append(arena(window), section.id);
     }
     const source: ?[]const u8 = if (analysis.profile_names.len > 0) analysis.profile_names[analysis.source_index] else null;
-    const built = try importer.build(arena(window), text, source, chosen.items, lang.text("Cycle Group {n}"), window.session.profile().ptr);
+    const built = try importer.build(arena(window), text, source, chosen.items, lang.text("Cycle Group {n}"), window.session.profile().target);
     try window.session.applyOps(arena(window), built.ops);
     try window.session.applyGlobalOps(arena(window), built.global_ops);
     const notes = try arena(window).alloc([]const u8, built.notes.len);
@@ -200,7 +200,7 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
     }
 
     const target_row = try window.widgets.openModalRow(context, .src(@src()), "Import into");
-    const running = try context.arena().print("'{s}'", .{profiles.displayName(window.session.profile().ptr.profile_name)});
+    const running = try context.arena().print("'{s}'", .{profiles.displayName(window.session.profile().target.profile_name)});
     if (try window.widgets.segmented(context, .src(@src()), &.{ running, "New Profile" }, @intFromBool(window.import_dialog.imports_into_new))) |index| {
         window.import_dialog.imports_into_new = index == 1;
         window.import_dialog.should_focus_name = window.import_dialog.imports_into_new;
@@ -334,7 +334,7 @@ fn summaryView(window: *Window, context: *ui.Frame, summary: Summary) !void {
     const arena_allocator = context.arena();
     const saved = try lang.format(arena_allocator, "{n} section(s) imported into '{name}' and saved.", .{
         .n = summary.section_count,
-        .name = profiles.displayName(window.session.profile().ptr.profile_name),
+        .name = profiles.displayName(window.session.profile().target.profile_name),
     });
     const message = if (summary.has_backup)
         try arena_allocator.print("{s} {s}", .{ saved, lang.text("Your previous settings were backed up; Restore From Backup in the profile menu brings them back.") })
@@ -371,7 +371,7 @@ fn buttons(window: *Window, context: *ui.Frame) !void {
 /// Through a profile action, since saving can only happen between frames.
 fn runImport(window: *Window) void {
     if (!window.import_dialog.imports_into_new) {
-        profiles.request(window, .import_running, window.session.profile().ptr.profile_name, null);
+        profiles.request(window, .import_running, window.session.profile().target.profile_name, null);
         return;
     }
     window.host.importIntoNewProfile(newName(window), color_convert.toArgb(window.import_dialog.new_accent));

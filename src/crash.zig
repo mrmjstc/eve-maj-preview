@@ -30,8 +30,8 @@ pub fn handlePanic(message: []const u8, return_address: ?usize) noreturn {
 fn logStackTrace(first_address: usize) void {
     var addresses: [32]usize = undefined;
     const trace = std.debug.captureCurrentStackTrace(.{ .first_address = first_address }, &addresses);
-    var buf: [16 * 1024]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&buf);
+    var buffer: [16 * 1024]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
     // Mid-crash there's nothing to do about a failed write but log what fit.
     std.debug.writeStackTrace(&trace, .{ .writer = &writer, .mode = .no_color }) catch {};
     var lines = std.mem.splitScalar(u8, writer.buffered(), '\n');
@@ -85,35 +85,35 @@ fn firstChanceExceptionHandler(info: *win32.EXCEPTION_POINTERS) callconv(.c) win
 
 /// Names the modules of the faulting code and of the stack's top word, which after a call through a null pointer is the caller's return address.
 fn logFaultLocation(info: *win32.EXCEPTION_POINTERS, code_address: usize) void {
-    var code_buf: [LOCATION_LENGTH]u8 = undefined;
-    const code = describeAddress(&code_buf, code_address);
+    var code_buffer: [LOCATION_LENGTH]u8 = undefined;
+    const code = describeAddress(&code_buffer, code_address);
     const context = info.ContextRecord orelse {
         log.writeCrashLine("  Thread {d}, code {s}, no context record", .{ win32.GetCurrentThreadId(), code });
         return;
     };
     const stack_top: ?*align(1) const usize = @ptrFromInt(context.getRegs().sp);
     const top_word = if (stack_top) |word| word.* else 0;
-    var top_buf: [LOCATION_LENGTH]u8 = undefined;
-    log.writeCrashLine("  Thread {d}, code {s}; top of stack 0x{x} {s}", .{ win32.GetCurrentThreadId(), code, top_word, describeAddress(&top_buf, top_word) });
+    var top_buffer: [LOCATION_LENGTH]u8 = undefined;
+    log.writeCrashLine("  Thread {d}, code {s}; top of stack 0x{x} {s}", .{ win32.GetCurrentThreadId(), code, top_word, describeAddress(&top_buffer, top_word) });
 }
 
 /// The module's path and the offset into it, so code in another DLL, e.g. a Vulkan layer, is named.
-fn describeAddress(buf: *[LOCATION_LENGTH]u8, address: usize) []const u8 {
+fn describeAddress(buffer: *[LOCATION_LENGTH]u8, address: usize) []const u8 {
     var module: ?win32.HMODULE = null;
     const flags = win32.GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | win32.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
     if (address == 0 or !win32.toBool(win32.GetModuleHandleExA(flags, @ptrFromInt(address), &module))) return "in no module";
     const handle = module orelse return "in no module";
-    var path_buf: [win32.MAX_PATH:0]u8 = undefined;
-    const path_length = win32.GetModuleFileNameA(handle, &path_buf, path_buf.len);
-    return std.mem.print(buf, "in '{s}' +0x{x}", .{ path_buf[0..path_length], address -% @intFromPtr(handle) }) catch unreachable;
+    var path_buffer: [win32.MAX_PATH:0]u8 = undefined;
+    const path_length = win32.GetModuleFileNameA(handle, &path_buffer, path_buffer.len);
+    return std.mem.print(buffer, "in '{s}' +0x{x}", .{ path_buffer[0..path_length], address -% @intFromPtr(handle) }) catch unreachable;
 }
 
 /// Unsymbolized, since loading the .pdb mid-fault can fault again; the RVAs are resolved offline against the release build's .pdb.
 fn logReturnRvas(base: usize) void {
     var addresses: [24]usize = undefined;
     const trace = std.debug.captureCurrentStackTrace(.{}, &addresses);
-    var buf: [400]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&buf);
+    var buffer: [400]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
     // Mid-crash there's nothing to do about a failed write but log what fit.
     for (trace.return_addresses) |address| writer.print(" 0x{x}", .{address -% base}) catch {};
     log.writeCrashLine("  Return RVAs:{s}", .{writer.buffered()});

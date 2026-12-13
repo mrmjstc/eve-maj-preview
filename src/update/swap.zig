@@ -38,8 +38,8 @@ pub fn apply(io: std.Io, arena: std.mem.Allocator, executable_dir: Dir, staging:
 
 /// At startup, once this is the only instance: deletes what the last update left beside the exe.
 pub fn sweepLeftovers(io: std.Io) void {
-    var executable_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_path = selfExecutablePath(io, &executable_path_buf) catch |err| {
+    var executable_path_buffer: [Dir.max_path_bytes]u8 = undefined;
+    const executable_path = selfExecutablePath(io, &executable_path_buffer) catch |err| {
         slog.warn("Failed to find the exe to clear an update's leftovers: {}", .{err});
         return;
     };
@@ -53,8 +53,8 @@ pub fn sweepLeftovers(io: std.Io) void {
     };
     defer executable_dir.close(io);
 
-    var old_name_buf: [Dir.max_path_bytes]u8 = undefined;
-    const old_name = std.mem.printSentinel(&old_name_buf, "{s}" ++ OLD_EXECUTABLE_SUFFIX, .{Dir.path.basename(executable_path)}, 0) catch |err| {
+    var old_name_buffer: [Dir.max_path_bytes]u8 = undefined;
+    const old_name = std.mem.printSentinel(&old_name_buffer, "{s}" ++ OLD_EXECUTABLE_SUFFIX, .{Dir.path.basename(executable_path)}, 0) catch |err| {
         slog.warn("Failed to name the old exe to clear an update's leftovers: {}", .{err});
         return;
     };

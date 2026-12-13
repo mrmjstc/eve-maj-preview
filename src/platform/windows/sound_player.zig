@@ -264,14 +264,14 @@ fn packVolume(volume_percent: u8) u32 {
 }
 
 fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !DecodedPcm {
-    var reader_ptr: ?*IMFSourceReader = null;
-    if (MFCreateSourceReaderFromURL(path_utf16, null, &reader_ptr) < 0) return error.CreateSourceReaderFailed;
-    const reader = reader_ptr orelse return error.CreateSourceReaderFailed;
+    var reader_pointer: ?*IMFSourceReader = null;
+    if (MFCreateSourceReaderFromURL(path_utf16, null, &reader_pointer) < 0) return error.CreateSourceReaderFailed;
+    const reader = reader_pointer orelse return error.CreateSourceReaderFailed;
     defer reader.release();
 
-    var pcm_type_ptr: ?*IMFMediaType = null;
-    if (MFCreateMediaType(&pcm_type_ptr) < 0) return error.CreateMediaTypeFailed;
-    const pcm_type = pcm_type_ptr orelse return error.CreateMediaTypeFailed;
+    var pcm_type_pointer: ?*IMFMediaType = null;
+    if (MFCreateMediaType(&pcm_type_pointer) < 0) return error.CreateMediaTypeFailed;
+    const pcm_type = pcm_type_pointer orelse return error.CreateMediaTypeFailed;
     defer pcm_type.release();
 
     if (pcm_type.vtable.SetGUID(pcm_type, &MF_MT_MAJOR_TYPE, &MFMediaType_Audio) < 0) return error.SetMediaTypeFailed;
@@ -282,11 +282,11 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !Deco
         return error.SetCurrentMediaTypeFailed;
     }
 
-    var actual_type_ptr: ?*IMFMediaType = null;
-    if (reader.vtable.GetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, &actual_type_ptr) < 0) {
+    var actual_type_pointer: ?*IMFMediaType = null;
+    if (reader.vtable.GetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, &actual_type_pointer) < 0) {
         return error.GetCurrentMediaTypeFailed;
     }
-    const actual_type = actual_type_ptr orelse return error.GetCurrentMediaTypeFailed;
+    const actual_type = actual_type_pointer orelse return error.GetCurrentMediaTypeFailed;
     defer actual_type.release();
 
     var channels: u32 = 0;
@@ -302,23 +302,23 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !Deco
 
     while (true) {
         var sample_flags: u32 = 0;
-        var sample_ptr: ?*IMFSample = null;
-        const read_result = reader.vtable.ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, null, &sample_flags, null, &sample_ptr);
+        var sample_pointer: ?*IMFSample = null;
+        const read_result = reader.vtable.ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, null, &sample_flags, null, &sample_pointer);
         if (read_result < 0) return error.ReadSampleFailed;
         if (sample_flags & MF_SOURCE_READERF_ENDOFSTREAM != 0) break;
-        const sample = sample_ptr orelse continue;
+        const sample = sample_pointer orelse continue;
         defer sample.release();
 
-        var buffer_ptr: ?*IMFMediaBuffer = null;
-        if (sample.vtable.ConvertToContiguousBuffer(sample, &buffer_ptr) < 0) return error.ConvertBufferFailed;
-        const buffer = buffer_ptr orelse return error.ConvertBufferFailed;
+        var buffer_pointer: ?*IMFMediaBuffer = null;
+        if (sample.vtable.ConvertToContiguousBuffer(sample, &buffer_pointer) < 0) return error.ConvertBufferFailed;
+        const buffer = buffer_pointer orelse return error.ConvertBufferFailed;
         defer buffer.release();
 
-        var data_ptr: ?[*]u8 = null;
+        var data_pointer: ?[*]u8 = null;
         var current_length: u32 = 0;
-        if (buffer.vtable.Lock(buffer, &data_ptr, null, &current_length) < 0) return error.LockBufferFailed;
+        if (buffer.vtable.Lock(buffer, &data_pointer, null, &current_length) < 0) return error.LockBufferFailed;
         defer _ = buffer.vtable.Unlock(buffer);
-        const data = data_ptr orelse return error.LockBufferFailed;
+        const data = data_pointer orelse return error.LockBufferFailed;
         try pcm_data.appendSlice(allocator, data[0..current_length]);
     }
 
@@ -349,9 +349,9 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
     const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
     defer _ = win32.CloseHandle(event);
 
-    var hwo_ptr: ?HANDLE = null;
-    if (waveOutOpen(&hwo_ptr, WAVE_MAPPER, &format, @intFromPtr(event), 0, CALLBACK_EVENT) != 0) return error.WaveOutOpenFailed;
-    const hwo = hwo_ptr orelse return error.WaveOutOpenFailed;
+    var hwo_pointer: ?HANDLE = null;
+    if (waveOutOpen(&hwo_pointer, WAVE_MAPPER, &format, @intFromPtr(event), 0, CALLBACK_EVENT) != 0) return error.WaveOutOpenFailed;
+    const hwo = hwo_pointer orelse return error.WaveOutOpenFailed;
     defer _ = waveOutClose(hwo);
 
     // waveOutOpen signals `event` once on its own (WOM_OPEN); clear that before waiting on WOM_DONE.

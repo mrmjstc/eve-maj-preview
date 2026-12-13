@@ -301,7 +301,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
     const ref = refFor(window, chip.section);
     const style_ref = styleRef(window, chip.section);
     const switch_ref = switchRef(window, chip);
-    const thumbnail = &window.session.profile().ptr.thumbnail;
+    const thumbnail = &window.session.profile().target.thumbnail;
     const is_unique = if (chip.unique_field) |field| ref.get(field) else false;
     const is_enabled = if (chip.enabled_field) |field| refFor(window, chip.enabled_section orelse chip.section).get(field) else true;
     const enabled_label: ?[]const u8 = comptime if (chip.enabled_field) |field| toggleLabel(chip, field) else null;
@@ -371,7 +371,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     tracking_ref.index = 1;
     window.widgets.restartRows();
     if (chip.chatlog_notice) |notice| {
-        if (!window.session.global().ptr.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
+        if (!window.session.global().target.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
     }
 
     const font_before = style_ref.get("font_name");

@@ -306,9 +306,9 @@ const testing = std.testing;
 /// Never passed to Win32.
 fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
     var entry: history.Entry = .{ .source_window = .fromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
-    @memcpy(entry.character_name_buf[0..character_name.len], character_name);
+    @memcpy(entry.character_name_buffer[0..character_name.len], character_name);
     entry.character_name_length = @intCast(character_name.len);
-    @memcpy(entry.text_buf[0..text.len], text);
+    @memcpy(entry.text_buffer[0..text.len], text);
     entry.text_length = @intCast(text.len);
     return entry;
 }

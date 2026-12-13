@@ -52,7 +52,7 @@ pub const PanelMenu = struct {
     /// The button that opened it, in screen pixels; a press there is the button's own.
     button: Box = undefined,
     layout: panel_menu_look.Layout = .{},
-    row_buf: [panel_menu_look.MAX_ROWS]Row = undefined,
+    row_buffer: [panel_menu_look.MAX_ROWS]Row = undefined,
     row_count: usize = 0,
     hovered: ?Hit = null,
     /// The slider's value while it's dragged, shown but not yet saved.
@@ -137,7 +137,7 @@ pub const PanelMenu = struct {
     }
 
     fn rows(self: *const PanelMenu) []const Row {
-        return self.row_buf[0..self.row_count];
+        return self.row_buffer[0..self.row_count];
     }
 
     fn render(self: *PanelMenu) !void {
@@ -145,7 +145,7 @@ pub const PanelMenu = struct {
         const owner = self.owner orelse return;
         var contents = owner.contents(owner.context);
         if (self.dragged_opacity) |opacity| contents.opacity = opacity;
-        self.row_count = panel_menu_look.rows(&contents, &self.row_buf).len;
+        self.row_count = panel_menu_look.rows(&contents, &self.row_buffer).len;
         const height = panel_menu_look.layOut(self.rows(), @splat(0)).height;
         const label_font = self.label_font.font() orelse return error.MissingFont;
         const small_font = self.small_font.font() orelse return error.MissingFont;
@@ -235,8 +235,8 @@ pub const PanelMenu = struct {
                 filled.right = knob_x;
                 pixel_buffer.fillRoundedBox(canvas, filled, track_radius, contents.accent);
                 pixel_buffer.fillCircle(canvas, knob_x, middle, @floatFromInt(panel_menu_look.KNOB_RADIUS), contents.accent);
-                var percent_buf: [panel_menu_look.PERCENT_TEXT_MAX]u8 = undefined;
-                const percent = panel_menu_look.percentText(&percent_buf, contents.opacity);
+                var percent_buffer: [panel_menu_look.PERCENT_TEXT_MAX]u8 = undefined;
+                const percent = panel_menu_look.percentText(&percent_buffer, contents.opacity);
                 writer.select(fonts.small);
                 writer.draw(percent, text_right - writer.width(percent), middle - @divTrunc(writer.lineHeight(), 2), palette.MUTED);
             },

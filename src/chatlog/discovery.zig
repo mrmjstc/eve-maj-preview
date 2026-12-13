@@ -111,8 +111,8 @@ pub const LogFinder = struct {
         const id = self.cachedId(character_name) orelse return logs;
         defer self.allocator.free(id);
 
-        var pattern_buf: [64]u8 = undefined;
-        const pattern = std.mem.print(&pattern_buf, "*_{s}.txt", .{id}) catch |err| {
+        var pattern_buffer: [64]u8 = undefined;
+        const pattern = std.mem.print(&pattern_buffer, "*_{s}.txt", .{id}) catch |err| {
             slog.warn("Failed to build channel log search for character ID '{s}': {}", .{ id, err });
             return logs;
         };
@@ -144,14 +144,14 @@ pub const LogFinder = struct {
 
     /// Lists only this ID's files, then keeps the newest.
     fn findById(self: *const LogFinder, dir: []const u8, is_chatlog: bool, id: []const u8) ?[]u8 {
-        var pattern_buf: [64]u8 = undefined;
-        const pattern = std.mem.print(&pattern_buf, "{s}*_{s}.txt", .{ if (is_chatlog) "Local_" else "", id }) catch |err| {
+        var pattern_buffer: [64]u8 = undefined;
+        const pattern = std.mem.print(&pattern_buffer, "{s}*_{s}.txt", .{ if (is_chatlog) "Local_" else "", id }) catch |err| {
             slog.warn("Failed to build log search for character ID '{s}': {}", .{ id, err });
             return null;
         };
 
         var best_timestamp: u64 = 0;
-        var best_buf: [matching_files.MAX_NAME_LENGTH]u8 = undefined;
+        var best_buffer: [matching_files.MAX_NAME_LENGTH]u8 = undefined;
         var best: []const u8 = "";
 
         var files = MatchingFiles.open(self.allocator, self.io, dir, pattern) orelse return null;
@@ -163,8 +163,8 @@ pub const LogFinder = struct {
             const timestamp = lines.logFileTimestamp(name, is_chatlog);
             if (timestamp <= best_timestamp) continue;
             best_timestamp = timestamp;
-            @memcpy(best_buf[0..name.len], name);
-            best = best_buf[0..name.len];
+            @memcpy(best_buffer[0..name.len], name);
+            best = best_buffer[0..name.len];
         }
 
         if (best.len == 0) return null;

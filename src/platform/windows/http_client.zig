@@ -79,12 +79,12 @@ pub const Transport = struct {
             .dwExtraInfoLength = POINT_INTO_INPUT,
         };
         if (!win32.toBool(win32.WinHttpCrackUrl(wide_url.ptr, @intCast(wide_url.len), 0, &parts))) return winHttpFailure(win32_error, error.InvalidUrl);
-        const host_ptr = parts.lpszHostName orelse return error.InvalidUrl;
-        const host = try allocator.dupeSentinel(WCHAR, host_ptr[0..parts.dwHostNameLength], 0);
+        const host_pointer = parts.lpszHostName orelse return error.InvalidUrl;
+        const host = try allocator.dupeSentinel(WCHAR, host_pointer[0..parts.dwHostNameLength], 0);
         defer allocator.free(host);
 
         // The path and query sit next to each other in the URL, so one copy covers both.
-        const path: []const WCHAR = if (parts.lpszUrlPath) |path_ptr| path_ptr[0 .. parts.dwUrlPathLength + parts.dwExtraInfoLength] else &.{};
+        const path: []const WCHAR = if (parts.lpszUrlPath) |path_pointer| path_pointer[0 .. parts.dwUrlPathLength + parts.dwExtraInfoLength] else &.{};
         const object = try allocator.dupeSentinel(WCHAR, if (path.len > 0) path else std.unicode.utf8ToUtf16LeStringLiteral("/"), 0);
         defer allocator.free(object);
 
@@ -108,9 +108,9 @@ pub const Transport = struct {
         defer allocator.free(headers);
         const payload = options.payload orelse "";
         const payload_length: DWORD = @intCast(payload.len);
-        const headers_ptr: ?[*]const WCHAR = if (headers.len > 0) headers.ptr else null;
-        const payload_ptr: ?*const anyopaque = if (payload.len > 0) payload.ptr else null;
-        if (!win32.toBool(win32.WinHttpSendRequest(request, headers_ptr, @intCast(headers.len), payload_ptr, payload_length, payload_length, 0))) {
+        const headers_pointer: ?[*]const WCHAR = if (headers.len > 0) headers.ptr else null;
+        const payload_pointer: ?*const anyopaque = if (payload.len > 0) payload.ptr else null;
+        if (!win32.toBool(win32.WinHttpSendRequest(request, headers_pointer, @intCast(headers.len), payload_pointer, payload_length, payload_length, 0))) {
             return winHttpFailure(win32_error, error.SendRequestFailed);
         }
         if (!win32.toBool(win32.WinHttpReceiveResponse(request, null))) return winHttpFailure(win32_error, error.ReceiveResponseFailed);

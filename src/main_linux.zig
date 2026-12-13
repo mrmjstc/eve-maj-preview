@@ -112,9 +112,9 @@ fn mainImpl(init: std.process.Init) !void {
     useAppFolder(init.io);
     config.migrateLegacyLayout(init.io);
     // toSlice's result spans several allocations, so it takes an arena.
-    var args_arena: std.heap.ArenaAllocator = .init(allocator);
-    defer args_arena.deinit();
-    const parsed = arguments.parse(try init.minimal.args.toSlice(args_arena.allocator()));
+    var arguments_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arguments_arena.deinit();
+    const parsed = arguments.parse(try init.minimal.args.toSlice(arguments_arena.allocator()));
 
     var connection: Connection = try .open();
     defer connection.close();
@@ -131,7 +131,7 @@ fn mainImpl(init: std.process.Init) !void {
     if (parsed.invalid) |invalid| {
         switch (invalid) {
             .missing_profile_name => slog.err("Failed to parse arguments: --profile needs a profile name", .{}),
-            .unknown => |arg| slog.err("Failed to parse arguments: unknown argument '{s}'", .{arg}),
+            .unknown => |argument| slog.err("Failed to parse arguments: unknown argument '{s}'", .{argument}),
         }
         return error.InvalidArguments;
     }

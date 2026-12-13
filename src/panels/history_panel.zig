@@ -193,12 +193,12 @@ const Content = struct {
         if (window.row_count == 0) return;
         const row = window.rows[0];
         const entry = &entries[row.first_index];
-        var count_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-        var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+        var count_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
+        var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const runs = [_]panel_chrome.Run{
-            .{ .text = if (row.count > 1) history_look.mergedText(&count_buf, row.count) else entry.characterName(), .color = palette.TEXT_SECONDARY },
+            .{ .text = if (row.count > 1) history_look.mergedText(&count_buffer, row.count) else entry.characterName(), .color = palette.TEXT_SECONDARY },
             .{ .text = entry.text(), .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
         panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
@@ -216,8 +216,8 @@ const Content = struct {
         var count_buffers: [history_look.CATEGORY_COUNT][history_look.COUNT_TEXT_MAX]u8 = undefined;
         var count_texts: [history_look.CATEGORY_COUNT][]const u8 = undefined;
         var widths: [history_look.CATEGORY_COUNT]i32 = undefined;
-        for (history_look.CATEGORY_ORDER, counts, &count_buffers, &count_texts, &widths) |category, count, *count_buf, *count_text, *width| {
-            count_text.* = std.mem.print(count_buf, "{d}", .{count}) catch unreachable;
+        for (history_look.CATEGORY_ORDER, counts, &count_buffers, &count_texts, &widths) |category, count, *count_buffer, *count_text, *width| {
+            count_text.* = std.mem.print(count_buffer, "{d}", .{count}) catch unreachable;
             width.* = history_look.chipWidth(writer.width(history_look.categoryLabel(category)), writer.width(count_text.*));
         }
 

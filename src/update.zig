@@ -43,16 +43,16 @@ pub const Status = struct {
         self.freeLocked();
     }
 
-    /// Null if no update is available or the version doesn't fit in `buf`.
-    pub fn terminatedVersion(self: *Status, io: std.Io, buf: []u8) ?[:0]const u8 {
+    /// Null if no update is available or the version doesn't fit in `buffer`.
+    pub fn terminatedVersion(self: *Status, io: std.Io, buffer: []u8) ?[:0]const u8 {
         self.mutex.lock(io) catch |err| {
             slog.warn("Failed to lock update status mutex: {}", .{err});
             return null;
         };
         defer self.mutex.unlock(io);
         const found = self.found orelse return null;
-        if (found.version.len >= buf.len) return null;
-        return std.mem.printSentinel(buf, "{s}", .{found.version}, 0) catch unreachable;
+        if (found.version.len >= buffer.len) return null;
+        return std.mem.printSentinel(buffer, "{s}", .{found.version}, 0) catch unreachable;
     }
 
     /// A copy whose strings live in `arena`; null if no update is available.

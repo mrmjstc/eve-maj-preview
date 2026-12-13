@@ -387,8 +387,8 @@ pub const Recorder = struct {
         const edit = self.manual orelse return;
         defer self.endManual();
         // A layout can put one character on two keys, so text left alone mustn't parse back onto the other.
-        var unedited_buf: [MANUAL_TEXT_SIZE]u8 = undefined;
-        var unedited: std.Io.Writer = .fixed(&unedited_buf);
+        var unedited_buffer: [MANUAL_TEXT_SIZE]u8 = undefined;
+        var unedited: std.Io.Writer = .fixed(&unedited_buffer);
         writeKeys(&unedited, ref.get(field_name)) catch unreachable;
         if (std.mem.eql(u8, edit.text.items, unedited.buffered())) return;
         var keys: KeyList = .empty;
@@ -447,20 +447,20 @@ pub const Recorder = struct {
 
 /// plan.conflicts in the edited documents; allocated in `arena`.
 pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![]const u32 {
-    const profile = session.profile().ptr;
+    const profile = session.profile().target;
     return plan.conflicts(arena, .{
         .characters = profile.characters.items,
         .groups = profile.hotkey_groups.items,
         .hotkeys = &profile.hotkeys,
-        .global = session.global().ptr,
+        .global = session.global().target,
     });
 }
 
 /// Every binding in the edited documents holding `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
 pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, writer: *std.Io.Writer, combo: u32) !void {
     var names: std.ArrayList([]const u8) = .empty;
-    const profile = session.profile().ptr;
-    const global = session.global().ptr;
+    const profile = session.profile().target;
+    const global = session.global().target;
     try addFixedHolders(arena, &names, &profile.hotkeys, combo);
     for (profile.characters.items) |character| {
         if (holds(character.hotkey, combo)) try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = character.name }));
@@ -581,8 +581,8 @@ fn capWidth(context: *ui.Frame, name: []const u8, keycaps: *const style.Keycaps)
 /// `combo`'s key as its cap shows it; a key without a name is written as hex, made in the frame's arena.
 fn keyCapName(context: *ui.Frame, combo: u32) ![]const u8 {
     const virtual_key = vk.extractVk(combo);
-    var buf: [vk.DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    const name = vk.displayKeyName(virtual_key, &buf) orelse return context.arena().print("VK{X}", .{virtual_key});
+    var buffer: [vk.DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    const name = vk.displayKeyName(virtual_key, &buffer) orelse return context.arena().print("VK{X}", .{virtual_key});
     return context.arena().dupe(u8, name);
 }
 

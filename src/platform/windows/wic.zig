@@ -32,31 +32,31 @@ pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
     if (init_hr < 0) return error.ComInitFailed;
     defer win32.CoUninitialize();
 
-    var factory_ptr: ?*anyopaque = null;
-    if (win32.CoCreateInstance(&CLSID_WIC_IMAGING_FACTORY, null, win32.CLSCTX_INPROC_SERVER, &IID_IWIC_IMAGING_FACTORY, &factory_ptr) < 0) return error.CreateFactoryFailed;
-    const factory = factory_ptr orelse return error.CreateFactoryFailed;
+    var factory_pointer: ?*anyopaque = null;
+    if (win32.CoCreateInstance(&CLSID_WIC_IMAGING_FACTORY, null, win32.CLSCTX_INPROC_SERVER, &IID_IWIC_IMAGING_FACTORY, &factory_pointer) < 0) return error.CreateFactoryFailed;
+    const factory = factory_pointer orelse return error.CreateFactoryFailed;
     defer release(factory);
 
-    var stream_ptr: ?*Object = null;
-    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_STREAM)(factory, &stream_ptr) < 0) return error.CreateStreamFailed;
-    const stream = stream_ptr orelse return error.CreateStreamFailed;
+    var stream_pointer: ?*Object = null;
+    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_STREAM)(factory, &stream_pointer) < 0) return error.CreateStreamFailed;
+    const stream = stream_pointer orelse return error.CreateStreamFailed;
     defer release(stream);
     // WIC only reads the buffer, though its signature isn't const.
     if (method(fn (*Object, [*]u8, u32) callconv(.c) HRESULT, stream, STREAM_INITIALIZE_FROM_MEMORY)(stream, @constCast(encoded.ptr), @intCast(encoded.len)) < 0) return error.CreateStreamFailed;
 
-    var decoder_ptr: ?*Object = null;
-    if (method(fn (*Object, *Object, ?*const win32.GUID, u32, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_DECODER_FROM_STREAM)(factory, stream, null, 0, &decoder_ptr) < 0) return error.DecodeFailed;
-    const decoder = decoder_ptr orelse return error.DecodeFailed;
+    var decoder_pointer: ?*Object = null;
+    if (method(fn (*Object, *Object, ?*const win32.GUID, u32, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_DECODER_FROM_STREAM)(factory, stream, null, 0, &decoder_pointer) < 0) return error.DecodeFailed;
+    const decoder = decoder_pointer orelse return error.DecodeFailed;
     defer release(decoder);
 
-    var frame_ptr: ?*Object = null;
-    if (method(fn (*Object, u32, *?*Object) callconv(.c) HRESULT, decoder, DECODER_GET_FRAME)(decoder, 0, &frame_ptr) < 0) return error.DecodeFailed;
-    const frame = frame_ptr orelse return error.DecodeFailed;
+    var frame_pointer: ?*Object = null;
+    if (method(fn (*Object, u32, *?*Object) callconv(.c) HRESULT, decoder, DECODER_GET_FRAME)(decoder, 0, &frame_pointer) < 0) return error.DecodeFailed;
+    const frame = frame_pointer orelse return error.DecodeFailed;
     defer release(frame);
 
-    var converter_ptr: ?*Object = null;
-    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_FORMAT_CONVERTER)(factory, &converter_ptr) < 0) return error.ConvertFailed;
-    const converter = converter_ptr orelse return error.ConvertFailed;
+    var converter_pointer: ?*Object = null;
+    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_FORMAT_CONVERTER)(factory, &converter_pointer) < 0) return error.ConvertFailed;
+    const converter = converter_pointer orelse return error.ConvertFailed;
     defer release(converter);
     const initialize = method(fn (*Object, *Object, *const win32.GUID, u32, ?*Object, f64, u32) callconv(.c) HRESULT, converter, CONVERTER_INITIALIZE);
     if (initialize(converter, frame, &GUID_WIC_PIXEL_FORMAT_32BPP_RGBA, 0, null, 0, 0) < 0) return error.ConvertFailed;

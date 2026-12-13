@@ -13,8 +13,8 @@ pub const Argb = struct {
     value: u32,
 
     pub fn jsonStringify(self: Argb, json_writer: anytype) !void {
-        var buf: [10]u8 = undefined;
-        const text = std.mem.print(&buf, "0x{X:0>8}", .{self.value}) catch unreachable;
+        var buffer: [10]u8 = undefined;
+        const text = std.mem.print(&buffer, "0x{X:0>8}", .{self.value}) catch unreachable;
         try json_writer.write(text);
     }
 

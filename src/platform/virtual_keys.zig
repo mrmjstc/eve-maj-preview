@@ -227,11 +227,11 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
     return null;
 }
 
-/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buf` backs the character.
-pub fn displayKeyName(vk_code: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buffer` backs the character.
+pub fn displayKeyName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     if (isLayoutKey(vk_code)) {
         if (keyboard_layout.typedCharacter(vk_code)) |character| {
-            if (characterLabel(character, buf)) |label| return label;
+            if (characterLabel(character, buffer)) |label| return label;
         }
     }
     return keyName(vk_code);
@@ -244,8 +244,8 @@ pub fn writeVirtualKey(writer: anytype, combined: u32) !void {
 
 /// writeVirtualKey for showing to the user, naming the key as displayKeyName does; read back with parseTypedKey.
 pub fn writeDisplayKey(writer: anytype, combined: u32) !void {
-    var buf: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buf));
+    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buffer));
 }
 
 /// A combined value (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, logged here for a lone modifier, else by the caller.
@@ -382,18 +382,18 @@ fn isLayoutKey(vk_code: u32) bool {
 }
 
 /// `character` as UTF-8, or null when it's blank or the dialog's font can't draw it.
-fn characterLabel(character: u32, buf: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+fn characterLabel(character: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     const is_ascii = character > ' ' and character < 0x7F;
     const is_extended = character > NO_BREAK_SPACE and character <= LAST_DRAWABLE_CHARACTER and character != SOFT_HYPHEN;
     if (!is_ascii and !is_extended) return null;
-    const length = std.unicode.utf8Encode(@intCast(character), buf) catch unreachable;
-    return buf[0..length];
+    const length = std.unicode.utf8Encode(@intCast(character), buffer) catch unreachable;
+    return buffer[0..length];
 }
 
 const testing = std.testing;
 
-fn formatKey(buf: []u8, combined: u32) ![]const u8 {
-    var writer: std.Io.Writer = .fixed(buf);
+fn formatKey(buffer: []u8, combined: u32) ![]const u8 {
+    var writer: std.Io.Writer = .fixed(buffer);
     try writeVirtualKey(&writer, combined);
     return writer.buffered();
 }
@@ -459,24 +459,24 @@ test "parseVirtualKey rejects unknown names and self-referential modifiers" {
 }
 
 test "writeVirtualKey writes back what parseVirtualKey reads" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     for ([_][]const u8{ "Ctrl+Shift+F9", "Alt+Numpad5", "Ctrl+Alt+Shift+Win+PageDown", "XButton1", "Shift+;", "Ctrl+<", "Ctrl+VKE9" }) |text| {
-        try testing.expectEqualStrings(text, try formatKey(&buf, parseVirtualKey(text).?));
+        try testing.expectEqualStrings(text, try formatKey(&buffer, parseVirtualKey(text).?));
     }
 }
 
 test "writeVirtualKey writes a key without a name as hex" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Ctrl+VKE8", try formatKey(&buf, combineKey(VK_FOCUS_GRANT, MOD_CONTROL)));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Ctrl+VKE8", try formatKey(&buffer, combineKey(VK_FOCUS_GRANT, MOD_CONTROL)));
 }
 
 test "characterLabel encodes printable characters and refuses the rest" {
-    var buf: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try testing.expectEqualStrings("<", characterLabel('<', &buf).?);
-    try testing.expectEqualStrings("Ü", characterLabel(0xDC, &buf).?);
-    try testing.expectEqualStrings("Ж", characterLabel(0x416, &buf).?);
+    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    try testing.expectEqualStrings("<", characterLabel('<', &buffer).?);
+    try testing.expectEqualStrings("Ü", characterLabel(0xDC, &buffer).?);
+    try testing.expectEqualStrings("Ж", characterLabel(0x416, &buffer).?);
     for ([_]u32{ 0, ' ', 0x7F, NO_BREAK_SPACE, SOFT_HYPHEN, 0x3042 }) |character| {
-        try testing.expect(characterLabel(character, &buf) == null);
+        try testing.expect(characterLabel(character, &buffer) == null);
     }
 }
 

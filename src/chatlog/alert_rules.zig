@@ -129,8 +129,8 @@ pub const RuleSet = struct {
 
     /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report pins its first even if excluded.
     pub fn intelReport(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, out: []SystemIndex) IntelReport {
-        var folded_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        const folded = foldCase(message.body, &folded_buf);
+        var folded_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
+        const folded = foldCase(message.body, &folded_buffer);
         const is_clear = saysClear(folded);
         var is_followed = false;
         var is_excluded_by_all = true;
@@ -148,10 +148,10 @@ pub const RuleSet = struct {
 
     /// `clients` are the characters intel is measured from, at most MAX_CLIENTS.
     pub fn firstHit(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, clients: []const Client) ?Hit {
-        var folded_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        const folded = foldCase(message.body, &folded_buf);
-        var mention_buf: [MAX_MENTIONS]SystemIndex = undefined;
-        const mentions = mentionedSystems(message.body, &mention_buf);
+        var folded_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
+        const folded = foldCase(message.body, &folded_buffer);
+        var mention_buffer: [MAX_MENTIONS]SystemIndex = undefined;
+        const mentions = mentionedSystems(message.body, &mention_buffer);
 
         for (self.rules, 0..) |*rule, index| {
             if (!matchesChannel(rule.channels, channel) or isExcluded(rule, folded)) continue;

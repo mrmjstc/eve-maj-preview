@@ -47,7 +47,7 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 | Functions | `camelCase` | `parseGameLine` |
 | Variables, parameters, fields | `snake_case` | `source_hwnd` |
 | Module-level constants | `SCREAMING_SNAKE` | `HIDE_DEBOUNCE_TIMER_ID` |
-| Mutable globals | `g_` + `snake_case` | `g_painter_ptr` |
+| Mutable globals | `g_` + `snake_case` | `g_held_buffer` |
 | Enum variants, error names | `snake_case` / `TitleCase` | `.jump`, `error.OpenFailed` |
 
 - **Deviation: constants.** Upstream Zig uses `snake_case` for constants. This codebase uses `SCREAMING_SNAKE` for module-level values (numbers, strings, IDs) so they stand out from locals. Keep it consistent; don't mix. Local `const` inside a function stays `snake_case`.
@@ -62,7 +62,7 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 - Name a function that returns a value for what it returns (`runningName()`, not `running()`), so the plain noun stays free for locals: Zig forbids shadowing.
 - A number used once, with a `///` saying why, may stay inline (`.min = 130`). A number two places must agree on gets a named constant (`NUMBER_WIDTH`).
 - Include units in names when the type doesn't carry them: `interval_ms`, `window_seconds`, `event_timestamp`.
-- Spell words out. `thumbnail` not `thmb`, `character_name` not `cname`, `timestamp` not `ts`, `Context` not `Ctx`, `delta_x` not `dx`, `point` not `pt`, `dimensions` not `dims`, `properties` not `props`, `name_length` not `name_len`. Single letters are fine only for Win32 names (`hwnd`, `hdc`, `rect`), loop captures (`i`, `it`), colour channels (`r`, `g`, `b`), the terms of a published formula (OKLab's `l`, `m`, `s`), and an `if (x) |v|` capture used within a line or two.
+- Spell words out. `thumbnail` not `thmb`, `character_name` not `cname`, `timestamp` not `ts`, `Context` not `Ctx`, `delta_x` not `dx`, `point` not `pt`, `dimensions` not `dims`, `properties` not `props`, `name_length` not `name_len`, `text_buffer` not `text_buf`, `argument` not `arg`, and `_pointer` not `_ptr` (std's own `key_ptr` and `value_ptr` stay). Single letters are fine only for Win32 names (`hwnd`, `hdc`, `rect`), loop captures (`i`, `it`), colour channels (`r`, `g`, `b`), the terms of a published formula (OKLab's `l`, `m`, `s`), and an `if (x) |v|` capture used within a line or two.
 - A comparator's pair is `first` and `second`, never `a` and `b`.
 - A null-terminated copy is `terminated_name`, not `name_z`.
 

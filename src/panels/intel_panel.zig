@@ -225,13 +225,13 @@ const Content = struct {
         const parts = partsOf(window, entry);
         const jumps = if (entry.intel) |facts| facts.jumps else null;
         const swatch = intel_look.pillSwatch(jumps);
-        var pill_buf: [intel_look.TEXT_MAX]u8 = undefined;
-        var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+        var pill_buffer: [intel_look.TEXT_MAX]u8 = undefined;
+        var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const runs = [_]panel_chrome.Run{
-            .{ .text = intel_look.pillText(&pill_buf, jumps), .color = swatch.text, .fill = swatch.fill },
+            .{ .text = intel_look.pillText(&pill_buffer, jumps), .color = swatch.text, .fill = swatch.fill },
             .{ .text = parts.system, .color = parts.system_color },
             .{ .text = if (parts.is_clear) intel_look.CLEAR_TEXT else parts.message, .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buf, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
         };
         panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
@@ -247,8 +247,8 @@ const Content = struct {
         writer.select(small_font);
         const small_height = writer.lineHeight();
         const label_width = writer.width(intel_look.RANGE_LABEL);
-        var count_buf: [intel_look.TEXT_MAX]u8 = undefined;
-        const count_text = intel_look.filterText(&count_buf, shown_count, total_count);
+        var count_buffer: [intel_look.TEXT_MAX]u8 = undefined;
+        const count_text = intel_look.filterText(&count_buffer, shown_count, total_count);
         const count_width = writer.width(count_text);
         // Sized for the picked label, so the segments don't move as the pick does.
         writer.select(picked_font);
@@ -298,8 +298,8 @@ const Content = struct {
         const bottom = panel_height - list_look.BOTTOM_PADDING;
         var y = top + intel_look.ROWS_PADDING_TOP;
         if (window.row_count == 0) {
-            var empty_buf: [intel_look.TEXT_MAX]u8 = undefined;
-            const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buf, window.section().range);
+            var empty_buffer: [intel_look.TEXT_MAX]u8 = undefined;
+            const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buffer, window.section().range);
             const empty_left = @max(intel_look.PADDING_X, @divTrunc(panel_width - writer.width(empty), 2));
             _ = writer.drawFitted(empty, empty_left, y + row_height, list_look.MUTED, panel_width - empty_left - intel_look.PADDING_X);
             return;
@@ -328,8 +328,8 @@ const Content = struct {
         const small_height = writer.lineHeight();
         const small_y = center_y - @divTrunc(small_height, 2);
         const jumps = if (entry.intel) |facts| facts.jumps else null;
-        var pill_buf: [intel_look.TEXT_MAX]u8 = undefined;
-        const pill_text = intel_look.pillText(&pill_buf, jumps);
+        var pill_buffer: [intel_look.TEXT_MAX]u8 = undefined;
+        const pill_text = intel_look.pillText(&pill_buffer, jumps);
         const pill_text_width = writer.width(pill_text);
         const pill_width = @max(intel_look.PILL_MIN_WIDTH, pill_text_width + 2 * intel_look.PILL_PADDING_X);
         const pill_left = row_box.left + intel_look.PADDING_X;
@@ -345,16 +345,16 @@ const Content = struct {
 
         var content_right = row_box.right - intel_look.PADDING_X;
         if (window.section().show_timestamp) {
-            var time_buf: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-            const time_text = panel_look.relativeTime(&time_buf, now.elapsedSince(entry.timestamp));
+            var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
+            const time_text = panel_look.relativeTime(&time_buffer, now.elapsedSince(entry.timestamp));
             content_right -= writer.width(time_text);
             writer.draw(time_text, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
             content_right -= intel_look.ROW_GAP;
         }
         if (is_hovered) content_right = drawActions(window, canvas, index, content_right, center_y);
         if (row.count > 1) {
-            var merged_buf: [history_look.COUNT_TEXT_MAX]u8 = undefined;
-            const merged = history_look.mergedText(&merged_buf, row.count);
+            var merged_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
+            const merged = history_look.mergedText(&merged_buffer, row.count);
             content_right -= writer.width(merged);
             writer.draw(merged, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
             content_right -= history_look.TEXT_GAP;

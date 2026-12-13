@@ -142,8 +142,8 @@ fn baseKey(token: []const u8) ?u32 {
 
 /// "Control+Alt+F14"; WinForms' key flags have no Windows-key modifier.
 fn hotkey(raw: []const u8) ?u32 {
-    var buf: [8][]const u8 = undefined;
-    var tokens: std.ArrayList([]const u8) = .initBuffer(&buf);
+    var buffer: [8][]const u8 = undefined;
+    var tokens: std.ArrayList([]const u8) = .initBuffer(&buffer);
     var it = std.mem.tokenizeScalar(u8, raw, '+');
     while (it.next()) |token| {
         const trimmed = std.mem.trim(u8, token, " \t");

@@ -109,9 +109,9 @@ test "a requeue refreshes the time the retention counts from" {
 test "the queue keeps its own copy of each name" {
     var queue: NotifiedQueue = .{};
     defer queue.deinit(testing.allocator);
-    var name_buf = "Alpha".*;
-    queue.track(testing.allocator, &name_buf, .{ .ms = 1_000 });
-    name_buf[0] = 'X';
+    var name_buffer = "Alpha".*;
+    queue.track(testing.allocator, &name_buffer, .{ .ms = 1_000 });
+    name_buffer[0] = 'X';
 
     try expectNames(&queue, 10_000, 2_000, &.{"Alpha"});
 }

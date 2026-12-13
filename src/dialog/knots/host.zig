@@ -371,7 +371,7 @@ pub const Host = struct {
         };
         defer self.region.cancel();
         self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
-        for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
+        for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
         defer lang.use(self.session.appContext().global_settings.language);
         profiles.refresh(&window);
@@ -809,7 +809,7 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
         .import_file => import_dialog.loadFile(window, picked.path),
         .sound_file => useSound(event_alerts.typeRef(window, picked.index), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().ptr.chat_alerts.items.len) {
+        .rule_sound_file => if (picked.index < window.session.profile().target.chat_alerts.items.len) {
             useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
         },
     }

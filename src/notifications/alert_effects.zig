@@ -38,8 +38,8 @@ pub const AlertEffects = struct {
             if (self.play_counts) |counts| counts.speeches +%= 1;
             tts.setVoiceSettings(notification_config.tts_volume, notification_config.tts_rate);
             if (spoken_name) |name| {
-                var speak_buf: [256]u8 = undefined;
-                const spoken = std.mem.print(&speak_buf, "{s}, {s}", .{ name, text }) catch |err| blk: {
+                var speak_buffer: [256]u8 = undefined;
+                const spoken = std.mem.print(&speak_buffer, "{s}, {s}", .{ name, text }) catch |err| blk: {
                     slog.warn("Failed to fit '{s}' into the spoken alert, speaking it without: {}", .{ name, err });
                     break :blk text;
                 };

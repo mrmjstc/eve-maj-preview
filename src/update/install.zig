@@ -165,19 +165,19 @@ const Download = struct {
 /// Installed when the installer's record points at this exe's folder; any other Windows copy updates as a portable one.
 pub fn detectKind() Kind {
     if (builtin.os.tag != .windows) return .linux_archive;
-    var executable_dir_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
+    var executable_dir_buffer: [Dir.max_path_bytes]u8 = undefined;
+    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buffer) catch |err| {
         slog.warn("Failed to find the exe's folder, so updating it as a portable copy: {}", .{err});
         return .portable;
     };
-    var install_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    var size: win32.DWORD = install_path_buf.len;
-    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, UNINSTALL_KEY, INSTALL_PATH_VALUE, win32.RRF_RT_REG_SZ, null, &install_path_buf, &size);
+    var install_path_buffer: [Dir.max_path_bytes]u8 = undefined;
+    var size: win32.DWORD = install_path_buffer.len;
+    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, UNINSTALL_KEY, INSTALL_PATH_VALUE, win32.RRF_RT_REG_SZ, null, &install_path_buffer, &size);
     if (result != win32.ERROR_SUCCESS) {
         if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read where the installer put the app, so updating as a portable copy: error {d}", .{result});
         return .portable;
     }
-    const install_path = std.mem.sliceTo(&install_path_buf, 0);
+    const install_path = std.mem.sliceTo(&install_path_buffer, 0);
     return if (release.isSameFolder(install_path, executable_dir)) .installed else .portable;
 }
 
@@ -200,8 +200,8 @@ fn handOver(install: *Install, job: *Job) ?Failure {
     const io = job.io;
     const arena = job.arena.allocator();
     const asset = job.files.asset;
-    var executable_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_path = swap.selfExecutablePath(io, &executable_path_buf) catch |err| {
+    var executable_path_buffer: [Dir.max_path_bytes]u8 = undefined;
+    const executable_path = swap.selfExecutablePath(io, &executable_path_buffer) catch |err| {
         slog.err("Failed to find the exe to update: {}", .{err});
         return .install;
     };

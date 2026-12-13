@@ -129,11 +129,11 @@ pub const Voice = struct {
             return error.ResolveSapiFailed;
         }
 
-        var dispatch_ptr: ?*anyopaque = null;
-        const create_hr = win32.CoCreateInstance(&clsid, null, win32.CLSCTX_INPROC_SERVER, &IID_IDISPATCH, &dispatch_ptr);
+        var dispatch_pointer: ?*anyopaque = null;
+        const create_hr = win32.CoCreateInstance(&clsid, null, win32.CLSCTX_INPROC_SERVER, &IID_IDISPATCH, &dispatch_pointer);
         if (create_hr < 0) return error.CreateSpVoiceFailed;
 
-        const dispatch: *IDispatch = @ptrCast(@alignCast(dispatch_ptr orelse return error.CreateSpVoiceFailed));
+        const dispatch: *IDispatch = @ptrCast(@alignCast(dispatch_pointer orelse return error.CreateSpVoiceFailed));
         errdefer dispatch.release();
 
         const speak_dispid = try dispatch.getDispId(std.unicode.utf8ToUtf16LeStringLiteral("Speak"));

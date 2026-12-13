@@ -277,7 +277,7 @@ pub const Lasers = struct {
 
 /// The smallest gap between yields that recurs strongly, or null; `stamps` oldest first.
 fn estimateCycle(stamps: []const u64) ?u64 {
-    var vote_buf: [STREAK_CAPACITY * (STREAK_CAPACITY - 1) / 2]Vote = undefined;
+    var vote_buffer: [STREAK_CAPACITY * (STREAK_CAPACITY - 1) / 2]Vote = undefined;
     var vote_count: usize = 0;
     for (stamps, 0..) |first_ms, index| {
         for (stamps[index + 1 ..]) |second_ms| {
@@ -285,18 +285,18 @@ fn estimateCycle(stamps: []const u64) ?u64 {
             if (gap_ms < MIN_CYCLE_MS) continue;
             if (gap_ms > MAX_CYCLE_MS) break;
             const bucket: u32 = @intCast((gap_ms + VOTE_BUCKET_MS / 2) / VOTE_BUCKET_MS);
-            for (vote_buf[0..vote_count]) |*vote| {
+            for (vote_buffer[0..vote_count]) |*vote| {
                 if (vote.bucket == bucket) {
                     vote.pair_count += 1;
                     break;
                 }
             } else {
-                vote_buf[vote_count] = .{ .bucket = bucket, .pair_count = 1 };
+                vote_buffer[vote_count] = .{ .bucket = bucket, .pair_count = 1 };
                 vote_count += 1;
             }
         }
     }
-    const votes = vote_buf[0..vote_count];
+    const votes = vote_buffer[0..vote_count];
 
     var best_pair_count: u32 = 0;
     for (votes) |vote| best_pair_count = @max(best_pair_count, nearbyVotes(votes, vote.bucket).pair_count);

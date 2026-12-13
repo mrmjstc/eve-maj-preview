@@ -27,7 +27,7 @@ const SPEED_LABELS = blk: {
 const Speed = struct { label: []const u8, rate: i8 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    if (!window.session.global().ptr.chatlog.enabled) {
+    if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     try system(window, context);
@@ -78,7 +78,7 @@ fn testVoice(window: *Window) void {
         slog.warn("Failed to test the voice: the app isn't running", .{});
         return;
     };
-    notifier.testVoice(&window.session.profile().ptr.notifications);
+    notifier.testVoice(&window.session.profile().target.notifications);
 }
 
 /// Named steps rather than the raw rate; a rate saved between steps shows the nearest one until another is picked.

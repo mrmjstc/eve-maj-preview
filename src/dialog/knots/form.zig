@@ -388,7 +388,7 @@ fn switchPrompt(window: *Window, context: *ui.Frame) !void {
 
 /// The edited profile's accent_color tints the window, or the one a prompt is picking for a new profile.
 fn applyAccent(window: *Window, context: *ui.Frame) void {
-    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().ptr.accent_color;
+    const argb = profile_menu.previewAccent(window) orelse import_dialog.previewAccent(window) orelse window.session.profile().target.accent_color;
     const r: u8 = @truncate(argb >> 16);
     const g: u8 = @truncate(argb >> 8);
     const b: u8 = @truncate(argb);

@@ -58,5 +58,5 @@ fn autoHide(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: P
 
 /// The settings struct a session.Ref points into.
 fn SettingsOf(comptime Ref: type) type {
-    return @typeInfo(@FieldType(Ref, "ptr")).pointer.child;
+    return @typeInfo(@FieldType(Ref, "target")).pointer.child;
 }

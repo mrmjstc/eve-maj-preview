@@ -47,8 +47,8 @@ pub const Journal = struct {
 
     /// An entry that can't be stored is dropped, since the feed is only a view.
     pub fn add(self: *Journal, kind: Kind, clock: Clock, comptime text_format: []const u8, args: anytype) void {
-        var text_buf: [MAX_TEXT_LENGTH]u8 = undefined;
-        var writer: std.Io.Writer = .fixed(&text_buf);
+        var text_buffer: [MAX_TEXT_LENGTH]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&text_buffer);
         writer.print(text_format, args) catch |err| switch (err) {
             // Full: what fits is kept.
             error.WriteFailed => {},
