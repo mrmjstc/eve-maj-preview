@@ -1,5 +1,6 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the Windows taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
+const builtin = @import("builtin");
 const ui = @import("ui");
 const positions = @import("../positions.zig");
 const style = @import("../style.zig");
@@ -14,6 +15,9 @@ const Text = ui.component.Text;
 const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
+
+/// Windows only: the marks are Explorer's, which Linux desktops' panels don't read.
+const HAS_TASKBAR_MARKS = builtin.os.tag == .windows;
 
 /// A list of names scanned from outside the settings, kept until the next scan.
 const Scan = struct {
@@ -39,7 +43,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try animation(window, context);
     try autoMinimize(window, context);
     try windowPosition(window, context);
-    try taskbar(window, context);
+    if (HAS_TASKBAR_MARKS) try taskbar(window, context);
     try focusProtection(window, context);
     if (!window.session.global().get("advanced_mode")) return;
     try scanning(window, context);
