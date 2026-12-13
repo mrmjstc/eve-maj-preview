@@ -970,7 +970,7 @@ pub const App = struct {
     pub fn runHotkeyOutcome(self: *App, outcome: commands_mod.Outcome) void {
         switch (outcome) {
             .none => {},
-            .activate => |hwnd| activation.activate(self, hwnd),
+            .activate => |window| activation.activate(self, window),
             .switch_profile => |profile_name| self.requestProfileSwitch(profile_name),
             .app => |command| switch (command) {
                 .next_profile => self.cycleProfile(true),
@@ -1189,7 +1189,7 @@ fn runDialogRequest(request: dialog_host.Request) void {
 fn runPanelRequest(request: panel_host.Request) void {
     const app = g_app orelse return;
     switch (request) {
-        .activate => |hwnd| activation.activate(app, hwnd),
+        .activate => |window| activation.activate(app, window),
         .show_system => |system| app.persistent.map_panel.showSystem(system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => {
