@@ -234,7 +234,7 @@ pub const App = struct {
             }
         }
         // Clients already running never show up in a tick's changes.
-        self.followClientLogFolders(self.scout.getWindows());
+        self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
         self.wake();
@@ -460,7 +460,7 @@ pub const App = struct {
         self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         // Remakes the thumbnails followViewMode dropped, once a mode shows them again.
-        thumbnail_set.populate(self.scout.getWindows());
+        thumbnail_set.populate(self.scout.eveWindows());
     }
 
     /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
@@ -731,11 +731,11 @@ pub const App = struct {
     }
 
     fn toggleNotificationHistory(self: *App) void {
-        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
     }
 
     fn toggleMapPanel(self: *App) void {
-        self.persistent.map_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.map_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
     }
 
     fn toggleIntelPanel(self: *App) void {
@@ -752,7 +752,7 @@ pub const App = struct {
     }
 
     fn panelPresence(self: *const App) panel_look.Presence {
-        return .{ .any_character_logged_in = scout_mod.anyCharacterLoggedIn(self.scout.getWindows()), .is_eve_focused = self.isEveFocused() };
+        return .{ .any_character_logged_in = scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()), .is_eve_focused = self.isEveFocused() };
     }
 
     /// For the panels' auto-hide; our own windows count, so the config dialog doesn't hide a panel being edited.
@@ -796,7 +796,7 @@ pub const App = struct {
 
         const now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds();
         for (findings.session_starts.items) |session_start| {
-            const window = self.scout.getWindowByName(session_start.character_name) orelse {
+            const window = self.scout.windowByName(session_start.character_name) orelse {
                 slog.debug("Dropped session start for '{s}': no window", .{session_start.character_name});
                 continue;
             };
@@ -1055,7 +1055,7 @@ pub const App = struct {
 
     /// Every EVE client to its saved window position, as on startup or a profile switch when the settings ask.
     fn moveClientsToSavedPositions(self: *App) void {
-        for (self.scout.getWindows()) |eve_window| {
+        for (self.scout.eveWindows()) |eve_window| {
             if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window, eve_window.character_name);
         }
     }

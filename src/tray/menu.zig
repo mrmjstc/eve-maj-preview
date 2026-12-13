@@ -129,7 +129,7 @@ pub const Commands = struct {
         try entries.append(arena, .{ .label = lang.text("Load Profile"), .submenu = try self.profileEntries(arena, app.io, config.profile_name), .has_rule_below = true });
 
         const view_mode = config.display.view_mode;
-        const any_character_logged_in = scout.anyCharacterLoggedIn(app.scout.getWindows());
+        const any_character_logged_in = scout.anyCharacterLoggedIn(app.scout.eveWindows());
         const are_thumbnails_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnailsShown() else false;
         // The client list follows the thumbnails' visibility, so the one item names whichever the view shows.
         const visibility_label: ?[]const u8 = switch (view_mode) {

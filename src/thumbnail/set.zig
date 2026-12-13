@@ -152,7 +152,7 @@ pub const ThumbnailSet = struct {
 
     /// Shows a thumbnail's or the hover zoom's overlay again, after X11 lost it.
     pub fn presentExposed(self: *ThumbnailSet, own: OwnWindow) void {
-        const thumbnail = self.getThumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
+        const thumbnail = self.thumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
         // The picture's live preview redraws itself.
         if (own != thumbnail.windows.picture()) thumbnail.presentOverlay();
     }
@@ -186,7 +186,7 @@ pub const ThumbnailSet = struct {
             slog.warn("Failed to show the drag overlays: no module handle", .{});
             return;
         };
-        const dragged_character = if (self.getThumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
+        const dragged_character = if (self.thumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
         self.drag_overlays.show(instance, &self.renderer.font_cache, self.config, dragging, dragged_character);
     }
 
@@ -239,12 +239,12 @@ pub const ThumbnailSet = struct {
     }
 
     /// Don't keep the pointer across anything that adds or removes thumbnails.
-    pub fn getThumbnailBySource(self: *ThumbnailSet, source: window_id.WindowId) ?*ThumbnailWindow {
+    pub fn thumbnailBySource(self: *ThumbnailSet, source: window_id.WindowId) ?*ThumbnailWindow {
         return &self.thumbnails.items[self.indexOfSource(source) orelse return null];
     }
 
     /// By either of its own windows; don't keep the pointer across anything that adds or removes thumbnails.
-    pub fn getThumbnailByWindow(self: *ThumbnailSet, own: OwnWindow) ?*ThumbnailWindow {
+    pub fn thumbnailByWindow(self: *ThumbnailSet, own: OwnWindow) ?*ThumbnailWindow {
         return &self.thumbnails.items[self.indexOfWindow(own) orelse return null];
     }
 
@@ -345,7 +345,7 @@ pub const ThumbnailSet = struct {
 
     pub fn showThumbnails(self: *ThumbnailSet, hidden: []const OwnWindow) void {
         for (hidden) |own| {
-            const thumbnail = self.getThumbnailByWindow(own) orelse continue;
+            const thumbnail = self.thumbnailByWindow(own) orelse continue;
             thumbnail.setVisibility(.visible);
             self.renderThumbnailLogged(thumbnail, "show");
         }
@@ -406,7 +406,7 @@ pub const ThumbnailSet = struct {
     fn applyNameChanges(self: *ThumbnailSet, name_changes: []const scout.NameChange) bool {
         var has_login_change = false;
         for (name_changes) |change| {
-            const thumbnail = self.getThumbnailBySource(change.window) orelse continue;
+            const thumbnail = self.thumbnailBySource(change.window) orelse continue;
 
             const was_generic = scout.isGenericCharacterName(change.old_name);
             const is_now_generic = scout.isGenericCharacterName(change.new_name);
@@ -476,7 +476,7 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn saveThumbnailPosition(self: *ThumbnailSet, own: OwnWindow) void {
-        const thumbnail = self.getThumbnailByWindow(own) orelse return;
+        const thumbnail = self.thumbnailByWindow(own) orelse return;
         const entry = positionOf(thumbnail) orelse return;
         self.store.setCharacterPositions(&.{entry});
     }
@@ -537,7 +537,7 @@ pub const ThumbnailSet = struct {
         const name = thumbnail.character_name;
         // A space ignores the saved spot; applyNameChanges' reflow places it instead.
         if (spaces.spaceFor(self.config, name) != null) return;
-        const saved_position = self.config.getCharacterPosition(name) orelse {
+        const saved_position = self.config.characterPosition(name) orelse {
             slog.debug("No saved thumbnail position for {s}, keeping current location", .{name});
             return;
         };
@@ -645,7 +645,7 @@ pub const ThumbnailSet = struct {
             .x = position.x,
             .y = position.y,
             .size = size,
-            .opacity = self.config.getCharacterOpacity(name),
+            .opacity = self.config.characterOpacity(name),
             .is_click_through = self.config.interaction.click_through,
             .source = eve_window.window,
         });

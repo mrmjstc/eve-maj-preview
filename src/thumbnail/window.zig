@@ -65,14 +65,14 @@ pub const ThumbnailWindow = struct {
         self.cached_system_color = systemColor(config, auto_colors, self.system_name);
         const is_logged_in = !scout.isGenericCharacterName(self.character_name);
         self.cached_character_color = if (is_logged_in) auto_colors.characterNameColor(config, self.character_name) else null;
-        self.cached_display_name = config.getDisplayName(self.character_name);
+        self.cached_display_name = config.displayName(self.character_name);
         self.cached_border_colors = if (is_logged_in) auto_colors.characterBorderColors(config, self.character_name) else null;
         self.cached_is_thumbnail_hidden = config.isThumbnailHidden(self.character_name);
-        self.cached_thumbnail_size = config.getCharacterSize(self.character_name);
-        self.cached_opacity = config.getCharacterOpacity(self.character_name);
+        self.cached_thumbnail_size = config.characterSize(self.character_name);
+        self.cached_opacity = config.characterOpacity(self.character_name);
         self.cached_shows_live_preview = config.showsLivePreview(self.character_name);
         const own_border = if (self.cached_border_colors) |colors| colors.active_border_color else null;
-        const blank_color = config.getBlankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
+        const blank_color = config.blankThumbnailColor(self.character_name, own_border orelse config.focusedBorderColor());
         const has_blank_color_changed = blank_color != self.cached_blank_color;
         self.cached_blank_color = blank_color;
         // Painted only when the window is, so a login, which takes up the character's own colour, would keep the old fill.

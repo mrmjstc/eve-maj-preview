@@ -354,7 +354,7 @@ const Fonts = struct {
         return self.cache.get(slot, self.dpi, name, size, weight);
     }
 
-    fn getScaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
+    fn scaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, scalePixels(size, self.scale), weight);
     }
 };
@@ -574,7 +574,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const incoming = if (combat.incoming.shown) stats.shownIncoming() else null;
     if (incoming) |rate| {
         const style = &combat.incoming.style;
-        const font = try fonts.getScaled(.combat, style.font_name, style.font_size, style.font_weight);
+        const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
             .element = .incoming_dps,
@@ -589,7 +589,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const outgoing = if (combat.outgoing.shown) stats.shownOutgoing() else null;
     if (outgoing) |rate| {
         const style = &combat.outgoing.style;
-        const font = try fonts.getScaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
+        const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
             .element = .outgoing_dps,
@@ -607,7 +607,7 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const mining = &config.thumbnail.mining_text;
     if (!mining.shown) return;
     const rate = stats.shownMining() orelse return;
-    const font = try fonts.getScaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
+    const font = try fonts.scaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
     var text_count: usize = 1;
@@ -642,7 +642,7 @@ fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const bounty = &config.thumbnail.bounty_text;
     if (!bounty.shown) return;
     const isk_per_second = stats.shownBounty() orelse return;
-    const font = try fonts.getScaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
+    const font = try fonts.scaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
     const text = statText(layout, .{ .kind = .bounty_isk, .value = isk_per_second * unit.seconds(), .has_prefix = bounty.show_prefix, .unit = unit });
     layout.addAt(font, text, layout.measure(font, text), .{
@@ -665,7 +665,7 @@ fn statText(layout: *Layout, reading: stat_text.Reading) []const u8 {
 fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const resources = &config.thumbnail.resources_text;
     if (!resources.shown or !stats.has_resources) return;
-    const font = try fonts.getScaled(.resources, resources.style.font_name, resources.style.font_size, resources.style.font_weight);
+    const font = try fonts.scaled(.resources, resources.style.font_name, resources.style.font_size, resources.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
     var text_count: usize = 0;
@@ -695,7 +695,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
 fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const ping = &config.thumbnail.ping_text;
     if (!ping.shown or !stats.has_ping) return;
-    const font = try fonts.getScaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
+    const font = try fonts.scaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
     layout.addAt(font, text, layout.measure(font, text), .{
         .element = .ping,

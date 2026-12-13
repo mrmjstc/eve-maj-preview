@@ -49,7 +49,7 @@ pub const ResourceTracker = struct {
         self.stats.deinit(self.allocator);
     }
 
-    pub fn getStats(self: *const ResourceTracker, process_id: u32) ProcessResourceStats {
+    pub fn statsOf(self: *const ResourceTracker, process_id: u32) ProcessResourceStats {
         return self.stats.get(process_id) orelse .{};
     }
 

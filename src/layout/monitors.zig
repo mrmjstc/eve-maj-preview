@@ -22,7 +22,7 @@ pub fn nearestMonitorBounds(window: window_id.OwnWindow) MonitorBounds {
 }
 
 /// DPI of whichever monitor a window currently sits on; queried live, nothing to invalidate.
-pub fn getWindowDpi(hwnd: win32.HWND) u32 {
+pub fn windowDpi(hwnd: win32.HWND) u32 {
     return win32.GetDpiForWindow(hwnd);
 }
 
@@ -46,7 +46,7 @@ pub fn monitorRects(buffer: []win32.RECT) []win32.RECT {
 }
 
 pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement {
-    return if (display.monitor_index) |monitor_index| getMonitorPlacement(monitor_index, display.use_monitor_work_area) else null;
+    return if (display.monitor_index) |monitor_index| monitorPlacement(monitor_index, display.use_monitor_work_area) else null;
 }
 
 /// `nearest`'s bounds, or the primary monitor's, with a null monitor, when there's none or its lookup fails.
@@ -73,7 +73,7 @@ fn primaryRect() win32.RECT {
 }
 
 /// By 0-based index in MonitorId.list's order; null if it's out of range or can't be read.
-fn getMonitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorPlacement {
+fn monitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorPlacement {
     var found: [monitor_id.MAX_COUNT]MonitorId = undefined;
     const monitors = MonitorId.list(&found);
     if (monitor_index >= monitors.len) {

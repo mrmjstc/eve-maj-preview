@@ -33,7 +33,7 @@ pub const Verifier = struct {
     /// Callers gate on their own setting; only the per-character exclusion is checked here.
     pub fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, window: WindowId, character_name: []const u8) void {
         if (config.isExcludedFromAutoMove(character_name)) return;
-        const position = config.getCharacterWindowPosition(character_name) orelse return;
+        const position = config.characterWindowPosition(character_name) orelse return;
         actions.moveClientToPosition(config, window, position);
         self.queue(config, window, position);
         slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, position.x, position.y });

@@ -67,7 +67,7 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
     }
 
     app.persistent.roster.setActive(window);
-    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
+    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(window)) app.persistent.auto_minimizer.recordFocus(window);
     syncCycles(app, window);
@@ -76,7 +76,7 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
 
 /// Before `window` is brought forward, so a slowed client draws its first frame at full speed.
 pub fn beforeActivate(app: *App, window: WindowId) void {
-    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
+    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
 }
 
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
@@ -110,7 +110,7 @@ pub fn onHideTimer(app: *App) void {
 pub fn onForegroundChanged(app: *App) void {
     app.wake();
     // Now rather than at the next tick, so keys reach an app brought forward at once.
-    if (app.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(app.scout.getWindows());
+    if (app.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(app.scout.eveWindows());
     const window = WindowId.foreground() orelse return;
     noteOtherApp(app, window);
     followForeground(app, window);
@@ -160,7 +160,7 @@ fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWN
     logForegroundEvent(hwnd);
 
     if (app.rebuilt.thumbnail_set) |thumbnail_set| {
-        if (thumbnail_set.getThumbnailByWindow(.fromHwnd(hwnd)) != null) {
+        if (thumbnail_set.thumbnailByWindow(.fromHwnd(hwnd)) != null) {
             slog.debug("Thumbnail window got focus (ignoring): {*}", .{hwnd});
             return;
         }

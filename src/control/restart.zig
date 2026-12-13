@@ -167,8 +167,8 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
     };
     app.scout.pruneNonMatchingWindows(app.store.saved.window_filters.items);
     // Before the thumbnail set takes up these windows, since it reads their clients.
-    app.syncRoster(app.scout.getWindows());
-    return app.scout.getWindows();
+    app.syncRoster(app.scout.eveWindows());
+    return app.scout.eveWindows();
 }
 
 /// A hotkey registration failure is logged, not fatal.
@@ -188,7 +188,7 @@ fn createHotkeyManager(app: *App, main_mailbox: Mailbox, is_recording_hotkey: bo
     if (!is_recording_hotkey) manager.registerHotkeys() catch |err| {
         slog.warn("Failed to register hotkeys, continuing without hotkey support: {}", .{err});
     };
-    manager.syncFocusFilter(app.scout.getWindows());
+    manager.syncFocusFilter(app.scout.eveWindows());
 }
 
 fn addChatlogCharacters(monitor: *chatlog.Monitor, windows: []const scout.EveWindow) void {

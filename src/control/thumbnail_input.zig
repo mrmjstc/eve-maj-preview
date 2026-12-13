@@ -88,7 +88,7 @@ pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?wi
 /// A thumbnail's only, as the hover zoom takes no input.
 fn handleInput(own: OwnWindow, event: WindowEvent) bool {
     const thumbnail_set = app.currentThumbnailSet() orelse return false;
-    if (thumbnail_set.getThumbnailByWindow(own) == null) return false;
+    if (thumbnail_set.thumbnailByWindow(own) == null) return false;
     return handle(own, event);
 }
 
@@ -100,7 +100,7 @@ fn presentExposed(own: OwnWindow) void {
 /// Batched with the hover zoom's raise, so the text is never composited above the zoom in between.
 fn raiseTextOverlay(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
+    const thumbnail = thumbnail_set.thumbnailByWindow(own) orelse return;
     var batch = thumbnail_windows.Batch.begin(1) orelse {
         slog.debug("Failed to begin raising the text overlay", .{});
         return;
@@ -118,7 +118,7 @@ fn raiseTextOverlay(own: OwnWindow) void {
 
 fn handleDpiChanged(own: OwnWindow, top_left: Point) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
+    const thumbnail = thumbnail_set.thumbnailByWindow(own) orelse return;
     thumbnail_set.resizeThumbnailIfNeeded(thumbnail, null);
     thumbnail.moveTo(top_left.x, top_left.y, thumbnail.windows.clientSize());
     thumbnail_set.renderThumbnail(thumbnail) catch |err| {
@@ -170,7 +170,7 @@ fn handlePointerMove(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
     thumbnail_drag.move(thumbnail_set, own);
 
-    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
+    const thumbnail = thumbnail_set.thumbnailByWindow(own) orelse return;
     if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.

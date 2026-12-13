@@ -147,7 +147,7 @@ fn currentRatio(width: i32, height: i32) usize {
 /// The first open, non-minimized client's game-area ratio.
 fn clientRatio(window: *Window) ?f32 {
     const scout = window.session.appContext().scout;
-    for (scout.getWindows()) |client| {
+    for (scout.eveWindows()) |client| {
         // A minimized window's client area reads as 0x0.
         if (!client.is_eve_client or client.window.isMinimized()) continue;
         const size = client.window.clientSize() orelse {

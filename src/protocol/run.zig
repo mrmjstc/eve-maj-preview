@@ -47,7 +47,7 @@ fn isAllowed(links: *const config.ProtocolLinks, action: url.CloseAction) bool {
 fn run(app: *App, command: url.Command) void {
     switch (command) {
         .switch_character => |character_name| {
-            const window = app.scout.getWindowByName(character_name) orelse {
+            const window = app.scout.windowByName(character_name) orelse {
                 slog.warn("Failed to switch to character '{s}': not running", .{character_name});
                 return;
             };

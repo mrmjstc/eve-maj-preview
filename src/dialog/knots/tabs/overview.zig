@@ -75,14 +75,14 @@ const Feature = enum {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try getStarted(window, context);
+    try gettingStarted(window, context);
     try needsAttention(window, context);
     try yourGroups(window, context);
     try whatsOn(window, context);
 }
 
 /// Left out once every step is done.
-fn getStarted(window: *Window, context: *ui.Frame) !void {
+fn gettingStarted(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
     const steps = [_]Step{
         .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },

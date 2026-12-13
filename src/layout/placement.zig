@@ -55,7 +55,7 @@ pub const Layout = struct {
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
     fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
         if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
-        return self.config.getCharacterPosition(character_name);
+        return self.config.characterPosition(character_name);
     }
 
     /// Ranks this thumbnail's slot in the left-to-right spawn row, which only hand-placed thumbnails with no saved position join.
@@ -173,11 +173,11 @@ const TEST_WIDTH = 200;
 const TEST_HEIGHT = 100;
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.getDefaultsWithProfile(testing.allocator, "Test");
+    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
 }
 
 fn savePosition(config: *config_mod.Config, character_name: []const u8, x: i32, y: i32) !void {
-    (try config.getOrCreateCharacter(character_name)).position = .{ .x = x, .y = y };
+    (try config.findOrCreateCharacter(character_name)).position = .{ .x = x, .y = y };
 }
 
 fn spawnAt(config: *const config_mod.Config, names: []const []const u8, character_name: []const u8, index: usize, bounds: win32.RECT) config_mod.Position {

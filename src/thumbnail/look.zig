@@ -418,7 +418,7 @@ const NO_NOTIFICATIONS: stack.NotificationStack = .{};
 const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.getDefaultsWithProfile(testing.allocator, "Test");
+    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
 }
 
 // Shown, at 96 DPI, focused only when Active, with nothing to report.

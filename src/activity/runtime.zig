@@ -207,7 +207,7 @@ fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: 
 fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: clock.Ticks) void {
     tracker.sampleAll(windows, now);
     for (windows) |eve_window| {
-        const stats = tracker.getStats(eve_window.process_id);
+        const stats = tracker.statsOf(eve_window.process_id);
         roster.updateStats(eve_window.window, ActivityStats.setResources, .{ stats.cpu_percent, stats.ram_mb, stats.vram_mb, stats.has_vram });
     }
 }

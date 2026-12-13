@@ -92,7 +92,7 @@ fn ultraPotato(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Ultra Potato Mode", "Sets EVE's heaviest graphics options to their lowest quality.", &style.section);
     if (window.performance.potato == .not_scanned or window.performance.is_potato_rescan_due) scanPotato(window);
     // EVE writes its settings back as it exits, undoing a change made while it runs.
-    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.getWindows());
+    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.eveWindows());
     const row = try window.widgets.openBinding(context, .src(@src()), "EVE Settings Profile");
     const paths = try potatoSelect(window, context);
     if (try widgets.glyphButton(context, .src(@src()), .refresh, "", &style.icon_button, false)) {

@@ -1585,7 +1585,7 @@ pub const IFileOpenDialog = extern struct {
         return self.vtable.Show(self, hwnd);
     }
 
-    pub fn getResult(self: *IFileOpenDialog) ?*IShellItem {
+    pub fn chosenItem(self: *IFileOpenDialog) ?*IShellItem {
         var result: ?*IShellItem = null;
         const hr = self.vtable.GetResult(self, &result);
         if (hr < 0) return null;
@@ -1624,7 +1624,7 @@ pub const IShellItem = extern struct {
         _ = self.vtable.Release(self);
     }
 
-    pub fn getDisplayName(self: *IShellItem, sigdn_name: u32) ?[*:0]u16 {
+    pub fn displayName(self: *IShellItem, sigdn_name: u32) ?[*:0]u16 {
         var name: [*:0]u16 = undefined;
         const hr = self.vtable.GetDisplayName(self, sigdn_name, &name);
         if (hr < 0) return null;

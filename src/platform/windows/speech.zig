@@ -75,7 +75,7 @@ const IDispatch = extern struct {
         _ = self.vtable.Release(self);
     }
 
-    fn getDispId(self: *IDispatch, name: [*:0]const u16) !i32 {
+    fn dispatchId(self: *IDispatch, name: [*:0]const u16) !i32 {
         var names = [_][*:0]const u16{name};
         var dispids = [_]i32{0};
         const hr = self.vtable.GetIDsOfNames(self, &IID_NULL, &names, 1, LCID_EN_US, &dispids);
@@ -136,9 +136,9 @@ pub const Voice = struct {
         const dispatch: *IDispatch = @ptrCast(@alignCast(dispatch_pointer orelse return error.CreateSpVoiceFailed));
         errdefer dispatch.release();
 
-        const speak_dispid = try dispatch.getDispId(std.unicode.utf8ToUtf16LeStringLiteral("Speak"));
-        const rate_dispid = try dispatch.getDispId(std.unicode.utf8ToUtf16LeStringLiteral("Rate"));
-        const volume_dispid = try dispatch.getDispId(std.unicode.utf8ToUtf16LeStringLiteral("Volume"));
+        const speak_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Speak"));
+        const rate_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Rate"));
+        const volume_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Volume"));
 
         return .{
             .dispatch = dispatch,

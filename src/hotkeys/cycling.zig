@@ -53,7 +53,7 @@ const Clients = struct {
     commands: *const Commands,
 
     pub fn windowFor(self: Clients, name: []const u8) ?WindowId {
-        return self.commands.scout.getWindowByName(name);
+        return self.commands.scout.windowByName(name);
     }
 
     pub fn isExcluded(self: Clients, name: []const u8) bool {
@@ -72,7 +72,7 @@ pub fn activatePerCharacterGroup(commands: *const Commands, group: *bindings.Cha
         if (character_index >= commands.config.characters.items.len) continue;
         const character_name = commands.config.characters.items[character_index].name;
 
-        if (commands.scout.getWindowByName(character_name)) |window| {
+        if (commands.scout.windowByName(character_name)) |window| {
             group.current_index = member_index;
             slog.info("Activating character: {s} ({}/{})", .{ character_name, member_index + 1, member_count });
             return window;
@@ -101,7 +101,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
     var not_logged_in_windows: std.ArrayList(WindowId) = .empty;
     defer not_logged_in_windows.deinit(commands.allocator);
     if (chain.includes_not_logged_in) {
-        not_logged_in_windows = commands.scout.getNotLoggedInWindows(commands.allocator) catch |err| blk: {
+        not_logged_in_windows = commands.scout.notLoggedInWindows(commands.allocator) catch |err| blk: {
             slog.err("Failed to build not-logged-in window list for group cycle: {}", .{err});
             break :blk .empty;
         };
@@ -161,7 +161,7 @@ pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?WindowId {
     while (it.next()) |name_index| {
         const character_name = excluded_names[name_index];
 
-        if (commands.scout.getWindowByName(character_name)) |window| {
+        if (commands.scout.windowByName(character_name)) |window| {
             commands.cycle.excluded_index = name_index;
             slog.info("Cycling {s} to excluded character: {s} ({}/{})", .{ directionName(is_forward), character_name, name_index + 1, excluded_count });
             return window;
@@ -195,7 +195,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
     while (it.next()) |index| {
         const character_name = names.items[index];
 
-        if (commands.scout.getWindowByName(character_name)) |window| {
+        if (commands.scout.windowByName(character_name)) |window| {
             slog.info("Cycling {s} to notified character: {s} ({}/{})", .{ directionName(is_forward), character_name, index + 1, notified_count });
             setOwnedCursorName(commands.allocator, &commands.cycle.last_notified_name, character_name, "notified");
             return window;
@@ -210,7 +210,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
 /// In Characters-list order, unconfigured clients after in Scout's; unlike other cycles, every entry is running.
 pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle all clients hotkey pressed ({s})", .{directionName(is_forward)});
-    const windows = commands.scout.getWindows();
+    const windows = commands.scout.eveWindows();
     const window_count = windows.len;
     if (window_count == 0) {
         slog.info("No logged-in clients to cycle through", .{});
@@ -252,7 +252,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?WindowId {
 /// Cycles windows still at the login screen ("EVE" title), in the order they logged out.
 pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle not-logged-in hotkey pressed ({s})", .{directionName(is_forward)});
-    var windows = commands.scout.getNotLoggedInWindows(commands.allocator) catch |err| {
+    var windows = commands.scout.notLoggedInWindows(commands.allocator) catch |err| {
         slog.err("Failed to build not-logged-in window list: {}", .{err});
         return null;
     };

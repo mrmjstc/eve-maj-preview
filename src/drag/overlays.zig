@@ -148,7 +148,7 @@ const GhostOverlay = struct {
         };
         overlay.clear();
 
-        const font = font_cache.characterNameFont(&config.thumbnail, monitors.getWindowDpi(hwnd)) catch |err| {
+        const font = font_cache.characterNameFont(&config.thumbnail, monitors.windowDpi(hwnd)) catch |err| {
             slog.err("Failed to get font for ghost overlay: {}", .{err});
             return;
         };

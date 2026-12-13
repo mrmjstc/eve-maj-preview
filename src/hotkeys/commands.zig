@@ -128,19 +128,19 @@ pub const Commands = struct {
             },
             .minimize_group => |minimize| {
                 slog.info("Minimize group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
                 slog.info("Close group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
                 slog.info("Minimize all hotkey pressed", .{});
-                actions.minimizeAllClients(self.scout.getWindows(), self.live());
+                actions.minimizeAllClients(self.scout.eveWindows(), self.live());
             },
             .close_all => {
                 slog.info("Close all hotkey pressed", .{});
-                actions.closeAllClients(self.scout.getWindows(), self.live(), self.exclusions);
+                actions.closeAllClients(self.scout.eveWindows(), self.live(), self.exclusions);
             },
             .toggle_visibility => {
                 slog.info("Toggle visibility hotkey pressed", .{});
@@ -170,7 +170,7 @@ pub const Commands = struct {
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
                 slog.info("Move to saved positions hotkey pressed", .{});
-                actions.moveAllClientsToSavedPositions(self.scout.getWindows(), self.live(), &self.notifier);
+                actions.moveAllClientsToSavedPositions(self.scout.eveWindows(), self.live(), &self.notifier);
             },
             .return_to_last_app => return .{ .app = .return_to_last_app },
             .next_app => launch.cycleApps(self.global_settings, true),
@@ -199,7 +199,7 @@ pub const Commands = struct {
 
     pub fn foregroundEveWindow(self: *const Commands) ?scout_mod.EveWindow {
         const foreground = window_id.WindowId.foreground() orelse return null;
-        for (self.scout.getWindows()) |eve_window| {
+        for (self.scout.eveWindows()) |eve_window| {
             if (eve_window.window == foreground) return eve_window;
         }
         return null;

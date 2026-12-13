@@ -262,7 +262,7 @@ pub const Roster = struct {
     }
 
     fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *AutoColorStore) void {
-        const display_name = config.getDisplayName(client.character_name);
+        const display_name = config.displayName(client.character_name);
         const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, client.character_name);
         const is_name_changed = !std.mem.eql(u8, display_name, client.display_name);
         const is_shown_changed = is_name_changed or !std.meta.eql(character_color, client.character_color);

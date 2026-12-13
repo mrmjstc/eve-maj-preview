@@ -61,10 +61,10 @@ fn createFileOpenDialog() !*win32.IFileOpenDialog {
 /// Caller frees; null if cancelled.
 fn showAndGetPath(allocator: std.mem.Allocator, dialog: *win32.IFileOpenDialog, owner: ?win32.HWND) !?[]const u8 {
     if (dialog.show(owner) < 0) return null;
-    const result_item = dialog.getResult() orelse return null;
+    const result_item = dialog.chosenItem() orelse return null;
     defer result_item.release();
 
-    const path_wide = result_item.getDisplayName(win32.SIGDN_FILESYSPATH) orelse return null;
+    const path_wide = result_item.displayName(win32.SIGDN_FILESYSPATH) orelse return null;
     defer win32.CoTaskMemFree(path_wide);
     return try std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path_wide));
 }

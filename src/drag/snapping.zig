@@ -99,7 +99,7 @@ fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
 
 /// Docks onto a saved position within `threshold` px (Chebyshev), then aligns edges against the ghosts.
 fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) SnapPosition {
-    const character_name = if (thumbnail_set.getThumbnailByWindow(drag.window)) |t| t.character_name else "";
+    const character_name = if (thumbnail_set.thumbnailByWindow(drag.window)) |t| t.character_name else "";
 
     // A drag without outlines has no cached groups, so it gets an uncached copy.
     var owned_fallback: ?[]GhostGroup = null;

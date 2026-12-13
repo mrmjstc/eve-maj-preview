@@ -281,7 +281,7 @@ fn Tracker(comptime Window: type) type {
         pub fn addEntry(self: *Self, character_name: []const u8, args: anytype) !void {
             try self.mutex.lock(self.io);
             defer self.mutex.unlock(self.io);
-            const window = try self.getOrCreate(character_name);
+            const window = try self.findOrCreate(character_name);
             @call(.auto, Window.addEntry, .{window} ++ args);
         }
 
@@ -303,7 +303,7 @@ fn Tracker(comptime Window: type) type {
         }
 
         /// Caller holds mutex.
-        fn getOrCreate(self: *Self, character_name: []const u8) !*Window {
+        fn findOrCreate(self: *Self, character_name: []const u8) !*Window {
             const slot = try self.windows.getOrPut(self.allocator, character_name);
             if (slot.found_existing) return slot.value_ptr;
             // A new entry's key borrows character_name until it's swapped for an owned copy.

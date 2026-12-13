@@ -222,7 +222,7 @@ pub const Config = struct {
         return config;
     }
 
-    pub fn getDefaultsWithProfile(allocator: std.mem.Allocator, profile_name: []const u8) !Config {
+    pub fn defaultsWithProfile(allocator: std.mem.Allocator, profile_name: []const u8) !Config {
         return fromWire(.{}, allocator, profile_name);
     }
 
@@ -246,7 +246,7 @@ pub const Config = struct {
         return @field(character, field);
     }
 
-    pub fn getOrCreateCharacter(self: *Config, name: []const u8) !*Character {
+    pub fn findOrCreateCharacter(self: *Config, name: []const u8) !*Character {
         if (self.findCharacter(name)) |character| {
             return character;
         }
@@ -283,21 +283,21 @@ pub const Config = struct {
         return false;
     }
 
-    pub fn getCharacterPosition(self: *const Config, character_name: []const u8) ?Position {
+    pub fn characterPosition(self: *const Config, character_name: []const u8) ?Position {
         return self.characterSetting(character_name, "position", null);
     }
 
-    pub fn getCharacterWindowPosition(self: *const Config, character_name: []const u8) ?Position {
+    pub fn characterWindowPosition(self: *const Config, character_name: []const u8) ?Position {
         return self.characterSetting(character_name, "window_position", null);
     }
 
-    pub fn getCharacterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
+    pub fn characterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
         return self.characterSetting(character_name, "thumbnail_size", null);
     }
 
     /// A hand-placed thumbnail's size before DPI scaling: its own if set, else the configured one.
     pub fn handPlacedSize(self: *const Config, character_name: []const u8) struct { width: i32, height: i32 } {
-        const own_size = self.getCharacterSize(character_name) orelse return .{ .width = self.thumbnail.width, .height = self.thumbnail.height };
+        const own_size = self.characterSize(character_name) orelse return .{ .width = self.thumbnail.width, .height = self.thumbnail.height };
         return .{
             .width = own_size.width orelse self.thumbnail.width,
             .height = own_size.height orelse self.thumbnail.height,
@@ -332,7 +332,7 @@ pub const Config = struct {
         return self.characterSetting(character_name, "notifications_muted", false);
     }
 
-    pub fn getCharacterOpacity(self: *const Config, character_name: []const u8) u8 {
+    pub fn characterOpacity(self: *const Config, character_name: []const u8) u8 {
         return self.characterSetting(character_name, "opacity", null) orelse self.thumbnail.thumbnail_opacity;
     }
 
@@ -341,11 +341,11 @@ pub const Config = struct {
     }
 
     /// `active_border_color` is the character's focused border colour, which blank_dims_border dims.
-    pub fn getBlankThumbnailColor(self: *const Config, character_name: []const u8, active_border_color: u32) u32 {
+    pub fn blankThumbnailColor(self: *const Config, character_name: []const u8, active_border_color: u32) u32 {
         return self.characterSetting(character_name, "blank_thumbnail_color", null) orelse self.thumbnail.blankFill(active_border_color);
     }
 
-    pub fn getDisplayName(self: *const Config, character_name: []const u8) []const u8 {
+    pub fn displayName(self: *const Config, character_name: []const u8) []const u8 {
         return self.characterSetting(character_name, "display_name", null) orelse character_name;
     }
 
@@ -480,10 +480,10 @@ test "a character's own settings override the profile's, which apply to unknown 
     );
     defer config.deinit();
 
-    try testing.expectEqualStrings("Main", config.getDisplayName("Alpha"));
-    try testing.expectEqualStrings("Bravo", config.getDisplayName("Bravo"));
-    try testing.expectEqual(128, config.getCharacterOpacity("Alpha"));
-    try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.getCharacterOpacity("Bravo"));
+    try testing.expectEqualStrings("Main", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Bravo", config.displayName("Bravo"));
+    try testing.expectEqual(128, config.characterOpacity("Alpha"));
+    try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.characterOpacity("Bravo"));
 
     const own_size = config.handPlacedSize("Alpha");
     try testing.expectEqual(300, own_size.width);
@@ -503,8 +503,8 @@ test "a character's preview choice overrides the profile's, and Default follows 
     try testing.expect(config.showsLivePreview("Alpha"));
     try testing.expect(!config.showsLivePreview("Bravo"));
     try testing.expect(!config.showsLivePreview("Charlie"));
-    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFFFFFF));
-    try testing.expectEqual(0xFF102030, config.getBlankThumbnailColor("Charlie", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF102030, config.blankThumbnailColor("Charlie", 0xFFFFFFFF));
 }
 
 test "a dimmed border fill darkens the border colour, but a character's own colour still wins" {
@@ -513,8 +513,8 @@ test "a dimmed border fill darkens the border colour, but a character's own colo
     );
     defer config.deinit();
 
-    try testing.expectEqual(0xFF3F2010, config.getBlankThumbnailColor("Alpha", 0xFFFF8040));
-    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFF8040));
+    try testing.expectEqual(0xFF3F2010, config.blankThumbnailColor("Alpha", 0xFFFF8040));
+    try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFF8040));
 }
 
 test "shownColors follows the client list's own settings in its view" {
@@ -612,12 +612,12 @@ test "a profile's saved names load and save back unchanged, the space direction'
     try testing.expect(std.mem.find(u8, json, "\"direction\": \"ColumnFirst_TTB_LTR\"") != null);
 }
 
-test "getOrCreateCharacter returns an existing character rather than adding another" {
-    var config = try Config.getDefaultsWithProfile(testing.allocator, "Test");
+test "findOrCreateCharacter returns an existing character rather than adding another" {
+    var config = try Config.defaultsWithProfile(testing.allocator, "Test");
     defer config.deinit();
 
-    (try config.getOrCreateCharacter("Alpha")).opacity = 100;
-    const again = try config.getOrCreateCharacter("Alpha");
+    (try config.findOrCreateCharacter("Alpha")).opacity = 100;
+    const again = try config.findOrCreateCharacter("Alpha");
     try testing.expectEqual(100, again.opacity);
     try testing.expectEqual(1, config.characters.items.len);
 }

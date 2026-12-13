@@ -185,7 +185,7 @@ pub const Scout = struct {
     }
 
     /// Windows at the login screen, oldest logout first; caller frees with allocator.
-    pub fn getNotLoggedInWindows(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(WindowId) {
+    pub fn notLoggedInWindows(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(WindowId) {
         var logged_out: std.ArrayList(EveWindow) = .empty;
         defer logged_out.deinit(allocator);
         for (self.windows.items) |window| {
@@ -209,7 +209,7 @@ pub const Scout = struct {
         try window_scan.forEachTopLevel(&scan, visitWindow);
     }
 
-    pub fn getWindows(self: *const Scout) []const EveWindow {
+    pub fn eveWindows(self: *const Scout) []const EveWindow {
         return self.windows.items;
     }
 
@@ -321,7 +321,7 @@ pub const Scout = struct {
         self.unwatchUnusedProcesses();
 
         return .{
-            .windows = self.getWindows(),
+            .windows = self.eveWindows(),
             .closed_windows = closed,
             .name_changes = name_changes,
         };
@@ -354,7 +354,7 @@ pub const Scout = struct {
     }
 
     /// First live window with this name, which a filter's windows and logged-out clients share.
-    pub fn getWindowByName(self: *const Scout, name: []const u8) ?WindowId {
+    pub fn windowByName(self: *const Scout, name: []const u8) ?WindowId {
         for (self.windows.items) |window| {
             if (std.mem.eql(u8, window.character_name, name) and window.window.exists()) return window.window;
         }

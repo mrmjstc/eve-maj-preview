@@ -25,7 +25,7 @@ pub fn start(thumbnail_set: *ThumbnailSet, window: OwnWindow, grab: window_event
         .offset_y = grab.y,
     };
 
-    if (thumbnail_set.getThumbnailByWindow(window)) |thumbnail| {
+    if (thumbnail_set.thumbnailByWindow(window)) |thumbnail| {
         thumbnail.is_dragged = true;
         thumbnail_set.renderThumbnail(thumbnail) catch |err| {
             slog.err("Failed to render dragging thumbnail for '{s}': {}", .{ thumbnail.character_name, err });
@@ -41,7 +41,7 @@ pub fn end(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
     if ((thumbnail_set.drag_grab orelse return).grabbed != window) return;
     stop(thumbnail_set);
 
-    if (thumbnail_set.getThumbnailByWindow(window)) |thumbnail| {
+    if (thumbnail_set.thumbnailByWindow(window)) |thumbnail| {
         thumbnail_set.renderThumbnail(thumbnail) catch |err| {
             slog.err("Failed to render thumbnail after drag for '{s}': {}", .{ thumbnail.character_name, err });
         };
@@ -58,7 +58,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
     const grab = thumbnail_set.drag_grab orelse return;
     if (grab.grabbed != window) return;
 
-    const grabbed = thumbnail_set.getThumbnailByWindow(window) orelse {
+    const grabbed = thumbnail_set.thumbnailByWindow(window) orelse {
         slog.warn("The dragged thumbnail went away during the drag, canceling it", .{});
         stop(thumbnail_set);
         return;
@@ -119,14 +119,14 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
 
 /// True when the thumbnail sits in a thumbnail space, where a drop would last only until the next reflow.
 fn grabbedThumbnailIsPlaced(thumbnail_set: *ThumbnailSet, window: OwnWindow) bool {
-    const thumbnail = thumbnail_set.getThumbnailByWindow(window) orelse return false;
+    const thumbnail = thumbnail_set.thumbnailByWindow(window) orelse return false;
     return spaces.spaceFor(thumbnail_set.config, thumbnail.character_name) != null;
 }
 
 /// Cleared before any re-render, so effectiveRenderState already sees the drag as over.
 fn stop(thumbnail_set: *ThumbnailSet) void {
     if (thumbnail_set.drag_grab) |grab| {
-        if (thumbnail_set.getThumbnailByWindow(grab.grabbed)) |thumbnail| thumbnail.is_dragged = false;
+        if (thumbnail_set.thumbnailByWindow(grab.grabbed)) |thumbnail| thumbnail.is_dragged = false;
     }
     thumbnail_set.drag_grab = null;
     pointer_capture.release();

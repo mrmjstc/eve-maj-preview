@@ -75,7 +75,7 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
     var moved_count: usize = 0;
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
-        const position = config.getCharacterWindowPosition(eve_window.character_name) orelse continue;
+        const position = config.characterWindowPosition(eve_window.character_name) orelse continue;
         moveClientToPosition(config, eve_window.window, position);
         notifier.notify(eve_window.window, .{ .notification_type = .saved_position_move });
         moved_count += 1;

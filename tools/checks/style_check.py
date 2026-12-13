@@ -353,6 +353,9 @@ def check_names(s):
         m = re.search(r"\bfn ([a-z]{1,2})\(", code)
         if m:
             s.add(i, "short-fn-name", f"function '{m.group(1)}': spell the word out (§2)")
+        m = re.search(r"\bfn (get[A-Z]\w*)\(", code)
+        if m and "extern" not in code:
+            s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
 
     # _mod only when the bare stem would clash; config_mod is STYLE.md's own example, since `config` is a common field name.
     for i, line in enumerate(lines):
