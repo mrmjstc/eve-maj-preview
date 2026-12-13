@@ -27,6 +27,7 @@ pub const Kill = struct {
 };
 
 const SequenceAnswer = struct { sequence: u64 = 0 };
+const ErrorAnswer = struct { @"error": []const u8 = "" };
 const VictimRow = struct { ship_type_id: u32 = 0, alliance_id: ?u32 = null, corporation_id: ?u32 = null };
 const EsiRow = struct { killmail_id: u64 = 0, solar_system_id: u32 = 0, killmail_time: []const u8 = "", victim: VictimRow = .{} };
 const ZkbRow = struct { totalValue: f64 = 0, npc: bool = false };
@@ -132,6 +133,12 @@ pub fn parseSequence(arena: std.mem.Allocator, body: []const u8) !u64 {
     return answer.sequence;
 }
 
+/// `body` is a 429's; true when zKillboard has blocked the IP address rather than asking it to slow down.
+pub fn isBlocked(arena: std.mem.Allocator, body: []const u8) !bool {
+    const answer = try std.json.parseFromSliceLeaky(ErrorAnswer, arena, body, .{ .ignore_unknown_fields = true });
+    return std.mem.eql(u8, answer.@"error", "temporarily_blocked");
+}
+
 /// `body` is one R2Z2 file; null for a kill only NPCs took part in, or one in wormhole space, which the map hasn't.
 pub fn parseKill(arena: std.mem.Allocator, body: []const u8) !?Kill {
     const file = try std.json.parseFromSliceLeaky(KillFile, arena, body, .{ .ignore_unknown_fields = true });
@@ -190,6 +197,17 @@ test "parseSequence reads the newest file's number" {
     defer arena.deinit();
     try testing.expectEqual(100463490, try parseSequence(arena.allocator(), "{\"sequence\":100463490}"));
     try testing.expectError(error.MissingSequence, parseSequence(arena.allocator(), "{}"));
+}
+
+test "isBlocked tells a temporary block from other errors" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const blocked =
+        \\{"error": "temporarily_blocked", "message": "Your IP has been temporarily blocked for excessive 404 responses or sequence.json requests. Please retry in one hour"}
+    ;
+    try testing.expect(try isBlocked(arena.allocator(), blocked));
+    try testing.expect(!try isBlocked(arena.allocator(), "{\"error\": \"too_many_requests\"}"));
+    try testing.expect(!try isBlocked(arena.allocator(), "{}"));
 }
 
 test "the ring keeps the newest kills, and prune drops those past their lifetime" {

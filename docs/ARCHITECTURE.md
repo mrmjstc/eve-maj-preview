@@ -370,7 +370,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `system_links.zig` | A system's Dotlan, zKillboard and Eve Stars pages. |
 
 - **NPC delta:** each system's NPC kills in the last hour minus the hour before. ESI only reports the last hour, so the first snapshot after startup has nothing to compare against; the delta normally appears once a later snapshot reaches a new hour. To show it sooner, `activity_feed.zig` asks Eve Stars for the last two hours every 2 min while the delta is missing. `traffic.zig` applies Eve Stars' earlier hour only if its last hour matches the snapshot's NPC kills in every system, which shows both describe the same hour.
-- **zKillboard runs:** each run reads up to 50 R2Z2 files from where the last stopped, then looks up the names of new ships and victims through ESI. The next run starts at once while it's still catching up, otherwise after 6 s.
+- **zKillboard runs:** each run reads up to 50 R2Z2 files from where the last stopped, then looks up the names of new ships and victims through ESI. The next run starts at once while it's still catching up, otherwise after 10 s; a 429 block waits an hour.
 
 ### Drawing and input
 

@@ -27,6 +27,7 @@
 - Linux: debug log level opens a terminal showing the log
 
 ### Fixed
+- Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
 - --config and --profile work on Linux
 - Linux: settings files, which hold the Eve Stars token, are readable only by you
 - Settings window stays above thumbnails and panels with Always on Top on

@@ -12,11 +12,13 @@ const slog = log.Scoped("map");
 const SEQUENCE_URL = "https://r2z2.zkillboard.com/ephemeral/sequence.json";
 const FILE_URL_FORMAT = "https://r2z2.zkillboard.com/ephemeral/{d}.json";
 const NAMES_URL = "https://esi.evetech.net/latest/universe/names/?datasource=tranquility";
-/// At the newest file, as zKillboard asks.
-const LIVE_EDGE_WAIT_MS: u64 = 6 * std.time.ms_per_s;
+/// At the newest file; zKillboard asks for 11 404s a minute at most per IP, so two copies sharing one stay under it.
+const LIVE_EDGE_WAIT_MS: u64 = 10 * std.time.ms_per_s;
 const RETRY_WAIT_MS: u64 = 30 * std.time.ms_per_s;
 /// When zKillboard says it's too busy without saying for how long.
 const RATE_LIMIT_WAIT_MS: u64 = 60 * std.time.ms_per_s;
+/// zKillboard's blocks last an hour, and asking sooner may extend one.
+const BLOCKED_WAIT_MS: u64 = 60 * std.time.ms_per_min;
 /// A run behind the newest file stops here and the next starts at once, so kills reach the map as they're read.
 const MAX_FILES_PER_RUN = 50;
 /// /universe/names/ takes at most this many ids.
@@ -136,8 +138,16 @@ fn readFiles(feed: *ZkillFeed, session: *const http_client.Session, batch: *Batc
     defer arena.deinit();
     if (feed.sequence == 0) {
         // Logs its own failures.
-        const body = session.fetch(arena.allocator(), SEQUENCE_URL, .{}) catch return RETRY_WAIT_MS;
-        feed.sequence = zkill.parseSequence(arena.allocator(), body) catch |err| {
+        const response = session.send(arena.allocator(), SEQUENCE_URL, .{}) catch return RETRY_WAIT_MS;
+        switch (response.status) {
+            200 => {},
+            429 => return rateLimitWaitMs(arena.allocator(), response),
+            else => {
+                slog.warn("Failed to read zKillboard's newest kill: status {d}", .{response.status});
+                return RETRY_WAIT_MS;
+            },
+        }
+        feed.sequence = zkill.parseSequence(arena.allocator(), response.body) catch |err| {
             slog.warn("Failed to read zKillboard's newest kill: {}", .{err});
             return RETRY_WAIT_MS;
         };
@@ -151,7 +161,7 @@ fn readFiles(feed: *ZkillFeed, session: *const http_client.Session, batch: *Batc
         switch (response.status) {
             200 => {},
             404 => return LIVE_EDGE_WAIT_MS,
-            429 => return if (response.retry_after_seconds) |seconds| @as(u64, seconds) * std.time.ms_per_s else RATE_LIMIT_WAIT_MS,
+            429 => return rateLimitWaitMs(arena.allocator(), response),
             else => {
                 slog.warn("Failed to read zKillboard's kill {d}: status {d}", .{ feed.sequence, response.status });
                 return RETRY_WAIT_MS;
@@ -168,6 +178,19 @@ fn readFiles(feed: *ZkillFeed, session: *const http_client.Session, batch: *Batc
         };
     }
     return 0;
+}
+
+/// After a 429: Retry-After if given, else an hour for a block and a minute otherwise.
+fn rateLimitWaitMs(arena: std.mem.Allocator, response: http_client.Response) u64 {
+    const is_blocked = zkill.isBlocked(arena, response.body) catch |err| blk: {
+        slog.warn("Failed to read zKillboard's rate limit reply '{s}': {}", .{ http_client.loggedBody(response.body), err });
+        break :blk false;
+    };
+    const wait_ms = if (response.retry_after_seconds) |seconds|
+        @as(u64, seconds) * std.time.ms_per_s
+    else if (is_blocked) BLOCKED_WAIT_MS else RATE_LIMIT_WAIT_MS;
+    if (is_blocked) slog.warn("Failed to follow zKillboard's kills: blocked, trying again in {d} min", .{wait_ms / std.time.ms_per_min});
+    return wait_ms;
 }
 
 /// Asks ESI for the ship and victim names not yet asked for; an id is asked once, so a failed answer leaves those kills unnamed.
