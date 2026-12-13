@@ -138,7 +138,7 @@ log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the r
 # LivePreview.resize mutates on X11, so both OSes take *LivePreview, as do the ThumbnailWindow methods reaching it through |*preview|.
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
 receiver thumbnail/window.zig fn setThumbnailRect(self: *ThumbnailWindow  # resizes its live preview
-receiver thumbnail/hover_zoom.zig pub fn handleXEvent(  # updates its live preview through |*preview|
+receiver thumbnail/hover_zoom.zig pub fn handleNativeEvent(  # updates its live preview through |*preview|
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
 receiver platform/linux/text.zig pub fn measure(  # matches the Windows pen, which selects the font into its DC
@@ -166,8 +166,6 @@ backend-import config/chatlog.zig platform/linux/  # stage 3: a documents-folder
 os-branch config/chatlog.zig builtin.os.tag  # stage 3: a documents-folder facade finds EVE's logs
 backend-import update/install.zig platform/linux/  # stage 3: starting the new build goes through a facade
 os-branch update/install.zig builtin.os.tag  # stage 3: starting the new build goes through a facade
-backend-import thumbnail/hover_zoom.zig platform/x11/  # stage 3: X events reach thumbnails as a facade's native event type
-backend-import thumbnail/set.zig platform/x11/  # stage 3: X events reach thumbnails as a facade's native event type
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 os-branch app.zig builtin.os.tag  # stage 4: capability constants and a requestQuit on the event loop
 os-branch control/focus.zig builtin.os.tag  # stage 4: capability constants; the foreground hook behind a facade

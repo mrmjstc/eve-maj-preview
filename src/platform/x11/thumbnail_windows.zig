@@ -6,7 +6,9 @@ const argb_window = @import("argb_window.zig");
 const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
 const ceiling = @import("ceiling.zig");
+const event_decoder = @import("event_decoder.zig");
 const win32 = @import("../win32.zig");
+const cursor = @import("../cursor.zig");
 const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
@@ -16,16 +18,15 @@ const log = @import("../../log.zig");
 const ArgbWindow = argb_window.ArgbWindow;
 const Connection = connection_mod.Connection;
 const CreateOptions = thumbnail_windows.CreateOptions;
+const Handler = thumbnail_windows.Handler;
 const MonitorId = monitor_id.MonitorId;
+const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
 pub const OwnWindow = xlib.Window;
-
-/// X11 has no window classes or procedures; input reaches the pair through the event loop.
-pub const WindowProcedures = struct {};
 
 const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
 
@@ -209,8 +210,25 @@ pub const Batch = struct {
     }
 };
 
-pub fn registerClasses(window_procedures: WindowProcedures) !void {
-    _ = window_procedures;
+/// Set by registerClasses; X11 has no window classes, so input reaches it through handleNativeEvent.
+var g_handler: ?Handler = null;
+
+pub fn registerClasses(handler: Handler) !void {
+    g_handler = handler;
+}
+
+pub fn handleNativeEvent(event: NativeEvent) bool {
+    const handler = g_handler orelse return false;
+    const own = event.xany.window;
+    const decoded = event_decoder.fromXEvent(event) orelse return false;
+    if (decoded == .paint) {
+        handler.exposed(own);
+        return false;
+    }
+    if (!handler.input(own, decoded)) return false;
+    // X has no WM_SETCURSOR, so the cursor is picked again after each move.
+    if (decoded == .pointer_move and !handler.input(own, .set_cursor)) cursor.reset(idOf(own));
+    return true;
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {

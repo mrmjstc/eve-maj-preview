@@ -1,17 +1,16 @@
 //! Windows' side of the region select's window: a topmost layered popup that takes the foreground, with the system's cursors.
 const std = @import("std");
 const win32 = @import("../win32.zig");
+const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
-const window_event = @import("../window_event.zig");
 const log = @import("../../log.zig");
 
 const Cursor = region_window.Cursor;
 const Handler = region_window.Handler;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
-const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
 const WINDOW_CLASS_NAME = "EVE_REGION_SELECT_CLASS";
@@ -149,7 +148,7 @@ fn regionWindowOf(hwnd: win32.HWND) ?*RegionWindow {
 fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const region = regionWindowOf(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const handler = region.handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     if (!handler.handle(handler.context, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event.handledResult();
+    return event_decoder.handledResult(event);
 }

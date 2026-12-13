@@ -5,7 +5,6 @@ const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
-const xlib = @import("../platform/x11/xlib.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -93,11 +92,15 @@ pub const HoverZoom = struct {
         self.source_window = null;
     }
 
-    /// X11's: keeps the zoomed preview drawn and its exposed overlay shown.
-    pub fn handleXEvent(self: *HoverZoom, event: *const xlib.XEvent) void {
-        if (self.live_preview) |*preview| preview.impl.handleEvent(event);
+    /// X11's: keeps the zoomed preview drawn.
+    pub fn handleNativeEvent(self: *HoverZoom, event: live_preview_mod.NativeEvent) void {
+        if (self.live_preview) |*preview| preview.handleNativeEvent(event);
+    }
+
+    /// Shows the overlay again if `own` is it, after X11 lost it.
+    pub fn presentExposed(self: *const HoverZoom, own: thumbnail_windows.OwnWindow) void {
         const windows = if (self.windows) |*created| created else return;
-        if (event.type != xlib.Expose or event.xany.window == windows.picture() or !windows.owns(event.xany.window)) return;
+        if (own == windows.picture() or !windows.owns(own)) return;
         const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
         windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
     }

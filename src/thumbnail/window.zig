@@ -1,6 +1,5 @@
 //! The two windows that show one client: its live preview or a blank fill, and the layered text and border overlay over it.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -177,18 +176,13 @@ pub const ThumbnailWindow = struct {
         self.live_preview = null;
     }
 
-    /// For the picture's WM_ERASEBKGND; black under a live preview, where it only shows before DWM's first frame.
-    pub fn fillBackground(self: *const ThumbnailWindow, hdc: win32.HDC) void {
-        if (!self.windows.impl.fillBackground(hdc, self.backgroundColor())) slog.debug("Failed to fill the background of '{s}'", .{self.character_name});
-    }
-
     /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.
     pub fn presentOverlay(self: *const ThumbnailWindow) void {
         const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
         self.windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
     }
 
-    /// The blank fill, or black under a live preview.
+    /// The blank fill, or black under a live preview, where it only shows before the preview's first frame.
     pub fn backgroundColor(self: *const ThumbnailWindow) u32 {
         return if (self.live_preview == null) self.cached_blank_color else 0;
     }

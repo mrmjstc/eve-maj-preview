@@ -913,7 +913,7 @@ pub const App = struct {
             .roster = &self.persistent.roster,
         }, .{
             .destroy_hook = if (builtin.os.tag == .windows) thumbnail_input.windowDestroyProc else null,
-            .window_procedures = if (builtin.os.tag == .windows) .{ .thumbnail = thumbnail_input.windowProc, .text = thumbnail_input.textWindowProc } else .{},
+            .handler = thumbnail_input.HANDLER,
         });
         self.rebuilt.thumbnail_set = new_set;
         if (new_set.view_mode.showsClientList()) self.createListWindow();

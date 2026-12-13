@@ -1,18 +1,23 @@
 //! Windows' thumbnail windows: two layered popups, the DWM preview's and the text overlay's, placed together through DeferWindowPos.
 const std = @import("std");
 const win32 = @import("../win32.zig");
+const event_decoder = @import("event_decoder.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const topmost = @import("topmost.zig");
 const window_id = @import("../window_id.zig");
+const log = @import("../../log.zig");
 
 const CreateOptions = thumbnail_windows.CreateOptions;
+const Handler = thumbnail_windows.Handler;
 const MonitorId = monitor_id.MonitorId;
+const NativeEvent = thumbnail_windows.NativeEvent;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
+const slog = log.Scoped("thumbnail_windows");
 
 pub const OwnWindow = win32.HWND;
 
@@ -21,12 +26,6 @@ const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
 /// The window property on both windows that holds the source client's HWND.
 const SOURCE_HWND_PROP = "SOURCE_HWND";
-
-/// The window procedures, which input handling above thumbnail/ passes in.
-pub const WindowProcedures = struct {
-    thumbnail: win32.WNDPROC,
-    text: win32.WNDPROC,
-};
 
 pub const Pair = struct {
     picture: win32.HWND,
@@ -136,20 +135,10 @@ pub const Pair = struct {
         win32.setClickThroughStyle(self.overlay, is_click_through);
     }
 
-    /// Asks for the picture's background to be painted again; WM_ERASEBKGND then fills it through fillBackground, which takes the colour itself.
+    /// Kept in the picture's GWLP_USERDATA for its WM_ERASEBKGND, plus one so that 0 means none and the class's black brush paints it.
     pub fn repaint(self: *const Pair, color: u32) void {
-        _ = color;
+        _ = win32.SetWindowLongPtrA(self.picture, win32.GWLP_USERDATA, @as(isize, color) + 1);
         _ = win32.InvalidateRect(self.picture, null, win32.TRUE);
-    }
-
-    /// For the picture's WM_ERASEBKGND; false if its size couldn't be read.
-    pub fn fillBackground(self: *const Pair, hdc: win32.HDC, color: u32) bool {
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(self.picture, &rect))) return false;
-        const brush: win32.HBRUSH = @ptrCast(win32.GetStockObject(win32.DC_BRUSH) orelse return false);
-        _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
-        _ = win32.FillRect(hdc, &rect, brush);
-        return true;
     }
 
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
@@ -209,18 +198,21 @@ pub const Batch = struct {
     }
 };
 
+/// Set by registerClasses, before any window of its classes exists.
+var g_handler: ?Handler = null;
 /// Kept apart from the text class's, so a retry after that one failed doesn't register this twice.
 var g_has_registered_thumbnail_class: bool = false;
 /// Set once TEXT_WINDOW_CLASS_NAME registers.
 var g_has_registered_text_class: bool = false;
 
-pub fn registerClasses(window_procedures: WindowProcedures) !void {
+pub fn registerClasses(handler: Handler) !void {
+    g_handler = handler;
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
         // Owned by the class once registered.
-        gdi_overlay.registerWindowClass(instance, window_procedures.thumbnail, WINDOW_CLASS_NAME, thumbnail_background_brush) catch |err| {
+        gdi_overlay.registerWindowClass(instance, pictureProc, WINDOW_CLASS_NAME, thumbnail_background_brush) catch |err| {
             _ = win32.DeleteObject(thumbnail_background_brush);
             return err;
         };
@@ -228,9 +220,14 @@ pub fn registerClasses(window_procedures: WindowProcedures) !void {
     }
     if (!g_has_registered_text_class) {
         // No background brush for a layered window.
-        try gdi_overlay.registerWindowClass(instance, window_procedures.text, TEXT_WINDOW_CLASS_NAME, null);
+        try gdi_overlay.registerWindowClass(instance, overlayProc, TEXT_WINDOW_CLASS_NAME, null);
         g_has_registered_text_class = true;
     }
+}
+
+pub fn handleNativeEvent(event: NativeEvent) bool {
+    _ = event;
+    return false;
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
@@ -244,6 +241,46 @@ pub fn trackPointerLeave(window: OwnWindow) bool {
 
 pub fn idOf(window: OwnWindow) WindowId {
     return .fromHwnd(window);
+}
+
+fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    switch (msg) {
+        win32.WM_ACTIVATE => handler.activated(hwnd),
+        win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
+        win32.WM_DPICHANGED => {
+            const suggested = win32.lparamToPtr(win32.RECT, lParam);
+            handler.dpi_changed(hwnd, .{ .x = suggested.left, .y = suggested.top });
+            return 0;
+        },
+        else => {},
+    }
+    // The rest is handled as on the overlay.
+    return overlayProc(hwnd, msg, wParam, lParam);
+}
+
+fn overlayProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
+    const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!handler.input(hwnd, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    return event_decoder.handledResult(event);
+}
+
+/// The colour repaint kept; false when there's none, as on the hover zoom's picture.
+fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
+    const stored = win32.GetWindowLongPtrA(hwnd, win32.GWLP_USERDATA);
+    if (stored == 0) return false;
+    const color: u32 = @intCast(stored - 1);
+    var rect: win32.RECT = undefined;
+    const brush = win32.GetStockObject(win32.DC_BRUSH);
+    if (!win32.toBool(win32.GetClientRect(hwnd, &rect)) or brush == null) {
+        // Debug only, as it's per paint; the class's black brush is left to paint it.
+        slog.debug("Failed to fill a thumbnail's background", .{});
+        return false;
+    }
+    _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
+    _ = win32.FillRect(hdc, &rect, @ptrCast(brush));
+    return true;
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

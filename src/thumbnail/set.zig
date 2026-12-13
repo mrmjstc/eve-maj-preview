@@ -5,9 +5,7 @@ const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
-const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
-const xlib = @import("../platform/x11/xlib.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -30,7 +28,6 @@ const log = @import("../log.zig");
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const OwnWindow = thumbnail_windows.OwnWindow;
 const Roster = roster_mod.Roster;
-const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("thumbnail_set");
 
 pub const ThumbnailWindow = window.ThumbnailWindow;
@@ -88,7 +85,7 @@ pub const ThumbnailSet = struct {
 
     /// Passed in, since input handling sits above thumbnail/.
     pub const Callbacks = struct {
-        window_procedures: thumbnail_windows.WindowProcedures,
+        handler: thumbnail_windows.Handler,
         /// The EVENT_OBJECT_DESTROY hook on our own process's windows; Windows only, as X11 reports our windows' destruction in the event loop.
         destroy_hook: ?win32.WINEVENTPROC,
     };
@@ -120,7 +117,7 @@ pub const ThumbnailSet = struct {
         };
         thumbnail_set.resetVisibility();
 
-        try thumbnail_windows.registerClasses(callbacks.window_procedures);
+        try thumbnail_windows.registerClasses(callbacks.handler);
 
         if (builtin.os.tag == .windows) {
             // Own process only: removeDestroyedOverlay acts on our overlay windows alone.
@@ -144,20 +141,20 @@ pub const ThumbnailSet = struct {
         self.thumbnails.deinit(self.allocator);
     }
 
-    /// X11's: keeps the live previews drawn and an exposed overlay shown, and hands a thumbnail's input to `handle_input`.
-    pub fn handleXEvent(self: *ThumbnailSet, event: *const xlib.XEvent, handle_input: *const fn (OwnWindow, WindowEvent) void) void {
+    /// X11's: keeps the live previews drawn, then hands the event to Callbacks.handler; true if that handled input.
+    pub fn handleNativeEvent(self: *ThumbnailSet, event: thumbnail_windows.NativeEvent) bool {
         for (self.thumbnails.items) |*thumbnail| {
-            if (thumbnail.live_preview) |*preview| preview.impl.handleEvent(event);
+            if (thumbnail.live_preview) |*preview| preview.handleNativeEvent(event);
         }
-        self.renderer.hover_zoom.handleXEvent(event);
-        const own = event.xany.window;
-        const thumbnail = self.getThumbnailByWindow(own) orelse return;
-        const decoded = WindowEvent.fromXEvent(event) orelse return;
-        switch (decoded) {
-            // The picture's live preview redraws itself above.
-            .paint => if (own != thumbnail.windows.picture()) thumbnail.presentOverlay(),
-            else => handle_input(own, decoded),
-        }
+        self.renderer.hover_zoom.handleNativeEvent(event);
+        return thumbnail_windows.handleNativeEvent(event);
+    }
+
+    /// Shows a thumbnail's or the hover zoom's overlay again, after X11 lost it.
+    pub fn presentExposed(self: *ThumbnailSet, own: OwnWindow) void {
+        const thumbnail = self.getThumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
+        // The picture's live preview redraws itself.
+        if (own != thumbnail.windows.picture()) thumbnail.presentOverlay();
     }
 
     /// Hides the hover zoom once the cursor has left its thumbnail.
@@ -665,8 +662,6 @@ pub const ThumbnailSet = struct {
         if (is_shown) windows.showOverlayAt(.{ .left = position.x, .top = position.y, .right = position.x + size.width, .bottom = position.y + size.height });
 
         try self.addThumbnail(thumbnail);
-        // Shown before it was listed, so its first erase couldn't find it to paint the blank fill.
-        windows.repaint(thumbnail.backgroundColor());
 
         slog.info("Created thumbnail for {s}", .{name});
     }

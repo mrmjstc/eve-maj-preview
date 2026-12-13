@@ -1,6 +1,7 @@
 //! X11's panel window: an ARGB window presented from a canvas, override-redirect or the window manager's, with a registry that routes X events and timers to the panel that owns each window.
 const std = @import("std");
 const xlib = @import("xlib.zig");
+const event_decoder = @import("event_decoder.zig");
 const connection_mod = @import("connection.zig");
 const argb_window = @import("argb_window.zig");
 const popup_window = @import("popup_window.zig");
@@ -446,7 +447,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         },
         else => {},
     }
-    const decoded = WindowEvent.fromXEvent(event) orelse return;
+    const decoded = event_decoder.fromXEvent(event) orelse return;
     switch (decoded) {
         .paint => return panel.represent(),
         .resized => |size| if (panel.kind == .managed and (size.width != panel.width or size.height != panel.height)) {

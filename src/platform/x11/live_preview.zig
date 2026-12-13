@@ -13,6 +13,8 @@ pub const Destination = xlib.Window;
 /// XRender's 16.16 fixed point.
 const FIXED_ONE = 1 << 16;
 
+pub const NativeEvent = *const xlib.XEvent;
+
 /// Needs the source's structure events selected, as ProcessWatch selects them, to follow it being restored or resized.
 pub const LivePreview = struct {
     source: xlib.Window,
@@ -27,7 +29,6 @@ pub const LivePreview = struct {
     damage: xlib.Damage,
     size: Size,
 
-    /// Shows `source` scaled to `size` in `destination`.
     pub fn start(destination: Destination, source: WindowId, size: Size) !LivePreview {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         if (connection.damage_event_base == null) return error.MissingDamageExtension;
@@ -69,8 +70,8 @@ pub const LivePreview = struct {
         released.freeSourcePixmap(connection);
     }
 
-    /// Redraws on damage or exposure, and follows the source being restored or resized, which gives it a new pixmap; takes every X event.
-    pub fn handleEvent(self: *LivePreview, event: *const xlib.XEvent) void {
+    /// Follows the source being restored, too, which gives it a new pixmap, as a resize does.
+    pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         const connection = connection_mod.current() orelse return;
         switch (event.type) {
             xlib.Expose => if (event.xany.window == self.destination) self.draw(connection),
@@ -96,7 +97,7 @@ pub const LivePreview = struct {
         }
     }
 
-    /// handleEvent's, and the destination's Expose, as nothing keeps its contents.
+    /// handleNativeEvent's, and the destination's Expose, as nothing keeps its contents.
     pub fn draw(self: *const LivePreview, connection: *const Connection) void {
         if (self.source_picture == xlib.None) return;
         const width = clampedDimension(self.size.width);

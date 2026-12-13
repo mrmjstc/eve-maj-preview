@@ -24,7 +24,6 @@ const focus = @import("control/focus.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const protocol_run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
-const thumbnail_input = @import("control/thumbnail_input.zig");
 const grab_bindings = @import("hotkeys/grab_bindings.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
@@ -372,7 +371,9 @@ fn onXEvent(event: *const xlib.XEvent) void {
     window_manager.handleEvent(event);
     grab_bindings.handleEvent(event);
     const app = app_mod.g_app orelse return;
-    if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.handleXEvent(event, thumbnail_input.handleEvent);
+    if (app.rebuilt.thumbnail_set) |thumbnail_set| {
+        if (thumbnail_set.handleNativeEvent(event)) app.wake();
+    }
     panel_window.handleXEvent(event);
     region_window.handleXEvent(event);
     if (app.tray_icon) |*icon| icon.handleXEvent(event, app);

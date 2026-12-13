@@ -5,12 +5,16 @@ const win32 = @import("win32.zig");
 const live_preview = @import("live_preview.zig");
 const monitor_id = @import("monitor_id.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
+const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
 
 const MonitorId = monitor_id.MonitorId;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const Point = window_event.Point;
+const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
+pub const NativeEvent = live_preview.NativeEvent;
 pub const Size = live_preview.Size;
 
 const impl = switch (builtin.os.tag) {
@@ -19,12 +23,20 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Once per process, before the first pair; Windows takes its window procedures, X11 nothing.
-pub const registerClasses = impl.registerClasses;
-
 /// One of the app's own windows, as input arrives on it: an HWND, or an X11 window.
 pub const OwnWindow = impl.OwnWindow;
-pub const WindowProcedures = impl.WindowProcedures;
+
+/// What happens on any pair's windows, which input handling above thumbnail/ decides.
+pub const Handler = struct {
+    /// Input on either window, and on X11 on any other; false leaves it to the OS.
+    input: *const fn (window: OwnWindow, event: WindowEvent) bool,
+    /// X11 only: any window the server exposed, as it doesn't keep an overlay's contents.
+    exposed: *const fn (window: OwnWindow) void,
+    /// Windows only: a picture was activated, which brings it above its overlay.
+    activated: *const fn (window: OwnWindow) void,
+    /// Windows only: a picture moved to a monitor with another DPI; `top_left` is where Windows suggests, as the size follows the app's own scale.
+    dpi_changed: *const fn (window: OwnWindow, top_left: Point) void,
+};
 
 pub const CreateOptions = struct {
     /// Null for no title, as the hover zoom's windows have.
@@ -126,7 +138,7 @@ pub const Pair = struct {
         self.impl.setClickThrough(is_click_through);
     }
 
-    /// The picture's background again, `color` where no live preview covers it.
+    /// The picture's background from now on, `color` where no live preview covers it.
     pub fn repaint(self: *const Pair, color: u32) void {
         self.impl.repaint(color);
     }
@@ -181,6 +193,16 @@ pub const Batch = struct {
         self.impl.end();
     }
 };
+
+/// Before the first pair; `handler` replaces any earlier one.
+pub fn registerClasses(handler: Handler) !void {
+    return impl.registerClasses(handler);
+}
+
+/// X11's: a pair's input and exposure, given every X event; true if `Handler.input` handled one.
+pub fn handleNativeEvent(event: NativeEvent) bool {
+    return impl.handleNativeEvent(event);
+}
 
 /// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
 pub fn sourceOf(window: OwnWindow) ?WindowId {

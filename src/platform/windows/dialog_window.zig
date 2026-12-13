@@ -1,11 +1,11 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
 const win32 = @import("../win32.zig");
+const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const key_capture = @import("../key_capture.zig");
 const topmost = @import("topmost.zig");
-const window_event = @import("../window_event.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const monitor_id = @import("../monitor_id.zig");
 const vk = @import("../virtual_keys.zig");
@@ -14,7 +14,6 @@ const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
 const Route = dialog_window.Route;
-const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
@@ -179,8 +178,8 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     if (captureInput(msg, wParam, lParam)) |input| {
         if (route.handle(route.context, .{ .capture = input })) return 0;
     }
-    if (WindowEvent.fromMessage(msg, wParam, lParam)) |event| {
-        if (route.handle(route.context, .{ .event = event })) return event.handledResult();
+    if (event_decoder.fromMessage(msg, wParam, lParam)) |event| {
+        if (route.handle(route.context, .{ .event = event })) return event_decoder.handledResult(event);
     }
     return win32.CallWindowProcW(window.knots_proc, hwnd, msg, wParam, lParam);
 }

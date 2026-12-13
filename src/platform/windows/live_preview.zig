@@ -7,11 +7,11 @@ const Size = live_preview.Size;
 const WindowId = window_id.WindowId;
 
 pub const Destination = win32.HWND;
+pub const NativeEvent = void;
 
 pub const LivePreview = struct {
     id: win32.HTHUMBNAIL,
 
-    /// Shows `source`'s client area scaled to `size` in `destination`.
     pub fn start(destination: Destination, source: WindowId, size: Size) !LivePreview {
         var id: win32.HTHUMBNAIL = undefined;
         if (win32.DwmRegisterThumbnail(destination, source.toHwnd(), &id) != 0) return error.DwmRegisterThumbnailFailed;
@@ -28,6 +28,11 @@ pub const LivePreview = struct {
 
     pub fn stop(self: *const LivePreview) void {
         _ = win32.DwmUnregisterThumbnail(self.id);
+    }
+
+    pub fn handleNativeEvent(self: *const LivePreview, event: NativeEvent) void {
+        _ = self;
+        _ = event;
     }
 };
 

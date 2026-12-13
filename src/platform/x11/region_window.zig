@@ -1,6 +1,7 @@
 //! X11's side of the region select's window: an ARGB override-redirect window over every monitor that holds the keyboard while it's shown.
 const std = @import("std");
 const xlib = @import("xlib.zig");
+const event_decoder = @import("event_decoder.zig");
 const argb_window = @import("argb_window.zig");
 const connection_mod = @import("connection.zig");
 const keysyms = @import("keysyms.zig");
@@ -8,14 +9,12 @@ const pointer = @import("pointer.zig");
 const win32 = @import("../win32.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
-const window_event = @import("../window_event.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
 const Cursor = region_window.Cursor;
 const Handler = region_window.Handler;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
-const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
 /// The cursor font has no diagonal double arrows, so corners stand in for them, as other X apps do.
@@ -134,7 +133,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         },
         else => {},
     }
-    const decoded = WindowEvent.fromXEvent(event) orelse return;
+    const decoded = event_decoder.fromXEvent(event) orelse return;
     _ = handler.handle(handler.context, decoded);
     // X has no WM_SETCURSOR, so the cursor is picked again after each pointer event; the handler may have hidden the window by now.
     switch (decoded) {

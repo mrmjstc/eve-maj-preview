@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
+const event_decoder = @import("../platform/windows/event_decoder.zig");
 const clock = @import("../platform/clock.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -444,7 +445,7 @@ fn mapPanelWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, l
         },
         else => {},
     }
-    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     if (!map_panel.handle(window, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event.handledResult();
+    return event_decoder.handledResult(event);
 }

@@ -1,6 +1,7 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
 const std = @import("std");
 const win32 = @import("../win32.zig");
+const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const fonts = @import("../fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
@@ -367,9 +368,9 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
             // The panel paints its whole layered window, so there's no background to erase.
             if (msg == win32.WM_ERASEBKGND) return win32.TRUE;
             const owner = ownerOf(Owner, hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+            const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
             if (!handle(owner, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            return event.handledResult();
+            return event_decoder.handledResult(event);
         }
     };
 }

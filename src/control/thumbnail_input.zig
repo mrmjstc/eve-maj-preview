@@ -12,9 +12,18 @@ const thumbnail_drag = @import("../drag/thumbnail.zig");
 const log = @import("../log.zig");
 
 const OwnWindow = thumbnail_windows.OwnWindow;
+const Point = window_event.Point;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");
+
+/// ThumbnailSet.init registers it for every pair's windows.
+pub const HANDLER: thumbnail_windows.Handler = .{
+    .input = handleInput,
+    .exposed = presentExposed,
+    .activated = raiseTextOverlay,
+    .dpi_changed = handleDpiChanged,
+};
 
 const ClickModifier = enum { none, shift, ctrl };
 
@@ -69,44 +78,6 @@ pub fn applyHoverCursor(window: WindowId) bool {
     return cursor.show(window, shape);
 }
 
-/// X11's: the input on either of a thumbnail's windows, which ThumbnailSet.handleXEvent decoded.
-pub fn handleEvent(own: OwnWindow, event: WindowEvent) void {
-    if (app.g_app) |running| running.wake();
-    _ = handle(own, event);
-    // X has no WM_SETCURSOR, so the cursor is picked again after each move.
-    if (event == .pointer_move and !handle(own, .set_cursor)) cursor.reset(thumbnail_windows.idOf(own));
-}
-
-pub fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    switch (msg) {
-        win32.WM_ACTIVATE => raiseTextOverlay(hwnd),
-        // The hover zoom shares the class but isn't a thumbnail, so it keeps the class's black brush.
-        win32.WM_ERASEBKGND => if (wParam != 0) {
-            const thumbnail_set = app.currentThumbnailSet() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            thumbnail.fillBackground(@ptrFromInt(wParam));
-            return 1;
-        },
-        win32.WM_DPICHANGED => {
-            // Position only; resizeThumbnailIfNeeded re-derives the size from our own scale formula.
-            const suggested = win32.lparamToPtr(win32.RECT, lParam);
-            const thumbnail_set = app.currentThumbnailSet() orelse return 0;
-            const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return 0;
-            thumbnail_set.resizeThumbnailIfNeeded(thumbnail, null);
-
-            thumbnail.moveTo(suggested.left, suggested.top, thumbnail.windows.clientSize());
-
-            thumbnail_set.renderThumbnail(thumbnail) catch |err| {
-                slog.err("Failed to render thumbnail after DPI change for '{s}': {}", .{ thumbnail.character_name, err });
-            };
-            return 0;
-        },
-        else => {},
-    }
-    // The rest is handled as on the text overlay.
-    return textWindowProc(hwnd, msg, wParam, lParam);
-}
-
 /// The EVENT_OBJECT_DESTROY hook ThumbnailSet.init sets on our own process's windows.
 pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const hwnd = event_hwnd orelse return;
@@ -114,16 +85,22 @@ pub fn windowDestroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?wi
     thumbnail_set.removeDestroyedOverlay(hwnd);
 }
 
-pub fn textWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    const event = WindowEvent.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!handle(hwnd, event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    return event.handledResult();
+/// A thumbnail's only, as the hover zoom takes no input.
+fn handleInput(own: OwnWindow, event: WindowEvent) bool {
+    const thumbnail_set = app.currentThumbnailSet() orelse return false;
+    if (thumbnail_set.getThumbnailByWindow(own) == null) return false;
+    return handle(own, event);
+}
+
+fn presentExposed(own: OwnWindow) void {
+    const thumbnail_set = app.currentThumbnailSet() orelse return;
+    thumbnail_set.presentExposed(own);
 }
 
 /// Batched with the hover zoom's raise, so the text is never composited above the zoom in between.
-fn raiseTextOverlay(hwnd: win32.HWND) void {
+fn raiseTextOverlay(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    const thumbnail = thumbnail_set.getThumbnailByWindow(hwnd) orelse return;
+    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
     var batch = thumbnail_windows.Batch.begin(1) orelse {
         slog.debug("Failed to begin raising the text overlay", .{});
         return;
@@ -137,6 +114,16 @@ fn raiseTextOverlay(hwnd: win32.HWND) void {
         return;
     }
     batch.end();
+}
+
+fn handleDpiChanged(own: OwnWindow, top_left: Point) void {
+    const thumbnail_set = app.currentThumbnailSet() orelse return;
+    const thumbnail = thumbnail_set.getThumbnailByWindow(own) orelse return;
+    thumbnail_set.resizeThumbnailIfNeeded(thumbnail, null);
+    thumbnail.moveTo(top_left.x, top_left.y, thumbnail.windows.clientSize());
+    thumbnail_set.renderThumbnail(thumbnail) catch |err| {
+        slog.err("Failed to render thumbnail after DPI change for '{s}': {}", .{ thumbnail.character_name, err });
+    };
 }
 
 fn handleThumbnailShiftClick(running: *app.App, source: WindowId) void {
