@@ -20,7 +20,6 @@ pub const Table = struct {
         self.dwords.deinit(allocator);
     }
 
-    /// Leaves the table empty on failure.
     pub fn refresh(self: *Table, allocator: std.mem.Allocator) !void {
         errdefer self.dwords.clearRetainingCapacity();
         for (0..TABLE_READ_ATTEMPTS) |_| {

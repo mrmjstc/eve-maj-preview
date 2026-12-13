@@ -1,4 +1,5 @@
 //! Playing one alert sound file to its end: Media Foundation and winmm on Windows, PulseAudio's paplay on Linux.
+const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
@@ -7,5 +8,20 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// `init` and `deinit` on the thread that plays; `play(io, allocator, path, volume_percent)` blocks until the sound ends.
-pub const SoundPlayer = impl.SoundPlayer;
+/// `init` and `deinit` on the thread that plays.
+pub const SoundPlayer = struct {
+    impl: impl.SoundPlayer,
+
+    pub fn init() !SoundPlayer {
+        return .{ .impl = try .init() };
+    }
+
+    pub fn deinit(self: *SoundPlayer) void {
+        self.impl.deinit();
+    }
+
+    /// Blocks until the sound ends.
+    pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
+        return self.impl.play(io, allocator, path, volume_percent);
+    }
+};

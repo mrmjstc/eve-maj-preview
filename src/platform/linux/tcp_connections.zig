@@ -32,7 +32,6 @@ pub const Table = struct {
         self.text.deinit(allocator);
     }
 
-    /// Leaves the table empty on failure.
     pub fn refresh(self: *Table, allocator: std.mem.Allocator) !void {
         self.connections.clearRetainingCapacity();
         errdefer self.connections.clearRetainingCapacity();

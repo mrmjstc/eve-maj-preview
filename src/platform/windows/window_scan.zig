@@ -36,7 +36,6 @@ pub const ProcessWatch = struct {
         if (self.minimize) |hook| _ = win32.UnhookWinEvent(hook);
     }
 
-    /// False leaves the caller to re-read titles itself.
     pub fn hearsRenames(self: ProcessWatch) bool {
         return self.name_change != null;
     }

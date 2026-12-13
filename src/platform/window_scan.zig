@@ -18,7 +18,30 @@ pub const MAX_PATH_LENGTH = impl.MAX_PATH_LENGTH;
 pub const MAX_DISPLAY_TITLE_LENGTH = impl.MAX_DISPLAY_TITLE_LENGTH;
 
 /// Hears one process's windows being renamed, minimized or closed, through setReports' functions.
-pub const ProcessWatch = impl.ProcessWatch;
+pub const ProcessWatch = struct {
+    impl: impl.ProcessWatch,
+
+    pub fn start(window: WindowId, process_id: u32) ProcessWatch {
+        return .{ .impl = .start(window, process_id) };
+    }
+
+    pub fn stop(self: ProcessWatch) void {
+        self.impl.stop();
+    }
+
+    /// False leaves the caller to re-read titles itself.
+    pub fn hearsRenames(self: ProcessWatch) bool {
+        return self.impl.hearsRenames();
+    }
+
+    pub fn hearsDestroys(self: ProcessWatch) bool {
+        return self.impl.hearsDestroys();
+    }
+
+    pub fn hearsMinimizes(self: ProcessWatch) bool {
+        return self.impl.hearsMinimizes();
+    }
+};
 
 /// Where a ProcessWatch reports, each with the window it's about.
 pub const Reports = struct {
