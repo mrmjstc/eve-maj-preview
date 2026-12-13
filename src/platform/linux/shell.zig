@@ -16,5 +16,5 @@ pub fn openFolder(_: std.mem.Allocator, path: []const u8) !void {
 fn xdgOpen(target: []const u8) !void {
     var buffer: [MAX_TARGET_SIZE]u8 = undefined;
     const terminated_target = try std.mem.printSentinel(&buffer, "{s}", .{target}, 0);
-    try detached_process.start(&[_:null]?[*:0]const u8{ "xdg-open", terminated_target.ptr });
+    try detached_process.start(&[_:null]?[*:0]const u8{ "xdg-open", terminated_target.ptr }, null);
 }

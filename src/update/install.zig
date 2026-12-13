@@ -4,7 +4,7 @@ const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
-const detached_process = @import("../platform/linux/detached_process.zig");
+const detached_start = @import("../platform/detached_start.zig");
 const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
 const events = @import("../events.zig");
@@ -23,7 +23,7 @@ const slog = log.Scoped("update");
 const UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{250B696E-4677-48C1-B75B-F8B810155B6D}_is1";
 const INSTALL_PATH_VALUE = "Inno Setup: App Path";
 /// installer/eve-maj-preview.iss waits for the app to exit, then starts it again for /relaunch=1.
-const INSTALLER_PARAMETERS = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /relaunch=1";
+const INSTALLER_ARGUMENTS = [_][:0]const u8{ "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1" };
 const PROGRESS_STEP_BYTES = 256 * 1024;
 const FILE_BUFFER_BYTES = 64 * 1024;
 
@@ -257,7 +257,7 @@ fn handOver(install: *Install, job: *Job) ?Failure {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;
             };
-            startUpdated(arena, executable_path, executable_dir_path) catch |err| {
+            detached_start.start(arena, executable_path, &.{arguments.AFTER_UPDATE}) catch |err| {
                 slog.err("Failed to start {s} after putting it in place: {}", .{ job.version, err });
                 return .restart;
             };
@@ -282,23 +282,8 @@ fn downloadAsset(install: *Install, job: *Job, session: *const http_client.Sessi
 }
 
 fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, installer_name: []const u8) !void {
-    if (builtin.os.tag != .windows) return error.MissingInstaller;
-    const staging_path = try arena.printSentinel("{s}\\{s}", .{ executable_dir_path, swap.STAGING_DIR }, 0);
-    const installer_path = try arena.printSentinel("{s}\\{s}", .{ staging_path, installer_name }, 0);
-    if (!win32.shellRun(installer_path, INSTALLER_PARAMETERS, staging_path)) {
-        slog.err("Failed to run '{s}': error {d}", .{ installer_path, win32.GetLastError() });
-        return error.ShellRunFailed;
-    }
-}
-
-fn startUpdated(arena: std.mem.Allocator, executable_path: []const u8, executable_dir_path: []const u8) !void {
-    const terminated_executable_path = try arena.dupeSentinel(u8, executable_path, 0);
-    if (builtin.os.tag != .windows) return detached_process.start(&[_:null]?[*:0]const u8{ terminated_executable_path.ptr, arguments.AFTER_UPDATE });
-    const terminated_dir_path = try arena.dupeSentinel(u8, executable_dir_path, 0);
-    if (!win32.shellRun(terminated_executable_path, arguments.AFTER_UPDATE, terminated_dir_path)) {
-        slog.err("Failed to run '{s}': error {d}", .{ executable_path, win32.GetLastError() });
-        return error.ShellRunFailed;
-    }
+    const installer_path = try Dir.path.join(arena, &.{ executable_dir_path, swap.STAGING_DIR, installer_name });
+    try detached_start.start(arena, installer_path, &INSTALLER_ARGUMENTS);
 }
 
 fn post(notify: Notify, command: usize) void {

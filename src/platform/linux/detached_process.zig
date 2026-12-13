@@ -4,9 +4,9 @@ const std = @import("std");
 // std.c declares execve alone, which doesn't search PATH.
 extern "c" fn execvp(file: [*:0]const u8, argv: [*:null]const ?[*:0]const u8) c_int;
 
-/// Starts `argv[0]`, found on PATH, in its own session; doesn't log.
-pub fn start(argv: [*:null]const ?[*:0]const u8) !void {
-    // The grandchild writes errno here if exec fails; close-on-exec gives the parent end-of-file once exec succeeds.
+/// Starts `argv[0]`, found on PATH, in its own session, from `working_dir` unless it's null; doesn't log.
+pub fn start(argv: [*:null]const ?[*:0]const u8, working_dir: ?[*:0]const u8) !void {
+    // The grandchild writes errno here if chdir or exec fails; close-on-exec gives the parent end-of-file once exec succeeds.
     var exec_error: [2]std.c.fd_t = undefined;
     if (std.c.pipe2(&exec_error, .{ .CLOEXEC = true }) != 0) return error.PipeFailed;
     defer _ = std.c.close(exec_error[0]);
@@ -30,7 +30,8 @@ pub fn start(argv: [*:null]const ?[*:0]const u8) !void {
             _ = std.c.setsid();
             // Otherwise the program's output lands in the app's terminal, and holds an ssh session open.
             for ([_]std.c.fd_t{ 0, 1, 2 }) |stream| _ = std.c.dup2(null_device, stream);
-            _ = execvp(argv[0].?, argv);
+            const has_changed_dir = if (working_dir) |dir| std.c.chdir(dir) == 0 else true;
+            if (has_changed_dir) _ = execvp(argv[0].?, argv);
             const code: c_int = std.c._errno().*;
             _ = std.c.write(exec_error[1], std.mem.asBytes(&code), @sizeOf(c_int));
             std.c._exit(127);

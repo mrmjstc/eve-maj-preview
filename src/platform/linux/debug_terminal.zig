@@ -93,5 +93,5 @@ fn launch(candidate: Launch, pipe_path: [:0]const u8) !void {
         argv[argument_count] = (argument orelse continue).ptr;
         argument_count += 1;
     }
-    try detached_process.start(&argv);
+    try detached_process.start(&argv, null);
 }

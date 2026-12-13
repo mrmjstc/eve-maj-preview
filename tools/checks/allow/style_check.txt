@@ -153,8 +153,7 @@ facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loo
 facade-reexport platform/panel_window.zig pub const Instance  # a native module handle, or void
 facade-reexport tray.zig pub const Owner  # a native window handle, or void
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
-backend-import update/install.zig platform/linux/  # stage 3: starting the new build goes through a facade
-os-branch update/install.zig builtin.os.tag  # stage 3: starting the new build goes through a facade
+os-branch update/install.zig builtin.os.tag  # stage 4: detectKind reads Inno Setup's registry record and picks the archive kind per OS
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 os-branch app.zig builtin.os.tag  # stage 4: capability constants and a requestQuit on the event loop
 os-branch control/focus.zig builtin.os.tag  # stage 4: capability constants; the foreground hook behind a facade
