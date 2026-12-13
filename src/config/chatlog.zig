@@ -1,8 +1,6 @@
 //! Chat and game log monitoring settings.
 const std = @import("std");
-const builtin = @import("builtin");
-const win32 = @import("../platform/win32.zig");
-const wine_documents = @import("../platform/linux/wine_documents.zig");
+const documents_folder = @import("../platform/documents_folder.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 const files = @import("files.zig");
@@ -73,12 +71,11 @@ pub const Chatlog = struct {
 
     /// Points each missing log folder at the Wine prefix process `process_id` logs into, once EVE has logged there; true if one changed.
     pub fn followClient(self: *Chatlog, allocator: std.mem.Allocator, io: std.Io, process_id: u32) !bool {
-        if (builtin.os.tag == .windows) return false;
-        const home = files.environmentVariable("HOME") orelse {
-            slog.warn("Failed to follow a client's log folders: HOME isn't set", .{});
+        const environ_map = files.environMap() orelse {
+            slog.warn("Failed to follow a client's log folders: the environment isn't loaded", .{});
             return false;
         };
-        const documents_dir = try wine_documents.findForProcess(allocator, process_id, home) orelse return false;
+        const documents_dir = try documents_folder.findForProcess(allocator, environ_map, process_id) orelse return false;
         defer allocator.free(documents_dir);
         const chatlog_changed = try followDir(allocator, io, &self.chatlog_dir, documents_dir, "Chatlogs");
         const gamelog_changed = try followDir(allocator, io, &self.gamelog_dir, documents_dir, "Gamelogs");
@@ -102,14 +99,13 @@ pub const Chatlog = struct {
     }
 };
 
-/// The Documents folder EVE logs into: Windows' own, or a Wine or Proton prefix's on Linux; null if HOME isn't set there.
+/// Null, logged, if it can't be found.
 fn eveDocumentsDir(allocator: std.mem.Allocator) !?[]u8 {
-    if (builtin.os.tag == .windows) return try documentsDir(allocator);
-    const home = files.environmentVariable("HOME") orelse {
-        slog.warn("Failed to find EVE's log folders: HOME isn't set", .{});
+    const environ_map = files.environMap() orelse {
+        slog.warn("Failed to find EVE's log folders: the environment isn't loaded", .{});
         return null;
     };
-    return try wine_documents.find(allocator, .{ .home = home, .wine_prefix = files.environmentVariable("WINEPREFIX"), .user = files.environmentVariable("USER") });
+    return documents_folder.find(allocator, environ_map);
 }
 
 fn isDirPresent(io: std.Io, path: []const u8) bool {
@@ -121,21 +117,9 @@ fn isDirPresent(io: std.Io, path: []const u8) bool {
     return true;
 }
 
-/// Asks the shell, since OneDrive can redirect Documents; EVE logs wherever this resolves.
-fn documentsDir(allocator: std.mem.Allocator) ![]u8 {
-    return win32.knownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| {
-        slog.warn("Failed to resolve the Documents folder, falling back to USERPROFILE\\Documents: {}", .{err});
-        const user_profile = files.environmentVariable("USERPROFILE") orelse {
-            slog.warn("Failed to read USERPROFILE", .{});
-            return error.MissingEnvironmentVariable;
-        };
-        return allocator.print("{s}\\Documents", .{user_profile});
-    };
-}
-
 /// On Windows, forward slashes, which older profiles saved, become backslashes; caller owns the result.
 fn expandDir(allocator: std.mem.Allocator, dir: []const u8) ![]u8 {
     const expanded = try files.expandEnvironmentVariables(allocator, dir);
-    if (builtin.os.tag == .windows) std.mem.replaceScalar(u8, expanded, '/', '\\');
+    std.mem.replaceScalar(u8, expanded, '/', std.Io.Dir.path.sep);
     return expanded;
 }
