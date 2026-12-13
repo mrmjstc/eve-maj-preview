@@ -3,7 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const window_event = @import("../platform/window_event.zig");
 const double_click_mod = @import("double_click.zig");
 const glyphs = @import("glyphs.zig");
@@ -15,7 +15,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 const Writer = panel_chrome.Writer;
 const WindowEvent = window_event.WindowEvent;

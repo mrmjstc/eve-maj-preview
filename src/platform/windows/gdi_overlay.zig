@@ -71,20 +71,30 @@ pub const OverlayBitmap = struct {
         _ = win32.DeleteDC(self.mem_dc);
     }
 
-    pub fn clear(self: *const OverlayBitmap) void {
-        @memset(self.pixels[0 .. self.width * self.height], 0);
-    }
-
-    /// Remade only when the size changes; leaves `slot.*` null, rather than a stale bitmap, if creation fails.
-    pub fn ensureSize(slot: *?OverlayBitmap, width: i32, height: i32) !*OverlayBitmap {
-        if (slot.*) |*existing| {
-            if (existing.width == @as(usize, @intCast(width)) and existing.height == @as(usize, @intCast(height))) return existing;
-        }
+    /// Compatible with the screen.
+    pub fn create(width: i32, height: i32) !OverlayBitmap {
         const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
         defer _ = win32.ReleaseDC(null, screen_dc);
-        if (slot.*) |existing| existing.deinit();
+        return init(screen_dc, width, height);
+    }
+
+    pub fn hasSize(self: *const OverlayBitmap, width: i32, height: i32) bool {
+        return self.width == @as(usize, @intCast(width)) and self.height == @as(usize, @intCast(height));
+    }
+
+    /// What windows/text.zig's Pen draws into.
+    pub fn textTarget(self: *const OverlayBitmap) win32.HDC {
+        return self.mem_dc;
+    }
+
+    /// For the hint box, which can't hold overlay_bitmap.zig's wrapper without an import cycle.
+    fn ensureSize(slot: *?OverlayBitmap, width: i32, height: i32) !*OverlayBitmap {
+        if (slot.*) |*existing| {
+            if (existing.hasSize(width, height)) return existing;
+            existing.deinit();
+        }
         slot.* = null;
-        slot.* = try init(screen_dc, width, height);
+        slot.* = try create(width, height);
         return &slot.*.?;
     }
 };

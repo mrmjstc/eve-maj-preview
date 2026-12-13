@@ -2,7 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const topmost = @import("../platform/windows/topmost.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
@@ -61,7 +61,7 @@ pub const DragOverlays = struct {
 const GhostOverlay = struct {
     allocator: std.mem.Allocator,
     hwnd: ?win32.HWND = null,
-    bitmap: ?gdi_overlay.OverlayBitmap = null,
+    bitmap: ?overlay_bitmap.OverlayBitmap = null,
     /// Set by show for the whole drag, so snapping needn't recompute it every mouse move; null while hidden.
     groups: ?[]GhostGroup = null,
 
@@ -141,7 +141,7 @@ const GhostOverlay = struct {
 
         const hwnd = self.hwnd.?;
 
-        const overlay = gdi_overlay.OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
+        const overlay = overlay_bitmap.OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
             slog.err("Failed to allocate ghost overlay bitmap: {}", .{err});
             return;
         };
@@ -151,7 +151,7 @@ const GhostOverlay = struct {
             slog.err("Failed to get font for ghost overlay: {}", .{err});
             return;
         };
-        var pen = thumbnail_windows.penFor(overlay);
+        var pen = overlay.pen();
         defer pen.deinit();
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
@@ -171,7 +171,7 @@ const GhostOverlay = struct {
             pixel_buffer.fixTextAlphaRect(overlay.canvas(), local_x, local_y, dimensions.width, dimensions.height);
         }
 
-        gdi_overlay.presentLayered(hwnd, overlay, 255);
+        gdi_overlay.presentLayered(hwnd, &overlay.impl, 255);
 
         _ = win32.ShowWindow(hwnd, win32.SW_SHOWNOACTIVATE);
     }

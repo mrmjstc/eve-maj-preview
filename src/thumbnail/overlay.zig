@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -176,7 +177,7 @@ const Placement = struct {
 
 pub const RenderCache = struct {
     /// Recreated only on resize.
-    bitmap: ?thumbnail_windows.OverlayBitmap = null,
+    bitmap: ?overlay_bitmap.OverlayBitmap = null,
     /// Skips redundant redraws; borrows the thumbnail's strings, so whatever frees one must null this.
     settings: ?RenderSettings = null,
     character_name: MeasuredText = .{},
@@ -377,7 +378,7 @@ pub fn renderThumbnailOverlay(font_cache: *FontCache, thumbnail: *ThumbnailWindo
 pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
     // Only the first: a live size edit resizes every thumbnail each frame.
     const is_first = cache.bitmap == null;
-    const overlay = try thumbnail_windows.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
+    const overlay = try overlay_bitmap.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
     if (is_first) slog.debug("Allocated overlay bitmap {}x{} for {s}", .{ settings.overlay_width, settings.overlay_height, thumbnail.character_name });
     overlay.clear();
 
@@ -390,9 +391,10 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
 
     const dpi = thumbnail.windows.dpi();
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
-    var pen = thumbnail_windows.penFor(overlay);
+    var pen = overlay.pen();
     defer pen.deinit();
-    var layout: Layout = .{ .pen = &pen, .width = overlay.width, .height = overlay.height };
+    const pixels = overlay.canvas();
+    var layout: Layout = .{ .pen = &pen, .width = pixels.width, .height = pixels.height };
 
     // Added in painting order: a later background covers an earlier overlapping one.
     try addCharacterName(&layout, fonts, cache, settings);

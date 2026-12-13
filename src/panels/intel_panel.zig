@@ -3,7 +3,7 @@ const std = @import("std");
 const clipboard = @import("../platform/clipboard.zig");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const history = @import("../notifications/history.zig");
@@ -26,7 +26,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
 const Box = box.Box;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Font = text_mod.Font;
 const Writer = panel_chrome.Writer;
 const slog = log.Scoped("intel_panel");

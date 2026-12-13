@@ -17,6 +17,6 @@ pub const Handler = struct {
 };
 
 /// `open(rect, handler)`: hidden over `rect` until `reveal` takes the keyboard; must stay put until `hide`.
-/// `present(bitmap)`: shows a thumbnail_windows.OverlayBitmap.
+/// `present(bitmap)`: shows an overlay_bitmap.OverlayBitmap.
 /// `setCursor(cursor)`: false if the cursor couldn't be shown.
 pub const RegionWindow = impl.RegionWindow;

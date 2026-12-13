@@ -1,7 +1,7 @@
 //! The Map Panel's names with their halos, each drawn once and kept as coverage to blend into later frames.
 const std = @import("std");
 const text = @import("../../platform/text.zig");
-const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const look = @import("look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const layout = @import("../../map/layout.zig");
@@ -9,7 +9,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const Font = text.Font;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const slog = log.Scoped("map_panel");
 
 /// Room round the text for its halo, and for a glyph reaching a pixel past its advance.
@@ -101,7 +101,7 @@ pub const LabelSprites = struct {
 
     fn rasterize(self: *LabelSprites, name: []const u8) !Sprite {
         const font = self.font orelse return error.MissingFont;
-        var measuring = thumbnail_windows.penFor(try self.scratchOfAtLeast(1, 1));
+        var measuring = (try self.scratchOfAtLeast(1, 1)).pen();
         defer measuring.deinit();
         const extent = measuring.measure(font, name);
         const width: usize = @intCast(extent.width + 2 * MARGIN);
@@ -122,9 +122,10 @@ pub const LabelSprites = struct {
         var current_width: usize = SCRATCH_WIDTH;
         var current_height: usize = SCRATCH_HEIGHT;
         if (self.scratch) |*scratch| {
-            if (scratch.width >= width and scratch.height >= height) return scratch;
-            current_width = scratch.width;
-            current_height = scratch.height;
+            const pixels = scratch.canvas();
+            if (pixels.width >= width and pixels.height >= height) return scratch;
+            current_width = pixels.width;
+            current_height = pixels.height;
         }
         return OverlayBitmap.ensureSize(&self.scratch, @intCast(@max(width, current_width)), @intCast(@max(height, current_height)));
     }
@@ -150,16 +151,17 @@ fn drawCoverage(scratch: *const OverlayBitmap, font: Font, name: []const u8, wid
         .light => 0,
         .dark => 0xFFFF_FFFF,
     };
-    for (0..height) |row| @memset(scratch.pixels[row * scratch.width ..][0..width], background);
+    const pixels = scratch.canvas();
+    for (0..height) |row| @memset(pixels.pixels[row * pixels.width ..][0..width], background);
 
-    var pen = thumbnail_windows.penFor(scratch);
+    var pen = scratch.pen();
     defer pen.deinit();
     pen.draw(font, name, MARGIN, MARGIN, ~background);
     pen.flush();
 
     for (0..height) |row| {
         for (0..width) |column| {
-            const green: u8 = @truncate(scratch.pixels[row * scratch.width + column] >> 8);
+            const green: u8 = @truncate(pixels.pixels[row * pixels.width + column] >> 8);
             coverage[row * width + column] = switch (curve) {
                 .light => green,
                 .dark => 255 - green,

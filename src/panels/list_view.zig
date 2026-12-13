@@ -5,7 +5,7 @@ const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const text_mod = @import("../platform/text.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
@@ -45,7 +45,7 @@ const WindowEvent = window_event.WindowEvent;
 const Line = list_look.Line;
 const Box = box.Box;
 const Font = text_mod.Font;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
 const slog = log.Scoped("list_view");
 

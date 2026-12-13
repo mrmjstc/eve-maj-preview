@@ -1,7 +1,7 @@
 //! A menu with two levels of submenu, drawn inside a panel as TrackPopupMenu needs a foreground the panels never take.
 const win32 = @import("../platform/win32.zig");
 const text_mod = @import("../platform/text.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const popup_look = @import("popup_look.zig");
@@ -10,7 +10,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 const Box = box.Box;
 const Font = text_mod.Font;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
 const PopupGrid = popup_look.PopupGrid;
 const PopupRow = popup_look.PopupRow;

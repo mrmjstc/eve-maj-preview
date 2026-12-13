@@ -2,7 +2,6 @@
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 const live_preview = @import("live_preview.zig");
-const text = @import("text.zig");
 
 const WindowId = window_id.WindowId;
 
@@ -24,8 +23,6 @@ pub const OwnWindow = impl.OwnWindow;
 pub const Pair = impl.Pair;
 /// `begin(pair_count)`: null if it couldn't start; `place` and `raise` false once it has failed, and `end` applies what's queued.
 pub const Batch = impl.Batch;
-/// The overlay's pixels between renders: `ensureSize`, `canvas`, `clear` and `deinit`.
-pub const OverlayBitmap = impl.OverlayBitmap;
 pub const WindowProcedures = impl.WindowProcedures;
 
 pub const CreateOptions = struct {
@@ -41,11 +38,6 @@ pub const CreateOptions = struct {
     /// What `sourceOf` gives back for either window; null for none.
     source: ?WindowId = null,
 };
-
-/// The pen that draws text into an OverlayBitmap.
-pub fn penFor(bitmap: *const OverlayBitmap) text.Pen {
-    return impl.penFor(bitmap);
-}
 
 /// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.
 pub fn sourceOf(window: OwnWindow) ?WindowId {

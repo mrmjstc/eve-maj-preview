@@ -3,12 +3,14 @@ const std = @import("std");
 const win32 = @import("../win32.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
 const window_event = @import("../window_event.zig");
 const log = @import("../../log.zig");
 
 const Cursor = region_window.Cursor;
 const Handler = region_window.Handler;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
 
@@ -67,9 +69,9 @@ pub const RegionWindow = struct {
         self.hwnd = created;
     }
 
-    pub fn present(self: *const RegionWindow, bitmap: *const gdi_overlay.OverlayBitmap) void {
+    pub fn present(self: *const RegionWindow, bitmap: *const OverlayBitmap) void {
         const hwnd = self.hwnd orelse return;
-        gdi_overlay.presentLayered(hwnd, bitmap, 255);
+        gdi_overlay.presentLayered(hwnd, &bitmap.impl, 255);
     }
 
     pub fn reveal(self: *const RegionWindow) void {

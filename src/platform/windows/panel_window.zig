@@ -4,12 +4,14 @@ const win32 = @import("../win32.zig");
 const focus_grant = @import("focus_grant.zig");
 const fonts = @import("../fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const overlay_bitmap = @import("../overlay_bitmap.zig");
 const text = @import("../text.zig");
 const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
 const log = @import("../../log.zig");
 
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
 
@@ -41,7 +43,7 @@ pub const PanelWindow = struct {
     font: text.CachedFont = .{},
     /// A smaller font for headers and secondary text; ensureSmallFont makes it.
     small_font: text.CachedFont = .{},
-    bitmap: ?gdi_overlay.OverlayBitmap = null,
+    bitmap: ?OverlayBitmap = null,
     /// The client width; -1 forces an overlay's resize on the first frame, and a normal window's owner keeps it from WM_SIZE.
     width: i32 = -1,
     /// The client height; like `width`.
@@ -219,20 +221,20 @@ pub const PanelWindow = struct {
     }
 
     /// Sizes the window and its bitmap to `width`×`height`, and returns the bitmap cleared for drawing.
-    pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*gdi_overlay.OverlayBitmap {
+    pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
         bitmap.clear();
         return bitmap;
     }
 
     /// Like beginFrame, filled with `argb` rather than cleared, for a panel whose background covers it all anyway.
-    pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*gdi_overlay.OverlayBitmap {
+    pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
-        @memset(bitmap.pixels[0 .. bitmap.width * bitmap.height], argb);
+        bitmap.fill(argb);
         return bitmap;
     }
 
-    fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*gdi_overlay.OverlayBitmap {
+    fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         if (self.native == null and (width != self.width or height != self.height)) {
             const z_order = self.zOrderOnMove();
             _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, 0, 0, width, height, z_order.flags | win32.SWP_NOMOVE | win32.SWP_NOACTIVATE);
@@ -240,7 +242,7 @@ pub const PanelWindow = struct {
             self.width = width;
             self.height = height;
         }
-        return gdi_overlay.OverlayBitmap.ensureSize(&self.bitmap, width, height);
+        return OverlayBitmap.ensureSize(&self.bitmap, width, height);
     }
 
     /// An overlay on top is raised again as it's moved or sized; anything else keeps its place.
@@ -262,7 +264,7 @@ pub const PanelWindow = struct {
             // WM_PAINT otherwise waits for an empty queue, which a moving mouse keeps from happening.
             _ = win32.UpdateWindow(self.hwnd);
         } else if (self.bitmap) |*bitmap| {
-            gdi_overlay.presentLayered(self.hwnd, bitmap, opacity);
+            gdi_overlay.presentLayered(self.hwnd, &bitmap.impl, opacity);
         }
         self.show();
     }
@@ -272,7 +274,7 @@ pub const PanelWindow = struct {
         var paint_info: win32.PAINTSTRUCT = undefined;
         const dc = win32.BeginPaint(self.hwnd, &paint_info) orelse return;
         defer _ = win32.EndPaint(self.hwnd, &paint_info);
-        const bitmap = if (self.bitmap) |*shown| shown else return;
+        const bitmap = if (self.bitmap) |*shown| &shown.impl else return;
         _ = win32.BitBlt(dc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.mem_dc, 0, 0, win32.SRCCOPY);
     }
 

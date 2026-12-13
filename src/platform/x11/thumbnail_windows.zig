@@ -8,17 +8,16 @@ const popup_window = @import("popup_window.zig");
 const ceiling = @import("ceiling.zig");
 const win32 = @import("../win32.zig");
 const monitor_id = @import("../monitor_id.zig");
-const text = @import("../text.zig");
+const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const window_id = @import("../window_id.zig");
-const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
-const Canvas = pixel_buffer.Canvas;
 const Connection = connection_mod.Connection;
 const CreateOptions = thumbnail_windows.CreateOptions;
 const MonitorId = monitor_id.MonitorId;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
@@ -155,10 +154,11 @@ pub const Pair = struct {
     /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity` through the compositor.
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XResizeWindow(connection.display, self.overlay.window, @intCast(bitmap.width), @intCast(bitmap.height));
+        const pixels = bitmap.canvas();
+        _ = xlib.XResizeWindow(connection.display, self.overlay.window, @intCast(pixels.width), @intCast(pixels.height));
         popup_window.setOpacity(connection, self.overlay.window, opacity);
         // Debug only, as it's per render; the last frame stays up until the next one.
-        self.overlay.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
+        self.overlay.present(connection, pixels) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
     }
 
     /// The desktop's, the same on every monitor.
@@ -215,39 +215,6 @@ pub const Batch = struct {
     }
 };
 
-/// Premultiplied ARGB, as pixel_buffer draws and the ARGB visual wants.
-pub const OverlayBitmap = struct {
-    pixels: []u32,
-    width: usize,
-    height: usize,
-
-    /// Remade only when the size changes; from the page allocator, as it's large and rarely remade.
-    pub fn ensureSize(slot: *?OverlayBitmap, width: i32, height: i32) !*OverlayBitmap {
-        const wanted_width: usize = @intCast(@max(width, 1));
-        const wanted_height: usize = @intCast(@max(height, 1));
-        if (slot.*) |*existing| {
-            if (existing.width == wanted_width and existing.height == wanted_height) return existing;
-        }
-        if (slot.*) |existing| existing.deinit();
-        slot.* = null;
-        const pixels = try std.heap.page_allocator.alloc(u32, wanted_width * wanted_height);
-        slot.* = .{ .pixels = pixels, .width = wanted_width, .height = wanted_height };
-        return &slot.*.?;
-    }
-
-    pub fn deinit(self: *const OverlayBitmap) void {
-        std.heap.page_allocator.free(self.pixels);
-    }
-
-    pub fn canvas(self: *const OverlayBitmap) Canvas {
-        return .{ .pixels = self.pixels.ptr, .width = self.width, .height = self.height };
-    }
-
-    pub fn clear(self: *const OverlayBitmap) void {
-        @memset(self.pixels, 0);
-    }
-};
-
 pub fn registerClasses(window_procedures: WindowProcedures) !void {
     _ = window_procedures;
 }
@@ -269,10 +236,6 @@ pub fn trackPointerLeave(window: OwnWindow) bool {
 
 pub fn idOf(window: OwnWindow) WindowId {
     return .fromInt(window);
-}
-
-pub fn penFor(bitmap: *const OverlayBitmap) text.Pen {
-    return .{ .impl = .init(bitmap.canvas()) };
 }
 
 fn currentConnection() !*Connection {

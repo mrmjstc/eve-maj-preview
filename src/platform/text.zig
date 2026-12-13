@@ -39,7 +39,7 @@ pub const CachedFont = struct {
     }
 };
 
-/// Made by thumbnail_windows.penFor for an overlay bitmap.
+/// Made by OverlayBitmap.pen.
 pub const Pen = struct {
     impl: impl.Pen,
 

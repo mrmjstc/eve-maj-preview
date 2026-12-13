@@ -2,7 +2,7 @@
 const std = @import("std");
 const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
-const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
@@ -44,7 +44,7 @@ const log = @import("../../log.zig");
 
 const Activity = activity_mod.Activity;
 const Font = panel_chrome.Font;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
 const Box = layout_mod.Box;
 const AvoidList = evestars.AvoidList;

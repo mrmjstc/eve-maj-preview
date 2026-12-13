@@ -3,18 +3,18 @@ const std = @import("std");
 const win32 = @import("../win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const monitor_id = @import("../monitor_id.zig");
-const text_mod = @import("../text.zig");
+const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const topmost = @import("topmost.zig");
 const window_id = @import("../window_id.zig");
 
 const CreateOptions = thumbnail_windows.CreateOptions;
 const MonitorId = monitor_id.MonitorId;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Size = thumbnail_windows.Size;
 const WindowId = window_id.WindowId;
 
 pub const OwnWindow = win32.HWND;
-pub const OverlayBitmap = gdi_overlay.OverlayBitmap;
 
 /// Shared by every pair, the thumbnails' and the hover zoom's.
 const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
@@ -165,7 +165,7 @@ pub const Pair = struct {
 
     /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity`.
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
-        gdi_overlay.presentLayered(self.overlay, bitmap, opacity);
+        gdi_overlay.presentLayered(self.overlay, &bitmap.impl, opacity);
     }
 
     /// Of the monitor the picture is on now.
@@ -262,10 +262,6 @@ pub fn trackPointerLeave(window: OwnWindow) bool {
 
 pub fn idOf(window: OwnWindow) WindowId {
     return .fromHwnd(window);
-}
-
-pub fn penFor(bitmap: *const OverlayBitmap) text_mod.Pen {
-    return .{ .impl = .init(bitmap.mem_dc) };
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

@@ -8,7 +8,7 @@ const clock = @import("../../platform/clock.zig");
 const fonts = @import("../../platform/fonts.zig");
 const region_window = @import("../../platform/region_window.zig");
 const text_mod = @import("../../platform/text.zig");
-const thumbnail_windows = @import("../../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
 const monitors = @import("../../layout/monitors.zig");
@@ -23,7 +23,7 @@ const log = @import("../../log.zig");
 
 const Box = box.Box;
 const Cursor = region_window.Cursor;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Pen = text_mod.Pen;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("region_select");
@@ -747,10 +747,10 @@ pub const Overlay = struct {
     fn redraw(self: *Overlay) void {
         const bitmap = if (self.bitmap) |*overlay| overlay else return;
         self.ensureTextFonts();
-        var pen = thumbnail_windows.penFor(bitmap);
+        var pen = bitmap.pen();
         defer pen.deinit();
 
-        pixel_buffer.fillRect(bitmap.canvas(), 0, 0, bitmap.width, bitmap.height, DIM_COLOR);
+        bitmap.fill(DIM_COLOR);
         for (self.session.other_regions[0..self.session.other_region_count]) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
 
         if (self.session.is_edit_mode) {

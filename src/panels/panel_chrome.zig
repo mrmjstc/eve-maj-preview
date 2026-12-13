@@ -3,7 +3,7 @@ const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
 const fonts_mod = @import("../platform/fonts.zig");
 const text_mod = @import("../platform/text.zig");
-const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const drawn_text = @import("drawn_text.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
@@ -17,7 +17,7 @@ const recorder = @import("../diagnostics/recorder.zig");
 const Box = box.Box;
 const Canvas = pixel_buffer.Canvas;
 const FontWeight = fonts_mod.FontWeight;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 
 /// What Writer.select takes, for callers that hold their own fonts.
@@ -101,7 +101,7 @@ pub const Writer = struct {
     font: ?Font = null,
 
     pub fn init(bitmap: *const OverlayBitmap) Writer {
-        return .{ .pen = thumbnail_windows.penFor(bitmap) };
+        return .{ .pen = bitmap.pen() };
     }
 
     /// Puts back the bitmap's own font, which can't be deleted while it's selected when the settings change it.

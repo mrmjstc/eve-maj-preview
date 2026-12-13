@@ -4,12 +4,12 @@ const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const argb_window = @import("argb_window.zig");
 const popup_window = @import("popup_window.zig");
-const thumbnail_windows = @import("thumbnail_windows.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
+const overlay_bitmap = @import("../overlay_bitmap.zig");
 const fonts = @import("../fonts.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const pointer_capture = @import("../pointer_capture.zig");
@@ -22,7 +22,7 @@ const log = @import("../../log.zig");
 const ArgbWindow = argb_window.ArgbWindow;
 const Mailbox = mailbox_mod.Mailbox;
 const ResizeEdge = window_manager.ResizeEdge;
-const OverlayBitmap = thumbnail_windows.OverlayBitmap;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
 
@@ -273,7 +273,7 @@ pub const PanelWindow = struct {
     /// Like beginFrame, filled with `argb` rather than cleared.
     pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
         const bitmap = try self.sizeFrame(width, height);
-        @memset(bitmap.pixels, argb);
+        bitmap.fill(argb);
         return bitmap;
     }
 
