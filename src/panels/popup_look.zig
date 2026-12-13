@@ -1,12 +1,12 @@
 //! Where the boxes panels draw over themselves go, and how they look: tooltips, menus and their submenus; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const glyphs = @import("glyphs.zig");
 const palette = @import("../palette.zig");
-const box_mod = @import("../util/box.zig");
 const fixed_text = @import("../util/fixed_text.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 const FixedText = fixed_text.FixedText;
 
 /// Around a tooltip's text, and how far it keeps from what it describes.
@@ -86,14 +86,14 @@ pub const PopupRow = struct {
 
 /// Rows over a panel, running on into more columns if the area is too short.
 pub const PopupGrid = struct {
-    box: Box,
+    box: Rect,
     row_count: usize,
     row_height: i32,
     column_width: i32,
     rows_per_column: i32,
 
     /// Beside `x`,`y`, like a tooltip; `row_height` must be above zero.
-    pub fn init(area: Box, x: i32, y: i32, row_count: usize, column_width: i32, row_height: i32) PopupGrid {
+    pub fn init(area: Rect, x: i32, y: i32, row_count: usize, column_width: i32, row_height: i32) PopupGrid {
         const shape = popupShape(area, row_count, column_width, row_height);
         const box = tooltipBox(area, x, y, shape.width, shape.height);
         return .{
@@ -106,13 +106,13 @@ pub const PopupGrid = struct {
     }
 
     /// Over `parent`'s right edge while there's room, else its left, with its first row at `row_top`; `row_height` must be above zero.
-    pub fn beside(area: Box, parent: Box, row_top: i32, row_count: usize, column_width: i32, row_height: i32) PopupGrid {
+    pub fn beside(area: Rect, parent: Rect, row_top: i32, row_count: usize, column_width: i32, row_height: i32) PopupGrid {
         const shape = popupShape(area, row_count, column_width, row_height);
         const right_left = parent.right - SUBMENU_OVERLAP;
         const wanted_left = if (right_left + shape.width <= area.right) right_left else parent.left + SUBMENU_OVERLAP - shape.width;
         const left = std.math.clamp(wanted_left, area.left, @max(area.left, area.right - shape.width));
         const top = std.math.clamp(row_top - POPUP_PADDING, area.top, @max(area.top, area.bottom - shape.height));
-        const box: Box = .{ .left = left, .top = top, .right = left + shape.width, .bottom = top + shape.height };
+        const box: Rect = .{ .left = left, .top = top, .right = left + shape.width, .bottom = top + shape.height };
         return .{
             .box = box,
             .row_count = row_count,
@@ -122,7 +122,7 @@ pub const PopupGrid = struct {
         };
     }
 
-    pub fn cell(self: PopupGrid, index: usize) Box {
+    pub fn cell(self: PopupGrid, index: usize) Rect {
         const signed_index: i32 = @intCast(index);
         const left = self.box.left + POPUP_PADDING + @divTrunc(signed_index, self.rows_per_column) * self.column_width;
         const top = self.box.top + POPUP_PADDING + @mod(signed_index, self.rows_per_column) * self.row_height;
@@ -156,7 +156,7 @@ pub fn titleInsetY(name_height: i32) i32 {
 }
 
 /// Beside `x`,`y` while there's room, else on the other side; always inside `area`.
-pub fn tooltipBox(area: Box, x: i32, y: i32, width: i32, height: i32) Box {
+pub fn tooltipBox(area: Rect, x: i32, y: i32, width: i32, height: i32) Rect {
     const beside = x + TOOLTIP_PADDING * 2 + width;
     const left = if (beside <= area.right) x + TOOLTIP_PADDING * 2 else x - TOOLTIP_PADDING * 2 - width;
     const below = y + TOOLTIP_PADDING + height;
@@ -167,14 +167,14 @@ pub fn tooltipBox(area: Box, x: i32, y: i32, width: i32, height: i32) Box {
 }
 
 /// A rounded box with a one-pixel border, as the dialog draws its tooltips, menus and cards.
-pub fn drawBorderedBox(canvas: pixel_buffer.Canvas, box: Box, radius: usize, fill: u32, border: u32) void {
+pub fn drawBorderedBox(canvas: pixel_buffer.Canvas, box: Rect, radius: usize, fill: u32, border: u32) void {
     if (box.right - box.left < 2 or box.bottom - box.top < 2) return;
     pixel_buffer.fillRoundedBox(canvas, box, radius, border);
     pixel_buffer.fillRoundedBox(canvas, box.inset(1), radius -| 1, fill);
 }
 
 /// A menu's or tooltip's box, as the dialog draws both.
-pub fn drawPopupBox(canvas: pixel_buffer.Canvas, box: Box) void {
+pub fn drawPopupBox(canvas: pixel_buffer.Canvas, box: Rect) void {
     drawBorderedBox(canvas, box, BOX_RADIUS, MENU_FILL, MENU_BORDER);
 }
 
@@ -188,7 +188,7 @@ pub fn drawSubmenuArrow(canvas: pixel_buffer.Canvas, right: i32, y: i32, arrow_c
     glyphs.draw(canvas, .chevron_right, right - CHEVRON_RIGHT_TIP, y - @divTrunc(glyphs.SIZE, 2), arrow_color);
 }
 
-fn popupShape(area: Box, row_count: usize, column_width: i32, row_height: i32) PopupShape {
+fn popupShape(area: Rect, row_count: usize, column_width: i32, row_height: i32) PopupShape {
     const signed_count: i32 = @intCast(@max(1, row_count));
     const rows_that_fit = @max(1, @divTrunc(area.bottom - area.top - 2 * POPUP_PADDING, row_height));
     const rows_per_column = @min(signed_count, rows_that_fit);
@@ -202,7 +202,7 @@ fn popupShape(area: Box, row_count: usize, column_width: i32, row_height: i32) P
 
 const testing = std.testing;
 
-const TEST_AREA: Box = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
+const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 test "a popup too tall for its area runs on into another column" {
     const grid: PopupGrid = .init(.{ .left = 0, .top = 0, .right = 400, .bottom = 100 }, 10, 10, 12, 120, 20);
@@ -226,14 +226,14 @@ test "a popup finds no row outside itself" {
 }
 
 test "a submenu opens over its parent's right edge, level with the row" {
-    const parent: Box = .{ .left = 100, .top = 100, .right = 220, .bottom = 200 };
+    const parent: Rect = .{ .left = 100, .top = 100, .right = 220, .bottom = 200 };
     const grid: PopupGrid = .beside(TEST_AREA, parent, 150, 3, 120, 20);
     try testing.expectEqual(parent.right - SUBMENU_OVERLAP, grid.box.left);
     try testing.expectEqual(150, grid.cell(0).top);
 }
 
 test "a submenu with no room on the right opens on the left, and stays inside the area" {
-    const parent: Box = .{ .left = 600, .top = 480, .right = 720, .bottom = 525 };
+    const parent: Rect = .{ .left = 600, .top = 480, .right = 720, .bottom = 525 };
     const grid: PopupGrid = .beside(TEST_AREA, parent, 500, 4, 120, 20);
     try testing.expectEqual(parent.left + SUBMENU_OVERLAP, grid.box.right);
     try testing.expect(grid.box.bottom <= TEST_AREA.bottom);

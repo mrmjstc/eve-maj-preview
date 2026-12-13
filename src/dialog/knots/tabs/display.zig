@@ -154,9 +154,7 @@ fn clientRatio(window: *Window) ?f32 {
             slog.debug("Failed to read a client's size to match its shape", .{});
             continue;
         };
-        const width = size.cx;
-        const height = size.cy;
-        if (width > 0 and height > 0) return @as(f32, @floatFromInt(width)) / @as(f32, @floatFromInt(height));
+        if (size.width > 0 and size.height > 0) return @as(f32, @floatFromInt(size.width)) / @as(f32, @floatFromInt(size.height));
     }
     return null;
 }

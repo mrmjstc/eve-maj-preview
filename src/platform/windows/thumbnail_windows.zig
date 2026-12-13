@@ -8,6 +8,7 @@ const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const topmost = @import("topmost.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const CreateOptions = thumbnail_windows.CreateOptions;
@@ -79,13 +80,13 @@ pub const Pair = struct {
         if (win32.isWindowVisible(self.overlay) != is_shown) topmost.show(self.overlay, show_command);
     }
 
-    pub fn showPictureAt(self: *const Pair, rect: win32.RECT) void {
-        _ = win32.SetWindowPos(self.picture, win32.HWND_TOPMOST, rect.left, rect.top, win32.rectWidth(rect), win32.rectHeight(rect), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+    pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
+        _ = win32.SetWindowPos(self.picture, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreCeiling();
     }
 
-    pub fn showOverlayAt(self: *const Pair, rect: win32.RECT) void {
-        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, rect.left, rect.top, win32.rectWidth(rect), win32.rectHeight(rect), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+    pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
+        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreCeiling();
         _ = win32.UpdateWindow(self.overlay);
     }
@@ -99,14 +100,14 @@ pub const Pair = struct {
         _ = win32.ShowWindow(self.picture, win32.SW_HIDE);
     }
 
-    pub fn screenRect(self: *const Pair) ?win32.RECT {
-        var rect: win32.RECT = undefined;
+    pub fn screenRect(self: *const Pair) ?geometry.Rect {
+        var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetWindowRect(self.picture, &rect))) return null;
         return rect;
     }
 
     pub fn clientSize(self: *const Pair) ?Size {
-        var rect: win32.RECT = undefined;
+        var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetClientRect(self.picture, &rect))) return null;
         return .{ .width = rect.right, .height = rect.bottom };
     }
@@ -263,7 +264,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
         win32.WM_ACTIVATE => handler.activated(.fromHwnd(hwnd)),
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
-            const suggested = win32.lparamToPtr(win32.RECT, lParam);
+            const suggested = win32.lparamToPtr(geometry.Rect, lParam);
             handler.dpi_changed(.fromHwnd(hwnd), .{ .x = suggested.left, .y = suggested.top });
             return 0;
         },
@@ -285,7 +286,7 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     const stored = win32.GetWindowLongPtrA(hwnd, win32.GWLP_USERDATA);
     if (stored == 0) return false;
     const color: u32 = @intCast(stored - 1);
-    var rect: win32.RECT = undefined;
+    var rect: geometry.Rect = undefined;
     const brush = win32.GetStockObject(win32.DC_BRUSH);
     if (!win32.toBool(win32.GetClientRect(hwnd, &rect)) or brush == null) {
         // Debug only, as it's per paint; the class's black brush is left to paint it.

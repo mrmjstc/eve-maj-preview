@@ -6,6 +6,7 @@ const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
@@ -28,7 +29,6 @@ const panel_section = @import("panel_section.zig");
 const template = @import("../notifications/template.zig");
 const stack = @import("../notifications/stack.zig");
 const roster_mod = @import("../clients/roster.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const laser_glyphs = @import("../activity/laser_glyphs.zig");
 const stat_text = @import("../activity/stat_text.zig");
@@ -43,7 +43,7 @@ const AutoColorStore = auto_colors_mod.AutoColorStore;
 const WindowId = window_id.WindowId;
 const WindowEvent = window_event.WindowEvent;
 const Line = list_look.Line;
-const Box = box.Box;
+const Rect = geometry.Rect;
 const Font = text_mod.Font;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
@@ -265,7 +265,7 @@ pub const ListWindow = struct {
     }
 
     /// The ⋯ button in screen pixels.
-    fn menuButton(self: *const ListWindow) ?Box {
+    fn menuButton(self: *const ListWindow) ?Rect {
         const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
         return panel_menu.screenBox(&self.panel, button);
     }
@@ -799,7 +799,7 @@ fn drawPill(canvas: pixel_buffer.Canvas, writer: *Writer, slot: Slot, text: []co
     if (room <= 0) return slot.right;
     const text_width = @min(writer.width(text), room);
     const left = slot.right - text_width - 2 * padding;
-    const pill: Box = .{ .left = left, .top = slot.y - 1, .right = left + text_width + 2 * padding, .bottom = slot.y + slot.text_height + 1 };
+    const pill: Rect = .{ .left = left, .top = slot.y - 1, .right = left + text_width + 2 * padding, .bottom = slot.y + slot.text_height + 1 };
     pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(colors.alert));
     pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(colors.alert, colors.chip));
     const lead_width = writer.drawFitted(text[0..lead.length], left + padding, slot.y, lead.color, text_width);

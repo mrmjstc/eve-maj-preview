@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
+const geometry = @import("util/geometry.zig");
 const rgba = @import("util/rgba.zig");
 const log = @import("log.zig");
 
@@ -48,7 +49,7 @@ pub fn close() void {
 
 fn createWindow(instance: win32.HINSTANCE) !win32.HWND {
     try Class.register(instance);
-    var work_area: win32.RECT = undefined;
+    var work_area: geometry.Rect = undefined;
     if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETWORKAREA, 0, &work_area, 0))) return error.GetWorkAreaFailed;
     const x = work_area.left + @divTrunc(work_area.right - work_area.left - MARK_SIZE, 2);
     const y = work_area.top + @divTrunc(work_area.bottom - work_area.top - MARK_SIZE, 2);
@@ -75,7 +76,7 @@ fn createWindow(instance: win32.HINSTANCE) !win32.HWND {
 }
 
 /// A null `position` keeps the window where it is; rows above the bottom `coloured_rows` are grey.
-fn present(hwnd: win32.HWND, position: ?win32.POINT, coloured_rows: u32) !void {
+fn present(hwnd: win32.HWND, position: ?geometry.Point, coloured_rows: u32) !void {
     const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
     defer _ = win32.ReleaseDC(null, screen_dc);
     // UpdateLayeredWindow keeps its own copy, so the bitmap goes once it's shown.
@@ -91,9 +92,9 @@ fn present(hwnd: win32.HWND, position: ?win32.POINT, coloured_rows: u32) !void {
     rgba.greyAboveBottom(pixels, MARK_SIZE, coloured_rows);
     rgba.toPremultipliedBgra(pixels);
 
-    var destination: win32.POINT = position orelse .{ .x = 0, .y = 0 };
-    var size: win32.SIZE = .{ .cx = MARK_SIZE, .cy = MARK_SIZE };
-    var source: win32.POINT = .{ .x = 0, .y = 0 };
+    var destination: geometry.Point = position orelse .{ .x = 0, .y = 0 };
+    var size: geometry.Size = .{ .width = MARK_SIZE, .height = MARK_SIZE };
+    var source: geometry.Point = .{ .x = 0, .y = 0 };
     const blend: win32.BLENDFUNCTION = .{
         .BlendOp = win32.AC_SRC_OVER,
         .BlendFlags = 0,

@@ -1,8 +1,8 @@
 //! Snapping a dragged window to screen edges, other thumbnails, panels and saved (ghost) positions.
-const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const geometry = @import("../util/geometry.zig");
 const set = @import("../thumbnail/set.zig");
 const monitors = @import("../layout/monitors.zig");
 const ghost_groups = @import("ghost_groups.zig");
@@ -70,8 +70,8 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
 }
 
 /// The bounds of the monitor nearest the centre of where the dragged window would land.
-fn monitorBoundsOf(drag: Drag) win32.RECT {
-    const center: win32.POINT = .{ .x = drag.x + @divTrunc(drag.width, 2), .y = drag.y + @divTrunc(drag.height, 2) };
+fn monitorBoundsOf(drag: Drag) geometry.Rect {
+    const center: geometry.Point = .{ .x = drag.x + @divTrunc(drag.width, 2), .y = drag.y + @divTrunc(drag.height, 2) };
     return monitors.monitorBounds(monitor_id.MonitorId.nearestTo(center)).bounds;
 }
 
@@ -92,7 +92,7 @@ fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, th
 /// Lines up against the visible panels on this thread, which owns every panel and thumbnail.
 fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) SnapPosition {
     var snap: snap_math.EdgeSnap = .init(drag.x, drag.y, drag.width, drag.height, threshold);
-    var buffer: [MAX_SNAPPED_PANELS]win32.RECT = undefined;
+    var buffer: [MAX_SNAPPED_PANELS]geometry.Rect = undefined;
     for (panel_window.shownBounds(drag.window, &buffer)) |other_rect| snap.toward(other_rect);
     return snap.position();
 }

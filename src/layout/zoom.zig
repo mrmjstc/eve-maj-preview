@@ -1,6 +1,6 @@
 //! Where a hover zoom goes: a thumbnail's rect scaled around an anchor and kept on its monitor.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 
 const TextPosition = types.TextPosition;
@@ -9,11 +9,11 @@ const TextPosition = types.TextPosition;
 const Halves = struct { x: i32, y: i32 };
 
 /// `base` scaled by `percent` so `anchor` stays put, shrunk (keeping its aspect) to fit `bounds`, then shifted inside them.
-pub fn zoomedRect(base: win32.RECT, percent: u16, anchor: TextPosition, bounds: win32.RECT) win32.RECT {
-    const base_width = win32.rectWidth(base);
-    const base_height = win32.rectHeight(base);
-    const bounds_width = win32.rectWidth(bounds);
-    const bounds_height = win32.rectHeight(bounds);
+pub fn zoomedRect(base: geometry.Rect, percent: u16, anchor: TextPosition, bounds: geometry.Rect) geometry.Rect {
+    const base_width = base.width();
+    const base_height = base.height();
+    const bounds_width = bounds.width();
+    const bounds_height = bounds.height();
     if (base_width <= 0 or base_height <= 0 or bounds_width <= 0 or bounds_height <= 0) return base;
 
     const fit_percent = @min(@divTrunc(bounds_width * 100, base_width), @divTrunc(bounds_height * 100, base_height));
@@ -45,9 +45,9 @@ fn anchorHalves(anchor: TextPosition) Halves {
 
 const testing = std.testing;
 
-const MONITOR: win32.RECT = .{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 };
+const MONITOR: geometry.Rect = .{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 };
 
-fn rect(left: i32, top: i32, width: i32, height: i32) win32.RECT {
+fn rect(left: i32, top: i32, width: i32, height: i32) geometry.Rect {
     return .{ .left = left, .top = top, .right = left + width, .bottom = top + height };
 }
 
@@ -73,6 +73,6 @@ test "a zoom bigger than the monitor shrinks to fit, keeping its aspect" {
 }
 
 test "a monitor not at the origin bounds the zoom" {
-    const second: win32.RECT = .{ .left = 1920, .top = -200, .right = 3840, .bottom = 880 };
+    const second: geometry.Rect = .{ .left = 1920, .top = -200, .right = 3840, .bottom = 880 };
     try testing.expectEqual(rect(1920, -200, 400, 200), zoomedRect(rect(1920, -200, 200, 100), 200, .center, second));
 }

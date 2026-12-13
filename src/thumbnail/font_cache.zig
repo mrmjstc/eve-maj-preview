@@ -1,7 +1,7 @@
 //! Thumbnail fonts cached per purpose and DPI.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const text = @import("../platform/text.zig");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const config = @import("../config.zig");
 
@@ -29,7 +29,7 @@ pub const FontCache = struct {
     /// For overlays not tied to one thumbnail window: ghost outlines, hint box, region-select label.
     pub fn characterNameFont(self: *FontCache, thumbnail_config: *const config.Thumbnail, dpi: u32) !Font {
         const style = &thumbnail_config.character_name_text.style;
-        return self.get(.main, dpi, style.font_name, win32.scalePixels(style.font_size, win32.dpiToScale(dpi)), style.font_weight);
+        return self.get(.main, dpi, style.font_name, geometry.scalePixels(style.font_size, geometry.dpiToScale(dpi)), style.font_weight);
     }
 
     /// Recreated only when its settings change; the cache owns the returned font, and logs a font it couldn't create.

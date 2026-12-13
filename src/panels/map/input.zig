@@ -1,6 +1,5 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
 const shell = @import("../../platform/shell.zig");
 const clipboard = @import("../../platform/clipboard.zig");
 const clock = @import("../../platform/clock.zig");
@@ -8,6 +7,7 @@ const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
 const window_id = @import("../../platform/window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
 const look = @import("look.zig");
@@ -180,10 +180,10 @@ fn onWheel(window: *MapPanelWindow, wheel: window_event.Wheel) bool {
     const point = window.panel.clientPoint(wheel.screen);
     const card_notches: i32 = @divTrunc(@as(i32, wheel.delta), window_event.WHEEL_NOTCH);
     if (window.state.wormhole_card) |*card| {
-        if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
+        if (card.box.containsPoint(point)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
     }
     if (window.state.pinned_card) |*card| {
-        if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.pinned_scroll, card_notches, window.state.pinned_entry_count);
+        if (card.box.containsPoint(point)) return scrollCard(card, &window.state.pinned_scroll, card_notches, window.state.pinned_entry_count);
     }
     const area = window.currentAreas().map;
     if (point.x < area.left or point.x >= area.right or point.y >= area.bottom) return false;
@@ -425,7 +425,7 @@ fn listedSystemAt(window: *const MapPanelWindow, hit: Hover) ?SystemIndex {
 }
 
 /// Selects `system` and opens its right-click menu beside `anchor`.
-fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex, anchor: win32.POINT) void {
+fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex, anchor: geometry.Point) void {
     window.state.focus_system = system;
     window.state.menu = .{ .system = system, .anchor = anchor };
     window.state.hover = .none;

@@ -3,13 +3,13 @@ const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const input_state = @import("../platform/input_state.zig");
 const panel_window = @import("../platform/panel_window.zig");
-const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("../drag/snapping.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
-const Point = window_event.Point;
+const Point = geometry.Point;
 const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
@@ -62,13 +62,13 @@ pub const PointerDrag = struct {
 /// The Map Panel's drag, from the press on its title bar until Windows' move loop ends; main thread only.
 pub const PanelDrag = struct {
     /// Where the left button went down on the drag handle, which Windows only starts moving once the cursor has left it.
-    press_cursor: ?win32.POINT = null,
+    press_cursor: ?Point = null,
     /// Moves are measured from here, since WM_MOVING's rect already holds earlier snaps.
-    anchor_cursor: win32.POINT = .{ .x = 0, .y = 0 },
+    anchor_cursor: Point = .{ .x = 0, .y = 0 },
     /// The window rect when the drag began.
-    anchor_rect: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    anchor_rect: geometry.Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     /// How far in from the window rect each side of the drawn frame sits; nonzero only for a normal window's invisible resize borders.
-    frame_inset: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    frame_inset: geometry.Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
 
     /// Measured from the press while the button is still down, so the panel keeps the cursor's grip, else from the cursor now, as a keyboard move is.
     fn begin(self: *PanelDrag, hwnd: win32.HWND) void {
@@ -93,11 +93,11 @@ pub const PanelDrag = struct {
     }
 
     /// Places it by the cursor's move since the drag began, not Windows' possibly already-snapped `rect`, then snaps the drawn frame.
-    fn place(self: *const PanelDrag, thumbnail_set: ?*const ThumbnailSet, hwnd: win32.HWND, rect: *win32.RECT) void {
+    fn place(self: *const PanelDrag, thumbnail_set: ?*const ThumbnailSet, hwnd: win32.HWND, rect: *geometry.Rect) void {
         const width = rect.right - rect.left;
         const height = rect.bottom - rect.top;
 
-        var cursor: win32.POINT = undefined;
+        var cursor: Point = undefined;
         if (!win32.toBool(win32.GetCursorPos(&cursor))) {
             slog.debug("Failed to get the cursor position while dragging a panel", .{});
             return;
@@ -140,7 +140,7 @@ pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSe
         },
         win32.WM_MOVING => {
             const dragging = panel_drag orelse return null;
-            dragging.place(thumbnail_set, hwnd, win32.lparamToPtr(win32.RECT, lParam));
+            dragging.place(thumbnail_set, hwnd, win32.lparamToPtr(geometry.Rect, lParam));
             return win32.TRUE;
         },
         win32.WM_ERASEBKGND => return win32.TRUE,

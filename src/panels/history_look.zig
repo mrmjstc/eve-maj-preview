@@ -1,6 +1,7 @@
 //! The History Panel's look, shared by the panel and the config dialog's preview: its sizes, category chips, row text, and which entries share a row; no I/O.
 const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const notification = @import("../notifications/notification.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
@@ -8,10 +9,9 @@ const history = @import("../notifications/history.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
-const box = @import("../util/box.zig");
 const color = @import("../util/color.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 
 pub const HEADER_TEXT = "Alerts";
 /// Between a row's name and its message, and its message and timestamp.
@@ -73,13 +73,13 @@ pub const Metrics = struct {
 /// Where the category chips sit.
 pub const ChipLayout = struct {
     /// In CATEGORY_ORDER.
-    boxes: [CATEGORY_COUNT]Box,
+    boxes: [CATEGORY_COUNT]Rect,
     /// Below the bar's divider, where the rows start.
     bottom: i32,
 
     pub fn categoryAt(self: *const ChipLayout, x: i32, y: i32) ?notification.Category {
         for (self.boxes, CATEGORY_ORDER) |chip, category| {
-            if (chip.containsPoint(x, y)) return category;
+            if (chip.containsPoint(.{ .x = x, .y = y })) return category;
         }
         return null;
     }

@@ -1,12 +1,12 @@
 //! Pixel drawing for thumbnail overlays: text placement, borders, and the exclusion and check mark overlays.
 const std = @import("std");
 const text_mod = @import("../platform/text.zig");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
-const box_mod = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
 const Font = text_mod.Font;
 const Pen = text_mod.Pen;
@@ -140,7 +140,7 @@ pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, tex
     const end_y = @min(start_y + text_height, canvas.height);
     const end_x = @min(start_x + text_width, canvas.width);
     if (end_x <= start_x or end_y <= start_y) return;
-    const box: Box = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
+    const box: Rect = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
     const free = freeCorners(i32, .{ box.left, box.top }, .{ box.right - box.left, box.bottom - box.top }, .{ @intCast(canvas.width), @intCast(canvas.height) });
     // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
     pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);

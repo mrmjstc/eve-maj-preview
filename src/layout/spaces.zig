@@ -1,6 +1,6 @@
 //! Which thumbnail space each character's thumbnail belongs to, and its cell within that space; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
 const strings = @import("../util/strings.zig");
@@ -51,7 +51,7 @@ const RankContext = struct {
     }
 };
 
-pub fn rect(space: *const ThumbnailSpace) ?win32.RECT {
+pub fn rect(space: *const ThumbnailSpace) ?geometry.Rect {
     const x = space.x orelse return null;
     const y = space.y orelse return null;
     const width = space.width orelse return null;
@@ -60,7 +60,7 @@ pub fn rect(space: *const ThumbnailSpace) ?win32.RECT {
 }
 
 /// The rectangle of a space that places thumbnails: enabled, with its region drawn.
-pub fn activeRect(space: *const ThumbnailSpace) ?win32.RECT {
+pub fn activeRect(space: *const ThumbnailSpace) ?geometry.Rect {
     if (!space.enabled) return null;
     return rect(space);
 }

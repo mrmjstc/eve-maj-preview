@@ -30,7 +30,7 @@ pub const Pen = struct {
     pub fn measure(self: *Pen, font: Font, text: []const u8) Size {
         self.select(font);
         const size = gdi_overlay.measureTextSizeUtf8(MAX_TEXT_LENGTH, self.dc, text);
-        return .{ .width = @max(0, size.cx), .height = @max(0, size.cy) };
+        return .{ .width = @max(0, size.width), .height = @max(0, size.height) };
     }
 
     pub fn draw(self: *Pen, font: Font, text: []const u8, left: i32, top: i32, argb: u32) void {

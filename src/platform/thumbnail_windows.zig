@@ -1,17 +1,17 @@
 //! The two windows that show one client, the live preview's and the text overlay's above it, and the moves that place many at once.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
 const live_preview = @import("live_preview.zig");
 const monitor_id = @import("monitor_id.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
+const geometry = @import("../util/geometry.zig");
 
 const MonitorId = monitor_id.MonitorId;
 const OwnWindow = window_id.OwnWindow;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
-const Point = window_event.Point;
+const Point = geometry.Point;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
@@ -90,12 +90,12 @@ pub const Pair = struct {
     }
 
     /// At the top of the topmost band.
-    pub fn showPictureAt(self: *const Pair, rect: win32.RECT) void {
+    pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
         self.impl.showPictureAt(rect);
     }
 
     /// Above the picture, once the overlay's first present is in place, so it never flashes up empty.
-    pub fn showOverlayAt(self: *const Pair, rect: win32.RECT) void {
+    pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
         self.impl.showOverlayAt(rect);
     }
 
@@ -109,7 +109,7 @@ pub const Pair = struct {
     }
 
     /// The picture's place on screen; null if it can't be read.
-    pub fn screenRect(self: *const Pair) ?win32.RECT {
+    pub fn screenRect(self: *const Pair) ?geometry.Rect {
         return self.impl.screenRect();
     }
 

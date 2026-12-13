@@ -1,10 +1,10 @@
 //! Owns the thumbnail for every tracked EVE client: keeps the set in step with Scout, shows which is focused and which are hidden, and renders them each tick.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -417,7 +417,7 @@ pub const ThumbnailSet = struct {
         var hasher: std.hash.Wyhash = .init(0);
         for (self.thumbnails.items) |*thumbnail| {
             // A failed read hashes as an empty rect, which only costs the dialog a redraw.
-            const rect: win32.RECT = thumbnail.windows.screenRect() orelse .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+            const rect: geometry.Rect = thumbnail.windows.screenRect() orelse .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
             hasher.update(std.mem.asBytes(&thumbnail.windows.pictureId()));
             hasher.update(std.mem.asBytes(&rect));
         }
@@ -611,7 +611,7 @@ pub const ThumbnailSet = struct {
         const name = eve_window.character_name;
         const monitor_placement = monitors.resolveMonitorPlacement(&self.config.display);
         const monitor_bounds = if (monitor_placement) |resolved| resolved.bounds else null;
-        const scale = win32.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
+        const scale = geometry.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
         const place = try arrange.newPlace(self, name, monitor_bounds, scale);
         const position = place.position;
         const size = place.size;

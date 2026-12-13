@@ -1,8 +1,8 @@
 //! Actions on EVE clients: minimizing, closing, and moving them to saved positions.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
 const animation = @import("animation.zig");
@@ -41,11 +41,11 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 /// Onto the title bar's monitor when that title bar would be off every screen, or its corner sits on a monitor of another scale.
 pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     // Inside the title bar, since saved corners include the invisible resize border and can sit just off a screen edge.
-    const probe: win32.POINT = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
+    const probe: geometry.Point = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
     const monitor = monitor_id.MonitorId.nearestTo(probe) orelse return position;
     const monitor_rect = monitor.rect() orelse return position;
     // The nearest monitor holds the probe unless it's off every screen.
-    if (!win32.rectContains(monitor_rect, probe)) return clampToRect(position, monitor_rect);
+    if (!monitor_rect.containsPoint(probe)) return clampToRect(position, monitor_rect);
 
     // Windows rescales a DPI-unaware window's position when its corner lands on a monitor of another scale.
     const corner_monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y }) orelse return position;
@@ -169,7 +169,7 @@ pub fn closeClient(eve_window: scout.EveWindow) bool {
     return true;
 }
 
-fn clampToRect(position: config_mod.Position, rect: win32.RECT) config_mod.Position {
+fn clampToRect(position: config_mod.Position, rect: geometry.Rect) config_mod.Position {
     const max_x = @max(rect.left, rect.right - SCREEN_EDGE_MARGIN);
     const max_y = @max(rect.top, rect.bottom - SCREEN_EDGE_MARGIN);
     return .{

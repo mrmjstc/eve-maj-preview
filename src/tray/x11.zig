@@ -4,7 +4,6 @@ const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
 const session_bus = @import("../platform/linux/session_bus.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -12,6 +11,7 @@ const ceiling = @import("../platform/x11/ceiling.zig");
 const text = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const app_mod = @import("../app.zig");
 const app_mark = @import("../app_mark.zig");
 const menu_mod = @import("menu.zig");
@@ -55,7 +55,7 @@ pub const Icon = struct {
     /// Null if it couldn't be unpacked, which leaves the icon blank.
     mark: ?app_mark.Mark,
     /// As the tray sizes it.
-    size: window_event.Size = .{ .width = START_SIZE, .height = START_SIZE },
+    size: geometry.Size = .{ .width = START_SIZE, .height = START_SIZE },
     bitmap: ?OverlayBitmap = null,
     /// The selection the screen's running tray owns, named for the screen's number.
     tray_selection: xlib.Atom,
@@ -186,7 +186,7 @@ pub const Icon = struct {
     }
 
     /// Over the monitor under `point`, with the menu beside it.
-    fn openMenu(self: *Icon, app: *App, point: win32.POINT) void {
+    fn openMenu(self: *Icon, app: *App, point: geometry.Point) void {
         self.closeMenu();
         self.menu = Menu.open(self, app, point) catch |err| {
             slog.err("Failed to open the tray menu: {}", .{err});
@@ -221,13 +221,13 @@ const Menu = struct {
     lit: ?popup_menu.Hit = null,
     popup: popup_menu.PopupMenu = .{},
     /// Where the menu opened, in the window's pixels.
-    anchor: win32.POINT,
+    anchor: geometry.Point,
     check_color: u32,
     title_font: text.CachedFont = .{},
     heading_font: text.CachedFont = .{},
     frame_count: u64 = 0,
 
-    fn open(icon: *Icon, app: *App, point: win32.POINT) !Menu {
+    fn open(icon: *Icon, app: *App, point: geometry.Point) !Menu {
         try panel_window.PanelClass(Menu, MENU_CLASS, handle).register({});
         const area = monitors.monitorBounds(monitor_id.MonitorId.nearestTo(point)).bounds;
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);

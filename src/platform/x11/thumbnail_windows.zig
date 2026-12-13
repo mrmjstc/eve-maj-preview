@@ -7,12 +7,12 @@ const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
 const ceiling = @import("ceiling.zig");
 const event_decoder = @import("event_decoder.zig");
-const win32 = @import("../win32.zig");
 const cursor = @import("../cursor.zig");
 const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
@@ -90,13 +90,13 @@ pub const Pair = struct {
         }
     }
 
-    pub fn showPictureAt(self: *const Pair, rect: win32.RECT) void {
+    pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XMoveResizeWindow(connection.display, self.picture, rect.left, rect.top, dimensionOf(rect.right - rect.left), dimensionOf(rect.bottom - rect.top));
         _ = xlib.XMapRaised(connection.display, self.picture);
     }
 
-    pub fn showOverlayAt(self: *const Pair, rect: win32.RECT) void {
+    pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XMoveResizeWindow(connection.display, self.overlay.window, rect.left, rect.top, dimensionOf(rect.right - rect.left), dimensionOf(rect.bottom - rect.top));
         _ = xlib.XMapRaised(connection.display, self.overlay.window);
@@ -113,14 +113,14 @@ pub const Pair = struct {
     }
 
     /// An override-redirect window's geometry is relative to the root, so it's already on screen.
-    pub fn screenRect(self: *const Pair) ?win32.RECT {
-        const geometry = geometryOf(self.picture) orelse return null;
-        return .{ .left = geometry.x, .top = geometry.y, .right = geometry.x + geometry.width, .bottom = geometry.y + geometry.height };
+    pub fn screenRect(self: *const Pair) ?geometry.Rect {
+        const picture = geometryOf(self.picture) orelse return null;
+        return .{ .left = picture.x, .top = picture.y, .right = picture.x + picture.width, .bottom = picture.y + picture.height };
     }
 
     pub fn clientSize(self: *const Pair) ?Size {
-        const geometry = geometryOf(self.picture) orelse return null;
-        return .{ .width = geometry.width, .height = geometry.height };
+        const picture = geometryOf(self.picture) orelse return null;
+        return .{ .width = picture.width, .height = picture.height };
     }
 
     pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {

@@ -162,10 +162,10 @@ test {
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/atomic_file.zig");
-    _ = @import("util/box.zig");
     _ = @import("util/color.zig");
     _ = @import("util/fixed_text.zig");
     _ = @import("util/format.zig");
+    _ = @import("util/geometry.zig");
     _ = @import("util/glob.zig");
     _ = @import("util/handoff.zig");
     _ = @import("util/pixel_buffer.zig");

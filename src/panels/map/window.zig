@@ -4,6 +4,7 @@ const clock = @import("../../platform/clock.zig");
 const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
 const window_id = @import("../../platform/window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
@@ -37,7 +38,7 @@ const scout = @import("../../clients/scout.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
-const Box = layout.Box;
+const Rect = geometry.Rect;
 const Campaigns = campaigns_mod.Campaigns;
 const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
@@ -442,7 +443,7 @@ pub const MapPanelWindow = struct {
 
     pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
         const client_size = self.panel.clientSize();
-        const bounds: Box = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
+        const bounds: Rect = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
         return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
@@ -683,7 +684,7 @@ pub const MapPanelWindow = struct {
     }
 
     /// After `layout` is built and the cards over it measured, as names keep clear of `covered`; timed names make room for `campaigns`.
-    fn ensureLabels(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: ?MapFonts, covered: []const Box, campaigns: ?*const Campaigns) void {
+    fn ensureLabels(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: ?MapFonts, covered: []const Rect, campaigns: ?*const Campaigns) void {
         const loaded = fonts orelse return;
         const node_count = self.state.layout.node_count;
         var has_timer: [layout.MAX_NODES]bool = @splat(false);
@@ -724,10 +725,10 @@ pub const MapPanelWindow = struct {
     }
 
     /// The cards, bars and controls over the map, once this render has measured them; `buffer` holds what's returned.
-    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, scene: Scene, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Box) []const Box {
+    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, scene: Scene, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
         const chrome = &self.state.chrome;
         const areas = painter.areas;
-        const fixed = [_]Box{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
+        const fixed = [_]Rect{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
         // The route card, the Pinned card, the Intel card, the wormhole card, the sov timer card and the legends' card come after these.
         comptime std.debug.assert(fixed.len + 6 <= layout.MAX_COVERED);
         @memcpy(buffer[0..fixed.len], &fixed);
@@ -860,7 +861,7 @@ pub const MapPanelWindow = struct {
         self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
-        var covered_buffer: [layout.MAX_COVERED]Box = undefined;
+        var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
         const covered = self.coveredBoxes(&painter, &writer, scene, fonts, &covered_buffer);
         if (self.revealPing(areas, covered, now_ms)) {
             self.ensureLayout(areas);
@@ -879,7 +880,7 @@ pub const MapPanelWindow = struct {
     }
 
     /// Pans a new ping out from under the cards, restarting its ripple there; whether the view moved.
-    fn revealPing(self: *MapPanelWindow, areas: look.Areas, covered: []const Box, now_ms: u64) bool {
+    fn revealPing(self: *MapPanelWindow, areas: look.Areas, covered: []const Rect, now_ms: u64) bool {
         const ping = if (self.state.ping) |*active| active else return false;
         if (ping.is_revealed) return false;
         ping.is_revealed = true;
@@ -937,7 +938,7 @@ fn measureChrome(writer: *Writer, fonts: MapFonts, areas: look.Areas, shown: Chr
 }
 
 /// Each of `Tab`'s names in a row across `header`, `selected` in semibold; leaves `writer` holding the chrome's name font.
-fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer: *Writer, fonts: MapFonts, header: Box, selected: Tab, boxes: []Box) void {
+fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer: *Writer, fonts: MapFonts, header: Rect, selected: Tab, boxes: []Rect) void {
     var left = header.left + look.INTEL_PADDING_X;
     for (std.enums.values(Tab), boxes) |each, *box| {
         writer.select(if (each == selected) fonts.semibold_font else fonts.chrome.name_font);

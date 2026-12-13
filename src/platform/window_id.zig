@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
+const geometry = @import("../util/geometry.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/window_id.zig"),
@@ -62,12 +63,12 @@ pub const WindowId = enum(usize) {
     }
 
     /// Where the whole window sits on screen, frame included; null if it can't be read.
-    pub fn frameRect(self: WindowId) ?win32.RECT {
+    pub fn frameRect(self: WindowId) ?geometry.Rect {
         return impl.frameRect(self);
     }
 
     /// Inside the frame, in pixels; null if it can't be read.
-    pub fn clientSize(self: WindowId) ?win32.SIZE {
+    pub fn clientSize(self: WindowId) ?geometry.Size {
         return impl.clientSize(self);
     }
 
@@ -87,7 +88,7 @@ pub const WindowId = enum(usize) {
     }
 
     /// Moves the frame's top-left without resizing, activating or restacking it.
-    pub fn moveTo(self: WindowId, top_left: win32.POINT) !void {
+    pub fn moveTo(self: WindowId, top_left: geometry.Point) !void {
         return impl.moveTo(self, top_left);
     }
 

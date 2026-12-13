@@ -1,8 +1,8 @@
 //! Draws the Map Panel's frame from what it shows; nothing here changes the map's state.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
 const clock = @import("../../platform/clock.zig");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
+const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
@@ -46,7 +46,7 @@ const Activity = activity_mod.Activity;
 const Font = panel_chrome.Font;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
-const Box = layout_mod.Box;
+const Rect = geometry.Rect;
 const AvoidList = evestars.AvoidList;
 const Kills = zkill.Kills;
 const LabelSprites = label_sprites_mod.LabelSprites;
@@ -93,8 +93,8 @@ pub const MapFonts = struct {
 
 /// Where a tooltip's parts go, measured once so sizing and drawing agree; offsets are from its box's corner.
 const TooltipShape = struct {
-    size: win32.POINT,
-    padding: win32.POINT,
+    size: geometry.Point,
+    padding: geometry.Point,
     rows_top: i32,
     row_height: i32,
     /// From a labelled line's left to its text; 0 without labels.
@@ -188,7 +188,7 @@ pub const Painter = struct {
     }
 
     /// Where the legends' card will go, so names can keep clear of it; null without one.
-    pub fn legendCard(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) ?Box {
+    pub fn legendCard(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) ?Rect {
         if (self.state.is_picking_region) return null;
         const paint = self.mapPaint(scene);
         var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
@@ -665,7 +665,7 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const area = self.areas.body;
         const layout = &self.state.layout;
-        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_REGIONS + marks.MAX_MARKS]Box = undefined;
+        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_REGIONS + marks.MAX_MARKS]Rect = undefined;
         var claims: layout_mod.Claims = .{ .area = area, .boxes = &taken };
         // Every name on the map, a region's and an exit's too, so no tag lands on one.
         const labels = .{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] };
@@ -1127,14 +1127,14 @@ pub const Painter = struct {
         }
         const area = self.areas.body;
         // Offset by the gaps the grid leaves, so the results open flush with the box's right edge just below it.
-        const anchor: win32.POINT = if (self.state.menu) |menu| menu.anchor else if (self.state.region_menu) |region_menu| region_menu.anchor else if (self.state.layers_menu) |layers_menu| layers_menu.anchor else .{
+        const anchor: geometry.Point = if (self.state.menu) |menu| menu.anchor else if (self.state.region_menu) |region_menu| region_menu.anchor else if (self.state.layers_menu) |layers_menu| layers_menu.anchor else .{
             .x = search_box.right + 2 * popup_look.TOOLTIP_PADDING,
             .y = search_box.bottom + look.SEARCH_RESULTS_GAP - popup_look.TOOLTIP_PADDING,
         };
         popup.draw(bitmap, fonts, area, anchor, options);
     }
 
-    fn hoverAnchor(self: *const Painter) win32.POINT {
+    fn hoverAnchor(self: *const Painter) geometry.Point {
         return switch (self.state.hover) {
             .node => |node| .{ .x = self.state.layout.nodes[node.toInt()].x, .y = self.state.layout.nodes[node.toInt()].y },
             .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index.toInt()].x, .y = self.state.layout.exits[exit_index.toInt()].y },
@@ -1185,7 +1185,7 @@ fn portalColor(target: layout_mod.PortalTarget) u32 {
 }
 
 /// Each legend as a section of one card, in the map's bottom left and above `avoid` where it would cover it.
-fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Box) void {
+fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) void {
     const card = legendBox(writer, legends, areas, text, avoid) orelse return;
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
     writer.flush();
@@ -1199,7 +1199,7 @@ fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const t
 }
 
 /// Bottom left, above `avoid` where they'd meet; null without legends, without room, or once `avoid` takes the bottom left itself.
-fn legendBox(writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Box) ?Box {
+fn legendBox(writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) ?Rect {
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
     var box_height: i32 = 0;
     for (legends) |*legend| box_height += legendHeight(legend, text, row_height);
@@ -1215,7 +1215,7 @@ fn legendBox(writer: *Writer, legends: []const text_mod.Legend, areas: look.Area
 }
 
 /// Its uppercase heading, its ramp, then its rows: a swatch, a name, and any value flush right.
-fn drawLegendSection(bitmap: *const OverlayBitmap, writer: *Writer, legend: *const text_mod.Legend, text: panel_chrome.Text, card: Box, top: i32, row_height: i32) void {
+fn drawLegendSection(bitmap: *const OverlayBitmap, writer: *Writer, legend: *const text_mod.Legend, text: panel_chrome.Text, card: Rect, top: i32, row_height: i32) void {
     const canvas = bitmap.canvas();
     const left = card.left + look.LEGEND_PADDING_X;
     const right = card.right - look.LEGEND_PADDING_X;
@@ -1289,7 +1289,7 @@ fn headingText(buffer: *[panel_chrome.MAX_TEXT_LENGTH]u8, legend: *const text_mo
 }
 
 /// Centred above `toggle_bar`.
-fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *const Destinations, areas: look.Areas, toggle_bar: Box, fonts: MapFonts) void {
+fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *const Destinations, areas: look.Areas, toggle_bar: Rect, fonts: MapFonts) void {
     const notice = if (destinations.notice) |*shown| shown else return;
     const tooltip = text_mod.noticeTooltip(notice);
     if (tooltip.line_count == 0) return;
@@ -1306,7 +1306,7 @@ fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *cons
 fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: MapFonts) TooltipShape {
     const text = fonts.chrome;
     const is_detailed = tooltip.isDetailed();
-    const padding: win32.POINT = if (is_detailed) .{
+    const padding: geometry.Point = if (is_detailed) .{
         .x = popup_look.TITLE_INSET_X,
         .y = popup_look.titleInsetY(text.name_height),
     } else .{ .x = popup_look.TOOLTIP_PADDING, .y = popup_look.TOOLTIP_PADDING };
@@ -1344,7 +1344,7 @@ fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: MapFon
     };
 }
 
-fn drawTextBox(bitmap: *const OverlayBitmap, writer: *Writer, tooltip: *const text_mod.Tooltip, box: Box, fonts: MapFonts, shape: TooltipShape) void {
+fn drawTextBox(bitmap: *const OverlayBitmap, writer: *Writer, tooltip: *const text_mod.Tooltip, box: Rect, fonts: MapFonts, shape: TooltipShape) void {
     const text = fonts.chrome;
     writer.flush();
     const canvas = bitmap.canvas();
@@ -1381,7 +1381,7 @@ fn tooltipTitleFont(tooltip: *const text_mod.Tooltip, fonts: MapFonts) Font {
     return if (tooltip.isDetailed()) fonts.semibold_font else fonts.chrome.name_font;
 }
 
-fn centredTop(box: Box, height: i32) i32 {
+fn centredTop(box: Rect, height: i32) i32 {
     return box.top + @divTrunc(box.bottom - box.top - height, 2);
 }
 

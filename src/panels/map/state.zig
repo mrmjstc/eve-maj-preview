@@ -1,5 +1,6 @@
 //! What the Map Panel shows and what's under the cursor, which its input changes and its painting reads; no I/O.
 const std = @import("std");
+const geometry = @import("../../util/geometry.zig");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const look = @import("look.zig");
@@ -218,40 +219,40 @@ pub const MapState = struct {
                 .nested => |row_index| .{ .nested_row = row_index },
             };
         }
-        if (areas.search_box.containsPoint(x, y)) return .search_box;
+        if (areas.search_box.containsPoint(.{ .x = x, .y = y })) return .search_box;
         if (self.isPopupOpen()) return .none;
-        if (self.chrome.title.containsPoint(x, y)) return .title;
+        if (self.chrome.title.containsPoint(.{ .x = x, .y = y })) return .title;
         if (self.chrome.segmentAt(x, y)) |segment| return .{ .metric = segment };
         if (self.chrome.spanAt(x, y)) |span| return .{ .span = span };
         if (self.chrome.toggleAt(x, y)) |toggle| return .{ .toggle = toggle };
         if (self.chrome.hasBarAt(x, y)) return .bar;
         if (areas.mapControlAt(x, y)) |control| return .{ .map_control = control };
         if (self.route_card) |*card| {
-            if (card.header.containsPoint(x, y)) return .route_header;
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .route_header;
             if (card.rowAt(x, y)) |row_index| return .{ .route_row = row_index };
-            if (card.box.containsPoint(x, y)) return .bar;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
         if (self.pinned_card) |*card| {
-            if (card.header.containsPoint(x, y)) return .pinned_header;
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .pinned_header;
             if (card.rowAt(x, y)) |row_index| return .{ .pinned_row = row_index };
-            if (card.box.containsPoint(x, y)) return .bar;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
         if (self.intel_card) |*card| {
             if (card.tabAt(x, y)) |tab| return .{ .card_tab = tab };
-            if (card.header.containsPoint(x, y)) return .intel_header;
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .intel_header;
             if (card.rowAt(x, y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
-            if (card.box.containsPoint(x, y)) return .bar;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
         if (self.wormhole_card) |*card| {
             if (card.tabAt(x, y)) |hub| return .{ .wormhole_tab = hub };
-            if (card.header.containsPoint(x, y)) return .wormhole_header;
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .wormhole_header;
             if (card.rowAt(x, y)) |row_index| return .{ .wormhole_row = row_index };
-            if (card.box.containsPoint(x, y)) return .bar;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
         if (self.timer_card) |*card| {
-            if (card.header.containsPoint(x, y)) return .timer_header;
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .timer_header;
             if (card.rowAt(x, y)) |row_index| return .{ .timer_row = row_index };
-            if (card.box.containsPoint(x, y)) return .bar;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
         if (self.is_picking_region) {
             const region = self.overview.regionAt(x, y) orelse return .none;
@@ -339,7 +340,7 @@ pub const MapState = struct {
 const testing = std.testing;
 
 /// A panel with no title bar, its body at the corner.
-const TEST_BOUNDS: layout_mod.Box = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };
+const TEST_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };
 const TEST_AREAS: look.Areas = .init(TEST_BOUNDS, 30, false);
 
 fn forgeState() MapState {

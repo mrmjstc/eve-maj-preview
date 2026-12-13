@@ -3,9 +3,9 @@ const xlib = @import("xlib.zig");
 const keysyms = @import("keysyms.zig");
 const pointer = @import("pointer.zig");
 const vk = @import("../virtual_keys.zig");
-const window_event = @import("../window_event.zig");
+const geometry = @import("../../util/geometry.zig");
 
-const Point = window_event.Point;
+const Point = geometry.Point;
 
 /// X11 has no system setting for it; GTK's default.
 const DOUBLE_CLICK_MS = 400;

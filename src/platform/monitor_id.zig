@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const win32 = @import("win32.zig");
 const window_id = @import("window_id.zig");
+const geometry = @import("../util/geometry.zig");
 
 const WindowId = window_id.WindowId;
 
@@ -53,7 +54,7 @@ pub const MonitorId = enum(usize) {
     }
 
     /// Every monitor together, in screen coordinates.
-    pub fn desktopRect() win32.RECT {
+    pub fn desktopRect() geometry.Rect {
         return impl.desktopRect();
     }
 
@@ -68,21 +69,21 @@ pub const MonitorId = enum(usize) {
     }
 
     /// The monitor containing `point`, or the closest one if it's off every screen.
-    pub fn nearestTo(point: win32.POINT) ?MonitorId {
+    pub fn nearestTo(point: geometry.Point) ?MonitorId {
         return impl.nearestTo(point);
     }
 
     /// Taskbar included; null if the lookup fails.
-    pub fn rect(self: MonitorId) ?win32.RECT {
+    pub fn rect(self: MonitorId) ?geometry.Rect {
         return impl.rect(self);
     }
 
     /// Without the taskbar or panels; null if the lookup fails.
-    pub fn workRect(self: MonitorId) ?win32.RECT {
+    pub fn workRect(self: MonitorId) ?geometry.Rect {
         return impl.workRect(self);
     }
 
-    /// Effective DPI, or USER_DEFAULT_SCREEN_DPI if the query fails; X11's is the desktop's, the same on every monitor.
+    /// Effective DPI, or geometry.DEFAULT_DPI if the query fails; X11's is the desktop's, the same on every monitor.
     pub fn dpi(self: MonitorId) u32 {
         return impl.dpi(self);
     }

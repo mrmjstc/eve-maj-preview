@@ -1,7 +1,7 @@
 //! What the keyboard and pointer hold right now, read from the OS rather than from a window's events.
 const builtin = @import("builtin");
 const vk = @import("virtual_keys.zig");
-const window_event = @import("window_event.zig");
+const geometry = @import("../util/geometry.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/input_state.zig"),
@@ -20,7 +20,7 @@ pub fn heldModifiers() u32 {
 }
 
 /// On the screen; null if the OS couldn't say.
-pub fn cursorPosition() ?window_event.Point {
+pub fn cursorPosition() ?geometry.Point {
     return impl.cursorPosition();
 }
 

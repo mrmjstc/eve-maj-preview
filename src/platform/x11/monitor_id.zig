@@ -1,8 +1,8 @@
 //! MonitorId's lookups, answered by XRandR's monitor list.
-const win32 = @import("../win32.zig");
 const monitor_id = @import("../monitor_id.zig");
 const window_id = @import("../window_id.zig");
 const displays = @import("displays.zig");
+const geometry = @import("../../util/geometry.zig");
 
 const MonitorId = monitor_id.MonitorId;
 const WindowId = window_id.WindowId;
@@ -13,15 +13,15 @@ pub fn forWindow(window: WindowId) ?MonitorId {
     return idOf(displays.forRect(displays.windowRect(window.toInt()) orelse return null) orelse return null);
 }
 
-pub fn nearestTo(point: win32.POINT) ?MonitorId {
+pub fn nearestTo(point: geometry.Point) ?MonitorId {
     return idOf(displays.forPoint(point) orelse return null);
 }
 
-pub fn rect(monitor: MonitorId) ?win32.RECT {
+pub fn rect(monitor: MonitorId) ?geometry.Rect {
     return (displays.find(monitor.toInt()) orelse return null).rect;
 }
 
-pub fn workRect(monitor: MonitorId) ?win32.RECT {
+pub fn workRect(monitor: MonitorId) ?geometry.Rect {
     return displays.workArea(rect(monitor) orelse return null);
 }
 
@@ -43,7 +43,7 @@ pub fn primary() ?MonitorId {
     return if (monitors.len > 0) idOf(monitors[0]) else null;
 }
 
-pub fn desktopRect() win32.RECT {
+pub fn desktopRect() geometry.Rect {
     return displays.screenRect();
 }
 

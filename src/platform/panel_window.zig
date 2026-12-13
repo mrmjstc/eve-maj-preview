@@ -7,11 +7,12 @@ const overlay_bitmap = @import("overlay_bitmap.zig");
 const text = @import("text.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
+const geometry = @import("../util/geometry.zig");
 
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const OwnWindow = window_id.OwnWindow;
-const Point = window_event.Point;
-const Size = window_event.Size;
+const Point = geometry.Point;
+const Size = geometry.Size;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
@@ -31,12 +32,12 @@ pub const PanelWindow = struct {
     impl: impl.PanelWindow,
 
     /// A borderless overlay at `rect`, hidden until its first present.
-    pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: win32.RECT, is_topmost: bool) !PanelWindow {
+    pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         return .{ .impl = try .init(allocator, instance, class_name, title, rect, is_topmost) };
     }
 
     /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws.
-    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
+    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         return .{ .impl = try .initNative(allocator, instance, class_name, title, client_rect, is_topmost) };
     }
 
@@ -174,12 +175,12 @@ pub const PanelWindow = struct {
     }
 
     /// On the screen; null, logged, if the window's position can't be read.
-    pub fn bounds(self: *const PanelWindow) ?win32.RECT {
+    pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         return self.impl.bounds();
     }
 
     /// Null, logged, if the window's position can't be read.
-    pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
+    pub fn topLeft(self: *const PanelWindow) ?Point {
         return self.impl.topLeft();
     }
 
@@ -235,9 +236,9 @@ pub const PanelWindow = struct {
         self.impl.setMinimumSize(width, height);
     }
 
-    /// Windows only: a normal window's WM_GETMINMAXINFO, holding it to setMinimumSize's size.
-    pub fn limitSize(self: *const PanelWindow, limits: *win32.MINMAXINFO) void {
-        self.impl.limitSize(limits);
+    /// setMinimumSize's size with Windows' frame around it, for WM_GETMINMAXINFO; null without a native frame.
+    pub fn minimumOuterSize(self: *const PanelWindow) ?geometry.Size {
+        return self.impl.minimumOuterSize();
     }
 
     /// Of the screen the window is on; null on X11, or if it can't be read, which the Windows backend logs.
@@ -252,7 +253,7 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
 }
 
 /// The shown panels' rects, but `except`'s, for snapping to them; as many as `buffer` holds.
-pub fn shownBounds(except: OwnWindow, buffer: []win32.RECT) []win32.RECT {
+pub fn shownBounds(except: OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
     return impl.shownBounds(except, buffer);
 }
 

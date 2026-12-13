@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config = @import("../config.zig");
 const log = @import("../log.zig");
 
@@ -10,11 +11,11 @@ const MonitorId = monitor_id.MonitorId;
 const slog = log.Scoped("monitors");
 
 pub const MonitorPlacement = struct {
-    bounds: win32.RECT,
+    bounds: geometry.Rect,
     monitor: MonitorId,
 };
 
-pub const MonitorBounds = struct { bounds: win32.RECT, monitor: ?MonitorId };
+pub const MonitorBounds = struct { bounds: geometry.Rect, monitor: ?MonitorId };
 
 /// Falls back to the primary monitor's bounds, with a null monitor, if the lookup fails.
 pub fn nearestMonitorBounds(window: window_id.OwnWindow) MonitorBounds {
@@ -32,14 +33,14 @@ pub fn dpiForMonitor(monitor: ?MonitorId) u32 {
 }
 
 /// Every monitor's full bounds, up to `buffer.len` of them, primary first; borrows from `buffer`.
-pub fn monitorRects(buffer: []win32.RECT) []win32.RECT {
+pub fn monitorRects(buffer: []geometry.Rect) []geometry.Rect {
     var found: [monitor_id.MAX_COUNT]MonitorId = undefined;
     const primary = MonitorId.primary();
     var count: usize = 0;
     for (MonitorId.list(&found)) |monitor| {
         if (count == buffer.len) break;
         buffer[count] = monitor.rect() orelse continue;
-        if (monitor == primary) std.mem.rotate(win32.RECT, buffer[0 .. count + 1], count);
+        if (monitor == primary) std.mem.rotate(geometry.Rect, buffer[0 .. count + 1], count);
         count += 1;
     }
     return buffer[0..count];
@@ -63,11 +64,11 @@ pub fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
 }
 
 /// The whole desktop, every monitor included, in screen coordinates.
-pub fn desktopRect() win32.RECT {
+pub fn desktopRect() geometry.Rect {
     return MonitorId.desktopRect();
 }
 
-fn primaryRect() win32.RECT {
+fn primaryRect() geometry.Rect {
     const primary = MonitorId.primary() orelse return desktopRect();
     return primary.rect() orelse desktopRect();
 }

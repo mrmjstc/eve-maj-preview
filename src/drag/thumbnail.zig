@@ -1,9 +1,8 @@
 //! Right-button drag of a thumbnail and its linked text overlay; holding Ctrl moves every thumbnail together.
-const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const pointer_capture = @import("../platform/pointer_capture.zig");
 const window_id = @import("../platform/window_id.zig");
-const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const set = @import("../thumbnail/set.zig");
 const snapping = @import("snapping.zig");
 const arrange = @import("../thumbnail/arrange.zig");
@@ -15,7 +14,7 @@ const ThumbnailSet = set.ThumbnailSet;
 const slog = log.Scoped("drag");
 
 /// `grab`: where the press landed in `window`, either of a thumbnail's windows.
-pub fn start(thumbnail_set: *ThumbnailSet, window: OwnWindow, grab: window_event.Point) void {
+pub fn start(thumbnail_set: *ThumbnailSet, window: OwnWindow, grab: geometry.Point) void {
     if (!thumbnail_set.config.interaction.enable_dragging or grabbedThumbnailIsPlaced(thumbnail_set, window)) return;
 
     thumbnail_set.hideHoverZoom();
@@ -82,8 +81,8 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
     const new_x = cursor.x - grab.offset_x;
     const new_y = cursor.y - grab.offset_y;
 
-    const width = win32.rectWidth(rect);
-    const height = win32.rectHeight(rect);
+    const width = rect.width();
+    const height = rect.height();
     const unsnapped: snapping.Drag = .{ .x = new_x, .y = new_y, .width = width, .height = height, .window = window };
 
     if (!input_state.isCtrlDown()) {

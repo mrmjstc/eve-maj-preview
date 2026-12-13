@@ -3,6 +3,7 @@ const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const history_mod = @import("../notifications/history.zig");
 const header_panel = @import("header_panel.zig");
@@ -16,7 +17,6 @@ const panel_lifecycle = @import("panel_lifecycle.zig");
 const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
-const box = @import("../util/box.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -141,7 +141,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         /// The ⋯ button in screen pixels.
-        fn menuButton(self: *const Self) ?box.Box {
+        fn menuButton(self: *const Self) ?geometry.Rect {
             const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
             return panel_menu.screenBox(&self.panel, button);
         }

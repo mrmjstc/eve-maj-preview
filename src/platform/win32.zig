@@ -1,5 +1,6 @@
 //! Win32 declarations and thin helpers over them; helpers report failure through their return value and leave logging to callers.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 
 pub const BOOL = c_int;
 pub const BYTE = u8;
@@ -177,10 +178,7 @@ pub const REG_OPTION_NON_VOLATILE: DWORD = 0;
 pub const ERROR_SUCCESS: LONG = 0;
 pub const ERROR_FILE_NOT_FOUND: LONG = 2;
 
-pub const POINT = extern struct {
-    x: LONG,
-    y: LONG,
-};
+pub const POINT = geometry.Point;
 
 pub const TME_LEAVE = 0x00000002;
 /// With TME_LEAVE, for WM_NCMOUSELEAVE instead.
@@ -224,20 +222,7 @@ pub const KBDLLHOOKSTRUCT = extern struct {
 pub const LLKHF_EXTENDED: DWORD = 0x01;
 /// nCode value meaning a WH_KEYBOARD_LL/WH_MOUSE_LL hook must process the event.
 pub const HC_ACTION: c_int = 0;
-pub const RECT = extern struct {
-    left: LONG,
-    top: LONG,
-    right: LONG,
-    bottom: LONG,
-};
-
-pub fn rectWidth(rect: RECT) LONG {
-    return rect.right - rect.left;
-}
-
-pub fn rectHeight(rect: RECT) LONG {
-    return rect.bottom - rect.top;
-}
+pub const RECT = geometry.Rect;
 
 /// The rectangle every monitor fits in, in physical pixels.
 pub fn virtualScreenRect() RECT {
@@ -246,36 +231,7 @@ pub fn virtualScreenRect() RECT {
     return .{ .left = left, .top = top, .right = left + GetSystemMetrics(SM_CXVIRTUALSCREEN), .bottom = top + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
 }
 
-pub fn rectCenter(rect: RECT) POINT {
-    return .{ .x = rect.left + @divTrunc(rectWidth(rect), 2), .y = rect.top + @divTrunc(rectHeight(rect), 2) };
-}
-
-/// Half-open like GDI: the left/top edges are inside, right/bottom aren't.
-pub fn rectContains(rect: RECT, point: POINT) bool {
-    return point.x >= rect.left and point.x < rect.right and point.y >= rect.top and point.y < rect.bottom;
-}
-
-pub fn clampRect(rect: RECT, bounds: RECT) RECT {
-    return .{
-        .left = std.math.clamp(rect.left, bounds.left, bounds.right),
-        .top = std.math.clamp(rect.top, bounds.top, bounds.bottom),
-        .right = std.math.clamp(rect.right, bounds.left, bounds.right),
-        .bottom = std.math.clamp(rect.bottom, bounds.top, bounds.bottom),
-    };
-}
-
-/// The logical DPI Windows scales everything else from.
-pub const USER_DEFAULT_SCREEN_DPI: u32 = 96;
-
-pub fn dpiToScale(dpi: u32) f32 {
-    return @as(f32, @floatFromInt(dpi)) / @as(f32, @floatFromInt(USER_DEFAULT_SCREEN_DPI));
-}
-
-/// From logical (96-DPI) pixels, rounded to nearest.
-pub fn scalePixels(value: i32, scale: f32) i32 {
-    if (scale == 1.0) return value;
-    return @intFromFloat(@round(@as(f32, @floatFromInt(value)) * scale));
-}
+pub const USER_DEFAULT_SCREEN_DPI = geometry.DEFAULT_DPI;
 
 pub const MSG = extern struct {
     hwnd: ?HWND,
@@ -1183,10 +1139,7 @@ pub const BLENDFUNCTION = extern struct {
     AlphaFormat: BYTE,
 };
 
-pub const SIZE = extern struct {
-    cx: LONG,
-    cy: LONG,
-};
+pub const SIZE = geometry.Size;
 
 pub const BITMAPINFOHEADER = extern struct {
     biSize: DWORD,

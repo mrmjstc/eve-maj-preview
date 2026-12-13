@@ -6,12 +6,12 @@ const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
-const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
@@ -43,11 +43,11 @@ pub const DialogWindow = struct {
     /// knots' window; null until attach.
     window: ?xlib.Window = null,
     /// Where it's moved once attached, as X11 has no hook to place it as it's made.
-    placement: ?win32.POINT = null,
+    placement: ?geometry.Point = null,
     /// For the window's timers; null until attach.
     mailbox: ?Mailbox = null,
     /// The size its corners were last rounded at, so a move doesn't round them again.
-    rounded_size: win32.SIZE = .{ .cx = 0, .cy = 0 },
+    rounded_size: geometry.Size = .{ .width = 0, .height = 0 },
     /// Whether roundCorners last rounded it rather than leaving it square.
     is_rounded: bool = false,
 
@@ -56,7 +56,7 @@ pub const DialogWindow = struct {
     }
 
     /// Always false, as the window is placed by attach.
-    pub fn beginPlacement(self: *DialogWindow, position: win32.POINT) bool {
+    pub fn beginPlacement(self: *DialogWindow, position: geometry.Point) bool {
         self.placement = position;
         return false;
     }
@@ -66,12 +66,12 @@ pub const DialogWindow = struct {
     }
 
     /// `raw_window` is an X window; without `position`, it goes where beginPlacement was given.
-    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?Mailbox) void {
+    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?geometry.Point, mailbox: ?Mailbox) void {
         g_window = self;
         self.window = raw_window;
         self.mailbox = mailbox;
         if (displays.windowRect(raw_window)) |rect| {
-            self.roundCorners(.{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) });
+            self.roundCorners(.{ .width = rect.width(), .height = rect.height() });
         } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
         const point = position orelse self.placement orelse return;
         self.placement = null;
@@ -149,14 +149,14 @@ pub const DialogWindow = struct {
             slog.warn("Failed to read the configuration window's size", .{});
             return;
         };
-        const width = win32.rectWidth(rect) + win32.scalePixels(change, win32.dpiToScale(displays.dpi()));
+        const width = rect.width() + geometry.scalePixels(change, geometry.dpiToScale(displays.dpi()));
         const bounds = if (displays.forRect(rect)) |monitor| monitor.rect else rect;
         const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-        _ = xlib.XMoveResizeWindow(connection.display, window, x, rect.top, @intCast(@max(width, 1)), @intCast(@max(win32.rectHeight(rect), 1)));
+        _ = xlib.XMoveResizeWindow(connection.display, window, x, rect.top, @intCast(@max(width, 1)), @intCast(@max(rect.height(), 1)));
         connection.flush();
     }
 
-    pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
+    pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         const window = self.window orelse return null;
         const rect = displays.windowRect(window) orelse {
             slog.warn("Failed to read the configuration window's position", .{});
@@ -171,8 +171,8 @@ pub const DialogWindow = struct {
         if (x_event.xany.window != window) return false;
         // Left for knots too, which sizes its swapchain on these.
         if (x_event.type == xlib.ConfigureNotify) {
-            const size: win32.SIZE = .{ .cx = x_event.xconfigure.width, .cy = x_event.xconfigure.height };
-            if (size.cx != self.rounded_size.cx or size.cy != self.rounded_size.cy) self.roundCorners(size);
+            const size: geometry.Size = .{ .width = x_event.xconfigure.width, .height = x_event.xconfigure.height };
+            if (size.width != self.rounded_size.width or size.height != self.rounded_size.height) self.roundCorners(size);
             return false;
         }
         if (x_event.type == xlib.PropertyNotify) {
@@ -192,12 +192,12 @@ pub const DialogWindow = struct {
     }
 
     /// Clipped like the panels' corners, as the window manager gives the frameless window none; maximized, it stays square.
-    fn roundCorners(self: *DialogWindow, size: win32.SIZE) void {
+    fn roundCorners(self: *DialogWindow, size: geometry.Size) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         self.rounded_size = size;
-        const scaled_radius = win32.scalePixels(CORNER_RADIUS, win32.dpiToScale(displays.dpi()));
-        const is_square = window_manager.isMaximized(connection, window) or size.cx < 2 * scaled_radius or size.cy < 2 * scaled_radius;
+        const scaled_radius = geometry.scalePixels(CORNER_RADIUS, geometry.dpiToScale(displays.dpi()));
+        const is_square = window_manager.isMaximized(connection, window) or size.width < 2 * scaled_radius or size.height < 2 * scaled_radius;
         const radius: usize = if (is_square) 0 else @intCast(std.math.clamp(scaled_radius, 0, MAX_CORNER_PIXELS));
         self.is_rounded = radius > 0;
 
@@ -205,13 +205,13 @@ pub const DialogWindow = struct {
         var rectangle_count: usize = 0;
         for (0..radius) |row| {
             const inset = pixel_buffer.cornerRowInset(radius, row);
-            const width: c_ushort = @intCast(size.cx - @as(i32, @intCast(2 * inset)));
+            const width: c_ushort = @intCast(size.width - @as(i32, @intCast(2 * inset)));
             rectangles[rectangle_count] = .{ .x = @intCast(inset), .y = @intCast(row), .width = width, .height = 1 };
-            rectangles[rectangle_count + 1] = .{ .x = @intCast(inset), .y = @intCast(size.cy - 1 - @as(i32, @intCast(row))), .width = width, .height = 1 };
+            rectangles[rectangle_count + 1] = .{ .x = @intCast(inset), .y = @intCast(size.height - 1 - @as(i32, @intCast(row))), .width = width, .height = 1 };
             rectangle_count += 2;
         }
-        const middle_height = size.cy - @as(i32, @intCast(2 * radius));
-        rectangles[rectangle_count] = .{ .x = 0, .y = @intCast(radius), .width = @intCast(size.cx), .height = @intCast(middle_height) };
+        const middle_height = size.height - @as(i32, @intCast(2 * radius));
+        rectangles[rectangle_count] = .{ .x = 0, .y = @intCast(radius), .width = @intCast(size.width), .height = @intCast(middle_height) };
         rectangle_count += 1;
 
         const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(rectangle_count));

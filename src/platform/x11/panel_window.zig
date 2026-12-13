@@ -9,7 +9,6 @@ const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
-const win32 = @import("../win32.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const fonts = @import("../fonts.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -18,6 +17,7 @@ const cursor = @import("../cursor.zig");
 const text = @import("../text.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
@@ -79,15 +79,15 @@ pub const PanelWindow = struct {
     height: i32 = -1,
     last_signature: ?u64 = null,
     /// Where the settings last put the panel, so a drag isn't undone by followPosition until the settings change.
-    placed: win32.POINT = .{ .x = 0, .y = 0 },
+    placed: geometry.Point = .{ .x = 0, .y = 0 },
     /// The last opacity shown, so it's only set again when it changes.
     opacity: u8 = 255,
     is_shown: bool = false,
     kind: argb_window.Kind = .popup,
     /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
-    settled: ?window_event.Size = null,
+    settled: ?geometry.Size = null,
 
-    pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: win32.RECT, is_topmost: bool) !PanelWindow {
+    pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const window: ArgbWindow = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.right - rect.left, .height = rect.bottom - rect.top }, title, .popup);
@@ -96,7 +96,7 @@ pub const PanelWindow = struct {
     }
 
     /// The window manager's, without its frame; `client_rect` is the whole window.
-    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
+    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const width = client_rect.right - client_rect.left;
@@ -132,7 +132,9 @@ pub const PanelWindow = struct {
         xlib.XSetWMNormalHints(connection.display, self.window.window, &hints);
     }
 
-    pub fn limitSize(_: *const PanelWindow, _: *win32.MINMAXINFO) void {}
+    pub fn minimumOuterSize(_: *const PanelWindow) ?geometry.Size {
+        return null;
+    }
 
     pub fn refreshHz(_: *const PanelWindow) ?u32 {
         return null;
@@ -294,14 +296,14 @@ pub const PanelWindow = struct {
     }
 
     /// A managed window's own, inside the window manager's.
-    pub fn bounds(self: *const PanelWindow) ?win32.RECT {
+    pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         return displays.windowRect(self.window.window) orelse {
             slog.warn("Failed to read the panel's position", .{});
             return null;
         };
     }
 
-    pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
+    pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
     }
@@ -323,7 +325,7 @@ pub const PanelWindow = struct {
         return .fromInt(self.window.window);
     }
 
-    pub fn clientPoint(self: *const PanelWindow, screen: window_event.Point) window_event.Point {
+    pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
         const top_left = self.topLeft() orelse return screen;
         return .{ .x = screen.x - top_left.x, .y = screen.y - top_left.y };
     }
@@ -476,7 +478,7 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     return true;
 }
 
-pub fn shownBounds(except: window_id.OwnWindow, buffer: []win32.RECT) []win32.RECT {
+pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
     var count: usize = 0;
     for (g_entries) |slot| {
         const entry = slot orelse continue;

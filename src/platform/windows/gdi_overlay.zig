@@ -4,6 +4,7 @@ const win32 = @import("../win32.zig");
 const fonts = @import("../fonts.zig");
 const gdi_fonts = @import("gdi_fonts.zig");
 const topmost = @import("topmost.zig");
+const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const selected_font = @import("../../util/selected_font.zig");
 const log = @import("../../log.zig");
@@ -155,7 +156,7 @@ pub const HintBox = struct {
         if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
     }
 
-    pub fn show(self: *HintBox, instance: win32.HINSTANCE, font: win32.HFONT, colors: Colors, line1: []const u8, line2: []const u8, bounds: win32.RECT) void {
+    pub fn show(self: *HintBox, instance: win32.HINSTANCE, font: win32.HFONT, colors: Colors, line1: []const u8, line2: []const u8, bounds: geometry.Rect) void {
         const measure_dc = win32.GetDC(null) orelse {
             slog.err("Failed to get the screen DC for the hint box", .{});
             return;
@@ -274,8 +275,8 @@ pub fn realizedFont(dc: win32.HDC, font: win32.HFONT) ?SelectedFont {
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.
 pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) void {
-    const window_size: win32.SIZE = .{ .cx = @intCast(bitmap.width), .cy = @intCast(bitmap.height) };
-    const source_point: win32.POINT = .{ .x = 0, .y = 0 };
+    const window_size: geometry.Size = .{ .width = @intCast(bitmap.width), .height = @intCast(bitmap.height) };
+    const source_point: geometry.Point = .{ .x = 0, .y = 0 };
     var blend: win32.BLENDFUNCTION = .{
         .BlendOp = win32.AC_SRC_OVER,
         .BlendFlags = 0,
@@ -328,10 +329,10 @@ pub fn WindowClass(comptime class_name: [*:0]const u8, comptime window_proc: win
 }
 
 /// UTF-8 text such as translated labels, cut to `buffer_size` bytes.
-pub fn measureTextSizeUtf8(comptime buffer_size: usize, dc: win32.HDC, text: []const u8) win32.SIZE {
+pub fn measureTextSizeUtf8(comptime buffer_size: usize, dc: win32.HDC, text: []const u8) geometry.Size {
     var wide: [buffer_size]u16 = undefined;
     const unit_count = toWide(buffer_size, text, &wide);
-    var size: win32.SIZE = .{ .cx = 0, .cy = 0 };
+    var size: geometry.Size = .{ .width = 0, .height = 0 };
     _ = win32.GetTextExtentPoint32W(dc, &wide, @intCast(unit_count), &size);
     return size;
 }
@@ -356,7 +357,7 @@ fn toWide(comptime buffer_size: usize, text: []const u8, out: *[buffer_size]u16)
 fn hintLineSize(dc: win32.HDC, text: []const u8) struct { width: usize, height: usize } {
     const size = measureTextSizeUtf8(HINT_TEXT_MAX_BYTES, dc, text);
     return .{
-        .width = @intCast(@max(0, size.cx) + HINT_LINE_PADDING_X * 2),
-        .height = @intCast(@max(0, size.cy) + HINT_LINE_PADDING_Y * 2),
+        .width = @intCast(@max(0, size.width) + HINT_LINE_PADDING_X * 2),
+        .height = @intCast(@max(0, size.height) + HINT_LINE_PADDING_Y * 2),
     };
 }

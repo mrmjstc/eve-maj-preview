@@ -2,6 +2,7 @@
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
+const geometry = @import("../util/geometry.zig");
 const win32_sim = @import("win32_sim.zig");
 const lines = @import("lines.zig");
 const log = @import("../log.zig");
@@ -122,7 +123,7 @@ fn paint(hwnd: win32.HWND) void {
     var paint_struct: win32.PAINTSTRUCT = undefined;
     const hdc = win32.BeginPaint(hwnd, &paint_struct) orelse return;
     defer _ = win32.EndPaint(hwnd, &paint_struct);
-    var rect: win32.RECT = undefined;
+    var rect: geometry.Rect = undefined;
     if (!win32.toBool(win32.GetClientRect(hwnd, &rect))) return;
     if (g_background) |brush| _ = win32_sim.FillRect(hdc, &rect, brush);
     _ = win32.SetBkMode(hdc, win32.TRANSPARENT);
@@ -133,14 +134,14 @@ fn paint(hwnd: win32.HWND) void {
     centeredText(hdc, rect, middle + STATE_DROP, g_state_font, if (g_is_logged_in) "Logged in" else "Logged out");
 }
 
-fn centeredText(hdc: win32.HDC, rect: win32.RECT, top: c_int, font: ?win32.HFONT, text: []const u8) void {
+fn centeredText(hdc: win32.HDC, rect: geometry.Rect, top: c_int, font: ?win32.HFONT, text: []const u8) void {
     const previous = if (font) |chosen| win32.SelectObject(hdc, chosen) else null;
     defer if (previous) |restored| {
         _ = win32.SelectObject(hdc, restored);
     };
-    var size: win32.SIZE = .{ .cx = 0, .cy = 0 };
+    var size: geometry.Size = .{ .width = 0, .height = 0 };
     _ = win32.GetTextExtentPoint32A(hdc, @ptrCast(text.ptr), @intCast(text.len), &size);
-    const left = @divTrunc(rect.left + rect.right - size.cx, 2);
+    const left = @divTrunc(rect.left + rect.right - size.width, 2);
     _ = win32.TextOutA(hdc, left, top, @ptrCast(text.ptr), @intCast(text.len));
 }
 

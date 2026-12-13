@@ -1,5 +1,6 @@
 //! The Map Panel's look: its sizes, colours, footer buttons, map markers, and where its parts sit; no I/O.
 const std = @import("std");
+const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const panels = @import("../../config/panels.zig");
 const list_look = @import("../list_look.zig");
@@ -18,7 +19,7 @@ const markers = @import("../../map/markers.zig");
 const color = @import("../../util/color.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
-const Box = layout.Box;
+const Rect = geometry.Rect;
 const MetricSegment = metric_segments.MetricSegment;
 const NodeIndex = layout.NodeIndex;
 const TrafficSpan = types.TrafficSpan;
@@ -235,7 +236,7 @@ const WARFARE_CALM_PERCENT = 35;
 /// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
 pub const WARFARE_RAMP = [_]u32{ color.mix(list_look.NAME, HEAT_NONE, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, HEAT_NONE, 67), list_look.NAME };
 
-const NO_BOX: Box = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+const NO_BOX: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
 pub const TOGGLE_ORDER = std.enums.values(Toggle);
 
@@ -264,24 +265,24 @@ pub const MapControl = enum { zoom_in, zoom_out, fit, always_on_top };
 /// Where the panel's parts sit, in its client area.
 pub const Areas = struct {
     /// The client area below the title bar.
-    body: Box,
+    body: Rect,
     /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the Intel card floats over it.
-    map: Box,
-    search_box: Box,
+    map: Rect,
+    search_box: Rect,
     /// The height of a bar, the search box and each map control.
     card_height: i32,
     /// As wide as the search box, which it sits under; 0 while the Intel card isn't shown.
     intel_width: i32,
 
     /// `bounds` is what the panel draws in; an upside-down one is taken as empty.
-    pub fn init(bounds: Box, card_height: i32, has_intel_card: bool) Areas {
-        const body: Box = .{ .left = bounds.left, .top = bounds.top, .right = bounds.right, .bottom = @max(bounds.top, bounds.bottom) };
+    pub fn init(bounds: Rect, card_height: i32, has_intel_card: bool) Areas {
+        const body: Rect = .{ .left = bounds.left, .top = bounds.top, .right = bounds.right, .bottom = @max(bounds.top, bounds.bottom) };
         const search_box = searchBox(body, card_height);
         const intel_width = if (has_intel_card) body.right - CARD_MARGIN - search_box.left else 0;
         // About as tall as the title card.
         const top = @min(body.bottom, body.top + CARD_MARGIN + card_height + CARD_GAP);
         const left = @min(body.right, body.left + 2 * CARD_MARGIN);
-        const map: Box = .{
+        const map: Rect = .{
             .left = left,
             .top = top,
             .right = @max(left, body.right - 2 * CARD_MARGIN),
@@ -291,7 +292,7 @@ pub const Areas = struct {
         return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .intel_width = intel_width };
     }
 
-    pub fn mapControlBox(self: Areas, control: MapControl) Box {
+    pub fn mapControlBox(self: Areas, control: MapControl) Rect {
         const right = self.body.right - CARD_MARGIN;
         const size = self.card_height;
         const from_bottom: i32 = switch (control) {
@@ -315,14 +316,14 @@ pub const Areas = struct {
         return self.mapControlBox(.always_on_top).top - CARD_GAP;
     }
 
-    pub fn zoomStack(self: Areas) Box {
+    pub fn zoomStack(self: Areas) Rect {
         const first = self.mapControlBox(.zoom_in);
         return .{ .left = first.left, .top = first.top, .right = first.right, .bottom = self.mapControlBox(.fit).bottom };
     }
 
     pub fn mapControlAt(self: Areas, x: i32, y: i32) ?MapControl {
         for (std.enums.values(MapControl)) |control| {
-            if (self.mapControlBox(control).containsPoint(x, y)) return control;
+            if (self.mapControlBox(control).containsPoint(.{ .x = x, .y = y })) return control;
         }
         return null;
     }
@@ -330,10 +331,10 @@ pub const Areas = struct {
 
 /// What drawing a card's frame needs, from an Intel or list card.
 const CardFrame = struct {
-    box: Box,
-    header: Box,
+    box: Rect,
+    header: Rect,
     /// Borrows from the card.
-    rows: []const Box,
+    rows: []const Rect,
     is_collapsed: bool,
 };
 
@@ -348,10 +349,10 @@ pub const CardShape = struct {
     is_collapsed: bool = false,
 
     /// Fills `rows` under the header; the box keeps one row's room while there are none.
-    fn layOut(self: CardShape, areas: Areas, rows: []Box) CardOutline {
+    fn layOut(self: CardShape, areas: Areas, rows: []Rect) CardOutline {
         const right = areas.body.right - CARD_MARGIN;
         const left = right - areas.intel_width;
-        const header: Box = .{ .left = left, .top = self.top, .right = right, .bottom = self.top + self.header_height };
+        const header: Rect = .{ .left = left, .top = self.top, .right = right, .bottom = self.top + self.header_height };
         for (rows, 0..) |*row, index| {
             const row_top = header.bottom + @as(i32, @intCast(index)) * self.row_height;
             row.* = .{ .left = left, .top = row_top, .right = right, .bottom = row_top + self.row_height };
@@ -365,22 +366,22 @@ pub const CardShape = struct {
 };
 
 const CardOutline = struct {
-    box: Box,
-    header: Box,
+    box: Rect,
+    header: Rect,
 };
 
 /// The Intel card, below the search box and clear of the map controls.
 pub const IntelCard = struct {
-    box: Box,
+    box: Rect,
     /// Pressing it collapses the card to just this, or opens it again.
-    header: Box,
+    header: Rect,
     /// By place in the map state's intel_rows or kill_rows, as `tab` says; only the first row_count are set.
-    rows: [MAX_INTEL_ROWS]Box = @splat(NO_BOX),
+    rows: [MAX_INTEL_ROWS]Rect = @splat(NO_BOX),
     row_count: usize = 0,
     is_collapsed: bool,
     tab: CardTab = .intel,
     /// Each tab's name in the header, by CardTab, while both can show; empty boxes otherwise.
-    tabs: [std.enums.values(CardTab).len]Box = @splat(NO_BOX),
+    tabs: [std.enums.values(CardTab).len]Rect = @splat(NO_BOX),
 
     /// How many rows fit above `bottom`, at least MIN_INTEL_ROWS so a short window still shows some, and at most MAX_INTEL_ROWS.
     pub fn capacity(top: i32, bottom: i32, header_height: i32, row_height: i32) usize {
@@ -401,7 +402,7 @@ pub const IntelCard = struct {
 
     pub fn tabAt(self: *const IntelCard, x: i32, y: i32) ?CardTab {
         for (std.enums.values(CardTab), self.tabs) |tab, box| {
-            if (box.containsPoint(x, y)) return tab;
+            if (box.containsPoint(.{ .x = x, .y = y })) return tab;
         }
         return null;
     }
@@ -416,7 +417,7 @@ pub const IntelCard = struct {
 
     pub fn rowAt(self: *const IntelCard, x: i32, y: i32) ?usize {
         for (self.rows[0..self.row_count], 0..) |row, index| {
-            if (row.containsPoint(x, y)) return index;
+            if (row.containsPoint(.{ .x = x, .y = y })) return index;
         }
         return null;
     }
@@ -424,17 +425,17 @@ pub const IntelCard = struct {
 
 /// A list in the right column, clear of the map controls; the pinned systems and Thera and Turnur scroll past what fits.
 pub const ListCard = struct {
-    box: Box,
+    box: Rect,
     /// Pressing it collapses the card to just this, or opens it again; on the route card it closes the card.
-    header: Box,
+    header: Rect,
     /// The rows showing, from the list's scroll on; only the first row_count are set.
-    rows: [MAX_LIST_ROWS]Box = @splat(NO_BOX),
+    rows: [MAX_LIST_ROWS]Rect = @splat(NO_BOX),
     row_count: usize = 0,
     /// How many rows fit, which the list scrolls by.
     visible_count: usize = 0,
     is_collapsed: bool,
     /// Each hub's name in the header, by Hub; unset on the other cards.
-    tabs: [std.enums.values(wormholes.Hub).len]Box = @splat(NO_BOX),
+    tabs: [std.enums.values(wormholes.Hub).len]Rect = @splat(NO_BOX),
 
     /// Down to `bottom`, as many rows as fit, at least one to say there are none.
     pub fn init(areas: Areas, shape: CardShape, bottom: i32) ListCard {
@@ -455,14 +456,14 @@ pub const ListCard = struct {
 
     pub fn tabAt(self: *const ListCard, x: i32, y: i32) ?wormholes.Hub {
         for (std.enums.values(wormholes.Hub), self.tabs) |hub, box| {
-            if (box.containsPoint(x, y)) return hub;
+            if (box.containsPoint(.{ .x = x, .y = y })) return hub;
         }
         return null;
     }
 
     pub fn rowAt(self: *const ListCard, x: i32, y: i32) ?usize {
         for (self.rows[0..self.row_count], 0..) |row, index| {
-            if (row.containsPoint(x, y)) return index;
+            if (row.containsPoint(.{ .x = x, .y = y })) return index;
         }
         return null;
     }
@@ -496,14 +497,14 @@ pub const ChromeText = struct {
 
 /// Where the cards sized to their text sit; empty until a render measures them.
 pub const Chrome = struct {
-    title: Box = NO_BOX,
-    metric_bar: Box = NO_BOX,
-    metrics: [metric_segments.SEGMENT_ORDER.len]Box = @splat(NO_BOX),
-    toggle_bar: Box = NO_BOX,
-    toggles: [TOGGLE_ORDER.len]Box = @splat(NO_BOX),
+    title: Rect = NO_BOX,
+    metric_bar: Rect = NO_BOX,
+    metrics: [metric_segments.SEGMENT_ORDER.len]Rect = @splat(NO_BOX),
+    toggle_bar: Rect = NO_BOX,
+    toggles: [TOGGLE_ORDER.len]Rect = @splat(NO_BOX),
     /// Right of the metric bar; empty while hidden.
-    span_bar: Box = NO_BOX,
-    spans: [SPAN_ORDER.len]Box = @splat(NO_BOX),
+    span_bar: Rect = NO_BOX,
+    spans: [SPAN_ORDER.len]Rect = @splat(NO_BOX),
 
     /// Both bottom bars centred, or kept left together where centring would meet the legends or crowd the zoom controls.
     pub fn init(areas: Areas, text: ChromeText) Chrome {
@@ -572,7 +573,7 @@ pub const Chrome = struct {
     }
 
     /// Around both bars along the bottom, which the legends keep clear of.
-    pub fn bottomBars(self: *const Chrome) Box {
+    pub fn bottomBars(self: *const Chrome) Rect {
         return .{
             .left = @min(self.metric_bar.left, self.toggle_bar.left),
             .top = self.toggle_bar.top,
@@ -583,28 +584,28 @@ pub const Chrome = struct {
 
     pub fn spanAt(self: *const Chrome, x: i32, y: i32) ?TrafficSpan {
         for (SPAN_ORDER, self.spans) |span, box| {
-            if (box.containsPoint(x, y)) return span;
+            if (box.containsPoint(.{ .x = x, .y = y })) return span;
         }
         return null;
     }
 
     pub fn segmentAt(self: *const Chrome, x: i32, y: i32) ?MetricSegment {
         for (metric_segments.SEGMENT_ORDER, self.metrics) |segment, box| {
-            if (box.containsPoint(x, y)) return segment;
+            if (box.containsPoint(.{ .x = x, .y = y })) return segment;
         }
         return null;
     }
 
     pub fn toggleAt(self: *const Chrome, x: i32, y: i32) ?Toggle {
         for (TOGGLE_ORDER, self.toggles) |toggle, box| {
-            if (box.containsPoint(x, y)) return toggle;
+            if (box.containsPoint(.{ .x = x, .y = y })) return toggle;
         }
         return null;
     }
 
     /// Over a bar's padding, which takes clicks so they don't fall through to the map.
     pub fn hasBarAt(self: *const Chrome, x: i32, y: i32) bool {
-        return self.metric_bar.containsPoint(x, y) or self.span_bar.containsPoint(x, y) or self.toggle_bar.containsPoint(x, y);
+        return self.metric_bar.containsPoint(.{ .x = x, .y = y }) or self.span_bar.containsPoint(.{ .x = x, .y = y }) or self.toggle_bar.containsPoint(.{ .x = x, .y = y });
     }
 
     /// Halfway between Follow and the toggle before it.
@@ -745,7 +746,7 @@ pub fn drawAreaCore(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask,
 }
 
 /// Dots that move with the map, so a drag shows even over an empty stretch.
-pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Box, view: layout.View) void {
+pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View) void {
     const start_x = area.left + @mod(@as(i32, @intFromFloat(view.pan_x)), GRID_SPACING);
     const start_y = area.top + @mod(@as(i32, @intFromFloat(view.pan_y)), GRID_SPACING);
     var y = start_y;
@@ -763,7 +764,7 @@ pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32) v
 }
 
 /// A card holding text, the Intel card or a legend, drawn like the bars so the map's controls match.
-pub fn drawCard(canvas: pixel_buffer.Canvas, box: Box) void {
+pub fn drawCard(canvas: pixel_buffer.Canvas, box: Rect) void {
     drawControl(canvas, box, CONTROL_FILL, null);
 }
 
@@ -773,25 +774,25 @@ pub fn drawDivider(canvas: pixel_buffer.Canvas, left: i32, right: i32, y: i32) v
 }
 
 /// The title, like the dialog's profile menu button; `accent` is set while it's hovered or its list is open.
-pub fn drawTitleCard(canvas: pixel_buffer.Canvas, box: Box, accent: ?u32) void {
+pub fn drawTitleCard(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void {
     drawControl(canvas, box, CONTROL_FILL, accent);
 }
 
 /// The search box, like the dialog's text fields; `accent` is set while it's hovered or has the keyboard.
-pub fn drawSearchCard(canvas: pixel_buffer.Canvas, box: Box, is_open: bool, accent: ?u32) void {
+pub fn drawSearchCard(canvas: pixel_buffer.Canvas, box: Rect, is_open: bool, accent: ?u32) void {
     drawControl(canvas, box, CONTROL_FILL, accent);
     const y = @divTrunc(box.top + box.bottom, 2);
     drawGlyphAt(canvas, .search, box.left + SEARCH_GLYPH_X, y, if (is_open) SEGMENT_TEXT else CARD_MUTED);
 }
 
 /// The always on top pin, like the dialog's icon buttons; `on_accent` is set while it's on and `hover_accent` while it's hovered.
-pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Box, on_accent: ?u32, hover_accent: ?u32) void {
+pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Rect, on_accent: ?u32, hover_accent: ?u32) void {
     drawControl(canvas, box, if (hover_accent != null) CONTROL_HOVER else CONTROL_FILL, hover_accent);
     drawMapControlGlyph(canvas, box, .always_on_top, on_accent orelse CARD_MUTED);
 }
 
 /// Layers gets two stacked sheets, lit while its menu is open; Follow a crosshair in the active client's colour, grey while it's off.
-pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Box, toggle: Toggle, is_on: bool, active_color: u32) void {
+pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is_on: bool, active_color: u32) void {
     const x = box.left + TOGGLE_PADDING_X + TOGGLE_MARK_X;
     const y = @divTrunc(box.top + box.bottom, 2);
     switch (toggle) {
@@ -801,7 +802,7 @@ pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Box, toggle: Toggle, is_
 }
 
 /// Between Follow and the toggles before it.
-pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, bar: Box, x: i32) void {
+pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, bar: Rect, x: i32) void {
     const inset = segmented.BAR_INSET + TOGGLE_DIVIDER_INSET;
     pixel_buffer.fillBox(canvas, .{ .left = x, .top = bar.top + inset, .right = x + 1, .bottom = bar.bottom - inset }, CONTROL_DIVIDER);
 }
@@ -826,7 +827,7 @@ pub fn drawZoomStack(canvas: pixel_buffer.Canvas, areas: Areas, hovered: ?MapCon
 /// A legend row's swatch, `line_height` tall around its middle: solid like a marker, or tinted inside a rim like an area.
 pub fn drawLegendSwatch(canvas: pixel_buffer.Canvas, left: i32, top: i32, line_height: i32, shade: u32, is_area: bool) void {
     const swatch_top = top + @divTrunc(line_height - LEGEND_SWATCH_SIZE, 2);
-    const swatch: Box = .{ .left = left, .top = swatch_top, .right = left + LEGEND_SWATCH_SIZE, .bottom = swatch_top + LEGEND_SWATCH_SIZE };
+    const swatch: Rect = .{ .left = left, .top = swatch_top, .right = left + LEGEND_SWATCH_SIZE, .bottom = swatch_top + LEGEND_SWATCH_SIZE };
     if (is_area) {
         popup_look.drawBorderedBox(canvas, swatch, LEGEND_SWATCH_RADIUS, color.mix(shade, CONTROL_FILL, LEGEND_AREA_TINT_PERCENT), shade);
     } else {
@@ -835,7 +836,7 @@ pub fn drawLegendSwatch(canvas: pixel_buffer.Canvas, left: i32, top: i32, line_h
 }
 
 /// Between the legend card's sections, at `y`, set in like the Intel card's.
-pub fn drawLegendDivider(canvas: pixel_buffer.Canvas, card: Box, y: i32) void {
+pub fn drawLegendDivider(canvas: pixel_buffer.Canvas, card: Rect, y: i32) void {
     drawDivider(canvas, card.left + ROW_INSET, card.right - ROW_INSET, y);
 }
 
@@ -857,7 +858,7 @@ pub fn clientTagOffset(reach: f32) i32 {
 }
 
 /// From just outside the rings `reach` around the marker at `x`,`y` to its tag's `box`.
-pub fn drawClientLead(canvas: pixel_buffer.Canvas, x: i32, y: i32, reach: f32, box: Box, tag_color: u32) void {
+pub fn drawClientLead(canvas: pixel_buffer.Canvas, x: i32, y: i32, reach: f32, box: Rect, tag_color: u32) void {
     const to_x = if (box.left > x) box.left else box.right - 1;
     const to_y = @divTrunc(box.top + box.bottom, 2);
     const delta_x: f32 = @floatFromInt(to_x - x);
@@ -870,7 +871,7 @@ pub fn drawClientLead(canvas: pixel_buffer.Canvas, x: i32, y: i32, reach: f32, b
 }
 
 /// Stepped up then down from beside the marker until its chip clears `taken`, as names mostly sit below; null when no step fits `area`.
-pub fn clientTagBox(area: Box, x: i32, y: i32, offset: i32, width: i32, height: i32, taken: []const Box) ?Box {
+pub fn clientTagBox(area: Rect, x: i32, y: i32, offset: i32, width: i32, height: i32, taken: []const Rect) ?Rect {
     const right_left = x + offset;
     const left = if (right_left + width <= area.right) right_left else x - offset - width;
     const centred_top = y - @divTrunc(height, 2);
@@ -878,7 +879,7 @@ pub fn clientTagBox(area: Box, x: i32, y: i32, offset: i32, width: i32, height: 
     for (0..2 * CLIENT_TAG_STEPS + 1) |attempt| {
         const distance: i32 = @intCast((attempt + 1) / 2);
         const top = if (attempt % 2 == 1) centred_top - distance * step else centred_top + distance * step;
-        const box: Box = .{ .left = left, .top = top, .right = left + width, .bottom = top + height };
+        const box: Rect = .{ .left = left, .top = top, .right = left + width, .bottom = top + height };
         if (!area.contains(box)) continue;
         if (!layout.chipBox(box).overlapsAny(taken)) return box;
     }
@@ -917,9 +918,9 @@ pub fn rippleAt(age_ms: u64) ?Ripple {
 }
 
 /// Pans a ping whose ring would reach under `covered` or off the panel to the map's middle left of the cards; null when it shows whole.
-pub fn revealedView(view: layout.View, areas: Areas, covered: []const Box, x: i32, y: i32) ?layout.View {
+pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i32, y: i32) ?layout.View {
     const reach: i32 = @intFromFloat(@ceil(RIPPLE_END_RADIUS * markerScale(view.zoom)));
-    const ring: Box = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
+    const ring: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
     if (!ring.overlapsAny(covered) and areas.body.contains(ring)) return null;
     const free_right = if (areas.intel_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
     const target_x = @divTrunc(areas.map.left + free_right, 2);
@@ -1013,7 +1014,7 @@ fn drawCardFrame(canvas: pixel_buffer.Canvas, card: CardFrame, hovered_row: ?usi
     if (!card.is_collapsed) drawDivider(canvas, inner_left, inner_right, card.header.bottom - 1);
 }
 
-fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Box, control: MapControl, glyph_color: u32) void {
+fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Rect, control: MapControl, glyph_color: u32) void {
     const glyph: glyphs.Glyph = switch (control) {
         .zoom_in => .add,
         .zoom_out => .minus,
@@ -1052,7 +1053,7 @@ fn drawPart(canvas: pixel_buffer.Canvas, from: [2]f32, unit_x: f32, unit_y: f32,
 }
 
 /// Top right, narrowing with the map's `body` so the map keeps room.
-fn searchBox(body: Box, card_height: i32) Box {
+fn searchBox(body: Rect, card_height: i32) Rect {
     const width = @min(SIDE_COLUMN_WIDTH, @divTrunc(body.right - body.left, 3));
     const right = body.right - CARD_MARGIN;
     const top = body.top + CARD_MARGIN;
@@ -1060,12 +1061,12 @@ fn searchBox(body: Box, card_height: i32) Box {
 }
 
 /// A lit row's fill: between `left` and `right`, and clear of the dividers above and below.
-fn rowHighlight(row: Box, left: i32, right: i32) Box {
+fn rowHighlight(row: Rect, left: i32, right: i32) Rect {
     return .{ .left = left, .top = row.top + 2, .right = right, .bottom = row.bottom - 3 };
 }
 
 /// Its border takes `accent` while lit, as the dialog's controls do on hover.
-fn drawControl(canvas: pixel_buffer.Canvas, box: Box, fill: u32, accent: ?u32) void {
+fn drawControl(canvas: pixel_buffer.Canvas, box: Rect, fill: u32, accent: ?u32) void {
     popup_look.drawBorderedBox(canvas, box, palette.RADIUS, fill, accent orelse CONTROL_BORDER);
 }
 
@@ -1089,10 +1090,10 @@ fn heatShare(value: u32, peak: u32) f32 {
 
 const testing = std.testing;
 
-const TEST_AREA: Box = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
+const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 /// A panel with no title bar, its body at the corner.
-fn sized(width: i32, height: i32) Box {
+fn sized(width: i32, height: i32) Rect {
     return .{ .left = 0, .top = 0, .right = width, .bottom = height };
 }
 
@@ -1155,7 +1156,7 @@ test "at the smallest window the cards keep clear of each other and the controls
 
 test "the map's body is the bounds it's given, and the map keeps clear of the top and bottom cards" {
     const areas: Areas = .init(sized(800, 600), 22, false);
-    try testing.expectEqual(Box{ .left = 0, .top = 0, .right = 800, .bottom = 600 }, areas.body);
+    try testing.expectEqual(Rect{ .left = 0, .top = 0, .right = 800, .bottom = 600 }, areas.body);
     try testing.expect(areas.map.top >= areas.search_box.bottom);
     try testing.expect(areas.map.bottom <= areas.body.bottom - CARD_MARGIN - 2 * areas.card_height - CARD_GAP);
 }
@@ -1283,7 +1284,7 @@ test "the toggle bar sits on the metric bar clear of the zoom controls, with Fol
     const areas: Areas = .init(sized(560, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
-    try testing.expectEqual(Box{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
+    try testing.expectEqual(Rect{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
     try testing.expect(chrome.toggle_bar.right <= areas.zoomStack().left - CARD_GAP);
     for (TOGGLE_ORDER, chrome.toggles) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
     const divider = chrome.toggleDividerX();
@@ -1362,7 +1363,7 @@ test "a client tag blocked beside its marker tries above before below" {
 
 test "a client tag keeps its chip's padding from a name, not just its text" {
     const beside = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    const name: Box = .{ .left = beside.left, .top = beside.bottom + 1, .right = beside.right, .bottom = beside.bottom + 15 };
+    const name: Rect = .{ .left = beside.left, .top = beside.bottom + 1, .right = beside.right, .bottom = beside.bottom + 15 };
     const moved = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{name}).?;
     try testing.expect(!std.meta.eql(moved, beside));
 }
@@ -1392,8 +1393,8 @@ test "a new pin's ripple spreads and fades once, then is gone" {
 
 test "a ping under the side cards pans left of them, and one in the clear stays put" {
     const areas: Areas = .init(sized(800, 600), 30, true);
-    const card: Box = .{ .left = areas.search_box.left, .top = areas.intelTop(), .right = areas.body.right - CARD_MARGIN, .bottom = 400 };
-    const covered = [_]Box{card};
+    const card: Rect = .{ .left = areas.search_box.left, .top = areas.intelTop(), .right = areas.body.right - CARD_MARGIN, .bottom = 400 };
+    const covered = [_]Rect{card};
     try testing.expectEqual(null, revealedView(.{}, areas, &covered, 200, 300));
     const moved = revealedView(.{}, areas, &covered, card.left + 20, 300).?;
     const moved_x = card.left + 20 + @as(i32, @intFromFloat(moved.pan_x));

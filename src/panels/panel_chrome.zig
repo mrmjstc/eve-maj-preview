@@ -4,17 +4,17 @@ const panel_window = @import("../platform/panel_window.zig");
 const fonts_mod = @import("../platform/fonts.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const geometry = @import("../util/geometry.zig");
 const drawn_text = @import("drawn_text.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const utf8 = @import("../util/utf8.zig");
 const recorder = @import("../diagnostics/recorder.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
 const FontWeight = fonts_mod.FontWeight;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
@@ -334,7 +334,7 @@ fn drawHeaderText(writer: *Writer, fonts: *const HeaderFonts, header: *const Hea
     return x;
 }
 
-fn drawGlyphIn(canvas: Canvas, glyph_box: Box, glyph: glyphs.Glyph, glyph_color: u32) void {
+fn drawGlyphIn(canvas: Canvas, glyph_box: Rect, glyph: glyphs.Glyph, glyph_color: u32) void {
     const inset = @divTrunc(panel_header.BUTTON_SIZE - glyphs.SIZE, 2);
     glyphs.draw(canvas, glyph, glyph_box.left + inset, glyph_box.top + inset, glyph_color);
 }

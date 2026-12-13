@@ -6,6 +6,7 @@ const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Cursor = region_window.Cursor;
@@ -36,12 +37,12 @@ pub const RegionWindow = struct {
     cursors: std.EnumArray(Cursor, ?win32.HCURSOR) = .initFill(null),
     is_class_registered: bool = false,
 
-    pub fn open(self: *RegionWindow, rect: win32.RECT, handler: Handler) !void {
+    pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
         const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         try self.registerClass(instance);
         self.handler = handler;
-        const width = win32.rectWidth(rect);
-        const height = win32.rectHeight(rect);
+        const width = rect.width();
+        const height = rect.height();
         if (self.hwnd) |hwnd| {
             _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, rect.left, rect.top, width, height, win32.SWP_NOACTIVATE);
             return;

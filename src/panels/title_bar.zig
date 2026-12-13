@@ -5,16 +5,16 @@ const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const double_click_mod = @import("double_click.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const app_mark = @import("../app_mark.zig");
 const palette = @import("../palette.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 const Writer = panel_chrome.Writer;
@@ -187,12 +187,12 @@ pub const TitleBar = struct {
 fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
     const frame_hit = panel_window.hitTestFrame(hwnd, wParam, lParam);
     if (frame_hit != win32.HTCLIENT) return frame_hit;
-    var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
+    var point: geometry.Point = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(hwnd, &point);
     if (point.y >= HEIGHT) return win32.HTCLIENT;
-    var client: win32.RECT = undefined;
+    var client: Rect = undefined;
     if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTCAPTION;
-    const button = buttonAt(client.right, .{ .x = point.x, .y = point.y }) orelse return win32.HTCAPTION;
+    const button = buttonAt(client.right, point) orelse return win32.HTCAPTION;
     return if (button == .maximize) win32.HTMAXBUTTON else win32.HTCLIENT;
 }
 
@@ -205,16 +205,16 @@ fn click(panel: *const PanelWindow, button: Button) void {
 }
 
 /// `width` is the window's client area's.
-fn buttonAt(width: i32, point: window_event.Point) ?Button {
+fn buttonAt(width: i32, point: geometry.Point) ?Button {
     if (point.y < 0 or point.y >= HEIGHT) return null;
     for (std.enums.values(Button)) |button| {
-        if (buttonBox(width, button).containsPoint(point.x, point.y)) return button;
+        if (buttonBox(width, button).containsPoint(point)) return button;
     }
     return null;
 }
 
 /// Flush with the bar's top and the window's right edge, close last.
-fn buttonBox(width: i32, button: Button) Box {
+fn buttonBox(width: i32, button: Button) Rect {
     const from_right: i32 = switch (button) {
         .minimize => 3,
         .maximize => 2,

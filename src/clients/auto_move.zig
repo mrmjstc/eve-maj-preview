@@ -1,8 +1,8 @@
 //! Moving clients to their saved window positions, then correcting them if EVE moves its window while it loads.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const actions = @import("actions.zig");
 const log = @import("../log.zig");
@@ -15,7 +15,7 @@ const PendingAutoMove = struct {
     target: config_mod.Position,
     last_move: clock.Ticks,
     remaining_check_count: u8,
-    last_seen_position: ?win32.POINT = null,
+    last_seen_position: ?geometry.Point = null,
 };
 
 pub const Verifier = struct {

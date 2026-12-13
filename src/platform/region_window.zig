@@ -1,8 +1,8 @@
 //! The region select's window: one over every monitor and above everything, that takes the keyboard and shows the cursor the overlay picks; a layered popup on Windows, an ARGB override-redirect window on X11.
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
 const window_event = @import("window_event.zig");
+const geometry = @import("../util/geometry.zig");
 
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 
@@ -24,7 +24,7 @@ pub const RegionWindow = struct {
     impl: impl.RegionWindow = .{},
 
     /// Hidden over `rect` until `reveal`; must stay put until `hide`.
-    pub fn open(self: *RegionWindow, rect: win32.RECT, handler: Handler) !void {
+    pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
         return self.impl.open(rect, handler);
     }
 

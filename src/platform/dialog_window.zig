@@ -1,11 +1,11 @@
 //! The configuration window as the OS sees it, around the window knots makes: its input routed to the host first, and its place, stacking, focus and timers; Win32 on Windows, X11 on Linux.
 const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
 const key_capture = @import("key_capture.zig");
 const mailbox_mod = @import("mailbox.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
+const geometry = @import("../util/geometry.zig");
 
 const Mailbox = mailbox_mod.Mailbox;
 const WindowId = window_id.WindowId;
@@ -43,7 +43,7 @@ pub const DialogWindow = struct {
     }
 
     /// Makes the window knots creates next start at `position`; false, logged, if it couldn't, so attach moves it there.
-    pub fn beginPlacement(self: *DialogWindow, position: win32.POINT) bool {
+    pub fn beginPlacement(self: *DialogWindow, position: geometry.Point) bool {
         return self.impl.beginPlacement(position);
     }
 
@@ -52,7 +52,7 @@ pub const DialogWindow = struct {
     }
 
     /// Once knots has made `raw_window`; `position` is where it goes when beginPlacement couldn't put it there, and `mailbox` where its timers run.
-    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?Mailbox) void {
+    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?geometry.Point, mailbox: ?Mailbox) void {
         self.impl.attach(raw_window, position, mailbox);
     }
 
@@ -106,7 +106,7 @@ pub const DialogWindow = struct {
     }
 
     /// Null, logged, if it can't be read.
-    pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
+    pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         return self.impl.topLeft();
     }
 };

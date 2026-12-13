@@ -2,6 +2,7 @@
 const win32 = @import("../win32.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Transition = window_id.Transition;
@@ -20,16 +21,16 @@ pub fn isMaximized(window: WindowId) bool {
     return win32.isWindowZoomed(window.toHwnd());
 }
 
-pub fn frameRect(window: WindowId) ?win32.RECT {
-    var rect: win32.RECT = undefined;
+pub fn frameRect(window: WindowId) ?geometry.Rect {
+    var rect: geometry.Rect = undefined;
     if (!win32.toBool(win32.GetWindowRect(window.toHwnd(), &rect))) return null;
     return rect;
 }
 
-pub fn clientSize(window: WindowId) ?win32.SIZE {
-    var rect: win32.RECT = undefined;
+pub fn clientSize(window: WindowId) ?geometry.Size {
+    var rect: geometry.Rect = undefined;
     if (!win32.toBool(win32.GetClientRect(window.toHwnd(), &rect))) return null;
-    return .{ .cx = win32.rectWidth(rect), .cy = win32.rectHeight(rect) };
+    return .{ .width = rect.width(), .height = rect.height() };
 }
 
 pub fn requestClose(window: WindowId) !void {
@@ -49,7 +50,7 @@ pub fn restore(window: WindowId, transition: Transition) !void {
     if (is_minimized and placement.flags & win32.WPF_RESTORETOMAXIMIZED != 0) show(hwnd, win32.SW_RESTORE, transition);
 }
 
-pub fn moveTo(window: WindowId, top_left: win32.POINT) !void {
+pub fn moveTo(window: WindowId, top_left: geometry.Point) !void {
     const flags = win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
     if (!win32.toBool(win32.SetWindowPos(window.toHwnd(), win32.HWND_NOTOPMOST, top_left.x, top_left.y, 0, 0, flags))) return error.MoveFailed;
 }

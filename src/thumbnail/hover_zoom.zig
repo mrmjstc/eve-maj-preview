@@ -1,10 +1,10 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
@@ -27,7 +27,7 @@ pub const HoverZoom = struct {
     /// The client being shown; null while hidden.
     source_window: ?window_id.WindowId = null,
     /// Screen rect of the zoom while shown.
-    rect: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    rect: geometry.Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     render_cache: overlay.RenderCache = .{},
 
     /// Cheap to repeat on every mouse move: does nothing while `thumbnail` is already shown.
@@ -55,7 +55,7 @@ pub const HoverZoom = struct {
         };
         const bounds = monitors.monitorBounds(thumbnail.windows.monitor()).bounds;
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
-        const size: window.Size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) };
+        const size: window.Size = .{ .width = rect.width(), .height = rect.height() };
 
         self.live_preview = LivePreview.start(windows.picture(), thumbnail.source_window, size) catch |err| {
             slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });
@@ -126,8 +126,8 @@ pub const HoverZoom = struct {
     /// Text keeps the thumbnail's font sizes; only the canvas grows.
     fn drawOverlay(self: *HoverZoom, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
         const windows = self.windows orelse return;
-        const width = win32.rectWidth(self.rect);
-        const height = win32.rectHeight(self.rect);
+        const width = self.rect.width();
+        const height = self.rect.height();
         var zoomed = settings;
         zoomed.overlay_width = width;
         zoomed.overlay_height = height;

@@ -1,11 +1,11 @@
 //! A window's input as panels and thumbnails handle it, which each OS's event_decoder.zig decodes.
+const geometry = @import("../util/geometry.zig");
+
+const Point = geometry.Point;
+const Size = geometry.Size;
+
 /// One wheel notch: Windows' WHEEL_DELTA, and each press of X11's buttons 4 and 5.
 pub const WHEEL_NOTCH = 120;
-
-/// In the window's own pixels.
-pub const Point = struct { x: i32, y: i32 };
-
-pub const Size = struct { width: i32, height: i32 };
 
 pub const Wheel = struct {
     /// On the screen, not in the window, as Windows reports it.
@@ -14,6 +14,7 @@ pub const Wheel = struct {
     delta: i16,
 };
 
+/// Points are in the window's own pixels unless a field says otherwise.
 pub const WindowEvent = union(enum) {
     pointer_move: Point,
     /// The pointer left the window, once PanelWindow.trackPointerLeave asked to be told.

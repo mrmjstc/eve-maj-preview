@@ -2,12 +2,12 @@
 const std = @import("std");
 const knots = @import("knots");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
 const dialog_window = @import("../../platform/dialog_window.zig");
 const file_picker = @import("../../platform/file_picker.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const update = @import("../../update.zig");
@@ -49,7 +49,7 @@ const slog = log.Scoped("dialog_knots");
 const WINDOW_TITLE = "EVE-Maj Preview Settings";
 /// In logical pixels, like designWidth's; knots has no zoom yet.
 const DESIGN_HEIGHT = 990;
-const DEFAULT_POSITION: win32.POINT = .{ .x = 20, .y = 20 };
+const DEFAULT_POSITION: geometry.Point = .{ .x = 20, .y = 20 };
 /// On the window itself; clears the footer's status once it has shown long enough.
 const STATUS_TIMER_ID = 1;
 const WATCH_TIMER_ID = 2;
@@ -745,7 +745,7 @@ fn onRegionFinished() void {
 }
 
 /// From the region overlay once it closes; the selection was cancelled if the window closed first.
-fn onRegionSelected(result: region_select.Status, selected: win32.RECT) void {
+fn onRegionSelected(result: region_select.Status, selected: geometry.Rect) void {
     const host = currentHost() orelse return;
     const window = host.window orelse return;
     if (host.region.select(&host.session, &window.status, result, selected)) host.redraw();
@@ -827,16 +827,16 @@ fn designWidth(language: Language) u32 {
 }
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
-fn savedPosition(settings: *const config.Global) win32.POINT {
+fn savedPosition(settings: *const config.Global) geometry.Point {
     const x = settings.dialog_x orelse return DEFAULT_POSITION;
     const y = settings.dialog_y orelse return DEFAULT_POSITION;
-    const position: win32.POINT = .{ .x = x, .y = y };
+    const position: geometry.Point = .{ .x = x, .y = y };
     if (isOnMonitor(position)) return position;
     slog.warn("Saved configuration window position ({d}, {d}) is off-screen, using the default", .{ x, y });
     return DEFAULT_POSITION;
 }
 
-fn isOnMonitor(point: win32.POINT) bool {
+fn isOnMonitor(point: geometry.Point) bool {
     const monitor = monitor_id.MonitorId.nearestTo(point) orelse return false;
     const rect = monitor.rect() orelse return false;
     return point.x >= rect.left and point.x < rect.right and point.y >= rect.top and point.y < rect.bottom;

@@ -4,6 +4,7 @@ const clipboard = @import("../platform/clipboard.zig");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const history = @import("../notifications/history.zig");
@@ -21,11 +22,10 @@ const panel_host = @import("panel_host.zig");
 const panel_lifecycle = @import("panel_lifecycle.zig");
 const palette = @import("../palette.zig");
 const segmented = @import("segmented.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Font = text_mod.Font;
 const Writer = panel_chrome.Writer;
@@ -133,7 +133,7 @@ const Content = struct {
     hovered_range: ?types.IntelRange = null,
     /// The row whose action buttons were drawn last render, and where they went.
     action_row: ?usize = null,
-    action_boxes: [ROW_ACTIONS.len]Box = undefined,
+    action_boxes: [ROW_ACTIONS.len]Rect = undefined,
 
     pub fn init() Content {
         return .{};
@@ -204,7 +204,7 @@ const Content = struct {
     fn actionAt(window: *const Window, row_index: usize, x: i32, y: i32) ?RowAction {
         if (window.content.action_row != row_index) return null;
         for (window.content.action_boxes, ROW_ACTIONS) |action_box, action| {
-            if (action_box.containsPoint(x, y)) return action;
+            if (action_box.containsPoint(.{ .x = x, .y = y })) return action;
         }
         return null;
     }
@@ -316,7 +316,7 @@ const Content = struct {
     }
 
     /// Its distance pill, system, clear tag and message, any merged count, the hovered row's buttons, then its age.
-    fn drawRow(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Box, now: clock.Ticks) void {
+    fn drawRow(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Rect, now: clock.Ticks) void {
         const canvas = bitmap.canvas();
         const entry = &entries[row.first_index];
         const is_hovered = window.hovered_row == index;
@@ -391,7 +391,7 @@ const Content = struct {
             action_index -= 1;
             const action = ROW_ACTIONS[action_index];
             left -= intel_look.ACTION_SIZE;
-            const action_box: Box = .{
+            const action_box: Rect = .{
                 .left = left,
                 .top = center_y - @divTrunc(intel_look.ACTION_SIZE, 2),
                 .right = left + intel_look.ACTION_SIZE,

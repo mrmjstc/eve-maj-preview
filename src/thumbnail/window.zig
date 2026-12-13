@@ -3,7 +3,7 @@ const std = @import("std");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
-const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const state = @import("state.zig");
 const overlay = @import("overlay.zig");
@@ -133,7 +133,7 @@ pub const ThumbnailWindow = struct {
     }
 
     /// Whether `screen`, a point on the screen, lands on the thumbnail while it's on screen.
-    pub fn containsPoint(self: *const ThumbnailWindow, screen: window_event.Point) bool {
+    pub fn containsPoint(self: *const ThumbnailWindow, screen: geometry.Point) bool {
         if (!self.windows.isShown()) return false;
         const rect = self.windows.screenRect() orelse return false;
         return screen.x >= rect.left and screen.x < rect.right and screen.y >= rect.top and screen.y < rect.bottom;

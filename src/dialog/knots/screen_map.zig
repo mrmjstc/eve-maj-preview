@@ -1,7 +1,7 @@
 //! A screen preview: every monitor in miniature, numbered and sized, with the caller's boxes drawn over them; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
+const geometry = @import("../../util/geometry.zig");
 const monitors = @import("../../layout/monitors.zig");
 const screen_math = @import("screen_math.zig");
 const style = @import("style.zig");
@@ -45,7 +45,7 @@ pub const ScreenMap = struct {
             .screen_boxes = &.{},
             .screen_sizes = &.{},
         };
-        var monitor_buffer: [MAX_MONITORS]win32.RECT = undefined;
+        var monitor_buffer: [MAX_MONITORS]geometry.Rect = undefined;
         var screens = monitors.monitorRects(&monitor_buffer);
         if (screens.len == 0) {
             monitor_buffer[0] = desktop;
@@ -55,7 +55,7 @@ pub const ScreenMap = struct {
         const screen_sizes = try arena.alloc([2]i32, screens.len);
         for (screens, screen_boxes, screen_sizes) |screen, *screen_box, *size| {
             screen_box.* = map.frame.box(screen);
-            size.* = .{ win32.rectWidth(screen), win32.rectHeight(screen) };
+            size.* = .{ screen.width(), screen.height() };
             try map.addBox(arena, screen_box.*, style.BG.value, style.BORDER.value);
         }
         map.screen_boxes = screen_boxes;

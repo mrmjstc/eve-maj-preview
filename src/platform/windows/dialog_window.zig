@@ -10,6 +10,7 @@ const mailbox_mod = @import("../mailbox.zig");
 const monitor_id = @import("../monitor_id.zig");
 const vk = @import("../virtual_keys.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
@@ -26,7 +27,7 @@ pub const DialogWindow = struct {
     /// knots' window procedure, which the subclass forwards to.
     knots_proc: isize = 0,
     /// Where placeWindowHook puts the window knots creates, while it's being created.
-    spawn_position: ?win32.POINT = null,
+    spawn_position: ?geometry.Point = null,
     spawn_hook: ?win32.HHOOK = null,
 
     pub fn init(route: Route) DialogWindow {
@@ -34,7 +35,7 @@ pub const DialogWindow = struct {
     }
 
     /// Through a CBT hook on the next top-level window this thread creates.
-    pub fn beginPlacement(self: *DialogWindow, position: win32.POINT) bool {
+    pub fn beginPlacement(self: *DialogWindow, position: geometry.Point) bool {
         g_window = self;
         self.spawn_position = position;
         self.spawn_hook = win32.SetWindowsHookExA(win32.WH_CBT, placeWindowHook, null, win32.GetCurrentThreadId()) orelse {
@@ -52,7 +53,7 @@ pub const DialogWindow = struct {
     }
 
     /// `raw_window` is an HWND; `mailbox` is unused, as Windows times the window itself.
-    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?win32.POINT, mailbox: ?mailbox_mod.Mailbox) void {
+    pub fn attach(self: *DialogWindow, raw_window: usize, position: ?geometry.Point, mailbox: ?mailbox_mod.Mailbox) void {
         _ = mailbox;
         const hwnd: win32.HWND = @ptrFromInt(raw_window);
         g_window = self;
@@ -119,23 +120,23 @@ pub const DialogWindow = struct {
 
     pub fn widen(self: *const DialogWindow, change: i32) void {
         const hwnd = self.hwnd orelse return;
-        var rect: win32.RECT = undefined;
+        var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) {
             slog.warn("Failed to read the configuration window's size: error {d}", .{win32.GetLastError()});
             return;
         }
         const dpi = win32.GetDpiForWindow(hwnd);
-        const scale = win32.dpiToScale(if (dpi == 0) win32.USER_DEFAULT_SCREEN_DPI else dpi);
-        const width = win32.rectWidth(rect) + win32.scalePixels(change, scale);
+        const scale = geometry.dpiToScale(if (dpi == 0) geometry.DEFAULT_DPI else dpi);
+        const width = rect.width() + geometry.scalePixels(change, scale);
         const monitor = monitor_id.MonitorId.forWindow(.fromHwnd(hwnd));
         const bounds = (if (monitor) |found| found.rect() else null) orelse rect;
         const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-        _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, win32.rectHeight(rect), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+        _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, rect.height(), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
-    pub fn topLeft(self: *const DialogWindow) ?win32.POINT {
+    pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         const hwnd = self.hwnd orelse return null;
-        var rect: win32.RECT = undefined;
+        var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) {
             slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
             return null;

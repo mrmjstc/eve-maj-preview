@@ -10,6 +10,7 @@ const text = @import("../text.zig");
 const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
@@ -31,10 +32,10 @@ const OWNER_PROP = "EVE_PANEL_OWNER";
 /// What a normal window keeps beyond an overlay.
 const NativeState = struct {
     /// The client size the settings last asked for, so a resize by hand isn't undone until they change.
-    settled: win32.SIZE,
+    settled: geometry.Size,
     opacity: u8 = 255,
     /// The least client area, which WM_GETMINMAXINFO keeps a resize to.
-    minimum: win32.SIZE = .{ .cx = 0, .cy = 0 },
+    minimum: geometry.Size = .{ .width = 0, .height = 0 },
 };
 
 const ZOrder = struct { insert_after: win32.HWND, flags: win32.UINT };
@@ -53,11 +54,11 @@ pub const PanelWindow = struct {
     height: i32 = -1,
     last_signature: ?u64 = null,
     /// Where the settings last put the panel, so a drag isn't undone by followPosition until the settings change.
-    placed: win32.POINT = .{ .x = 0, .y = 0 },
+    placed: geometry.Point = .{ .x = 0, .y = 0 },
     /// Null for a borderless overlay.
     native: ?NativeState = null,
 
-    pub fn init(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, rect: win32.RECT, is_topmost: bool) !PanelWindow {
+    pub fn init(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const hwnd = win32.CreateWindowExA(
             withTopmost(OVERLAY_EX_STYLE, is_topmost),
             class_name,
@@ -78,11 +79,11 @@ pub const PanelWindow = struct {
     }
 
     /// Painted on WM_PAINT through `paint`; `class_name`'s window procedure passes WM_NCCALCSIZE to calcClientArea.
-    pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: win32.RECT, is_topmost: bool) !PanelWindow {
-        const width = win32.rectWidth(client_rect);
-        const height = win32.rectHeight(client_rect);
+    pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+        const width = client_rect.width();
+        const height = client_rect.height();
         const outer = outerSize(width, height, win32.dpiForPoint(.{ .x = client_rect.left, .y = client_rect.top }));
-        const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.cx, outer.cy, null, null, instance, null) orelse return error.CreateWindowFailed;
+        const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
         // A layered window doesn't show until this is called.
@@ -101,25 +102,24 @@ pub const PanelWindow = struct {
             .placed = .{ .x = client_rect.left, .y = client_rect.top },
             .width = width,
             .height = height,
-            .native = .{ .settled = .{ .cx = width, .cy = height } },
+            .native = .{ .settled = .{ .width = width, .height = height } },
         };
     }
 
-    fn outerSize(width: i32, height: i32, dpi: u32) win32.SIZE {
-        var rect: win32.RECT = .{ .left = 0, .top = 0, .right = width, .bottom = height };
+    fn outerSize(width: i32, height: i32, dpi: u32) geometry.Size {
+        var rect: geometry.Rect = .{ .left = 0, .top = 0, .right = width, .bottom = height };
         if (!win32.toBool(win32.AdjustWindowRectExForDpi(&rect, NATIVE_STYLE, win32.FALSE, NATIVE_EX_STYLE, dpi))) slog.warn("Failed to measure the window's frame: error {d}", .{win32.GetLastError()});
         // No frame above, as calcClientArea gives the caption's room to the client area.
-        return .{ .cx = win32.rectWidth(rect), .cy = rect.bottom };
+        return .{ .width = rect.width(), .height = rect.bottom };
     }
 
     pub fn setMinimumSize(self: *PanelWindow, width: i32, height: i32) void {
-        if (self.native) |*native| native.minimum = .{ .cx = width, .cy = height };
+        if (self.native) |*native| native.minimum = .{ .width = width, .height = height };
     }
 
-    pub fn limitSize(self: *const PanelWindow, limits: *win32.MINMAXINFO) void {
-        const native = self.native orelse return;
-        const outer = outerSize(native.minimum.cx, native.minimum.cy, win32.GetDpiForWindow(self.hwnd));
-        limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
+    pub fn minimumOuterSize(self: *const PanelWindow) ?geometry.Size {
+        const native = self.native orelse return null;
+        return outerSize(native.minimum.width, native.minimum.height, win32.GetDpiForWindow(self.hwnd));
     }
 
     pub fn refreshHz(self: *const PanelWindow) ?u32 {
@@ -148,11 +148,11 @@ pub const PanelWindow = struct {
 
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
         const native = if (self.native) |*state| state else return;
-        if (native.settled.cx == width and native.settled.cy == height) return;
+        if (native.settled.width == width and native.settled.height == height) return;
         if (win32.isWindowZoomed(self.hwnd)) return;
-        native.settled = .{ .cx = width, .cy = height };
+        native.settled = .{ .width = width, .height = height };
         const outer = outerSize(width, height, win32.GetDpiForWindow(self.hwnd));
-        _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, outer.cx, outer.cy, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+        _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, outer.width, outer.height, win32.SWP_NOMOVE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
     }
 
     pub fn isShown(self: *const PanelWindow) bool {
@@ -297,8 +297,8 @@ pub const PanelWindow = struct {
         _ = win32.ShowWindow(self.hwnd, win32.SW_HIDE);
     }
 
-    pub fn bounds(self: *const PanelWindow) ?win32.RECT {
-        var rect: win32.RECT = undefined;
+    pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
+        var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetWindowRect(self.hwnd, &rect))) {
             slog.warn("Failed to read the panel's position", .{});
             return null;
@@ -306,7 +306,7 @@ pub const PanelWindow = struct {
         return rect;
     }
 
-    pub fn topLeft(self: *const PanelWindow) ?win32.POINT {
+    pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
         const rect = self.bounds() orelse return null;
         return .{ .x = rect.left, .y = rect.top };
     }
@@ -327,10 +327,10 @@ pub const PanelWindow = struct {
         return .fromHwnd(self.hwnd);
     }
 
-    pub fn clientPoint(self: *const PanelWindow, screen: window_event.Point) window_event.Point {
-        var point: win32.POINT = .{ .x = screen.x, .y = screen.y };
+    pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
+        var point = screen;
         _ = win32.ScreenToClient(self.hwnd, &point);
-        return .{ .x = point.x, .y = point.y };
+        return point;
     }
 
     pub fn trackPointerLeave(self: *const PanelWindow) bool {
@@ -371,9 +371,9 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
 }
 
 /// Visible rects, without DWM's invisible resize borders.
-pub fn shownBounds(except: window_id.OwnWindow, buffer: []win32.RECT) []win32.RECT {
+pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
     const Context = struct {
-        buffer: []win32.RECT,
+        buffer: []geometry.Rect,
         count: usize = 0,
         except: win32.HWND,
 
@@ -416,11 +416,11 @@ pub fn calcClientArea(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPAR
 pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
     const hit = win32.DefWindowProcA(hwnd, win32.WM_NCHITTEST, wParam, lParam);
     if (hit != win32.HTCLIENT or win32.isWindowZoomed(hwnd)) return hit;
-    var point: win32.POINT = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
+    var point: geometry.Point = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(hwnd, &point);
     const border = resizeBorder(hwnd);
     if (point.y >= border) return win32.HTCLIENT;
-    var client: win32.RECT = undefined;
+    var client: geometry.Rect = undefined;
     if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTTOP;
     if (point.x < border) return win32.HTTOPLEFT;
     if (point.x >= client.right - border) return win32.HTTOPRIGHT;

@@ -1,9 +1,9 @@
 //! Drawing rects, lines and circles in a raw 0xAARRGGBB pixel buffer, and fixing GDI text's alpha; no I/O.
 const std = @import("std");
-const box_mod = @import("box.zig");
+const geometry = @import("geometry.zig");
 const color_mod = @import("color.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 
 /// A Mask's steps to the pixel, which caps how deep it can tell apart at about 16 pixels.
 const MASK_DEPTH_STEPS: f32 = 16;
@@ -194,18 +194,18 @@ pub fn fillRect(canvas: Canvas, x: usize, y: usize, rect_width: usize, rect_heig
 }
 
 /// Clipped to the canvas; an empty box draws nothing.
-pub fn fillBox(canvas: Canvas, box: Box, argb: u32) void {
+pub fn fillBox(canvas: Canvas, box: Rect, argb: u32) void {
     const clipped = clippedBox(canvas, box) orelse return;
     fillRect(canvas, clipped.left, clipped.top, clipped.right - clipped.left, clipped.bottom - clipped.top, argb);
 }
 
 /// Corners anti-aliased as fillCircle; clipped to the canvas, keeping the corners that fall on it.
-pub fn fillRoundedBox(canvas: Canvas, box: Box, radius: usize, argb: u32) void {
+pub fn fillRoundedBox(canvas: Canvas, box: Rect, radius: usize, argb: u32) void {
     fillRoundedBoxWith(canvas, box, radius, .full, argb, argb);
 }
 
 /// Like fillRoundedBox, rounding only `corners`, for a translucent `argb` over a premultiplied canvas.
-pub fn fillCornersRounded(canvas: Canvas, box: Box, radius: usize, corners: Corners, argb: u32) void {
+pub fn fillCornersRounded(canvas: Canvas, box: Rect, radius: usize, corners: Corners, argb: u32) void {
     fillRoundedBoxWith(canvas, box, radius, corners, color_mod.premultiplyAlpha(argb), argb);
 }
 
@@ -434,7 +434,7 @@ fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
 /// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 /// `fill_argb`: whole pixels.
 /// `edge_argb`: blended into the arcs' partly covered pixels.
-fn fillRoundedBoxWith(canvas: Canvas, box: Box, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
+fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
     if (box.right <= box.left or box.bottom <= box.top) return;
     const box_width: usize = @intCast(box.right - box.left);
     const box_height: usize = @intCast(box.bottom - box.top);
@@ -505,7 +505,7 @@ fn clampedTo(value: i32, limit: usize) usize {
 }
 
 /// Null when nothing of the box is inside the canvas.
-fn clippedBox(canvas: Canvas, box: Box) ?ClippedBox {
+fn clippedBox(canvas: Canvas, box: Rect) ?ClippedBox {
     const left = @max(box.left, 0);
     const top = @max(box.top, 0);
     const right = @min(box.right, @as(i32, @intCast(canvas.width)));

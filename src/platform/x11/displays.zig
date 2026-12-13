@@ -3,7 +3,7 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const resources = @import("resources.zig");
-const win32 = @import("../win32.zig");
+const geometry = @import("../../util/geometry.zig");
 
 /// Far past any desk.
 pub const MAX_MONITORS = 16;
@@ -13,7 +13,7 @@ pub const DEFAULT_DPI = 96;
 pub const Monitor = struct {
     /// XRandR's name for it, stable while it stays connected.
     name: xlib.Atom,
-    rect: win32.RECT,
+    rect: geometry.Rect,
 };
 
 /// Every active monitor, the primary first; borrows from `buffer`, and empty without a connection or XRandR.
@@ -42,7 +42,7 @@ pub fn find(name: xlib.Atom) ?Monitor {
 }
 
 /// The monitor with most of `rect` on it, else the one nearest its centre.
-pub fn forRect(rect: win32.RECT) ?Monitor {
+pub fn forRect(rect: geometry.Rect) ?Monitor {
     var buffer: [MAX_MONITORS]Monitor = undefined;
     const monitors = list(&buffer);
     var best: ?Monitor = null;
@@ -54,17 +54,17 @@ pub fn forRect(rect: win32.RECT) ?Monitor {
             best_area = area;
         }
     }
-    return best orelse nearestTo(monitors, win32.rectCenter(rect));
+    return best orelse nearestTo(monitors, rect.center());
 }
 
 /// The monitor containing `point`, else the nearest.
-pub fn forPoint(point: win32.POINT) ?Monitor {
+pub fn forPoint(point: geometry.Point) ?Monitor {
     var buffer: [MAX_MONITORS]Monitor = undefined;
     return nearestTo(list(&buffer), point);
 }
 
 /// The current desktop's _NET_WORKAREA within `rect`, which EWMH gives for the whole screen rather than each monitor; `rect` itself without one.
-pub fn workArea(rect: win32.RECT) win32.RECT {
+pub fn workArea(rect: geometry.Rect) geometry.Rect {
     const connection = connection_mod.current() orelse return rect;
     const property = connection.property(connection.root, connection.atoms.net_workarea, xlib.XA_CARDINAL) orelse return rect;
     defer property.free();
@@ -72,12 +72,12 @@ pub fn workArea(rect: win32.RECT) win32.RECT {
     if (values.len < 4) return rect;
     const left: i32 = @intCast(values[0]);
     const top: i32 = @intCast(values[1]);
-    const area: win32.RECT = .{ .left = left, .top = top, .right = left + @as(i32, @intCast(values[2])), .bottom = top + @as(i32, @intCast(values[3])) };
+    const area: geometry.Rect = .{ .left = left, .top = top, .right = left + @as(i32, @intCast(values[2])), .bottom = top + @as(i32, @intCast(values[3])) };
     return .{ .left = @max(rect.left, area.left), .top = @max(rect.top, area.top), .right = @min(rect.right, area.right), .bottom = @min(rect.bottom, area.bottom) };
 }
 
 /// The whole screen, every monitor included.
-pub fn screenRect() win32.RECT {
+pub fn screenRect() geometry.Rect {
     const connection = connection_mod.current() orelse return .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
     const screen = xlib.XDefaultScreen(connection.display);
     return .{ .left = 0, .top = 0, .right = xlib.XDisplayWidth(connection.display, screen), .bottom = xlib.XDisplayHeight(connection.display, screen) };
@@ -91,7 +91,7 @@ pub fn dpi() u32 {
 }
 
 /// Where `window`, another app's window, sits on screen; null if it's gone.
-pub fn windowRect(window: xlib.Window) ?win32.RECT {
+pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     const connection = connection_mod.current() orelse return null;
     var root: xlib.Window = undefined;
     var x: c_int = 0;
@@ -109,7 +109,7 @@ pub fn windowRect(window: xlib.Window) ?win32.RECT {
     return .{ .left = screen_x, .top = screen_y, .right = screen_x + @as(i32, @intCast(width)), .bottom = screen_y + @as(i32, @intCast(height)) };
 }
 
-fn nearestTo(monitors: []const Monitor, point: win32.POINT) ?Monitor {
+fn nearestTo(monitors: []const Monitor, point: geometry.Point) ?Monitor {
     var nearest: ?Monitor = null;
     var nearest_distance: i64 = std.math.maxInt(i64);
     for (monitors) |monitor| {
@@ -124,7 +124,7 @@ fn nearestTo(monitors: []const Monitor, point: win32.POINT) ?Monitor {
     return nearest;
 }
 
-fn overlapArea(first: win32.RECT, second: win32.RECT) i64 {
+fn overlapArea(first: geometry.Rect, second: geometry.Rect) i64 {
     const width = @min(first.right, second.right) - @max(first.left, second.left);
     const height = @min(first.bottom, second.bottom) - @max(first.top, second.top);
     if (width <= 0 or height <= 0) return 0;

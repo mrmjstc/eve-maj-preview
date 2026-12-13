@@ -1,14 +1,13 @@
 //! A menu with two levels of submenu, drawn inside a panel as TrackPopupMenu needs a foreground the panels never take.
-const win32 = @import("../platform/win32.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const geometry = @import("../util/geometry.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const popup_look = @import("popup_look.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const Font = text_mod.Font;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
@@ -99,7 +98,7 @@ pub const PopupMenu = struct {
     }
 
     /// Measures the rows here, so hit testing goes by this render; inside `area`, beside `anchor`.
-    pub fn draw(self: *PopupMenu, bitmap: *const OverlayBitmap, fonts: Fonts, area: Box, anchor: win32.POINT, options: DrawOptions) void {
+    pub fn draw(self: *PopupMenu, bitmap: *const OverlayBitmap, fonts: Fonts, area: Rect, anchor: geometry.Point, options: DrawOptions) void {
         var writer: Writer = .init(bitmap);
         defer writer.deinit();
         const main_kind: Kind = if (options.flat_lit_color == null) .menu else .list;
@@ -126,7 +125,7 @@ pub const PopupMenu = struct {
     }
 };
 
-fn drawBeside(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, area: Box, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
+fn drawBeside(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, area: Rect, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
     const row_top = parent.cell(submenu.parent_index).top;
     const kind: Kind = if (submenu.has_check_column) .menu else .menu_without_checks;
     const width = columnWidth(writer, fonts, submenu.rows, 0, kind);
@@ -219,7 +218,7 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
 }
 
 /// Its text past the check mark's column, its accent after it, and any value flush right before `arrow_room`.
-fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Box, arrow_room: i32, kind: Kind) void {
+fn drawMenuRow(writer: *Writer, fonts: Fonts, row: *const PopupRow, cell: Rect, arrow_room: i32, kind: Kind) void {
     const text = fonts.chrome;
     const left = cell.left + menuTextLeft(row.role, kind);
     const height = cell.bottom - cell.top;

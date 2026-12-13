@@ -1,6 +1,6 @@
 //! Placing, sizing and restyling the thumbnail windows from the running profile.
-const win32 = @import("../platform/win32.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const set = @import("set.zig");
 const window = @import("window.zig");
@@ -17,7 +17,7 @@ const slog = log.Scoped("arrange");
 pub const Place = struct { position: config_mod.Position, size: Size };
 
 /// At the end of its space until the next reflow ranks it; outside a space, its hand-placed spot.
-pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?win32.RECT, scale: f32) !Place {
+pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?geometry.Rect, scale: f32) !Place {
     const names = try characterNames(thumbnail_set);
     defer thumbnail_set.allocator.free(names);
     const layout = layoutOf(thumbnail_set, names);
@@ -121,7 +121,7 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const layout = layoutOf(thumbnail_set, names);
     const monitor_placement = monitors.resolveMonitorPlacement(&thumbnail_set.config.display);
     const monitor_bounds = if (monitor_placement) |resolved| resolved.bounds else null;
-    const scale = win32.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
+    const scale = geometry.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
     const cells = layout.spaceCells(&assignment.counts);
 
     for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |*thumbnail, assigned_space, rank, index| {
@@ -193,9 +193,9 @@ fn cellSize(cell: placement.SpaceCell) Size {
 
 fn handPlacedSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, scale: f32) Size {
     const size = thumbnail_set.config.handPlacedSize(character_name);
-    return .{ .width = win32.scalePixels(size.width, scale), .height = win32.scalePixels(size.height, scale) };
+    return .{ .width = geometry.scalePixels(size.width, scale), .height = geometry.scalePixels(size.height, scale) };
 }
 
 fn windowScale(thumbnail: *const ThumbnailWindow) f32 {
-    return win32.dpiToScale(thumbnail.windows.dpi());
+    return geometry.dpiToScale(thumbnail.windows.dpi());
 }

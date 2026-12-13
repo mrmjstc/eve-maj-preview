@@ -1,11 +1,11 @@
 //! A thumbnail's text overlay: gathering what look.zig decides from, and drawing its RenderSettings into the layered window over the DWM thumbnail.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const format = @import("../util/format.zig");
@@ -39,7 +39,7 @@ const FontCache = font_cache_mod.FontCache;
 const Corners = pixel_buffer.Corners;
 const Font = text_mod.Font;
 const Pen = text_mod.Pen;
-const scalePixels = win32.scalePixels;
+const scalePixels = geometry.scalePixels;
 const slog = log.Scoped("overlay");
 
 /// Character name, system, group badge, session timer, DPS in and out, mining's three lines, bounty, three resource lines, and ping.
@@ -390,7 +390,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
 
     const dpi = thumbnail.windows.dpi();
-    const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = win32.dpiToScale(dpi) };
+    const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
     var pen = overlay.pen();
     defer pen.deinit();
     const pixels = overlay.canvas();
@@ -471,7 +471,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
 /// Reads what only the OS can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.
 pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source: ?window_id.WindowId) RenderSettings {
     // Read live, so fonts and size track the monitor this window is on now.
-    const dpi_scale = win32.dpiToScale(thumbnail.windows.dpi());
+    const dpi_scale = geometry.dpiToScale(thumbnail.windows.dpi());
     const size = overlaySize(config, thumbnail, dpi_scale);
     const now = clock.Ticks.now();
     return look.renderSettings(config, &.{
@@ -498,7 +498,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
     });
 }
 
-fn recordDrawn(pen: *const Pen, lines: []const DrawLine, notifications: ?NotificationBlock, settings: RenderSettings, connection_area: ?layout_mod.Box) Drawn {
+fn recordDrawn(pen: *const Pen, lines: []const DrawLine, notifications: ?NotificationBlock, settings: RenderSettings, connection_area: ?geometry.Rect) Drawn {
     var drawn: Drawn = .{ .text_count = lines.len };
     for (lines, drawn.texts[0..lines.len]) |line, *entry| {
         const length = @min(line.text.len, DRAWN_TEXT_SIZE);
@@ -722,7 +722,7 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
         .height = @min(@as(usize, @intCast(settings.connection_map_height)), layout.height),
     };
     const origin = layout.position(text_style.position, dimensions, text_style.offset_x, text_style.offset_y);
-    const area: layout_mod.Box = .{
+    const area: geometry.Rect = .{
         .left = origin.x,
         .top = origin.y,
         .right = origin.x + @as(i32, @intCast(dimensions.width)),

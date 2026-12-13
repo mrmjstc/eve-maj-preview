@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("../platform/win32.zig");
 const clock = @import("../platform/clock.zig");
 const focus_grant = @import("../platform/windows/focus_grant.zig");
+const geometry = @import("../util/geometry.zig");
 const app_mod = @import("../app.zig");
 const knots_host = @import("../dialog/knots/host.zig");
 const menu_mod = @import("menu.zig");
@@ -130,7 +131,7 @@ pub const Icon = struct {
     }
 
     fn showContextMenu(self: *Icon, app: *App) void {
-        var cursor_position: win32.POINT = undefined;
+        var cursor_position: geometry.Point = undefined;
         if (!win32.toBool(win32.GetCursorPos(&cursor_position))) {
             slog.err("Failed to get cursor position", .{});
             return;

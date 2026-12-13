@@ -6,9 +6,9 @@ const argb_window = @import("argb_window.zig");
 const connection_mod = @import("connection.zig");
 const keysyms = @import("keysyms.zig");
 const pointer = @import("pointer.zig");
-const win32 = @import("../win32.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
@@ -41,10 +41,10 @@ pub const RegionWindow = struct {
     cursors: std.EnumArray(Cursor, xlib.Cursor) = .initFill(xlib.None),
     shown_cursor: ?Cursor = null,
 
-    pub fn open(self: *RegionWindow, rect: win32.RECT, handler: Handler) !void {
+    pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         self.hide();
-        self.window = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) }, "EVE-Maj Preview region", .popup);
+        self.window = try .create(connection, .{ .x = rect.left, .y = rect.top }, .{ .width = rect.width(), .height = rect.height() }, "EVE-Maj Preview region", .popup);
         self.handler = handler;
         g_open = self;
     }

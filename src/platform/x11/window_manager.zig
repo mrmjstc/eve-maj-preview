@@ -3,7 +3,7 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
-const win32 = @import("../win32.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
@@ -104,7 +104,7 @@ pub fn moveTo(connection: *const Connection, window: xlib.Window, x: i32, y: i32
 }
 
 /// The window manager's frame around the client, or the client alone without _NET_FRAME_EXTENTS; null if it's gone.
-pub fn frameRect(connection: *const Connection, window: xlib.Window) ?win32.RECT {
+pub fn frameRect(connection: *const Connection, window: xlib.Window) ?geometry.Rect {
     const client = displays.windowRect(window) orelse return null;
     const extents = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return client;
     defer extents.free();

@@ -1,5 +1,6 @@
 //! The Win32 declarations only the simulator uses, kept here so it adds nothing to platform/win32.zig.
 const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 
 const BOOL = win32.BOOL;
 const BYTE = win32.BYTE;
@@ -58,4 +59,4 @@ pub extern "kernel32" fn CreateProcessA(
 pub extern "kernel32" fn TerminateProcess(hProcess: HANDLE, uExitCode: UINT) callconv(.c) BOOL;
 pub extern "kernel32" fn Sleep(dwMilliseconds: DWORD) callconv(.c) void;
 pub extern "kernel32" fn CopyFileA(lpExistingFileName: LPCSTR, lpNewFileName: LPCSTR, bFailIfExists: BOOL) callconv(.c) BOOL;
-pub extern "user32" fn FillRect(hDC: win32.HDC, lprc: *const win32.RECT, hbr: win32.HBRUSH) callconv(.c) c_int;
+pub extern "user32" fn FillRect(hDC: win32.HDC, lprc: *const geometry.Rect, hbr: win32.HBRUSH) callconv(.c) c_int;

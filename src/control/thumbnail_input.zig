@@ -4,6 +4,7 @@ const cursor = @import("../platform/cursor.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_event = @import("../platform/window_event.zig");
 const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const app = @import("../app.zig");
 const membership = @import("../hotkeys/membership.zig");
 const activation = @import("activation.zig");
@@ -11,7 +12,7 @@ const thumbnail_drag = @import("../drag/thumbnail.zig");
 const log = @import("../log.zig");
 
 const OwnWindow = window_id.OwnWindow;
-const Point = window_event.Point;
+const Point = geometry.Point;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");

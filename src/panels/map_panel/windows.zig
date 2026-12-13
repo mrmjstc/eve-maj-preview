@@ -46,7 +46,8 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
             return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
         },
         win32.WM_GETMINMAXINFO => {
-            window.panel.limitSize(win32.lparamToPtr(win32.MINMAXINFO, lParam));
+            const minimum = window.panel.minimumOuterSize() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+            win32.lparamToPtr(win32.MINMAXINFO, lParam).ptMinTrackSize = .{ .x = minimum.width, .y = minimum.height };
             return 0;
         },
         else => {},

@@ -1,9 +1,9 @@
 //! Spotting a double click among the presses a panel handles itself, on a part the OS doesn't drag for it.
 const clock = @import("../platform/clock.zig");
 const input_state = @import("../platform/input_state.zig");
-const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 
-const Point = window_event.Point;
+const Point = geometry.Point;
 
 /// How far apart a double click's two presses may land.
 const SLOP_PX = 4;

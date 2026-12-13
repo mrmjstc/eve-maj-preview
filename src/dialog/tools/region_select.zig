@@ -1,7 +1,6 @@
 //! The full-screen overlay for dragging out, or adjusting, a screen region for the config dialog.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
 const input_state = @import("../../platform/input_state.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
@@ -11,8 +10,8 @@ const text_mod = @import("../../platform/text.zig");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
+const geometry = @import("../../util/geometry.zig");
 const monitors = @import("../../layout/monitors.zig");
-const box = @import("../../util/box.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -21,7 +20,7 @@ const palette = @import("../../palette.zig");
 const color_convert = @import("../knots/color_convert.zig");
 const log = @import("../../log.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const Cursor = region_window.Cursor;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Pen = text_mod.Pen;
@@ -76,7 +75,7 @@ const HINT_LINE_PADDING_X: i32 = 5;
 const HINT_LINE_PADDING_Y: i32 = 2;
 /// Matches the dialog's accented colour, which form.zig makes 15% toward white.
 const BUTTON_LIGHTEN_PERCENT = 15;
-const EMPTY_RECT: win32.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+const EMPTY_RECT: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
 const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
 const Outline = enum { solid, dashed };
@@ -93,8 +92,8 @@ const Field = enum { width, height };
 
 /// The size fields sit in a row above Save/Cancel, each the width of the button below it.
 const Controls = struct {
-    fields: std.EnumArray(Field, win32.RECT),
-    buttons: std.EnumArray(Button, win32.RECT),
+    fields: std.EnumArray(Field, Rect),
+    buttons: std.EnumArray(Button, Rect),
 };
 
 pub const Labels = struct {
@@ -116,38 +115,38 @@ pub const StartOptions = struct {
     /// The size label's text.
     label_color: u32,
     /// The region to adjust; null drags out a new one.
-    edit_region: ?win32.RECT,
+    edit_region: ?Rect,
     /// Copied; shown dashed, and snapped to.
-    other_regions: []const win32.RECT,
+    other_regions: []const Rect,
     labels: Labels,
 };
 
 /// One selection's state, replaced whole by `start` so nothing carries over from the last one.
 const Session = struct {
     on_finished: ?*const fn () void = null,
-    on_result: ?*const fn (Status, win32.RECT) void = null,
+    on_result: ?*const fn (Status, Rect) void = null,
     border_color: u32 = DEFAULT_BORDER_COLOR,
     label_color: u32 = 0xFFFFFFFF,
     labels: Labels = .{},
-    other_regions: [MAX_OTHER_REGIONS]win32.RECT = undefined,
+    other_regions: [MAX_OTHER_REGIONS]Rect = undefined,
     other_region_count: usize = 0,
-    virtual_screen: win32.RECT = EMPTY_RECT,
+    virtual_screen: Rect = EMPTY_RECT,
     /// The one monitor a selection is confined to, so it can't spill into the gap between monitors of different sizes.
-    bounds: win32.RECT = EMPTY_RECT,
+    bounds: Rect = EMPTY_RECT,
     /// The monitor the hint is centred on, the cursor's as the selection started.
-    hint_bounds: win32.RECT = EMPTY_RECT,
+    hint_bounds: Rect = EMPTY_RECT,
     ui_scale: f32 = 1.0,
     last_redraw: clock.Ticks = .{},
 
     is_dragging: bool = false,
-    anchor: win32.POINT = .{ .x = 0, .y = 0 },
-    current: win32.POINT = .{ .x = 0, .y = 0 },
+    anchor: geometry.Point = .{ .x = 0, .y = 0 },
+    current: geometry.Point = .{ .x = 0, .y = 0 },
 
     is_edit_mode: bool = false,
-    edit_rect: win32.RECT = EMPTY_RECT,
+    edit_rect: Rect = EMPTY_RECT,
     edit_handle: Handle = .none,
-    edit_grab: win32.POINT = .{ .x = 0, .y = 0 },
-    edit_grab_rect: win32.RECT = EMPTY_RECT,
+    edit_grab: geometry.Point = .{ .x = 0, .y = 0 },
+    edit_grab_rect: Rect = EMPTY_RECT,
     hovered_button: ?Button = null,
     pressed_button: ?Button = null,
 
@@ -183,7 +182,7 @@ pub const Overlay = struct {
     }
 
     /// Starts or restarts the overlay; `on_finished` then `on_result` run as it closes, neither if this fails.
-    pub fn start(self: *Overlay, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, win32.RECT) void) !void {
+    pub fn start(self: *Overlay, options: StartOptions, on_finished: *const fn () void, on_result: *const fn (Status, Rect) void) !void {
         const virtual_screen = monitors.desktopRect();
         const other_region_count = @min(options.other_regions.len, MAX_OTHER_REGIONS);
         self.session = .{
@@ -203,13 +202,13 @@ pub const Overlay = struct {
 
         // A region that's mostly off the current screens clamps to nothing usable, so fall back to a fresh drag.
         if (options.edit_region) |region| {
-            self.session.bounds = self.monitorBoundsAt(win32.rectCenter(win32.clampRect(region, self.session.virtual_screen)));
-            const clamped = win32.clampRect(region, self.session.bounds);
+            self.session.bounds = self.monitorBoundsAt(region.clampTo(self.session.virtual_screen).center());
+            const clamped = region.clampTo(self.session.bounds);
             if (isBigEnough(clamped)) self.enterEditMode(clamped);
         }
 
         try self.window.open(virtual_screen, .{ .context = self, .handle = handleWindowEvent });
-        self.ensureBitmap(win32.rectWidth(virtual_screen), win32.rectHeight(virtual_screen));
+        self.ensureBitmap(virtual_screen.width(), virtual_screen.height());
         self.session.last_redraw = clock.Ticks.now();
         self.redraw();
         self.window.reveal();
@@ -232,8 +231,8 @@ pub const Overlay = struct {
         const width = content_width + HINT_PADDING * 2;
         const height = sizes[0].height + sizes[1].height + HINT_LINE_GAP + HINT_PADDING * 2;
         const bounds = self.toLocal(self.session.hint_bounds);
-        const left = bounds.left + @divTrunc(win32.rectWidth(bounds) - width, 2);
-        const top = bounds.top + @divTrunc(win32.rectHeight(bounds) - height, 2);
+        const left = bounds.left + @divTrunc(bounds.width() - width, 2);
+        const top = bounds.top + @divTrunc(bounds.height() - height, 2);
         pixel_buffer.fillRect(bitmap.canvas(), @intCast(@max(0, left)), @intCast(@max(0, top)), @intCast(width), @intCast(height), palette.HINT_BACKGROUND);
         var line_top = top + HINT_PADDING;
         for (lines, sizes) |line, size| {
@@ -251,20 +250,21 @@ pub const Overlay = struct {
         };
     }
 
-    fn normalizedSelection(self: *const Overlay) win32.RECT {
-        return win32.clampRect(.{
+    fn normalizedSelection(self: *const Overlay) Rect {
+        const selection: Rect = .{
             .left = @min(self.session.anchor.x, self.session.current.x),
             .top = @min(self.session.anchor.y, self.session.current.y),
             .right = @max(self.session.anchor.x, self.session.current.x),
             .bottom = @max(self.session.anchor.y, self.session.current.y),
-        }, self.session.bounds);
+        };
+        return selection.clampTo(self.session.bounds);
     }
 
     /// Cuts `rect` out of the dim layer, fills it with `fill` and outlines it, clipped to the overlay since fillRect skips a rect that runs past the buffer.
-    fn drawRegion(self: *const Overlay, bitmap: *const OverlayBitmap, rect: win32.RECT, fill: u32, border: u32, outline: Outline) void {
-        const visible = win32.clampRect(rect, self.session.virtual_screen);
-        const signed_width = win32.rectWidth(visible);
-        const signed_height = win32.rectHeight(visible);
+    fn drawRegion(self: *const Overlay, bitmap: *const OverlayBitmap, rect: Rect, fill: u32, border: u32, outline: Outline) void {
+        const visible = rect.clampTo(self.session.virtual_screen);
+        const signed_width = visible.width();
+        const signed_height = visible.height();
         if (signed_width <= 0 or signed_height <= 0) return;
         const local_x = visible.left - self.session.virtual_screen.left;
         const local_y = visible.top - self.session.virtual_screen.top;
@@ -277,33 +277,33 @@ pub const Overlay = struct {
         }
     }
 
-    fn monitorBoundsAt(self: *const Overlay, point: win32.POINT) win32.RECT {
+    fn monitorBoundsAt(self: *const Overlay, point: geometry.Point) Rect {
         const monitor = monitor_id.MonitorId.nearestTo(point) orelse return self.session.virtual_screen;
         return monitor.rect() orelse self.session.virtual_screen;
     }
 
     /// Switches to adjusting `rect` (edges, handles, Save/Cancel); used for Edit Region and once a fresh drag is released.
-    fn enterEditMode(self: *Overlay, rect: win32.RECT) void {
+    fn enterEditMode(self: *Overlay, rect: Rect) void {
         self.session.edit_rect = rect;
         self.session.is_edit_mode = true;
         self.session.edit_handle = .none;
         self.session.hovered_button = null;
         self.session.pressed_button = null;
-        self.session.ui_scale = dpiScaleAt(win32.rectCenter(rect));
+        self.session.ui_scale = dpiScaleAt(rect.center());
     }
 
-    fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: win32.RECT) void {
+    fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: Rect) void {
         const font = self.text_font.font() orelse return;
 
         var text_buffer: [32]u8 = undefined;
-        const text = std.mem.print(&text_buffer, "{d} x {d}", .{ win32.rectWidth(selection), win32.rectHeight(selection) }) catch unreachable;
+        const text = std.mem.print(&text_buffer, "{d} x {d}", .{ selection.width(), selection.height() }) catch unreachable;
 
         const text_size = pen.measure(font, text);
         const label_width: i32 = text_size.width + @as(i32, LABEL_PADDING_X * 2);
         const label_height: i32 = text_size.height + @as(i32, LABEL_PADDING_Y * 2);
 
         const bounds = self.monitorBoundsAt(self.session.current);
-        const bounds_center = win32.rectCenter(bounds);
+        const bounds_center = bounds.center();
         const is_in_right_half = self.session.current.x >= bounds_center.x;
         const is_in_bottom_half = self.session.current.y >= bounds_center.y;
         var x = if (is_in_right_half) self.session.current.x - LABEL_CURSOR_OFFSET - label_width else self.session.current.x + LABEL_CURSOR_OFFSET;
@@ -321,7 +321,7 @@ pub const Overlay = struct {
         pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
     }
 
-    fn hitTestEditRect(self: *const Overlay, point: win32.POINT) Handle {
+    fn hitTestEditRect(self: *const Overlay, point: geometry.Point) Handle {
         const rect = self.session.edit_rect;
         const slop: i32 = @intCast(HANDLE_HIT_PX);
         if (point.x < rect.left - slop or point.x > rect.right + slop or point.y < rect.top - slop or point.y > rect.bottom + slop) return .none;
@@ -483,15 +483,15 @@ pub const Overlay = struct {
         }
     }
 
-    fn applyEditDrag(self: *Overlay, point: win32.POINT) void {
+    fn applyEditDrag(self: *Overlay, point: geometry.Point) void {
         const delta_x = point.x - self.session.edit_grab.x;
         const delta_y = point.y - self.session.edit_grab.y;
         const bounds = self.session.bounds;
         var rect = self.session.edit_grab_rect;
 
         if (self.session.edit_handle == .move) {
-            const width = win32.rectWidth(rect);
-            const height = win32.rectHeight(rect);
+            const width = rect.width();
+            const height = rect.height();
             var left = rect.left + delta_x;
             var top = rect.top + delta_y;
             left += region_math.snapSpanOffset(left, left + width, .x, self.otherRegions(), bounds, region_math.SNAP_DISTANCE_PX);
@@ -513,7 +513,7 @@ pub const Overlay = struct {
         self.session.edit_rect = rect;
     }
 
-    fn otherRegions(self: *const Overlay) []const win32.RECT {
+    fn otherRegions(self: *const Overlay) []const Rect {
         return self.session.other_regions[0..self.session.other_region_count];
     }
 
@@ -521,7 +521,7 @@ pub const Overlay = struct {
         return region_math.snapEdge(value, axis, self.otherRegions(), self.session.bounds, region_math.SNAP_DISTANCE_PX);
     }
 
-    fn snapPoint(self: *const Overlay, point: win32.POINT) win32.POINT {
+    fn snapPoint(self: *const Overlay, point: geometry.Point) geometry.Point {
         return .{ .x = self.snapEdge(point.x, .x), .y = self.snapEdge(point.y, .y) };
     }
 
@@ -532,12 +532,12 @@ pub const Overlay = struct {
         pixel_buffer.fillRect(bitmap.canvas(), @intCast(x - self.session.virtual_screen.left), @intCast(y - self.session.virtual_screen.top), size, size, HANDLE_COLOR);
     }
 
-    fn drawEditHandles(self: *const Overlay, bitmap: *const OverlayBitmap, rect: win32.RECT) void {
-        const center = win32.rectCenter(rect);
+    fn drawEditHandles(self: *const Overlay, bitmap: *const OverlayBitmap, rect: Rect) void {
+        const center = rect.center();
         const column_x = [3]i32{ rect.left, center.x, rect.right };
         const row_y = [3]i32{ rect.top, center.y, rect.bottom };
-        const is_wide_enough = win32.rectWidth(rect) >= HANDLE_SIZE * 4;
-        const is_tall_enough = win32.rectHeight(rect) >= HANDLE_SIZE * 4;
+        const is_wide_enough = rect.width() >= HANDLE_SIZE * 4;
+        const is_tall_enough = rect.height() >= HANDLE_SIZE * 4;
 
         for (row_y, 0..) |y, row| {
             for (column_x, 0..) |x, column| {
@@ -550,7 +550,7 @@ pub const Overlay = struct {
     }
 
     fn scaled(self: *const Overlay, css_px: i32) i32 {
-        return win32.scalePixels(css_px, self.session.ui_scale);
+        return geometry.scalePixels(css_px, self.session.ui_scale);
     }
 
     /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a DC to measure with.
@@ -568,7 +568,7 @@ pub const Overlay = struct {
     }
 
     /// Width/Height over Save/Cancel, right-aligned under the region; flips above it, or inside its bottom edge, when there's no room below.
-    fn controlRects(self: *Overlay, region: win32.RECT) Controls {
+    fn controlRects(self: *Overlay, region: Rect) Controls {
         const width = self.scaled(self.buttonWidthCss());
         const height = self.scaled(BUTTON_HEIGHT);
         const gap = self.scaled(BUTTON_GAP);
@@ -594,20 +594,20 @@ pub const Overlay = struct {
         };
     }
 
-    fn buttonAt(self: *Overlay, point: win32.POINT) ?Button {
+    fn buttonAt(self: *Overlay, point: geometry.Point) ?Button {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).buttons;
         for (std.enums.values(Button)) |button| {
-            if (win32.rectContains(rects.get(button), point)) return button;
+            if (rects.get(button).containsPoint(point)) return button;
         }
         return null;
     }
 
-    fn fieldAt(self: *Overlay, point: win32.POINT) ?Field {
+    fn fieldAt(self: *Overlay, point: geometry.Point) ?Field {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).fields;
         for (std.enums.values(Field)) |field| {
-            if (win32.rectContains(rects.get(field), point)) return field;
+            if (rects.get(field).containsPoint(point)) return field;
         }
         return null;
     }
@@ -670,7 +670,7 @@ pub const Overlay = struct {
         self.strong_font.ensure(self.allocator, "region overlay", STRONG_FACE, height_px, .regular) catch return;
     }
 
-    fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, label: []const u8, button: Button) void {
+    fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, label: []const u8, button: Button) void {
         const font = switch (button) {
             .save => self.strong_font.font() orelse self.text_font.font(),
             .cancel => self.text_font.font(),
@@ -708,7 +708,7 @@ pub const Overlay = struct {
         self.drawButton(bitmap, pen, rects.get(.cancel), labelText(&self.session.labels.cancel), .cancel);
     }
 
-    fn drawField(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, field: Field, length: i32) void {
+    fn drawField(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, field: Field, length: i32) void {
         const font = self.text_font.font() orelse return;
         const is_focused = self.session.field_focus == field;
         const prefix = labelText(switch (field) {
@@ -729,13 +729,13 @@ pub const Overlay = struct {
     }
 
     /// Shown while drawing too, so they follow the region as it's dragged out.
-    fn drawFields(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, region: win32.RECT) void {
+    fn drawFields(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, region: Rect) void {
         const rects = self.controlRects(region).fields;
-        self.drawField(bitmap, pen, rects.get(.width), .width, win32.rectWidth(region));
-        self.drawField(bitmap, pen, rects.get(.height), .height, win32.rectHeight(region));
+        self.drawField(bitmap, pen, rects.get(.width), .width, region.width());
+        self.drawField(bitmap, pen, rects.get(.height), .height, region.height());
     }
 
-    fn toLocal(self: *const Overlay, rect: win32.RECT) win32.RECT {
+    fn toLocal(self: *const Overlay, rect: Rect) Rect {
         return .{
             .left = rect.left - self.session.virtual_screen.left,
             .top = rect.top - self.session.virtual_screen.top,
@@ -762,7 +762,7 @@ pub const Overlay = struct {
         } else if (self.session.is_dragging) {
             const selection = self.normalizedSelection();
             self.drawRegion(bitmap, selection, CLEAR_COLOR, self.session.border_color, .solid);
-            if (win32.rectWidth(selection) > 0 and win32.rectHeight(selection) > 0) {
+            if (selection.width() > 0 and selection.height() > 0) {
                 self.drawSizeLabel(bitmap, &pen, selection);
                 self.drawFields(bitmap, &pen, selection);
             }
@@ -802,7 +802,7 @@ pub const Overlay = struct {
         self.report(.success, rect);
     }
 
-    fn report(self: *const Overlay, status: Status, rect: win32.RECT) void {
+    fn report(self: *const Overlay, status: Status, rect: Rect) void {
         if (self.session.on_result) |on_result| on_result(status, rect);
     }
 };
@@ -821,13 +821,13 @@ fn labelText(buffer: []const u8) []const u8 {
     return std.mem.sliceTo(buffer, 0);
 }
 
-fn isBigEnough(rect: win32.RECT) bool {
-    return win32.rectWidth(rect) >= MIN_DRAG_PX and win32.rectHeight(rect) >= MIN_DRAG_PX;
+fn isBigEnough(rect: Rect) bool {
+    return rect.width() >= MIN_DRAG_PX and rect.height() >= MIN_DRAG_PX;
 }
 
-fn dpiScaleAt(point: win32.POINT) f32 {
+fn dpiScaleAt(point: geometry.Point) f32 {
     const monitor = monitor_id.MonitorId.nearestTo(point) orelse return 1.0;
-    return win32.dpiToScale(monitor.dpi());
+    return geometry.dpiToScale(monitor.dpi());
 }
 
 fn cursorForHandle(handle: Handle) Cursor {
@@ -842,13 +842,12 @@ fn cursorForHandle(handle: Handle) Cursor {
 }
 
 /// A filled, bordered, rounded control with `label` centred in `font`; `rect` is in bitmap coordinates.
-fn drawControlFace(bitmap: *const OverlayBitmap, pen: *Pen, rect: win32.RECT, label: []const u8, font: text_mod.Font, face: ControlFace) void {
-    const control: Box = .{ .left = rect.left, .top = rect.top, .right = rect.right, .bottom = rect.bottom };
-    pixel_buffer.fillRoundedBox(bitmap.canvas(), control, face.radius, face.border);
-    pixel_buffer.fillRoundedBox(bitmap.canvas(), control.inset(@intCast(face.border_px)), face.radius -| face.border_px, face.fill);
+fn drawControlFace(bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, label: []const u8, font: text_mod.Font, face: ControlFace) void {
+    pixel_buffer.fillRoundedBox(bitmap.canvas(), rect, face.radius, face.border);
+    pixel_buffer.fillRoundedBox(bitmap.canvas(), rect.inset(@intCast(face.border_px)), face.radius -| face.border_px, face.fill);
     const text_size = pen.measure(font, label);
-    const text_x = rect.left + @divTrunc(@max(0, win32.rectWidth(rect) - text_size.width), 2);
-    const text_y = rect.top + @divTrunc(@max(0, win32.rectHeight(rect) - text_size.height), 2);
+    const text_x = rect.left + @divTrunc(@max(0, rect.width() - text_size.width), 2);
+    const text_y = rect.top + @divTrunc(@max(0, rect.height() - text_size.height), 2);
     pen.draw(font, label, text_x, text_y, face.text_color);
     pen.flush();
     pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
@@ -859,12 +858,11 @@ fn paletteArgb(palette_color: ui.Color) u32 {
     return color_convert.toArgb(palette_color);
 }
 
-fn cursorPosition() ?win32.POINT {
-    const point = input_state.cursorPosition() orelse {
+fn cursorPosition() ?geometry.Point {
+    return input_state.cursorPosition() orelse {
         slog.debug("Failed to read the cursor position for the region overlay", .{});
         return null;
     };
-    return .{ .x = point.x, .y = point.y };
 }
 
 fn handleWindowEvent(context: *anyopaque, event: WindowEvent) bool {

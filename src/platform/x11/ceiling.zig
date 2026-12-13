@@ -3,7 +3,7 @@ const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const cut_out = @import("cut_out.zig");
 const displays = @import("displays.zig");
-const win32 = @import("../win32.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
@@ -74,7 +74,7 @@ pub fn settle(connection: *const Connection) void {
 }
 
 /// The ceiling's place on the screen while it's shown; null without one.
-fn coverRect(connection: *const Connection) ?win32.RECT {
+fn coverRect(connection: *const Connection) ?geometry.Rect {
     const window = g_window orelse return null;
     var attributes: xlib.XWindowAttributes = undefined;
     if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0 or attributes.map_state != xlib.IsViewable) return null;
@@ -82,8 +82,8 @@ fn coverRect(connection: *const Connection) ?win32.RECT {
 }
 
 /// Shapes `window` to what `cover` leaves showing, or to its whole self without a cover over it.
-fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?win32.RECT) void {
-    var strips_buffer: [4]win32.RECT = undefined;
+fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?geometry.Rect) void {
+    var strips_buffer: [4]geometry.Rect = undefined;
     const strips = if (cover) |rect| uncoveredStrips(window, rect, &strips_buffer) else null;
     const shown = strips orelse {
         xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, xlib.None);
@@ -99,7 +99,7 @@ fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?win32.RECT
 }
 
 /// Null when `cover` misses the window, or its place can't be read.
-fn uncoveredStrips(window: xlib.Window, cover: win32.RECT, buffer: *[4]win32.RECT) ?[]win32.RECT {
+fn uncoveredStrips(window: xlib.Window, cover: geometry.Rect, buffer: *[4]geometry.Rect) ?[]geometry.Rect {
     const rect = displays.windowRect(window) orelse return null;
     return cut_out.uncovered(rect, cover, buffer);
 }

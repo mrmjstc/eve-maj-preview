@@ -2,6 +2,7 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
+const geometry = @import("../util/geometry.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
 const notification = @import("../notifications/notification.zig");
@@ -13,10 +14,9 @@ const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_look = @import("panel_look.zig");
-const box_mod = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 const Row = history_look.Row;
 const Names = history_look.Names;
 const Canvas = pixel_buffer.Canvas;
@@ -58,7 +58,7 @@ pub const NameLines = struct {
 /// Where a History row is drawn and the state it shows.
 pub const HistoryPlace = struct {
     /// The whole row, across the panel.
-    box: Box,
+    box: Rect,
     /// The first line's height, the same as a folded row's.
     line_height: i32,
     is_new: bool,

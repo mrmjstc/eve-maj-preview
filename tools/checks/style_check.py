@@ -816,6 +816,11 @@ def check_win32(s):
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):
                 s.add(i, "win32-logging", "win32.zig doesn't log; its helpers report failure through their return value")
+    if s.path != "platform/win32.zig":
+        for i, code in enumerate(s.codes):
+            m = re.search(r"\bwin32\.(RECT|POINT|SIZE|USER_DEFAULT_SCREEN_DPI|rectWidth|rectHeight|rectCenter|rectContains|clampRect|dpiToScale|scalePixels)\b", code)
+            if m:
+                s.add(i, "win32-geometry", f"'{m.group(1)}' is util/geometry.zig's: write geometry.Rect, Point, Size, DEFAULT_DPI or the Rect method")
     for i, line in enumerate(s.lines):
         if re.search(r"\bfn \w+\(\s*hwnd:\s*(win32\.)?HWND,\s*msg:\s*(win32\.)?UINT,\s*wParam", line) and "callconv(.c)" not in line:
             s.add(i, "callconv", "a window procedure uses callconv(.c)")

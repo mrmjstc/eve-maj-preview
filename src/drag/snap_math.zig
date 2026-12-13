@@ -1,6 +1,6 @@
 //! Where a dragged window snaps: to the edges of a screen, of other windows, and onto saved positions; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 
 pub const SnapPosition = struct { x: i32, y: i32 };
 
@@ -15,7 +15,7 @@ pub const Dock = struct {
         return .{ .from = .{ .x = x, .y = y }, .position = .{ .x = x, .y = y }, .best_distance = threshold };
     }
 
-    pub fn consider(self: *Dock, saved: win32.RECT) void {
+    pub fn consider(self: *Dock, saved: geometry.Rect) void {
         const distance: i32 = @intCast(@max(@abs(self.from.x - saved.left), @abs(self.from.y - saved.top)));
         if (distance > self.best_distance) return;
         self.best_distance = distance;
@@ -37,7 +37,7 @@ pub const EdgeSnap = struct {
     }
 
     /// Snaps an axis only while the window overlaps `other` along the other axis, so a window far above or beside it isn't pulled in line.
-    pub fn toward(self: *EdgeSnap, other: win32.RECT) void {
+    pub fn toward(self: *EdgeSnap, other: geometry.Rect) void {
         const original_x = self.x;
         const original_y = self.y;
         const right = original_x + self.width;
@@ -79,7 +79,7 @@ pub const EdgeSnap = struct {
 };
 
 /// Each edge of a `width` x `height` window at (`x`, `y`) within `threshold` of the same edge of `bounds` moves onto it.
-pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: win32.RECT) SnapPosition {
+pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: geometry.Rect) SnapPosition {
     var snapped: SnapPosition = .{ .x = x, .y = y };
     if (@abs(x - bounds.left) < threshold) snapped.x = bounds.left;
     if (@abs(x + width - bounds.right) < threshold) snapped.x = bounds.right - width;
@@ -90,14 +90,14 @@ pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, boun
 
 const testing = std.testing;
 
-fn rectOf(left: i32, top: i32, right: i32, bottom: i32) win32.RECT {
+fn rectOf(left: i32, top: i32, right: i32, bottom: i32) geometry.Rect {
     return .{ .left = left, .top = top, .right = right, .bottom = bottom };
 }
 
 const SCREEN = rectOf(0, 0, 1920, 1080);
 
 /// Docks (`x`, `y`) against `saved` with a 10 px threshold.
-fn docked(x: i32, y: i32, saved: []const win32.RECT) SnapPosition {
+fn docked(x: i32, y: i32, saved: []const geometry.Rect) SnapPosition {
     var dock: Dock = .init(x, y, 10);
     for (saved) |rect| dock.consider(rect);
     return dock.position;
@@ -113,7 +113,7 @@ test "a window at or past the threshold from every screen edge stays put" {
 }
 
 test "docking takes the nearest saved corner within the threshold" {
-    const saved = [_]win32.RECT{ rectOf(100, 100, 300, 200), rectOf(108, 95, 308, 195) };
+    const saved = [_]geometry.Rect{ rectOf(100, 100, 300, 200), rectOf(108, 95, 308, 195) };
     try testing.expectEqual(SnapPosition{ .x = 108, .y = 95 }, docked(106, 97, &saved));
     try testing.expectEqual(SnapPosition{ .x = 100, .y = 100 }, docked(102, 101, &saved));
     try testing.expectEqual(SnapPosition{ .x = 150, .y = 150 }, docked(150, 150, &saved));

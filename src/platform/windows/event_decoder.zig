@@ -2,8 +2,9 @@
 const std = @import("std");
 const win32 = @import("../win32.zig");
 const window_event = @import("../window_event.zig");
+const geometry = @import("../../util/geometry.zig");
 
-const Point = window_event.Point;
+const Point = geometry.Point;
 const WindowEvent = window_event.WindowEvent;
 
 /// Null for a message panels and thumbnails don't handle.

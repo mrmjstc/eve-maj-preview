@@ -2,8 +2,9 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const window_event = @import("../window_event.zig");
+const geometry = @import("../../util/geometry.zig");
 
-const Point = window_event.Point;
+const Point = geometry.Point;
 const WindowEvent = window_event.WindowEvent;
 const WHEEL_NOTCH = window_event.WHEEL_NOTCH;
 

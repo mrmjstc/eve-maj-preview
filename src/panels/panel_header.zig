@@ -1,8 +1,8 @@
 //! The header the Client List, History and Intel panels share: its size, the collapse chevron and the icon buttons on its right; no I/O.
 const std = @import("std");
-const box = @import("../util/box.zig");
+const geometry = @import("../util/geometry.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 
 pub const HEIGHT: i32 = 34;
 pub const BUTTON_SIZE: i32 = 24;
@@ -27,19 +27,19 @@ pub const Hit = union(enum) {
 
 /// Where a header's parts sit, from the panel's outer left edge.
 pub const Layout = struct {
-    chevron: Box,
+    chevron: Rect,
     /// Where the title starts.
     title_left: i32,
     /// Where the title and anything after it must stop.
     content_right: i32,
-    buttons: [MAX_BUTTONS]Box = undefined,
+    buttons: [MAX_BUTTONS]Rect = undefined,
     actions: [MAX_BUTTONS]Action = undefined,
     button_count: usize = 0,
 
     /// `actions` left to right, at most MAX_BUTTONS of them.
     pub fn init(width: i32, actions: []const Action) Layout {
         const top = @divTrunc(HEIGHT - BUTTON_SIZE, 2);
-        const chevron: Box = .{ .left = PADDING_LEFT, .top = top, .right = PADDING_LEFT + BUTTON_SIZE, .bottom = top + BUTTON_SIZE };
+        const chevron: Rect = .{ .left = PADDING_LEFT, .top = top, .right = PADDING_LEFT + BUTTON_SIZE, .bottom = top + BUTTON_SIZE };
         var layout: Layout = .{ .chevron = chevron, .title_left = chevron.right + TITLE_GAP, .content_right = width - PADDING_RIGHT };
         const count = @min(actions.len, MAX_BUTTONS);
         var right = width - PADDING_RIGHT;
@@ -57,15 +57,15 @@ pub const Layout = struct {
 
     /// Null over the header's empty space, which drags the panel, and below the header.
     pub fn hitAt(self: *const Layout, x: i32, y: i32) ?Hit {
-        if (self.chevron.containsPoint(x, y)) return .chevron;
+        if (self.chevron.containsPoint(.{ .x = x, .y = y })) return .chevron;
         for (self.buttons[0..self.button_count], self.actions[0..self.button_count]) |button, action| {
-            if (button.containsPoint(x, y)) return .{ .button = action };
+            if (button.containsPoint(.{ .x = x, .y = y })) return .{ .button = action };
         }
         return null;
     }
 
     /// The box `hit` is drawn in.
-    pub fn boxOf(self: *const Layout, hit: Hit) ?Box {
+    pub fn boxOf(self: *const Layout, hit: Hit) ?Rect {
         switch (hit) {
             .chevron => return self.chevron,
             .button => |action| {

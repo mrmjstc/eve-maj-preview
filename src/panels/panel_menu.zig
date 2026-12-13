@@ -1,22 +1,21 @@
 //! The panels' ⋯ menu window: a borderless popup under the button, shared by the Client List and the History and Intel panels; main thread only.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const input_state = @import("../platform/input_state.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const text = @import("../platform/text.zig");
+const geometry = @import("../util/geometry.zig");
 const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const popup_look = @import("popup_look.zig");
 const segmented = @import("segmented.zig");
-const box = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
 const PanelWindow = panel_window.PanelWindow;
 const WindowEvent = window_event.WindowEvent;
@@ -50,7 +49,7 @@ pub const PanelMenu = struct {
     window: ?PanelWindow = null,
     owner: ?Owner = null,
     /// The button that opened it, in screen pixels; a press there is the button's own.
-    button: Box = undefined,
+    button: Rect = undefined,
     layout: panel_menu_look.Layout = .{},
     row_buffer: [panel_menu_look.MAX_ROWS]Row = undefined,
     row_count: usize = 0,
@@ -68,7 +67,7 @@ pub const PanelMenu = struct {
     }
 
     /// Opens it under `button`, a panel's ⋯ in screen pixels, or closes it if it's open.
-    pub fn toggle(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Box) void {
+    pub fn toggle(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Rect) void {
         if (self.isOpen()) {
             self.close();
             return;
@@ -114,7 +113,7 @@ pub const PanelMenu = struct {
         };
     }
 
-    fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Box) !void {
+    fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Rect) !void {
         try Class.register(instance);
         try self.label_font.ensure(allocator, "panel menu", palette.FACE, palette.FONT_SIZE, .regular);
         try self.picked_font.ensure(allocator, "panel menu picked", segmented.PICKED_FACE, palette.FONT_SIZE, .regular);
@@ -176,7 +175,7 @@ pub const PanelMenu = struct {
     fn place(self: *const PanelMenu, window: *PanelWindow, height: i32) void {
         var left = self.button.right - panel_menu_look.WIDTH;
         var top = self.button.bottom + BUTTON_GAP;
-        const corner: win32.POINT = .{ .x = self.button.left, .y = self.button.bottom };
+        const corner: geometry.Point = .{ .x = self.button.left, .y = self.button.bottom };
         const monitor = monitor_id.MonitorId.nearestTo(corner) orelse return window.followPosition(left, top);
         const work = monitor.workRect() orelse return window.followPosition(left, top);
         if (top + height > work.bottom) top = self.button.top - BUTTON_GAP - height;
@@ -185,7 +184,7 @@ pub const PanelMenu = struct {
         window.followPosition(left, top);
     }
 
-    fn drawRow(self: *const PanelMenu, canvas: Canvas, writer: *Writer, contents: *const Contents, row: Row, row_box: Box, index: usize, fonts: Fonts) void {
+    fn drawRow(self: *const PanelMenu, canvas: Canvas, writer: *Writer, contents: *const Contents, row: Row, row_box: Rect, index: usize, fonts: Fonts) void {
         const middle = row_box.top + @divTrunc(row_box.bottom - row_box.top, 2);
         const text_left = row_box.left + popup_look.MENU_TEXT_LEFT;
         const text_right = row_box.right - popup_look.MENU_RIGHT_INSET;
@@ -341,7 +340,7 @@ pub const PanelMenu = struct {
             slog.debug("Failed to read the cursor for a panel menu's outside press", .{});
             return;
         };
-        if (self.button.containsPoint(cursor.x, cursor.y)) return;
+        if (self.button.containsPoint(cursor)) return;
         const window = self.window orelse return;
         const bounds = window.bounds() orelse {
             slog.debug("Failed to read a panel menu's bounds for its outside press", .{});
@@ -375,7 +374,7 @@ pub fn ownerFor(comptime Window: type, window: *Window) Owner {
 }
 
 /// `button` is in the panel's own pixels; its screen box, or null if the panel's position can't be read.
-pub fn screenBox(panel: *const PanelWindow, button: Box) ?Box {
+pub fn screenBox(panel: *const PanelWindow, button: Rect) ?Rect {
     const top_left = panel.topLeft() orelse return null;
     return .{
         .left = top_left.x + button.left,
@@ -385,7 +384,7 @@ pub fn screenBox(panel: *const PanelWindow, button: Box) ?Box {
     };
 }
 
-fn fillLit(canvas: Canvas, row_box: Box) void {
+fn fillLit(canvas: Canvas, row_box: Rect) void {
     pixel_buffer.fillRoundedBox(canvas, row_box, popup_look.ROW_RADIUS, popup_look.MENU_LIT);
 }
 

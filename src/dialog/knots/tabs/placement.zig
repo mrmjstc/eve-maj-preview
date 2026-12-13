@@ -1,8 +1,8 @@
 //! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
 const monitor_id = @import("../../../platform/monitor_id.zig");
+const geometry = @import("../../../util/geometry.zig");
 const config = @import("../../../config.zig");
 const spaces = @import("../../../layout/spaces.zig");
 const session = @import("../session.zig");
@@ -560,12 +560,12 @@ fn savedPositions(context: *ui.Frame, map: *ScreenMap, profile: ProfileRef) !voi
         const size = profile.target.handPlacedSize(character.name);
         // Scaled for the monitor the thumbnail sits on, as thumbnail/arrange.zig does.
         const monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y });
-        const scale = win32.dpiToScale(if (monitor) |found| found.dpi() else win32.USER_DEFAULT_SCREEN_DPI);
-        const rect: win32.RECT = .{
+        const scale = geometry.dpiToScale(if (monitor) |found| found.dpi() else geometry.DEFAULT_DPI);
+        const rect: geometry.Rect = .{
             .left = position.x,
             .top = position.y,
-            .right = position.x + win32.scalePixels(size.width, scale),
-            .bottom = position.y + win32.scalePixels(size.height, scale),
+            .right = position.x + geometry.scalePixels(size.width, scale),
+            .bottom = position.y + geometry.scalePixels(size.height, scale),
         };
         const box = map.frame.visibleBox(rect) orelse continue;
         try map.addSavedPosition(context, box);
