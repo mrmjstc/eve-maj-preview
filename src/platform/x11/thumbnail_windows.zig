@@ -225,18 +225,17 @@ pub fn unregisterHandler() void {
     g_handler = null;
 }
 
-pub fn handleNativeEvent(event: NativeEvent) bool {
-    const handler = g_handler orelse return false;
+pub fn handleNativeEvent(event: NativeEvent) void {
+    const handler = g_handler orelse return;
     const own: OwnWindow = .fromInt(event.xany.window);
-    const decoded = event_decoder.fromXEvent(event) orelse return false;
+    const decoded = event_decoder.fromXEvent(event) orelse return;
     if (decoded == .paint) {
         handler.exposed(own);
-        return false;
+        return;
     }
-    if (!handler.input(own, decoded)) return false;
+    if (!handler.input(own, decoded)) return;
     // X has no WM_SETCURSOR, so the cursor is picked again after each move.
     if (decoded == .pointer_move and !handler.input(own, .set_cursor)) cursor.reset(own.windowId());
-    return true;
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {

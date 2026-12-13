@@ -243,9 +243,8 @@ pub fn unregisterHandler() void {
     g_handler = null;
 }
 
-pub fn handleNativeEvent(event: NativeEvent) bool {
+pub fn handleNativeEvent(event: NativeEvent) void {
     _ = event;
-    return false;
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {

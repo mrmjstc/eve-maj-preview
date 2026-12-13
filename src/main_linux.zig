@@ -19,6 +19,7 @@ const panel_window = @import("platform/x11/panel_window.zig");
 const region_window = @import("platform/x11/region_window.zig");
 const dialog_window = @import("platform/x11/dialog_window.zig");
 const foreground_watch = @import("platform/x11/foreground_watch.zig");
+const waking_events = @import("control/x11/waking_events.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
@@ -298,6 +299,7 @@ fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, 
 /// Commands later launches left for this instance.
 fn runForwardedCommand(text: []const u8) void {
     const app = app_mod.g_app orelse return;
+    app.wake();
     protocol_run.handleText(app, text);
 }
 
@@ -365,6 +367,7 @@ fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
 }
 
 fn deliver(app: *App, delivery: Delivery) void {
+    if (delivery == .posted) app.wake();
     if (panel_window.handleTimer(delivery)) return;
     if (dialog_window.handleTimer(delivery)) return;
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
@@ -378,9 +381,12 @@ fn onXEvent(event: *const xlib.XEvent) void {
     window_manager.handleEvent(event);
     hotkeys_x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
-    if (app.rebuilt.thumbnail_set) |thumbnail_set| {
-        if (thumbnail_set.handleNativeEvent(event)) app.wake();
+    if (waking_events.isPointerMove(event.type)) {
+        app.wakeForPointerMove(.fromInt(event.xany.window));
+    } else if (waking_events.isWaking(event.type)) {
+        app.wake();
     }
+    if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.handleNativeEvent(event);
     panel_window.handleXEvent(event);
     region_window.handleXEvent(event);
     if (app.tray_icon) |*icon| icon.impl.handleXEvent(event, app);

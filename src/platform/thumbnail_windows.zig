@@ -204,9 +204,9 @@ pub fn unregisterHandler() void {
     impl.unregisterHandler();
 }
 
-/// X11's: a pair's input and exposure, given every X event; true if `Handler.input` handled one.
-pub fn handleNativeEvent(event: NativeEvent) bool {
-    return impl.handleNativeEvent(event);
+/// X11's: a pair's input and exposure, given every X event.
+pub fn handleNativeEvent(event: NativeEvent) void {
+    impl.handleNativeEvent(event);
 }
 
 /// The client a pair shows, from either of its windows, as CreateOptions.source named it; null for any other window.

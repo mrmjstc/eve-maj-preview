@@ -34,7 +34,9 @@ pub const KeyRelease = 3;
 pub const ButtonPress = 4;
 pub const ButtonRelease = 5;
 pub const MotionNotify = 6;
+pub const EnterNotify = 7;
 pub const LeaveNotify = 8;
+pub const FocusOut = 10;
 pub const Expose = 12;
 pub const CreateNotify = 16;
 pub const DestroyNotify = 17;
@@ -47,7 +49,6 @@ pub const SelectionClear = 29;
 pub const SelectionRequest = 30;
 pub const SelectionNotify = 31;
 pub const ClientMessage = 33;
-pub const FocusOut = 10;
 
 pub const CurrentTime: Time = 0;
 

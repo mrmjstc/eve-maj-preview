@@ -230,6 +230,7 @@ fn click(notifier: *const Notifier, id: i32) void {
     const entry = node.entry orelse return;
     if (entry.submenu != null or !entry.is_enabled or entry.id == 0) return;
     const app = app_mod.g_app orelse return;
+    app.wake();
     notifier.commands.run(entry.id, app);
 }
 

@@ -7,7 +7,7 @@ const Delivery = mailbox_mod.Delivery;
 
 /// Enough for the app's own timers.
 pub const MAX_TIMERS = 8;
-/// The X server's connection and the configuration window's.
+/// The X server's connection, the session bus and the configuration window's two.
 const MAX_WATCHED = 4;
 /// Posts read from the pipe at once.
 const READ_BATCH = 32;

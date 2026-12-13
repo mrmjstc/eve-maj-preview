@@ -122,13 +122,13 @@ pub const ThumbnailSet = struct {
         self.thumbnails.deinit(self.allocator);
     }
 
-    /// X11's: keeps the live previews drawn, then hands the event to Callbacks.handler; true if that handled input.
-    pub fn handleNativeEvent(self: *ThumbnailSet, event: thumbnail_windows.NativeEvent) bool {
+    /// X11's: keeps the live previews drawn, then hands the event to the pairs' Handler.
+    pub fn handleNativeEvent(self: *ThumbnailSet, event: thumbnail_windows.NativeEvent) void {
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.live_preview) |*preview| preview.handleNativeEvent(event);
         }
         self.renderer.hover_zoom.handleNativeEvent(event);
-        return thumbnail_windows.handleNativeEvent(event);
+        thumbnail_windows.handleNativeEvent(event);
     }
 
     /// Shows a thumbnail's or the hover zoom's overlay again, after X11 lost it.

@@ -52,6 +52,7 @@ test {
     _ = @import("control/restart_plan.zig");
     _ = @import("control/tick_pace.zig");
     _ = @import("control/windows/waking_messages.zig");
+    _ = @import("control/x11/waking_events.zig");
     _ = @import("diagnostics/recorder.zig");
     _ = @import("diagnostics/state_file.zig");
     _ = @import("dialog/knots/color_convert.zig");
