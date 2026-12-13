@@ -833,6 +833,9 @@ def check_platform(s):
                 target = os.path.normpath(os.path.join(os.path.dirname(s.path), m.group(1))).replace(os.sep, "/")
                 if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
                     s.add(i, "backend-import", f"reach {target} through its platform/ facade")
+        for i, code in enumerate(s.codes):
+            if re.search(r"\.toHwnd\(\)", code):
+                s.add(i, "window-id-hwnd", "ask WindowId itself, so the Win32 call sits in its Windows backend")
     for i, code in enumerate(s.codes):
         if "builtin.os.tag" not in code:
             continue

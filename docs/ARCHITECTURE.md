@@ -419,11 +419,11 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `control/auto_minimize.zig`: minimizes idle clients from each roster client's minimized state, idle time and minimize exclusion; decisions in `minimize_rules.zig` (pure, tested). A minimize is asynchronous, so a client still getting to one isn't asked again for a second.
 - `performance/`: CPU Priority.
   - `cpu_priority.zig` (`CpuPriority`, in `App.persistent`) keeps a handle on each client process and sets its CPU priority and efficiency mode. `plan.zig` (pure, tested) picks each client's speed from its role: focused, background, or excluded.
-  - `activation.activate` and `focus.onClientFocused` speed a client up before it comes forward. The tick slows background clients only `plan.SETTLE_MS` after focus last moved, so cycling never waits on it.
+  - `focus.beforeActivate` (from `activation.activate`) and `focus.onClientFocused` speed a client up before it comes forward. The tick slows background clients only `plan.SETTLE_MS` after focus last moved, so cycling never waits on it.
   - Everything goes back to Windows' default when the options are turned off or the app exits.
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
   - `actions.zig`: minimize, close and move.
-  - `animation.zig`'s `showClient`: restoring with or without Windows' animation.
+  - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with.
   - `auto_move.zig`: correcting a client EVE moves while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one. App re-marks every client after the setting changes or Explorer restarts.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
@@ -433,7 +433,7 @@ Hotkey press → character switch:
 
 hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Commands.run
   ─> cycling.* ─> Scout.getHwndByName ─> Outcome.activate
-  ─> App.runHotkeyOutcome ─> activation.activate ─> focus_grant.forceSetForegroundWindow
+  ─> App.runHotkeyOutcome ─> activation.activate ─> WindowId.activate ─> focus_grant.forceSetForegroundWindow
 ```
 
 ### Drag and protocol links
@@ -658,7 +658,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/pointer_capture.zig` | Keeps the pointer's events on the window a drag started in: `SetCapture` on Windows (`windows/pointer_capture.zig`), a pointer grab on X11 (`x11/pointer.zig`). |
 | `platform/cursor.zig` | The hover cursor over thumbnails and Client List rows: `SetCursor` on Windows (`windows/cursor.zig`), answering `WM_SETCURSOR`; on X11 (`x11/cursor.zig`) a font cursor defined on the window, picked again after each pointer move, as X sends no cursor request. |
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages by each OS's `dialog_window.zig`. |
-| `platform/window_id.zig` | `WindowId`: another app's window as shared code holds it, an `HWND` on Windows and an X11 window on Linux, with what shared code asks of it (`exists`, `isMinimized`, `requestClose`, `foreground`), answered by `windows/window_id.zig` or `x11/window_id.zig`. Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it; only Windows-specific code converts back to an `HWND`. |
+| `platform/window_id.zig` | `WindowId`: another app's window as shared code holds it, an `HWND` on Windows and an X11 window on Linux, with what shared code asks of it (`exists`, `isMinimized`, `foreground`) and asks it to do (`minimize`, `restore`, `moveTo`, `activate`, `requestClose`), answered by `windows/window_id.zig` or `x11/window_id.zig`. Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it; outside `platform/`, style_check's `window-id-hwnd` flags converting it back to an `HWND`. |
 | `platform/shell.zig` | Opening a link or folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. Links must be http(s). |
 | `platform/clipboard.zig` | Copying text to the clipboard and reading it back: Win32's clipboard on Windows (`windows/clipboard.zig`); on Linux the CLIPBOARD selection (`x11/clipboard.zig`), which the app owns after a copy and serves to other apps' pastes on the main thread, and a paste waits up to a second for. |
 | `platform/file_picker.zig` | The settings window's Browse pickers, run off the main thread: Windows' own dialogs (`windows/file_picker.zig`), or on Linux (`linux/file_picker.zig`) kdialog (first on KDE) or zenity, whose exit code tells a cancel from a failure. The window a picker stays above comes from `DialogWindow.pickerOwner`. |

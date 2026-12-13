@@ -37,6 +37,26 @@ pub fn requestClose(window: WindowId) !void {
     try window_manager.requestClose(connection, window.toInt());
 }
 
+pub fn minimize(window: WindowId, _: window_id.Transition) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.minimize(connection, window.toInt());
+}
+
+pub fn restore(window: WindowId, _: window_id.Transition) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.restore(connection, window.toInt());
+}
+
+pub fn moveTo(window: WindowId, top_left: win32.POINT) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.moveTo(connection, window.toInt(), top_left.x, top_left.y);
+}
+
+pub fn activate(window: WindowId, _: window_id.ActivateOptions) !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    try window_manager.activate(connection, window.toInt());
+}
+
 pub fn takeForeground(window: WindowId) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
     try window_manager.activate(connection, window.toInt());

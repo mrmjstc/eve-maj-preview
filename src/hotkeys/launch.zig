@@ -1,8 +1,6 @@
 //! Hotkeys that switch to another app or open a URL.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
-const focus_grant = @import("../platform/windows/focus_grant.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -120,13 +118,7 @@ fn findWindowByExecutable(executable_name: []const u8) ?WindowId {
 
 /// Restored if it's minimized.
 fn focusWindow(target: WindowId) void {
-    if (builtin.os.tag != .windows) {
-        target.takeForeground() catch |err| slog.warn("Failed to bring the app's window forward: {}", .{err});
-        return;
-    }
-    const hwnd = target.toHwnd();
-    if (win32.isWindowIconic(hwnd)) _ = win32.ShowWindowAsync(hwnd, win32.SW_RESTORE);
-    focus_grant.forceSetForegroundWindow(hwnd, .{});
+    target.activate(.{}) catch |err| slog.warn("Failed to bring the app's window forward: {}", .{err});
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.

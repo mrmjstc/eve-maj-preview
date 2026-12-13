@@ -74,6 +74,11 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
     return true;
 }
 
+/// Before `window` is brought forward, so a slowed client draws its first frame at full speed.
+pub fn beforeActivate(app: *App, window: WindowId) void {
+    if (builtin.os.tag == .windows) app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.getWindows(), window, clock.Ticks.now());
+}
+
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
 pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) void {
     const active = app.persistent.roster.active orelse return;

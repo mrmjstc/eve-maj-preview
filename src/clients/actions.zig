@@ -1,11 +1,8 @@
 //! Actions on EVE clients: minimizing, closing, and moving them to saved positions.
 const std = @import("std");
-const builtin = @import("builtin");
 const win32 = @import("../platform/win32.zig");
 const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
-const connection_mod = @import("../platform/x11/connection.zig");
-const window_manager = @import("../platform/x11/window_manager.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
 const animation = @import("animation.zig");
@@ -66,26 +63,9 @@ pub fn minimizeNewClient(config: *const config_mod.Config, source: WindowId) voi
 /// Restores a minimized or maximized window first.
 pub fn moveClientToPosition(config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
     if (!window.exists()) return;
-    if (builtin.os.tag != .windows) return moveOnX11(window, clampOntoScreen(position));
-    const hwnd = window.toHwnd();
-
-    var placement: win32.WINDOWPLACEMENT = undefined;
-    placement.length = @sizeOf(win32.WINDOWPLACEMENT);
-    if (win32.toBool(win32.GetWindowPlacement(hwnd, &placement))) {
-        const is_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
-        if (is_minimized or placement.showCmd == win32.SW_SHOWMAXIMIZED) {
-            animation.showClient(config, hwnd, win32.SW_RESTORE);
-        }
-        // Minimized from maximized, the first restore only brings it back maximized.
-        if (is_minimized and placement.flags & win32.WPF_RESTORETOMAXIMIZED != 0) {
-            animation.showClient(config, hwnd, win32.SW_RESTORE);
-        }
-    } else {
-        slog.warn("Failed to get the placement of window {*}, moving it as is", .{hwnd});
-    }
-
+    window.restore(animation.transitionOf(config)) catch |err| slog.warn("Failed to restore window {x}, moving it as is: {}", .{ window.toInt(), err });
     const clamped = clampOntoScreen(position);
-    _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, clamped.x, clamped.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS);
+    window.moveTo(.{ .x = clamped.x, .y = clamped.y }) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
 }
 
 /// Tells `notifier` about each client moved.
@@ -188,13 +168,6 @@ pub fn closeClient(eve_window: scout.EveWindow) bool {
     };
     slog.debug("Closing: {s}", .{eve_window.character_name});
     return true;
-}
-
-/// Each step logs its own failure, and a failed restore still moves the window.
-fn moveOnX11(window: WindowId, position: config_mod.Position) void {
-    const connection = connection_mod.current() orelse return;
-    window_manager.restore(connection, window.toInt()) catch |err| slog.warn("Failed to restore window {x} before moving it: {}", .{ window.toInt(), err });
-    window_manager.moveTo(connection, window.toInt(), position.x, position.y) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
 }
 
 fn clampToRect(position: config_mod.Position, rect: win32.RECT) config_mod.Position {

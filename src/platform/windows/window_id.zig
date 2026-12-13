@@ -2,8 +2,11 @@
 const win32 = @import("../win32.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
+const log = @import("../../log.zig");
 
+const Transition = window_id.Transition;
 const WindowId = window_id.WindowId;
+const slog = log.Scoped("window_id");
 
 pub fn exists(window: WindowId) bool {
     return win32.isWindow(window.toHwnd());
@@ -33,6 +36,33 @@ pub fn requestClose(window: WindowId) !void {
     if (!win32.toBool(win32.PostMessageA(window.toHwnd(), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
 }
 
+pub fn minimize(window: WindowId, transition: Transition) !void {
+    show(window.toHwnd(), win32.SW_FORCEMINIMIZE, transition);
+}
+
+pub fn restore(window: WindowId, transition: Transition) !void {
+    const hwnd = window.toHwnd();
+    const placement = try placementOf(hwnd);
+    const is_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
+    if (is_minimized or placement.showCmd == win32.SW_SHOWMAXIMIZED) show(hwnd, win32.SW_RESTORE, transition);
+    // Minimized from maximized, the first restore only brings it back maximized.
+    if (is_minimized and placement.flags & win32.WPF_RESTORETOMAXIMIZED != 0) show(hwnd, win32.SW_RESTORE, transition);
+}
+
+pub fn moveTo(window: WindowId, top_left: win32.POINT) !void {
+    const flags = win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
+    if (!win32.toBool(win32.SetWindowPos(window.toHwnd(), win32.HWND_NOTOPMOST, top_left.x, top_left.y, 0, 0, flags))) return error.MoveFailed;
+}
+
+pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {
+    const hwnd = window.toHwnd();
+    if (!win32.isWindow(hwnd)) return error.MissingWindow;
+    const was_minimized = (try placementOf(hwnd)).showCmd == win32.SW_SHOWMINIMIZED;
+    focus_grant.forceSetForegroundWindow(hwnd, .{ .locks = options.locks });
+    // SW_RESTORE returns a maximized window to maximized.
+    if (was_minimized) show(hwnd, win32.SW_RESTORE, options.transition);
+}
+
 pub fn takeForeground(window: WindowId) !void {
     if (!focus_grant.setForegroundWindow(window.toHwnd())) return error.ForegroundRefused;
 }
@@ -47,4 +77,52 @@ pub fn isDesktopShell(window: WindowId) bool {
 
 pub fn foreground() ?WindowId {
     return .fromOptionalHwnd(win32.GetForegroundWindow());
+}
+
+fn placementOf(hwnd: win32.HWND) !win32.WINDOWPLACEMENT {
+    var placement: win32.WINDOWPLACEMENT = undefined;
+    placement.length = @sizeOf(win32.WINDOWPLACEMENT);
+    if (!win32.toBool(win32.GetWindowPlacement(hwnd, &placement))) return error.PlacementFailed;
+    return placement;
+}
+
+/// With `.instant`, turns the Windows minimize animation off around the call and puts the user's value back.
+fn show(hwnd: win32.HWND, show_command: c_int, transition: Transition) void {
+    switch (transition) {
+        .system => _ = win32.ShowWindowAsync(hwnd, show_command),
+        .instant => {
+            const restore_to = turnOffAnimation();
+            _ = win32.ShowWindowAsync(hwnd, show_command);
+            if (restore_to) |user_setting| restoreAnimation(user_setting);
+        },
+    }
+}
+
+/// The user's setting to put back afterwards, or null if animation was already off or couldn't be turned off.
+fn turnOffAnimation() ?i32 {
+    const user_setting = minimizeAnimation() orelse {
+        slog.warn("Failed to read the Windows minimize animation setting", .{});
+        return null;
+    };
+    if (user_setting == 0) return null;
+    if (!setMinimizeAnimation(0)) {
+        slog.warn("Failed to turn off the Windows minimize animation", .{});
+        return null;
+    }
+    return user_setting;
+}
+
+fn restoreAnimation(user_setting: i32) void {
+    if (!setMinimizeAnimation(user_setting)) slog.err("Failed to restore the Windows minimize animation setting to {}", .{user_setting});
+}
+
+fn minimizeAnimation() ?i32 {
+    var animation_info: win32.ANIMATIONINFO = .{ .cbSize = @sizeOf(win32.ANIMATIONINFO), .iMinAnimate = 0 };
+    if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETANIMATION, @sizeOf(win32.ANIMATIONINFO), &animation_info, 0))) return null;
+    return animation_info.iMinAnimate;
+}
+
+fn setMinimizeAnimation(value: i32) bool {
+    var animation_info: win32.ANIMATIONINFO = .{ .cbSize = @sizeOf(win32.ANIMATIONINFO), .iMinAnimate = value };
+    return win32.toBool(win32.SystemParametersInfoA(win32.SPI_SETANIMATION, @sizeOf(win32.ANIMATIONINFO), &animation_info, 0));
 }

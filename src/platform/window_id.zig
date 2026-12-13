@@ -9,6 +9,20 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// How minimizing and restoring look.
+pub const Transition = enum {
+    /// Animated as the user's OS settings say.
+    system,
+    /// Windows only: the minimize animation is off for the call and put back after; X11's window manager animates by its own settings.
+    instant,
+};
+
+pub const ActivateOptions = struct {
+    /// Windows only: locks the foreground once the switch lands, until a click or an Alt press.
+    locks: bool = false,
+    transition: Transition = .system,
+};
+
 /// A plain value, so it compares, hashes and copies like an integer; never 0 for a real window.
 pub const WindowId = enum(usize) {
     _,
@@ -62,7 +76,27 @@ pub const WindowId = enum(usize) {
         return impl.requestClose(self);
     }
 
-    /// Brings it forward with the keyboard.
+    /// Asynchronous on both OSes.
+    pub fn minimize(self: WindowId, transition: Transition) !void {
+        return impl.minimize(self, transition);
+    }
+
+    /// Back to its normal size and place from minimized, minimized from maximized, or maximized.
+    pub fn restore(self: WindowId, transition: Transition) !void {
+        return impl.restore(self, transition);
+    }
+
+    /// Moves the frame's top-left without resizing, activating or restacking it.
+    pub fn moveTo(self: WindowId, top_left: win32.POINT) !void {
+        return impl.moveTo(self, top_left);
+    }
+
+    /// Brings another app's window forward with the keyboard, unminimized; a maximized one stays maximized.
+    pub fn activate(self: WindowId, options: ActivateOptions) !void {
+        return impl.activate(self, options);
+    }
+
+    /// Brings it forward with the keyboard, for the app's own windows or to hand the keyboard back.
     pub fn takeForeground(self: WindowId) !void {
         return impl.takeForeground(self);
     }
