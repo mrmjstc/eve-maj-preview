@@ -69,7 +69,7 @@ jobs:
         run: zig fmt --check src build.zig build.zig.zon
 
       - name: Run the source checks
-        run: python tools/checks/run_all.py
+        run: python tools/checks/run_all.py --no-build
 
       # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
       - name: Fetch dependencies

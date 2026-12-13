@@ -619,7 +619,7 @@ Python (stdlib and ctypes only) that drives the built app against simulated clie
 
 ## Source checks (`tools/checks/`)
 
-Python (stdlib only) checks that a script can decide and the compiler doesn't. `run_all.py` runs the ones that gate a push, as CI and the `pre-push` hook do (install the hook with `cp tools/checks/pre-push .git/hooks/pre-push`). Each takes `--help`, and reads any deliberate exceptions from `allow/<checker>.txt`; a full run fails on an entry that no longer matches anything.
+Python (stdlib only) checks that a script can decide and the compiler doesn't. `run_all.py` runs the ones that gate a push, as CI and the `pre-push` hook do (install the hook with `cp tools/checks/pre-push .git/hooks/pre-push`), and type-checks the Linux app unless given `--no-build`, which CI passes as its Linux job builds the app. Each takes `--help`, and reads any deliberate exceptions from `allow/<checker>.txt`; a full run fails on an entry that no longer matches anything.
 
 | Checker | Finds |
 |---|---|

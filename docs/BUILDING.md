@@ -42,7 +42,7 @@ To run the source checks (style, dead code, import cycles, stale comments, trans
 python tools/checks/run_all.py
 ```
 
-`cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
+It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request.
 
