@@ -1,7 +1,5 @@
 //! Hands the main thread a small event from any thread, through the main loop's own queue, and runs the main loop's timers.
-const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("win32.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/mailbox.zig"),
@@ -9,25 +7,30 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// The timer window's message for a Mailbox post: wParam carries the event's kind, lParam its payload.
-pub const WM_MAILBOX = win32.WM_APP + 24;
-
 /// What reached the main loop through a Mailbox.
 pub const Delivery = union(enum) {
     /// A post's kind and payload, unchecked, since any process can post to the main loop.
     posted: struct { kind: u32, payload: usize },
     /// A startTimer timer with this ID fired.
     timer: usize,
-
-    /// Null for a message that isn't a Mailbox's.
-    pub fn fromMessage(msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?Delivery {
-        return switch (msg) {
-            WM_MAILBOX => .{ .posted = .{ .kind = std.math.cast(u32, wParam) orelse return null, .payload = @bitCast(lParam) } },
-            win32.WM_TIMER => .{ .timer = wParam },
-            else => null,
-        };
-    }
 };
 
 /// A copy is as good as the original: it only names the main loop.
-pub const Mailbox = impl.Mailbox;
+pub const Mailbox = struct {
+    impl: impl.Mailbox,
+
+    /// Any thread; fails when the main loop's queue refuses it, e.g. while it's full.
+    pub fn post(self: Mailbox, kind: u32, payload: usize) !void {
+        return self.impl.post(kind, payload);
+    }
+
+    /// Main thread; restarts the timer if it's running, and each firing arrives as a timer Delivery with `id`.
+    pub fn startTimer(self: Mailbox, id: usize, interval_ms: u32) !void {
+        return self.impl.startTimer(id, interval_ms);
+    }
+
+    /// Main thread.
+    pub fn stopTimer(self: Mailbox, id: usize) void {
+        self.impl.stopTimer(id);
+    }
+};

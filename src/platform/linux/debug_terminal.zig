@@ -2,10 +2,10 @@
 const std = @import("std");
 const detached_process = @import("detached_process.zig");
 
+const PIPE_NAME = "eve-maj-preview-console";
+
 // std.c doesn't declare it.
 extern "c" fn mkfifo(path: [*:0]const u8, mode: std.c.mode_t) c_int;
-
-const PIPE_NAME = "eve-maj-preview-console";
 
 /// One way to start a terminal running a command.
 const Launch = struct {
@@ -45,7 +45,7 @@ pub fn open() !void {
     const runtime_dir = std.c.getenv("XDG_RUNTIME_DIR") orelse return error.MissingRuntimeDir;
     g_path = try std.mem.printSentinel(&g_path_buffer, "{s}/" ++ PIPE_NAME, .{std.mem.span(runtime_dir)}, 0);
     // A pipe left by a copy that crashed is reused.
-    if (mkfifo(g_path.ptr, 0o600) != 0 and std.c._errno().* != @intFromEnum(std.c.E.EXIST)) return error.MakePipeFailed;
+    if (mkfifo(g_path.ptr, 0o600) != 0 and std.c._errno().* != @backingInt(std.c.E.EXIST)) return error.MakePipeFailed;
     errdefer _ = std.c.unlink(g_path.ptr);
     const pipe = std.c.open(g_path.ptr, .{ .ACCMODE = .RDWR, .NONBLOCK = true, .CLOEXEC = true });
     if (pipe < 0) return error.OpenFailed;
@@ -88,10 +88,10 @@ fn startTerminal(pipe_path: [:0]const u8) !void {
 
 fn launch(candidate: Launch, pipe_path: [:0]const u8) !void {
     var argv: [5:null]?[*:0]const u8 = @splat(null);
-    var count: usize = 0;
+    var argument_count: usize = 0;
     for ([_]?[:0]const u8{ candidate.program, candidate.command_flag, "cat", pipe_path }) |argument| {
-        argv[count] = (argument orelse continue).ptr;
-        count += 1;
+        argv[argument_count] = (argument orelse continue).ptr;
+        argument_count += 1;
     }
     try detached_process.start(&argv);
 }

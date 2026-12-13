@@ -8,21 +8,21 @@ const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
-const file_picker = @import("../file_picker.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
+const window_event = @import("../window_event.zig");
+const window_id = @import("../window_id.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
 const Mailbox = mailbox_mod.Mailbox;
 const Route = dialog_window.Route;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
 /// The window's timer IDs sit here in the main loop, above the app's and the panels' own.
 const TIMER_ID_BASE: usize = 1 << 24;
-/// One wheel notch, as Windows counts it.
-const WHEEL_NOTCH = 120;
 /// The panels' palette.WINDOW_RADIUS, in logical pixels.
 const CORNER_RADIUS = 8;
 /// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
@@ -112,8 +112,9 @@ pub const DialogWindow = struct {
         connection.flush();
     }
 
-    pub fn pickerOwner(self: *const DialogWindow) file_picker.Owner {
-        return self.window;
+    pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
+        const window = self.window orelse return null;
+        return .fromInt(window);
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {
@@ -178,19 +179,19 @@ pub const DialogWindow = struct {
         self.is_rounded = radius > 0;
 
         var rectangles: [2 * MAX_CORNER_PIXELS + 1]xlib.XRectangle = undefined;
-        var count: usize = 0;
+        var rectangle_count: usize = 0;
         for (0..radius) |row| {
             const inset = pixel_buffer.cornerRowInset(radius, row);
             const width: c_ushort = @intCast(size.cx - @as(i32, @intCast(2 * inset)));
-            rectangles[count] = .{ .x = @intCast(inset), .y = @intCast(row), .width = width, .height = 1 };
-            rectangles[count + 1] = .{ .x = @intCast(inset), .y = @intCast(size.cy - 1 - @as(i32, @intCast(row))), .width = width, .height = 1 };
-            count += 2;
+            rectangles[rectangle_count] = .{ .x = @intCast(inset), .y = @intCast(row), .width = width, .height = 1 };
+            rectangles[rectangle_count + 1] = .{ .x = @intCast(inset), .y = @intCast(size.cy - 1 - @as(i32, @intCast(row))), .width = width, .height = 1 };
+            rectangle_count += 2;
         }
         const middle_height = size.cy - @as(i32, @intCast(2 * radius));
-        rectangles[count] = .{ .x = 0, .y = @intCast(radius), .width = @intCast(size.cx), .height = @intCast(middle_height) };
-        count += 1;
+        rectangles[rectangle_count] = .{ .x = 0, .y = @intCast(radius), .width = @intCast(size.cx), .height = @intCast(middle_height) };
+        rectangle_count += 1;
 
-        const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(count));
+        const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(rectangle_count));
         defer xlib.XFixesDestroyRegion(connection.display, region);
         xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, region);
         connection.flush();
@@ -273,8 +274,8 @@ fn captureInput(event: *const xlib.XEvent) ?CaptureInput {
             return .{ .key_up = .{ .key = code, .is_fake_shift = false } };
         },
         xlib.ButtonPress => return switch (event.xbutton.button) {
-            xlib.Button4 => .{ .wheel = WHEEL_NOTCH },
-            xlib.Button5 => .{ .wheel = -WHEEL_NOTCH },
+            xlib.Button4 => .{ .wheel = window_event.WHEEL_NOTCH },
+            xlib.Button5 => .{ .wheel = -window_event.WHEEL_NOTCH },
             else => null,
         },
         xlib.ButtonRelease => return switch (event.xbutton.button) {

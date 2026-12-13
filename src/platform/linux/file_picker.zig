@@ -11,9 +11,6 @@ const CANCELLED_EXIT_CODE = 1;
 
 const Program = enum { kdialog, zenity };
 
-/// An X11 window's ID, as kdialog's --attach takes.
-pub const Owner = ?c_ulong;
-
 pub fn isAvailable() bool {
     return isOnPath("kdialog") or isOnPath("zenity");
 }
@@ -57,7 +54,7 @@ fn arguments(arena: std.mem.Allocator, program: Program, request: Request) ![]co
     switch (program) {
         .kdialog => {
             try argv.appendSlice(arena, &.{ "kdialog", "--title", request.title });
-            if (request.owner) |owner| try argv.appendSlice(arena, &.{ "--attach", try arena.print("{d}", .{owner}) });
+            if (request.owner) |owner| try argv.appendSlice(arena, &.{ "--attach", try arena.print("{d}", .{owner.toInt()}) });
             if (request.filter) |filter| {
                 // kdialog's filter is "patterns|name", its patterns split by spaces.
                 const patterns = try std.mem.replaceOwned(u8, arena, filter.spec, ";", " ");

@@ -1823,10 +1823,7 @@ pub fn getXButton(mouse_data: DWORD) WORD {
     return @truncate(mouse_data >> 16);
 }
 
-/// One notch of a mouse wheel, as getWheelDelta reports it.
-pub const WHEEL_DELTA = 120;
-
-/// The signed wheel delta in a MSLLHOOKSTRUCT's mouseData high word, in multiples of WHEEL_DELTA, positive scrolling up.
+/// The signed wheel delta in the high word of MSLLHOOKSTRUCT's mouseData or WM_MOUSEWHEEL's wParam, 120 a notch, positive scrolling up.
 pub fn getWheelDelta(mouse_data: DWORD) i16 {
     return @bitCast(@as(u16, @truncate(mouse_data >> 16)));
 }

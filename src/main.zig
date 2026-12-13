@@ -4,7 +4,7 @@ const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
-const mailbox = @import("platform/mailbox.zig");
+const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
@@ -96,7 +96,7 @@ fn mainImpl(init: std.process.Init) !void {
     if (parsed.invalid) |invalid| {
         switch (invalid) {
             .missing_profile_name => slog.err("Failed to parse arguments: --profile needs a profile name", .{}),
-            .unknown => |arg| slog.err("Failed to parse arguments: unknown argument '{s}'", .{arg}),
+            .unknown => |argument| slog.err("Failed to parse arguments: unknown argument '{s}'", .{argument}),
         }
         return error.InvalidArguments;
     }
@@ -135,7 +135,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const timer_hwnd = try createTimerWindow();
     if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
-    try app.start(.{ .target = timer_hwnd }, timer_hwnd);
+    try app.start(.{ .impl = .{ .target = timer_hwnd } }, timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
 
@@ -247,7 +247,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     splash.show(instance);
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
     // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
-    const is_handed_over = knots_host.installAtStartup(.{ .target = timer_hwnd }, found, install.detectKind()) and
+    const is_handed_over = knots_host.installAtStartup(.{ .impl = .{ .target = timer_hwnd } }, found, install.detectKind()) and
         pumpMessagesUntil(io, showInstallProgress, null) == .quit;
     if (!is_handed_over) {
         splash.close();
@@ -314,7 +314,7 @@ fn setCwdToExecutableDir() bool {
 
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (mailbox.Delivery.fromMessage(msg, wParam, lParam)) |delivery| {
+    if (windows_mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
         if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
         return 0;
     }

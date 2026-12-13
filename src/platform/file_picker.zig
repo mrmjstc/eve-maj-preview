@@ -1,6 +1,7 @@
 //! Folder and file pickers: Windows' own dialogs, or the desktop's on Linux (kdialog or zenity).
 const std = @import("std");
 const builtin = @import("builtin");
+const window_id = @import("window_id.zig");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/file_picker.zig"),
@@ -8,16 +9,14 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// The window a picker stays above, even when it's topmost, as DialogWindow.pickerOwner gives it.
-pub const Owner = impl.Owner;
-
 pub const Request = struct {
     title: []const u8,
     /// Null picks a folder.
     filter: ?Filter = null,
     /// Where the picker opens, when it exists; null for the picker's own choice.
     start_folder: ?[]const u8 = null,
-    owner: Owner = null,
+    /// The window the picker stays above, even when it's topmost, as DialogWindow.pickerOwner gives it.
+    owner: ?window_id.WindowId = null,
 };
 
 pub const Filter = struct {

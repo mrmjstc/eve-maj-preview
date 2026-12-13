@@ -1,5 +1,8 @@
 //! Decodes a JPEG or PNG, e.g. a character portrait, into RGBA pixels with the vendored stb_image.
 const std = @import("std");
+const image = @import("../image.zig");
+
+const Decoded = image.Decoded;
 
 /// Larger images are refused rather than decoded, as on Windows.
 const MAX_SIDE = 1024;
@@ -10,18 +13,6 @@ extern fn stbi_info_from_memory(buffer: [*]const u8, length: c_int, width: *c_in
 extern fn stbi_load_from_memory(buffer: [*]const u8, length: c_int, width: *c_int, height: *c_int, channels_in_file: *c_int, desired_channels: c_int) ?[*]u8;
 extern fn stbi_image_free(pixels: ?*anyopaque) void;
 
-pub const Decoded = struct {
-    /// RGBA, `width` * 4 bytes a row; owned, freed by deinit.
-    pixels: []u8,
-    width: u32,
-    height: u32,
-
-    pub fn deinit(self: Decoded, allocator: std.mem.Allocator) void {
-        allocator.free(self.pixels);
-    }
-};
-
-/// Doesn't log.
 pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
     const length = std.math.cast(c_int, encoded.len) orelse return error.InvalidImageSize;
     var width: c_int = 0;

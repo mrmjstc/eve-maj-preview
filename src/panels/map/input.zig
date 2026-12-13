@@ -178,7 +178,7 @@ fn endPan(window: *MapPanelWindow) void {
 fn onWheel(window: *MapPanelWindow, wheel: window_event.Wheel) bool {
     if (window.state.isPopupOpen()) return false;
     const point = window.panel.clientPoint(wheel.screen);
-    const card_notches: i32 = @divTrunc(@as(i32, wheel.delta), @as(i32, win32.WHEEL_DELTA));
+    const card_notches: i32 = @divTrunc(@as(i32, wheel.delta), window_event.WHEEL_NOTCH);
     if (window.state.wormhole_card) |*card| {
         if (card.box.containsPoint(point.x, point.y)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
     }
@@ -187,7 +187,7 @@ fn onWheel(window: *MapPanelWindow, wheel: window_event.Wheel) bool {
     }
     const area = window.currentAreas().map;
     if (point.x < area.left or point.x >= area.right or point.y >= area.bottom) return false;
-    const notches = @as(f32, @floatFromInt(wheel.delta)) / win32.WHEEL_DELTA;
+    const notches = @as(f32, @floatFromInt(wheel.delta)) / window_event.WHEEL_NOTCH;
     const now_ms = clock.Ticks.now().ms;
     const rested_ms = now_ms -| window.state.last_wheel_ms;
     window.state.last_wheel_ms = now_ms;

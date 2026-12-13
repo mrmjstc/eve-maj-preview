@@ -5,8 +5,6 @@ const file_picker = @import("../file_picker.zig");
 
 const Request = file_picker.Request;
 
-pub const Owner = ?win32.HWND;
-
 pub fn isAvailable() bool {
     return true;
 }
@@ -43,7 +41,7 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
     } else {
         _ = dialog.setOptions(win32.FOS_PICKFOLDERS);
     }
-    return showAndGetPath(allocator, dialog, request.owner);
+    return showAndGetPath(allocator, dialog, if (request.owner) |owner| owner.toHwnd() else null);
 }
 
 /// The caller pairs it with CoUninitialize.
@@ -61,7 +59,7 @@ fn createFileOpenDialog() !*win32.IFileOpenDialog {
 }
 
 /// Caller frees; null if cancelled.
-fn showAndGetPath(allocator: std.mem.Allocator, dialog: *win32.IFileOpenDialog, owner: Owner) !?[]const u8 {
+fn showAndGetPath(allocator: std.mem.Allocator, dialog: *win32.IFileOpenDialog, owner: ?win32.HWND) !?[]const u8 {
     if (dialog.show(owner) < 0) return null;
     const result_item = dialog.getResult() orelse return null;
     defer result_item.release();

@@ -5,6 +5,7 @@ const icmp_echo = @import("../icmp_echo.zig");
 const tcp_connections = @import("../tcp_connections.zig");
 const log = @import("../../log.zig");
 
+const Finished = icmp_echo.Finished;
 const Ipv4Address = tcp_connections.Ipv4Address;
 const slog = log.Scoped("icmp_echo");
 
@@ -29,48 +30,42 @@ pub const Channel = struct {
 };
 
 pub const Echo = struct {
-    address: Ipv4Address,
-    is_pending: bool = false,
-    rtt_ms: ?u32 = null,
-    /// Connected to `address`, so it receives only that host's replies to its own echoes.
+    /// Connected to the host, so it receives only that host's replies to its own echoes.
     socket: std.c.fd_t,
     /// The echo in flight's; the kernel fills in the identifier and the checksum.
     sequence: u16 = 0,
     sent_us: u64 = 0,
 
-    pub fn create(allocator: std.mem.Allocator, channel: *const Channel, address: Ipv4Address) !*Echo {
+    pub fn init(channel: *const Channel, address: Ipv4Address) !Echo {
         _ = channel;
         const socket = try openSocket();
         errdefer _ = std.c.close(socket);
         const destination: std.c.sockaddr.in = .{ .port = 0, .addr = address };
         if (std.c.connect(socket, @ptrCast(&destination), @sizeOf(std.c.sockaddr.in)) != 0) return error.ConnectFailed;
-        const echo = try allocator.create(Echo);
-        echo.* = .{ .address = address, .socket = socket };
-        return echo;
+        return .{ .socket = socket };
     }
 
-    pub fn destroy(self: *Echo, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Echo, is_pending: bool) bool {
+        _ = is_pending;
         _ = std.c.close(self.socket);
-        allocator.destroy(self);
+        return true;
     }
 
-    pub fn send(self: *Echo) void {
+    pub fn send(self: *Echo, address: Ipv4Address) bool {
         self.sequence +%= 1;
         const request = echoRequest(self.sequence);
         const sent = std.c.send(self.socket, &request, request.len, 0);
         if (sent < 0) {
             // Debug: an unreachable network would repeat this every sample.
-            const octets: [4]u8 = @bitCast(self.address);
+            const octets: [4]u8 = @bitCast(address);
             slog.debug("Failed to ping {d}.{d}.{d}.{d}: {}", .{ octets[0], octets[1], octets[2], octets[3], std.c.errno(sent) });
-            self.rtt_ms = null;
-            return;
+            return false;
         }
         self.sent_us = clock.microsecondsNow();
-        self.is_pending = true;
+        return true;
     }
 
-    pub fn poll(self: *Echo) bool {
-        if (!self.is_pending) return false;
+    pub fn poll(self: *const Echo) ?Finished {
         const elapsed_us = clock.microsecondsNow() -| self.sent_us;
         var reply: [REPLY_BUFFER_SIZE]u8 = undefined;
         while (true) {
@@ -78,21 +73,15 @@ pub const Echo = struct {
             if (received < 0) {
                 if (std.c.errno(received) == .AGAIN) break;
                 // A connected socket reports an ICMP error, such as an unreachable host, here.
-                return self.finish(null);
+                return .{ .rtt_ms = null };
             }
             // A late reply to an earlier echo is skipped.
             if (replySequence(reply[0..@intCast(received)]) == self.sequence) {
-                return self.finish(@intCast(elapsed_us / std.time.us_per_ms));
+                return .{ .rtt_ms = @intCast(elapsed_us / std.time.us_per_ms) };
             }
         }
-        if (elapsed_us < icmp_echo.TIMEOUT_MS * std.time.us_per_ms) return false;
-        return self.finish(null);
-    }
-
-    fn finish(self: *Echo, rtt_ms: ?u32) bool {
-        self.is_pending = false;
-        self.rtt_ms = rtt_ms;
-        return true;
+        if (elapsed_us < icmp_echo.TIMEOUT_MS * std.time.us_per_ms) return null;
+        return .{ .rtt_ms = null };
     }
 };
 

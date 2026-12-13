@@ -1,7 +1,6 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
-const file_picker = @import("../file_picker.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const key_capture = @import("../key_capture.zig");
@@ -10,11 +9,13 @@ const window_event = @import("../window_event.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const monitor_id = @import("../monitor_id.zig");
 const vk = @import("../virtual_keys.zig");
+const window_id = @import("../window_id.zig");
 const log = @import("../../log.zig");
 
 const CaptureInput = key_capture.CaptureInput;
 const Route = dialog_window.Route;
 const WindowEvent = window_event.WindowEvent;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
 pub const DialogWindow = struct {
@@ -88,8 +89,8 @@ pub const DialogWindow = struct {
         }
     }
 
-    pub fn pickerOwner(self: *const DialogWindow) file_picker.Owner {
-        return self.hwnd;
+    pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
+        return .fromOptionalHwnd(self.hwnd);
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {

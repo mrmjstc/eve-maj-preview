@@ -3,8 +3,8 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const xlib = @import("x11/xlib.zig");
 
-/// One wheel notch, as Windows counts it and X11's buttons 4 and 5 each stand for.
-const WHEEL_NOTCH = 120;
+/// One wheel notch: Windows' WHEEL_DELTA, and each press of X11's buttons 4 and 5.
+pub const WHEEL_NOTCH = 120;
 
 /// In the window's own pixels.
 pub const Point = struct { x: i32, y: i32 };
@@ -14,7 +14,7 @@ pub const Size = struct { width: i32, height: i32 };
 pub const Wheel = struct {
     /// On the screen, not in the window, as Windows reports it.
     screen: Point,
-    /// WHEEL_DELTA per notch, positive away from the user.
+    /// WHEEL_NOTCH per notch, positive away from the user.
     delta: i16,
 };
 

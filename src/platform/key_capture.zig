@@ -2,7 +2,7 @@
 pub const KeyDown = struct {
     /// A `virtual_keys.zig` code.
     key: u32,
-    /// Windows' extended-key flag, which the numpad's own keys have clear.
+    /// Windows' extended-key flag, which the numpad's own keys have clear; always false on X11.
     is_extended: bool,
 };
 
@@ -18,6 +18,6 @@ pub const CaptureInput = union(enum) {
     key_up: KeyUp,
     /// A mouse button a hotkey can bind, as its virtual key: the middle or a side button.
     button_up: u32,
-    /// WHEEL_DELTA per notch, positive away from the user.
+    /// `window_event.WHEEL_NOTCH` per notch, positive away from the user.
     wheel: i16,
 };

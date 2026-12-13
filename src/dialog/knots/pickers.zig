@@ -2,12 +2,14 @@
 const std = @import("std");
 const file_picker = @import("../../platform/file_picker.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
+const window_id = @import("../../platform/window_id.zig");
 const lang = @import("../../lang/lang.zig");
 const detached = @import("../../util/detached.zig");
 const handoff = @import("../../util/handoff.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_knots");
 
 /// Next to the exe; the release scripts, installer and build.zig ship the bundled alert sounds there.
@@ -60,7 +62,7 @@ pub const Pickers = struct {
     }
 
     /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
-    pub fn browse(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    pub fn browse(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
         if (self.is_busy.swap(true, .acq_rel)) return;
         self.startPicker(io, target, index, title, owner, mailbox, command) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
@@ -69,7 +71,7 @@ pub const Pickers = struct {
     }
 
     /// Copies the wording, since the language module is the main thread's.
-    fn startPicker(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) !void {
+    fn startPicker(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) !void {
         const shown_title = try self.allocator.dupe(u8, lang.text(title));
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
@@ -78,7 +80,7 @@ pub const Pickers = struct {
     }
 
     /// Owns `title` and `file_type_name`; shares only the allocator, the results and the posted event with the main thread.
-    fn pickerThread(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: file_picker.Owner, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    fn pickerThread(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
         defer self.is_busy.store(false, .release);
         defer self.allocator.free(title);
         defer self.allocator.free(file_type_name);

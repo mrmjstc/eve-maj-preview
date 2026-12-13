@@ -41,8 +41,8 @@ pub const EventLoop = struct {
         _ = std.c.close(self.write_fd);
     }
 
-    pub fn mailbox(self: *EventLoop) Mailbox {
-        return .{ .loop = self };
+    pub fn mailbox(self: *EventLoop) mailbox_mod.Mailbox {
+        return .{ .impl = .{ .loop = self } };
     }
 
     /// Blocks until a post, a due timer, `timeout_ms` (-1 for none) or a readable fd of `watched`, whose `revents` it fills in.
@@ -121,20 +121,17 @@ pub const EventLoop = struct {
 pub const Mailbox = struct {
     loop: *EventLoop,
 
-    /// Any thread; fails when the main loop's queue refuses it, e.g. while it's full.
     pub fn post(self: Mailbox, kind: u32, payload: usize) !void {
         const record: Record = .{ .kind = kind, .payload = payload };
         const bytes = std.mem.asBytes(&record);
         if (std.c.write(self.loop.write_fd, bytes.ptr, bytes.len) != bytes.len) return error.PostFailed;
     }
 
-    /// Main thread; restarts the timer if it's running, and each firing arrives as a timer Delivery with `id`.
     pub fn startTimer(self: Mailbox, id: usize, interval_ms: u32) !void {
         const slot = self.loop.slotOf(id) orelse self.loop.freeSlot() orelse return error.SetTimerFailed;
         slot.* = .{ .id = id, .interval_ms = interval_ms, .due_ms = clock.Ticks.now().ms + interval_ms };
     }
 
-    /// Main thread.
     pub fn stopTimer(self: Mailbox, id: usize) void {
         const slot = self.loop.slotOf(id) orelse return;
         slot.* = null;
@@ -146,20 +143,20 @@ const testing = std.testing;
 /// What a test's waits delivered, in order.
 const Collected = struct {
     deliveries: [READ_BATCH * 2]Delivery = undefined,
-    count: usize = 0,
+    delivery_count: usize = 0,
 
     fn add(self: *Collected, delivery: Delivery) void {
-        if (self.count == self.deliveries.len) return;
-        self.deliveries[self.count] = delivery;
-        self.count += 1;
+        if (self.delivery_count == self.deliveries.len) return;
+        self.deliveries[self.delivery_count] = delivery;
+        self.delivery_count += 1;
     }
 
     fn slice(self: *const Collected) []const Delivery {
-        return self.deliveries[0..self.count];
+        return self.deliveries[0..self.delivery_count];
     }
 };
 
-fn postFromThread(mailbox: Mailbox) !void {
+fn postFromThread(mailbox: mailbox_mod.Mailbox) !void {
     try mailbox.post(7, 42);
 }
 
@@ -181,7 +178,7 @@ test "a running timer fires, and a stopped one never does" {
     try mailbox.startTimer(2, 1);
     mailbox.stopTimer(2);
     var collected: Collected = .{};
-    while (collected.count == 0) try loop.wait(&.{}, -1, &collected, Collected.add);
+    while (collected.delivery_count == 0) try loop.wait(&.{}, -1, &collected, Collected.add);
     try testing.expectEqualSlices(Delivery, &.{.{ .timer = 1 }}, collected.slice());
 }
 

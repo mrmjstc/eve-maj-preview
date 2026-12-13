@@ -1,7 +1,9 @@
 //! Decodes encoded images, e.g. a JPEG portrait, into RGBA pixels with the Windows Imaging Component.
 const std = @import("std");
 const win32 = @import("../win32.zig");
+const image = @import("../image.zig");
 
+const Decoded = image.Decoded;
 const HRESULT = win32.HRESULT;
 
 const CLSID_WIC_IMAGING_FACTORY: win32.GUID = .{ .Data1 = 0xcacaf262, .Data2 = 0x9370, .Data3 = 0x4615, .Data4 = .{ 0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a } };
@@ -24,18 +26,7 @@ const CONVERTER_INITIALIZE = 8;
 
 const Object = anyopaque;
 
-pub const Decoded = struct {
-    /// RGBA, `width` * 4 bytes a row; owned, freed by deinit.
-    pixels: []u8,
-    width: u32,
-    height: u32,
-
-    pub fn deinit(self: Decoded, allocator: std.mem.Allocator) void {
-        allocator.free(self.pixels);
-    }
-};
-
-/// Decodes the first frame of `encoded`, initialising COM on the calling thread for the call; doesn't log.
+/// COM is initialised on the calling thread for the call, multithreaded.
 pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
     const init_hr = win32.CoInitializeEx(null, win32.COINIT_MULTITHREADED);
     if (init_hr < 0) return error.ComInitFailed;
