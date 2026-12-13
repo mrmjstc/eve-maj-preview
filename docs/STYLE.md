@@ -208,7 +208,7 @@ pub const FolderWatch = struct {
 - The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration with a doc listing its signatures.
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
-- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`) and `tests.zig` import a backend.
+- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`, and the Windows-only simulator `sim.zig` with `sim/`) and `tests.zig` import a backend.
 - Nothing outside a selector and the entry points tests `builtin.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
 - A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
 - Use std where it already covers both OSes; a facade is for what std doesn't.

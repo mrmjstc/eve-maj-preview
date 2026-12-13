@@ -39,8 +39,9 @@ WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 SCHEMA_FILES = ("platform/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/wic.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux"}
-# §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
-OS_ROOT_FILES = {"main.zig", "main_linux.zig", "tests.zig"}
+# §8: each OS's startup, the Windows-only simulator, and every OS's tests, which may import a backend or test the OS.
+OS_ROOT_FILES = {"main.zig", "main_linux.zig", "sim.zig", "tests.zig"}
+OS_ROOT_FOLDERS = ("sim/",)
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
@@ -182,7 +183,8 @@ def import_category(file_path, import_path):
         return 0
     if import_path.split("/")[-1] == "log.zig":
         return 3
-    if "platform/" in import_path or (file_path.startswith("platform/") and "/" not in import_path):
+    target = os.path.normpath(os.path.join(os.path.dirname(file_path), import_path)).replace(os.sep, "/")
+    if target.startswith("platform/"):
         return 1
     return 2
 
@@ -822,7 +824,7 @@ def is_backend(path):
 
 def check_platform(s):
     """§8: shared code reaches the OS through facades; only backends call the OS, and only a selector tests which OS it is."""
-    is_os_root = s.path in OS_ROOT_FILES
+    is_os_root = s.path in OS_ROOT_FILES or s.path.startswith(OS_ROOT_FOLDERS)
     if not s.path.startswith("platform/") and not is_os_root and not is_backend(s.path):
         for i, line in enumerate(s.lines):
             if "@import(" not in s.codes[i]:

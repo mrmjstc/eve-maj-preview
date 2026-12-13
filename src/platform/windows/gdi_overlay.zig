@@ -1,12 +1,12 @@
 //! GDI drawing into DIB-backed layered windows: the bitmap, text helpers, and the hint box.
 const std = @import("std");
-const win32 = @import("win32.zig");
-const fonts = @import("fonts.zig");
+const win32 = @import("../win32.zig");
+const fonts = @import("../fonts.zig");
+const gdi_fonts = @import("gdi_fonts.zig");
 const topmost = @import("topmost.zig");
-const pixel_buffer = @import("../util/pixel_buffer.zig");
-const selected_font = @import("../util/selected_font.zig");
-const palette = @import("../palette.zig");
-const log = @import("../log.zig");
+const pixel_buffer = @import("../../util/pixel_buffer.zig");
+const selected_font = @import("../../util/selected_font.zig");
+const log = @import("../../log.zig");
 
 const SelectedFont = selected_font.SelectedFont;
 const slog = log.Scoped("gdi_overlay");
@@ -124,7 +124,7 @@ pub const CachedFont = struct {
             return err;
         };
 
-        self.handle = fonts.create(terminated_name, size, weight.toWin32Weight(), weight.isItalic());
+        self.handle = gdi_fonts.create(terminated_name, size, weight);
         // Cached anyway, so a failing font isn't retried and logged every frame.
         if (self.handle == null) slog.err("Failed to create {s} font '{s}'", .{ context, name });
 
@@ -140,12 +140,14 @@ pub const HintBox = struct {
     hwnd: ?win32.HWND = null,
     bitmap: ?OverlayBitmap = null,
 
+    pub const Colors = struct { text: u32, background: u32 };
+
     pub fn deinit(self: *HintBox) void {
         if (self.bitmap) |bitmap| bitmap.deinit();
         if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
     }
 
-    pub fn show(self: *HintBox, instance: win32.HINSTANCE, font: win32.HFONT, text_color: u32, line1: []const u8, line2: []const u8, bounds: win32.RECT) void {
+    pub fn show(self: *HintBox, instance: win32.HINSTANCE, font: win32.HFONT, colors: Colors, line1: []const u8, line2: []const u8, bounds: win32.RECT) void {
         const measure_dc = win32.GetDC(null) orelse {
             slog.err("Failed to get the screen DC for the hint box", .{});
             return;
@@ -199,18 +201,18 @@ pub const HintBox = struct {
             slog.err("Failed to allocate hint box bitmap: {}", .{err});
             return;
         };
-        pixel_buffer.fillRect(overlay.canvas(), 0, 0, overlay.width, overlay.height, palette.HINT_BACKGROUND);
+        pixel_buffer.fillRect(overlay.canvas(), 0, 0, overlay.width, overlay.height, colors.background);
 
         const old_font = win32.SelectObject(overlay.mem_dc, font);
         defer {
             if (old_font) |previous_font| _ = win32.SelectObject(overlay.mem_dc, previous_font);
         }
 
-        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, box_padding + HINT_LINE_PADDING_Y, line1, text_color);
+        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, box_padding + HINT_LINE_PADDING_Y, line1, colors.text);
         pixel_buffer.fixTextAlphaRect(overlay.canvas(), box_padding, box_padding, line1_size.width, line1_size.height);
 
         const line2_y: i32 = @intCast(box_padding + line1_size.height + line_gap);
-        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, line2_y + HINT_LINE_PADDING_Y, line2, text_color);
+        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, line2_y + HINT_LINE_PADDING_Y, line2, colors.text);
         pixel_buffer.fixTextAlphaRect(overlay.canvas(), box_padding, line2_y, line2_size.width, line2_size.height);
 
         presentLayered(hwnd, overlay, 255);

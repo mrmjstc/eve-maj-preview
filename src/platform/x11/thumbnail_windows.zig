@@ -26,7 +26,7 @@ const slog = log.Scoped("thumbnail_windows");
 pub const OwnWindow = xlib.Window;
 
 /// X11 has no window classes or procedures; input reaches the pair through the event loop.
-pub const Procs = struct {};
+pub const WindowProcedures = struct {};
 
 const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
 
@@ -248,7 +248,7 @@ pub const OverlayBitmap = struct {
     }
 };
 
-pub fn registerClasses(window_procedures: Procs) !void {
+pub fn registerClasses(window_procedures: WindowProcedures) !void {
     _ = window_procedures;
 }
 

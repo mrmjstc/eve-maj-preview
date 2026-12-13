@@ -146,6 +146,9 @@ receiver platform/linux/text.zig pub fn draw(  # matches the Windows pen, which 
 receiver platform/windows/folder_watch.zig pub fn hasChanged(  # matches the Linux watch, which reads its events
 receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux watch, which clears its change
 
+# §8: the Windows startup splash, which only main.zig shows.
+backend-import splash.zig platform/windows/gdi_overlay.zig  # drawn as main.zig starts, before the App; Linux shows none
+
 # §8 facades: sites still to move behind one, each tagged with its stage of the facade plan; each stage deletes its entries.
 # Stage 2, facade shape: these top-level platform/ files still branch or call the OS themselves.
 os-branch platform/clipboard.zig builtin.os.tag  # stage 2: Windows side moves out of win32.zig into a backend
@@ -153,8 +156,6 @@ os-branch platform/cursor.zig builtin.os.tag  # stage 2: splits into windows/ an
 facade-os-call platform/cursor.zig win32.  # stage 2: splits into windows/ and x11/ backends
 facade-os-call platform/cursor.zig xlib.X  # stage 2: splits into windows/ and x11/ backends
 os-branch platform/file_picker.zig builtin.os.tag  # stage 2: Windows side moves out of win32.zig; the dialog hands over its own Owner
-os-branch platform/mailbox.zig builtin.os.tag  # stage 2: WindowMailbox and event_loop.zig become its backends
-facade-os-call platform/mailbox.zig win32.  # stage 2: WindowMailbox and event_loop.zig become its backends
 os-branch platform/monitor_id.zig builtin.os.tag  # stage 2: splits into backends
 facade-os-call platform/monitor_id.zig win32.  # stage 2: splits into backends
 os-branch platform/pointer_capture.zig builtin.os.tag  # stage 2: splits into backends
@@ -164,10 +165,6 @@ facade-os-call platform/window_id.zig win32.  # stage 2: splits into backends
 os-branch platform/virtual_keys.zig builtin.os.tag  # stage 2: keyboard-layout lookups move behind a facade
 facade-os-call platform/virtual_keys.zig win32.  # stage 2: keyboard-layout lookups move behind a facade
 facade-os-call platform/key_capture.zig win32.  # stage 2: Windows' fake-Shift peek moves into windows/dialog_window.zig
-facade-os-call platform/focus_grant.zig win32.  # stage 2: Windows-only, moves to platform/windows/
-facade-os-call platform/fonts.zig win32.  # stage 2: GDI font creation moves to platform/windows/
-facade-os-call platform/gdi_overlay.zig win32.  # stage 2: Windows-only, moves to platform/windows/
-facade-os-call platform/topmost.zig win32.  # stage 2: Windows-only, moves to platform/windows/
 os-branch dialog/knots/host.zig file_picker.Owner  # stage 2: the dialog window hands over its own picker owner
 os-branch dialog/knots/region.zig region_window.Instance  # stage 2: the region window fetches its own module handle
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
@@ -175,9 +172,10 @@ backend-import clients/actions.zig platform/x11/  # stage 3: restore and move be
 os-branch clients/actions.zig builtin.os.tag  # stage 3: restore and move become WindowId methods
 backend-import clients/animation.zig platform/x11/  # stage 3: minimize becomes a WindowId method
 os-branch clients/animation.zig builtin.os.tag  # stage 3: minimize becomes a WindowId method
-backend-import control/activation.zig platform/x11/  # stage 3: activation goes through WindowId
+backend-import control/activation.zig platform/  # stage 3: activation goes through WindowId, which holds the X11 calls and the focus grant
 os-branch control/activation.zig builtin.os.tag  # stage 3: activation goes through WindowId
 os-branch hotkeys/launch.zig builtin.os.tag  # stage 3: bringing a window forward goes through WindowId
+backend-import hotkeys/launch.zig platform/windows/  # stage 3: bringing a window forward goes through WindowId
 backend-import layout/monitors.zig platform/x11/  # stage 3: monitor listing moves behind monitor_id
 os-branch layout/monitors.zig builtin.os.tag  # stage 3: monitor listing moves behind monitor_id
 os-branch drag/snapping.zig builtin.os.tag  # stage 3: one monitor lookup once monitor_id lists monitors
@@ -190,9 +188,12 @@ backend-import thumbnail/set.zig platform/x11/  # stage 3: X events reach thumbn
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 os-branch app.zig builtin.os.tag  # stage 4: capability constants and a requestQuit on the event loop
 os-branch control/focus.zig builtin.os.tag  # stage 4: capability constants; the foreground hook behind a facade
+backend-import control/focus.zig platform/windows/  # stage 4: unlocking the foreground goes through a facade
 os-branch thumbnail/set.zig builtin.os.tag  # stage 4: the destroy hook and drag overlays behind facades
+backend-import drag/overlays.zig platform/windows/  # stage 4: the drag ghosts behind a facade
 os-branch panels/map/window.zig builtin.os.tag  # stage 4: refresh rate, minimum size and frame through the panel facade
 os-branch panels/map_panel.zig builtin.os.tag  # stage 4: one window class through the panel facade
+backend-import panels/map_panel.zig platform/windows/  # stage 4: one window class through the panel facade, which keeps the topmost ceiling
 os-branch dialog/knots/host.zig builtin.os.tag  # stage 4: knots' event hooks and the saved position through dialog_window
 os-branch dialog/knots/tabs/client_windows.zig builtin.os.tag  # stage 4: a capability constant
 os-branch dialog/knots/tabs/general.zig builtin.os.tag  # stage 4: run_on_startup's wording

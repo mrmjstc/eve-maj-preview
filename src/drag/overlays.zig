@@ -1,9 +1,9 @@
 //! The ghost overlay outlining saved positions while something is dragged, and the drag hint.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const text = @import("../platform/text.zig");
-const topmost = @import("../platform/topmost.zig");
+const topmost = @import("../platform/windows/topmost.zig");
 const color = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
 const draw = @import("../thumbnail/draw.zig");
@@ -12,6 +12,7 @@ const ghost_groups = @import("ghost_groups.zig");
 const monitors = @import("../layout/monitors.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const lang = @import("../lang/lang.zig");
+const palette = @import("../palette.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
@@ -98,11 +99,11 @@ const GhostOverlay = struct {
         }
 
         var bounds = groups[0].rect;
-        for (groups[1..]) |g| {
-            bounds.left = @min(bounds.left, g.rect.left);
-            bounds.top = @min(bounds.top, g.rect.top);
-            bounds.right = @max(bounds.right, g.rect.right);
-            bounds.bottom = @max(bounds.bottom, g.rect.bottom);
+        for (groups[1..]) |group| {
+            bounds.left = @min(bounds.left, group.rect.left);
+            bounds.top = @min(bounds.top, group.rect.top);
+            bounds.right = @max(bounds.right, group.rect.right);
+            bounds.bottom = @max(bounds.bottom, group.rect.bottom);
         }
 
         const width = bounds.right - bounds.left;
@@ -193,5 +194,6 @@ fn showHint(hint_box: *gdi_overlay.HintBox, instance: win32.HINSTANCE, font_cach
         slog.err("Failed to get font for drag hint: {}", .{err});
         return;
     };
-    hint_box.show(instance, font, color.withAlpha(config.thumbnail.character_name_text.color, 0xFF), lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
+    const colors: gdi_overlay.HintBox.Colors = .{ .text = color.withAlpha(config.thumbnail.character_name_text.color, 0xFF), .background = palette.HINT_BACKGROUND };
+    hint_box.show(instance, font, colors, lang.text("Hold Ctrl to move all thumbnails together"), lang.text("Turn off dragging from the tray icon or settings"), nearest.bounds);
 }

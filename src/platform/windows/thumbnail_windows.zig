@@ -1,11 +1,11 @@
 //! Windows' thumbnail windows: two layered popups, the DWM preview's and the text overlay's, placed together through DeferWindowPos.
 const std = @import("std");
 const win32 = @import("../win32.zig");
-const gdi_overlay = @import("../gdi_overlay.zig");
+const gdi_overlay = @import("gdi_overlay.zig");
 const monitor_id = @import("../monitor_id.zig");
 const text_mod = @import("../text.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
-const topmost = @import("../topmost.zig");
+const topmost = @import("topmost.zig");
 const window_id = @import("../window_id.zig");
 
 const CreateOptions = thumbnail_windows.CreateOptions;
@@ -23,7 +23,7 @@ const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
 const SOURCE_HWND_PROP = "SOURCE_HWND";
 
 /// The window procedures, which input handling above thumbnail/ passes in.
-pub const Procs = struct {
+pub const WindowProcedures = struct {
     thumbnail: win32.WNDPROC,
     text: win32.WNDPROC,
 };
@@ -232,7 +232,7 @@ var g_has_registered_thumbnail_class: bool = false;
 /// Set once TEXT_WINDOW_CLASS_NAME registers.
 var g_has_registered_text_class: bool = false;
 
-pub fn registerClasses(window_procedures: Procs) !void {
+pub fn registerClasses(window_procedures: WindowProcedures) !void {
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.

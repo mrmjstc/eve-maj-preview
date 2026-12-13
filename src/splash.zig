@@ -1,7 +1,7 @@
 //! The update splash: the app mark, centred on the primary screen while a startup update installs; main thread only.
 const std = @import("std");
 const win32 = @import("platform/win32.zig");
-const gdi_overlay = @import("platform/gdi_overlay.zig");
+const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const rgba = @import("util/rgba.zig");
 const log = @import("log.zig");
 

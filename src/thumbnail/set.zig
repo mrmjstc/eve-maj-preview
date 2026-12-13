@@ -88,7 +88,7 @@ pub const ThumbnailSet = struct {
 
     /// Passed in, since input handling sits above thumbnail/.
     pub const Callbacks = struct {
-        window_procedures: thumbnail_windows.Procs,
+        window_procedures: thumbnail_windows.WindowProcedures,
         /// The EVENT_OBJECT_DESTROY hook on our own process's windows; Windows only, as X11 reports our windows' destruction in the event loop.
         destroy_hook: ?win32.WINEVENTPROC,
     };

@@ -71,7 +71,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit. Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
-   - Load bundled fonts (`platform/fonts.zig`) and start the hotkey hook thread (`hotkeys/hook_thread.zig`).
+   - Load bundled fonts (`platform/windows/gdi_fonts.zig`) and start the hotkey hook thread (`hotkeys/hook_thread.zig`).
    - Load `config.Global` and apply it through `app.applyGlobalSettings`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
    - Load `CharacterIds` and the profile into a `ProfileStore`, which `App.init` takes as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
@@ -87,7 +87,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
-9. **Background services:** Install the focus grant (`platform/focus_grant.zig`).
+9. **Background services:** Install the focus grant (`platform/windows/focus_grant.zig`).
    - Right after the single-instance check, `update/swap.zig` deletes what the last update left beside the exe. A copy started with `--after-update` first waits for the version it replaced to exit.
 10. **Message loop:** With `--config`, open the configuration window, then run the `GetMessageA` loop until the app quits.
 
@@ -143,7 +143,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 `timerWindowProc` (`main.zig`) is the central dispatcher. `messages.zig` defines the app's own `WM_*` messages and checks they're unique, so `platform/win32.zig` keeps only Windows' own.
 
-Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `App.handleEvent` runs it, as it does on Linux. Off Windows, `platform/event_loop.zig`'s `EventLoop` stands in for the message loop: posts cross a non-blocking pipe as 16-byte records, its own table keeps the timers, and `wait` polls the pipe and the fds it's given: the X server's connection, and the configuration window's while it's open.
+Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows (`windows/mailbox.zig`) that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `App.handleEvent` runs it, as it does on Linux. On Linux, `platform/linux/event_loop.zig`'s `EventLoop` stands in for the message loop: posts cross a non-blocking pipe as 16-byte records, its own table keeps the timers, and `wait` polls the pipe and the fds it's given: the X server's connection, and the configuration window's while it's open.
 
 | Message / timer | Handler |
 |---|---|
@@ -297,7 +297,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 
 ### Panels and shared chrome
 
-- `platform/gdi_overlay.zig`: DIB-backed layered windows, text helpers, `HintBox`. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, alpha fix-up).
+- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows, text helpers, `HintBox`. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, alpha fix-up).
 - `platform/panel_window.zig` (`PanelWindow`): shared by the client list and the History, Intel and Map panels, and their ⋯ menus; `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. On Windows (`windows/panel_window.zig`) the first three are borderless layered overlays presented through `UpdateLayeredWindow`; `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`); `title_bar.zig` draws a title bar there to match the configuration window's, and hit-tests it for Windows (`handleFrameMessage`); its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On X11 (`x11/panel_window.zig`) a panel is an override-redirect ARGB window, and the Map Panel's a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`; its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do. A registry maps each window to its owner, so the main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`; a resize counts as ended once the size has settled (`move_ended`). `shownBounds` lists the other shown panels for snapping to them.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
@@ -410,11 +410,11 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 ### Activation and window actions
 
 - `control/activation.zig` (`activate`): where every click, cycle and protocol switch ends. It brings the client to the foreground and restores it if minimized. It then handles the focus change at once rather than waiting for the foreground hook, which can be late: the active border, auto-minimize's record and the cycle positions. Finally it dismisses notifications set to clear on a click, and redraws up to 4 changed thumbnails straight away.
-- `platform/focus_grant.zig`: Windows only lets `SetForegroundWindow` succeed for a process that just received input.
+- `platform/windows/focus_grant.zig`: Windows only lets `SetForegroundWindow` succeed for a process that just received input.
   - A key caught by the low-level hook doesn't count as input to the app. So it registers a real `RegisterHotKey` on a combo no one can press, and triggers it with `keybd_event`. Receiving that `WM_HOTKEY` gives the app the right to set the foreground window.
   - It's triggered on every switch, but only retries the switch when the direct call failed, since a busy client acts on a second request late.
   - With `block_focus_stealing`, a switch to an EVE client then takes Windows' foreground lock. Windows lifts it on a click or an Alt press, and `control/focus.zig` lifts it when focus leaves EVE. The app's own windows come forward through its `setForegroundWindow`, which unlocks first.
-- `platform/topmost.zig`: thumbnails and panels go to the top of the topmost band whenever they raise or show themselves, so each such site then calls `restoreCeiling`, which lifts the settings window back over them while it's open with Always on Top.
+- `platform/windows/topmost.zig`: thumbnails and panels go to the top of the topmost band whenever they raise or show themselves, so each such site then calls `restoreCeiling`, which lifts the settings window back over them while it's open with Always on Top.
 - `platform/x11/ceiling.zig`: X11's ceiling. KWin on Wayland draws override-redirect windows above every managed one, whatever X's stacking order says, so while the settings window is open with Always on Top the root reports windows moving, and before each wait the main loop cuts the settings window's rectangle out of each thumbnail's, panel's and menu's shape (`cut_out.zig` *(pure)*); the tray menu stays over it.
 - `control/auto_minimize.zig`: minimizes idle clients from each roster client's minimized state, idle time and minimize exclusion; decisions in `minimize_rules.zig` (pure, tested). A minimize is asynchronous, so a client still getting to one isn't asked again for a second.
 - `performance/`: CPU Priority.
@@ -573,7 +573,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 A second exe, `eve-maj-sim` (`zig build sim`), that stands in for EVE clients so the app can be tested without the game. It reuses only leaf modules, never `App` or anything that runs the app:
 
 - the dialog's look: `dialog/knots/style.zig`, `widgets.zig` with the `search.zig` it indexes into, `glyphs.zig`, `images.zig`, `color_convert.zig`;
-- `platform/win32.zig`, `clock.zig`, `gdi_overlay.zig` and `log.zig`;
+- `platform/win32.zig`, `clock.zig`, `windows/gdi_overlay.zig` and `log.zig`;
 - the embedded map (`map/universe.zig`);
 - the log parsers it writes for (`chatlog/lines.zig`, `notifications/gamelog_events.zig`).
 
@@ -646,7 +646,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or from libc's `localtime_r` on Linux (`linux/clock.zig`), which stamps the log, Ultra Potato's backups and the simulator's feed; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/http_client.zig` | One-shot HTTP, every phase under a timeout; the feeds, ESI prices, portraits, paste upload and update checks use it. WinHTTP on Windows (`windows/http_client.zig`); libcurl on Linux (`linux/http_client.zig`, declarations in `linux/curl.zig`), as std's HTTP client has no timeouts, with connecting and each stall bounded instead, and `startProcess` setting libcurl up before any thread sends. |
-| `platform/fonts.zig` | Bundled Cascadia and Geist, registered process-private; `create` makes every GDI font, and `bundledData` picks the bundled face Linux draws a font setting in. |
+| `platform/fonts.zig` | Bundled Cascadia and Geist, and `bundledData`, the bundled face Linux draws a font setting in. On Windows `windows/gdi_fonts.zig` registers them process-private, and its `create` makes every GDI font. |
 | `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache and the drag ghosts draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `app.applyGlobalSettings`: the Run registry key on Windows, an XDG autostart entry on Linux. |
 | `platform/protocol_handler.zig` | Registering the `evemajpreview://` handler; see "Drag and protocol links". |

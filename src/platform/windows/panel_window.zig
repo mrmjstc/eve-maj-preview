@@ -1,11 +1,11 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
 const std = @import("std");
 const win32 = @import("../win32.zig");
-const focus_grant = @import("../focus_grant.zig");
+const focus_grant = @import("focus_grant.zig");
 const fonts = @import("../fonts.zig");
-const gdi_overlay = @import("../gdi_overlay.zig");
+const gdi_overlay = @import("gdi_overlay.zig");
 const text = @import("../text.zig");
-const topmost = @import("../topmost.zig");
+const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
 const log = @import("../../log.zig");

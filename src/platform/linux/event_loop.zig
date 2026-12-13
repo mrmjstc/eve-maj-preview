@@ -1,7 +1,7 @@
 //! The main thread's loop off Windows: a Mailbox's posts arrive through a pipe from any thread, and its timers by the loop's own clock.
 const std = @import("std");
-const clock = @import("clock.zig");
-const mailbox_mod = @import("mailbox.zig");
+const clock = @import("../clock.zig");
+const mailbox_mod = @import("../mailbox.zig");
 
 const Delivery = mailbox_mod.Delivery;
 

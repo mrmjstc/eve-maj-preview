@@ -1,10 +1,10 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
 const win32 = @import("../win32.zig");
 const dialog_window = @import("../dialog_window.zig");
-const focus_grant = @import("../focus_grant.zig");
-const gdi_overlay = @import("../gdi_overlay.zig");
+const focus_grant = @import("focus_grant.zig");
+const gdi_overlay = @import("gdi_overlay.zig");
 const key_capture = @import("../key_capture.zig");
-const topmost = @import("../topmost.zig");
+const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const monitor_id = @import("../monitor_id.zig");

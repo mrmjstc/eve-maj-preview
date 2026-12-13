@@ -31,7 +31,7 @@ pub const Pair = impl.Pair;
 pub const Batch = impl.Batch;
 /// The overlay's pixels between renders: `ensureSize`, `canvas`, `clear` and `deinit`.
 pub const OverlayBitmap = impl.OverlayBitmap;
-pub const Procs = impl.Procs;
+pub const WindowProcedures = impl.WindowProcedures;
 
 pub const CreateOptions = struct {
     /// Null for no title, as the hover zoom's windows have.

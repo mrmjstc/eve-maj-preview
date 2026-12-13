@@ -5,9 +5,9 @@ const build_options = @import("build_options");
 const win32 = @import("platform/win32.zig");
 const clock = @import("platform/clock.zig");
 const mailbox = @import("platform/mailbox.zig");
-const gdi_overlay = @import("platform/gdi_overlay.zig");
-const fonts = @import("platform/fonts.zig");
-const focus_grant = @import("platform/focus_grant.zig");
+const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
+const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
+const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("crash.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
@@ -105,7 +105,7 @@ fn mainImpl(init: std.process.Init) !void {
     // Elsewhere, the folders it would sweep might not be the app's.
     if (is_in_executable_dir) config.sweepTempFiles(init.io);
 
-    fonts.loadBundled();
+    gdi_fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
 

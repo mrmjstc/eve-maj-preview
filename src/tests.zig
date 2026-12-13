@@ -63,8 +63,8 @@ test {
     _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
-    _ = @import("events.zig");
     _ = @import("drag/snap_math.zig");
+    _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
     _ = @import("hotkeys/paste_upload.zig");
@@ -129,8 +129,23 @@ test {
     _ = @import("panels/segmented.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/fonts.zig");
+    _ = @import("platform/linux/desktop_entry.zig");
+    _ = @import("platform/linux/icmp_echo.zig");
+    _ = @import("platform/linux/process_usage.zig");
+    _ = @import("platform/linux/settings_folder.zig");
+    _ = @import("platform/linux/tcp_connections.zig");
+    _ = @import("platform/linux/wine_documents.zig");
+    _ = @import("platform/linux/xdg_dirs.zig");
+    _ = @import("platform/monitor_id.zig");
     _ = @import("platform/virtual_keys.zig");
     _ = @import("platform/win32.zig");
+    _ = @import("platform/window_event.zig");
+    _ = @import("platform/window_id.zig");
+    _ = @import("platform/windows/process_usage.zig");
+    _ = @import("platform/windows/tcp_connections.zig");
+    _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/keysyms.zig");
+    _ = @import("platform/x11/resources.zig");
     _ = @import("protocol/url.zig");
     _ = @import("sim/journal.zig");
     _ = @import("sim/lines.zig");
@@ -144,21 +159,6 @@ test {
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
-    _ = @import("platform/monitor_id.zig");
-    _ = @import("platform/window_event.zig");
-    _ = @import("platform/window_id.zig");
-    _ = @import("platform/linux/desktop_entry.zig");
-    _ = @import("platform/linux/settings_folder.zig");
-    _ = @import("platform/linux/xdg_dirs.zig");
-    _ = @import("platform/linux/wine_documents.zig");
-    _ = @import("platform/linux/icmp_echo.zig");
-    _ = @import("platform/linux/process_usage.zig");
-    _ = @import("platform/linux/tcp_connections.zig");
-    _ = @import("platform/windows/process_usage.zig");
-    _ = @import("platform/windows/tcp_connections.zig");
-    _ = @import("platform/x11/cut_out.zig");
-    _ = @import("platform/x11/keysyms.zig");
-    _ = @import("platform/x11/resources.zig");
     _ = @import("util/atomic_file.zig");
     _ = @import("util/box.zig");
     _ = @import("util/color.zig");
@@ -185,7 +185,7 @@ test {
 // Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
 test {
     if (builtin.os.tag != .windows) {
-        _ = @import("platform/event_loop.zig");
+        _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/freetype_font.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/sound_player.zig");

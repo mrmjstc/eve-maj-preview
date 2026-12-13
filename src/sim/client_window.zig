@@ -1,7 +1,7 @@
 //! A stand-in EVE client: one "trinityWindow" per process, titled with the character logged in.
 const std = @import("std");
 const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const gdi_overlay = @import("../platform/windows/gdi_overlay.zig");
 const win32_sim = @import("win32_sim.zig");
 const lines = @import("lines.zig");
 const log = @import("../log.zig");
@@ -31,7 +31,7 @@ const TINTS = [_]u32{ 0x1B2A41, 0x2D1B41, 0x1B4130, 0x41301B, 0x411B2A, 0x1B3B41
 const TEXT_COLOR: u32 = 0xE8E6E1;
 const MUTED_COLOR: u32 = 0x96948F;
 
-var g_name_buf: [lines.MAX_CHARACTER_NAME_LENGTH]u8 = undefined;
+var g_name_buffer: [lines.MAX_CHARACTER_NAME_LENGTH]u8 = undefined;
 var g_name: []const u8 = "";
 var g_is_logged_in: bool = true;
 var g_background: ?win32.HBRUSH = null;
@@ -41,8 +41,8 @@ var g_state_font: ?win32.HFONT = null;
 /// Returns once the window is closed; `lag_ms` delays every message it handles, like a client starved under heavy load.
 pub fn run(name: []const u8, lag_ms: u32) !void {
     const length = @min(name.len, lines.MAX_CHARACTER_NAME_LENGTH);
-    @memcpy(g_name_buf[0..length], name[0..length]);
-    g_name = g_name_buf[0..length];
+    @memcpy(g_name_buffer[0..length], name[0..length]);
+    g_name = g_name_buffer[0..length];
 
     const tint = TINTS[lines.characterId(g_name) % TINTS.len];
     g_background = win32.CreateSolidBrush(gdi_overlay.toColorRef(tint));
@@ -78,8 +78,8 @@ pub fn run(name: []const u8, lag_ms: u32) !void {
         return error.RegisterClassFailed;
     }
 
-    var title_buf: [TITLE_LENGTH]u8 = undefined;
-    const title = try loggedInTitle(&title_buf);
+    var title_buffer: [TITLE_LENGTH]u8 = undefined;
+    const title = try loggedInTitle(&title_buffer);
     if (win32.CreateWindowExA(0, CLASS_NAME, title, win32.WS_OVERLAPPEDWINDOW | win32_sim.WS_VISIBLE, win32_sim.CW_USEDEFAULT, win32_sim.CW_USEDEFAULT, WIDTH, HEIGHT, null, null, instance, null) == null) {
         slog.err("Failed to create the window for '{s}': error {d}", .{ g_name, win32.GetLastError() });
         return error.CreateWindowFailed;
@@ -97,9 +97,9 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
     switch (msg) {
         WM_SIM_LOGIN, WM_SIM_LOGOUT => {
             g_is_logged_in = msg == WM_SIM_LOGIN;
-            var title_buf: [TITLE_LENGTH]u8 = undefined;
+            var title_buffer: [TITLE_LENGTH]u8 = undefined;
             // TITLE_LENGTH fits the longest name run keeps.
-            const title = if (g_is_logged_in) loggedInTitle(&title_buf) catch unreachable else "EVE";
+            const title = if (g_is_logged_in) loggedInTitle(&title_buffer) catch unreachable else "EVE";
             if (!win32.toBool(win32.SetWindowTextA(hwnd, title))) slog.warn("Failed to retitle '{s}' for its login: error {d}", .{ g_name, win32.GetLastError() });
             _ = win32.InvalidateRect(hwnd, null, win32.FALSE);
             return 0;
@@ -152,6 +152,6 @@ fn createFont(height: c_int, weight: c_int) ?win32.HFONT {
 }
 
 /// The title scout reads the character from.
-fn loggedInTitle(buf: []u8) ![:0]const u8 {
-    return std.mem.printSentinel(buf, TITLE_PREFIX ++ "{s}", .{g_name}, 0);
+fn loggedInTitle(buffer: []u8) ![:0]const u8 {
+    return std.mem.printSentinel(buffer, TITLE_PREFIX ++ "{s}", .{g_name}, 0);
 }
