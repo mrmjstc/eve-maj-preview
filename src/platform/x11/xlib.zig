@@ -102,6 +102,14 @@ pub const CompositeRedirectAutomatic = 0;
 pub const PictOpSrc = 1;
 pub const XDamageReportNonEmpty = 3;
 pub const XDamageNotify = 0;
+/// XRRSelectInput's mask bits.
+pub const RRScreenChangeNotifyMask: c_int = 1 << 0;
+pub const RRCrtcChangeNotifyMask: c_int = 1 << 1;
+pub const RROutputChangeNotifyMask: c_int = 1 << 2;
+pub const RRResourceChangeNotifyMask: c_int = 1 << 6;
+/// XRandR's events, numbered from the extension's first event, as XRRQueryExtension gives it.
+pub const RRScreenChangeNotify = 0;
+pub const RRNotify = 1;
 
 pub const NoEventMask: c_long = 0;
 pub const KeyPressMask: c_long = 1 << 0;
@@ -533,3 +541,5 @@ pub extern "Xfixes" fn XFixesSetWindowShapeRegion(display: *Display, window: Win
 
 pub extern "Xrandr" fn XRRGetMonitors(display: *Display, window: Window, get_active: Bool, monitor_count: *c_int) ?[*]XRRMonitorInfo;
 pub extern "Xrandr" fn XRRFreeMonitors(monitors: [*]XRRMonitorInfo) void;
+pub extern "Xrandr" fn XRRQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
+pub extern "Xrandr" fn XRRSelectInput(display: *Display, window: Window, mask: c_int) void;

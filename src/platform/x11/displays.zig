@@ -7,6 +7,8 @@ const geometry = @import("../../util/geometry.zig");
 
 /// Far past any desk.
 pub const MAX_MONITORS = 16;
+/// Any of these can change the monitors.
+const RANDR_CHANGE_MASK = xlib.RRScreenChangeNotifyMask | xlib.RRCrtcChangeNotifyMask | xlib.RROutputChangeNotifyMask | xlib.RRResourceChangeNotifyMask;
 
 pub const Monitor = struct {
     /// XRandR's name for it, stable while it stays connected.
@@ -14,20 +16,35 @@ pub const Monitor = struct {
     rect: geometry.Rect,
 };
 
+const Listed = struct {
+    monitors: [MAX_MONITORS]Monitor,
+    count: usize,
+};
+
+/// XRandR's first event number, once its changes are selected; main thread only.
+var g_randr_event_base: ?c_int = null;
+/// The monitors as last listed, kept until XRandR reports a change; main thread only.
+var g_listed: ?Listed = null;
+
 /// Every active monitor, the primary first; borrows from `buffer`, and empty without a connection or XRandR.
 pub fn list(buffer: *[MAX_MONITORS]Monitor) []Monitor {
-    const connection = connection_mod.current() orelse return buffer[0..0];
-    var monitor_count: c_int = 0;
-    const monitors = xlib.XRRGetMonitors(connection.display, connection.root, 1, &monitor_count) orelse return buffer[0..0];
-    defer xlib.XRRFreeMonitors(monitors);
-    var count: usize = 0;
-    for (monitors[0..@intCast(monitor_count)]) |info| {
-        if (count == buffer.len) break;
-        buffer[count] = .{ .name = info.name, .rect = .fromSized(.{ .left = info.x, .top = info.y, .width = info.width, .height = info.height }) };
-        if (info.primary != 0) std.mem.swap(Monitor, &buffer[0], &buffer[count]);
-        count += 1;
+    if (g_listed) |*listed| {
+        @memcpy(buffer[0..listed.count], listed.monitors[0..listed.count]);
+        return buffer[0..listed.count];
     }
-    return buffer[0..count];
+    const connection = connection_mod.current() orelse return buffer[0..0];
+    // Selected before reading, so a change in between still clears what's kept.
+    const hears_changes = selectChanges(connection);
+    const monitors = read(connection, buffer);
+    if (hears_changes and monitors.len > 0) g_listed = .{ .monitors = buffer.*, .count = monitors.len };
+    return monitors;
+}
+
+/// Forgets the monitors once XRandR reports a change; the main loop hands it every X event.
+pub fn handleEvent(event: *const xlib.XEvent) void {
+    const event_base = g_randr_event_base orelse return;
+    const randr_event = event.type - event_base;
+    if (randr_event == xlib.RRScreenChangeNotify or randr_event == xlib.RRNotify) g_listed = null;
 }
 
 /// Null once it's disconnected.
@@ -105,6 +122,31 @@ pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     var child: xlib.Window = undefined;
     if (xlib.XTranslateCoordinates(connection.display, window, connection.root, 0, 0, &screen_x, &screen_y, &child) == 0) return null;
     return .fromSized(.{ .left = screen_x, .top = screen_y, .width = @intCast(width), .height = @intCast(height) });
+}
+
+fn read(connection: *const connection_mod.Connection, buffer: *[MAX_MONITORS]Monitor) []Monitor {
+    var monitor_count: c_int = 0;
+    const monitors = xlib.XRRGetMonitors(connection.display, connection.root, 1, &monitor_count) orelse return buffer[0..0];
+    defer xlib.XRRFreeMonitors(monitors);
+    var count: usize = 0;
+    for (monitors[0..@intCast(monitor_count)]) |info| {
+        if (count == buffer.len) break;
+        buffer[count] = .{ .name = info.name, .rect = .fromSized(.{ .left = info.x, .top = info.y, .width = info.width, .height = info.height }) };
+        if (info.primary != 0) std.mem.swap(Monitor, &buffer[0], &buffer[count]);
+        count += 1;
+    }
+    return buffer[0..count];
+}
+
+/// Whether XRandR's changes reach handleEvent, selecting them the first time.
+fn selectChanges(connection: *const connection_mod.Connection) bool {
+    if (g_randr_event_base != null) return true;
+    var event_base: c_int = 0;
+    var error_base: c_int = 0;
+    if (xlib.XRRQueryExtension(connection.display, &event_base, &error_base) == 0) return false;
+    xlib.XRRSelectInput(connection.display, connection.root, RANDR_CHANGE_MASK);
+    g_randr_event_base = event_base;
+    return true;
 }
 
 fn nearestTo(monitors: []const Monitor, point: geometry.Point) ?Monitor {

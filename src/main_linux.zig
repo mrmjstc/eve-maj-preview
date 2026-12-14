@@ -7,6 +7,7 @@ const event_loop = @import("platform/linux/event_loop.zig");
 const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
+const displays = @import("platform/x11/displays.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
 const clipboard = @import("platform/x11/clipboard.zig");
@@ -379,6 +380,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     if (single_instance.handleEvent(event, runForwardedCommand)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
+    displays.handleEvent(event);
     hotkeys_x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (waking_events.isPointerMove(event.type)) {
