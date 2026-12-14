@@ -9,7 +9,7 @@ const color_mod = @import("../util/color.zig");
 const BORDER_WIDTH = .{ 1, 50 };
 /// How much of the border colour a blank_dims_border fill keeps over black.
 const BLANK_BORDER_PERCENT = 25;
-const TEXT_BG_COLOR = 0xE6000000;
+const TEXT_BG_COLOR = 0xCC000000;
 const TEXT_INSET = 5;
 
 /// Where a text sits until it's moved, which differs from text to text; TextStyle adds the edge inset.
