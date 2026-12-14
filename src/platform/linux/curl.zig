@@ -42,6 +42,7 @@ pub const curl_write_callback = *const fn (data: [*]const u8, size: usize, count
 pub extern "curl" fn curl_global_init(flags: c_long) CURLcode;
 pub extern "curl" fn curl_easy_init() ?*CURL;
 pub extern "curl" fn curl_easy_cleanup(handle: *CURL) void;
+pub extern "curl" fn curl_easy_reset(handle: *CURL) void;
 pub extern "curl" fn curl_easy_setopt(handle: *CURL, option: c_int, ...) CURLcode;
 pub extern "curl" fn curl_easy_perform(handle: *CURL) CURLcode;
 pub extern "curl" fn curl_easy_getinfo(handle: *CURL, info: c_int, ...) CURLcode;

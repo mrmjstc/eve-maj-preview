@@ -11,8 +11,10 @@ const slog = log.Scoped("http_client");
 
 const TIMEOUT_SECONDS = http_client.TIMEOUT_MS / std.time.ms_per_s;
 const RETRY_AFTER = "retry-after:";
+/// About as many as run at once: the feeds' threads, an update check and a portrait.
+const MAX_IDLE_HANDLES = 4;
 
-/// Holds nothing: each request makes its own curl handle, so threads never share one.
+/// Holds nothing: each request takes a curl handle from g_idle_handles, so threads never share one.
 pub const Transport = struct {
     pub fn init() !Transport {
         return .{};
@@ -76,6 +78,9 @@ const Transfer = struct {
     }
 };
 
+/// Kept for the next request, which reuses their connections and loaded CA certificates; any thread.
+var g_idle_handles: [MAX_IDLE_HANDLES]std.atomic.Value(?*curl.CURL) = @splat(.init(null));
+
 /// Before any request: libcurl's first request sets it up otherwise, which isn't safe while another thread might too.
 pub fn startProcess() void {
     const code = curl.curl_global_init(curl.CURL_GLOBAL_DEFAULT);
@@ -83,8 +88,8 @@ pub fn startProcess() void {
 }
 
 fn sendUnlogged(allocator: std.mem.Allocator, url: []const u8, options: FetchOptions, sink: ?ChunkSink, error_text: *[curl.CURL_ERROR_SIZE]u8) !Response {
-    const handle = curl.curl_easy_init() orelse return error.CurlInitFailed;
-    defer curl.curl_easy_cleanup(handle);
+    const handle = takeHandle() orelse return error.CurlInitFailed;
+    defer giveBack(handle);
 
     var arena_state: std.heap.ArenaAllocator = .init(allocator);
     defer arena_state.deinit();
@@ -146,6 +151,23 @@ fn sendUnlogged(allocator: std.mem.Allocator, url: []const u8, options: FetchOpt
     const owned_url = try allocator.dupeSentinel(u8, std.mem.span(final_url orelse return error.QueryUrlFailed), 0);
     errdefer allocator.free(owned_url);
     return .{ .status = transfer.status(), .body = try transfer.body.toOwnedSlice(allocator), .url = owned_url, .retry_after_seconds = transfer.retry_after_seconds };
+}
+
+/// An idle handle, else a new one; null if curl can't make one.
+fn takeHandle() ?*curl.CURL {
+    for (&g_idle_handles) |*slot| {
+        if (slot.swap(null, .acquire)) |handle| return handle;
+    }
+    return curl.curl_easy_init();
+}
+
+/// Reset first, as its options point into the finished request; freed when every slot is full.
+fn giveBack(handle: *curl.CURL) void {
+    curl.curl_easy_reset(handle);
+    for (&g_idle_handles) |*slot| {
+        if (slot.cmpxchgStrong(null, handle, .release, .monotonic) == null) return;
+    }
+    curl.curl_easy_cleanup(handle);
 }
 
 fn setOption(handle: *curl.CURL, option: c_int, value: anytype) !void {
