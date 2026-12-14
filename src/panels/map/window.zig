@@ -561,6 +561,14 @@ pub const MapPanelWindow = struct {
         if (self.state.ping) |ping| {
             if (look.rippleAt(now_ms -| ping.started_ms)) |ripple| hashRipple(&hasher, ripple, halo_scale);
         }
+        if (scene.kills) |kills| {
+            // Newest first, so the first too old to ripple ends the search.
+            for (0..kills.count) |index| {
+                const kill = kills.fromNewest(index);
+                const ripple = look.rippleAt(now_ms -| kill.seen_ms) orelse break;
+                if (self.state.regions.contains(universe.systemInfo(kill.system).region)) hashRipple(&hasher, ripple, halo_scale);
+            }
+        }
         if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intel_panel, &self.config.notifications);
         const age_bucket = now_ms / AGE_BUCKET_MS;
         hasher.update(std.mem.asBytes(&age_bucket));

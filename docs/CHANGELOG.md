@@ -34,6 +34,7 @@
 
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
+- Map Panel kill ripples animate, rather than freezing as a ring
 - --config and --profile work on Linux
 - Linux: settings files, which hold the Eve Stars token, are readable only by you
 - Linux: hotkeys, panel and tray clicks speed thumbnails up as on Windows
