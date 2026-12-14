@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const fonts = @import("../fonts.zig");
 const gdi_fonts = @import("gdi_fonts.zig");
 const topmost = @import("topmost.zig");
+const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const selected_font = @import("../../util/selected_font.zig");
@@ -279,16 +280,13 @@ pub fn realizedFont(dc: win32.HDC, font: win32.HFONT) ?SelectedFont {
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.
 pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) void {
-    const window_size: geometry.Size = .{ .width = @intCast(bitmap.width), .height = @intCast(bitmap.height) };
-    const source_point: geometry.Point = .{ .x = 0, .y = 0 };
-    var blend: win32.BLENDFUNCTION = .{
-        .BlendOp = win32.AC_SRC_OVER,
-        .BlendFlags = 0,
-        .SourceConstantAlpha = opacity,
-        .AlphaFormat = win32.AC_SRC_ALPHA,
-    };
-    // A null hdcDst is valid with an hdcSrc: UpdateLayeredWindow uses the screen DC itself, sparing a GetDC/ReleaseDC pair every frame.
-    _ = win32.UpdateLayeredWindow(hwnd, null, null, @constCast(&window_size), bitmap.mem_dc, @constCast(&source_point), 0, &blend, win32.ULW_ALPHA);
+    updateLayered(hwnd, bitmap, opacity, null);
+}
+
+/// As presentLayered, but has Windows copy and recomposite only the rows in `rows`; the rest must already show.
+pub fn presentLayeredRows(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
+    const dirty: geometry.Rect = .{ .left = 0, .top = @intCast(rows.top), .right = @intCast(bitmap.width), .bottom = @intCast(rows.bottom) };
+    updateLayered(hwnd, bitmap, opacity, &dirty);
 }
 
 /// `background` may be null for a layered/owner-drawn window that paints its own background.
@@ -348,6 +346,32 @@ pub fn drawTextUtf8(comptime buffer_size: usize, dc: win32.HDC, x: i32, y: i32, 
     _ = win32.SetBkMode(dc, win32.TRANSPARENT);
     _ = win32.SetTextColor(dc, toColorRef(color));
     _ = win32.TextOutW(dc, x, y, &wide, @intCast(unit_count));
+}
+
+/// A null `dirty` updates the whole window.
+fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, dirty: ?*const geometry.Rect) void {
+    const window_size: geometry.Size = .{ .width = @intCast(bitmap.width), .height = @intCast(bitmap.height) };
+    const source_point: geometry.Point = .{ .x = 0, .y = 0 };
+    const blend: win32.BLENDFUNCTION = .{
+        .BlendOp = win32.AC_SRC_OVER,
+        .BlendFlags = 0,
+        .SourceConstantAlpha = opacity,
+        .AlphaFormat = win32.AC_SRC_ALPHA,
+    };
+    // A null hdcDst is valid with an hdcSrc: Windows uses the screen DC itself, sparing a GetDC/ReleaseDC pair every frame.
+    const info: win32.UPDATELAYEREDWINDOWINFO = .{
+        .cbSize = @sizeOf(win32.UPDATELAYEREDWINDOWINFO),
+        .hdcDst = null,
+        .pptDst = null,
+        .psize = &window_size,
+        .hdcSrc = bitmap.mem_dc,
+        .pptSrc = &source_point,
+        .crKey = 0,
+        .pblend = &blend,
+        .dwFlags = win32.ULW_ALPHA,
+        .prcDirty = dirty,
+    };
+    _ = win32.UpdateLayeredWindowIndirect(hwnd, &info);
 }
 
 /// UTF-8 to UTF-16 into `out`, truncating to `buffer_size` bytes; returns the number of UTF-16 units written.

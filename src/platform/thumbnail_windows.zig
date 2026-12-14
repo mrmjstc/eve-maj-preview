@@ -6,6 +6,7 @@ const monitor_id = @import("monitor_id.zig");
 const overlay_bitmap = @import("overlay_bitmap.zig");
 const window_event = @import("window_event.zig");
 const window_id = @import("window_id.zig");
+const dirty_rows = @import("../util/dirty_rows.zig");
 const geometry = @import("../util/geometry.zig");
 
 const MonitorId = monitor_id.MonitorId;
@@ -146,6 +147,11 @@ pub const Pair = struct {
     /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity`.
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         self.impl.present(bitmap, opacity);
+    }
+
+    /// As present, sending only the rows in `rows`; the overlay must already show the rest, at this size and opacity.
+    pub fn presentRows(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
+        self.impl.presentRows(bitmap, opacity, rows);
     }
 
     /// Of the monitor the picture is on now; X11's is the desktop's, the same on every monitor.

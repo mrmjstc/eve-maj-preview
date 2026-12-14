@@ -8,6 +8,7 @@ const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const topmost = @import("topmost.zig");
 const window_id = @import("../window_id.zig");
+const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
@@ -148,6 +149,10 @@ pub const Pair = struct {
 
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         gdi_overlay.presentLayered(self.overlay, &bitmap.impl, opacity);
+    }
+
+    pub fn presentRows(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
+        gdi_overlay.presentLayeredRows(self.overlay, &bitmap.impl, opacity, rows);
     }
 
     pub fn dpi(self: *const Pair) u32 {

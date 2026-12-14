@@ -161,6 +161,7 @@ test {
     _ = @import("update/signature.zig");
     _ = @import("util/atomic_file.zig");
     _ = @import("util/color.zig");
+    _ = @import("util/dirty_rows.zig");
     _ = @import("util/fixed_text.zig");
     _ = @import("util/format.zig");
     _ = @import("util/geometry.zig");

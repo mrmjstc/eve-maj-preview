@@ -184,9 +184,13 @@ pub const RenderCache = struct {
     system_name: MeasuredText = .{},
     group_badge: MeasuredText = .{},
     connection_labels: ConnectionLabels = .{},
+    /// The opacity last sent; another one sends the whole frame.
+    shown_alpha: ?u8 = null,
 
-    /// Also drops font-name slices borrowed from config, which a preview edit may have freed.
+    /// Also drops font-name slices borrowed from config, which a preview edit may have freed, and sends the next frame whole.
     pub fn invalidate(self: *RenderCache) void {
+        if (self.bitmap) |*bitmap| bitmap.shown_rows.forget();
+        self.shown_alpha = null;
         self.settings = null;
         self.character_name = .{};
         self.system_name = .{};
@@ -465,7 +469,14 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     if (g_recorder) |drawn_recorder| {
         if (drawn_recorder.begin(target.overlayId())) |drawn| drawn.* = recordDrawn(&pen, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
     }
-    target.present(overlay, settings.overlay_alpha);
+    var change = overlay.shown_rows.change(overlay.canvas());
+    if (cache.shown_alpha != settings.overlay_alpha) change = .whole;
+    cache.shown_alpha = settings.overlay_alpha;
+    switch (change) {
+        .none => {},
+        .rows => |rows| target.presentRows(overlay, settings.overlay_alpha, rows),
+        .whole => target.present(overlay, settings.overlay_alpha),
+    }
 }
 
 /// Reads what only the OS can tell (DPI, client size, minimized, the clock), and look.renderSettings decides the rest from the client's `readings`.

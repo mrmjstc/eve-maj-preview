@@ -1,6 +1,7 @@
 //! Windows with per-pixel alpha (a 32-bit ARGB visual) that the compositor blends over what's beneath: X11's layered windows, as a thumbnail's text and border use.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
@@ -59,6 +60,11 @@ pub const ArgbWindow = struct {
 
     /// Replaces the window's pixels with `canvas`, premultiplied as pixel_buffer draws it, from the top-left corner.
     pub fn present(self: *const ArgbWindow, connection: *const Connection, canvas: Canvas) !void {
+        try self.presentRows(connection, canvas, .{ .top = 0, .bottom = canvas.height });
+    }
+
+    /// As present, but sends only the rows in `rows`; the rest must already show.
+    pub fn presentRows(self: *const ArgbWindow, connection: *const Connection, canvas: Canvas, rows: dirty_rows.Band) !void {
         var image: xlib.XImage = .{
             .width = @intCast(canvas.width),
             .height = @intCast(canvas.height),
@@ -76,7 +82,7 @@ pub const ArgbWindow = struct {
             .blue_mask = 0x000000ff,
         };
         if (xlib.XInitImage(&image) == 0) return error.InitImageFailed;
-        _ = xlib.XPutImage(connection.display, self.window, self.gc, &image, 0, 0, 0, 0, @intCast(canvas.width), @intCast(canvas.height));
+        _ = xlib.XPutImage(connection.display, self.window, self.gc, &image, 0, @intCast(rows.top), 0, @intCast(rows.top), @intCast(canvas.width), @intCast(rows.height()));
     }
 };
 

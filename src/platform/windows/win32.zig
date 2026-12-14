@@ -498,6 +498,20 @@ pub extern "user32" fn UpdateLayeredWindow(
     pblend: ?*const BLENDFUNCTION,
     dwFlags: DWORD,
 ) callconv(.c) BOOL;
+/// UpdateLayeredWindow, with `prcDirty` limiting what's copied and recomposited.
+pub extern "user32" fn UpdateLayeredWindowIndirect(hWnd: HWND, pULWInfo: *const UPDATELAYEREDWINDOWINFO) callconv(.c) BOOL;
+pub const UPDATELAYEREDWINDOWINFO = extern struct {
+    cbSize: DWORD,
+    hdcDst: ?HDC,
+    pptDst: ?*const POINT,
+    psize: ?*const SIZE,
+    hdcSrc: ?HDC,
+    pptSrc: ?*const POINT,
+    crKey: DWORD,
+    pblend: ?*const BLENDFUNCTION,
+    dwFlags: DWORD,
+    prcDirty: ?*const RECT,
+};
 pub extern "user32" fn SetWindowPos(
     hWnd: HWND,
     hWndInsertAfter: HWND,

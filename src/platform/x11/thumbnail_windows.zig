@@ -12,6 +12,7 @@ const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
 const window_id = @import("../window_id.zig");
+const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
@@ -160,6 +161,14 @@ pub const Pair = struct {
         popup_window.setOpacity(connection, self.overlay.window, opacity);
         // Debug only, as it's per render; the last frame stays up until the next one.
         self.overlay.present(connection, pixels) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
+    }
+
+    /// Skips the resize and opacity, which the caller has made sure are unchanged.
+    pub fn presentRows(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
+        _ = opacity;
+        const connection = connection_mod.current() orelse return;
+        // Debug only, as it's per render; the last frame stays up until the next one.
+        self.overlay.presentRows(connection, bitmap.canvas(), rows) catch |err| slog.debug("Failed to present a thumbnail's overlay rows: {}", .{err});
     }
 
     pub fn dpi(self: *const Pair) u32 {
