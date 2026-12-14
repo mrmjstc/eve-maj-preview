@@ -3,10 +3,13 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const resources = @import("resources.zig");
+const clock = @import("../clock.zig");
 const geometry = @import("../../util/geometry.zig");
 
 /// Far past any desk.
 pub const MAX_MONITORS = 16;
+/// How long a kept list is trusted, as virtual monitors that xrandr adds send no XRandR event.
+const LISTED_LIFETIME_MS = 1000;
 /// Any of these can change the monitors.
 const RANDR_CHANGE_MASK = xlib.RRScreenChangeNotifyMask | xlib.RRCrtcChangeNotifyMask | xlib.RROutputChangeNotifyMask | xlib.RRResourceChangeNotifyMask;
 
@@ -19,24 +22,29 @@ pub const Monitor = struct {
 const Listed = struct {
     monitors: [MAX_MONITORS]Monitor,
     count: usize,
+    /// Ticks ms when it was read.
+    listed_ms: u64,
 };
 
 /// XRandR's first event number, once its changes are selected; main thread only.
 var g_randr_event_base: ?c_int = null;
-/// The monitors as last listed, kept until XRandR reports a change; main thread only.
+/// The monitors as last listed, kept until XRandR reports a change or LISTED_LIFETIME_MS passes; main thread only.
 var g_listed: ?Listed = null;
 
 /// Every active monitor, the primary first; borrows from `buffer`, and empty without a connection or XRandR.
 pub fn list(buffer: *[MAX_MONITORS]Monitor) []Monitor {
+    const now_ms = clock.Ticks.now().ms;
     if (g_listed) |*listed| {
-        @memcpy(buffer[0..listed.count], listed.monitors[0..listed.count]);
-        return buffer[0..listed.count];
+        if (now_ms -| listed.listed_ms < LISTED_LIFETIME_MS) {
+            @memcpy(buffer[0..listed.count], listed.monitors[0..listed.count]);
+            return buffer[0..listed.count];
+        }
     }
     const connection = connection_mod.current() orelse return buffer[0..0];
     // Selected before reading, so a change in between still clears what's kept.
     const hears_changes = selectChanges(connection);
     const monitors = read(connection, buffer);
-    if (hears_changes and monitors.len > 0) g_listed = .{ .monitors = buffer.*, .count = monitors.len };
+    if (hears_changes and monitors.len > 0) g_listed = .{ .monitors = buffer.*, .count = monitors.len, .listed_ms = now_ms };
     return monitors;
 }
 
