@@ -1,23 +1,16 @@
 //! Linux's text: the bundled fonts through FreeType, drawn straight into a premultiplied canvas.
 const std = @import("std");
-const freetype = @import("freetype.zig");
 const freetype_font = @import("freetype_font.zig");
 const fonts = @import("../fonts.zig");
 const text_mod = @import("../text.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const selected_font = @import("../../util/selected_font.zig");
 const log = @import("../../log.zig");
 
 const Canvas = pixel_buffer.Canvas;
-const SelectedFont = selected_font.SelectedFont;
 const Size = text_mod.Size;
 const slog = log.Scoped("text");
 
 pub const Font = freetype_font.Font;
-
-/// Win32's FW_NORMAL and FW_BOLD, which SelectedFont's weight counts in.
-const NORMAL_WEIGHT = 400;
-const BOLD_WEIGHT = 700;
 
 /// Drawn in the bundled face fonts.bundledData picks for its settings.
 pub const CachedFont = struct {
@@ -93,17 +86,5 @@ pub const Pen = struct {
     pub fn flush(self: *const Pen) void {
         // FreeType draws straight into the canvas, so there's nothing waiting.
         _ = self;
-    }
-
-    pub fn realizedFont(self: *const Pen, font: Font) ?SelectedFont {
-        _ = self;
-        const face = font.face;
-        var realized: SelectedFont = .{
-            .weight = if (face.style_flags & freetype.FT_STYLE_FLAG_BOLD != 0) BOLD_WEIGHT else NORMAL_WEIGHT,
-            .is_italic = face.style_flags & freetype.FT_STYLE_FLAG_ITALIC != 0,
-            .height_px = face.size.metrics.y_ppem,
-        };
-        if (face.family_name) |family| realized.setFace(std.mem.span(family));
-        return realized;
     }
 };

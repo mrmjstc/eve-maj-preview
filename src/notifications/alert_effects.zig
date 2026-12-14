@@ -8,18 +8,10 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("alert_effects");
 
-/// What play has started since start-up, for diagnostics/state_file.zig.
-pub const PlayCounts = struct {
-    sounds: u32 = 0,
-    speeches: u32 = 0,
-};
-
 /// App's NotificationCenter owns it; main thread only.
 pub const AlertEffects = struct {
     /// Session-only, never saved to the profile.
     is_muted: bool = false,
-    /// Set only while the state file is on; must outlive the setting.
-    play_counts: ?*PlayCounts = null,
 
     pub fn toggleMuted(self: *AlertEffects) void {
         self.is_muted = !self.is_muted;
@@ -33,9 +25,8 @@ pub const AlertEffects = struct {
     }
 
     /// play, ignoring the mute, for the config dialog's Test Notification.
-    pub fn playUnmuted(self: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
+    pub fn playUnmuted(_: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
         if (type_config.tts_enabled) {
-            if (self.play_counts) |counts| counts.speeches +%= 1;
             tts.setVoiceSettings(notification_config.tts_volume, notification_config.tts_rate);
             if (spoken_name) |name| {
                 var speak_buffer: [256]u8 = undefined;
@@ -51,7 +42,6 @@ pub const AlertEffects = struct {
 
         if (type_config.sound_enabled) {
             if (type_config.sound_path) |path| {
-                if (self.play_counts) |counts| counts.sounds +%= 1;
                 sound.playAlert(path, type_config.sound_volume, is_minor);
             }
         }

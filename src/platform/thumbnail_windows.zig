@@ -164,14 +164,9 @@ pub const Pair = struct {
         return self.impl.monitor();
     }
 
-    /// Stable while the pair lives, for the diagnostics that key on it.
+    /// Stable while the pair lives.
     pub fn pictureId(self: *const Pair) usize {
         return self.impl.pictureId();
-    }
-
-    /// See pictureId.
-    pub fn overlayId(self: *const Pair) usize {
-        return self.impl.overlayId();
     }
 };
 

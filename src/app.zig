@@ -51,15 +51,12 @@ const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const schedule = @import("util/schedule.zig");
 const detached = @import("util/detached.zig");
-const app_state = @import("diagnostics/app_state.zig");
-const state_file = @import("diagnostics/state_file.zig");
 const events = @import("events.zig");
 const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
 const ThumbnailSet = set.ThumbnailSet;
 const HotkeyManager = hotkeys.HotkeyManager;
-const Recorders = app_state.Recorders;
 const slog = log.Scoped("app");
 
 /// Windows' module handle, which panels make their windows with; nothing on Linux, which needs none.
@@ -169,10 +166,6 @@ pub const App = struct {
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
     taskbar_marks: ?bool = null,
-    /// Null unless the end-to-end tests asked for it.
-    state_report: ?state_file.StateFile = null,
-    /// Owned; null unless state_report is set.
-    recorders: ?*Recorders = null,
 
     /// Takes ownership of `loaded`, which deinit frees.
     pub fn init(allocator: std.mem.Allocator, io: std.Io, instance: Instance, main_mailbox: mailbox_mod.Mailbox, loaded: Loaded) App {
@@ -197,14 +190,12 @@ pub const App = struct {
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
-            .state_report = .init(if (config.environMap()) |environ_map| environ_map.get(state_file.ENVIRONMENT_VARIABLE) else null),
         };
     }
 
     /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
     pub fn start(self: *App, tray_owner: tray.Owner) !void {
         self.store.live.logSettings();
-        if (self.state_report != null) self.startRecorders();
         self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
         self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
@@ -260,24 +251,6 @@ pub const App = struct {
         self.store.deinit();
         self.character_ids.deinit();
         self.global_settings.deinit();
-        if (self.state_report) |*report| report.deinit(self.allocator);
-        self.stopRecorders();
-    }
-
-    fn startRecorders(self: *App) void {
-        const recorders = Recorders.create(self.allocator) catch |err| {
-            slog.warn("Failed to start recording renders for the state file: {}", .{err});
-            return;
-        };
-        self.recorders = recorders;
-        self.persistent.notifications.alert_effects.play_counts = &recorders.plays;
-    }
-
-    fn stopRecorders(self: *App) void {
-        const recorders = self.recorders orelse return;
-        self.recorders = null;
-        self.persistent.notifications.alert_effects.play_counts = null;
-        recorders.destroy(self.allocator);
     }
 
     /// Shows alerts on the roster's clients, with or without a thumbnail set.
@@ -492,7 +465,6 @@ pub const App = struct {
         self.checkOrePrices(scout_result.windows, tick_start);
         if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);
-        self.publishState();
     }
 
     /// Off Windows, EVE's Wine prefix is a guess until a client runs; waits while the settings window is open, whose Save would undo it.
@@ -639,41 +611,6 @@ pub const App = struct {
             return;
         };
         slog.debug("Tick interval now {} ms", .{wanted_interval});
-    }
-
-    fn publishState(self: *App) void {
-        const report = if (self.state_report) |*report| report else return;
-        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena_state.deinit();
-        const snapshot = app_state.capture(arena_state.allocator(), self.stateSources()) catch |err| {
-            slog.warn("Failed to gather the app state: {}", .{err});
-            return;
-        };
-        report.publish(self.allocator, self.io, snapshot);
-    }
-
-    /// Borrows from App, so publish it before App changes.
-    fn stateSources(self: *const App) app_state.Sources {
-        return .{
-            .profile_name = self.store.live.profile_name,
-            .active = self.persistent.roster.active,
-            .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.areHotkeysSuspended() else false,
-            .excluded_characters = self.persistent.exclusions.names.items,
-            .checked_characters = self.persistent.check_marks.names.items,
-            .hotkey_groups = self.store.live.hotkey_groups.items,
-            .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
-            .clients = self.persistent.roster.clients.items,
-            .history = &self.persistent.notifications.history,
-            .intel_history = &self.persistent.intel.history,
-            .panel_windows = .init(.{
-                .client_list = if (self.rebuilt.list_window) |*window| window.panel.ownWindow() else null,
-                .history = if (self.persistent.history_panel.window) |*window| window.panel.ownWindow() else null,
-                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.ownWindow() else null,
-                .map = if (self.persistent.map_panel.window) |*window| window.panel.ownWindow() else null,
-            }),
-            .are_alerts_muted = self.persistent.notifications.alert_effects.is_muted,
-            .recorders = self.recorders,
-        };
     }
 
     /// Saves what teardown would, for exits that skip teardown: Windows ending the session, or a background thread outlasting the exit wait.
@@ -852,8 +789,6 @@ pub const App = struct {
 
     /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
     fn isBusy(self: *const App, now: clock.Ticks) bool {
-        // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
-        if (self.state_report != null) return true;
         if (self.dialog) |dialog| {
             if (dialog.is_open()) return true;
         }

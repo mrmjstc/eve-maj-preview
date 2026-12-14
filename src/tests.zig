@@ -53,8 +53,6 @@ test {
     _ = @import("control/tick_pace.zig");
     _ = @import("control/windows/waking_messages.zig");
     _ = @import("control/x11/waking_events.zig");
-    _ = @import("diagnostics/recorder.zig");
-    _ = @import("diagnostics/state_file.zig");
     _ = @import("dialog/knots/color_convert.zig");
     _ = @import("dialog/knots/labels.zig");
     _ = @import("dialog/knots/release_notes.zig");
@@ -107,7 +105,6 @@ test {
     _ = @import("notifications/stack.zig");
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
-    _ = @import("panels/drawn_text.zig");
     _ = @import("panels/glyphs.zig");
     _ = @import("panels/history_look.zig");
     _ = @import("panels/intel_look.zig");
@@ -170,7 +167,6 @@ test {
     _ = @import("util/pixel_buffer.zig");
     _ = @import("util/rgba.zig");
     _ = @import("util/schedule.zig");
-    _ = @import("util/selected_font.zig");
     _ = @import("util/strings.zig");
     _ = @import("util/time.zig");
     _ = @import("util/utf8.zig");

@@ -31,7 +31,6 @@ const stack = @import("../notifications/stack.zig");
 const roster_mod = @import("../clients/roster.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const laser_glyphs = @import("../activity/laser_glyphs.zig");
-const stat_text = @import("../activity/stat_text.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -58,8 +57,6 @@ const HEADER_ACTIONS = [_]panel_header.Action{ .pin, .menu };
 const HEADING_TEXT_MAX = 64;
 /// Fits alert_text's longest result.
 const ALERT_TEXT_MAX = 32;
-/// Fits eight lasers' three-byte circles, as the state file records them.
-const LASER_NAME_MAX = 24;
 
 const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
 
@@ -826,14 +823,10 @@ fn drawStats(canvas: pixel_buffer.Canvas, writer: *Writer, list_settings: *const
     }
 }
 
-/// Centred on the line of text at `y` in `writer`'s font, and recorded as text for the state file.
+/// Centred on the line of text at `y` in `writer`'s font.
 fn drawLasers(canvas: pixel_buffer.Canvas, writer: *Writer, size: laser_glyphs.Size, reading: list_look.StatReading, left: i32, y: i32, color: u32) void {
     const lasers: laser_glyphs.Lasers = .{ .active_count = reading.active_laser_count, .fitted_count = reading.fitted_laser_count };
     laser_glyphs.draw(canvas, size, lasers, left, y + @divTrunc(writer.lineHeight(), 2), color | 0xFF00_0000);
-    var name_buffer: [LASER_NAME_MAX]u8 = undefined;
-    var name_writer: std.Io.Writer = .fixed(&name_buffer);
-    stat_text.writeLasers(&name_writer, lasers.active_count, lasers.fitted_count);
-    writer.record(name_writer.buffered(), left, y, color);
 }
 
 /// Length-prefixed, so swapping "Bob" and "BobBob" can't leave the hashed byte stream unchanged.

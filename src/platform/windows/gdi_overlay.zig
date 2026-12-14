@@ -7,10 +7,8 @@ const topmost = @import("topmost.zig");
 const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const selected_font = @import("../../util/selected_font.zig");
 const log = @import("../../log.zig");
 
-const SelectedFont = selected_font.SelectedFont;
 const slog = log.Scoped("gdi_overlay");
 
 const HINT_BOX_CLASS_NAME = "EVE_HINT_BOX_CLASS";
@@ -19,10 +17,6 @@ const HINT_LINE_PADDING_X = 5;
 const HINT_LINE_PADDING_Y = 2;
 /// Longest hint line drawn.
 const HINT_TEXT_MAX_BYTES = 256;
-
-comptime {
-    std.debug.assert(SelectedFont.FACE_SIZE == win32.LF_FACESIZE);
-}
 
 /// A top-down 32bpp DIB section selected into its own memory DC, drawn with GDI and then presented as a layered window's alpha-blended source.
 pub const OverlayBitmap = struct {
@@ -249,33 +243,6 @@ pub fn toColorRef(color: u32) u32 {
     const g = (color >> 8) & 0xFF;
     const b = color & 0xFF;
     return (b << 16) | (g << 8) | r;
-}
-
-/// The font selected into `dc`; logs its own failures, at debug as only the state file loses it.
-pub fn selectedFont(dc: win32.HDC) ?SelectedFont {
-    var metrics: win32.TEXTMETRICA = undefined;
-    if (win32.GetTextMetricsA(dc, &metrics) == 0) {
-        slog.debug("Failed to read the selected font's metrics", .{});
-        return null;
-    }
-    var face: [win32.LF_FACESIZE + 1]u8 = @splat(0);
-    if (win32.GetTextFaceA(dc, win32.LF_FACESIZE, &face) == 0) {
-        slog.debug("Failed to read the selected font's face", .{});
-        return null;
-    }
-    var font: SelectedFont = .{ .weight = metrics.tmWeight, .is_italic = metrics.tmItalic != 0, .height_px = metrics.tmHeight - metrics.tmInternalLeading };
-    // Read up to the NUL: whether GetTextFaceA's count includes it varies.
-    font.setFace(std.mem.sliceTo(&face, 0));
-    return font;
-}
-
-/// What `font` realizes as in `dc`, logged like selectedFont; leaves `dc`'s selection as it was.
-pub fn realizedFont(dc: win32.HDC, font: win32.HFONT) ?SelectedFont {
-    const old_font = win32.SelectObject(dc, font);
-    defer {
-        if (old_font) |previous_font| _ = win32.SelectObject(dc, previous_font);
-    }
-    return selectedFont(dc);
 }
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.

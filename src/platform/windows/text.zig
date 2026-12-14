@@ -2,9 +2,7 @@
 const win32 = @import("win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const text_mod = @import("../text.zig");
-const selected_font = @import("../../util/selected_font.zig");
 
-const SelectedFont = selected_font.SelectedFont;
 const Size = text_mod.Size;
 
 pub const Font = win32.HFONT;
@@ -41,10 +39,6 @@ pub const Pen = struct {
     pub fn flush(self: *const Pen) void {
         _ = self;
         _ = win32.GdiFlush();
-    }
-
-    pub fn realizedFont(self: *const Pen, font: Font) ?SelectedFont {
-        return gdi_overlay.realizedFont(self.dc, font);
     }
 
     fn select(self: *Pen, font: Font) void {

@@ -19,13 +19,11 @@ const laser_glyphs = @import("../activity/laser_glyphs.zig");
 const roster = @import("../clients/roster.zig");
 const spaces = @import("../layout/spaces.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
-const selected_font = @import("../util/selected_font.zig");
 const universe = @import("../map/universe.zig");
 const layout_mod = @import("../map/layout.zig");
 const connections_mod = @import("../map/connections.zig");
 const security = @import("../map/security.zig");
 const markers = @import("../map/markers.zig");
-const recorder = @import("../diagnostics/recorder.zig");
 const log = @import("../log.zig");
 
 const ThumbnailWindow = window.ThumbnailWindow;
@@ -46,8 +44,6 @@ const slog = log.Scoped("overlay");
 const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 3 + 1 + 3 + 1;
 const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
-/// Fits a system name; a longer text is kept cut short.
-const DRAWN_TEXT_SIZE = 64;
 /// A fraction of the Map Panel's ripple halo, so a new pin's doesn't cover a map this small.
 const CONNECTION_HALO_SCALE: f32 = 0.5;
 
@@ -107,66 +103,8 @@ const ConnectionLabels = struct {
     }
 };
 
-/// Which of the overlay's texts a line is.
-pub const Element = enum {
-    character_name,
-    system_name,
-    group_badge,
-    session_timer,
-    incoming_dps,
-    outgoing_dps,
-    mining,
-    bounty,
-    resources,
-    ping,
-};
-
-/// In overlay pixels, from its top-left.
-pub const DrawnBox = struct {
-    left: i32,
-    top: i32,
-    width: usize,
-    height: usize,
-};
-
-/// A text the last render drew, with the box its background filled.
-pub const DrawnText = struct {
-    element: Element,
-    text_buffer: [DRAWN_TEXT_SIZE]u8 = undefined,
-    text_length: u8 = 0,
-    box: DrawnBox,
-    color: u32,
-    bg_color: u32,
-    bg_corner_radius: i32,
-    /// Null if GDI couldn't say.
-    font: ?selected_font.SelectedFont,
-
-    pub fn text(self: *const DrawnText) []const u8 {
-        return self.text_buffer[0..self.text_length];
-    }
-};
-
-/// What a render drew, for diagnostics/state_file.zig.
-pub const Drawn = struct {
-    texts: [MAX_LINES]DrawnText = undefined,
-    text_count: usize = 0,
-    /// The alert block's background; null while no alert text shows.
-    notifications: ?DrawnBox = null,
-    notifications_bg_color: u32 = 0,
-    notifications_bg_corner_radius: i32 = 0,
-    /// The newest alert line's colour; 0 while no alert text shows.
-    notification_color: u32 = 0,
-    /// Null while the plain system name shows instead.
-    connection_map: ?DrawnBox = null,
-
-    pub fn drawnTexts(self: *const Drawn) []const DrawnText {
-        return self.texts[0..self.text_count];
-    }
-};
-
 /// Where a text sits on the overlay, and in what colours.
 const Placement = struct {
-    element: Element,
     anchor: TextPosition,
     offset_x: i32,
     offset_y: i32,
@@ -207,13 +145,10 @@ pub const RenderCache = struct {
 const LaserLine = struct {
     lasers: laser_glyphs.Lasers,
     size: laser_glyphs.Size,
-    /// The lasers as text, which the state file records; borrowed for one render pass.
-    name: []const u8,
 };
 
 /// render_origin places the glyphs; in a stacked block the background differs from it.
 const DrawLine = struct {
-    element: Element,
     font: Font,
     /// Borrowed for one render pass.
     text: []const u8,
@@ -225,7 +160,7 @@ const DrawLine = struct {
     bg_corner_radius: i32,
     /// The ones a stacked block's row may round; draw.fillTextBackground squares those at the overlay's sides.
     bg_corners: Corners,
-    /// Drawn as circles in place of `text`, which then only names them.
+    /// Drawn as circles in place of `text`, which is then empty.
     lasers: ?LaserLine = null,
 };
 
@@ -272,7 +207,6 @@ const Layout = struct {
     fn addAt(self: *Layout, font: Font, text: []const u8, dimensions: TextDimensions, placement: Placement) void {
         const origin = self.position(placement.anchor, dimensions, placement.offset_x, placement.offset_y);
         self.add(.{
-            .element = placement.element,
             .font = font,
             .text = text,
             .render_origin = origin,
@@ -307,7 +241,6 @@ const Layout = struct {
             if (i == 0) corners.setUnion(.initMany(&.{ .top_left, .top_right }));
             if (i == texts.len - 1) corners.setUnion(.initMany(&.{ .bottom_left, .bottom_right }));
             self.add(.{
-                .element = placement.element,
                 .font = font,
                 .text = text,
                 .render_origin = .{ .x = draw.alignedLineX(origin.x, block.width, line_dimensions.width, horizontal_align), .y = y },
@@ -322,12 +255,11 @@ const Layout = struct {
         }
         const line = laser_line orelse return;
         if (texts.len == 0) return;
-        // Its box, which the state file records, is only the first row's part past the text.
+        // Its background is only the first row's part past the text.
         const text_right = draw.alignedLineX(origin.x, block.width, dimensions[0].width, horizontal_align) + @as(i32, @intCast(first_text_width));
         self.add(.{
-            .element = placement.element,
             .font = font,
-            .text = line.name,
+            .text = "",
             .render_origin = .{ .x = text_right - draw.TEXT_PADDING_X * 2 + laser_glyphs.TEXT_GAP, .y = origin.y },
             .background_origin = .{ .x = text_right, .y = origin.y },
             .background_dimensions = .{ .width = lasers_width, .height = dimensions[0].height },
@@ -362,17 +294,6 @@ const Fonts = struct {
         return self.cache.get(slot, self.dpi, name, scalePixels(size, self.scale), weight);
     }
 };
-
-/// Keyed by the overlay's window.
-pub const DrawnRecorder = recorder.Recorder(Drawn);
-
-/// Set only while the state file is on; main thread only.
-var g_recorder: ?*DrawnRecorder = null;
-
-/// Null stops recording; `drawn_recorder` must outlive the setting.
-pub fn setRecorder(drawn_recorder: ?*DrawnRecorder) void {
-    g_recorder = drawn_recorder;
-}
 
 pub fn renderThumbnailOverlay(font_cache: *FontCache, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
     try renderOverlay(font_cache, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
@@ -466,9 +387,6 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         pixel_buffer.fixTextAlphaRect(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height);
     }
 
-    if (g_recorder) |drawn_recorder| {
-        if (drawn_recorder.begin(target.overlayId())) |drawn| drawn.* = recordDrawn(&pen, lines, notifications, settings, if (connection_font != null) connection_map.area else null);
-    }
     var change = overlay.shown_rows.change(overlay.canvas());
     if (cache.shown_alpha != settings.overlay_alpha) change = .whole;
     cache.shown_alpha = settings.overlay_alpha;
@@ -509,67 +427,31 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
     });
 }
 
-fn recordDrawn(pen: *const Pen, lines: []const DrawLine, notifications: ?NotificationBlock, settings: RenderSettings, connection_area: ?geometry.Rect) Drawn {
-    var drawn: Drawn = .{ .text_count = lines.len };
-    for (lines, drawn.texts[0..lines.len]) |line, *entry| {
-        const length = @min(line.text.len, DRAWN_TEXT_SIZE);
-        entry.* = .{
-            .element = line.element,
-            .text_length = @intCast(length),
-            .box = .{
-                .left = line.background_origin.x,
-                .top = line.background_origin.y,
-                .width = line.background_dimensions.width,
-                .height = line.background_dimensions.height,
-            },
-            .color = line.color,
-            .bg_color = line.bg_color,
-            .bg_corner_radius = line.bg_corner_radius,
-            .font = pen.realizedFont(line.font),
-        };
-        @memcpy(entry.text_buffer[0..length], line.text[0..length]);
-    }
-    if (notifications) |block| {
-        drawn.notifications = .{ .left = block.origin.x, .top = block.origin.y, .width = block.dimensions.width, .height = block.dimensions.height };
-        drawn.notifications_bg_color = settings.notifications_bg_color;
-        drawn.notifications_bg_corner_radius = settings.notifications_bg_corner_radius;
-        drawn.notification_color = settings.notification_lines[0].color;
-    }
-    if (connection_area) |area| drawn.connection_map = .{
-        .left = area.left,
-        .top = area.top,
-        .width = @intCast(area.width()),
-        .height = @intCast(area.height()),
-    };
-    return drawn;
-}
-
 fn addCharacterName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
     if (!settings.show_character_name) return;
-    try addStyledText(layout, fonts, .main, .character_name, settings.display_name, settings.character_name_style, &cache.character_name);
+    try addStyledText(layout, fonts, .main, settings.display_name, settings.character_name_style, &cache.character_name);
 }
 
 fn addSystemName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
     if (!settings.show_system_name or settings.connections.count > 0) return;
-    try addStyledText(layout, fonts, .system_name, .system_name, settings.system_name, settings.system_name_style, &cache.system_name);
+    try addStyledText(layout, fonts, .system_name, settings.system_name, settings.system_name_style, &cache.system_name);
 }
 
 fn addGroupBadge(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
     if (!settings.show_group_badge) return;
-    try addStyledText(layout, fonts, .group_badge, .group_badge, settings.group_badge_text, settings.group_badge_style, &cache.group_badge);
+    try addStyledText(layout, fonts, .group_badge, settings.group_badge_text, settings.group_badge_style, &cache.group_badge);
 }
 
 fn addSessionTimer(layout: *Layout, fonts: Fonts, settings: RenderSettings) !void {
     if (!settings.show_session_timer) return;
-    try addStyledText(layout, fonts, .session_timer, .session_timer, format.formatSessionDuration(layout.nextTextBuffer(), settings.session_minutes), settings.session_timer_style, null);
+    try addStyledText(layout, fonts, .session_timer, format.formatSessionDuration(layout.nextTextBuffer(), settings.session_minutes), settings.session_timer_style, null);
 }
 
 /// Measured through `cache` when given, for a text that rarely changes.
-fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, element: Element, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
+fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
     const font = try fonts.get(slot, text_style.font_name, text_style.font_size, text_style.font_weight);
     const dimensions = if (cache) |measured| measured.measure(layout, font, text, text_style) else layout.measure(font, text);
     layout.addAt(font, text, dimensions, .{
-        .element = element,
         .anchor = text_style.position,
         .offset_x = text_style.offset_x,
         .offset_y = text_style.offset_y,
@@ -588,7 +470,6 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
-            .element = .incoming_dps,
             .anchor = style.position,
             .offset_x = style.offset_x,
             .offset_y = style.offset_y,
@@ -603,7 +484,6 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
         layout.addAt(font, text, layout.measure(font, text), .{
-            .element = .outgoing_dps,
             .anchor = style.position,
             .offset_x = style.offset_x,
             .offset_y = style.offset_y,
@@ -634,12 +514,9 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     var laser_line: ?LaserLine = null;
     if (settings.mining_fitted_lasers > 0) {
         const lasers: laser_glyphs.Lasers = .{ .active_count = settings.mining_active_lasers, .fitted_count = settings.mining_fitted_lasers };
-        var writer: std.Io.Writer = .fixed(layout.nextTextBuffer());
-        stat_text.writeLasers(&writer, lasers.active_count, lasers.fitted_count);
-        laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.style.font_size, fonts.scale))), .name = writer.buffered() };
+        laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) };
     }
     layout.addStack(font, texts[0..text_count], laser_line, .{
-        .element = .mining,
         .anchor = mining.style.position,
         .offset_x = mining.style.offset_x,
         .offset_y = mining.style.offset_y,
@@ -657,7 +534,6 @@ fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const unit = config.bounty.isk_rate_unit;
     const text = statText(layout, .{ .kind = .bounty_isk, .value = isk_per_second * unit.seconds(), .has_prefix = bounty.show_prefix, .unit = unit });
     layout.addAt(font, text, layout.measure(font, text), .{
-        .element = .bounty,
         .anchor = bounty.style.position,
         .offset_x = bounty.style.offset_x,
         .offset_y = bounty.style.offset_y,
@@ -693,7 +569,6 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         text_count += 1;
     }
     if (text_count > 0) layout.addStack(font, texts[0..text_count], null, .{
-        .element = .resources,
         .anchor = resources.style.position,
         .offset_x = resources.style.offset_x,
         .offset_y = resources.style.offset_y,
@@ -709,7 +584,6 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
     const font = try fonts.scaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
     layout.addAt(font, text, layout.measure(font, text), .{
-        .element = .ping,
         .anchor = ping.style.position,
         .offset_x = ping.style.offset_x,
         .offset_y = ping.style.offset_y,

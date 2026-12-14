@@ -311,10 +311,6 @@ pub const PanelWindow = struct {
         return rect.topLeft();
     }
 
-    pub fn recordKey(self: *const PanelWindow) usize {
-        return @intFromPtr(self.hwnd);
-    }
-
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
         return .fromHwnd(self.hwnd);
     }

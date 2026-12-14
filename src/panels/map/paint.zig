@@ -1002,7 +1002,6 @@ pub const Painter = struct {
             drawHaloText(writer, text, x, y, color);
             return;
         };
-        writer.record(text, x, y, color);
     }
 
     /// The security once zoomed in enough; null before that.

@@ -168,7 +168,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 
 Driven by `WM_TIMER` at `timer.scan_interval_ms` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
 - **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop (`main.zig`, through `control/windows/waking_messages.zig`), though not the cursor moving (`App.wakeForPointerMove`) over the Client List or the History, Intel or Map panels. On Linux, `main_linux.zig` does the same for X input through `control/x11/waking_events.zig` and for every mailbox post; the StatusNotifierItem tray's clicks, which arrive over D-Bus, wake it themselves. With no clients open, waking alone doesn't speed it up. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
-- **What keeps it fast (`App.isBusy`):** the dialog, the state file (the end-to-end tests wait on it), a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.
+- **What keeps it fast (`App.isBusy`):** the dialog, a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.
 
 Work that runs less often than every tick (every 2 s, every 15 min, ...) is timed by `util/schedule.zig`. Each interval is measured from the start of the tick that ran it, and the work runs on whichever tick lands nearest the due time rather than the first one past it. Timer ticks often arrive a few ms early, which would otherwise push the work back a whole tick.
 
@@ -203,7 +203,6 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 27. checkOrePrices                  hourly, with no EVE client open: fetch ore prices if the saved ones are stale
 28. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
 29. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
-30. publishState                    rewrite the state file when it changed; only when EVE_MAJ_STATE_FILE is set
 ```
 
 `tick` runs steps 4–13 as `discoverWindows`, 14–21 as `updateThumbnails`, 22 as `ingestLogs` and 23–26 as `updatePanels`; 27 is `checkOrePrices`, 28 `followClientLogFolders` and 29 `scheduleNextTick`.
@@ -265,7 +264,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
     - Alerts: the ones on screen and their throttle.
     - `last_sync`: whether the last sync saw it join or log in.
     - `revision`: bumped on every change a view displays, so views can tell when to redraw.
-  - **Roster-wide:** `active_hwnd`, the foreground EVE window, written only by `setActive`.
+  - **Roster-wide:** `active`, the foreground EVE window, written only by `setActive`.
   - **Read by:** `Notifier`, Travel Mode, `AutoMinimizer`, `focus.Tracker`, the membership hotkeys, the client list, the Map Panel's marks (`panel_host.Host.roster`), the Intel Panel's nearest client, and each thumbnail at render (`readingsOf`).
   - **Survives rebuilds:** The roster lives on `App`, so a `ThumbnailSet` rebuild or profile switch loses no client state and needs nothing copied over. Each thumbnail copies its client's system name from the roster when the `revision` changes and the text differs.
   - **Exclusions and check marks:** Neither is copied onto it. The overlay asks `App.exclusions` and `check_marks` by name, and the list asks `exclusions`. A toggle bumps the matching clients' revisions (`Roster.bumpByName`).
@@ -568,24 +567,6 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.
 - Pure logic is split into its own file (marked "no I/O" in its header) and tested.
 
-## Diagnostics state file (`diagnostics/`)
-
-With `EVE_MAJ_STATE_FILE` set, the app writes what it shows as JSON. It was written for the end-to-end tests that lived here; nothing uses it now, and the testing repo leaves it off, as it keeps the app from idling.
-
-- `diagnostics/state_file.zig` writes the file. It includes:
-  - each thumbnail: name, handles, visibility, badge, and what its overlay last drew;
-  - each client: system, alerts, rates;
-  - the alert and intel histories, and how many sounds and speech lines played;
-  - each open panel's drawn text, with the font GDI actually used for it;
-  - the active client, cycle exclusions, check marks, suspended hotkeys and groups.
-- `diagnostics/app_state.zig`: builds the snapshot from the parts of `App` it's handed (`Sources`), so it doesn't import `app.zig`. Its `Recorders` exist only while the state file is on.
-- `diagnostics/recorder.zig`: keeps a copy of each window's last render. `Recorders` hands them to the code that draws:
-  - `thumbnail/overlay.zig` for thumbnails;
-  - `panels/panel_chrome.zig` for panels: its `Writer` records every panel's text, the map's included, into a `panels/drawn_text.zig` record;
-  - `notifications/alert_effects.zig` for sound and speech.
-
-  With the state file off, each recording point costs only a null check.
-
 ## Source checks (`tools/checks/`)
 
 Python (stdlib only) checks that a script can decide and the compiler doesn't. `run_all.py` runs the ones that gate a push, as CI and the `pre-push` hook do (install the hook with `cp tools/checks/pre-push .git/hooks/pre-push`), and type-checks the Linux app unless given `--no-build`, which CI passes as its Linux job builds the app. Each takes `--help`, and reads any deliberate exceptions from `allow/<checker>.txt`; a full run fails on an entry that no longer matches anything.
@@ -654,7 +635,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/linux/dbus.zig`, `session_bus.zig` | libdbus's declarations, and `Bus`: the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop, with blocking calls under a 2 s timeout, signals offered to each `listen` handler, objects served through `serve`, and `Writer`/`Reader` for a message's values. |
 | `platform/linux/freetype.zig`, `freetype_font.zig` | FreeType's declarations, and `Font`: one of the bundled fonts at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas, as GDI text does on Windows. |
 | `main_linux.zig` | The Linux build's entry point (`zig build linux`, built on Linux, as it links libX11; `zig build check -Dtarget=x86_64-linux-gnu` type-checks it anywhere). It parses the command line as `main.zig` does and claims the single instance through `x11/single_instance.zig`, an X selection the server frees if the app dies; a later launch leaves its `--protocol` URL, or `evemajpreview://config`, on the instance's window for `protocol/run.zig` to run, and exits. It loads the settings and the profile, opens the configuration window on `--config` or a first run, checks for and installs updates before starting the App as `main.zig` does, splash included (`--after-update` polls the selection until the replaced copy lets go), and runs `App` on the `EventLoop`, which also watches the session bus (`linux/session_bus.zig`), handing X events to the scout, the window manager, the monitor list (`x11/displays.zig`), the key grabs, the thumbnail set (`handleNativeEvent`, which feeds the live previews and passes input to `control/thumbnail_input.zig`), the panels (`panel_window.handleXEvent`, and `handleTimer` for their timers), the region select's window (`region_window.handleXEvent`), the tray icon, the clipboard (`x11/clipboard.zig`), the configuration window's timers (`dialog_window.handleTimer`) and the foreground (`x11/foreground_watch.handleXEvent` on `_NET_ACTIVE_WINDOW`); its loop's turn is `MainLoop.turn`, which the configuration window's wait also runs; SIGINT and SIGTERM end the loop, so App tears down. What's Windows' alone so far is skipped on Linux by a compile-time OS check where it's called: CPU Priority and the taskbar marks, whose settings the configuration window hides there, and the drag ghosts and hint. |
-| `util/` | Small shared helpers. Threads: spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`). Files: crash-safe writes (`atomic_file.zig`). Drawing: pixel buffers (`pixel_buffer.zig`, `rgba.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), colour math and OKLab picks (`color.zig`), and the font GDI realized (`selected_font.zig`). Text: strings, number format, UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`). Time: tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`). |
+| `util/` | Small shared helpers. Threads: spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`). Files: crash-safe writes (`atomic_file.zig`). Drawing: pixel buffers (`pixel_buffer.zig`, `rgba.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`). Text: strings, number format, UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`). Time: tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`). |
 
 ### Updates (`update/`)
 

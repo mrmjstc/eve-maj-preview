@@ -5,14 +5,12 @@ const fonts_mod = @import("../platform/fonts.zig");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const geometry = @import("../util/geometry.zig");
-const drawn_text = @import("drawn_text.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const utf8 = @import("../util/utf8.zig");
-const recorder = @import("../diagnostics/recorder.zig");
 
 const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
@@ -22,7 +20,6 @@ const PanelWindow = panel_window.PanelWindow;
 
 /// What Writer.select takes, for callers that hold their own fonts.
 pub const Font = text_mod.Font;
-pub const TextRecorder = recorder.Recorder(drawn_text.Record);
 
 pub const MAX_TEXT_LENGTH: usize = 160;
 const HEADER_BUTTON_RADIUS: usize = palette.RADIUS;
@@ -122,13 +119,6 @@ pub const Writer = struct {
     pub fn draw(self: *Writer, content: []const u8, x: i32, y: i32, color: u32) void {
         const font = self.font orelse return;
         self.pen.draw(font, content, x, y, color & 0x00FF_FFFF);
-        self.record(content, x, y, color);
-    }
-
-    /// For text drawn some other way than draw, e.g. the client list's laser glyphs, in the selected font.
-    pub fn record(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32) void {
-        const font = self.font orelse return;
-        if (g_record) |text_record| text_record.add(content, x, y, color, self.pen.realizedFont(font));
     }
 
     /// Cut short with "..." to fit `max_width` pixels; returns the width drawn.
@@ -148,7 +138,6 @@ pub const Writer = struct {
             self.pen.draw(font, character, left, y, color & 0x00FF_FFFF);
             left += self.pen.measure(font, character).width + spacing;
         }
-        self.record(content, x, y, color);
     }
 
     /// As drawSpaced draws it.
@@ -202,22 +191,15 @@ pub const Frame = struct {
     /// Where a collapsed panel's summary starts.
     summary_left: i32,
 
-    /// Deferred straight after beginFrame, so a failed draw doesn't leave the panel's font selected or its text recording.
+    /// Deferred straight after beginFrame, so a failed draw doesn't leave the panel's font selected.
     pub fn end(self: *Frame) void {
         self.writer.deinit();
-        stopRecording();
     }
 };
 
-/// Set only while the state file is on; main thread only.
-var g_recorder: ?*TextRecorder = null;
-/// The rendering panel's record, while g_recorder is set; main thread only.
-var g_record: ?*drawn_text.Record = null;
-
-/// Leaves the panel's font selected and its text recording, both of which Frame.end undoes.
+/// Leaves the panel's font selected, which Frame.end undoes.
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
-    startRecording(panel.recordKey());
     const canvas = bitmap.canvas();
     fillBody(canvas);
     fillHeader(canvas, header);
@@ -225,22 +207,6 @@ pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const
     const summary_left = drawHeaderText(&writer, fonts, header);
     writer.select(panel.font().font());
     return .{ .bitmap = bitmap, .writer = writer, .canvas = canvas, .summary_left = summary_left };
-}
-
-/// Null stops recording; `text_recorder` must outlive the setting.
-pub fn setRecorder(text_recorder: ?*TextRecorder) void {
-    g_recorder = text_recorder;
-    g_record = null;
-}
-
-/// Until stopRecording, what the draw functions draw goes into the record under `key`, PanelWindow.recordKey, while a recorder is set.
-pub fn startRecording(key: usize) void {
-    const text_recorder = g_recorder orelse return;
-    g_record = text_recorder.begin(key);
-}
-
-pub fn stopRecording() void {
-    g_record = null;
 }
 
 /// The panel's font and its small font, for the smaller text under a row.

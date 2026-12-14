@@ -185,10 +185,6 @@ pub const Pair = struct {
         return self.picture;
     }
 
-    pub fn overlayId(self: *const Pair) usize {
-        return self.overlay.window;
-    }
-
     fn setOnBoth(self: *const Pair, property: xlib.Atom, property_type: xlib.Atom, value: c_ulong) void {
         const connection = connection_mod.current() orelse return;
         for ([_]xlib.Window{ self.picture, self.overlay.window }) |window| {

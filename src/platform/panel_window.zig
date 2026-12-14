@@ -183,11 +183,6 @@ pub const PanelWindow = struct {
         return self.impl.topLeft();
     }
 
-    /// Stable while the panel lives, for the diagnostics that key its drawn text on it.
-    pub fn recordKey(self: *const PanelWindow) usize {
-        return self.impl.recordKey();
-    }
-
     /// The window input arrives on, as snapping and drags name it.
     pub fn ownWindow(self: *const PanelWindow) OwnWindow {
         return self.impl.ownWindow();

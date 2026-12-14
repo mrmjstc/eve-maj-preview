@@ -312,10 +312,6 @@ pub const PanelWindow = struct {
         return .fromInt(self.window.window);
     }
 
-    pub fn recordKey(self: *const PanelWindow) usize {
-        return self.window.window;
-    }
-
     pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
         const connection = connection_mod.current() orelse return;
         popup_window.setClickThrough(connection, self.window.window, is_click_through);

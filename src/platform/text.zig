@@ -2,9 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const fonts = @import("fonts.zig");
-const selected_font = @import("../util/selected_font.zig");
 
-const SelectedFont = selected_font.SelectedFont;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/text.zig"),
@@ -59,10 +57,5 @@ pub const Pen = struct {
     /// Before drawing on the bitmap's pixels directly, as Windows batches its text.
     pub fn flush(self: *const Pen) void {
         self.impl.flush();
-    }
-
-    /// As the OS realized `font`, which may be a substitute for the face asked for.
-    pub fn realizedFont(self: *const Pen, font: Font) ?SelectedFont {
-        return self.impl.realizedFont(font.impl);
     }
 };

@@ -166,10 +166,6 @@ pub const Pair = struct {
     pub fn pictureId(self: *const Pair) usize {
         return @intFromPtr(self.picture);
     }
-
-    pub fn overlayId(self: *const Pair) usize {
-        return @intFromPtr(self.overlay);
-    }
 };
 
 /// Queued with DeferWindowPos and applied as one DWM update.
