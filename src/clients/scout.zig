@@ -79,6 +79,12 @@ pub const Scout = struct {
     has_stale_process_hooks: bool = false,
     /// Called from the watches when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
     on_event: ?*const fn () void = null,
+    /// Windows the filters rejected, each with the last scan that saw it, so a scan doesn't ask their processes again.
+    rejected_windows: std.array_hash_map.Auto(WindowId, u32) = .empty,
+    /// Of the filters rejected_windows were judged by; a scan with other filters clears it.
+    rejected_filters_hash: u64 = 0,
+    /// Counts scans, so a rejected window no scan sees any more is forgotten.
+    scan_count: u32 = 0,
 
     pub fn init(allocator: std.mem.Allocator) Scout {
         return .{
@@ -153,6 +159,7 @@ pub const Scout = struct {
 
         for (self.windows.items) |window| self.freeWindow(window);
         self.windows.deinit(self.allocator);
+        self.rejected_windows.deinit(self.allocator);
     }
 
     fn freeWindow(self: *const Scout, window: EveWindow) void {
@@ -205,8 +212,30 @@ pub const Scout = struct {
 
     /// Tracks the windows `filters` match; borrows `filters` for the call alone.
     pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilter) !void {
+        const filters_hash = hashFilters(filters);
+        if (filters_hash != self.rejected_filters_hash) {
+            self.rejected_windows.clearRetainingCapacity();
+            self.rejected_filters_hash = filters_hash;
+        }
+        self.scan_count +%= 1;
         var scan: Scan = .{ .scout = self, .filters = filters };
         try window_scan.forEachTopLevel(&scan, visitWindow);
+        self.forgetUnseenRejections();
+    }
+
+    fn rejectWindow(self: *Scout, window: WindowId) void {
+        self.rejected_windows.put(self.allocator, window, self.scan_count) catch |err| {
+            slog.warn("Failed to remember a window the filters rejected, so the next scan checks it again: {}", .{err});
+        };
+    }
+
+    /// Their ids can be reused for new windows, which must be judged afresh.
+    fn forgetUnseenRejections(self: *Scout) void {
+        var i: usize = self.rejected_windows.count();
+        while (i > 0) {
+            i -= 1;
+            if (self.rejected_windows.values()[i] != self.scan_count) self.rejected_windows.swapRemoveAt(i);
+        }
     }
 
     pub fn eveWindows(self: *const Scout) []const EveWindow {
@@ -374,14 +403,24 @@ pub const Scout = struct {
         while (i > 0) {
             i -= 1;
             const window = &self.windows.items[i];
-            const filter = currentFilter(filters, window.window, window.process_id) orelse {
-                if (!self.reportClosed(window.*)) continue;
-                self.removeWindowAt(i);
-                continue;
+            const filter = switch (verdictOf(filters, window.window, window.process_id)) {
+                .matched => |matched| matched,
+                .rejected, .undecided => {
+                    if (!self.reportClosed(window.*)) continue;
+                    self.removeWindowAt(i);
+                    continue;
+                },
             };
             if (!window.is_eve_client and !std.mem.eql(u8, window.character_name, filter.name)) self.renameWindow(window, filter.name);
         }
     }
+};
+
+/// What the filters make of a window; undecided while what they match on can't be read.
+const Verdict = union(enum) {
+    matched: *const WindowFilter,
+    rejected,
+    undecided,
 };
 
 /// What scanForEveWindows checks each window against.
@@ -416,7 +455,7 @@ pub fn anyCharacterLoggedIn(windows: []const EveWindow) bool {
 
 /// Whether a scan would track `window`, for a window focused before a scan has found it.
 pub fn matchesFilters(filters: []const WindowFilter, window: WindowId) bool {
-    return currentFilter(filters, window, window_scan.processId(window)) != null;
+    return verdictOf(filters, window, window_scan.processId(window)) == .matched;
 }
 
 /// "EVE - CharacterName" gives "CharacterName"; the whole title when nothing follows a " - ".
@@ -458,14 +497,37 @@ fn matchingFilter(filters: []const WindowFilter, class_name: ?[]const u8, execut
 }
 
 /// The class first where windows have one, since it's much cheaper than asking the process for its executable path.
-fn currentFilter(filters: []const WindowFilter, window: WindowId, process_id: u32) ?*const WindowFilter {
+fn verdictOf(filters: []const WindowFilter, window: WindowId, process_id: u32) Verdict {
     var class_name_buffer: [window_scan.MAX_CLASS_NAME_LENGTH:0]u8 = undefined;
-    const class_name: ?[]const u8 = if (window_scan.HAS_CLASS_NAMES) window_scan.className(window, &class_name_buffer) orelse return null else null;
-    if (class_name != null and matchingFilter(filters, class_name, null) == null) return null;
+    const class_name: ?[]const u8 = if (window_scan.HAS_CLASS_NAMES) window_scan.className(window, &class_name_buffer) orelse return .undecided else null;
+    if (class_name != null and matchingFilter(filters, class_name, null) == null) return .rejected;
 
+    // Unreadable for a window that doesn't name its process yet, or one whose process has just gone.
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
-    const executable_path = window_scan.executablePath(process_id, &executable_path_buffer) orelse return null;
-    return matchingFilter(filters, class_name, executable_path);
+    const executable_path = window_scan.executablePath(process_id, &executable_path_buffer) orelse return .undecided;
+    const filter = matchingFilter(filters, class_name, executable_path) orelse return .rejected;
+    return .{ .matched = filter };
+}
+
+/// Changes with what the filters match on, but not their names.
+fn hashFilters(filters: []const WindowFilter) u64 {
+    var hasher: std.hash.Wyhash = .init(0);
+    hasher.update(std.mem.asBytes(&filters.len));
+    for (filters) |*filter| {
+        hasher.update(std.mem.asBytes(&filter.enabled));
+        hashStrings(&hasher, filter.class_names.items);
+        hashStrings(&hasher, filter.executable_names.items);
+    }
+    return hasher.final();
+}
+
+/// Each with its length, so ["ab", "c"] and ["a", "bc"] differ.
+fn hashStrings(hasher: *std.hash.Wyhash, strings: []const []const u8) void {
+    hasher.update(std.mem.asBytes(&strings.len));
+    for (strings) |string| {
+        hasher.update(std.mem.asBytes(&string.len));
+        hasher.update(string);
+    }
 }
 
 /// By its class where windows have one, else by its executable.
@@ -489,9 +551,17 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     const scout = scan.scout;
     if (!window_scan.isShown(window)) return;
     if (scout.indexOf(window) != null) return;
+    if (scout.rejected_windows.getPtr(window)) |last_scan| {
+        last_scan.* = scout.scan_count;
+        return;
+    }
 
     const process_id = window_scan.processId(window);
-    const matching_filter = currentFilter(scan.filters, window, process_id) orelse return;
+    const matching_filter = switch (verdictOf(scan.filters, window, process_id)) {
+        .matched => |filter| filter,
+        .rejected => return scout.rejectWindow(window),
+        .undecided => return,
+    };
 
     var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
     const title = window_scan.title(window, &title_buffer) catch |err| switch (err) {
@@ -583,4 +653,30 @@ test "without a class, only a filter naming an executable can match" {
     };
     try testing.expectEqualStrings("executable", matchingFilter(&filters, null, "C:\\EVE\\bin64\\exefile.exe").?.name);
     try testing.expectEqual(null, matchingFilter(&filters, null, "/usr/bin/firefox"));
+}
+
+test "hashFilters changes with what a filter matches on, but not its name" {
+    var one_name: std.ArrayList([]const u8) = .empty;
+    defer one_name.deinit(testing.allocator);
+    try one_name.append(testing.allocator, "exefile.exe");
+    var two_names: std.ArrayList([]const u8) = .empty;
+    defer two_names.deinit(testing.allocator);
+    try two_names.appendSlice(testing.allocator, &.{ "exefile.exe", "discord" });
+
+    const original = hashFilters(&.{.{ .name = "EVE", .executable_names = one_name }});
+    try testing.expectEqual(original, hashFilters(&.{.{ .name = "Renamed", .executable_names = one_name }}));
+    try testing.expect(hashFilters(&.{.{ .name = "EVE", .executable_names = one_name, .enabled = false }}) != original);
+    try testing.expect(hashFilters(&.{.{ .name = "EVE", .executable_names = two_names }}) != original);
+}
+
+test "hashFilters tells strings apart by where they split" {
+    var first_names: std.ArrayList([]const u8) = .empty;
+    defer first_names.deinit(testing.allocator);
+    try first_names.appendSlice(testing.allocator, &.{ "ab", "c" });
+    var second_names: std.ArrayList([]const u8) = .empty;
+    defer second_names.deinit(testing.allocator);
+    try second_names.appendSlice(testing.allocator, &.{ "a", "bc" });
+    const first = [_]WindowFilter{.{ .executable_names = first_names }};
+    const second = [_]WindowFilter{.{ .executable_names = second_names }};
+    try testing.expect(hashFilters(&first) != hashFilters(&second));
 }
