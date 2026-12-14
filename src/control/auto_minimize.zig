@@ -121,14 +121,10 @@ pub const AutoMinimizer = struct {
         };
         // active_source is the literal foreground window, so it's non-null even on a non-EVE app.
         const focused_eve: ?WindowId = if (active_source) |focused| (if (isEveClient(clients, focused)) focused else null) else null;
-        const focused_monitor = if (focused_eve) |focused| MonitorId.forWindow(focused) else null;
+        // Looked up for the first candidate only, as most ticks have none and each lookup asks the X server on Linux.
+        var focused_monitor: ??MonitorId = null;
 
         for (clients) |*client| {
-            // A minimized window is parked off-screen and reports the wrong monitor, but the rules skip it before reading that.
-            const is_on_other_monitor = if (focused_monitor) |monitor|
-                MonitorId.forWindow(client.window) != monitor
-            else
-                false;
             const facts: minimize_rules.Client = .{
                 .is_eve_client = client.is_eve_client,
                 .is_dragging = client.window == dragged,
@@ -137,10 +133,19 @@ pub const AutoMinimizer = struct {
                 .is_minimize_pending = if (client.minimize_requested_at) |requested_at| now.elapsedSince(requested_at) < MINIMIZE_RETRY_MS else false,
                 .is_excluded = client.is_excluded_from_minimize,
                 .inactive_ms = now.elapsedSince(client.inactive_since),
-                .is_on_other_monitor = is_on_other_monitor,
+            };
+            // Ruled out first, without monitor lookups; a minimized window is parked off-screen and reports the wrong monitor.
+            if (!minimize_rules.isCandidate(settings, facts)) continue;
+            const monitor = focused_monitor orelse looked_up: {
+                const found = if (focused_eve) |focused| MonitorId.forWindow(focused) else null;
+                focused_monitor = found;
+                break :looked_up found;
+            };
+            const placement: minimize_rules.Placement = .{
+                .is_on_other_monitor = if (monitor) |active_monitor| MonitorId.forWindow(client.window) != active_monitor else false,
                 .is_last_active_on_its_monitor = self.isLastActiveOnItsMonitor(clients, client.window),
             };
-            if (!minimize_rules.shouldMinimize(settings, facts, focused_eve != null)) continue;
+            if (minimize_rules.isSpared(settings, placement, focused_eve != null)) continue;
             if (!client.window.exists()) continue;
 
             // No refocus afterwards: the focused client is the tick's snapshot, which after a bounce is the wrong one.
