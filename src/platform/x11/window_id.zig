@@ -3,18 +3,19 @@ const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
 const window_manager = @import("window_manager.zig");
+const window_states = @import("window_states.zig");
 const geometry = @import("../../util/geometry.zig");
 
 const WindowId = window_id.WindowId;
 
 pub fn exists(window: WindowId) bool {
     const connection = connection_mod.current() orelse return false;
-    return connection.windowExists(window.toInt());
+    return window_states.exists(connection, window.toInt());
 }
 
 pub fn isMinimized(window: WindowId) bool {
     const connection = connection_mod.current() orelse return false;
-    return window_manager.isMinimized(connection, window.toInt());
+    return window_states.isMinimized(connection, window.toInt());
 }
 
 pub fn isMaximized(window: WindowId) bool {

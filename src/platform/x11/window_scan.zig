@@ -2,6 +2,7 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const window_states = @import("window_states.zig");
 const proc = @import("../linux/proc.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
@@ -24,11 +25,15 @@ pub const ProcessWatch = struct {
     /// `process_id` isn't needed: X11 hands out events per window.
     pub fn open(window: WindowId, process_id: u32) ProcessWatch {
         _ = process_id;
-        if (connection_mod.current()) |connection| _ = xlib.XSelectInput(connection.display, window.toInt(), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
+        if (connection_mod.current()) |connection| {
+            _ = xlib.XSelectInput(connection.display, window.toInt(), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
+            window_states.watch(connection, window.toInt());
+        }
         return .{ .window = window };
     }
 
     pub fn close(self: ProcessWatch) void {
+        window_states.unwatch(self.window.toInt());
         const connection = connection_mod.current() orelse return;
         _ = xlib.XSelectInput(connection.display, self.window.toInt(), xlib.NoEventMask);
     }
@@ -58,8 +63,9 @@ pub fn setReports(reports: ?Reports) void {
 
 /// Reports a watched window's rename, minimize, restore or close; the main loop hands it every X event.
 pub fn handleEvent(event: *const xlib.XEvent) void {
-    const reports = g_reports orelse return;
     const connection = connection_mod.current() orelse return;
+    window_states.handleEvent(connection, event);
+    const reports = g_reports orelse return;
     switch (event.type) {
         xlib.PropertyNotify => {
             const atom = event.xproperty.atom;

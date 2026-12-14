@@ -31,6 +31,7 @@
 ### Changed
 - Web requests and updates use https only, redirects included
 - Overlay texts start a few pixels in from the thumbnail's edges
+- Linux: less CPU at idle and while switching
 
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
