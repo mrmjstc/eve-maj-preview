@@ -23,15 +23,20 @@ const RESIZE_BUTTON = 1;
 /// Which edge or corner startResize drags, as _NET_WM_MOVERESIZE numbers them.
 pub const ResizeEdge = enum(c_long) { top_left = 0, top = 1, top_right = 2, right = 3, bottom_right = 4, bottom = 5, bottom_left = 6, left = 7 };
 
+/// _NET_ACTIVE_WINDOW as last read, which may name no window.
+const Active = struct { window: ?xlib.Window };
+
 /// A minimized window activate restored, to focus once the window manager shows it; main thread only.
 var g_restoring: ?xlib.Window = null;
+/// Kept until the root window reports _NET_ACTIVE_WINDOW changed, as several callers ask each tick; main thread only.
+var g_active: ?Active = null;
 
 /// Null when no window is active, or the window manager doesn't say.
 pub fn activeWindow(connection: *const Connection) ?xlib.Window {
-    const active = connection.property(connection.root, connection.atoms.net_active_window, xlib.XA_WINDOW) orelse return null;
-    defer active.free();
-    const window = active.longs()[0];
-    return if (window == 0) null else window;
+    if (g_active) |active| return active.window;
+    const window = readActiveWindow(connection);
+    g_active = .{ .window = window };
+    return window;
 }
 
 /// The desktop or one of its panels, by EWMH's window type.
@@ -121,10 +126,11 @@ pub fn activate(connection: *const Connection, window: xlib.Window) !void {
     try requestActive(connection, window);
 }
 
-/// Focuses a window activate restored, once it shows; needs the window's property changes selected, as ProcessWatch does.
+/// Forgets the active window when it changes; focuses a window activate restored once it shows, with its events selected by ProcessWatch.
 pub fn handleEvent(event: *const xlib.XEvent) void {
-    const window = g_restoring orelse return;
     const connection = connection_mod.current() orelse return;
+    if (event.type == xlib.PropertyNotify and event.xproperty.window == connection.root and event.xproperty.atom == connection.atoms.net_active_window) g_active = null;
+    const window = g_restoring orelse return;
     if (event.type != xlib.PropertyNotify or event.xproperty.window != window or event.xproperty.atom != connection.atoms.net_wm_state) return;
     if (isMinimized(connection, window)) return;
     g_restoring = null;
@@ -153,6 +159,13 @@ fn sendToWindowManager(connection: *const Connection, window: xlib.Window, messa
     } };
     if (xlib.XSendEvent(connection.display, connection.root, 0, xlib.SubstructureRedirectMask | xlib.SubstructureNotifyMask, &event) == 0) return error.SendEventFailed;
     connection.flush();
+}
+
+fn readActiveWindow(connection: *const Connection) ?xlib.Window {
+    const active = connection.property(connection.root, connection.atoms.net_active_window, xlib.XA_WINDOW) orelse return null;
+    defer active.free();
+    const window = active.longs()[0];
+    return if (window == 0) null else window;
 }
 
 fn hasState(connection: *const Connection, window: xlib.Window, wanted: xlib.Atom) bool {
