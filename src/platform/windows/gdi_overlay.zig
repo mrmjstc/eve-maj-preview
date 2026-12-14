@@ -1,22 +1,14 @@
-//! GDI drawing into DIB-backed layered windows: the bitmap, text helpers, and the hint box.
+//! GDI drawing into DIB-backed layered windows: the bitmap, its fonts and text helpers.
 const std = @import("std");
 const win32 = @import("win32.zig");
 const fonts = @import("../fonts.zig");
 const gdi_fonts = @import("gdi_fonts.zig");
-const topmost = @import("topmost.zig");
 const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("gdi_overlay");
-
-const HINT_BOX_CLASS_NAME = "EVE_HINT_BOX_CLASS";
-/// Same per-line padding the thumbnail overlay gives its text runs.
-const HINT_LINE_PADDING_X = 5;
-const HINT_LINE_PADDING_Y = 2;
-/// Longest hint line drawn.
-const HINT_TEXT_MAX_BYTES = 256;
 
 /// A top-down 32bpp DIB section selected into its own memory DC, drawn with GDI and then presented as a layered window's alpha-blended source.
 pub const OverlayBitmap = struct {
@@ -82,17 +74,6 @@ pub const OverlayBitmap = struct {
     pub fn textTarget(self: *const OverlayBitmap) win32.HDC {
         return self.mem_dc;
     }
-
-    /// For the hint box, which can't hold overlay_bitmap.zig's wrapper without an import cycle.
-    fn ensureSize(slot: *?OverlayBitmap, width: i32, height: i32) !*OverlayBitmap {
-        if (slot.*) |*existing| {
-            if (existing.hasSize(width, height)) return existing;
-            existing.deinit();
-        }
-        slot.* = null;
-        slot.* = try create(width, height);
-        return &slot.*.?;
-    }
 };
 
 pub const CachedFont = struct {
@@ -142,100 +123,6 @@ pub const CachedFont = struct {
         self.weight = weight;
     }
 };
-
-/// A topmost, click-through two-line hint box centred in given bounds, created on first use and hidden between uses.
-pub const HintBox = struct {
-    hwnd: ?win32.HWND = null,
-    bitmap: ?OverlayBitmap = null,
-
-    pub const Colors = struct { text: u32, background: u32 };
-
-    pub fn deinit(self: *HintBox) void {
-        if (self.bitmap) |*bitmap| bitmap.deinit();
-        if (self.hwnd) |hwnd| _ = win32.DestroyWindow(hwnd);
-    }
-
-    pub fn show(self: *HintBox, instance: win32.HINSTANCE, font: win32.HFONT, colors: Colors, line1: []const u8, line2: []const u8, bounds: geometry.Rect) void {
-        const measure_dc = win32.GetDC(null) orelse {
-            slog.err("Failed to get the screen DC for the hint box", .{});
-            return;
-        };
-        defer _ = win32.ReleaseDC(null, measure_dc);
-        const old_measure_font = win32.SelectObject(measure_dc, font);
-        const line1_size = hintLineSize(measure_dc, line1);
-        const line2_size = hintLineSize(measure_dc, line2);
-        if (old_measure_font) |previous_font| _ = win32.SelectObject(measure_dc, previous_font);
-
-        const line_gap = 4;
-        const box_padding = 10;
-        const content_width = @max(line1_size.width, line2_size.width);
-        const content_height = line1_size.height + line2_size.height + line_gap;
-        const width: i32 = @intCast(content_width + box_padding * 2);
-        const height: i32 = @intCast(content_height + box_padding * 2);
-
-        const x = bounds.left + @divTrunc((bounds.width()) - width, 2);
-        const y = bounds.top + @divTrunc((bounds.height()) - height, 2);
-
-        if (self.hwnd) |hwnd| {
-            _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, x, y, width, height, win32.SWP_NOACTIVATE);
-            topmost.restoreCeiling();
-        } else {
-            HintBoxClass.register(instance) catch |err| {
-                slog.err("Failed to register the hint box window class: {}", .{err});
-                return;
-            };
-            self.hwnd = win32.CreateWindowExA(
-                win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | win32.WS_EX_TRANSPARENT,
-                HINT_BOX_CLASS_NAME,
-                "",
-                win32.WS_POPUP,
-                x,
-                y,
-                width,
-                height,
-                null,
-                null,
-                instance,
-                null,
-            ) orelse {
-                slog.err("Failed to create hint box window", .{});
-                return;
-            };
-        }
-
-        const hwnd = self.hwnd.?;
-
-        const overlay = OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
-            slog.err("Failed to allocate hint box bitmap: {}", .{err});
-            return;
-        };
-        pixel_buffer.fillRect(overlay.canvas(), 0, 0, overlay.width, overlay.height, colors.background);
-
-        const old_font = win32.SelectObject(overlay.mem_dc, font);
-        defer {
-            if (old_font) |previous_font| _ = win32.SelectObject(overlay.mem_dc, previous_font);
-        }
-
-        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, box_padding + HINT_LINE_PADDING_Y, line1, colors.text);
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), box_padding, box_padding, line1_size.width, line1_size.height);
-
-        const line2_y: i32 = @intCast(box_padding + line1_size.height + line_gap);
-        drawTextUtf8(HINT_TEXT_MAX_BYTES, overlay.mem_dc, box_padding + HINT_LINE_PADDING_X, line2_y + HINT_LINE_PADDING_Y, line2, colors.text);
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), box_padding, line2_y, line2_size.width, line2_size.height);
-
-        presentLayered(hwnd, overlay, 255);
-
-        _ = win32.ShowWindow(hwnd, win32.SW_SHOWNOACTIVATE);
-    }
-
-    pub fn hide(self: *const HintBox) void {
-        if (self.hwnd) |hwnd| {
-            _ = win32.ShowWindow(hwnd, win32.SW_HIDE);
-        }
-    }
-};
-
-const HintBoxClass = WindowClass(HINT_BOX_CLASS_NAME, win32.DefWindowProcA);
 
 /// 0xAARRGGBB as a COLORREF's 0x00BBGGRR, dropping the alpha.
 pub fn toColorRef(color: u32) u32 {
@@ -347,12 +234,4 @@ fn toWide(comptime buffer_size: usize, text: []const u8, out: *[buffer_size]u16)
     if (length == 0) return 0;
     const written = win32.MultiByteToWideChar(win32.CP_UTF8, 0, text.ptr, @intCast(length), out, @intCast(buffer_size));
     return @intCast(@max(0, written));
-}
-
-fn hintLineSize(dc: win32.HDC, text: []const u8) struct { width: usize, height: usize } {
-    const size = measureTextSizeUtf8(HINT_TEXT_MAX_BYTES, dc, text);
-    return .{
-        .width = @intCast(@max(0, size.width) + HINT_LINE_PADDING_X * 2),
-        .height = @intCast(@max(0, size.height) + HINT_LINE_PADDING_Y * 2),
-    };
 }
