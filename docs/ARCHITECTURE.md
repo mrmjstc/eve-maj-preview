@@ -34,7 +34,7 @@ util/, log.zig            shared helpers, the log
 
 - One executable, `eve-maj-preview.exe` (`src/main.zig`), built for the Windows subsystem. A console opens only when the log level is `debug`.
 - The configuration window runs in-process on the main thread using `knots` and Vulkan. `zig build config` launches the app with `--config`.
-- `zig build test` runs `src/tests.zig` (Debug build), which imports every tested module. `zig build check` type-checks the app without emitting a binary; ZLS runs it on save. End-to-end tests live in `tools/ui_tests/`.
+- `zig build test` runs `src/tests.zig` (Debug build), which imports every tested module. `zig build check` type-checks the app without emitting a binary; ZLS runs it on save. End-to-end and performance tests live in their own repo, eve-maj-preview-testing.
 - `knots` is vendored in `deps/knots/`. Local changes are marked `EVE-Maj patch` and listed in `deps/knots/PATCHES.md`.
 
 ## Files on disk
@@ -568,19 +568,16 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.
 - Pure logic is split into its own file (marked "no I/O" in its header) and tested.
 
-## End-to-end tests (`tools/ui_tests/`)
+## Diagnostics state file (`diagnostics/`)
 
-Python (stdlib and ctypes only) that drives the built app against simulated clients. Run `python tools/ui_tests/run.py [name-substring ...]` with the app closed, since it's single-instance.
+With `EVE_MAJ_STATE_FILE` set, the app writes what it shows as JSON. It was written for the end-to-end tests that lived here; nothing uses it now, and the testing repo leaves it off, as it keeps the app from idling.
 
-- `harness.py`: copies the app into a temp folder with its own profile and global settings, with protocol registration and update checks off. It starts `eve-maj-sim --client` copies named `exefile.exe`, sends protocol links through a second launch, and presses keys only while a test client has focus.
-- `diagnostics/state_file.zig`: with `EVE_MAJ_STATE_FILE` set, the app writes what it shows as JSON, so tests can check what the user would see. It includes:
+- `diagnostics/state_file.zig` writes the file. It includes:
   - each thumbnail: name, handles, visibility, badge, and what its overlay last drew;
   - each client: system, alerts, rates;
   - the alert and intel histories, and how many sounds and speech lines played;
   - each open panel's drawn text, with the font GDI actually used for it;
   - the active client, cycle exclusions, check marks, suspended hotkeys and groups.
-
-  Tests read names from here rather than from window titles, since a thumbnail window keeps the title it was created with. The harness combines this file with what Win32 reports for positions and visibility.
 - `diagnostics/app_state.zig`: builds the snapshot from the parts of `App` it's handed (`Sources`), so it doesn't import `app.zig`. Its `Recorders` exist only while the state file is on.
 - `diagnostics/recorder.zig`: keeps a copy of each window's last render. `Recorders` hands them to the code that draws:
   - `thumbnail/overlay.zig` for thumbnails;
@@ -588,14 +585,6 @@ Python (stdlib and ctypes only) that drives the built app against simulated clie
   - `notifications/alert_effects.zig` for sound and speech.
 
   With the state file off, each recording point costs only a null check.
-- `uia.py`: drives the config dialog through UI Automation, reading the controls knots publishes in its AccessKit tree (each named for its row's label by `widgets.nameControl`).
-- `eve_logs.py`: writes chatlogs and gamelogs as EVE does, so tests can feed alerts, systems, chat and activity.
-- `run.py`: runs `tests/test_<area>.py`; `--failed` reruns only what the last run failed.
-  - All tests in a module share one sandboxed app, and each test switches it to a profile of its own.
-  - The shared app is restarted after a failed test, or when a test leaves cycle exclusions or suspended hotkeys behind.
-  - `@fresh` tests get an app of their own, for tests that need different global settings.
-- `coverage.py`: lists every setting as `Struct.field`, read from `src/config/`, and the tests that claim it with `@covers`.
-- `vm/`: runs the tests inside a Hyper-V VM, so they don't take over your desktop; setup is in [TESTING.md](TESTING.md).
 
 ## Source checks (`tools/checks/`)
 

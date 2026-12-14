@@ -10,7 +10,7 @@ const log = @import("../log.zig");
 const VisibilityState = state.VisibilityState;
 const slog = log.Scoped("state_file");
 
-/// Unset in normal use; tools/ui_tests sets it to an absolute path.
+/// Unset in normal use; an absolute path when set.
 pub const ENVIRONMENT_VARIABLE = "EVE_MAJ_STATE_FILE";
 /// Newest first; enough for a test to find what it just caused.
 pub const HISTORY_LIMIT = 50;
