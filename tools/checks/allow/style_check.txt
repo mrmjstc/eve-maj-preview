@@ -62,7 +62,6 @@ repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equa
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
-# §1: a constant built from a type above it, which the rule itself allows.
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
 orelse-unreachable dialog/knots/host.zig const host = currentHost() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
 message-quote hotkeys/windows/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text

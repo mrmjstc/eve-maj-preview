@@ -629,7 +629,6 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
     const host = &g_host.?;
     host.native = .init(.{ .context = host, .handle = routeInput });
     return .{
-        .redraw = requestFrame,
         .follow_tick = followTick,
         .is_open = isOpen,
         .close_for_exit = closeForExit,
