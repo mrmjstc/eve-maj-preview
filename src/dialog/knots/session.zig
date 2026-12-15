@@ -487,3 +487,178 @@ fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: L
 fn wider(first: LiveLayout, second: LiveLayout) LiveLayout {
     return if (@backingInt(first) >= @backingInt(second)) first else second;
 }
+
+const testing = std.testing;
+const Scout = std.meta.Child(@FieldType(dialog_host.Context, "scout"));
+const CharacterIds = std.meta.Child(@FieldType(dialog_host.Context, "character_ids"));
+const Fetcher = std.meta.Child(@FieldType(dialog_host.Context, "ore_prices"));
+const Install = std.meta.Child(@FieldType(dialog_host.Context, "update_install"));
+
+/// Stands in for App: nothing runs, and a Save does nothing or fails.
+const NoApp = struct {
+    fn thumbnailSet() ?*ThumbnailSet {
+        return null;
+    }
+
+    fn notifier() ?notifier_mod.Notifier {
+        return null;
+    }
+
+    fn mailbox() ?mailbox_mod.Mailbox {
+        return null;
+    }
+
+    fn save(_: dialog_host.Save) anyerror!void {}
+
+    fn failSave(_: dialog_host.Save) anyerror!void {
+        return error.SaveFailed;
+    }
+
+    fn switchProfile(_: []const u8) anyerror!void {}
+
+    fn run(_: dialog_host.Request) void {}
+};
+
+const SAVING_HOST: dialog_host.Host = .{
+    .thumbnail_set = NoApp.thumbnailSet,
+    .notifier = NoApp.notifier,
+    .mailbox = NoApp.mailbox,
+    .save = NoApp.save,
+    .switch_profile = NoApp.switchProfile,
+    .run = NoApp.run,
+};
+
+const FAILING_HOST: dialog_host.Host = .{
+    .thumbnail_set = NoApp.thumbnailSet,
+    .notifier = NoApp.notifier,
+    .mailbox = NoApp.mailbox,
+    .save = NoApp.failSave,
+    .switch_profile = NoApp.switchProfile,
+    .run = NoApp.run,
+};
+
+/// A session over a profile and global settings built in memory, with the window open; nothing reaches the disk.
+const TestApp = struct {
+    store: config.ProfileStore,
+    global_settings: config.Global,
+    scout: Scout,
+    character_ids: CharacterIds,
+    ore_prices: Fetcher,
+    update_install: Install = .{},
+    session: Session = undefined,
+
+    /// In place, since the session borrows the rest; `json_text` is the profile.
+    fn init(self: *TestApp, json_text: []const u8, app_host: dialog_host.Host) !void {
+        self.* = .{
+            .store = try .init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io),
+            .global_settings = try .fromWire(.{}, testing.allocator),
+            .scout = .init(testing.allocator),
+            .character_ids = .{ .allocator = testing.allocator, .io = testing.io },
+            .ore_prices = .init(testing.allocator),
+        };
+        self.session = .init(.{
+            .allocator = testing.allocator,
+            .io = testing.io,
+            .store = &self.store,
+            .global_settings = &self.global_settings,
+            .scout = &self.scout,
+            .character_ids = &self.character_ids,
+            .ore_prices = &self.ore_prices,
+            .update_install = &self.update_install,
+        }, app_host);
+        try self.session.begin();
+    }
+
+    fn deinit(self: *TestApp) void {
+        self.session.end();
+        self.ore_prices.deinit();
+        self.character_ids.deinit();
+        self.scout.deinit();
+        self.global_settings.deinit();
+        self.store.deinit();
+    }
+};
+
+test "a replaced string is freed at the next frame, not while this one may still draw it" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    const settings = app.session.global();
+    settings.set("last_used_profile", "Alpha");
+    app.session.beginFrame();
+
+    settings.set("last_used_profile", "Beta");
+    try testing.expectEqual(1, app.session.retired.items.len);
+    try testing.expectEqualStrings("Alpha", app.session.retired.items[0].bytes);
+    app.session.beginFrame();
+    try testing.expectEqual(0, app.session.retired.items.len);
+}
+
+test "a removed character's strings are freed once the frame has drawn" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    const profile = app.session.profile();
+    _ = profile.append("characters", .{ .name = "Alpha", .display_name = "Main" }) orelse return error.TestUnexpectedResult;
+    app.session.beginFrame();
+
+    profile.remove("characters", 0);
+    try testing.expectEqual(0, app.store.live.characters.items.len);
+    try testing.expectEqual(2, app.session.retired.items.len);
+}
+
+test "a global edit undone leaves the settings clean, and setting a value already there isn't an edit" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    const settings = app.session.global();
+    try testing.expect(!app.session.isDirty());
+
+    settings.set("disable_update_checks", true);
+    try testing.expect(app.session.isDirty());
+    try testing.expect(app.session.takeEdited());
+    settings.set("disable_update_checks", true);
+    try testing.expect(!app.session.takeEdited());
+
+    settings.set("disable_update_checks", false);
+    try testing.expect(!app.session.isDirty());
+}
+
+test "a failed save keeps global edits unsaved, even once they match the running settings, until a save succeeds" {
+    var app: TestApp = undefined;
+    try app.init("{}", FAILING_HOST);
+    defer app.deinit();
+    app.session.global().set("disable_update_checks", true);
+    try testing.expectError(error.SaveFailed, app.session.save());
+
+    // As if App adopted the draft before its write failed.
+    app.global_settings.disable_update_checks = true;
+    try testing.expect(app.session.isDirty());
+
+    app.session.app_host = SAVING_HOST;
+    try app.session.save();
+    try testing.expect(!app.session.isDirty());
+}
+
+test "discard puts back the saved profile and drops global edits" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    app.session.profile().child("thumbnail").set("width", 400);
+    app.session.global().set("disable_update_checks", true);
+    try testing.expect(app.session.isDirty());
+
+    try app.session.discard();
+    try testing.expect(!app.session.isDirty());
+    try testing.expectEqual(app.store.saved.thumbnail.width, app.store.live.thumbnail.width);
+    try testing.expect(!app.session.global().get("disable_update_checks"));
+}
+
+test "display edits re-lay out every thumbnail, size edits only the spaces, and the wider layout wins" {
+    try testing.expectEqual(LiveLayout.all, layoutFor(Config, "display", .none));
+    try testing.expectEqual(LiveLayout.spaces, layoutFor(Config, "characters", .none));
+    try testing.expectEqual(LiveLayout.spaces, layoutFor(config.Thumbnail, "width", .none));
+    try testing.expectEqual(LiveLayout.none, layoutFor(config.Thumbnail, "show_live_preview", .none));
+    try testing.expectEqual(LiveLayout.all, wider(.spaces, .all));
+    try testing.expectEqual(LiveLayout.spaces, wider(.spaces, .none));
+}

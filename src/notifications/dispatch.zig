@@ -248,3 +248,147 @@ fn push(allocator: std.mem.Allocator, client: *Client, entry: stack.ActiveNotifi
     client.notifications.push(allocator, entry);
     client.revision +%= 1;
 }
+
+const testing = std.testing;
+
+/// What notify reads and records, for one test: a profile built in memory, with every alert silent.
+const TestRecords = struct {
+    profile: config_mod.Config,
+    auto_colors: AutoColorStore,
+    history: history_mod.NotificationHistory = .{},
+    notified_queue: notified_queue_mod.NotifiedQueue = .{},
+    shown_alert_group: ?u64 = null,
+    recorded_alert_group: ?u64 = null,
+    alert_effects: AlertEffects = .{ .is_muted = true },
+
+    /// `json_text` is the profile.
+    fn init(json_text: []const u8) !TestRecords {
+        return .{
+            .profile = try config_mod.Config.buildConfigFromJson(testing.allocator, json_text, "Test"),
+            .auto_colors = .init(testing.allocator, testing.io),
+        };
+    }
+
+    fn deinit(self: *TestRecords) void {
+        self.notified_queue.deinit(testing.allocator);
+        self.auto_colors.deinit();
+        self.profile.deinit();
+    }
+
+    /// Borrows from self, which mustn't move while it's used.
+    fn context(self: *TestRecords) Context {
+        return .{
+            .allocator = testing.allocator,
+            .config = &self.profile,
+            .auto_colors = &self.auto_colors,
+            .records = .{
+                .history = &self.history,
+                .notified_queue = &self.notified_queue,
+                .shown_alert_group = &self.shown_alert_group,
+                .recorded_alert_group = &self.recorded_alert_group,
+            },
+            .alert_effects = &self.alert_effects,
+            .active_source = null,
+        };
+    }
+};
+
+/// `character_name` is borrowed; the caller frees its notifications.
+fn testClient(window: usize, character_name: []const u8) Client {
+    return .{ .window = .fromInt(window), .is_eve_client = true, .character_name = character_name, .logged_in_at = .{}, .inactive_since = .{} };
+}
+
+test "one alert shown on several clients is listed in History once" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var clients = [_]Client{ testClient(1, "Alpha"), testClient(2, "Beta") };
+    defer for (&clients) |*client| client.notifications.deinit(testing.allocator);
+
+    for (&clients) |*client| notify(records.context(), client, .{ .notification_type = .fleet_invite, .alert_group = 7 });
+    try testing.expectEqual(1, records.history.entry_count);
+    for (clients) |client| try testing.expectEqual(1, client.notifications.items().len);
+    try testing.expectEqual(7, records.shown_alert_group.?);
+}
+
+test "a throttled repeat is listed in History but not shown again" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite });
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite });
+    try testing.expectEqual(2, records.history.entry_count);
+    try testing.expectEqual(1, client.notifications.items().len);
+}
+
+test "a muted character's alert is neither shown nor listed" {
+    var records: TestRecords = try .init(
+        \\{"characters": [{"name": "Alpha", "notificationsMuted": true}]}
+    );
+    defer records.deinit();
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite });
+    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(0, client.notifications.items().len);
+    try testing.expectEqual(0, client.revision);
+}
+
+test "notify shows intel but leaves it to the Intel Panel to list" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .chat_intel, .target = "Jita", .message = "red" });
+    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(1, client.notifications.items().len);
+}
+
+test "only a game event queues its character for cycling to notified clients, not a user action's feedback" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .profile_switch, .target = "Mining" });
+    try testing.expectEqual(0, records.notified_queue.entries.items.len);
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite });
+    try testing.expectEqual(1, records.notified_queue.entries.items.len);
+}
+
+test "an alert from a chat rule removed since takes its type's settings" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    const alert = alertFor(&records.profile, .{ .notification_type = .chat_keyword, .chat_rule_index = 3 });
+    try testing.expectEqual(records.profile.notifications.alertFor(.chat_keyword).duration_ms, alert.duration_ms);
+}
+
+test "notifyAll shows on EVE clients only and lists nothing" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var clients = [_]Client{ testClient(1, "Alpha"), testClient(2, "") };
+    clients[1].is_eve_client = false;
+    defer for (&clients) |*client| client.notifications.deinit(testing.allocator);
+
+    notifyAll(records.context(), &clients, .{ .notification_type = .hotkey_suspend, .state = .suspended });
+    try testing.expectEqual(1, clients[0].notifications.items().len);
+    try testing.expectEqual(0, clients[1].notifications.items().len);
+    try testing.expectEqual(0, records.history.entry_count);
+}
+
+test "a test of a permanent alert still clears, and shows hidden thumbnails" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    try showTest(records.context(), (&client)[0..1], .fleet_invite, .{ .duration_ms = 0 });
+    const shown = client.notifications.items();
+    try testing.expectEqual(1, shown.len);
+    try testing.expectEqual(TEST_PERMANENT_FALLBACK_MS, shown[0].duration_ms);
+    try testing.expect(shown[0].reveals_thumbnail);
+    try testing.expectEqual(0, records.history.entry_count);
+}

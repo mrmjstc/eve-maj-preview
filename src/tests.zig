@@ -65,6 +65,7 @@ test {
     _ = @import("dialog/knots/reorder_math.zig");
     _ = @import("dialog/knots/screen_math.zig");
     _ = @import("dialog/knots/selection.zig");
+    _ = @import("dialog/knots/session.zig");
     _ = @import("dialog/tools/region_math.zig");
     _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/ultra_potato.zig");
@@ -103,6 +104,7 @@ test {
     _ = @import("map/universe.zig");
     _ = @import("map/wormholes.zig");
     _ = @import("map/zkill.zig");
+    _ = @import("notifications/dispatch.zig");
     _ = @import("notifications/gamelog_events.zig");
     _ = @import("notifications/history.zig");
     _ = @import("notifications/notification.zig");
