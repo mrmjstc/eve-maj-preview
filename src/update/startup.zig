@@ -1,10 +1,8 @@
 //! The update check each entry point starts, and the release Auto-Update installs before the App shows anything.
 const std = @import("std");
 const build_options = @import("build_options");
-const mailbox = @import("../platform/mailbox.zig");
 const splash = @import("../platform/splash.zig");
 const config = @import("../config.zig");
-const knots_host = @import("../dialog/knots/host.zig");
 const update = @import("../update.zig");
 const install = @import("install.zig");
 const detached = @import("../util/detached.zig");
@@ -23,13 +21,24 @@ pub const WaitEnd = enum {
     quit,
 };
 
-/// The entry point's wait for `is_done`, keeping its windows answering; a null `timeout_ms` waits as long as it takes.
-pub const WaitUntil = *const fn (io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) WaitEnd;
+/// What a WaitUntil waits for.
+pub const Condition = struct {
+    /// Borrowed; outlives the wait.
+    context: *const anyopaque,
+    is_met: *const fn (context: *const anyopaque) bool,
+
+    pub fn isMet(self: Condition) bool {
+        return self.is_met(self.context);
+    }
+};
+
+/// The entry point's wait for `condition`, keeping its windows answering; a null `timeout_ms` waits as long as it takes.
+pub const WaitUntil = *const fn (io: std.Io, condition: Condition, timeout_ms: ?u64) WaitEnd;
 
 /// Before the App starts: true once this copy should exit, as a newer release has taken over.
-/// `app_mailbox`: where the install posts its progress.
+/// `update_install`: App's, which Update Now offers again if this install fails.
 /// `is_after_update`: this copy is the one an update just started, so it installs nothing.
-pub fn installBeforeStart(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.Mailbox, settings: *config.Global, is_after_update: bool, wait_until: WaitUntil) bool {
+pub fn installBeforeStart(allocator: std.mem.Allocator, io: std.Io, update_install: *install.Install, settings: *config.Global, is_after_update: bool, wait_until: WaitUntil) bool {
     if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
@@ -40,12 +49,12 @@ pub fn installBeforeStart(allocator: std.mem.Allocator, io: std.Io, app_mailbox:
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
     if (is_after_update or !settings.auto_update) return false;
-    return installFound(allocator, io, app_mailbox, settings, wait_until);
+    return installFound(allocator, io, update_install, settings, wait_until);
 }
 
 /// True once this copy should exit.
-fn installFound(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.Mailbox, settings: *config.Global, wait_until: WaitUntil) bool {
-    switch (wait_until(io, isCheckFinished, CHECK_WAIT_MS)) {
+fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *install.Install, settings: *config.Global, wait_until: WaitUntil) bool {
+    switch (wait_until(io, .{ .context = &update.g_update_status, .is_met = isCheckFinished }, CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {
             slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
@@ -64,9 +73,13 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.M
     slog.info("Installing {s} before starting", .{found.version});
     // Left up as this copy exits, since the new one shows none.
     splash.show();
-    // HTTP timeouts bound the download, so the wait needs no limit of its own.
-    const end: WaitEnd = if (knots_host.installAtStartup(app_mailbox, found, install.detectKind())) wait_until(io, showInstallProgress, null) else .met;
-    if (!knots_host.hasHandedOver()) {
+    // The wait watches the install itself, so it posts no progress.
+    const end: WaitEnd = if (update_install.start(allocator, io, found, install.detectKind(), null))
+        // HTTP timeouts bound the download, so the wait needs no limit of its own.
+        wait_until(io, .{ .context = update_install, .is_met = showInstallProgress }, null)
+    else
+        .met;
+    if (!update_install.hasHandedOver()) {
         splash.close();
         return end == .quit;
     }
@@ -77,12 +90,16 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, app_mailbox: mailbox.M
     return true;
 }
 
-fn isCheckFinished() bool {
-    return update.g_update_status.checks_finished.load(.acquire) > 0;
+/// `context`: the update.Status the check reports to.
+fn isCheckFinished(context: *const anyopaque) bool {
+    const status: *const update.Status = @ptrCast(@alignCast(context));
+    return status.checks_finished.load(.acquire) > 0;
 }
 
 /// Colours the splash in as the install gets further; true once the install stops or hands over.
-fn showInstallProgress() bool {
-    splash.showProgress(knots_host.installDoneFraction());
-    return knots_host.hasHandedOver() or !knots_host.isInstalling();
+/// `context`: the install.Install it shows.
+fn showInstallProgress(context: *const anyopaque) bool {
+    const update_install: *const install.Install = @ptrCast(@alignCast(context));
+    splash.showProgress(update_install.doneFraction());
+    return update_install.hasHandedOver() or !update_install.isRunning();
 }

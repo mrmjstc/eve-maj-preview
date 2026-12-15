@@ -94,7 +94,7 @@ pub fn notesColumn(context: *ui.Frame, base_key: ui.Key, notes: []const u8) !voi
 
 /// What Update Now is doing, why it stopped, or why it can't run.
 fn progressLine(window: *Window, context: *ui.Frame, can_install: bool) !void {
-    const install = &window.host.install;
+    const install = window.session.appContext().update_install;
     const content: []const u8 = switch (install.stage.load(.acquire)) {
         .idle => if (!can_install)
             lang.text("This release can't be installed from here; download it from its page.")
@@ -121,7 +121,7 @@ fn progressLine(window: *Window, context: *ui.Frame, can_install: bool) !void {
 }
 
 fn actions(window: *Window, context: *ui.Frame, found: release.Found, can_install: bool) !void {
-    const install = &window.host.install;
+    const install = window.session.appContext().update_install;
     const row = Rect{ .key = ACTIONS_KEY, .style = &style.modal_actions };
     _ = try row.open(context);
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Close"), .style = &style.outline_button })).clicked) {

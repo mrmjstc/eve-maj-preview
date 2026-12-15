@@ -8,6 +8,7 @@ const set = @import("../thumbnail/set.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
 const ore_prices_mod = @import("../activity/ore_prices.zig");
+const install = @import("../update/install.zig");
 
 const ThumbnailSet = set.ThumbnailSet;
 
@@ -28,6 +29,8 @@ pub const Context = struct {
     character_ids: *character_ids_mod.CharacterIds,
     /// Borrowed from App, which hands its results back through DialogHooks.use_fetched_ore_prices.
     ore_prices: *ore_prices_mod.Fetcher,
+    /// Borrowed from App: Update Now's install.
+    update_install: *install.Install,
 };
 
 /// What the window asks App to do.

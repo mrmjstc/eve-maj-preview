@@ -49,6 +49,7 @@ const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
+const install = @import("update/install.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const schedule = @import("util/schedule.zig");
 const detached = @import("util/detached.zig");
@@ -118,6 +119,8 @@ pub const Persistent = struct {
     cpu_priority: cpu_priority_mod.CpuPriority,
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
+    /// The install before startup, then Update Now's; its thread can outlive the configuration window that started it.
+    update_install: install.Install = .{},
 };
 
 /// The parts control/restart.zig rebuilds, so never cache them elsewhere; read them from here each time.
@@ -300,6 +303,7 @@ pub const App = struct {
             .scout = &self.scout,
             .character_ids = &self.character_ids,
             .ore_prices = &self.persistent.ore_prices,
+            .update_install = &self.persistent.update_install,
         };
     }
 

@@ -11,7 +11,6 @@ const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const update = @import("../../update.zig");
-const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
@@ -114,8 +113,6 @@ pub const Host = struct {
     is_fit_posted: bool = false,
     /// The watch timer is running; see watch.
     is_watching: bool = false,
-    /// Update Now's, kept for the app's run since its thread can outlive the window.
-    install: install_mod.Install = .{},
     /// The tray asked for the update notice, which the next frame opens.
     is_update_requested: bool = false,
 
@@ -137,12 +134,8 @@ pub const Host = struct {
             slog.err("Failed to install the update: the main loop isn't ready", .{});
             return false;
         };
-        return self.startInstall(mailbox, found, kind);
-    }
-
-    /// Progress goes to `mailbox` as knots commands.
-    fn startInstall(self: *Host, mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
-        return self.install.start(self.allocator, self.io, found, kind, .{
+        // Its progress comes back as knots commands, which redraw the update notice.
+        return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, .{
             .mailbox = mailbox,
             .progress_command = @backingInt(Command.update_progress),
             .ready_command = @backingInt(Command.update_ready),
@@ -656,30 +649,6 @@ pub fn showUpdate() void {
     host.is_update_requested = true;
     host.open();
     host.redraw();
-}
-
-/// Before App.start, which gives the session its mailbox; false, having logged why, if the install didn't start.
-pub fn installAtStartup(mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
-    const host = currentHost() orelse return false;
-    return host.startInstall(mailbox, found, kind);
-}
-
-/// False once an install has failed, or before one starts.
-pub fn isInstalling() bool {
-    const host = currentHost() orelse return false;
-    return host.install.isRunning();
-}
-
-/// True once the new version is starting, so this one should exit.
-pub fn hasHandedOver() bool {
-    const host = currentHost() orelse return false;
-    return host.install.stage.load(.acquire) == .restarting;
-}
-
-/// See Install.doneFraction.
-pub fn installDoneFraction() f32 {
-    const host = currentHost() orelse return 0;
-    return host.install.doneFraction();
 }
 
 fn runCommand(command_value: usize) void {

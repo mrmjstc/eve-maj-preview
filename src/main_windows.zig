@@ -134,7 +134,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer tts.shutdown();
     defer sound.shutdown();
 
-    if (startup.installBeforeStart(allocator, init.io, .{ .impl = .{ .target = timer_hwnd } }, &app.global_settings, parsed.is_after_update, pumpMessagesUntil)) return;
+    if (startup.installBeforeStart(allocator, init.io, &app.persistent.update_install, &app.global_settings, parsed.is_after_update, pumpMessagesUntil)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
@@ -214,7 +214,7 @@ fn createTimerWindow() !win32.HWND {
 }
 
 /// startup.WaitUntil: keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
-fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) startup.WaitEnd {
+fn pumpMessagesUntil(io: std.Io, condition: startup.Condition, timeout_ms: ?u64) startup.WaitEnd {
     const started = clock.Ticks.now();
     var msg: win32.MSG = undefined;
     while (true) {
@@ -223,7 +223,7 @@ fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) s
             _ = win32.TranslateMessage(&msg);
             _ = win32.DispatchMessageA(&msg);
         }
-        if (is_done()) return .met;
+        if (condition.isMet()) return .met;
         if (timeout_ms) |limit| {
             if (clock.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
         }

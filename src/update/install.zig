@@ -47,7 +47,7 @@ pub const Notify = struct {
     ready_command: usize,
 };
 
-/// Lives for the app's run, as its thread can outlive the window that started it.
+/// App's, lent to the configuration window, since its thread can outlive the window that started it.
 pub const Install = struct {
     /// Set by start on the main thread, then moved on by the install thread.
     stage: std.atomic.Value(Stage) = .init(.idle),
@@ -55,7 +55,7 @@ pub const Install = struct {
     failure: std.atomic.Value(Failure) = .init(.none),
     /// Zeroed by start on the main thread, counted up by the install thread.
     received_bytes: std.atomic.Value(u64) = .init(0),
-    /// Set by start on the main thread; the dialog reads it.
+    /// Set by start on the main thread; the update notice and the startup splash read it.
     total_bytes: std.atomic.Value(u64) = .init(0),
 
     /// From 0 to 1, nearly all of it the download; 0 once it has failed.
@@ -79,8 +79,14 @@ pub const Install = struct {
         };
     }
 
+    /// The new version is starting, so this copy should exit.
+    pub fn hasHandedOver(self: *const Install) bool {
+        return self.stage.load(.acquire) == .restarting;
+    }
+
     /// Main thread only; false, having logged why, if it didn't start. `found` is copied.
-    pub fn start(self: *Install, allocator: std.mem.Allocator, io: std.Io, found: Found, kind: Kind, notify: Notify) bool {
+    /// `notify`: null when the caller watches the Install itself, as the install at startup does.
+    pub fn start(self: *Install, allocator: std.mem.Allocator, io: std.Io, found: Found, kind: Kind, notify: ?Notify) bool {
         if (self.isRunning()) return false;
         const files = release.filesFor(found, kind) orelse {
             slog.warn("Failed to install {s}: it lacks a file for a {s} copy, or signed checksums", .{ found.version, @tagName(kind) });
@@ -116,10 +122,10 @@ const Job = struct {
     version: []const u8 = "",
     /// Borrows from arena.
     files: release.Files = undefined,
-    notify: Notify,
+    notify: ?Notify,
 
     /// Copies `version` and `files`.
-    fn create(allocator: std.mem.Allocator, io: std.Io, kind: Kind, version: []const u8, files: release.Files, notify: Notify) !*Job {
+    fn create(allocator: std.mem.Allocator, io: std.Io, kind: Kind, version: []const u8, files: release.Files, notify: ?Notify) !*Job {
         const job = try allocator.create(Job);
         errdefer allocator.destroy(job);
         job.* = .{ .allocator = allocator, .io = io, .arena = .init(allocator), .kind = kind, .notify = notify };
@@ -139,7 +145,7 @@ const Job = struct {
 /// Writes a download to its file, hashing and counting it on the way.
 const Download = struct {
     install: *Install,
-    notify: Notify,
+    notify: ?Notify,
     writer: *std.Io.Writer,
     hasher: Sha256 = .init(.{}),
     received_bytes: u64 = 0,
@@ -156,7 +162,7 @@ const Download = struct {
         self.install.received_bytes.store(self.received_bytes, .release);
         if (self.received_bytes - self.posted_bytes < PROGRESS_STEP_BYTES) return;
         self.posted_bytes = self.received_bytes;
-        post(self.notify, self.notify.progress_command);
+        postProgress(self.notify);
     }
 };
 
@@ -166,12 +172,12 @@ fn run(install: *Install, job: *Job) void {
     if (handOver(install, job)) |failure| {
         install.failure.store(failure, .release);
         install.stage.store(.failed, .release);
-        post(job.notify, job.notify.progress_command);
+        postProgress(job.notify);
         return;
     }
     install.stage.store(.restarting, .release);
     slog.info("Handed over to {s}, exiting", .{job.version});
-    post(job.notify, job.notify.ready_command);
+    postReady(job.notify);
 }
 
 /// Null once the new version is starting; else why it stopped, having logged it.
@@ -218,14 +224,14 @@ fn handOver(install: *Install, job: *Job) ?Failure {
         return .download;
     };
     install.stage.store(.verifying, .release);
-    post(job.notify, job.notify.progress_command);
+    postProgress(job.notify);
     if (!std.mem.eql(u8, &expected, &actual)) {
         slog.err("Failed to verify '{s}': its checksum isn't the signed one", .{asset.name});
         return .verify;
     }
 
     install.stage.store(.installing, .release);
-    post(job.notify, job.notify.progress_command);
+    postProgress(job.notify);
     switch (job.kind) {
         .installed => startInstaller(arena, executable_dir_path, asset.name) catch |err| {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
@@ -265,8 +271,16 @@ fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, ins
     try detached_start.start(arena, installer_path, &INSTALLER_ARGUMENTS);
 }
 
-fn post(notify: Notify, command: usize) void {
-    events.AppEvent.post(.{ .knots_command = command }, notify.mailbox) catch |err| {
+fn postProgress(notify: ?Notify) void {
+    if (notify) |target| post(target.mailbox, target.progress_command);
+}
+
+fn postReady(notify: ?Notify) void {
+    if (notify) |target| post(target.mailbox, target.ready_command);
+}
+
+fn post(mailbox: mailbox_mod.Mailbox, command: usize) void {
+    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
         slog.warn("Failed to report the update's progress: {}", .{err});
     };
 }

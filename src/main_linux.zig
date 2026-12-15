@@ -182,7 +182,7 @@ fn mainImpl(init: std.process.Init) !void {
     dialog_window.setLoopWait(.{ .context = &main_loop, .wait = waitForDialog });
     defer dialog_window.setLoopWait(null);
 
-    if (startup.installBeforeStart(allocator, init.io, loop.mailbox(), &app.global_settings, parsed.is_after_update, waitUntil)) return;
+    if (startup.installBeforeStart(allocator, init.io, &app.persistent.update_install, &app.global_settings, parsed.is_after_update, waitUntil)) return;
     try app.start({});
     listenForExitSignals();
 
@@ -211,9 +211,9 @@ fn claimSingleInstance(io: std.Io, connection: *const Connection, is_after_updat
 }
 
 /// startup.WaitUntil, sleeping between checks; the posts that arrive meanwhile wait in the mailbox, so it never sees a quit.
-fn waitUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) startup.WaitEnd {
+fn waitUntil(io: std.Io, condition: startup.Condition, timeout_ms: ?u64) startup.WaitEnd {
     var waited_ms: u64 = 0;
-    while (!is_done()) : (waited_ms +|= POLL_INTERVAL_MS) {
+    while (!condition.isMet()) : (waited_ms +|= POLL_INTERVAL_MS) {
         if (timeout_ms) |limit| if (waited_ms >= limit) return .timed_out;
         std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the update: {}", .{err});
