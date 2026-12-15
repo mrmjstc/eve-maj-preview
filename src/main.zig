@@ -4,7 +4,6 @@ const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/windows/win32.zig");
 const clock = @import("platform/clock.zig");
-const splash = @import("platform/splash.zig");
 const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
@@ -24,7 +23,7 @@ const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
-const install = @import("update/install.zig");
+const startup = @import("update/startup.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
@@ -38,8 +37,6 @@ const INSTANCE_WAIT_ATTEMPTS = 100;
 const INSTANCE_WAIT_INTERVAL_MS = 100;
 /// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
-/// Nothing shows while it waits, so a slow network barely holds up startup; Update Now offers what a late check finds.
-const UPDATE_CHECK_WAIT_MS = 3000;
 const PUMP_INTERVAL_MS = 15;
 
 /// Every level is compiled in, so log.setLevel decides what's written.
@@ -47,8 +44,6 @@ pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLog
 
 /// Routes panics into eve-maj.log; Zig only looks for `panic` in the root source file.
 pub const panic = std.debug.FullPanic(crash.handlePanic);
-
-const PumpEnd = enum { met, timed_out, quit };
 
 pub fn main(init: std.process.Init) void {
     // First, so it runs after every other defer.
@@ -138,7 +133,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer tts.shutdown();
     defer sound.shutdown();
 
-    if (updateBeforeStart(allocator, init.io, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
+    if (startup.installBeforeStart(allocator, init.io, .{ .impl = .{ .target = timer_hwnd } }, &app.global_settings, parsed.is_after_update, pumpMessagesUntil)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
@@ -217,59 +212,8 @@ fn createTimerWindow() !win32.HWND {
     return hwnd;
 }
 
-/// Before the App shows anything: true once a newer release has taken over, so this copy exits.
-fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
-    if (settings.disable_update_checks) {
-        slog.info("Update checks are disabled", .{});
-        return false;
-    }
-    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
-        slog.warn("Failed to start update check thread: {}", .{err});
-        return false;
-    };
-    // A release that still reads as newer once installed would otherwise restart the app over and over.
-    if (is_after_update or !settings.auto_update) return false;
-    return installFoundUpdate(allocator, io, timer_hwnd, settings);
-}
-
-/// True once a found release has taken over.
-fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global) bool {
-    switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
-        .met => {},
-        .timed_out => {
-            slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
-            return false;
-        },
-        .quit => return true,
-    }
-    var arena: std.heap.ArenaAllocator = .init(allocator);
-    defer arena.deinit();
-    const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
-    // Still offered after restarting into it, so installing again would repeat at every start.
-    if (std.mem.eql(u8, found.version, settings.last_auto_update_version)) {
-        slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
-        return false;
-    }
-    slog.info("Installing {s} before starting", .{found.version});
-    // Left up as this copy exits, since the new one shows none.
-    splash.show();
-    // HTTP timeouts bound the download, so the wait needs no limit of its own.
-    // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
-    const is_handed_over = knots_host.installAtStartup(.{ .impl = .{ .target = timer_hwnd } }, found, install.detectKind()) and
-        pumpMessagesUntil(io, showInstallProgress, null) == .quit;
-    if (!is_handed_over) {
-        splash.close();
-        return false;
-    }
-    // Saved before this copy lets go of the instance mutex, which the new copy waits on before reading settings.
-    settings.saveLastAutoUpdateVersion(io, found.version) catch |err| {
-        slog.warn("Failed to record '{s}' as installed, so if it didn't take it installs again next start: {}", .{ found.version, err });
-    };
-    return true;
-}
-
-/// Keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
-fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) PumpEnd {
+/// startup.WaitUntil: keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
+fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) startup.WaitEnd {
     const started = clock.Ticks.now();
     var msg: win32.MSG = undefined;
     while (true) {
@@ -287,16 +231,6 @@ fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) P
             return .timed_out;
         };
     }
-}
-
-fn isUpdateCheckFinished() bool {
-    return update.g_update_status.checks_finished.load(.acquire) > 0;
-}
-
-/// Colours the splash in as the install gets further; true once the install stops.
-fn showInstallProgress() bool {
-    splash.showProgress(knots_host.installDoneFraction());
-    return !knots_host.isInstalling();
 }
 
 /// Run-key startup entries launch with an arbitrary working directory, not the exe's folder; false if it couldn't be changed.

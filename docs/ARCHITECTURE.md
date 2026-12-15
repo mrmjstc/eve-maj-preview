@@ -74,7 +74,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Load `config.Global` and apply it through `app.applyGlobalSettings`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
    - Create the hidden timer window, whose messages are the main loop's `Mailbox`; `App.init` takes that mailbox, and the profile and `CharacterIds` as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
-7. **Startup update:**
+7. **Startup update** (`update/startup.zig`, shared with `main_linux.zig`, which each hands its own wait):
    - Unless update checks are disabled, start the update check thread (`update.zig`).
    - With Auto-Update (`auto_update`), wait for it, at most 3 s and showing nothing. If it finds a newer release, install it through the dialog host's Update Now, then exit without starting the App.
    - The install shows a grey splash that colours in from the bottom up as the download goes. There is no splash otherwise.
@@ -643,6 +643,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 - `changelog.zig` *(pure)*: reads `docs/CHANGELOG.md`'s sections and picks those newer than `last_seen_version`, with `[Unreleased]` standing for a dev build's. It leaves out the lines whose fingerprints `last_seen_changes` holds.
 - `release.zig` *(pure)*: picks the release and its files from GitHub's list, prereleases too on the Dev `update_channel`. It keeps only files under this repo's download URL whose names are plain file names, as the name isn't signed. A dev build orders after the release it's numbered from, not before it as semver would.
 - `signature.zig` *(pure)*: checks `SHA256SUMS.txt` against the Ed25519 key built into the app.
+- `startup.zig`: what each entry point runs before starting the App: the update check thread, and Auto-Update's install, waiting through the wait the entry point hands it.
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
 - `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) or `linux.zig` (the gzipped tar).
 - `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out.
