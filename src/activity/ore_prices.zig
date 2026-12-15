@@ -1,6 +1,8 @@
-//! Fetching Jita ore prices on a thread of its own, since the requests take seconds; the result comes back to the main thread as a message.
+//! Refreshing Jita ore prices: fetched on a thread of their own, since the requests take seconds, then handed back to the main thread.
 const std = @import("std");
+const clock = @import("../platform/clock.zig");
 const mailbox_mod = @import("../platform/mailbox.zig");
+const config = @import("../config.zig");
 const ores = @import("ores.zig");
 const esi_prices = @import("esi_prices.zig");
 const detached = @import("../util/detached.zig");
@@ -45,6 +47,40 @@ pub const Fetched = struct {
         self.allocator.destroy(self);
         arena.deinit();
     }
+
+    /// Whether there are prices to save; logs why not.
+    pub fn hasPrices(self: *const Fetched) bool {
+        // The fetch's thread logged the failure.
+        if (self.has_failed) return false;
+        if (self.prices.len == 0) {
+            slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
+            return false;
+        }
+        return true;
+    }
+
+    /// Into `global` and to disk, only while the chatlog worker, which reads them, is stopped; false once it has logged why it didn't.
+    pub fn save(self: *const Fetched, global: *config.Global, io: std.Io) bool {
+        self.store(global, io) catch |err| {
+            slog.err("Failed to save the refreshed ore prices: {}", .{err});
+            return false;
+        };
+        slog.info("Refreshed {d} of {d} ore price(s)", .{ self.prices.len, NAMES.len });
+        return true;
+    }
+
+    fn store(self: *const Fetched, global: *config.Global, io: std.Io) !void {
+        for (self.prices) |price| try global.setOrePrice(price.name, price.price);
+        global.ore_prices_fetched_at_seconds = self.fetched_at_seconds;
+        try global.save(io);
+    }
+};
+
+/// The tick fetchIfStale runs on.
+pub const Tick = struct {
+    start: clock.Ticks,
+    interval_ms: u32,
+    has_eve_client: bool,
 };
 
 pub const Fetcher = struct {
@@ -54,6 +90,8 @@ pub const Fetcher = struct {
     is_busy: std.atomic.Value(bool) = .init(false),
     /// Pushed by the fetch's thread, taken by the main thread.
     results: handoff.Stack(Fetched) = .{},
+    /// Main thread only.
+    stale_check: ores.PriceCheck = .{},
 
     pub fn init(allocator: std.mem.Allocator) Fetcher {
         return .{ .allocator = allocator };
@@ -86,6 +124,23 @@ pub const Fetcher = struct {
             return false;
         };
         return true;
+    }
+
+    /// Main thread, each tick: a `stale` fetch once ores.PriceCheck finds the saved prices due.
+    pub fn fetchIfStale(self: *Fetcher, io: std.Io, mailbox: Mailbox, global: *const config.Global, tick: Tick) void {
+        const fetched_at_seconds = global.ore_prices_fetched_at_seconds;
+        const should_fetch = self.stale_check.shouldFetch(.{
+            .has_eve_client = tick.has_eve_client,
+            .tick_start = tick.start,
+            .tick_interval_ms = tick.interval_ms,
+            .max_age_seconds = global.ore_price_refresh.maxAgeSeconds(),
+            .fetched_at_seconds = fetched_at_seconds,
+            .now_seconds = std.Io.Timestamp.now(io, .real).toSeconds(),
+        });
+        if (!should_fetch) return;
+        if (self.fetch(io, .stale, mailbox)) {
+            slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
+        }
     }
 
     /// The fetch's thread; touches nothing of the main thread's but the allocator, the results and the posted event.

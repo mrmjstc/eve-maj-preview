@@ -41,6 +41,18 @@ pub const Findings = struct {
     }
 };
 
+/// A worker Monitor.pauseWorker stopped, for the caller to start again.
+pub const PausedWorker = struct {
+    monitor: *Monitor,
+
+    /// Logs its own failure.
+    pub fn resumeWorker(self: PausedWorker) void {
+        self.monitor.startWorkerThread() catch |err| {
+            slog.err("Failed to restart the chatlog worker after pausing it: {}", .{err});
+        };
+    }
+};
+
 pub const Monitor = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -223,6 +235,13 @@ pub const Monitor = struct {
         self.should_exit.store(false, .release);
         self.wake_event.reset();
         self.worker_thread = try threads.spawn(workerMain, .{self});
+    }
+
+    /// Stops the worker while the main thread changes what it reads; null if it wasn't running.
+    pub fn pauseWorker(self: *Monitor) ?PausedWorker {
+        if (self.worker_thread == null) return null;
+        self.stopWorkerThread();
+        return .{ .monitor = self };
     }
 
     /// Main thread only.

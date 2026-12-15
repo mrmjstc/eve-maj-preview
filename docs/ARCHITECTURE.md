@@ -227,12 +227,12 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
 25. travel_left_behind.check        every 2 s
-26. checkOrePrices                  hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
 27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
 28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–13 as `discoverWindows`, 14–21 as `updateThumbnails`, 22 as `ingestLogs` and 23–26 as `updatePanels`; 27 is `checkOrePrices`, 28 `followClientLogFolders` and 29 `scheduleNextTick`.
+`tick` runs steps 4–13 as `discoverWindows`, 14–21 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -271,7 +271,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 - `CharacterIds` locks its own map.
 - Hook bindings, held presses and the `require_eve_focus` filter: hook thread only. Main changes them through `hook_thread.call`, which posts the change to the hook thread as `WM_HOOK_REQUEST`, runs it there and waits for it to finish.
   - The hook thread never logs while a hook is installed: waiting on the log lock could stall it past `LowLevelHooksTimeout`, and Windows would silently drop the hook. Changes report their outcome for main to log, and failed hotkey posts are counted for `App.tick` to log.
-- The worker reads `config.Global` ore prices, so new global settings, and prices a refresh saves (`App.adoptOrePrices`), are adopted only while it's stopped.
+- The worker reads `config.Global` ore prices, so new global settings, and prices a refresh saves (`Fetched.save`, with the worker paused by `Monitor.pauseWorker`), are adopted only while it's stopped.
 
 ## Window discovery, thumbnails and overlays
 

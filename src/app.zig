@@ -42,7 +42,6 @@ const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const delivery = @import("chatlog/delivery.zig");
 const runtime = @import("activity/runtime.zig");
-const ores = @import("activity/ores.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
@@ -157,7 +156,6 @@ pub const App = struct {
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
     last_wake: clock.Ticks = .{},
     last_travel_check: clock.Ticks = .{},
-    price_check: ores.PriceCheck = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     taskbar_marks: taskbar.Marks = .{},
@@ -359,44 +357,17 @@ pub const App = struct {
             defer fetched.destroy();
             switch (fetched.origin) {
                 .button => {},
-                .stale => if (!self.adoptOrePrices(fetched)) continue,
+                .stale => if (!fetched.hasPrices() or !self.saveOrePrices(fetched)) continue,
             }
             if (self.dialog) |dialog| dialog.use_fetched_ore_prices(fetched);
         }
     }
 
-    /// Returns false once it has logged why it didn't; the chatlog worker reads the prices, so it's paused meanwhile.
-    fn adoptOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) bool {
-        // The fetch's thread logged the failure.
-        if (fetched.has_failed) return false;
-        if (fetched.prices.len == 0) {
-            slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
-            return false;
-        }
-        const paused = self.pauseChatlogWorker();
-        defer if (paused) |monitor| monitor.startWorkerThread() catch |err| {
-            slog.err("Failed to restart the chatlog worker after refreshing ore prices: {}", .{err});
-        };
-        self.storeOrePrices(fetched) catch |err| {
-            slog.err("Failed to save the refreshed ore prices: {}", .{err});
-            return false;
-        };
-        slog.info("Refreshed {d} of {d} ore price(s)", .{ fetched.prices.len, ore_prices_mod.NAMES.len });
-        return true;
-    }
-
-    fn storeOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) !void {
-        for (fetched.prices) |price| try self.global_settings.setOrePrice(price.name, price.price);
-        self.global_settings.ore_prices_fetched_at_seconds = fetched.fetched_at_seconds;
-        try self.global_settings.save(self.io);
-    }
-
-    /// The monitor whose worker was running, for the caller to start again.
-    fn pauseChatlogWorker(self: *const App) ?*chatlog.Monitor {
-        const monitor = self.rebuilt.chatlog_monitor orelse return null;
-        if (monitor.worker_thread == null) return null;
-        monitor.stopWorkerThread();
-        return monitor;
+    /// The chatlog worker reads the prices, so it's paused meanwhile.
+    fn saveOrePrices(self: *App, fetched: *const ore_prices_mod.Fetched) bool {
+        const paused = if (self.rebuilt.chatlog_monitor) |monitor| monitor.pauseWorker() else null;
+        defer if (paused) |worker| worker.resumeWorker();
+        return fetched.save(&self.global_settings, self.io);
     }
 
     /// After a dialog edit to the live profile.
@@ -457,7 +428,11 @@ pub const App = struct {
         self.updateThumbnails(&scout_result, tick_start);
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
-        self.checkOrePrices(scout_result.windows, tick_start);
+        self.persistent.ore_prices.fetchIfStale(self.io, self.mailbox(), &self.global_settings, .{
+            .start = tick_start,
+            .interval_ms = self.tick_interval_ms,
+            .has_eve_client = scout_mod.anyEveClient(scout_result.windows),
+        });
         if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);
     }
@@ -569,22 +544,6 @@ pub const App = struct {
 
     pub fn syncPanels(self: *App) void {
         self.persistent.panels.sync(self.panelContext());
-    }
-
-    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
-        const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
-        const should_fetch = self.price_check.shouldFetch(.{
-            .has_eve_client = scout_mod.anyEveClient(windows),
-            .tick_start = tick_start,
-            .tick_interval_ms = self.tick_interval_ms,
-            .max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds(),
-            .fetched_at_seconds = fetched_at_seconds,
-            .now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds(),
-        });
-        if (!should_fetch) return;
-        if (self.persistent.ore_prices.fetch(self.io, .stale, self.mailbox())) {
-            slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
-        }
     }
 
     /// Last before publishing, since the trackers read the interval this tick ran at.
