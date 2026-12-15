@@ -24,10 +24,12 @@ pub fn build(b: *std.Build) void {
 
     // The tests need knots' core alone; the Linux app's configuration window draws through its X11 backend.
     if (target.result.os.tag == .linux) {
+        // ThreadSanitizer has no Windows runtime; a race it finds in shared code is Windows' too.
+        const sanitize_thread = b.option(bool, "sanitize-thread", "Build the Linux app and tests with ThreadSanitizer, which reports data races as they happen") orelse false;
         const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
-        addTests(b, target, knots_core);
+        addTests(b, target, knots_core, sanitize_thread);
         // The app needs glibc, which knots' accessibility library is built for; the tests also run on musl.
-        if (target.result.abi == .gnu) addLinuxApp(b, target, optimize, version);
+        if (target.result.abi == .gnu) addLinuxApp(b, target, optimize, version, sanitize_thread);
         return;
     }
 
@@ -125,10 +127,10 @@ pub fn build(b: *std.Build) void {
     const check_step = b.step("check", "Type-check the app without building it");
     check_step.dependOn(&exe_check.step);
 
-    addTests(b, target, knots);
+    addTests(b, target, knots, false);
 }
 
-fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.Dependency) void {
+fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.Dependency, sanitize_thread: bool) void {
     // Debug whatever -Doptimize says: only Debug fills undefined memory with 0xAA, so a read of it shows up.
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -137,6 +139,7 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
             .optimize = .debug,
             // platform/clock.zig reads the local time through libc on Linux.
             .link_libc = target.result.os.tag == .linux,
+            .sanitize_thread = sanitize_thread,
         }),
     });
     tests.root_module.addImport("ui", knots.module("ui"));
@@ -145,9 +148,9 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
 }
 
 /// Built on Linux alone, as it links the system's X11 libraries.
-fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, version: []const u8) void {
+fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, version: []const u8, sanitize_thread: bool) void {
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11 });
-    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version) });
+    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version, sanitize_thread) });
     for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "freetype", "curl", "dbus-1" }) |library| exe.root_module.linkSystemLibrary(library, .{});
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
@@ -157,16 +160,17 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     b.step("run", "Run the Linux app").dependOn(&run_cmd.step);
     // A module of its own without the X11 libraries, which the build looks up even for a check, so Windows can check the Linux app.
     const knots_unlinked = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11, .x11_link = false });
-    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_unlinked, version) });
+    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots_unlinked, version, sanitize_thread) });
     b.step("check", "Type-check the Linux app without building it").dependOn(&exe_check.step);
 }
 
-fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots: *std.Build.Dependency, version: []const u8) *std.Build.Module {
+fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots: *std.Build.Dependency, version: []const u8, sanitize_thread: bool) *std.Build.Module {
     const module = b.createModule(.{
         .root_source_file = b.path("src/main_linux.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .sanitize_thread = sanitize_thread,
     });
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
