@@ -10,6 +10,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 const config_mod = @import("../config.zig");
 const draw = @import("../thumbnail/draw.zig");
 const font_cache_mod = @import("../thumbnail/font_cache.zig");
+const look = @import("../thumbnail/look.zig");
 const ghost_groups = @import("ghost_groups.zig");
 const monitors = @import("../layout/monitors.zig");
 const lang = @import("../lang/lang.zig");
@@ -121,17 +122,24 @@ const GhostOverlay = struct {
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
         const outline_color: u32 = color.withAlpha(config.focusedBorderColor(), 0xB0);
-        const text_color: u32 = 0xE0FFFFFF;
+        // Labelled as an unfocused thumbnail at full opacity names its character.
+        const name_style = look.characterNameStyle(&config.thumbnail, .inactive, null, 255, geometry.dpiToScale(dpi));
 
         for (groups) |group| {
+            const ghost: draw.TextDimensions = .{ .width = @intCast(group.rect.width()), .height = @intCast(group.rect.height()) };
             const local_x = group.rect.left - bounds.left;
             const local_y = group.rect.top - bounds.top;
-            pixel_buffer.drawRectOutline(bitmap.canvas(), local_x, local_y, @intCast(group.rect.width()), @intCast(group.rect.height()), OUTLINE_THICKNESS, outline_color);
 
             const dimensions = draw.measureText(&pen, font, group.names);
-            draw.renderText(&pen, font, group.names, local_x, local_y, text_color);
+            const placed = draw.calculateTextPosition(name_style.position, dimensions, ghost, name_style.offset_x, name_style.offset_y);
+            const text_box: geometry.Rect = .fromSized(.{ .left = local_x + placed.x, .top = local_y + placed.y, .width = @intCast(dimensions.width), .height = @intCast(dimensions.height) });
+            const free_corners = draw.freeCorners(i32, .{ placed.x, placed.y }, .{ text_box.width(), text_box.height() }, .{ group.rect.width(), group.rect.height() });
+            pixel_buffer.fillCornersRounded(bitmap.canvas(), text_box, @intCast(@max(0, name_style.bg_corner_radius)), free_corners, name_style.bg_color);
+
+            pixel_buffer.drawRectOutline(bitmap.canvas(), local_x, local_y, ghost.width, ghost.height, OUTLINE_THICKNESS, outline_color);
+            draw.renderText(&pen, font, group.names, text_box.left, text_box.top, name_style.color);
             pen.flush();
-            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), local_x, local_y, dimensions.width, dimensions.height);
+            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_box.left, text_box.top, dimensions.width, dimensions.height);
         }
 
         self.window.show(bounds, bitmap);

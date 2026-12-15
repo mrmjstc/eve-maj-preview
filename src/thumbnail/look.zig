@@ -206,8 +206,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .connection_color = thumbnail_config.system_name_text.color,
         .connection_map_width = scalePixels(thumbnail_config.system_name_text.connection_map_width, dpi_scale),
         .connection_map_height = scalePixels(thumbnail_config.system_name_text.connection_map_height, dpi_scale),
-        // Unique character colours win over the state's text colour.
-        .character_name_style = resolveStyle(&thumbnail_config.character_name_text.style, subject.character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color, state_config, forces_opaque_backgrounds, dpi_scale),
+        .character_name_style = characterNameStyle(thumbnail_config, subject.state, subject.character_color, subject.opacity, dpi_scale),
         .system_name_style = resolveStyle(&thumbnail_config.system_name_text.style, subject.system_color, state_config, forces_opaque_backgrounds, dpi_scale),
         .notifications_bg_color = resolveTextBgColor(state_config, thumbnail_config.alert_text.style.bg_color, forces_opaque_backgrounds),
         .combat_incoming_bg_color = resolveTextBgColor(state_config, config.thumbnail.combat_text.incoming.style.bg_color, forces_opaque_backgrounds),
@@ -269,6 +268,14 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         settings.notification_revision = subject.notifications.revision;
     }
     return settings;
+}
+
+/// Also for labels drawn outside a thumbnail, such as the drag's ghost outlines.
+pub fn characterNameStyle(thumbnail_config: *const config_mod.Thumbnail, state: config_mod.ThumbnailState, character_color: ?u32, opacity: u8, dpi_scale: f32) TextStyle {
+    const state_config = thumbnail_config.stateVisual(state);
+    // Unique character colours win over the state's text colour.
+    const text_color = character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color;
+    return resolveStyle(&thumbnail_config.character_name_text.style, text_color, state_config, forcesOpaqueBackgrounds(thumbnail_config, opacity), dpi_scale);
 }
 
 pub fn renderSettingsEqual(first: RenderSettings, second: RenderSettings) bool {

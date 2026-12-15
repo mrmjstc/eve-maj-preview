@@ -12,6 +12,7 @@
 - Web requests and updates use https only, redirects included
 - Overlay texts start a few pixels in from the thumbnail's edges
 - Overlay text backgrounds default to 80% opacity
+- Drag ghost outlines label characters like their thumbnails do
 
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s

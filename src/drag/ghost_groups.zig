@@ -9,7 +9,7 @@ const Config = config_mod.Config;
 /// One saved-position outline.
 pub const GhostGroup = struct {
     rect: geometry.Rect,
-    /// Every character sharing that exact rect, comma-joined; owned by whoever holds the group slice.
+    /// The display name of every character sharing that exact rect, comma-joined; owned by whoever holds the group slice.
     names: []const u8,
 };
 
@@ -27,7 +27,7 @@ pub fn collect(allocator: std.mem.Allocator, config: *const Config, exclude_char
         if (spaces.spaceFor(config, character_config.name) != null) continue;
         const size = config.handPlacedSize(character_config.name);
         try raw.append(allocator, .{
-            .name = character_config.name,
+            .name = config.displayName(character_config.name),
             .rect = .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }),
         });
     }
