@@ -1,4 +1,5 @@
 //! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion and check mark settings.
+const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
@@ -140,3 +141,13 @@ pub const CloseAll = struct {
 
     pub const Wire = wire.Wire(CloseAll);
 };
+
+const testing = std.testing;
+
+test "every behavior section's defaults sit inside its ranges" {
+    inline for (.{ Timer, Snapping, PanelSnapping, Interaction, AutoMinimize, AutoMovePosition }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}

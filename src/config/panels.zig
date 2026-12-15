@@ -291,3 +291,13 @@ pub const IntelPanel = struct {
 
     pub const Wire = wire.Wire(IntelPanel);
 };
+
+const testing = std.testing;
+
+test "every panel section's defaults sit inside its ranges" {
+    inline for (.{ ListView, HistoryPanel, MapPanel, IntelPanel }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}

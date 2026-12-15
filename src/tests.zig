@@ -25,6 +25,8 @@ test {
     _ = @import("clients/roster.zig");
     _ = @import("clients/scout.zig");
     _ = @import("config.zig");
+    _ = @import("config/activity.zig");
+    _ = @import("config/behavior.zig");
     _ = @import("config/characters.zig");
     _ = @import("config/field_strings.zig");
     _ = @import("config/files.zig");
@@ -40,6 +42,7 @@ test {
     _ = @import("config/key_list.zig");
     _ = @import("config/migrate.zig");
     _ = @import("config/notifications.zig");
+    _ = @import("config/panels.zig");
     _ = @import("config/patch.zig");
     _ = @import("config/profiles.zig");
     _ = @import("config/ranges.zig");
@@ -47,6 +50,7 @@ test {
     _ = @import("config/spaces.zig");
     _ = @import("config/store.zig");
     _ = @import("config/system_colors.zig");
+    _ = @import("config/thumbnail.zig");
     _ = @import("config/window_filters.zig");
     _ = @import("config/wire.zig");
     _ = @import("control/minimize_rules.zig");
@@ -111,6 +115,7 @@ test {
     _ = @import("panels/intel_look.zig");
     _ = @import("panels/list_look.zig");
     _ = @import("panels/map/coloring.zig");
+    _ = @import("panels/map/destinations.zig");
     _ = @import("panels/map/look.zig");
     _ = @import("panels/map/marks.zig");
     _ = @import("panels/map/menu.zig");
@@ -121,6 +126,7 @@ test {
     _ = @import("panels/map/state.zig");
     _ = @import("panels/map/text.zig");
     _ = @import("panels/map/timer_list.zig");
+    _ = @import("panels/map/traffic.zig");
     _ = @import("panels/map/wormhole_list.zig");
     _ = @import("panels/panel_header.zig");
     _ = @import("panels/panel_look.zig");
@@ -153,6 +159,7 @@ test {
     _ = @import("thumbnail/look.zig");
     _ = @import("thumbnail/state.zig");
     _ = @import("travel/stragglers.zig");
+    _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");

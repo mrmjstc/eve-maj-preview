@@ -312,3 +312,114 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 };
+
+const testing = std.testing;
+
+/// `call` is one of the feed's calls; takes the place of its thread.
+fn deliver(call: anytype, reply: @FieldType(@TypeOf(call.*).Delivery, "reply")) !void {
+    const delivery = try testing.allocator.create(@TypeOf(call.*).Delivery);
+    delivery.* = .{ .allocator = testing.allocator, .reply = reply };
+    if (call.job.deliver(delivery)) |replaced| testing.allocator.destroy(replaced);
+}
+
+fn avoidingJita() !evestars.AvoidList {
+    const empty: evestars.AvoidList = .{};
+    return empty.toggled(universe.findSystem("Jita").?);
+}
+
+test "an avoid list read with no change since it began replaces the list shown" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try deliver(&destinations.feed.avoid, .{ .answer = try avoidingJita() });
+    destinations.poll(0);
+    try testing.expectEqual(1, destinations.avoid.count);
+    try testing.expectEqual(1, destinations.revision);
+}
+
+test "an avoid list read begun before a change is dropped" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    destinations.avoid_change_count = 1;
+    try deliver(&destinations.feed.avoid, .{ .answer = try avoidingJita() });
+    destinations.poll(0);
+    try testing.expectEqual(0, destinations.avoid.count);
+    try testing.expectEqual(0, destinations.revision);
+}
+
+test "an avoid list read is dropped while a change is still on its way" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try testing.expect(destinations.feed.avoid_change.job.claim());
+    defer destinations.feed.avoid_change.job.finish();
+    try deliver(&destinations.feed.avoid, .{ .answer = try avoidingJita() });
+    destinations.poll(0);
+    try testing.expectEqual(0, destinations.avoid.count);
+}
+
+test "an avoid change's answer replaces the list shown" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try deliver(&destinations.feed.avoid_change, .{ .answer = try avoidingJita() });
+    destinations.poll(0);
+    try testing.expectEqual(1, destinations.avoid.count);
+}
+
+test "a failed avoid change says why and reads the list again" {
+    var destinations: Destinations = .{ .avoid_asked_ms = 500 };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.avoid_change, .{ .failure = evestars.Failure.unreachedService() });
+    destinations.poll(1000);
+    try testing.expect(destinations.avoid_asked_ms == null);
+    const notice = destinations.notice orelse return error.TestExpectedNotice;
+    try testing.expect(notice.is_failure);
+    try testing.expectEqual(1000 + FAILURE_NOTICE_MS, destinations.notice_end_ms);
+}
+
+test "gates Eve Stars hasn't loaded yet are asked for again soon" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try deliver(&destinations.feed.bridges, .{ .answer = evestars.Bridges{ .is_ready = false } });
+    destinations.poll(1000);
+    try testing.expectEqual(1000 + BRIDGES_RETRY_MS, destinations.bridges_due_ms);
+}
+
+test "loaded gates leave the next ask where refreshBridges set it" {
+    var destinations: Destinations = .{ .bridges_due_ms = 1000 + BRIDGES_STALE_MS };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.bridges, .{ .answer = evestars.Bridges{ .is_ready = true } });
+    destinations.poll(1000);
+    try testing.expectEqual(1000 + BRIDGES_STALE_MS, destinations.bridges_due_ms);
+    try testing.expect(destinations.bridges.is_ready);
+}
+
+test "a failed gates call is retried soon and keeps the gates shown" {
+    var destinations: Destinations = .{ .bridges = .{ .is_ready = true } };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.bridges, .{ .failure = evestars.Failure.unreachedService() });
+    destinations.poll(1000);
+    try testing.expectEqual(1000 + BRIDGES_RETRY_MS, destinations.bridges_due_ms);
+    try testing.expect(destinations.bridges.is_ready);
+    try testing.expect(destinations.notice == null);
+}
+
+test "a plan with no routes clears the routes shown and says so" {
+    const jita = universe.findSystem("Jita").?;
+    const amarr = universe.findSystem("Amarr").?;
+    var destinations: Destinations = .{ .routes = .{ .from = jita, .to = amarr, .count = 1 } };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.plan, .{ .answer = evestars.Routes{ .from = jita, .to = amarr } });
+    destinations.poll(0);
+    try testing.expect(destinations.routes == null);
+    const notice = destinations.notice orelse return error.TestExpectedNotice;
+    try testing.expect(notice.is_failure);
+}
+
+test "a notice goes once its time is up" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    destinations.showInfo(.print("Routes avoid Jita", .{}), 0);
+    destinations.poll(NOTICE_MS - 1);
+    try testing.expect(destinations.notice != null);
+    destinations.poll(NOTICE_MS);
+    try testing.expect(destinations.notice == null);
+}

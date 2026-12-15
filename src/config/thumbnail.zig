@@ -1,4 +1,5 @@
 //! Thumbnail appearance, per-state visuals included.
+const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
@@ -349,4 +350,31 @@ fn inset(placement: TextPlacement) TextPlacement {
         .offset_x = placement.offset_x + delta_x,
         .offset_y = placement.offset_y + delta_y,
     };
+}
+
+const testing = std.testing;
+
+test "a text's default placement is moved off the edges its position touches" {
+    try testing.expectEqual(TextPlacement{ .position = .top_left, .offset_x = TEXT_INSET, .offset_y = TEXT_INSET }, inset(.{ .position = .top_left }));
+    try testing.expectEqual(TextPlacement{ .position = .bottom_right, .offset_x = -TEXT_INSET, .offset_y = -TEXT_INSET }, inset(.{ .position = .bottom_right }));
+    try testing.expectEqual(TextPlacement{ .position = .center }, inset(.{ .position = .center }));
+}
+
+test "a text's own offset stays on top of the inset" {
+    try testing.expectEqual(TextPlacement{ .position = .right_center, .offset_x = -TEXT_INSET, .offset_y = 24 }, inset(.{ .position = .right_center, .offset_y = 24 }));
+}
+
+test "a blank thumbnail takes its set colour unless it dims the border colour" {
+    var thumbnail: Thumbnail = .{ .blank_thumbnail_color = 0xFF123456 };
+    try testing.expectEqual(0xFF123456, thumbnail.blankFill(0xFFFFFFFF));
+    thumbnail.blank_dims_border = true;
+    try testing.expectEqual(0xFF3F3F3F, thumbnail.blankFill(0xFFFFFFFF));
+}
+
+test "every thumbnail section's defaults sit inside its ranges" {
+    inline for (.{ Thumbnail, StateVisual, CharacterNameText, SystemNameText, QuickGroupBadgeText, SessionTimerText, AlertText, CombatText, MiningText, BountyText, ResourcesText, PingText }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
 }

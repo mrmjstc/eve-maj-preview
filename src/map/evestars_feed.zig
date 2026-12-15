@@ -82,7 +82,7 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
 
         const Self = @This();
 
-        const Delivery = struct {
+        pub const Delivery = struct {
             allocator: std.mem.Allocator,
             reply: Reply(T),
         };

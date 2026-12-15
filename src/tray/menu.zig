@@ -272,3 +272,23 @@ fn groupEntries(arena: std.mem.Allocator, groups: []const config_mod.HotkeyGroup
     }
     return entries;
 }
+
+const testing = std.testing;
+
+test "a group item's ID names its submenu's action and the group's index" {
+    try testing.expectEqual(GroupCommand{ .group_index = 2, .action = .minimize }, groupCommand(ID_MINIMIZE_GROUP_BASE + 2).?);
+    try testing.expectEqual(GroupCommand{ .group_index = 0, .action = .close }, groupCommand(ID_CLOSE_GROUP_BASE).?);
+    try testing.expectEqual(GroupCommand{ .group_index = MAX_GROUP_ITEMS - 1, .action = .minimize }, groupCommand(ID_MINIMIZE_GROUP_BASE + MAX_GROUP_ITEMS - 1).?);
+}
+
+test "IDs outside the group submenus run no group command" {
+    try testing.expect(groupCommand(ID_PROFILE_BASE) == null);
+    try testing.expect(groupCommand(ID_EXIT) == null);
+    try testing.expect(groupCommand(ID_MINIMIZE_GROUP_BASE + MAX_GROUP_ITEMS) == null);
+}
+
+test "each action's item runs it, and the tray's own items run none" {
+    for (MENU_ACTIONS) |item| try testing.expectEqual(item.action, globalAction(item.id).?);
+    for (OWN_ITEMS) |id| try testing.expect(globalAction(id) == null);
+    try testing.expect(globalAction(ID_PROFILE_BASE) == null);
+}

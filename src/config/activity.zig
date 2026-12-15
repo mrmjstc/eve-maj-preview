@@ -1,4 +1,5 @@
 //! What the activity trackers measure and how often, and the travel left-behind check.
+const std = @import("std");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
@@ -149,3 +150,13 @@ pub const Travel = struct {
         ranges_mod.clamp(Travel, self);
     }
 };
+
+const testing = std.testing;
+
+test "every activity section's defaults sit inside its ranges" {
+    inline for (.{ Combat, Mining, Bounty, Resources, Ping, Travel }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}
