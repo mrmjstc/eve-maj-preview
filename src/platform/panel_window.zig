@@ -23,6 +23,8 @@ const impl = switch (builtin.os.tag) {
 
 /// A normal window gets the OS's frame and its rounded corners; X11's is undecorated, so a panel draws its own.
 pub const HAS_NATIVE_FRAME: bool = impl.HAS_NATIVE_FRAME;
+/// Whether followAboveOverlays can keep a panel over the thumbnails and other panels; X11's window managers keep those on top.
+pub const ABOVE_OVERLAYS_IS_SUPPORTED: bool = impl.ABOVE_OVERLAYS_IS_SUPPORTED;
 /// What panels make their windows with: Windows' module handle, nothing on X11.
 pub const Instance = impl.Instance;
 
@@ -105,6 +107,11 @@ pub const PanelWindow = struct {
     /// Only touches the window when `is_topmost` changes, so it can be called every frame.
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         self.impl.followTopmost(is_topmost);
+    }
+
+    /// Keeps one topmost panel over the thumbnails and other panels as they raise themselves; call it every frame, after followTopmost.
+    pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
+        self.impl.followAboveOverlays(is_above);
     }
 
     /// Back above the other topmost windows, such as a panel that raised itself over this popup.

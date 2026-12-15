@@ -445,6 +445,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
 | `alwaysOnTop` | bool | `true` | | Keep the window above others, game clients included. |
+| `aboveOverlays` | bool | `true` | | With `alwaysOnTop`, keep the window over the thumbnails and other panels too. Windows only. |
 | `lockPosition` | bool | `false` | | Its title bar no longer drags the window. |
 | `rememberPosition` | bool | `true` | | Save position on drag. |
 | `hideWhenNoCharacters` | bool | `false` | | |

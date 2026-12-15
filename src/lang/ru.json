@@ -1147,6 +1147,8 @@
   "System Name Font": "Шрифт названий систем",
   "The buttons, cards and tooltips use this window's font and colors.": "Кнопки, карточки и подсказки используют шрифт и цвета этого окна.",
   "Keeps the panel above other windows, game clients included.": "Держит панель поверх других окон, включая клиенты игры.",
+  "Above Thumbnails and Panels": "Поверх миниатюр и панелей",
+  "Keeps the panel over the thumbnails and other panels where they overlap.": "Держит панель поверх миниатюр и других панелей там, где они перекрываются.",
   "What the map follows, where its figures come from, and how intel shows.": "За чем следует карта, откуда берутся её данные и как показывается разведка.",
   "Follow Active Client": "Следовать за активным клиентом",
   "Opens a client's region when you switch to it, or when it jumps into another.": "Открывает регион клиента при переключении на него или когда он прыгает в другой регион.",

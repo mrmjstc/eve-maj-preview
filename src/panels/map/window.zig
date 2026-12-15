@@ -810,6 +810,7 @@ pub const MapPanelWindow = struct {
         const map_settings = &self.config.map_panel;
         self.panel.followSize(map_settings.width, map_settings.height);
         self.panel.followTopmost(map_settings.always_on_top);
+        self.panel.followAboveOverlays(map_settings.above_overlays);
         const intel_settings = &self.config.intel_panel;
         try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
         try self.label_font.ensure(self.panel.panelAllocator(), "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);

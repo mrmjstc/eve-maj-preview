@@ -44,6 +44,7 @@ const MOTIF_HINTS_DECORATIONS = 1 << 1;
 const KEY_TEXT_MAX = 16;
 
 pub const HAS_NATIVE_FRAME = false;
+pub const ABOVE_OVERLAYS_IS_SUPPORTED = false;
 pub const Instance = void;
 
 /// Type-erased, so one registry holds every kind of owner.
@@ -243,6 +244,12 @@ pub const PanelWindow = struct {
                 window_manager.setAbove(connection, self.window.window, is_topmost) catch |err| slog.warn("Failed to change whether the panel stays on top: {}", .{err});
             },
         }
+    }
+
+    /// Does nothing: the thumbnails and the other panels are override-redirect, which window managers keep above their own windows.
+    pub fn followAboveOverlays(self: *const PanelWindow, is_above: bool) void {
+        _ = self;
+        _ = is_above;
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {

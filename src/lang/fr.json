@@ -1147,6 +1147,8 @@
   "System Name Font": "Police des noms de système",
   "The buttons, cards and tooltips use this window's font and colors.": "Les boutons, les cartes et les infobulles utilisent la police et les couleurs de cette fenêtre.",
   "Keeps the panel above other windows, game clients included.": "Garde le panneau au-dessus des autres fenêtres, y compris les clients de jeu.",
+  "Above Thumbnails and Panels": "Au-dessus des miniatures et panneaux",
+  "Keeps the panel over the thumbnails and other panels where they overlap.": "Garde le panneau au-dessus des miniatures et des autres panneaux là où ils se chevauchent.",
   "What the map follows, where its figures come from, and how intel shows.": "Ce que suit la carte, d'où viennent ses chiffres et comment l'intel s'affiche.",
   "Follow Active Client": "Suivre le client actif",
   "Opens a client's region when you switch to it, or when it jumps into another.": "Ouvre la région d'un client quand vous passez à lui, ou quand il saute dans une autre.",

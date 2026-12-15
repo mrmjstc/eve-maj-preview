@@ -105,9 +105,7 @@ pub const PanelMenu = struct {
 
     /// Draws it again if it's open, e.g. after its panel's settings changed.
     pub fn refresh(self: *PanelMenu) void {
-        const window = if (self.window) |*shown| shown else return;
-        // Turning on Keep on Top raises the panel over its own menu.
-        window.raiseTopmost();
+        if (self.window == null) return;
         self.render() catch |err| {
             slog.err("Failed to draw a panel menu: {}", .{err});
         };
@@ -169,6 +167,8 @@ pub const PanelMenu = struct {
         pixel_buffer.fixTextAlpha(canvas);
         // Drawn only when something changed, so no signature is kept.
         window.present(255, 0);
+        // Over its own panel, which Keep on Top raises, and over the map kept above the panels.
+        window.raiseTopmost();
     }
 
     /// Under the button, or over it when there's no room below; kept on its monitor.

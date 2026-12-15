@@ -28,6 +28,7 @@
 - Linux: debug log level opens a terminal showing the log
 - Linux: ping and CPU, RAM and VRAM use on thumbnails
 - Linux: ghost outlines and the hint box while dragging
+- Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 
 ### Changed
 - Web requests and updates use https only, redirects included

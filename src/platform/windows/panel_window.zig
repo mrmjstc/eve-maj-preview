@@ -19,6 +19,7 @@ const slog = log.Scoped("panel_window");
 
 pub const Instance = win32.HINSTANCE;
 pub const HAS_NATIVE_FRAME = true;
+pub const ABOVE_OVERLAYS_IS_SUPPORTED = true;
 
 const NATIVE_STYLE: win32.DWORD = win32.WS_OVERLAPPEDWINDOW;
 /// Layered only for its opacity; SetLayeredWindowAttributes leaves painting to WM_PAINT.
@@ -44,6 +45,8 @@ pub const PanelWindow = struct {
     hwnd: win32.HWND,
     allocator: std.mem.Allocator,
     is_topmost: bool,
+    /// Whether topmost.zig lifts it back over the thumbnails and other panels as they raise themselves.
+    is_above_overlays: bool = false,
     font: text.CachedFont = .{},
     /// A smaller font for headers and secondary text; ensureSmallFont makes it.
     small_font: text.CachedFont = .{},
@@ -138,7 +141,7 @@ pub const PanelWindow = struct {
         self.placed = .{ .x = x, .y = y };
         const z_order = self.zOrderOnMove();
         _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, x, y, 0, 0, z_order.flags | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        topmost.restoreCeiling();
+        topmost.restoreFront();
     }
 
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
@@ -193,7 +196,15 @@ pub const PanelWindow = struct {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
         _ = win32.SetWindowPos(self.hwnd, if (is_topmost) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        if (is_topmost) topmost.restoreCeiling();
+        if (is_topmost) topmost.restoreFront();
+    }
+
+    pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
+        const is_kept = is_above and self.is_topmost;
+        if (self.is_above_overlays == is_kept) return;
+        self.is_above_overlays = is_kept;
+        topmost.setFront(if (is_kept) self.hwnd else null);
+        self.raiseTopmost();
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {
@@ -203,6 +214,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn deinit(self: *PanelWindow) void {
+        if (self.is_above_overlays) topmost.setFront(null);
         if (self.bitmap) |*bitmap| bitmap.deinit();
         self.font.deinit(self.allocator);
         self.small_font.deinit(self.allocator);
@@ -246,7 +258,7 @@ pub const PanelWindow = struct {
         if (self.native == null and (width != self.width or height != self.height)) {
             const z_order = self.zOrderOnMove();
             _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, 0, 0, width, height, z_order.flags | win32.SWP_NOMOVE | win32.SWP_NOACTIVATE);
-            topmost.restoreCeiling();
+            topmost.restoreFront();
             self.width = width;
             self.height = height;
         }

@@ -1,5 +1,6 @@
 //! Settings the panels' tabs share, which every panel's section names alike and lists in one order; main thread only.
 const ui = @import("ui");
+const panel_window = @import("../../../platform/panel_window.zig");
 const style = @import("../style.zig");
 const window_mod = @import("../window.zig");
 
@@ -36,6 +37,12 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
     }
     try window.bind.toggle(context, ref, "always_on_top", "Always on Top");
     try window.widgets.hintText(context, ui.Key.str("knots.panel.on_top.hint").indexed(index), "Keeps the panel above other windows, game clients included.");
+    if (comptime panel_window.ABOVE_OVERLAYS_IS_SUPPORTED and @hasField(SettingsOf(@TypeOf(ref)), "above_overlays")) {
+        const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.above_overlays").indexed(index), ref.get("always_on_top"));
+        try window.bind.toggle(context, ref, "above_overlays", "Above Thumbnails and Panels");
+        try window.widgets.hintText(context, ui.Key.str("knots.panel.above_overlays.hint").indexed(index), "Keeps the panel over the thumbnails and other panels where they overlap.");
+        try group.close(context);
+    }
     try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
     try window.widgets.hintText(context, ui.Key.str("knots.panel.opacity.hint").indexed(index), "Lower lets you see through the panel.");
     if (has_auto_hide) try autoHide(window, context, ref, panel);

@@ -83,12 +83,12 @@ pub const Pair = struct {
 
     pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
         _ = win32.SetWindowPos(self.picture, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
-        topmost.restoreCeiling();
+        topmost.restoreFront();
     }
 
     pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
         _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
-        topmost.restoreCeiling();
+        topmost.restoreFront();
         _ = win32.UpdateWindow(self.overlay);
     }
 
@@ -119,7 +119,7 @@ pub const Pair = struct {
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         _ = win32.SetWindowPos(self.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE);
-        topmost.restoreCeiling();
+        topmost.restoreFront();
     }
 
     pub fn resize(self: *const Pair, size: Size) void {
@@ -200,7 +200,7 @@ pub const Batch = struct {
     pub fn end(self: *const Batch) void {
         const hdwp = self.hdwp orelse return;
         _ = win32.EndDeferWindowPos(hdwp);
-        topmost.restoreCeiling();
+        topmost.restoreFront();
     }
 };
 
