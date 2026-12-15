@@ -105,8 +105,8 @@ pub const CATALOG = [_]Ore{
 
 /// Decides when stale prices are fetched: checked hourly, and only with no EVE client open, so a fetch never competes with the game.
 pub const PriceCheck = struct {
-    /// Zero until the first check, so the first tick checks unless the machine started under an hour ago.
-    last_check: clock.Ticks = .{},
+    /// Null until the first check, so the first tick with no client open checks at once.
+    last_check: ?clock.Ticks = null,
 
     pub const Inputs = struct {
         has_eve_client: bool,
@@ -122,7 +122,9 @@ pub const PriceCheck = struct {
     pub fn shouldFetch(self: *PriceCheck, inputs: Inputs) bool {
         // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
         if (inputs.has_eve_client) return false;
-        if (!schedule.isDue(inputs.tick_start.elapsedSince(self.last_check), PRICE_CHECK_INTERVAL_MS, inputs.tick_interval_ms)) return false;
+        if (self.last_check) |last_check| {
+            if (!schedule.isDue(inputs.tick_start.elapsedSince(last_check), PRICE_CHECK_INTERVAL_MS, inputs.tick_interval_ms)) return false;
+        }
         self.last_check = inputs.tick_start;
         const max_age_seconds = inputs.max_age_seconds orelse return false;
         return arePricesStale(inputs.fetched_at_seconds, inputs.now_seconds, max_age_seconds);
@@ -213,7 +215,7 @@ test "prices go stale at their max age, or at once if never fetched or dated in 
 
 test "an open client defers the price check without using it up" {
     var check: PriceCheck = .{};
-    var inputs: PriceCheck.Inputs = .{ .has_eve_client = true, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 };
+    var inputs: PriceCheck.Inputs = .{ .has_eve_client = true, .tick_start = .{ .ms = 5000 }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 };
     try testing.expect(!check.shouldFetch(inputs));
     inputs.has_eve_client = false;
     inputs.tick_start.ms += 1000;
@@ -223,7 +225,7 @@ test "an open client defers the price check without using it up" {
 test "a check that finds fresh prices waits an hour before the next" {
     const fetched_at = 1_700_000_000;
     var check: PriceCheck = .{};
-    var inputs: PriceCheck.Inputs = .{ .has_eve_client = false, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = fetched_at, .now_seconds = fetched_at + 60 };
+    var inputs: PriceCheck.Inputs = .{ .has_eve_client = false, .tick_start = .{ .ms = 5000 }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = fetched_at, .now_seconds = fetched_at + 60 };
     try testing.expect(!check.shouldFetch(inputs));
     inputs.now_seconds = fetched_at + std.time.s_per_day;
     inputs.tick_start.ms += PRICE_CHECK_INTERVAL_MS - 1000;
@@ -234,5 +236,10 @@ test "a check that finds fresh prices waits an hour before the next" {
 
 test "prices set never to refresh are never fetched" {
     var check: PriceCheck = .{};
-    try testing.expect(!check.shouldFetch(.{ .has_eve_client = false, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = null, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 }));
+    try testing.expect(!check.shouldFetch(.{ .has_eve_client = false, .tick_start = .{ .ms = 5000 }, .tick_interval_ms = 1000, .max_age_seconds = null, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 }));
+}
+
+test "the first check runs at once, even soon after the machine started" {
+    var check: PriceCheck = .{};
+    try testing.expect(check.shouldFetch(.{ .has_eve_client = false, .tick_start = .{ .ms = 5000 }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 }));
 }
