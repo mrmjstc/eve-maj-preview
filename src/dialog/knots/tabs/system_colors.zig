@@ -26,7 +26,7 @@ pub const Kept = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "System Colors", "Give chosen solar systems' names their own color on thumbnails and in the client list.", &style.section);
     const profile = window.session.profile();
-    const count = profile.ptr.system_colors.items.len;
+    const count = profile.target.system_colors.items.len;
     if (count == 0) {
         if (try window.widgets.emptyListRow(context, .src(@src()), "No system colors yet.", "Add System Color")) addEntry(window, context, profile);
         try section.close(context);
@@ -49,7 +49,7 @@ fn addEntry(window: *Window, context: *ui.Frame, profile: ProfileRef) void {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const entries = profile.ptr.system_colors.items;
+    const entries = profile.target.system_colors.items;
     const list = try window.widgets.openRoster(context, .str("knots.system_color.roster"), &style.roster_fixed, true);
     const arena = context.arena();
     for (entries, 0..) |entry, index| {
@@ -89,6 +89,6 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
 
     if (removed) {
         profile.remove("system_colors", index);
-        window.kept.system_colors.selected.afterRemove(index, profile.ptr.system_colors.items.len);
+        window.kept.system_colors.selected.afterRemove(index, profile.target.system_colors.items.len);
     }
 }

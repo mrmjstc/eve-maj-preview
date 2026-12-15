@@ -8,6 +8,7 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
+const performance = @import("performance.zig");
 const setup = @import("../setup.zig");
 const tab = @import("../tab.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -74,17 +75,17 @@ const Feature = enum {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try getStarted(window, context);
+    try gettingStarted(window, context);
     try needsAttention(window, context);
     try yourGroups(window, context);
     try whatsOn(window, context);
 }
 
 /// Left out once every step is done.
-fn getStarted(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+fn gettingStarted(window: *Window, context: *ui.Frame) !void {
+    const profile = window.session.profile().target;
     const steps = [_]Step{
-        .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().ptr.chatlog.enabled },
+        .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },
         .{ .label = "Make a Hotkey Group", .missing = "No group with a Cycle Forward key yet", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
         .{ .label = "Place Your Thumbnails", .missing = "Drag one where you want it, or use Thumbnail Spaces", .target = .placement, .is_done = setup.isPlaced(profile) },
     };
@@ -121,8 +122,8 @@ fn getStarted(window: *Window, context: *ui.Frame) !void {
 /// Left out while nothing does.
 fn needsAttention(window: *Window, context: *ui.Frame) !void {
     const arena = context.arena();
-    const global = window.session.global().ptr;
-    const profile = window.session.profile().ptr;
+    const global = window.session.global().target;
+    const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
     const is_alerts_without_logs = profile.notifications.enabled and !global.chatlog.enabled;
     if (conflicts.len == 0 and !is_alerts_without_logs) return;
@@ -143,7 +144,7 @@ fn needsAttention(window: *Window, context: *ui.Frame) !void {
 }
 
 fn yourGroups(window: *Window, context: *ui.Frame) !void {
-    const groups = window.session.profile().ptr.hotkey_groups.items;
+    const groups = window.session.profile().target.hotkey_groups.items;
     const section = try window.widgets.openSection(context, "Your Groups", "Characters you cycle through with a key. Click one to edit it.", &style.section);
     if (groups.len == 0) {
         const row = try window.widgets.openRow(context, .src(@src()));
@@ -205,6 +206,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 fn whatsOn(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "What's On", "Turn a feature on or off here; its settings are on its own tab.", &style.section);
     for (std.enums.values(Feature)) |feature| {
+        if (feature == .cpu_priority and !performance.HAS_CPU_PRIORITY) continue;
         var is_on = isOn(window, feature);
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
         const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().label())});
@@ -216,8 +218,8 @@ fn whatsOn(window: *Window, context: *ui.Frame) !void {
 }
 
 fn isOn(window: *Window, feature: Feature) bool {
-    const global = window.session.global().ptr;
-    const profile = window.session.profile().ptr;
+    const global = window.session.global().target;
+    const profile = window.session.profile().target;
     const view_mode = profile.display.view_mode;
     return switch (feature) {
         .thumbnails => view_mode == .thumbnails or view_mode == .thumbnails_and_list,

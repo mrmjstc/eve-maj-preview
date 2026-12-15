@@ -1,6 +1,6 @@
 //! The Map Panel's menus: right-click on a system or region, and Layers; their rows and submenus, and what pressing each asks for; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const glyphs = @import("../glyphs.zig");
 const list_look = @import("../list_look.zig");
@@ -100,7 +100,7 @@ pub const Action = union(enum) {
 /// Opened by right-clicking a system.
 pub const Menu = struct {
     system: SystemIndex,
-    anchor: win32.POINT,
+    anchor: geometry.Point,
     /// Null while no submenu is open.
     branch: ?Branch = null,
     /// Null while no list is open beside the destination submenu.
@@ -244,7 +244,7 @@ pub const Menu = struct {
 /// Opened by right-clicking a region in New Eden, a region's name, or empty map.
 pub const RegionMenu = struct {
     region: RegionIndex,
-    anchor: win32.POINT,
+    anchor: geometry.Point,
 
     /// The heading, then one row per site.
     const ROW_COUNT = 1 + system_links.SITES.len;
@@ -284,7 +284,7 @@ pub const RegionMenu = struct {
 
 /// Opened from the Layers button; pressing a row turns its layer on or off and leaves the menu open.
 pub const LayersMenu = struct {
-    anchor: win32.POINT,
+    anchor: geometry.Point,
 
     /// Null past the list.
     pub fn layerAt(_: *const LayersMenu, row_index: usize) ?look.Layer {

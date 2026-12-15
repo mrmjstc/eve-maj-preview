@@ -5,9 +5,21 @@
 ### Added
 - Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
+- Linux version, with a per-user install script
+- Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
+
+### Changed
+- Web requests and updates use https only, redirects included
+- Overlay texts start a few pixels in from the thumbnail's edges
+- Overlay text backgrounds default to 80% opacity
 
 ### Fixed
+- Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
+- Map Panel kill ripples animate, rather than freezing as a ring
 - Settings window stays above thumbnails and panels with Always on Top on
+- Blank thumbnails take up a character's unique colour when it logs in
+- Blank thumbnails no longer flash black when unique character colours are toggled
+- No crash when Windows briefly gives focus to no window
 
 ## [1.0.10] - 2026-12-09
 

@@ -1,5 +1,6 @@
 //! Brings App's subsystems up at startup and rebuilds them on a reload, by running restart_plan.zig's steps.
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
@@ -11,11 +12,12 @@ const log = @import("../log.zig");
 
 const App = app_mod.App;
 const HotkeyManager = hotkeys.HotkeyManager;
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("restart");
 
 /// What run's earlier steps hand to its later ones.
 const Restart = struct {
-    timer_hwnd: win32.HWND,
+    mailbox: Mailbox,
     /// The replacement store until install_profile takes it.
     pending: *?config.ProfileStore,
     global_draft: ?*config.Global,
@@ -26,9 +28,10 @@ const Restart = struct {
 };
 
 /// Takes ownership of `replacement`, which becomes the running store.
-pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
+pub fn run(app: *App, replacement: ?config.ProfileStore, global_draft: ?*config.Global) !void {
     var pending = replacement;
     errdefer if (pending) |*store| store.deinit();
+    const main_mailbox = app.mailbox();
     // Shared by every profile, so a Save's global draft holds what comes next.
     const next_chatlog = if (global_draft) |draft| &draft.chatlog else &app.global_settings.chatlog;
 
@@ -42,7 +45,7 @@ pub fn run(app: *App, timer_hwnd: win32.HWND, replacement: ?config.ProfileStore,
     });
     if (!next_chatlog.enabled) slog.info("Chatlog monitoring disabled", .{});
 
-    var restart: Restart = .{ .timer_hwnd = timer_hwnd, .pending = &pending, .global_draft = global_draft };
+    var restart: Restart = .{ .mailbox = main_mailbox, .pending = &pending, .global_draft = global_draft };
     // Between the old hotkey manager going and the new one coming, so a key held through a Save keeps its verdict.
     hooks.hold();
     defer hooks.releaseHold();
@@ -87,7 +90,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             // At once, as a kept set's caches borrow from the store just freed.
             if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();
-            app.persistent.roster.restartMinimizeDelays(win32.Ticks.now());
+            app.persistent.roster.restartMinimizeDelays(clock.Ticks.now());
             // Not dumped in full as at startup: that stalled profile switches while the debug console was open.
             slog.info("Loaded new config: {s}", .{app.store.saved.profile_name});
             app.syncPanels();
@@ -123,7 +126,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.info("Kept chatlog monitoring without rescanning logs", .{});
         },
         // Created with its worker thread stopped, so the trackers can be wired in before it runs.
-        .create_monitor => app.rebuilt.chatlog_monitor = chatlog.Monitor.create(app.allocator, app.io, &app.global_settings.chatlog, &app.global_settings, &app.character_ids, restart.timer_hwnd) catch |err| blk: {
+        .create_monitor => app.rebuilt.chatlog_monitor = chatlog.Monitor.create(app.allocator, app.io, &app.global_settings.chatlog, &app.global_settings, &app.character_ids, app.mailbox()) catch |err| blk: {
             slog.err("Failed to create chatlog monitor: {}", .{err});
             break :blk null;
         },
@@ -135,7 +138,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.info("Started chatlog monitoring", .{});
         },
         .create_hotkey_manager => {
-            createHotkeyManager(app, restart.timer_hwnd, restart.is_recording_hotkey) catch |err| {
+            createHotkeyManager(app, restart.mailbox, restart.is_recording_hotkey) catch |err| {
                 slog.err("Failed to create hotkey manager: {}", .{err});
                 return err;
             };
@@ -143,15 +146,15 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         },
         .set_tick_interval => {
             const new_interval = app.tickIntervalFor(restart.eve_windows.len);
-            if (!app.setTickInterval(restart.timer_hwnd, new_interval)) {
+            app.setTickInterval(new_interval) catch |err| {
                 // At startup there's no timer to keep, and without one nothing runs.
                 if (app.tick_interval_ms == 0) {
-                    slog.err("Failed to create the tick timer", .{});
-                    return error.SetTimerFailed;
+                    slog.err("Failed to create the tick timer: {}", .{err});
+                    return err;
                 }
-                slog.warn("Failed to update the timer interval to {} ms, keeping {} ms", .{ new_interval, app.tick_interval_ms });
+                slog.warn("Failed to update the timer interval to {} ms, keeping {} ms: {}", .{ new_interval, app.tick_interval_ms, err });
                 return;
-            }
+            };
             slog.debug("Updated timer interval to {} ms", .{new_interval});
         },
     }
@@ -164,28 +167,28 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
     };
     app.scout.pruneNonMatchingWindows(app.store.saved.window_filters.items);
     // Before the thumbnail set takes up these windows, since it reads their clients.
-    app.syncRoster(app.scout.getWindows());
-    return app.scout.getWindows();
+    app.syncRoster(app.scout.eveWindows());
+    return app.scout.eveWindows();
 }
 
 /// A hotkey registration failure is logged, not fatal.
-fn createHotkeyManager(app: *App, timer_hwnd: win32.HWND, is_recording_hotkey: bool) !void {
+fn createHotkeyManager(app: *App, main_mailbox: Mailbox, is_recording_hotkey: bool) !void {
     // Before anything can fail, so group cycling always matches the saved groups.
     app.cycle.reset(app.allocator, app.store.saved.hotkey_groups.items.len);
     const manager = try app.allocator.create(HotkeyManager);
     manager.* = .init(app.allocator, .{
         .store = &app.store,
         .global_settings = &app.global_settings,
-        .timer_hwnd = timer_hwnd,
+        .mailbox = main_mailbox,
     });
     // Stays paused, so the dialog's resume releases the Win key capture it armed and registers the hotkeys.
     manager.is_dialog_suspended = is_recording_hotkey;
     app.rebuilt.hotkey_manager = manager;
 
-    if (!is_recording_hotkey) manager.registerHotkeys(timer_hwnd) catch |err| {
+    if (!is_recording_hotkey) manager.registerHotkeys() catch |err| {
         slog.warn("Failed to register hotkeys, continuing without hotkey support: {}", .{err});
     };
-    manager.syncFocusFilter(app.scout.getWindows());
+    manager.syncFocusFilter(app.scout.eveWindows());
 }
 
 fn addChatlogCharacters(monitor: *chatlog.Monitor, windows: []const scout.EveWindow) void {

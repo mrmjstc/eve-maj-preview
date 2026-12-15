@@ -1,10 +1,11 @@
 //! Root of `zig build test`: the modules with unit tests, which can run without the app or Windows UI.
+const builtin = @import("builtin");
+
 test {
     _ = @import("activity/laser_glyphs.zig");
     _ = @import("activity/lasers.zig");
     _ = @import("activity/lines.zig");
     _ = @import("activity/ores.zig");
-    _ = @import("activity/ping.zig");
     _ = @import("activity/resources.zig");
     _ = @import("activity/stat_text.zig");
     _ = @import("activity/stats.zig");
@@ -50,8 +51,8 @@ test {
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
     _ = @import("control/tick_pace.zig");
-    _ = @import("diagnostics/recorder.zig");
-    _ = @import("diagnostics/state_file.zig");
+    _ = @import("control/windows/waking_messages.zig");
+    _ = @import("control/x11/waking_events.zig");
     _ = @import("dialog/knots/color_convert.zig");
     _ = @import("dialog/knots/labels.zig");
     _ = @import("dialog/knots/release_notes.zig");
@@ -63,9 +64,9 @@ test {
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
+    _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
-    _ = @import("hotkeys/hook_bindings.zig");
     _ = @import("hotkeys/paste_upload.zig");
     _ = @import("hotkeys/plan.zig");
     _ = @import("hotkeys/press_rules.zig");
@@ -104,7 +105,6 @@ test {
     _ = @import("notifications/stack.zig");
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
-    _ = @import("panels/drawn_text.zig");
     _ = @import("panels/glyphs.zig");
     _ = @import("panels/history_look.zig");
     _ = @import("panels/intel_look.zig");
@@ -127,32 +127,66 @@ test {
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
     _ = @import("performance/plan.zig");
+    _ = @import("platform/fonts.zig");
+    _ = @import("platform/linux/desktop_entry.zig");
+    _ = @import("platform/linux/icmp_echo.zig");
+    _ = @import("platform/linux/process_usage.zig");
+    _ = @import("platform/linux/settings_folder.zig");
+    _ = @import("platform/linux/tcp_connections.zig");
+    _ = @import("platform/linux/wine_documents.zig");
+    _ = @import("platform/linux/xdg_dirs.zig");
+    _ = @import("platform/monitor_id.zig");
     _ = @import("platform/virtual_keys.zig");
-    _ = @import("platform/win32.zig");
+    _ = @import("platform/windows/win32.zig");
+    _ = @import("platform/windows/event_decoder.zig");
+    _ = @import("platform/x11/event_decoder.zig");
+    _ = @import("platform/window_id.zig");
+    _ = @import("platform/windows/keyboard_layout.zig");
+    _ = @import("platform/windows/process_usage.zig");
+    _ = @import("platform/windows/tcp_connections.zig");
+    _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/keysyms.zig");
+    _ = @import("platform/x11/resources.zig");
     _ = @import("protocol/url.zig");
-    _ = @import("sim/journal.zig");
-    _ = @import("sim/lines.zig");
-    _ = @import("sim/scenarios.zig");
-    _ = @import("sim/schedule.zig");
     _ = @import("thumbnail/draw.zig");
     _ = @import("thumbnail/look.zig");
     _ = @import("thumbnail/state.zig");
     _ = @import("travel/stragglers.zig");
+    _ = @import("tray/menu_layout.zig");
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/atomic_file.zig");
-    _ = @import("util/box.zig");
     _ = @import("util/color.zig");
+    _ = @import("util/dirty_rows.zig");
     _ = @import("util/fixed_text.zig");
     _ = @import("util/format.zig");
+    _ = @import("util/geometry.zig");
     _ = @import("util/glob.zig");
     _ = @import("util/handoff.zig");
     _ = @import("util/pixel_buffer.zig");
     _ = @import("util/rgba.zig");
     _ = @import("util/schedule.zig");
-    _ = @import("util/selected_font.zig");
     _ = @import("util/strings.zig");
     _ = @import("util/time.zig");
     _ = @import("util/utf8.zig");
+}
+
+// Modules only Windows builds use, such as the low-level input hooks.
+test {
+    if (builtin.os.tag == .windows) {
+        _ = @import("hotkeys/windows/hook_bindings.zig");
+    }
+}
+
+// Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
+test {
+    if (builtin.os.tag != .windows) {
+        _ = @import("platform/linux/event_loop.zig");
+        _ = @import("platform/linux/freetype_font.zig");
+        _ = @import("platform/linux/http_client.zig");
+        _ = @import("platform/linux/sound_player.zig");
+        _ = @import("platform/linux/speech.zig");
+        _ = @import("platform/linux/proc.zig");
+    }
 }

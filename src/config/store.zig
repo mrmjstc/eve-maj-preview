@@ -146,7 +146,7 @@ fn setCharacterPositionsInBoth(live: *Config, saved: *Config, ids: *patch_mod.Id
 }
 
 fn setPosition(config: *Config, entry: ProfileStore.CharacterPosition) !void {
-    const character = try config.getOrCreateCharacter(entry.name);
+    const character = try config.findOrCreateCharacter(entry.name);
     character.position = entry.position;
 }
 
@@ -159,7 +159,7 @@ fn setWindowPositionInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, c
 fn applyWindowPosition(config: *Config, character_name: ?[]const u8, position: ?config_mod.Position, size: ?config_mod.WindowSize) !void {
     if (character_name) |name| {
         if (position == null and config.findCharacter(name) == null) return;
-        const character = try config.getOrCreateCharacter(name);
+        const character = try config.findOrCreateCharacter(name);
         character.window_position = position;
         character.window_size = size;
     } else {

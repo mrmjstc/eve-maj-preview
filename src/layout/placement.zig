@@ -1,6 +1,7 @@
 //! Where each thumbnail goes: its thumbnail space's grid, its saved position, or the new-thumbnail row.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const scout = @import("../clients/scout.zig");
@@ -11,13 +12,13 @@ const log = @import("../log.zig");
 
 const RegionFitGrid = region_grid.RegionFitGrid;
 const RegionFitCap = region_grid.RegionFitCap;
-const scalePixels = win32.scalePixels;
-const dpiToScale = win32.dpiToScale;
+const scalePixels = geometry.scalePixels;
+const dpiToScale = geometry.dpiToScale;
 const slog = log.Scoped("layout");
 
 /// One active space's grid for a layout pass; sizes are physical pixels.
 pub const SpaceCell = struct {
-    region: win32.RECT,
+    region: geometry.Rect,
     grid: RegionFitGrid,
     direction: types.RegionFitDirection,
     spacing: i32,
@@ -43,16 +44,18 @@ const Axis = enum {
     }
 };
 
-/// Read-only view over what thumbnail placement depends on: config plus the current thumbnails' names (for counts and ranks).
+/// Read-only view over what thumbnail placement depends on: config, the current thumbnails' names (for counts and ranks) and the desktop.
 pub const Layout = struct {
     config: *const config_mod.Config,
     /// Borrowed for the pass; one per thumbnail, in the set's order.
     names: []const []const u8,
+    /// The spawn row's bounds when no monitor is configured: every monitor together, in physical pixels.
+    desktop: geometry.Rect,
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
     fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
         if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
-        return self.config.getCharacterPosition(character_name);
+        return self.config.characterPosition(character_name);
     }
 
     /// Ranks this thumbnail's slot in the left-to-right spawn row, which only hand-placed thumbnails with no saved position join.
@@ -92,7 +95,7 @@ pub const Layout = struct {
         thumbnail_width: i32,
         thumbnail_height: i32,
         index: usize,
-        monitor_bounds: ?win32.RECT,
+        monitor_bounds: ?geometry.Rect,
         scale: f32,
     ) config_mod.Position {
         const display = &self.config.display;
@@ -108,7 +111,7 @@ pub const Layout = struct {
         const step_x = thumbnail_width + scalePixels(display.new_thumbnail_spacing, scale);
         const step_y = thumbnail_height + scalePixels(display.new_thumbnail_spacing, scale);
 
-        const bounds = monitor_bounds orelse win32.virtualScreenRect();
+        const bounds = monitor_bounds orelse self.desktop;
 
         // start_x/start_y are monitor-relative when a monitor is configured, absolute otherwise.
         const start_x = scalePixels(display.start_x, scale) + (if (monitor_bounds != null) bounds.left else 0);
@@ -136,10 +139,10 @@ pub const Layout = struct {
     }
 
     /// In physical pixels, scaled for the space's own monitor rather than the app's; null unless `should_limit`.
-    fn thumbnailSizeCap(self: Layout, region: win32.RECT, should_limit: bool) ?RegionFitCap {
+    fn thumbnailSizeCap(self: Layout, region: geometry.Rect, should_limit: bool) ?RegionFitCap {
         if (!should_limit) return null;
-        const center: win32.POINT = .{ .x = @divTrunc(region.left + region.right, 2), .y = @divTrunc(region.top + region.bottom, 2) };
-        const scale = dpiToScale(monitors.dpiForMonitor(win32.nearestMonitor(center)));
+        const center: geometry.Point = .{ .x = @divTrunc(region.left + region.right, 2), .y = @divTrunc(region.top + region.bottom, 2) };
+        const scale = dpiToScale(monitors.dpiForMonitor(monitor_id.MonitorId.nearestTo(center)));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };
     }
 };
@@ -165,20 +168,20 @@ fn clampAxisWithWarn(value: *i32, min: i32, max: i32, axis: Axis, suffix: []cons
 const testing = std.testing;
 
 /// Wide enough for four 200px thumbnails a row at the default 10px start and spacing.
-const TEST_BOUNDS: win32.RECT = .{ .left = 0, .top = 0, .right = 1000, .bottom = 800 };
+const TEST_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 1000, .bottom = 800 };
 const TEST_WIDTH = 200;
 const TEST_HEIGHT = 100;
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.getDefaultsWithProfile(testing.allocator, "Test");
+    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
 }
 
 fn savePosition(config: *config_mod.Config, character_name: []const u8, x: i32, y: i32) !void {
-    (try config.getOrCreateCharacter(character_name)).position = .{ .x = x, .y = y };
+    (try config.findOrCreateCharacter(character_name)).position = .{ .x = x, .y = y };
 }
 
-fn spawnAt(config: *const config_mod.Config, names: []const []const u8, character_name: []const u8, index: usize, bounds: win32.RECT) config_mod.Position {
-    const layout: Layout = .{ .config = config, .names = names };
+fn spawnAt(config: *const config_mod.Config, names: []const []const u8, character_name: []const u8, index: usize, bounds: geometry.Rect) config_mod.Position {
+    const layout: Layout = .{ .config = config, .names = names, .desktop = bounds };
     return layout.calculateThumbnailPosition(character_name, TEST_WIDTH, TEST_HEIGHT, index, bounds, 1.0);
 }
 
@@ -186,7 +189,7 @@ test "a saved position wins over the spawn row, and isn't scaled" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "Saved", 500, 600);
-    const layout: Layout = .{ .config = &config, .names = &.{} };
+    const layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
     const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, TEST_BOUNDS, 2.0);
     try testing.expectEqual(500, position.x);
     try testing.expectEqual(600, position.y);
@@ -232,7 +235,7 @@ test "the spawn row wraps once it runs out of width" {
 test "a spawn spot past the screen's bottom is clamped back near it" {
     var config = try testConfig();
     defer config.deinit();
-    const short: win32.RECT = .{ .left = 0, .top = 0, .right = 1000, .bottom = 150 };
+    const short: geometry.Rect = .{ .left = 0, .top = 0, .right = 1000, .bottom = 150 };
     const names = [_][]const u8{ "A", "B", "C", "D", "E" };
     const position = spawnAt(&config, &names, "E", 4, short);
     try testing.expectEqual(short.bottom - TEST_HEIGHT + 50, position.y);
@@ -241,7 +244,7 @@ test "a spawn spot past the screen's bottom is clamped back near it" {
 test "the spawn row starts relative to the chosen monitor" {
     var config = try testConfig();
     defer config.deinit();
-    const second_monitor: win32.RECT = .{ .left = 1920, .top = 0, .right = 2920, .bottom = 800 };
+    const second_monitor: geometry.Rect = .{ .left = 1920, .top = 0, .right = 2920, .bottom = 800 };
     const position = spawnAt(&config, &.{}, "First", 0, second_monitor);
     try testing.expectEqual(1930, position.x);
     try testing.expectEqual(10, position.y);

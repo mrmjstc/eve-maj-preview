@@ -1,7 +1,7 @@
 //! The "Update Available!" prompt and its Update Now, shown when the window opens if the app's update check found a newer release, or from About's link or the tray; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
+const shell = @import("../../platform/shell.zig");
 const update = @import("../../update.zig");
 const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
@@ -61,7 +61,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     _ = try line.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("A new version is available:"), .style = &style.modal_text_inline });
     if (try widgets.link(context, .src(@src()), found.version)) {
-        if (!win32.shellOpenUrl(found.page_url)) slog.warn("Failed to open '{s}' in the browser", .{found.page_url});
+        shell.openUrl(found.page_url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ found.page_url, err });
     }
     try line.close(context);
     if (found.notes) |notes| {

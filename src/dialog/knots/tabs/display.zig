@@ -1,6 +1,5 @@
 //! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, and system colours; main thread only.
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
@@ -60,7 +59,7 @@ pub const Kept = struct {
 
 /// The view mode's previews, side by side in Both, which form pins above the tab's scrolling sections.
 pub fn showPinnedPreviews(window: *Window, context: *ui.Frame) !void {
-    const view_mode = window.session.profile().ptr.display.view_mode;
+    const view_mode = window.session.profile().target.display.view_mode;
     if (!view_mode.showsThumbnails() and !view_mode.showsClientList()) return;
     const strip = Rect{ .key = .src(@src()), .style = &style.pinned_previews };
     _ = try strip.open(context);
@@ -147,18 +146,15 @@ fn currentRatio(width: i32, height: i32) usize {
 
 /// The first open, non-minimized client's game-area ratio.
 fn clientRatio(window: *Window) ?f32 {
-    const scout_ptr = window.session.appContext().scout;
-    for (scout_ptr.getWindows()) |client| {
+    const scout = window.session.appContext().scout;
+    for (scout.eveWindows()) |client| {
         // A minimized window's client area reads as 0x0.
-        if (!client.is_eve_client or win32.isWindowIconic(client.hwnd)) continue;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetClientRect(client.hwnd, &rect))) {
-            slog.debug("Failed to read a client's size to match its shape: error {d}", .{win32.GetLastError()});
+        if (!client.is_eve_client or client.window.isMinimized()) continue;
+        const size = client.window.clientSize() orelse {
+            slog.debug("Failed to read a client's size to match its shape", .{});
             continue;
-        }
-        const width = rect.right - rect.left;
-        const height = rect.bottom - rect.top;
-        if (width > 0 and height > 0) return @as(f32, @floatFromInt(width)) / @as(f32, @floatFromInt(height));
+        };
+        if (size.width > 0 and size.height > 0) return @as(f32, @floatFromInt(size.width)) / @as(f32, @floatFromInt(size.height));
     }
     return null;
 }
@@ -213,7 +209,7 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     // Unique colours replace it per character.
     const color = try widgets.openInlineGroup(context, .str("knots.border.color:" ++ fields.label), !is_color_overridden);
     if (comptime @FieldType(config.Thumbnail, fields.color_field) == ?u32) {
-        try window.bind.optionalColorBox(context, thumbnail, fields.color_field, window.session.profile().ptr.accent_color);
+        try window.bind.optionalColorBox(context, thumbnail, fields.color_field, window.session.profile().target.accent_color);
     } else {
         try window.bind.colorBox(context, thumbnail, fields.color_field);
     }

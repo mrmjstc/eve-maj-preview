@@ -1,12 +1,12 @@
 //! Where a few regions' systems, gates and name labels go inside a pixel area, on CCP's flattened map; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
-const box_mod = @import("../util/box.zig");
 
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
-pub const Box = box_mod.Box;
+const Rect = geometry.Rect;
 
 /// The most regions shown at once, as names stop fitting past it.
 pub const MAX_REGIONS = 4;
@@ -111,7 +111,7 @@ pub const View = struct {
     }
 
     /// Scaled by `factor`, keeping the map's point under `x`,`y` where it is.
-    pub fn zoomedAt(self: View, area: Box, x: i32, y: i32, factor: f32) View {
+    pub fn zoomedAt(self: View, area: Rect, x: i32, y: i32, factor: f32) View {
         const zoom = std.math.clamp(self.zoom * factor, 1, MAX_ZOOM);
         const from_center_x = @as(f32, @floatFromInt(x)) - centerOf(area.left, area.right);
         const from_center_y = @as(f32, @floatFromInt(y)) - centerOf(area.top, area.bottom);
@@ -124,15 +124,15 @@ pub const View = struct {
         return zoomed.clamped(area);
     }
 
-    pub fn panned(self: View, area: Box, delta_x: f32, delta_y: f32) View {
+    pub fn panned(self: View, area: Rect, delta_x: f32, delta_y: f32) View {
         const moved: View = .{ .zoom = self.zoom, .pan_x = self.pan_x + delta_x, .pan_y = self.pan_y + delta_y };
         return moved.clamped(area);
     }
 
     /// So the map's edge can't pass the middle of the area, which leaves half the area to pan at full fit.
-    fn clamped(self: View, area: Box) View {
-        const reach_x = @as(f32, @floatFromInt(area.right - area.left)) * self.zoom / 2;
-        const reach_y = @as(f32, @floatFromInt(area.bottom - area.top)) * self.zoom / 2;
+    fn clamped(self: View, area: Rect) View {
+        const reach_x = @as(f32, @floatFromInt(area.width())) * self.zoom / 2;
+        const reach_y = @as(f32, @floatFromInt(area.height())) * self.zoom / 2;
         return .{ .zoom = self.zoom, .pan_x = std.math.clamp(self.pan_x, -reach_x, reach_x), .pan_y = std.math.clamp(self.pan_y, -reach_y, reach_y) };
     }
 };
@@ -203,7 +203,7 @@ pub const Node = struct {
     x: i32,
     y: i32,
     /// Null when no spot was free, which leaves the name to the hover tooltip.
-    label: ?Box = null,
+    label: ?Rect = null,
 };
 
 /// A pixel on the area.
@@ -230,32 +230,32 @@ pub const LabelSizes = struct {
 
 /// The boxes names must keep clear of, inside the area they must keep to.
 pub const Claims = struct {
-    area: Box,
+    area: Rect,
     /// Borrows the caller's buffer; the first `count` are taken.
-    boxes: []Box,
+    boxes: []Rect,
     count: usize = 0,
 
-    pub fn add(self: *Claims, box: Box) void {
+    pub fn add(self: *Claims, box: Rect) void {
         self.boxes[self.count] = box;
         self.count += 1;
     }
 
-    pub fn taken(self: *const Claims) []const Box {
+    pub fn taken(self: *const Claims) []const Rect {
         return self.boxes[0..self.count];
     }
 
     /// Takes the first free spot around `x`,`y` at `clearance` from it; null when none is free or inside `area`.
-    pub fn claim(self: *Claims, x: i32, y: i32, width: i32, line_height: i32, clearance: i32) ?Box {
+    pub fn claim(self: *Claims, x: i32, y: i32, width: i32, line_height: i32, clearance: i32) ?Rect {
         const half_width = @divTrunc(width, 2);
         const half_height = @divTrunc(line_height, 2);
-        const spots = [_]Box{
+        const spots = [_]Rect{
             .{ .left = x - half_width, .top = y + clearance, .right = x - half_width + width, .bottom = y + clearance + line_height },
             .{ .left = x - half_width, .top = y - clearance - line_height, .right = x - half_width + width, .bottom = y - clearance },
             .{ .left = x + clearance + EXIT_LABEL_GAP, .top = y - half_height, .right = x + clearance + EXIT_LABEL_GAP + width, .bottom = y - half_height + line_height },
             .{ .left = x - clearance - EXIT_LABEL_GAP - width, .top = y - half_height, .right = x - clearance - EXIT_LABEL_GAP, .bottom = y - half_height + line_height },
         };
         for (spots) |spot| {
-            const padded: Box = .{ .left = spot.left - LABEL_SIDE_GAP, .top = spot.top, .right = spot.right + LABEL_SIDE_GAP, .bottom = spot.bottom };
+            const padded: Rect = .{ .left = spot.left - LABEL_SIDE_GAP, .top = spot.top, .right = spot.right + LABEL_SIDE_GAP, .bottom = spot.bottom };
             if (!self.area.contains(spot) or padded.overlapsAny(self.taken())) continue;
             self.add(padded);
             return spot;
@@ -274,7 +274,7 @@ const RegionLabelSpot = struct {
     const Side = enum { above, below, inside_top, inside_bottom };
     const Alignment = enum { center, start, end };
 
-    fn place(self: RegionLabelSpot, around: Box, width: i32, line_height: i32) Box {
+    fn place(self: RegionLabelSpot, around: Rect, width: i32, line_height: i32) Rect {
         const left = switch (self.alignment) {
             .center => @divTrunc(around.left + around.right - width, 2),
             .start => around.left,
@@ -286,7 +286,7 @@ const RegionLabelSpot = struct {
             .inside_top => around.top + REGION_LABEL_GAP,
             .inside_bottom => around.bottom - REGION_LABEL_GAP - line_height,
         };
-        return .{ .left = left, .top = top, .right = left + width, .bottom = top + line_height };
+        return .fromSized(.{ .left = left, .top = top, .width = width, .height = line_height });
     }
 };
 
@@ -307,7 +307,7 @@ pub const Exit = struct {
     x: i32,
     y: i32,
     /// Null when no spot was free.
-    label: ?Box = null,
+    label: ?Rect = null,
 };
 
 /// Where a portal leads: a wormhole hub, which isn't on the map, or the far end of an Ansiblex gate, which isn't shown.
@@ -338,7 +338,7 @@ pub const Portal = struct {
     x: i32 = 0,
     y: i32 = 0,
     /// Null when no spot was free.
-    label: ?Box = null,
+    label: ?Rect = null,
 };
 
 /// A system with a way to `target`, for setPortals.
@@ -353,10 +353,10 @@ pub const Layout = struct {
     /// How far each region's diagram moved from CCP's place for it, by its place in `regions`.
     offsets: [MAX_REGIONS]MapPoint = @splat(.{ .x = 0, .y = 0 }),
     /// Around each region's systems, by its place in `regions`.
-    region_areas: [MAX_REGIONS]Box = undefined,
+    region_areas: [MAX_REGIONS]Rect = undefined,
     /// Each region's name, by its place in `regions`; null until placeRegionLabels, while one region shows, or with no room.
-    region_labels: [MAX_REGIONS]?Box = @splat(null),
-    area: Box = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    region_labels: [MAX_REGIONS]?Rect = @splat(null),
+    area: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     /// Only `build` honours it, and a system zoomed off the area stays in `nodes`, with no label.
     view: View = .{},
     nodes: [MAX_NODES]Node = undefined,
@@ -386,7 +386,7 @@ pub const Layout = struct {
     node_index: [universe.SYSTEM_COUNT]u16 = @splat(NO_NODE),
 
     /// `regions` holds at least one; labels stay unplaced until placeLabels, and gates past the limits are left out, which a test rules out for today's map.
-    pub fn build(self: *Layout, regions: Regions, area: Box) void {
+    pub fn build(self: *Layout, regions: Regions, area: Rect) void {
         if (!self.hasGathered(regions)) self.gather(regions);
         self.region_labels = @splat(null);
         self.area = area;
@@ -470,7 +470,7 @@ pub const Layout = struct {
     pub fn portalLabelAt(self: *const Layout, x: i32, y: i32) ?PortalIndex {
         for (self.portals[0..self.portal_count], 0..) |portal, index| {
             const label = portal.label orelse continue;
-            if (chipBox(label).containsPoint(x, y)) return .fromInt(index);
+            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
         }
         return null;
     }
@@ -486,7 +486,7 @@ pub const Layout = struct {
     }
 
     /// Lays out only the gates among `systems`, which mustn't be empty: those in the first system's region become nodes, in order, and the rest become exits.
-    pub fn buildAround(self: *Layout, systems: []const SystemIndex, area: Box) void {
+    pub fn buildAround(self: *Layout, systems: []const SystemIndex, area: Rect) void {
         self.clearNodes();
         self.gathered = null;
         self.regions = .one(universe.systemInfo(systems[0]).region);
@@ -517,8 +517,8 @@ pub const Layout = struct {
 
     /// Greedily, the most connected systems first, then exits and portals, `clearance` from their systems, inside `label_area`.
     /// `covered`: what floats over the map; only the first MAX_COVERED count.
-    pub fn placeLabels(self: *Layout, label_area: Box, covered: []const Box, sizes: LabelSizes, line_height: i32, clearance: i32) void {
-        var taken: [TAKEN_CAPACITY]Box = undefined;
+    pub fn placeLabels(self: *Layout, label_area: Rect, covered: []const Rect, sizes: LabelSizes, line_height: i32, clearance: i32) void {
+        var taken: [TAKEN_CAPACITY]Rect = undefined;
         var claims: Claims = .{ .area = label_area, .boxes = &taken };
         takeCovered(&claims, covered);
         self.takeMarkers(&claims);
@@ -532,9 +532,9 @@ pub const Layout = struct {
     /// After placeLabels, while several regions show: by each region, the first clear spot inside `label_area`, else the least crowded.
     /// `covered`: kept clear of, like the systems, names, exits and gates.
     /// `widths`: by place in `regions`.
-    pub fn placeRegionLabels(self: *Layout, label_area: Box, covered: []const Box, widths: []const i32, line_height: i32) void {
+    pub fn placeRegionLabels(self: *Layout, label_area: Rect, covered: []const Rect, widths: []const i32, line_height: i32) void {
         if (self.regions.count < 2) return;
-        var taken: [TAKEN_CAPACITY + MAX_REGIONS]Box = undefined;
+        var taken: [TAKEN_CAPACITY + MAX_REGIONS]Rect = undefined;
         var claims: Claims = .{ .area = label_area, .boxes = &taken };
         takeCovered(&claims, covered);
         self.takeMarkers(&claims);
@@ -554,8 +554,8 @@ pub const Layout = struct {
     }
 
     /// Null when no spot lies inside `label_area`.
-    fn leastCrowdedSpot(self: *const Layout, label_area: Box, around: Box, width: i32, line_height: i32, taken: []const Box) ?Box {
-        var best: ?Box = null;
+    fn leastCrowdedSpot(self: *const Layout, label_area: Rect, around: Rect, width: i32, line_height: i32, taken: []const Rect) ?Rect {
+        var best: ?Rect = null;
         var best_crowding: usize = std.math.maxInt(usize);
         for (REGION_LABEL_SPOTS) |spot| {
             const box = spot.place(around, width, line_height);
@@ -570,7 +570,7 @@ pub const Layout = struct {
     }
 
     /// What `box` touches, each of `taken` at COVERING_COST and each gate at one, counted up to `limit`, past which it can't win.
-    fn crowdingAt(self: *const Layout, box: Box, taken: []const Box, limit: usize) usize {
+    fn crowdingAt(self: *const Layout, box: Rect, taken: []const Rect, limit: usize) usize {
         var count: usize = 0;
         for (taken) |other| {
             if (box.overlaps(other)) count += COVERING_COST;
@@ -586,7 +586,7 @@ pub const Layout = struct {
             const second = self.nodes[edge.second_index.toInt()];
             // A curve strays at most half its bend off the line, and a pixel more in rounding.
             const stray: i32 = @as(i32, @intFromFloat(@ceil(@abs(edge.bend) / 2))) + 1;
-            const reach: Box = .{
+            const reach: Rect = .{
                 .left = @min(first.x, second.x) - stray,
                 .top = @min(first.y, second.y) - stray,
                 .right = @max(first.x, second.x) + stray,
@@ -606,7 +606,7 @@ pub const Layout = struct {
 
     /// Like placeLabels within the map's fit area, first come first served in `order`; a node left out gets no label.
     pub fn placeLabelsInOrder(self: *Layout, order: []const NodeIndex, node_widths: []const i32, exit_widths: []const i32, line_height: i32) void {
-        var taken: [TAKEN_CAPACITY]Box = undefined;
+        var taken: [TAKEN_CAPACITY]Rect = undefined;
         var claims: Claims = .{ .area = self.area, .boxes = &taken };
         self.takeMarkers(&claims);
         self.labelNodes(&claims, order, .{ .nodes = node_widths }, line_height, NODE_CLEARANCE);
@@ -623,7 +623,7 @@ pub const Layout = struct {
     pub fn labelAt(self: *const Layout, x: i32, y: i32) ?NodeIndex {
         for (self.nodes[0..self.node_count], 0..) |node, index| {
             const label = node.label orelse continue;
-            if (label.containsPoint(x, y)) return .fromInt(index);
+            if (label.containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
         }
         return null;
     }
@@ -632,7 +632,7 @@ pub const Layout = struct {
     pub fn exitLabelAt(self: *const Layout, x: i32, y: i32) ?ExitIndex {
         for (self.exits[0..self.exit_count], 0..) |exit, index| {
             const label = exit.label orelse continue;
-            if (chipBox(label).containsPoint(x, y)) return .fromInt(index);
+            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
         }
         return null;
     }
@@ -641,7 +641,7 @@ pub const Layout = struct {
     pub fn regionNear(self: *const Layout, x: i32, y: i32) ?RegionIndex {
         for (self.region_labels[0..self.regions.count], self.regions.slice()) |region_label, region| {
             const label = region_label orelse continue;
-            if (label.containsPoint(x, y)) return region;
+            if (label.containsPoint(.{ .x = x, .y = y })) return region;
         }
         var nearest: ?RegionIndex = null;
         var nearest_distance: i64 = std.math.maxInt(i64);
@@ -896,9 +896,9 @@ const Bounds = struct {
     }
 
     /// Keeps the map's proportions, centred; a lone system sits in the middle.
-    fn fitTo(self: Bounds, area: Box) Fit {
-        const room_x: f32 = @floatFromInt(@max(1, area.right - area.left - 2 * MARGIN));
-        const room_y: f32 = @floatFromInt(@max(1, area.bottom - area.top - 2 * MARGIN));
+    fn fitTo(self: Bounds, area: Rect) Fit {
+        const room_x: f32 = @floatFromInt(@max(1, area.width() - 2 * MARGIN));
+        const room_y: f32 = @floatFromInt(@max(1, area.height() - 2 * MARGIN));
         const span_x: f32 = @floatFromInt(self.max_x - self.min_x);
         const span_y: f32 = @floatFromInt(self.max_y - self.min_y);
         const scale_x = if (span_x > 0) room_x / span_x else std.math.inf(f32);
@@ -909,8 +909,8 @@ const Bounds = struct {
             .scale = scale,
             .origin_x = self.min_x,
             .origin_y = self.min_y,
-            .left = @as(f32, @floatFromInt(area.left)) + (@as(f32, @floatFromInt(area.right - area.left)) - span_x * scale) / 2,
-            .top = @as(f32, @floatFromInt(area.top)) + (@as(f32, @floatFromInt(area.bottom - area.top)) - span_y * scale) / 2,
+            .left = @as(f32, @floatFromInt(area.left)) + (@as(f32, @floatFromInt(area.width())) - span_x * scale) / 2,
+            .top = @as(f32, @floatFromInt(area.top)) + (@as(f32, @floatFromInt(area.height())) - span_y * scale) / 2,
             .center_x = centerOf(area.left, area.right),
             .center_y = centerOf(area.top, area.bottom),
         };
@@ -938,7 +938,7 @@ const Fit = struct {
         return @intFromFloat(@round(self.center_y + (fitted - self.center_y) * self.view.zoom + self.view.pan_y));
     }
 
-    fn boxOf(self: Fit, bounds: Bounds) Box {
+    fn boxOf(self: Fit, bounds: Bounds) Rect {
         return .{
             .left = self.pixelX(bounds.min_x),
             .top = self.pixelY(bounds.min_y),
@@ -949,7 +949,7 @@ const Fit = struct {
 };
 
 /// A name's padded box: a client tag's chip, or the room a system's or exit's name keeps.
-pub fn chipBox(label: Box) Box {
+pub fn chipBox(label: Rect) Rect {
     return .{
         .left = label.left - CHIP_PADDING_X,
         .top = label.top - CHIP_PADDING_Y,
@@ -1015,12 +1015,12 @@ fn centerOf(low: i32, high: i32) f32 {
     return @as(f32, @floatFromInt(low + high)) / 2;
 }
 
-fn markerBox(x: i32, y: i32) Box {
+fn markerBox(x: i32, y: i32) Rect {
     return .{ .left = x - NODE_CLEARANCE, .top = y - NODE_CLEARANCE, .right = x + NODE_CLEARANCE, .bottom = y + NODE_CLEARANCE };
 }
 
 /// The first MAX_COVERED of `covered`.
-fn takeCovered(claims: *Claims, covered: []const Box) void {
+fn takeCovered(claims: *Claims, covered: []const Rect) void {
     for (covered[0..@min(covered.len, MAX_COVERED)]) |box| claims.add(box);
 }
 
@@ -1046,7 +1046,7 @@ fn regionLabelSpots() [(2 * REGION_LABEL_STEPS + 2) * 3]RegionLabelSpot {
 }
 
 /// Whether the segment touches `box`, by Liang-Barsky clipping.
-fn segmentCrosses(box: Box, from: PixelPoint, to: PixelPoint) bool {
+fn segmentCrosses(box: Rect, from: PixelPoint, to: PixelPoint) bool {
     const delta_x: f32 = @floatFromInt(to.x - from.x);
     const delta_y: f32 = @floatFromInt(to.y - from.y);
     // Each pair is how fast the segment heads out past one edge, and how far inside that edge it starts.
@@ -1128,7 +1128,7 @@ fn stepToward(info: universe.SystemInfo, other: universe.SystemInfo) Vector {
 
 const testing = std.testing;
 
-const TEST_AREA: Box = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
+const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 /// About a 10 px font's width for an average name.
 const TEST_LABEL_WIDTH = 36;
 const TEST_LINE_HEIGHT = 12;
@@ -1311,7 +1311,7 @@ test "a gate goes round the side that bends least when systems crowd the other" 
 }
 
 test "a segment crosses a box it passes through, and not one it misses" {
-    const box: Box = .{ .left = 10, .top = 10, .right = 20, .bottom = 20 };
+    const box: Rect = .{ .left = 10, .top = 10, .right = 20, .bottom = 20 };
     try testing.expect(segmentCrosses(box, .{ .x = 0, .y = 15 }, .{ .x = 30, .y = 15 }));
     try testing.expect(segmentCrosses(box, .{ .x = 12, .y = 12 }, .{ .x = 14, .y = 14 }));
     try testing.expect(!segmentCrosses(box, .{ .x = 0, .y = 0 }, .{ .x = 30, .y = 5 }));
@@ -1419,7 +1419,7 @@ test "a label's shape gives it more lines and more room from its system" {
     layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .node_shapes = &.{.{ .line_count = 2, .clearance = 30 }} }, TEST_LINE_HEIGHT, 20);
     const label = layout.nodes[0].label.?;
     try testing.expectEqual(layout.nodes[0].y + 30, label.top);
-    try testing.expectEqual(2 * TEST_LINE_HEIGHT, label.bottom - label.top);
+    try testing.expectEqual(2 * TEST_LINE_HEIGHT, label.height());
 }
 
 test "a label keeps clear of what covers the map" {

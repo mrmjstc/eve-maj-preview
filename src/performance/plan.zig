@@ -1,19 +1,12 @@
 //! What CPU priority and efficiency mode each EVE client gets; no I/O.
 const std = @import("std");
+const process_priority = @import("../platform/process_priority.zig");
+
+pub const Priority = process_priority.Priority;
+pub const Throttle = process_priority.Throttle;
 
 /// How long background clients wait after a focus change to be slowed, so rapid cycling never waits on it.
 pub const SETTLE_MS: u64 = 1500;
-
-pub const Priority = enum { below_normal, normal, above_normal };
-
-pub const Throttle = enum {
-    /// Windows decides, as for any process.
-    default,
-    /// Efficiency mode: lower clocks, or efficiency cores where the CPU has them.
-    efficient,
-    /// Never efficiency mode, even while minimized or covered.
-    never,
-};
 
 pub const Speed = struct {
     priority: Priority = .normal,

@@ -1,4 +1,4 @@
-//! The app's colours, sizes and fonts, shared by the GDI panels, the map's markers and the configuration window, whose dialog/knots/style.zig builds on them.
+//! The app's colours, sizes and fonts, shared by the panels, the map's markers and the configuration window, whose dialog/knots/style.zig builds on them.
 const std = @import("std");
 const fonts = @import("platform/fonts.zig");
 const types = @import("config/types.zig");
@@ -50,6 +50,8 @@ pub const TEXT: u32 = 0xFFE8E6E1;
 pub const TEXT_SECONDARY: u32 = 0xFFC4C0B6;
 pub const MUTED: u32 = 0xFF96948F;
 pub const HINT_TEXT: u32 = 0xFFBAB8B2;
+/// Translucent black behind the hints and labels drawn over the desktop.
+pub const HINT_BACKGROUND: u32 = 0xC8000000;
 pub const ERROR: u32 = 0xFFE05A4E;
 /// Actions that remove something, and a hovered close button.
 pub const DESTRUCTIVE: u32 = 0xFFD3673F;

@@ -27,7 +27,7 @@ const SPEED_LABELS = blk: {
 const Speed = struct { label: []const u8, rate: i8 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    if (!window.session.global().ptr.chatlog.enabled) {
+    if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     try system(window, context);
@@ -38,7 +38,7 @@ fn system(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("notifications");
     const section = try window.widgets.openSection(context, "Alerts", "Alerts for game events like fleet invites. Set each one up on Game Events.", &style.section);
     try window.bind.toggle(context, ref, "enabled", "Enable Alerts");
-    // Its placement and font are edited from its text on the Appearance tab's thumbnail preview.
+    // The alert text's placement and font are edited from the Alert part of the Appearance tab's thumbnail preview.
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
     try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long Suppress After Click, on each game event, holds back alerts for a character you click.");
@@ -78,7 +78,7 @@ fn testVoice(window: *Window) void {
         slog.warn("Failed to test the voice: the app isn't running", .{});
         return;
     };
-    notifier.testVoice(&window.session.profile().ptr.notifications);
+    notifier.testVoice(&window.session.profile().target.notifications);
 }
 
 /// Named steps rather than the raw rate; a rate saved between steps shows the nearest one until another is picked.

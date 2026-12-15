@@ -9,9 +9,10 @@ const color_mod = @import("../util/color.zig");
 const BORDER_WIDTH = .{ 1, 50 };
 /// How much of the border colour a blank_dims_border fill keeps over black.
 const BLANK_BORDER_PERCENT = 25;
-const TEXT_BG_COLOR = 0xE6000000;
+const TEXT_BG_COLOR = 0xCC000000;
+const TEXT_INSET = 5;
 
-/// Where a text sits until it's moved, which differs from text to text.
+/// Where a text sits until it's moved, which differs from text to text; TextStyle adds the edge inset.
 pub const TextPlacement = struct {
     position: types.TextPosition,
     offset_x: i32 = 0,
@@ -284,10 +285,11 @@ pub const Thumbnail = struct {
 
 /// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.
 pub fn TextStyle(comptime placement: TextPlacement) type {
+    const default_placement = inset(placement);
     return struct {
-        position: types.TextPosition = placement.position,
-        offset_x: i32 = placement.offset_x,
-        offset_y: i32 = placement.offset_y,
+        position: types.TextPosition = default_placement.position,
+        offset_x: i32 = default_placement.offset_x,
+        offset_y: i32 = default_placement.offset_y,
         font_name: []const u8 = types.DEFAULT_FONT,
         font_size: i32 = types.DEFAULT_FONT_SIZE,
         font_weight: types.FontWeight = .regular,
@@ -327,5 +329,24 @@ pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) t
         }
 
         pub const Wire = wire.Wire(Self);
+    };
+}
+
+/// Moves placement off the edges its position touches, keeping its own offset on top.
+fn inset(placement: TextPlacement) TextPlacement {
+    const delta_x: i32 = switch (placement.position) {
+        .top_left, .left_center, .bottom_left => TEXT_INSET,
+        .top_center, .center, .bottom_center => 0,
+        .top_right, .right_center, .bottom_right => -TEXT_INSET,
+    };
+    const delta_y: i32 = switch (placement.position) {
+        .top_left, .top_center, .top_right => TEXT_INSET,
+        .left_center, .center, .right_center => 0,
+        .bottom_left, .bottom_center, .bottom_right => -TEXT_INSET,
+    };
+    return .{
+        .position = placement.position,
+        .offset_x = placement.offset_x + delta_x,
+        .offset_y = placement.offset_y + delta_y,
     };
 }

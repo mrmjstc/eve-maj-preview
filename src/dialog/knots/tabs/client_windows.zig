@@ -1,6 +1,7 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the Windows taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const taskbar_list = @import("../../../platform/taskbar_list.zig");
 const positions = @import("../positions.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -39,7 +40,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try animation(window, context);
     try autoMinimize(window, context);
     try windowPosition(window, context);
-    try taskbar(window, context);
+    if (taskbar_list.IS_SUPPORTED) try taskbar(window, context);
     try focusProtection(window, context);
     if (!window.session.global().get("advanced_mode")) return;
     try scanning(window, context);
@@ -135,7 +136,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
 
 /// `saved_count` out of the profile's characters, e.g. "4 of 30 characters".
 fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
-    const total = window.session.profile().ptr.characters.items.len;
+    const total = window.session.profile().target.characters.items.len;
     const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
     const shown = try lang.format(context.arena(), format, .{ .saved = saved_count, .total = total });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
@@ -143,7 +144,7 @@ fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
 
 fn savedPositionCount(window: *Window) usize {
     var count: usize = 0;
-    for (window.session.profile().ptr.characters.items) |character| count += @intFromBool(character.window_position != null);
+    for (window.session.profile().target.characters.items) |character| count += @intFromBool(character.window_position != null);
     return count;
 }
 

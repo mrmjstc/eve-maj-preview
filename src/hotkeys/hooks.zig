@@ -1,56 +1,89 @@
-//! The keyboard and mouse hooks as one set of bindings: a key goes to the hook that sees it, and the rest to both.
+//! The registered hotkeys as one set of bindings: on Windows the keyboard and mouse hooks, a key going to the hook that sees it; on X11 the key grabs.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const vk = @import("../platform/virtual_keys.zig");
-const keyboard_hook = @import("keyboard_hook.zig");
-const mouse_hook = @import("mouse_hook.zig");
-const hook_bindings = @import("hook_bindings.zig");
+const builtin = @import("builtin");
+const mailbox_mod = @import("../platform/mailbox.zig");
+const scout = @import("../clients/scout.zig");
 
-const HookBindings = hook_bindings.HookBindings;
+const Mailbox = mailbox_mod.Mailbox;
 
-/// Once at startup, before hook_thread.start.
+const impl = switch (builtin.os.tag) {
+    .windows => @import("windows.zig"),
+    .linux => @import("x11.zig"),
+    else => @compileError("Unsupported OS"),
+};
+
+/// For require-EVE-focus: lets keys through to the app in front while EVE isn't; one per hotkey manager.
+pub const FocusSync = struct {
+    impl: impl.FocusSync = .{},
+
+    /// Per tick and at each focus change; `exempt_id`'s binding works anywhere, so suspend can be undone outside EVE.
+    pub fn sync(self: *FocusSync, is_required: bool, exempt_id: c_int, windows: []const scout.EveWindow) void {
+        self.impl.sync(is_required, exempt_id, windows);
+    }
+};
+
+/// Once at startup, before hook_thread.start; `allocator` must outlive deinit.
 pub fn setAllocator(allocator: std.mem.Allocator) void {
-    keyboard_hook.bindings().setAllocator(allocator);
-    mouse_hook.bindings().setAllocator(allocator);
+    impl.setAllocator(allocator);
 }
 
-/// The hook that sees `combined_vk` re-posts a match to `target_hwnd` as WM_HOTKEY, installing itself on its first binding; logs its own failure.
-pub fn register(target_hwnd: win32.HWND, combined_vk: u32, id: c_int) !void {
-    try bindingsFor(combined_vk).register(target_hwnd, combined_vk, id);
+/// Posts the combo's matches to `mailbox` as hotkey events; logs its own failure.
+pub fn register(mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
+    try impl.register(mailbox, combined_vk, id);
 }
 
 pub fn unregister(combined_vk: u32) void {
-    bindingsFor(combined_vk).unregister(combined_vk);
+    impl.unregister(combined_vk);
 }
 
 pub fn setExactModifiers(is_exact: bool) void {
-    keyboard_hook.bindings().setExactModifiers(is_exact);
-    mouse_hook.bindings().setExactModifiers(is_exact);
+    impl.setExactModifiers(is_exact);
 }
 
 /// Safe to call even if nothing was ever registered.
 pub fn unregisterAll() void {
-    mouse_hook.bindings().unregisterAll();
-    keyboard_hook.bindings().unregisterAll();
+    impl.unregisterAll();
 }
 
-/// Pair with releaseHold: keeps the installed hooks while bindings are swapped, since removing one forgets the keys still held.
+/// Pair with releaseHold: keeps Windows' hooks installed while bindings are swapped, since removing one forgets the keys still held.
 pub fn hold() void {
-    mouse_hook.bindings().hold();
-    keyboard_hook.bindings().hold();
+    impl.hold();
 }
 
 pub fn releaseHold() void {
-    mouse_hook.bindings().releaseHold();
-    keyboard_hook.bindings().releaseHold();
+    impl.releaseHold();
 }
 
 /// Call only once at true process shutdown, before hook_thread.stop, never from a reload path that may register() again.
 pub fn deinit() void {
-    mouse_hook.bindings().deinit();
-    keyboard_hook.bindings().deinit();
+    impl.deinit();
 }
 
-fn bindingsFor(combined_vk: u32) *HookBindings {
-    return if (vk.isMouseHookVk(vk.extractVk(combined_vk))) mouse_hook.bindings() else keyboard_hook.bindings();
+/// Main thread, per tick: logs the presses Windows' hook thread couldn't pass on since the last call.
+pub fn logFailedPosts() void {
+    impl.logFailedPosts();
+}
+
+/// Given each combo Windows' keyboard hook captures while the configuration window records, or null to stop.
+pub fn setKeyCapturedHandler(handler: ?*const fn (combo: u32) void) void {
+    impl.setKeyCapturedHandler(handler);
+}
+
+/// From the main loop's key_captured event, which only Windows' keyboard hook posts.
+pub fn onKeyCaptured(combo: u32) void {
+    impl.onKeyCaptured(combo);
+}
+
+/// Keeps Windows' keyboard hook installed while the configuration window records, reporting the combos it would otherwise act on first to `mailbox`.
+pub fn armKeyCapture(mailbox: Mailbox) void {
+    impl.armKeyCapture(mailbox);
+}
+
+pub fn disarmKeyCapture() void {
+    impl.disarmKeyCapture();
+}
+
+/// When the latest key press reached a window, in the low-level hook's 32-bit tick count; 0 before any, and always on X11.
+pub fn lastPassedPressMs() u32 {
+    return impl.lastPassedPressMs();
 }

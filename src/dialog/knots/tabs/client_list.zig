@@ -180,7 +180,7 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const list_view = window.session.profile().child("list_view");
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
@@ -200,7 +200,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 /// The panel's preview, which form pins above the Appearance tab's scrolling sections.
 pub fn showPinned(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
     _ = try card.open(context);
     var bench = try panel_preview.Bench.open(context, PINNED_KEY);
@@ -650,7 +650,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
             const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_active_colors"));
-            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().ptr.accent_color);
+            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().target.accent_color);
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
@@ -718,8 +718,8 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
 
 /// What else has to be on for the part's text to show, as the Text Overlays preview says.
 fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
-    const profile = window.session.profile().ptr;
-    const is_monitoring = window.session.global().ptr.chatlog.enabled;
+    const profile = window.session.profile().target;
+    const is_monitoring = window.session.global().target.chatlog.enabled;
     const needs_chatlog = switch (part) {
         .panel, .active, .names, .notifications => false,
         .systems, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .totals => true,

@@ -1,6 +1,6 @@
 //! The logged-in clients the Map Panel marks, and who's in which system and region; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
+const window_id = @import("../../platform/window_id.zig");
 const universe = @import("../../map/universe.zig");
 
 const RegionIndex = universe.RegionIndex;
@@ -12,7 +12,7 @@ pub const MAX_MARKS = 64;
 /// A logged-in client on the map.
 pub const Mark = struct {
     system: SystemIndex,
-    source_hwnd: win32.HWND,
+    source_window: window_id.WindowId,
     /// Borrows from the roster, so it's only good until the next tick; rebuilt each render.
     character_name: []const u8,
     color: u32,
@@ -98,7 +98,7 @@ const testing = std.testing;
 fn testMark(system_name: []const u8, character_name: []const u8, is_active: bool) Mark {
     return .{
         .system = universe.findSystem(system_name).?,
-        .source_hwnd = @ptrFromInt(0x1000),
+        .source_window = .fromInt(0x1000),
         .character_name = character_name,
         .color = 0,
         .is_active = is_active,

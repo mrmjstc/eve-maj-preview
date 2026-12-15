@@ -94,12 +94,15 @@ pub const CONTROL_HEIGHT = 28;
 const RADIUS = 6;
 /// A tag's, swatch's or small mark's corners.
 const SMALL_RADIUS = 3;
+/// The window's own corners, where it draws its frame.
+pub const WINDOW_RADIUS = 8;
 
 // The GDI panels' palette restates these in its own types, so they're checked rather than shared.
 comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
     std.debug.assert(SMALL_RADIUS == palette.SMALL_RADIUS);
+    std.debug.assert(WINDOW_RADIUS == palette.WINDOW_RADIUS);
     std.debug.assert(HEADER_HEIGHT == palette.TITLE_BAR_HEIGHT);
     std.debug.assert(CAPTION_BUTTON_WIDTH == palette.CAPTION_BUTTON_WIDTH);
 }

@@ -1,7 +1,7 @@
 //! The configuration window's About tab: wordmark, version and links, credits and licences; main thread only.
 const ui = @import("ui");
 const build_options = @import("build_options");
-const win32 = @import("../../../platform/win32.zig");
+const shell = @import("../../../platform/shell.zig");
 const update = @import("../../../update.zig");
 const update_notice = @import("../update_notice.zig");
 const style = @import("../style.zig");
@@ -71,7 +71,7 @@ fn links(context: *ui.Frame, comptime label: []const u8, entries: []const Link, 
             try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.about.fact.separator:" ++ label).indexed(index), .content = "·", .style = &style.hint_plain });
         }
         if (try widgets.link(context, ui.Key.str("knots.about.fact.link:" ++ label).indexed(index), entry.label)) {
-            if (!win32.shellOpenUrl(entry.url)) slog.warn("Failed to open '{s}' in the browser", .{entry.url});
+            shell.openUrl(entry.url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ entry.url, err });
         }
     }
     if (note) |content| {
@@ -87,8 +87,8 @@ fn versionFact(window: *Window, context: *ui.Frame) !void {
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Version:"), .style = &style.fact_label });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = build_options.version, .style = &style.hint_plain });
-    var buf: [VERSION_TEXT_MAX]u8 = undefined;
-    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buf)) |version| {
+    var buffer: [VERSION_TEXT_MAX]u8 = undefined;
+    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buffer)) |version| {
         const label = try lang.format(context.arena(), "{version} available", .{ .version = version });
         if (try widgets.link(context, .src(@src()), label)) {
             update_notice.openIfAvailable(window);

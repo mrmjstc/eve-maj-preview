@@ -7,7 +7,7 @@ const slog = log.Scoped("config");
 
 pub const PROFILES_DIR = "profiles";
 pub const DEFAULT_PROFILE = "default.json";
-pub const GLOBAL_SETTINGS_FILE = "profiles/global.settings.json";
+pub const GLOBAL_SETTINGS_FILE = PROFILES_DIR ++ "/global.settings.json";
 /// The most readSettingsFile reads, so saves refuse anything this size or more, which wouldn't load again.
 pub const MAX_CONFIG_FILE_SIZE: u64 = 300 * 1024;
 /// A locked file is often freed within moments, e.g. once an antivirus scan or sync lets go of it.
@@ -35,6 +35,17 @@ const LEGACY_FILES = [_]struct { from: []const u8, to: []const u8 }{
     .{ .from = "character_ids.json", .to = CHARACTER_IDS_FILE },
 };
 
+/// What moveAppFolders did, for the caller to log once the working directory, and so the log's, is settled.
+pub const FolderMove = union(enum) {
+    /// The new folder already had profiles, or the old one had none.
+    none,
+    moved,
+    /// The profiles couldn't move, so nothing did.
+    failed: anyerror,
+    /// The profiles moved, but `folder` stayed behind.
+    partly_moved: struct { folder: []const u8, err: anyerror },
+};
+
 var g_environ_map: ?*const std.process.Environ.Map = null;
 
 /// Call once before anything that reads environment variables.
@@ -53,7 +64,7 @@ pub fn environmentVariable(name: []const u8) ?[]const u8 {
     return environ_map.get(name);
 }
 
-/// Into DATA_DIR and log.LOG_DIR, never replacing a file; call once the cwd is the exe folder, before anything logs.
+/// Into DATA_DIR and log.LOG_DIR, never replacing a file; call once the cwd is the app's folder, before anything logs.
 pub fn migrateLegacyLayout(io: std.Io) void {
     const cwd = std.Io.Dir.cwd();
     for ([_][]const u8{ DATA_DIR, log.LOG_DIR }) |dir| {
@@ -86,6 +97,17 @@ pub fn migrateLegacyLayout(io: std.Io) void {
         };
         slog.info("Moved '{s}' to '{s}'", .{ file.from, file.to });
     }
+}
+
+/// The profiles, data and logs from `from` into `to`, profiles first, unless `to` already has profiles; doesn't log.
+pub fn moveAppFolders(io: std.Io, from: std.Io.Dir, to: std.Io.Dir) FolderMove {
+    if (isPresent(io, to, PROFILES_DIR) or !isPresent(io, from, PROFILES_DIR)) return .none;
+    from.rename(PROFILES_DIR, to, PROFILES_DIR, io) catch |err| return .{ .failed = err };
+    for ([_][]const u8{ DATA_DIR, log.LOG_DIR }) |folder| {
+        if (!isPresent(io, from, folder)) continue;
+        from.rename(folder, to, folder, io) catch |err| return .{ .partly_moved = .{ .folder = folder, .err = err } };
+    }
+    return .moved;
 }
 
 /// Deletes the temp files a save cut short by the process ending left behind; call once this is the only instance, before anything saves.
@@ -180,6 +202,12 @@ pub fn expandEnvironmentVariables(allocator: std.mem.Allocator, path: []const u8
     }
 
     return result.toOwnedSlice(allocator);
+}
+
+/// One that can't be checked counts as there, so nothing is moved over it.
+fn isPresent(io: std.Io, dir: std.Io.Dir, name: []const u8) bool {
+    dir.access(io, name, .{}) catch |err| return err != error.FileNotFound;
+    return true;
 }
 
 /// A temp file atomic_file.write left for one of the app's file types, so no file of anyone else's matches.

@@ -1,10 +1,13 @@
 //! Downloading the found release, checking it against the signed checksums, and handing over to it.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const http_client = @import("../platform/http_client.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
+const detached_start = @import("../platform/detached_start.zig");
 const detached = @import("../util/detached.zig");
 const arguments = @import("../arguments.zig");
+const events = @import("../events.zig");
 const release = @import("release.zig");
+const os_release = @import("os_release.zig");
 const signature = @import("signature.zig");
 const swap = @import("swap.zig");
 const log = @import("../log.zig");
@@ -15,11 +18,10 @@ const Kind = release.Kind;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const slog = log.Scoped("update");
 
-/// Inno Setup's record of where the installer put the app, named for installer/eve-maj-preview.iss's app ID.
-const UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{250B696E-4677-48C1-B75B-F8B810155B6D}_is1";
-const INSTALL_PATH_VALUE = "Inno Setup: App Path";
+pub const detectKind = os_release.detectKind;
+
 /// installer/eve-maj-preview.iss waits for the app to exit, then starts it again for /relaunch=1.
-const INSTALLER_PARAMETERS = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /relaunch=1";
+const INSTALLER_ARGUMENTS = [_][:0]const u8{ "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1" };
 const PROGRESS_STEP_BYTES = 256 * 1024;
 const FILE_BUFFER_BYTES = 64 * 1024;
 
@@ -36,13 +38,12 @@ pub const Failure = enum(u8) {
     restart,
 };
 
-/// Posted to `hwnd` as `message`; carries no pointer.
+/// Posted to `mailbox` as knots commands, which carry no pointer.
 pub const Notify = struct {
-    hwnd: win32.HWND,
-    message: u32,
-    /// The wParam posted after each stage and every PROGRESS_STEP_BYTES.
+    mailbox: mailbox_mod.Mailbox,
+    /// Posted after each stage and every PROGRESS_STEP_BYTES.
     progress_command: usize,
-    /// The wParam posted once the new version is starting, so the app exits.
+    /// Posted once the new version is starting, so the app exits.
     ready_command: usize,
 };
 
@@ -159,24 +160,6 @@ const Download = struct {
     }
 };
 
-/// Installed when the installer's record points at this exe's folder; any other copy updates as a portable one.
-pub fn detectKind() Kind {
-    var executable_dir_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
-        slog.warn("Failed to find the exe's folder, so updating it as a portable copy: {}", .{err});
-        return .portable;
-    };
-    var install_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    var size: win32.DWORD = install_path_buf.len;
-    const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, UNINSTALL_KEY, INSTALL_PATH_VALUE, win32.RRF_RT_REG_SZ, null, &install_path_buf, &size);
-    if (result != win32.ERROR_SUCCESS) {
-        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read where the installer put the app, so updating as a portable copy: error {d}", .{result});
-        return .portable;
-    }
-    const install_path = std.mem.sliceTo(&install_path_buf, 0);
-    return if (release.isSameFolder(install_path, executable_dir)) .installed else .portable;
-}
-
 /// The install thread's entry point.
 fn run(install: *Install, job: *Job) void {
     defer job.destroy();
@@ -196,8 +179,8 @@ fn handOver(install: *Install, job: *Job) ?Failure {
     const io = job.io;
     const arena = job.arena.allocator();
     const asset = job.files.asset;
-    var executable_path_buf: [Dir.max_path_bytes]u8 = undefined;
-    const executable_path = win32.selfExecutablePath(&executable_path_buf) catch |err| {
+    var executable_path_buffer: [Dir.max_path_bytes]u8 = undefined;
+    const executable_path = swap.selfExecutablePath(io, &executable_path_buffer) catch |err| {
         slog.err("Failed to find the exe to update: {}", .{err});
         return .install;
     };
@@ -248,12 +231,12 @@ fn handOver(install: *Install, job: *Job) ?Failure {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
             return .install;
         },
-        .portable => {
+        .portable, .linux_archive => {
             swap.apply(io, arena, executable_dir, staging, asset.name, executable_path) catch |err| {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;
             };
-            startUpdated(arena, executable_path, executable_dir_path) catch |err| {
+            detached_start.start(arena, executable_path, &.{arguments.AFTER_UPDATE}) catch |err| {
                 slog.err("Failed to start {s} after putting it in place: {}", .{ job.version, err });
                 return .restart;
             };
@@ -278,25 +261,12 @@ fn downloadAsset(install: *Install, job: *Job, session: *const http_client.Sessi
 }
 
 fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, installer_name: []const u8) !void {
-    const staging_path = try arena.printSentinel("{s}\\{s}", .{ executable_dir_path, swap.STAGING_DIR }, 0);
-    const installer_path = try arena.printSentinel("{s}\\{s}", .{ staging_path, installer_name }, 0);
-    if (!win32.shellRun(installer_path, INSTALLER_PARAMETERS, staging_path)) {
-        slog.err("Failed to run '{s}': error {d}", .{ installer_path, win32.GetLastError() });
-        return error.ShellRunFailed;
-    }
-}
-
-fn startUpdated(arena: std.mem.Allocator, executable_path: []const u8, executable_dir_path: []const u8) !void {
-    const terminated_executable_path = try arena.dupeSentinel(u8, executable_path, 0);
-    const terminated_dir_path = try arena.dupeSentinel(u8, executable_dir_path, 0);
-    if (!win32.shellRun(terminated_executable_path, arguments.AFTER_UPDATE, terminated_dir_path)) {
-        slog.err("Failed to run '{s}': error {d}", .{ executable_path, win32.GetLastError() });
-        return error.ShellRunFailed;
-    }
+    const installer_path = try Dir.path.join(arena, &.{ executable_dir_path, swap.STAGING_DIR, installer_name });
+    try detached_start.start(arena, installer_path, &INSTALLER_ARGUMENTS);
 }
 
 fn post(notify: Notify, command: usize) void {
-    if (!win32.toBool(win32.PostMessageA(notify.hwnd, notify.message, command, 0))) {
-        slog.warn("Failed to report the update's progress: error {d}", .{win32.GetLastError()});
-    }
+    events.AppEvent.post(.{ .knots_command = command }, notify.mailbox) catch |err| {
+        slog.warn("Failed to report the update's progress: {}", .{err});
+    };
 }

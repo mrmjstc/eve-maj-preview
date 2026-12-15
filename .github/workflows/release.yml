@@ -17,7 +17,42 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
+  # Built on Linux for the libraries it links; the Windows job publishes it with the rest, inside the signed checksums.
+  linux-archive:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Install the X11 headers and libraries
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxcomposite-dev libxrender-dev libxdamage-dev libxfixes-dev libxrandr-dev libfreetype-dev libcurl4-openssl-dev libdbus-1-dev
+
+      - name: Fetch dependencies
+        run: |
+          for i in 1 2 3; do zig build --fetch=all -Dtarget=x86_64-linux-gnu && exit 0; done
+          exit 1
+
+      # VERSION is embedded at compile time, and a dev tag's number isn't in it.
+      - name: Package
+        run: |
+          printf '%s' "${TAG#v}" > VERSION
+          tools/release/package-linux.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-archive
+          path: dist/*-linux-x86_64.tar.gz
+          if-no-files-found: error
+
   release:
+    needs: linux-archive
     runs-on: windows-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -34,7 +69,7 @@ jobs:
         run: zig fmt --check src build.zig build.zig.zon
 
       - name: Run the source checks
-        run: python tools/checks/run_all.py
+        run: python tools/checks/run_all.py --no-build
 
       # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
       - name: Fetch dependencies
@@ -53,6 +88,11 @@ jobs:
             ForEach-Object { Join-Path $_.FullName "ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { choco install innosetup -y --no-progress }
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-archive
+          path: linux-archive
+
       - name: Build and publish
         shell: pwsh
         env:
@@ -60,4 +100,4 @@ jobs:
           DISCORD_WEBHOOK_RELEASE: ${{ secrets.DISCORD_WEBHOOK_RELEASE }}
           DISCORD_WEBHOOK_DEV: ${{ secrets.DISCORD_WEBHOOK_DEV }}
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller -RequireSignature
+        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller -RequireSignature -LinuxArchive (Get-Item linux-archive/*.tar.gz).FullName

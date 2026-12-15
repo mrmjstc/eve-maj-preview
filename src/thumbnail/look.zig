@@ -1,6 +1,7 @@
 //! What a thumbnail's overlay shows (RenderSettings, compared to skip redundant redraws), decided from the thumbnail and the profile; no drawing.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
@@ -12,7 +13,7 @@ const stats_mod = @import("../activity/stats.zig");
 const ActivityStats = stats_mod.ActivityStats;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
-const scalePixels = win32.scalePixels;
+const scalePixels = geometry.scalePixels;
 
 const OVERLAY_ALPHA = 255;
 /// Custom text can split a notification over lines (see notifications/template.zig).
@@ -174,7 +175,7 @@ pub const Subject = struct {
     /// Already at the window's DPI.
     overlay_height: c_int,
     dpi_scale: f32,
-    now: win32.Ticks,
+    now: clock.Ticks,
 };
 
 const Border = struct { is_shown: bool, width: u8, color: u32, style: BorderStyle };
@@ -414,10 +415,10 @@ const testing = std.testing;
 const NO_STATS: ActivityStats = .{};
 const NO_CONNECTIONS: connections_mod.Connections = .{};
 const NO_NOTIFICATIONS: stack.NotificationStack = .{};
-const TEST_START: win32.Ticks = .{ .ms = 1000 };
+const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.getDefaultsWithProfile(testing.allocator, "Test");
+    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
 }
 
 // Shown, at 96 DPI, focused only when Active, with nothing to report.

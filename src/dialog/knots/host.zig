@@ -2,19 +2,20 @@
 const std = @import("std");
 const knots = @import("knots");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
-const gdi_overlay = @import("../../platform/gdi_overlay.zig");
-const focus_grant = @import("../../platform/focus_grant.zig");
-const topmost = @import("../../platform/topmost.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
+const window_event = @import("../../platform/window_event.zig");
+const dialog_window = @import("../../platform/dialog_window.zig");
+const file_picker = @import("../../platform/file_picker.zig");
+const monitor_id = @import("../../platform/monitor_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
-const monitors = @import("../../layout/monitors.zig");
 const update = @import("../../update.zig");
 const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
-const keyboard_hook = @import("../../hotkeys/keyboard_hook.zig");
+const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
 const dialog_host = @import("../dialog_host.zig");
 const session_mod = @import("session.zig");
@@ -34,19 +35,21 @@ const ore_prices = @import("../../activity/ore_prices.zig");
 const lang = @import("../../lang/lang.zig");
 const import_dialog = @import("import_dialog.zig");
 const mining = @import("tabs/mining.zig");
-const messages = @import("../../messages.zig");
+const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
 const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
 const Window = window_mod.Window;
+const DialogWindow = dialog_window.DialogWindow;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("dialog_knots");
 
 const WINDOW_TITLE = "EVE-Maj Preview Settings";
 /// In logical pixels, like designWidth's; knots has no zoom yet.
 const DESIGN_HEIGHT = 990;
-const DEFAULT_POSITION: win32.POINT = .{ .x = 20, .y = 20 };
+const DEFAULT_POSITION: geometry.Point = .{ .x = 20, .y = 20 };
 /// On the window itself; clears the footer's status once it has shown long enough.
 const STATUS_TIMER_ID = 1;
 const WATCH_TIMER_ID = 2;
@@ -56,7 +59,7 @@ const WATCH_INTERVAL_MS = 250;
 const MAX_REOPENS = 2;
 const REOPENED_NOTICE = "Reopened after an error. Your unsaved changes are kept.";
 
-/// Posted to the timer window as wParam of WM_KNOTS_COMMAND, so none runs inside a tray handler or a frame.
+/// Posted to the main loop as a knots_command event, so none runs inside a tray handler or a frame.
 pub const Command = enum(usize) {
     /// Runs the window's loop, which returns once it closes.
     open,
@@ -95,18 +98,14 @@ pub const Host = struct {
     kept: window_mod.Kept = .{},
     /// The open window; null while it's closed.
     window: ?*Window = null,
-    hwnd: ?win32.HWND = null,
-    /// knots' window procedure, which the subclass forwards to.
-    knots_proc: isize = 0,
+    /// The OS's side of the open window; its route points back at this Host, which stays put in g_host.
+    native: DialogWindow,
     /// knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
     should_quit_after_close: bool = false,
     /// Closes without asking about unsaved changes.
     should_force_close: bool = false,
     is_present_mode_chosen: bool = false,
-    /// Where placeWindowHook puts the window knots creates, while App.init runs.
-    spawn_position: ?win32.POINT = null,
     requested_page: ?SettingsPage = null,
-    spawn_hook: ?win32.HHOOK = null,
     /// The running window, for retitling it; null while it's closed.
     app: ?*knots.App = null,
     /// Trails a newly picked language until fit_language runs.
@@ -134,18 +133,17 @@ pub const Host = struct {
 
     /// Downloads and installs `found`, then exits; false, having logged why, if it didn't start.
     pub fn installUpdate(self: *Host, found: release.Found, kind: release.Kind) bool {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to install the update: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to install the update: the main loop isn't ready", .{});
             return false;
         };
-        return self.startInstall(timer_hwnd, found, kind);
+        return self.startInstall(mailbox, found, kind);
     }
 
-    /// Progress goes to `timer_hwnd` as WM_KNOTS_COMMAND messages.
-    fn startInstall(self: *Host, timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
+    /// Progress goes to `mailbox` as knots commands.
+    fn startInstall(self: *Host, mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
         return self.install.start(self.allocator, self.io, found, kind, .{
-            .hwnd = timer_hwnd,
-            .message = messages.WM_KNOTS_COMMAND,
+            .mailbox = mailbox,
             .progress_command = @backingInt(Command.update_progress),
             .ready_command = @backingInt(Command.update_ready),
         });
@@ -153,20 +151,17 @@ pub const Host = struct {
 
     /// The footer's Close: asks about unsaved changes like the title bar's close button.
     pub fn requestClose(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        if (!win32.toBool(win32.PostMessageA(window, win32.WM_CLOSE, 0, 0))) {
-            slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
-        }
+        self.native.requestClose();
     }
 
     pub fn postCommand(self: *const Host, command: Command) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to run a knots configuration window command: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to run a knots configuration window command: the main loop isn't ready", .{});
             return;
         };
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(command), 0))) {
-            slog.err("Failed to run a knots configuration window command: error {d}", .{win32.GetLastError()});
-        }
+        events.AppEvent.post(.{ .knots_command = @backingInt(command) }, mailbox) catch |err| {
+            slog.err("Failed to run a knots configuration window command: {}", .{err});
+        };
     }
 
     /// Runs the profile action profiles.zig queued, between frames.
@@ -184,47 +179,41 @@ pub const Host = struct {
 
     /// Applied at once, though the setting itself waits for Save like any other.
     pub fn setAlwaysOnTop(self: *const Host, is_enabled: bool) void {
-        const window = self.hwnd orelse return;
-        const insert_after = if (is_enabled) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST;
-        _ = win32.SetWindowPos(window, insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        // Thumbnails and panels raising themselves would otherwise cover it.
-        topmost.setCeiling(if (is_enabled) window else null);
+        self.native.setAlwaysOnTop(is_enabled);
     }
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
     pub fn browseFolder(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the folder picker: the timer window is missing", .{});
-            return;
-        };
-        self.pickers.browse(target, 0, title, self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.browse(target, 0, title);
     }
 
     /// A settings file for the Import dialog, read once the picker closes.
     pub fn browseImportFile(self: *Host) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the import file picker: the timer window is missing", .{});
-            return;
-        };
-        self.pickers.browse(.import_file, 0, "Select Settings File", self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.browse(.import_file, 0, "Select Settings File");
     }
 
     /// A notification type's or chat alert rule's custom sound, set once the picker closes; `index` is whichever `target` names.
     pub fn browseSoundFile(self: *Host, target: pickers_mod.Target, index: usize) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to open the sound file picker: the timer window is missing", .{});
+        self.browse(target, index, "Select Sound File");
+    }
+
+    /// Linux without kdialog or zenity says to type the path instead.
+    fn browse(self: *Host, target: pickers_mod.Target, index: usize, title: []const u8) void {
+        if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(target, index, "Select Sound File", self.hwnd, timer_hwnd, @backingInt(Command.picked));
+        self.pickers.browse(self.io, target, index, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
     pub fn fetchPrices(self: *Host) bool {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to fetch ore prices: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to fetch ore prices: the main loop isn't ready", .{});
             return false;
         };
-        return self.session.appContext().ore_prices.fetch(self.io, .button, timer_hwnd);
+        return self.session.appContext().ore_prices.fetch(self.io, .button, mailbox);
     }
 
     pub fn isFetchingPrices(self: *const Host) bool {
@@ -257,23 +246,22 @@ pub const Host = struct {
 
     /// Redraws every WATCH_INTERVAL_MS while on, for what changes with no message to the window, e.g. setup waiting for a thumbnail to be dragged.
     pub fn watch(self: *Host, is_on: bool) void {
-        if (self.is_watching == is_on) return;
-        const window = self.hwnd orelse return;
+        if (self.is_watching == is_on or self.window == null) return;
         self.is_watching = is_on;
         if (!is_on) {
-            _ = win32.KillTimer(window, WATCH_TIMER_ID);
+            self.native.stopTimer(WATCH_TIMER_ID);
             return;
         }
-        if (win32.SetTimer(window, WATCH_TIMER_ID, WATCH_INTERVAL_MS, null) == 0) {
-            slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: error {d}", .{win32.GetLastError()});
+        self.native.startTimer(WATCH_TIMER_ID, WATCH_INTERVAL_MS) catch |err| {
+            slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: {}", .{err});
             self.is_watching = false;
-        }
+        };
     }
 
     /// Draws a frame soon, for a change made outside one, e.g. a region selection finishing.
     pub fn redraw(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        _ = win32.InvalidateRect(window, null, win32.FALSE);
+        const app = self.app orelse return;
+        app.main_viewport.window.requestFrame();
     }
 
     /// Refused with error.ConflictingHotkeys, which the status line explains, while hotkeys conflict; between frames only.
@@ -308,7 +296,7 @@ pub const Host = struct {
             .portrait_loaded => self.applyPortraits(),
             .fit_language => self.fitLanguage(),
             .update_checked, .update_progress => {},
-            .update_ready => if (!self.closeForExit()) win32.PostQuitMessage(0),
+            .update_ready => if (!self.closeForExit()) self.session.run(.quit),
         }
         self.redraw();
     }
@@ -346,7 +334,7 @@ pub const Host = struct {
         }
         if (self.should_quit_after_close) {
             self.should_quit_after_close = false;
-            win32.PostQuitMessage(0);
+            self.session.run(.quit);
         }
     }
 
@@ -361,7 +349,7 @@ pub const Host = struct {
             "The settings window closed after repeated errors, and its unsaved changes were lost. The log has the details."
         else
             "The settings window closed after repeated errors. The log has the details.";
-        _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+        dialog_window.showError(message);
         return false;
     }
 
@@ -375,18 +363,19 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        keyboard_hook.g_on_key_captured = onKeyCaptured;
-        defer keyboard_hook.g_on_key_captured = null;
+        // Windows' keyboard hook reports what reaches no window.
+        hooks.setKeyCapturedHandler(onKeyCaptured);
+        defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
-        self.portraits.begin(self.session.timerWindow(), @backingInt(Command.portrait_loaded));
-        for (self.session.profile().ptr.characters.items) |character| self.portraits.preload(character.name);
+        self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
+        for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
         defer lang.use(self.session.appContext().global_settings.language);
         profiles.refresh(&window);
         if (is_reopened) window.status.show(.failure, REOPENED_NOTICE, .{});
 
         // knots shows its window as it's created, so it's placed then rather than moved after.
-        const is_placed = self.installPlacement(position);
+        const is_placed = self.native.beginPlacement(position);
         var running: Running = .{
             .window = &window,
             .app = knots.App.init(self.io, self.allocator, .{
@@ -396,6 +385,9 @@ pub const Host = struct {
                     .title = lang.text(WINDOW_TITLE),
                     // header.zig draws the title bar.
                     .decorations = .none,
+                    .app_id = "eve-maj-preview",
+                    .external_wait = if (dialog_window.HOOKS_KNOTS_LOOP) .{ .context = self, .wait = dialog_window.waitForKnots } else null,
+                    .event_filter = if (dialog_window.HOOKS_KNOTS_LOOP) .{ .context = &self.native, .filter = dialog_window.filterEvent } else null,
                 },
                 .ui = .{
                     .theme = style.theme,
@@ -405,56 +397,33 @@ pub const Host = struct {
                     },
                 },
             }) catch |err| {
-                self.removePlacement();
+                self.native.endPlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
-                _ = win32.MessageBoxA(null, "The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.", "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+                dialog_window.showError("The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.");
                 return;
             },
         };
         defer running.app.deinit();
-        self.removePlacement();
+        self.native.endPlacement();
         self.app = &running.app;
 
-        const hwnd: win32.HWND = @ptrCast(running.app.main_viewport.window.getWindowHandle().windows.hwnd);
-        self.hwnd = hwnd;
+        self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
         self.window = &window;
         self.is_present_mode_chosen = false;
         defer self.onClosed();
-        self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
-        if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
-        setIcon(hwnd);
-        styleFrame(hwnd);
-        if (!is_placed) _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, position.x, position.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
+        self.native.styleFrame(color_convert.toArgb(style.BORDER));
         if (settings.always_on_top) self.setAlwaysOnTop(true);
-        _ = focus_grant.setForegroundWindow(hwnd);
+        self.native.focus();
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
     }
 
-    /// Makes the next top-level window this thread creates start at `position`; false if it couldn't.
-    fn installPlacement(self: *Host, position: win32.POINT) bool {
-        self.spawn_position = position;
-        self.spawn_hook = win32.SetWindowsHookExA(win32.WH_CBT, placeWindowHook, null, win32.GetCurrentThreadId()) orelse {
-            slog.warn("Failed to place the configuration window as it opens, it will move there once shown: error {d}", .{win32.GetLastError()});
-            self.spawn_position = null;
-            return false;
-        };
-        return true;
-    }
-
-    fn removePlacement(self: *Host) void {
-        if (self.spawn_hook) |hook| _ = win32.UnhookWindowsHookEx(hook);
-        self.spawn_hook = null;
-        self.spawn_position = null;
-    }
-
     /// Restarted by each new message, so it times the latest one.
     fn startStatusTimer(self: *const Host, show_ms: u32) void {
-        const window = self.hwnd orelse return;
-        if (win32.SetTimer(window, STATUS_TIMER_ID, show_ms, null) == 0) {
-            slog.warn("Failed to time the status message, it stays until the next one: error {d}", .{win32.GetLastError()});
-        }
+        self.native.startTimer(STATUS_TIMER_ID, show_ms) catch |err| {
+            slog.warn("Failed to time the status message, it stays until the next one: {}", .{err});
+        };
     }
 
     /// Vsync would block the main thread up to a frame, stalling the low-level input hooks.
@@ -473,12 +442,12 @@ pub const Host = struct {
 
     /// On a thread of its own, so About can show a release found since the app started.
     fn startUpdateCheck(self: *Host) void {
-        const timer_hwnd = self.session.timerWindow() orelse {
-            slog.err("Failed to check for updates: the timer window is missing", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to check for updates: the main loop isn't ready", .{});
             return;
         };
         const includes_dev_builds = self.session.global().get("update_channel") == .dev;
-        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, timer_hwnd, includes_dev_builds }) catch |err| {
+        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, mailbox, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
     }
@@ -496,7 +465,7 @@ pub const Host = struct {
         var next = self.pickers.takeAll();
         while (next) |picked| {
             next = picked.next;
-            defer picked.deinit();
+            defer picked.destroy();
             // The window may have closed while the picker was open.
             if (self.window) |window| usePicked(window, picked);
         }
@@ -556,20 +525,18 @@ pub const Host = struct {
     }
 
     fn closeWithoutAsking(self: *Host) void {
-        const window = self.hwnd orelse return;
-        if (!win32.toBool(win32.PostMessageA(window, win32.WM_CLOSE, 0, 0))) {
-            slog.warn("Failed to close the knots configuration window: error {d}", .{win32.GetLastError()});
-            return;
-        }
+        if (self.window == null) return;
+        self.native.requestClose();
         self.should_force_close = true;
     }
 
     fn onClosed(self: *Host) void {
         slog.info("Knots configuration window closed", .{});
-        topmost.setCeiling(null);
-        // Its timer went with the window.
+        if (!dialog_window.REPORTS_MOVE_END) self.savePosition();
+        if (self.is_watching) self.native.stopTimer(WATCH_TIMER_ID);
+        self.native.stopTimer(STATUS_TIMER_ID);
+        self.native.detach();
         self.is_watching = false;
-        self.hwnd = null;
         self.app = null;
         self.window = null;
         self.should_force_close = false;
@@ -578,10 +545,10 @@ pub const Host = struct {
     /// Between frames, since resizing and retitling send knots' window messages it can't take mid-frame.
     fn fitLanguage(self: *Host) void {
         self.is_fit_posted = false;
-        const window = self.hwnd orelse return;
+        if (self.window == null) return;
         const language = self.session.global().get("language");
         if (language == self.window_language) return;
-        resizeForLanguage(window, self.window_language, language);
+        self.native.widen(@as(i32, @intCast(designWidth(language))) - @as(i32, @intCast(designWidth(self.window_language))));
         self.window_language = language;
         const app = self.app orelse return;
         app.main_viewport.window.setTitle(lang.text(WINDOW_TITLE)) catch |err| {
@@ -590,18 +557,44 @@ pub const Host = struct {
     }
 
     fn focus(self: *const Host) void {
-        const window = self.hwnd orelse return;
-        if (win32.toBool(win32.IsIconic(window))) _ = win32.ShowWindow(window, win32.SW_RESTORE);
-        _ = focus_grant.setForegroundWindow(window);
+        self.native.focus();
     }
 
-    fn savePosition(self: *const Host, window: win32.HWND) void {
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(window, &rect))) {
-            slog.warn("Failed to read the configuration window's position: error {d}", .{win32.GetLastError()});
-            return;
+    /// Before knots' own handling; false passes the event on to it.
+    fn handleEvent(self: *Host, event: WindowEvent) bool {
+        switch (event) {
+            // Passed on, so knots also sees the move end.
+            .move_ended => self.savePosition(),
+            .close_requested => {
+                const window = self.window orelse return false;
+                if (self.should_force_close or !self.session.isDirty()) return false;
+                form.confirmClose(window);
+                self.redraw();
+                return true;
+            },
+            .timer => |id| switch (id) {
+                STATUS_TIMER_ID => {
+                    const window = self.window orelse return false;
+                    self.native.stopTimer(STATUS_TIMER_ID);
+                    window.status.clear();
+                    self.redraw();
+                    return true;
+                },
+                WATCH_TIMER_ID => {
+                    if (self.window == null) return false;
+                    self.redraw();
+                    return true;
+                },
+                else => {},
+            },
+            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .set_cursor, .caption_double_click => {},
         }
-        self.session.appContext().global_settings.saveDialogPosition(self.io, rect.left, rect.top) catch |err| {
+        return false;
+    }
+
+    fn savePosition(self: *const Host) void {
+        const top_left = self.native.topLeft() orelse return;
+        self.session.appContext().global_settings.saveDialogPosition(self.io, top_left.x, top_left.y) catch |err| {
             slog.warn("Failed to save the configuration window's position: {}", .{err});
         };
     }
@@ -625,7 +618,10 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .pickers = .init(app_context.allocator),
         .portraits = .init(app_context),
         .region = .init(app_context.allocator),
+        .native = undefined,
     };
+    const host = &g_host.?;
+    host.native = .init(.{ .context = host, .handle = routeInput });
     return .{
         .redraw = requestFrame,
         .is_open = isOpen,
@@ -633,76 +629,83 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .live_global = liveGlobal,
         .open_at = openAt,
         .use_fetched_ore_prices = useFetchedOrePrices,
+        .run_command = runCommand,
     };
 }
 
 /// At app exit; the Host stays in place, since a picker's or a load's thread may still reach it.
 pub fn deinit() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.portraits.deinit();
+    host.region.deinit();
 }
 
 pub fn isOpen() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.window != null;
 }
 
 pub fn open() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.open();
 }
 
 /// Opens the window, or brings it forward, with the update notice showing.
 pub fn showUpdate() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.is_update_requested = true;
     host.open();
     host.redraw();
 }
 
-/// Before App.start, which gives the session its timer window; false, having logged why, if the install didn't start.
-pub fn installAtStartup(timer_hwnd: win32.HWND, found: release.Found, kind: release.Kind) bool {
-    const host = hostPtr() orelse return false;
-    return host.startInstall(timer_hwnd, found, kind);
+/// Before App.start, which gives the session its mailbox; false, having logged why, if the install didn't start.
+pub fn installAtStartup(mailbox: mailbox_mod.Mailbox, found: release.Found, kind: release.Kind) bool {
+    const host = currentHost() orelse return false;
+    return host.startInstall(mailbox, found, kind);
 }
 
 /// False once an install has failed, or before one starts.
 pub fn isInstalling() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.install.isRunning();
+}
+
+/// True once the new version is starting, so this one should exit.
+pub fn hasHandedOver() bool {
+    const host = currentHost() orelse return false;
+    return host.install.stage.load(.acquire) == .restarting;
 }
 
 /// See Install.doneFraction.
 pub fn installDoneFraction() f32 {
-    const host = hostPtr() orelse return 0;
+    const host = currentHost() orelse return 0;
     return host.install.doneFraction();
 }
 
-/// Main thread, from the timer window's procedure.
-pub fn onCommand(wParam: win32.WPARAM) void {
-    const command = std.enums.fromInt(Command, wParam) orelse {
-        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{wParam});
+fn runCommand(command_value: usize) void {
+    const command = std.enums.fromInt(Command, command_value) orelse {
+        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{command_value});
         return;
     };
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.onCommand(command);
 }
 
 /// Null before init.
-fn hostPtr() ?*Host {
+fn currentHost() ?*Host {
     return if (g_host) |*host| host else null;
 }
 
 /// Opens the window, or brings it forward, on `page`'s tab.
 fn openAt(page: SettingsPage) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.requested_page = page;
     host.open();
 }
 
 /// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.
 fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     switch (fetched.origin) {
         .button => useFetched(window, fetched),
@@ -713,55 +716,39 @@ fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
 
 /// Returns whether the exit waits for the window to close, which then posts the quit itself.
 fn closeForExit() bool {
-    const host = hostPtr() orelse return false;
+    const host = currentHost() orelse return false;
     return host.closeForExit();
 }
 
 /// Only reached through the hooks init returns, so g_host is set.
 fn liveGlobal() *const config.Global {
-    const host = hostPtr() orelse unreachable;
+    const host = currentHost() orelse unreachable;
     return host.session.liveGlobal();
 }
 
 fn requestFrame() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.redraw();
 }
 
 /// Windows handles a bare Win press or Alt+Tab before the window sees it, so the keyboard hook reports it.
 fn onKeyCaptured(combo: u32) void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     window.hotkey.onHookCapture(combo);
 }
 
 /// From the region overlay once it closes.
 fn onRegionFinished() void {
-    const host = hostPtr() orelse return;
+    const host = currentHost() orelse return;
     host.region.finish(&host.session);
 }
 
 /// From the region overlay once it closes; the selection was cancelled if the window closed first.
-fn onRegionSelected(result: region_select.Status, selected: win32.RECT) void {
-    const host = hostPtr() orelse return;
+fn onRegionSelected(result: region_select.Status, selected: geometry.Rect) void {
+    const host = currentHost() orelse return;
     const window = host.window orelse return;
     if (host.region.select(&host.session, &window.status, result, selected)) host.redraw();
-}
-
-/// Places the first top-level window created while installed, which is knots' own, then stands aside.
-fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    const host = hostPtr() orelse return win32.CallNextHookEx(null, nCode, wParam, lParam);
-    if (nCode == win32.HCBT_CREATEWND) {
-        if (host.spawn_position) |position| {
-            const create: *win32.CBT_CREATEWND = win32.lparamToPtr(win32.CBT_CREATEWND, lParam);
-            if (create.lpcs.hwndParent == null) {
-                create.lpcs.x = position.x;
-                create.lpcs.y = position.y;
-                host.spawn_position = null;
-            }
-        }
-    }
-    return win32.CallNextHookEx(host.spawn_hook, nCode, wParam, lParam);
 }
 
 fn frame(view: *knots.View, context: *ui.Frame) !void {
@@ -773,45 +760,24 @@ fn frame(view: *knots.View, context: *ui.Frame) !void {
     if (window.status.takeShownMs()) |show_ms| host.startStatusTimer(show_ms);
 }
 
-/// Subclasses knots' window to prompt on unsaved close, remember its position and clear the status line.
-fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    // runWindow installs it, so there's always a host; without one there's no knots procedure to forward to either.
-    const host = hostPtr() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (host.window) |window| {
-        // A hotkey field recording takes the keys and buttons it binds before knots sees them.
-        if (window.hotkey.onWindowMessage(msg, wParam, lParam)) return 0;
-        switch (msg) {
-            win32.WM_CLOSE => if (!host.should_force_close and host.session.isDirty()) {
-                form.confirmClose(window);
-                host.redraw();
-                return 0;
-            },
-            win32.WM_TIMER => switch (wParam) {
-                STATUS_TIMER_ID => {
-                    _ = win32.KillTimer(hwnd, STATUS_TIMER_ID);
-                    window.status.clear();
-                    host.redraw();
-                    return 0;
-                },
-                WATCH_TIMER_ID => {
-                    host.redraw();
-                    return 0;
-                },
-                else => {},
-            },
-            else => {},
-        }
+/// The window's input before knots sees it: what a recording hotkey field binds, then the host's own events.
+fn routeInput(context: *anyopaque, input: dialog_window.Input) bool {
+    const host: *Host = @ptrCast(@alignCast(context));
+    switch (input) {
+        .capture => |capture| {
+            const window = host.window orelse return false;
+            return window.hotkey.isRecording() and window.hotkey.onInput(capture);
+        },
+        .event => |event| return host.handleEvent(event),
     }
-    if (msg == win32.WM_EXITSIZEMOVE) host.savePosition(hwnd);
-    return win32.CallWindowProcW(host.knots_proc, hwnd, msg, wParam, lParam);
 }
 
 /// Update check thread only.
-fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, includes_dev_builds: bool) void {
+fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, mailbox: mailbox_mod.Mailbox, includes_dev_builds: bool) void {
     update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
-    if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, @backingInt(Command.update_checked), 0))) {
-        slog.warn("Failed to show the update check's result: error {d}", .{win32.GetLastError()});
-    }
+    events.AppEvent.post(.{ .knots_command = @backingInt(Command.update_checked) }, mailbox) catch |err| {
+        slog.warn("Failed to show the update check's result: {}", .{err});
+    };
 }
 
 /// Fetched prices fill in the table, kept until Save.
@@ -839,7 +805,7 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
         .import_file => import_dialog.loadFile(window, picked.path),
         .sound_file => useSound(event_alerts.typeRef(window, picked.index), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().ptr.chat_alerts.items.len) {
+        .rule_sound_file => if (picked.index < window.session.profile().target.chat_alerts.items.len) {
             useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
         },
     }
@@ -860,59 +826,30 @@ fn designWidth(language: Language) u32 {
     };
 }
 
-/// Keeps the window's left edge unless the new width would push it off its monitor.
-fn resizeForLanguage(window: win32.HWND, from: Language, to: Language) void {
-    var rect: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetWindowRect(window, &rect))) {
-        slog.warn("Failed to read the configuration window's size: error {d}", .{win32.GetLastError()});
-        return;
-    }
-    const dpi = win32.GetDpiForWindow(window);
-    const scale = win32.dpiToScale(if (dpi == 0) win32.USER_DEFAULT_SCREEN_DPI else dpi);
-    const change = @as(i32, @intCast(designWidth(to))) - @as(i32, @intCast(designWidth(from)));
-    const width = win32.rectWidth(rect) + win32.scalePixels(change, scale);
-    const bounds = monitors.nearestMonitorBounds(window).bounds;
-    const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-    _ = win32.SetWindowPos(window, win32.HWND_NOTOPMOST, x, rect.top, width, win32.rectHeight(rect), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-}
-
-fn setIcon(window: win32.HWND) void {
-    const instance = win32.GetModuleHandleA(null) orelse {
-        slog.warn("Failed to load the app icon for the configuration window: error {d}", .{win32.GetLastError()});
-        return;
-    };
-    const icon = win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID)) orelse {
-        slog.warn("Failed to load the app icon for the configuration window", .{});
-        return;
-    };
-    _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_BIG, @bitCast(@intFromPtr(icon)));
-    _ = win32.SendMessageA(window, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
-}
-
-/// A dark system menu, and a border in the window's own colours.
-fn styleFrame(window: win32.HWND) void {
-    setWindowAttribute(window, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-    setWindowAttribute(window, win32.DWMWA_BORDER_COLOR, toDwmColor(style.BORDER));
-}
-
-/// Every attribute set here is a DWORD-sized BOOL or COLORREF.
-fn setWindowAttribute(window: win32.HWND, attribute: win32.DWORD, value: win32.DWORD) void {
-    const result = win32.DwmSetWindowAttribute(window, attribute, &value, @sizeOf(win32.DWORD));
-    // Debug only: Windows 10 rejects the colour attributes and just keeps its own title bar.
-    if (result < 0) slog.debug("Failed to set window attribute {d}: HRESULT 0x{x}", .{ attribute, @as(u32, @bitCast(result)) });
-}
-
-/// DWM takes a COLORREF, 0x00BBGGRR.
-fn toDwmColor(color: ui.Color) win32.DWORD {
-    return gdi_overlay.toColorRef(color_convert.toArgb(color));
-}
-
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.
-fn savedPosition(settings: *const config.Global) win32.POINT {
+fn savedPosition(settings: *const config.Global) geometry.Point {
     const x = settings.dialog_x orelse return DEFAULT_POSITION;
     const y = settings.dialog_y orelse return DEFAULT_POSITION;
-    const position: win32.POINT = .{ .x = x, .y = y };
-    if (win32.isOnMonitor(position)) return position;
+    const position: geometry.Point = .{ .x = x, .y = y };
+    if (isOnMonitor(position)) return position;
     slog.warn("Saved configuration window position ({d}, {d}) is off-screen, using the default", .{ x, y });
     return DEFAULT_POSITION;
+}
+
+fn isOnMonitor(point: geometry.Point) bool {
+    const monitor = monitor_id.MonitorId.nearestTo(point) orelse return false;
+    const rect = monitor.rect() orelse return false;
+    return point.x >= rect.left and point.x < rect.right and point.y >= rect.top and point.y < rect.bottom;
+}
+
+/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux.
+fn rawWindow(app: *knots.App) !usize {
+    return switch (app.main_viewport.window.getWindowHandle()) {
+        .windows => |handle| @intFromPtr(handle.hwnd),
+        .linux => |linux| switch (linux) {
+            .x11 => |x11| x11.window,
+            .wayland => error.UnsupportedWindow,
+        },
+        .macos, .web => error.UnsupportedWindow,
+    };
 }

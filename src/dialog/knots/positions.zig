@@ -1,6 +1,5 @@
 //! The live EVE clients as the dialog sees them: their characters' names, and their window positions saved at once, like a drag; main thread only.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
 const config = @import("../../config.zig");
 const scout_mod = @import("../../clients/scout.zig");
 const session_mod = @import("session.zig");
@@ -17,7 +16,7 @@ const LiveWindow = struct { position: config.Position, size: config.WindowSize }
 pub fn openClients(session: *Session, arena: std.mem.Allocator) ![][]const u8 {
     const scout = session.appContext().scout;
     var names: std.ArrayList([]const u8) = .empty;
-    for (scout.getWindows()) |client| {
+    for (scout.eveWindows()) |client| {
         if (!client.is_eve_client or scout_mod.isGenericCharacterName(client.character_name)) continue;
         // A later edit this frame can rescan and free the scout's copy before the list is drawn.
         try names.append(arena, try arena.dupe(u8, client.character_name));
@@ -73,12 +72,11 @@ pub fn clear(session: *Session, name: []const u8) !void {
 
 fn liveWindow(session: *Session, character_name: []const u8) !LiveWindow {
     const scout = session.appContext().scout;
-    const hwnd = scout.getHwndByName(character_name) orelse return error.MissingCharacterWindow;
+    const window = scout.windowByName(character_name) orelse return error.MissingCharacterWindow;
     // A minimized window sits at the off-screen parking spot, not a real position.
-    if (win32.isWindowIconic(hwnd)) return error.CharacterWindowIsMinimized;
-    var rect: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) return error.GetWindowRectFailed;
-    return .{ .position = .{ .x = rect.left, .y = rect.top }, .size = .{ .width = win32.rectWidth(rect), .height = win32.rectHeight(rect) } };
+    if (window.isMinimized()) return error.CharacterWindowIsMinimized;
+    const rect = window.frameRect() orelse return error.GetWindowRectFailed;
+    return .{ .position = rect.topLeft(), .size = rect.size() };
 }
 
 fn setWindowPositions(session: *Session, character_name: ?[]const u8, live_window: ?LiveWindow) !void {

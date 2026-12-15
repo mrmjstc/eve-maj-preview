@@ -232,8 +232,8 @@ fn hitLabel(hit: search.Hit) HitLabel {
     };
     const info = universe.systemInfo(system);
     const name = universe.systemName(system);
-    var security_buf: [security_mod.SECURITY_TEXT_MAX]u8 = undefined;
-    const security_text = security_mod.securityText(&security_buf, info.security_tenths);
+    var security_buffer: [security_mod.SECURITY_TEXT_MAX]u8 = undefined;
+    const security_text = security_mod.securityText(&security_buffer, info.security_tenths);
     const start = name.len + popup_look.POPUP_PART_GAP.len;
     return .{
         .text = .print("{s}" ++ popup_look.POPUP_PART_GAP ++ "{s}" ++ popup_look.POPUP_PART_GAP ++ "{s}", .{ name, security_text, universe.regionName(info.region) }),

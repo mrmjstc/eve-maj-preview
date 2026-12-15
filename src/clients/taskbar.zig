@@ -1,5 +1,5 @@
 //! Marking EVE clients fullscreen for Explorer, so the taskbar goes behind an active one that doesn't cover its monitor.
-const win32 = @import("../platform/win32.zig");
+const taskbar_list = @import("../platform/taskbar_list.zig");
 const roster = @import("roster.zig");
 const log = @import("../log.zig");
 
@@ -15,8 +15,9 @@ pub const Scope = enum {
 
 /// Marks or unmarks the EVE clients in `clients` that `scope` covers; reaches the taskbar only if there's one.
 pub fn markClients(clients: []const Client, scope: Scope, is_fullscreen: bool) void {
-    var list: ?win32.TaskbarList = null;
-    defer if (list) |*taskbar_list| taskbar_list.deinit();
+    if (!taskbar_list.IS_SUPPORTED) return;
+    var list: ?taskbar_list.TaskbarList = null;
+    defer if (list) |*opened| opened.deinit();
     for (clients) |client| {
         if (!client.is_eve_client) continue;
         switch (scope) {
@@ -24,12 +25,12 @@ pub fn markClients(clients: []const Client, scope: Scope, is_fullscreen: bool) v
             .joined => if (client.last_sync != .joined) continue,
         }
         if (list == null) {
-            list = win32.TaskbarList.init() catch |err| {
+            list = taskbar_list.TaskbarList.init() catch |err| {
                 slog.err("Failed to reach the taskbar to mark clients fullscreen: {}", .{err});
                 return;
             };
         }
-        list.?.markFullscreen(client.hwnd, is_fullscreen) catch |err| {
+        list.?.markFullscreen(client.window, is_fullscreen) catch |err| {
             slog.err("Failed to mark '{s}' fullscreen for the taskbar: {}", .{ client.character_name, err });
         };
     }

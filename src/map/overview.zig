@@ -1,9 +1,10 @@
 //! Every region as a bubble where it lies in New Eden, joined where gates link them, for picking one; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const universe = @import("universe.zig");
 const layout = @import("layout.zig");
 
-const Box = layout.Box;
+const Rect = geometry.Rect;
 const RegionIndex = universe.RegionIndex;
 
 /// The most pairs of regions joined by gates; a test holds today's map to it.
@@ -25,7 +26,7 @@ pub const Bubble = struct {
     /// Averaged over its systems, in the same tenths as SystemInfo.
     security_tenths: i8 = 0,
     /// Null when no spot was free, which leaves the name to the hover tooltip.
-    label: ?Box = null,
+    label: ?Rect = null,
 };
 
 /// Two regions a gate joins.
@@ -37,10 +38,10 @@ pub const Overview = struct {
     bubbles: [universe.REGION_COUNT]Bubble = @splat(.{}),
     links: [MAX_LINKS]Link = undefined,
     link_count: usize = 0,
-    area: Box = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    area: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
 
     /// Labels stay unplaced until placeLabels.
-    pub fn build(self: *Overview, area: Box) void {
+    pub fn build(self: *Overview, area: Rect) void {
         self.* = .{ .area = area };
         const centers = centerPoints(self);
         self.fitBubbles(&centers);
@@ -49,7 +50,7 @@ pub const Overview = struct {
 
     /// Greedily, the biggest regions first; `widths` are pixel widths by RegionIndex.
     pub fn placeLabels(self: *Overview, widths: []const i32, line_height: i32) void {
-        var taken: [TAKEN_CAPACITY]Box = undefined;
+        var taken: [TAKEN_CAPACITY]Rect = undefined;
         var claims: layout.Claims = .{ .area = self.area, .boxes = &taken };
         for (self.bubbles) |bubble| claims.add(bubbleBox(bubble));
 
@@ -96,8 +97,8 @@ pub const Overview = struct {
             max_y = @max(max_y, center[1]);
         }
         // Stretched to the area rather than kept in proportion, which fits about a dozen more names at the default size.
-        const scale_x = @max(1, @as(f32, @floatFromInt(self.area.right - self.area.left - 2 * MARGIN))) / (max_x - min_x);
-        const scale_y = @max(1, @as(f32, @floatFromInt(self.area.bottom - self.area.top - 2 * MARGIN))) / (max_y - min_y);
+        const scale_x = @max(1, @as(f32, @floatFromInt(self.area.width() - 2 * MARGIN))) / (max_x - min_x);
+        const scale_y = @max(1, @as(f32, @floatFromInt(self.area.height() - 2 * MARGIN))) / (max_y - min_y);
         const left: f32 = @floatFromInt(self.area.left + MARGIN);
         const top: f32 = @floatFromInt(self.area.top + MARGIN);
         for (&self.bubbles, centers) |*bubble, center| {
@@ -156,14 +157,14 @@ fn centerPoints(overview: *Overview) [universe.REGION_COUNT][2]f32 {
     return totals;
 }
 
-fn bubbleBox(bubble: Bubble) Box {
+fn bubbleBox(bubble: Bubble) Rect {
     const reach: i32 = @intFromFloat(@ceil(bubble.radius) + 1);
     return .{ .left = bubble.x - reach, .top = bubble.y - reach, .right = bubble.x + reach, .bottom = bubble.y + reach };
 }
 
 const testing = std.testing;
 
-const TEST_AREA: Box = .{ .left = 0, .top = 0, .right = 760, .bottom = 540 };
+const TEST_AREA: Rect = .{ .left = 0, .top = 0, .right = 760, .bottom = 540 };
 /// About a 10 px font's width for an average region name.
 const TEST_LABEL_WIDTH = 64;
 const TEST_LINE_HEIGHT = 13;

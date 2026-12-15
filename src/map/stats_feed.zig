@@ -1,7 +1,7 @@
 //! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on a background thread, and hands each to the main thread.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const wic = @import("../platform/wic.zig");
+const clock = @import("../platform/clock.zig");
+const image = @import("../platform/image.zig");
 const http_client = @import("../platform/http_client.zig");
 const files = @import("../config/files.zig");
 const stats = @import("stats.zig");
@@ -33,7 +33,7 @@ const MAX_LOGO_COLORS_FILE_SIZE = 64 * 1024;
 /// Lives as long as the app, since its thread may outlast the panel's window.
 pub const StatsFeed = struct {
     /// Main thread only.
-    next_fetch: win32.Ticks = .{},
+    next_fetch: clock.Ticks = .{},
     /// Shared with the fetch thread.
     job: handoff.Job(Snapshot) = .{},
     /// Filled by the fetch thread.
@@ -46,7 +46,7 @@ pub const StatsFeed = struct {
     }
 
     /// Per tick while the panel shows: starts a fetch once one is due.
-    pub fn poll(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, now: win32.Ticks) void {
+    pub fn poll(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, now: clock.Ticks) void {
         if (self.job.takeFailure()) self.next_fetch = .{ .ms = now.ms + RETRY_INTERVAL_MS };
         if (now.ms < self.next_fetch.ms or !self.job.claim()) return;
         self.next_fetch = .{ .ms = now.ms + REFRESH_INTERVAL_MS };
@@ -107,7 +107,6 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
     if (alliance_ids.len == 0) return;
     var colors = readLogoColors(allocator, io);
     if (colors.count > 0) publishColors(feed, allocator, &colors);
-
     // Logs its own failure.
     var session = http_client.Session.init() catch return;
     defer session.deinit();
@@ -129,11 +128,11 @@ fn fetchLogoColors(feed: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, a
 
 /// NO_COLOR for a logo with no colour to pick.
 fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Allocator, id: u32) !u32 {
-    var url_buf: [96]u8 = undefined;
-    const url = try std.mem.print(&url_buf, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
+    var url_buffer: [96]u8 = undefined;
+    const url = try std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
     const body = try session.fetch(allocator, url, .{});
     defer allocator.free(body);
-    const decoded = try wic.decodeRgba(allocator, body);
+    const decoded = try image.decodeRgba(allocator, body);
     defer decoded.deinit(allocator);
     return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
 }
@@ -189,7 +188,7 @@ fn fetchSnapshot(allocator: std.mem.Allocator) !*Snapshot {
     if (!snapshot.hasAnything()) return error.StatsFetchFailed;
 
     if (snapshot.holder_ids.items.len > 0) fetchHolderNames(&session, snapshot);
-    snapshot.fetched_ms = win32.Ticks.now().ms;
+    snapshot.fetched_ms = clock.Ticks.now().ms;
     return snapshot;
 }
 

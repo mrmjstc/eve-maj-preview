@@ -24,17 +24,24 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/http_client.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
-BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr_", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
-BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs"}
+BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
+BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
+# §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
+HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
-SCHEMA_FILES = ("platform/win32.zig", "notifications/sound.zig", "notifications/tts.zig", "platform/wic.zig", "platform/http_client.zig")
+SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
+# §8: folders, or a feature's file stems, holding one OS's code behind a facade.
+BACKEND_NAMES = {"windows", "x11", "linux"}
+# §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
+OS_ROOT_FILES = {"main.zig", "main_linux.zig", "tests.zig"}
+OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
@@ -51,7 +58,7 @@ DEPRECATED_STD = {
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
                      "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
 # §4: the roots, which route std.log into the log file.
-ROOT_FILES = {"main.zig", "sim.zig"}
+ROOT_FILES = {"main.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
 # §6: read from the installed std by main; see std_deprecations.
 STD_DEPRECATIONS = {}
@@ -175,7 +182,8 @@ def import_category(file_path, import_path):
         return 0
     if import_path.split("/")[-1] == "log.zig":
         return 3
-    if "platform/" in import_path or (file_path.startswith("platform/") and "/" not in import_path):
+    target = os.path.normpath(os.path.join(os.path.dirname(file_path), import_path)).replace(os.sep, "/")
+    if target.startswith("platform/"):
         return 1
     return 2
 
@@ -261,8 +269,8 @@ def check_layout(s):
         if re.match(r"^(const|var|fn)\s", lines[i]):
             s.add(i, "test-scaffold", "what the tests share goes above the first test, after const testing")
 
-    # Imports, aliases, constants, types, globals, public functions, private functions, tests; win32.zig groups by API area (§8).
-    if s.path == "platform/win32.zig":
+    # Imports, aliases, constants, types, globals, public functions, private functions, tests; header files group by API area (§8).
+    if s.path in HEADER_FILES:
         return
     rank = {"import": 0, "alias": 1, "constant": 2, "type": 3, "global": 4, "pub_fn": 5, "fn": 6, "test": 7}
     seen_highest = None
@@ -302,7 +310,7 @@ def check_names(s):
 
     for i, line in enumerate(lines):
         m = re.match(r"^(?:pub\s+)?const\s+(\w+)(?:\s*:\s*[^=]+)?\s*=\s*(-?\d|\")", line)
-        if m and re.search(r"[a-z]", m.group(1)) and path != "platform/win32.zig":
+        if m and re.search(r"[a-z]", m.group(1)) and path not in HEADER_FILES:
             s.add(i, "constant-case", f"module-level constant '{m.group(1)}' should be SCREAMING_SNAKE")
         m = re.match(r"^(?:pub\s+)?var\s+(\w+)", line)
         if m and not m.group(1).startswith("g_"):
@@ -344,6 +352,9 @@ def check_names(s):
         m = re.search(r"\bfn ([a-z]{1,2})\(", code)
         if m:
             s.add(i, "short-fn-name", f"function '{m.group(1)}': spell the word out (§2)")
+        m = re.search(r"\bfn (get[A-Z]\w*)\(", code)
+        if m and "extern" not in code:
+            s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
 
     # _mod only when the bare stem would clash; config_mod is STYLE.md's own example, since `config` is a common field name.
     for i, line in enumerate(lines):
@@ -409,12 +420,12 @@ def check_names(s):
                 s.add(i, "unit", f"'{name}': include its unit in the name", True)
         for m in re.finditer(r"\b(?:const|var)\s+(\w+)\s*:\s*bool\b|[(,]\s*(\w+)\s*:\s*bool\s*[,)]|^\s+(\w+)\s*:\s*bool\s*[,=]", code):
             name = m.group(1) or m.group(2) or m.group(3)
-            if not name or not name.islower() and "_" not in name and any(c.isupper() for c in name):
+            if not name or name == "_" or not name.islower() and "_" not in name and any(c.isupper() for c in name):
                 continue
             # Config fields are the profile JSON's names, which keep their spelling.
             if m.group(3) and path.startswith("config/"):
                 continue
-            if not reads_as_statement(name):
+            if not reads_as_statement(name.lower()):
                 s.add(i, "bool-name", f"'{name}': name a boolean as a statement (is_, has_, should_, a past tense or a third-person verb)", True)
 
     for i, code in enumerate(codes):
@@ -619,10 +630,12 @@ def check_idioms(s):
                     break
         if "HWND_TOP" in code and "HWND_TOPMOST" not in code:
             s.add(i, "hwnd-top", "HWND_TOP doesn't compile against HWND; use HWND_NOTOPMOST with SWP_NOZORDER")
-        # `try` passes the result type through, and a generic's arguments are part of its name; `catch` doesn't, so it's left out below.
+        # `try` passes the result type through, and a generic's arguments are part of its name; `catch` and `orelse` don't, so they're left out below.
         m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init|empty|initCapacity)\b", code)
-        if m and not re.search(r"\bcatch\b", statement_text(codes, i)):
+        if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
+        if re.search(r"\bfn deinit\(self: \*const ", code):
+            s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
         # config/ reads profiles field by field, so one bad setting doesn't drop the rest, and migrates them as trees.
@@ -736,7 +749,8 @@ def check_receivers(s):
         if m:
             by_type.setdefault(m.group(2), []).append((name, start, end, m.group(1) == "*"))
     writes = [
-        re.compile(r"self\.[\w.\[\]]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"self\.[\w.\[\]?]+\s*(=|\+=|-=|\|=|&=|\*=|\+%=|-\|=)(?!=)"),
+        re.compile(r"\(self\.[\w.]+\)\s*\|\*"),
         re.compile(r"&self\.\w+"),
         re.compile(r"=\s*self\s*[,}]"),
         re.compile(r"[(,]\s*self\s*[,)]"),
@@ -789,7 +803,7 @@ def check_win32(s):
     if s.path not in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             if re.search(r"\bextern\s+(\"\w*\"\s+)?fn\b", code):
-                s.add(i, "extern", "Win32 declarations live in platform/win32.zig")
+                s.add(i, "extern", "Win32 declarations live in platform/windows/win32.zig")
     if s.path in EXTERN_FILES:
         for i, code in enumerate(s.codes):
             m = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*(\??)\s*(\*anyopaque|(?:win32\.)?HANDLE|\*opaque\s*\{\s*\})\s*;", code)
@@ -799,13 +813,93 @@ def check_win32(s):
                 s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
             elif not m.group(3).startswith("*opaque"):
                 s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
-    if s.path == "platform/win32.zig":
+    if s.path == "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):
                 s.add(i, "win32-logging", "win32.zig doesn't log; its helpers report failure through their return value")
+    if s.path != "platform/windows/win32.zig":
+        for i, code in enumerate(s.codes):
+            m = re.search(r"\bwin32\.(RECT|POINT|SIZE|USER_DEFAULT_SCREEN_DPI|rectWidth|rectHeight|rectCenter|rectContains|clampRect|dpiToScale|scalePixels)\b", code)
+            if m:
+                s.add(i, "win32-geometry", f"'{m.group(1)}' is util/geometry.zig's: write geometry.Rect, Point, Size, DEFAULT_DPI or the Rect method")
     for i, line in enumerate(s.lines):
         if re.search(r"\bfn \w+\(\s*hwnd:\s*(win32\.)?HWND,\s*msg:\s*(win32\.)?UINT,\s*wParam", line) and "callconv(.c)" not in line:
             s.add(i, "callconv", "a window procedure uses callconv(.c)")
+
+
+RECT_EXPRESSION = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+RECT_EXTENTS = (
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.right - \1\.left(?![\w(])"), "width()"),
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION})\.bottom - \1\.top(?![\w(])"), "height()"),
+)
+RECT_HELPERS = (
+    (re.compile(rf"\.\{{ \.x = ({RECT_EXPRESSION})\.left, \.y = \1\.top \}}"), "topLeft()"),
+    (re.compile(rf"\.\{{ \.width = ({RECT_EXPRESSION})\.width\(\), \.height = \1\.height\(\) \}}"), "size()"),
+    (re.compile(r"\.left = ([\w.]+), \.top = ([\w.]+), \.right = \1 \+ [^,]+, \.bottom = \2 \+ "), "Rect.fromSized"),
+)
+
+
+def check_geometry(s):
+    """§6: a rect's extent comes from its methods, which every type with edges has, rather than arithmetic on its edges."""
+    if s.path == "util/geometry.zig":
+        return
+    for i, code in enumerate(s.codes):
+        for pattern, method in RECT_EXTENTS:
+            for m in pattern.finditer(code):
+                before = code[: m.start()].rstrip()
+                after = code[m.end() :].lstrip()
+                # Inside `a - r.right - r.left` or `r.right - r.left * 2` the subtraction isn't the extent.
+                if m.group(1) == "self" or before.endswith(("-", "*", "/", "%")) or after.startswith(("*", "/", "%")):
+                    continue
+                s.add(i, "rect-extent", f"write {m.group(1)}.{method}")
+        for pattern, helper in RECT_HELPERS:
+            if pattern.search(code):
+                s.add(i, "rect-extent", f"write {helper}")
+
+
+def is_backend(path):
+    """Whether a path under src/ is one OS's code: under a windows/, x11/ or linux/ folder, or a feature's file named for its OS."""
+    return any(part in BACKEND_NAMES for part in path.removesuffix(".zig").split("/"))
+
+
+def check_platform(s):
+    """§8: shared code reaches the OS through facades; only backends call the OS, and only a selector tests which OS it is."""
+    is_os_root = s.path in OS_ROOT_FILES
+    if not s.path.startswith("platform/") and not is_os_root and not is_backend(s.path):
+        for i, line in enumerate(s.lines):
+            if "@import(" not in s.codes[i]:
+                continue
+            for m in re.finditer(r'@import\("([^"]+\.zig)"\)', line):
+                target = os.path.normpath(os.path.join(os.path.dirname(s.path), m.group(1))).replace(os.sep, "/")
+                if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
+                    s.add(i, "backend-import", f"reach {target} through its platform/ facade")
+        for i, code in enumerate(s.codes):
+            if re.search(r"\.toHwnd\(\)", code):
+                s.add(i, "window-id-hwnd", "ask WindowId itself, so the Win32 call sits in its Windows backend")
+    for i, code in enumerate(s.codes):
+        if "builtin.os.tag" not in code:
+            continue
+        if not OS_SELECTOR.match(s.lines[i].strip()):
+            if not is_os_root:
+                s.add(i, "os-branch", "test the OS only in a `const impl = switch (builtin.os.tag)` selector; elsewhere call the facade or read its capability constant")
+            continue
+        arms = []
+        for line in s.codes[i + 1:]:
+            if line.strip().startswith("}"):
+                break
+            arms.append(line.strip())
+        has_compile_error = any(re.match(r"else\s*=>\s*@compileError\(", arm) for arm in arms)
+        if not (any(arm.startswith(".windows") for arm in arms) and any(arm.startswith(".linux") for arm in arms) and has_compile_error):
+            s.add(i, "os-selector", "name .windows and .linux, and end with else => @compileError(\"Unsupported OS\"), so no other OS silently gets Linux's backend")
+    if any(OS_SELECTOR.match(line) for line in s.lines):
+        for i, code in enumerate(s.codes):
+            m = re.match(r"pub const (\w+) = impl\.\w+;", code.strip())
+            if m and not re.fullmatch(r"[A-Z][A-Z0-9_]*", m.group(1)):
+                s.add(i, "facade-reexport", "wrap the backend's declaration: a type as a struct holding `impl: impl.X` whose methods forward, a function as one that forwards, so the facade carries the API and its docs")
+    if re.fullmatch(r"platform/[^/]+\.zig", s.path):
+        for i, code in enumerate(s.codes):
+            if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
+                s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
 
 
 def check_tests(s, tests_imports):
@@ -856,6 +950,8 @@ def check_file(path, text, tests_imports, allowed, used):
     check_errors(s)
     check_idioms(s)
     check_win32(s)
+    check_geometry(s)
+    check_platform(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]
 

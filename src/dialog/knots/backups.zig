@@ -1,7 +1,7 @@
 //! The profile menu's Restore From Backup prompt: profiles kept when they were backed up, deleted, reset, imported over or couldn't be read, each restored or deleted for good; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
+const shell = @import("../../platform/shell.zig");
 const config = @import("../../config.zig");
 const profiles = @import("profiles.zig");
 const style = @import("style.zig");
@@ -90,9 +90,7 @@ fn openFolder(window: *Window) void {
 fn showFolder(window: *Window) !void {
     const dir = try config.profileBackupDir(window.allocator, window.session.appContext().io);
     defer window.allocator.free(dir);
-    const terminated_dir = try window.allocator.dupeSentinel(u8, dir, 0);
-    defer window.allocator.free(terminated_dir);
-    if (!win32.shellOpen(terminated_dir.ptr, null)) return error.ShellOpenFailed;
+    try shell.openFolder(window.allocator, dir);
 }
 
 /// "2026-10-10 02:40", in UTC.

@@ -96,7 +96,7 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const are_alerts_on = profile.notifications.enabled;
     if (!are_alerts_on) try window.widgets.noticeWithButton(context, .src(@src()), "Alert History requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
     const ref = window.session.profile().child("history_panel");

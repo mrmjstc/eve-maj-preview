@@ -304,7 +304,7 @@ pub const Bind = struct {
     pub fn slider(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, options: SliderOptions) !void {
         const Ref = @TypeOf(ref);
         const F = FieldOf(Ref, field);
-        const bounds = comptime rangeOf(@typeInfo(@FieldType(Ref, "ptr")).pointer.child, field);
+        const bounds = comptime rangeOf(@typeInfo(@FieldType(Ref, "target")).pointer.child, field);
         const min = options.min orelse if (bounds) |b| b[0] else 0;
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
@@ -661,7 +661,7 @@ fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit:
 fn numberRoom(context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !f32 {
     const F = FieldOf(@TypeOf(ref), field);
     const N = if (@typeInfo(F) == .optional) @typeInfo(F).optional.child else F;
-    const T = @typeInfo(@FieldType(@TypeOf(ref), "ptr")).pointer.child;
+    const T = @typeInfo(@FieldType(@TypeOf(ref), "target")).pointer.child;
     const bounds = comptime rangeOf(T, field) orelse return style.UNIT_FIELD_NUMBER_ROOM;
     if (@typeInfo(N) != .int or options.shows_seconds) return style.UNIT_FIELD_NUMBER_ROOM;
     var widest: f32 = 0;
@@ -680,18 +680,18 @@ fn shownUnit(ref: anytype, comptime field: []const u8, unit: []const u8, options
 }
 
 fn FieldOf(comptime Ref: type, comptime field: []const u8) type {
-    return @FieldType(@typeInfo(@FieldType(Ref, "ptr")).pointer.child, field);
+    return @FieldType(@typeInfo(@FieldType(Ref, "target")).pointer.child, field);
 }
 
 /// Null when `field` has no default, so its swatch offers no Reset.
-fn defaultOf(comptime Ref: type, comptime field: []const u8) ?@FieldType(@typeInfo(@FieldType(Ref, "ptr")).pointer.child, field) {
-    const T = @typeInfo(@FieldType(Ref, "ptr")).pointer.child;
+fn defaultOf(comptime Ref: type, comptime field: []const u8) ?@FieldType(@typeInfo(@FieldType(Ref, "target")).pointer.child, field) {
+    const T = @typeInfo(@FieldType(Ref, "target")).pointer.child;
     return comptime @typeInfo(T).@"struct".field_attrs[std.meta.fieldIndex(T, field).?].defaultValue(@FieldType(T, field));
 }
 
 /// Unique per setting, and per item when the setting is in a list.
 fn fieldKey(ref: anytype, comptime field: []const u8) ui.Key {
-    const T = @typeInfo(@FieldType(@TypeOf(ref), "ptr")).pointer.child;
+    const T = @typeInfo(@FieldType(@TypeOf(ref), "target")).pointer.child;
     return ui.Key.str("knots.bind:" ++ @typeName(T) ++ "." ++ field).indexed(ref.index);
 }
 

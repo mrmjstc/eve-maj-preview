@@ -1,6 +1,6 @@
 //! Placing, sizing and restyling the thumbnail windows from the running profile.
-const win32 = @import("../platform/win32.zig");
-const topmost = @import("../platform/topmost.zig");
+const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const set = @import("set.zig");
 const window = @import("window.zig");
@@ -11,13 +11,13 @@ const log = @import("../log.zig");
 
 const ThumbnailSet = set.ThumbnailSet;
 const ThumbnailWindow = window.ThumbnailWindow;
-const Size = window.Size;
+const Size = geometry.Size;
 const slog = log.Scoped("arrange");
 
 pub const Place = struct { position: config_mod.Position, size: Size };
 
 /// At the end of its space until the next reflow ranks it; outside a space, its hand-placed spot.
-pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?win32.RECT, scale: f32) !Place {
+pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?geometry.Rect, scale: f32) !Place {
     const names = try characterNames(thumbnail_set);
     defer thumbnail_set.allocator.free(names);
     const layout = layoutOf(thumbnail_set, names);
@@ -57,12 +57,11 @@ pub fn resizeIfNeeded(thumbnail_set: *ThumbnailSet, thumbnail: *ThumbnailWindow,
     };
     const target = targetSize(thumbnail_set, thumbnail.character_name, current_cells, windowScale(thumbnail));
 
-    var current: win32.RECT = undefined;
-    if (!win32.toBool(win32.GetClientRect(thumbnail.hwnd, &current))) {
+    const current = thumbnail.windows.clientSize() orelse {
         slog.warn("Failed to read the size of '{s}' to resize it", .{thumbnail.character_name});
         return;
-    }
-    if (current.right == target.width and current.bottom == target.height) return;
+    };
+    if (current.width == target.width and current.height == target.height) return;
     thumbnail.resize(target);
 }
 
@@ -89,9 +88,8 @@ pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
         _ = thumbnail_set.applyAutoVisibility(thumbnail, any_eve_has_focus);
         // Opacity is otherwise only applied at window creation.
-        _ = win32.SetLayeredWindowAttributes(thumbnail.hwnd, 0, thumbnail.cached_opacity, win32.LWA_ALPHA);
-        win32.setClickThroughStyle(thumbnail.hwnd, thumbnail_set.config.interaction.click_through);
-        win32.setClickThroughStyle(thumbnail.text_hwnd, thumbnail_set.config.interaction.click_through);
+        thumbnail.windows.setOpacity(thumbnail.cached_opacity);
+        thumbnail.windows.setClickThrough(thumbnail_set.config.interaction.click_through);
         resizeIfNeeded(thumbnail_set, thumbnail, if (cells) |*shared| shared else null);
         // After the resize, since a newly registered preview takes the window's current size.
         thumbnail.applyLivePreview() catch |err| {
@@ -102,10 +100,8 @@ pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
 }
 
 /// Null if there's nothing to move or it fails.
-pub fn beginDefer(thumbnail_set: *const ThumbnailSet) ?win32.HDWP {
-    const window_count: c_int = @intCast(thumbnail_set.thumbnails.items.len * 2);
-    if (window_count == 0) return null;
-    return win32.BeginDeferWindowPos(window_count + 2);
+pub fn beginDefer(thumbnail_set: *const ThumbnailSet) ?thumbnail_windows.Batch {
+    return .begin(thumbnail_set.thumbnails.items.len);
 }
 
 /// Never writes start_x/start_y, which can be live-dragged in the running app.
@@ -121,31 +117,30 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     };
     defer assignment.deinit(thumbnail_set.allocator);
 
-    var hdwp = beginDefer(thumbnail_set) orelse return;
+    var batch = beginDefer(thumbnail_set) orelse return;
     const layout = layoutOf(thumbnail_set, names);
     const monitor_placement = monitors.resolveMonitorPlacement(&thumbnail_set.config.display);
     const monitor_bounds = if (monitor_placement) |resolved| resolved.bounds else null;
-    const scale = win32.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
+    const scale = geometry.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
     const cells = layout.spaceCells(&assignment.counts);
 
-    for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |thumbnail, assigned_space, rank, index| {
+    for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |*thumbnail, assigned_space, rank, index| {
         // Hidden before it moves, or it shows at its new place until the next render hides it.
         if (thumbnail.cached_is_thumbnail_hidden) thumbnail.show(false);
         if (assigned_space) |space_index| {
             if (cells[space_index]) |cell| {
                 const position = cell.position(rank);
-                hdwp = thumbnail.deferPlace(hdwp, position.x, position.y, cellSize(cell)) orelse return;
+                if (!thumbnail.deferPlace(&batch, position.x, position.y, cellSize(cell))) return;
                 continue;
             }
         }
         // Sized too, since it may still have a space cell's size from before it left that space.
-        const size = handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(&thumbnail));
+        const size = handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(thumbnail));
         const position = layout.calculateThumbnailPosition(thumbnail.character_name, size.width, size.height, index, monitor_bounds, scale);
-        hdwp = thumbnail.deferPlace(hdwp, position.x, position.y, size) orelse return;
+        if (!thumbnail.deferPlace(&batch, position.x, position.y, size)) return;
     }
-    hdwp = thumbnail_set.renderer.hover_zoom.deferRaise(hdwp) orelse return;
-    _ = win32.EndDeferWindowPos(hdwp);
-    topmost.restoreCeiling();
+    if (!thumbnail_set.renderer.hover_zoom.deferRaise(&batch)) return;
+    batch.end();
 
     if (spaces.anyActive(thumbnail_set.config)) {
         // Avoids a one-tick delay before the border catches up to the new cell size.
@@ -159,14 +154,12 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
 /// After another app's topmost window took the z-order band.
 pub fn reassertTopmost(thumbnail_set: *ThumbnailSet) void {
     // Batched so DWM doesn't composite each step and flash thumbnails.
-    var hdwp = beginDefer(thumbnail_set) orelse return;
-    for (thumbnail_set.thumbnails.items) |thumbnail| {
-        hdwp = win32.deferRaiseTopmost(hdwp, thumbnail.hwnd) orelse return;
-        hdwp = win32.deferRaiseTopmost(hdwp, thumbnail.text_hwnd) orelse return;
+    var batch = beginDefer(thumbnail_set) orelse return;
+    for (thumbnail_set.thumbnails.items) |*thumbnail| {
+        if (!batch.raise(&thumbnail.windows)) return;
     }
-    hdwp = thumbnail_set.renderer.hover_zoom.deferRaise(hdwp) orelse return;
-    _ = win32.EndDeferWindowPos(hdwp);
-    topmost.restoreCeiling();
+    if (!thumbnail_set.renderer.hover_zoom.deferRaise(&batch)) return;
+    batch.end();
 }
 
 fn spaceCells(thumbnail_set: *const ThumbnailSet) !placement.SpaceCells {
@@ -185,7 +178,7 @@ fn characterNames(thumbnail_set: *const ThumbnailSet) ![]const []const u8 {
 
 /// Borrows `names`, which must be in thumbnail order.
 fn layoutOf(thumbnail_set: *const ThumbnailSet, names: []const []const u8) placement.Layout {
-    return .{ .config = thumbnail_set.config, .names = names };
+    return .{ .config = thumbnail_set.config, .names = names, .desktop = monitors.desktopRect() };
 }
 
 /// A space's cell is already physical pixels; only a hand-placed thumbnail's configured size is DPI-scaled.
@@ -200,9 +193,9 @@ fn cellSize(cell: placement.SpaceCell) Size {
 
 fn handPlacedSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, scale: f32) Size {
     const size = thumbnail_set.config.handPlacedSize(character_name);
-    return .{ .width = win32.scalePixels(size.width, scale), .height = win32.scalePixels(size.height, scale) };
+    return .{ .width = geometry.scalePixels(size.width, scale), .height = geometry.scalePixels(size.height, scale) };
 }
 
 fn windowScale(thumbnail: *const ThumbnailWindow) f32 {
-    return win32.dpiToScale(monitors.getWindowDpi(thumbnail.hwnd));
+    return geometry.dpiToScale(thumbnail.windows.dpi());
 }

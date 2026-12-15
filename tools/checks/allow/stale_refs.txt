@@ -23,6 +23,15 @@ COLOR_WINDOW  # system colour index
 CF_TEXT  # clipboard format the code avoids
 ClearType  # Windows font smoothing
 OneDrive  # where Documents can live
+# FreeType terms the Linux text code explains against.
+FreeType  # the font library the Linux build draws text with
+FT_Fixed  # FreeType's 16.16 type, the same width as FT_Pos
+FT_RENDER_MODE_LIGHT  # the render mode FT_LOAD_TARGET_LIGHT selects
+Xft  # the X FreeType library, whose Xft.dpi resource is the desktop's text scaling
+PulseAudio  # the Linux sound server whose paplay plays alert sounds
+PipeWire  # the newer Linux sound server, which provides PulseAudio's paplay too
+# X11 terms the Linux code explains against.
+WM_CLASS  # the ICCCM property Xlib names XA_WM_CLASS
 # Zig and std.
 zig  # the `zig build test` command
 breakpoint  # Zig's @breakpoint builtin
@@ -45,6 +54,16 @@ connectionId  # EVE's core_public__.yaml key shape
 device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
-was_maximized  # named to explain why no such state is kept
+stb_image  # the image decoder the Linux build uses for portraits and logos
+xdg  # xdg-open, the freedesktop launcher that opens links and folders on Linux
+ping_group_range  # net.ipv4.ping_group_range, the Linux setting that lets groups open ping sockets
+net  # the net.ipv4 sysctl namespace
+ipv4  # the net.ipv4 sysctl namespace
+st  # /proc/net/tcp's connection state column
+drm  # the kernel's drm-* fdinfo keys
+vram  # drm-memory-vram, the kernel's fdinfo key for video memory
 # The app's command line.
 p  # the -p short form of --profile
+# D-Bus interfaces the Linux tray speaks.
+StatusNotifierItem  # the freedesktop D-Bus tray interface
+StatusNotifierWatcher  # the D-Bus service trays run to collect StatusNotifierItems

@@ -1,15 +1,15 @@
 //! Character portraits from EVE's image server, kept on disk for good and in memory for the app's run; main thread only, bar the load threads.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
-const wic = @import("../../platform/wic.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
+const image_mod = @import("../../platform/image.zig");
 const http_client = @import("../../platform/http_client.zig");
 const files = @import("../../config/files.zig");
 const dialog_host = @import("../dialog_host.zig");
 const rgba = @import("../../util/rgba.zig");
 const detached = @import("../../util/detached.zig");
 const handoff = @import("../../util/handoff.zig");
-const messages = @import("../../messages.zig");
+const events = @import("../../events.zig");
 const atomic_file = @import("../../util/atomic_file.zig");
 const log = @import("../../log.zig");
 
@@ -34,7 +34,7 @@ pub const Loaded = struct {
     /// Owned; freed in deinit.
     id: []const u8,
     /// Null when it couldn't be read, fetched or decoded; owned, freed in deinit unless taken.
-    image: ?wic.Decoded,
+    image: ?image_mod.Decoded,
     /// The next result, linked by handoff.Stack.
     next: ?*Loaded = null,
 
@@ -46,7 +46,7 @@ pub const Loaded = struct {
 };
 
 const Entry = struct {
-    image: ?wic.Decoded = null,
+    image: ?image_mod.Decoded = null,
     is_loading: bool = true,
     /// Tells portraits' textures apart, since knots caches a texture by its key.
     serial: usize,
@@ -55,7 +55,7 @@ const Entry = struct {
 pub const Portraits = struct {
     /// Borrowed from App; its allocator is read by the load threads too.
     context: dialog_host.Context,
-    timer_hwnd: ?win32.HWND = null,
+    mailbox: ?mailbox_mod.Mailbox = null,
     command: usize = 0,
     /// Keyed by character ID. Keys and images owned; freed in deinit.
     entries: std.StringHashMapUnmanaged(Entry) = .empty,
@@ -76,9 +76,9 @@ pub const Portraits = struct {
         return self.results.takeAll();
     }
 
-    /// Each time the window opens: `timer_hwnd` receives `command` as each portrait loads, and portraits that failed are tried again.
-    pub fn begin(self: *Portraits, timer_hwnd: ?win32.HWND, command: usize) void {
-        self.timer_hwnd = timer_hwnd;
+    /// Each time the window opens: `mailbox` receives `command` as each portrait loads, and portraits that failed are tried again.
+    pub fn begin(self: *Portraits, mailbox: ?mailbox_mod.Mailbox, command: usize) void {
+        self.mailbox = mailbox;
         self.command = command;
         var it = self.entries.iterator();
         while (it.next()) |entry| {
@@ -195,14 +195,14 @@ pub const Portraits = struct {
 
     /// Takes ownership of `id` once the load has started; only the main thread raises the count, so its check can't be raced.
     fn startLoad(self: *Portraits, id: []const u8) !void {
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
+        const mailbox = self.mailbox orelse return error.MissingMailbox;
         _ = self.load_count.fetchAdd(1, .monotonic);
         errdefer _ = self.load_count.fetchSub(1, .monotonic);
-        try detached.spawn(loadThread, .{ self, self.context.io, timer_hwnd, self.command, id });
+        try detached.spawn(loadThread, .{ self, self.context.io, mailbox, self.command, id });
     }
 
-    /// Takes ownership of `id`; shares only the allocator, the load count, the results and the posted message with the main thread.
-    fn loadThread(self: *Portraits, io: std.Io, timer_hwnd: win32.HWND, command: usize, id: []const u8) void {
+    /// Takes ownership of `id`; shares only the allocator, the load count, the results and the posted event with the main thread.
+    fn loadThread(self: *Portraits, io: std.Io, mailbox: mailbox_mod.Mailbox, command: usize, id: []const u8) void {
         const loaded = self.context.allocator.create(Loaded) catch |err| {
             _ = self.load_count.fetchSub(1, .release);
             slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
@@ -217,15 +217,15 @@ pub const Portraits = struct {
         _ = self.load_count.fetchSub(1, .release);
         self.results.push(loaded);
         // `id` belongs to the stack now, and the main thread may already have freed it.
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, command, 0))) {
-            slog.warn("Failed to pass on a character portrait, it waits for the next one: error {d}", .{win32.GetLastError()});
-        }
+        events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+            slog.warn("Failed to pass on a character portrait, it waits for the next one: {}", .{err});
+        };
     }
 
     /// From the disk cache, or else fetched once and saved there; a cached file is never fetched again.
-    fn load(self: *const Portraits, io: std.Io, id: []const u8) !wic.Decoded {
-        var path_buf: [128]u8 = undefined;
-        const path = try std.mem.print(&path_buf, PATH_FORMAT, .{id});
+    fn load(self: *const Portraits, io: std.Io, id: []const u8) !image_mod.Decoded {
+        var path_buffer: [128]u8 = undefined;
+        const path = try std.mem.print(&path_buffer, PATH_FORMAT, .{id});
         if (self.readCached(io, path)) |cached| {
             defer self.context.allocator.free(cached);
             if (self.decode(cached)) |decoded| return decoded else |err| {
@@ -240,8 +240,8 @@ pub const Portraits = struct {
         return decoded;
     }
 
-    fn decode(self: *const Portraits, encoded: []const u8) !wic.Decoded {
-        const decoded = try wic.decodeRgba(self.context.allocator, encoded);
+    fn decode(self: *const Portraits, encoded: []const u8) !image_mod.Decoded {
+        const decoded = try image_mod.decodeRgba(self.context.allocator, encoded);
         rgba.roundCorners(decoded.pixels, decoded.width, decoded.height, CORNER_RADIUS);
         return decoded;
     }
@@ -258,8 +258,8 @@ pub const Portraits = struct {
     fn fetch(self: *const Portraits, id: []const u8) ![]u8 {
         var http_session: http_client.Session = try .init();
         defer http_session.deinit();
-        var url_buf: [128]u8 = undefined;
-        const url = try std.mem.print(&url_buf, URL_FORMAT, .{ id, FETCH_SIZE });
+        var url_buffer: [128]u8 = undefined;
+        const url = try std.mem.print(&url_buffer, URL_FORMAT, .{ id, FETCH_SIZE });
         return http_session.fetch(self.context.allocator, url, .{});
     }
 

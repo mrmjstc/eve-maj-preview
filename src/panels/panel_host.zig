@@ -1,7 +1,8 @@
 //! What App lends the panels and what their windows ask of it, since App owns them and so can't be imported by them.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const config_mod = @import("../config.zig");
+const panel_window = @import("../platform/panel_window.zig");
+const window_id = @import("../platform/window_id.zig");
+const config = @import("../config.zig");
 const universe = @import("../map/universe.zig");
 const roster_mod = @import("../clients/roster.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
@@ -16,10 +17,10 @@ const ThumbnailSet = set.ThumbnailSet;
 pub const Context = struct {
     allocator: std.mem.Allocator,
     /// Borrowed from App, which outlives every panel.
-    store: *config_mod.ProfileStore,
+    store: *config.ProfileStore,
     /// Borrowed from App, which outlives every panel.
     auto_colors: *auto_colors_mod.AutoColorStore,
-    instance: win32.HINSTANCE,
+    instance: panel_window.Instance,
 };
 
 /// Where in the config dialog a panel menu's settings row opens it.
@@ -28,7 +29,7 @@ pub const SettingsPage = enum { client_list, history_panel, intel_panel };
 /// What a panel's input asks App to do.
 pub const Request = union(enum) {
     /// As a thumbnail click does.
-    activate: win32.HWND,
+    activate: window_id.WindowId,
     /// On the Map Panel, for an Intel Panel row.
     show_system: universe.SystemIndex,
     /// While the Map Panel's search has the keyboard.

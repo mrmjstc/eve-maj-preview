@@ -1,6 +1,6 @@
 //! The saved positions a drag shows as ghosts and snaps to, stacked ones merged into one; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const spaces = @import("../layout/spaces.zig");
 
@@ -8,14 +8,14 @@ const Config = config_mod.Config;
 
 /// One saved-position outline.
 pub const GhostGroup = struct {
-    rect: win32.RECT,
+    rect: geometry.Rect,
     /// Every character sharing that exact rect, comma-joined; owned by whoever holds the group slice.
     names: []const u8,
 };
 
 /// Saved positions for every character but `exclude_character`, grouped by exact rect (identical x/y/w/h counts as stacked); free with freeGroups.
 pub fn collect(allocator: std.mem.Allocator, config: *const Config, exclude_character: []const u8) ![]GhostGroup {
-    const RawEntry = struct { name: []const u8, rect: win32.RECT };
+    const RawEntry = struct { name: []const u8, rect: geometry.Rect };
 
     var raw: std.ArrayList(RawEntry) = .empty;
     defer raw.deinit(allocator);
@@ -28,7 +28,7 @@ pub fn collect(allocator: std.mem.Allocator, config: *const Config, exclude_char
         const size = config.handPlacedSize(character_config.name);
         try raw.append(allocator, .{
             .name = character_config.name,
-            .rect = .{ .left = position.x, .top = position.y, .right = position.x + size.width, .bottom = position.y + size.height },
+            .rect = .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }),
         });
     }
 
@@ -89,7 +89,7 @@ test "characters saved at the same rect share one ghost, named in profile order"
     const size = config.handPlacedSize("Alpha");
     try testing.expectEqual(2, groups.len);
     try testing.expectEqualStrings("Alpha, Charlie", groups[0].names);
-    try testing.expectEqual(win32.RECT{ .left = 10, .top = 20, .right = 10 + size.width, .bottom = 20 + size.height }, groups[0].rect);
+    try testing.expectEqual(geometry.Rect.fromSized(.{ .left = 10, .top = 20, .width = size.width, .height = size.height }), groups[0].rect);
     try testing.expectEqualStrings("Bravo", groups[1].names);
 }
 
@@ -109,5 +109,5 @@ test "a character's own thumbnail size sets its ghost's size" {
     const groups = try collect(testing.allocator, &config, "");
     defer freeGroups(testing.allocator, groups);
 
-    try testing.expectEqual(win32.RECT{ .left = 0, .top = 0, .right = 300, .bottom = 150 }, groups[0].rect);
+    try testing.expectEqual(geometry.Rect{ .left = 0, .top = 0, .right = 300, .bottom = 150 }, groups[0].rect);
 }

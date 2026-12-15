@@ -1,9 +1,9 @@
 //! Drawing rects, lines and circles in a raw 0xAARRGGBB pixel buffer, and fixing GDI text's alpha; no I/O.
 const std = @import("std");
-const box_mod = @import("box.zig");
+const geometry = @import("geometry.zig");
 const color_mod = @import("color.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 
 /// A Mask's steps to the pixel, which caps how deep it can tell apart at about 16 pixels.
 const MASK_DEPTH_STEPS: f32 = 16;
@@ -153,10 +153,37 @@ const RowSpan = struct {
 };
 
 /// A rect's part inside a pixel buffer, and how thick its outline can be.
-const ClippedRect = struct { left: usize, top: usize, right: usize, bottom: usize, thickness: usize };
+const ClippedRect = struct {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    thickness: usize,
+
+    fn width(self: ClippedRect) usize {
+        return self.right - self.left;
+    }
+
+    fn height(self: ClippedRect) usize {
+        return self.bottom - self.top;
+    }
+};
 
 /// A box's part inside a pixel buffer, as pixel indices.
-const ClippedBox = struct { left: usize, top: usize, right: usize, bottom: usize };
+const ClippedBox = struct {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+
+    fn width(self: ClippedBox) usize {
+        return self.right - self.left;
+    }
+
+    fn height(self: ClippedBox) usize {
+        return self.bottom - self.top;
+    }
+};
 
 /// GDI text leaves alpha at 0, so non-black pixels still at 0 become opaque; alpha other drawing set is kept.
 pub fn fixTextAlphaRect(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize) void {
@@ -194,18 +221,18 @@ pub fn fillRect(canvas: Canvas, x: usize, y: usize, rect_width: usize, rect_heig
 }
 
 /// Clipped to the canvas; an empty box draws nothing.
-pub fn fillBox(canvas: Canvas, box: Box, argb: u32) void {
+pub fn fillBox(canvas: Canvas, box: Rect, argb: u32) void {
     const clipped = clippedBox(canvas, box) orelse return;
-    fillRect(canvas, clipped.left, clipped.top, clipped.right - clipped.left, clipped.bottom - clipped.top, argb);
+    fillRect(canvas, clipped.left, clipped.top, clipped.width(), clipped.height(), argb);
 }
 
 /// Corners anti-aliased as fillCircle; clipped to the canvas, keeping the corners that fall on it.
-pub fn fillRoundedBox(canvas: Canvas, box: Box, radius: usize, argb: u32) void {
+pub fn fillRoundedBox(canvas: Canvas, box: Rect, radius: usize, argb: u32) void {
     fillRoundedBoxWith(canvas, box, radius, .full, argb, argb);
 }
 
 /// Like fillRoundedBox, rounding only `corners`, for a translucent `argb` over a premultiplied canvas.
-pub fn fillCornersRounded(canvas: Canvas, box: Box, radius: usize, corners: Corners, argb: u32) void {
+pub fn fillCornersRounded(canvas: Canvas, box: Rect, radius: usize, corners: Corners, argb: u32) void {
     fillRoundedBoxWith(canvas, box, radius, corners, color_mod.premultiplyAlpha(argb), argb);
 }
 
@@ -213,10 +240,10 @@ pub fn fillCornersRounded(canvas: Canvas, box: Box, radius: usize, corners: Corn
 pub fn drawRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, color: u32) void {
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
     const line = clipped.thickness;
-    fillRect(canvas, clipped.left, clipped.top, clipped.right - clipped.left, line, color);
-    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.right - clipped.left, line, color);
-    fillRect(canvas, clipped.left, clipped.top, line, clipped.bottom - clipped.top, color);
-    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.bottom - clipped.top, color);
+    fillRect(canvas, clipped.left, clipped.top, clipped.width(), line, color);
+    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.width(), line, color);
+    fillRect(canvas, clipped.left, clipped.top, line, clipped.height(), color);
+    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.height(), color);
 }
 
 /// Like drawRectOutline, in `dash`-px dashes with gaps as long, each side starting from its top or left corner.
@@ -264,6 +291,15 @@ pub fn drawRoundedFrame(canvas: Canvas, radius: usize, argb: u32) void {
             }
         }
     }
+}
+
+/// The pixels at each end of a `radius` corner's `row`, counted from the edge, whose centres fall outside its arc.
+pub fn cornerRowInset(radius: usize, row: usize) usize {
+    if (row >= radius) return 0;
+    const arc_radius: f32 = @floatFromInt(radius);
+    const offset_y = arc_radius - @as(f32, @floatFromInt(row)) - 0.5;
+    const half_width = @sqrt(arc_radius * arc_radius - offset_y * offset_y);
+    return @intFromFloat(@max(0, @ceil(arc_radius - 0.5 - half_width)));
 }
 
 /// Anti-aliased, and clipped to the canvas; only the stretch over it is walked, as a zoomed map runs gates far off it.
@@ -425,10 +461,10 @@ fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
 /// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 /// `fill_argb`: whole pixels.
 /// `edge_argb`: blended into the arcs' partly covered pixels.
-fn fillRoundedBoxWith(canvas: Canvas, box: Box, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
+fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
     if (box.right <= box.left or box.bottom <= box.top) return;
-    const box_width: usize = @intCast(box.right - box.left);
-    const box_height: usize = @intCast(box.bottom - box.top);
+    const box_width: usize = @intCast(box.width());
+    const box_height: usize = @intCast(box.height());
     const corner_radius = @min(radius, @min(box_width, box_height) / 2);
     const corner: i32 = @intCast(corner_radius);
     const arc_radius: f32 = @floatFromInt(corner_radius);
@@ -496,7 +532,7 @@ fn clampedTo(value: i32, limit: usize) usize {
 }
 
 /// Null when nothing of the box is inside the canvas.
-fn clippedBox(canvas: Canvas, box: Box) ?ClippedBox {
+fn clippedBox(canvas: Canvas, box: Rect) ?ClippedBox {
     const left = @max(box.left, 0);
     const top = @max(box.top, 0);
     const right = @min(box.right, @as(i32, @intCast(canvas.width)));
@@ -800,4 +836,10 @@ test "drawRoundedFrame blends a corner's edge rather than stepping it" {
     drawRoundedFrame(.{ .pixels = &buffer, .width = 16, .height = 16 }, 6, 0xFF000000);
     const edge_alpha = buffer[3] >> 24;
     try testing.expect(edge_alpha > 0 and edge_alpha < 255);
+}
+
+test "cornerRowInset leaves out the most at the edge row and nothing past the radius" {
+    const insets = [_]usize{ 5, 3, 2, 1, 1, 0, 0, 0, 0 };
+    for (insets, 0..) |inset, row| try testing.expectEqual(inset, cornerRowInset(8, row));
+    try testing.expectEqual(0, cornerRowInset(0, 0));
 }

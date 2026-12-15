@@ -140,6 +140,8 @@ pub const MapPanel = struct {
     height: i32 = 600,
     /// Keeps the map's window above others, game clients included.
     always_on_top: bool = true,
+    /// With always_on_top, keeps the map over the thumbnails and the other panels too; Windows only.
+    above_overlays: bool = true,
     /// Its title bar no longer drags it.
     lock_position: bool = false,
     remember_position: bool = true,

@@ -42,9 +42,9 @@ To run the source checks (style, dead code, import cycles, stale comments, trans
 python tools/checks/run_all.py
 ```
 
-`cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
+It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request.
+GitHub Actions runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request (`.github/workflows/ci.yml`), and the unit tests and the Linux app build on Linux (`.github/workflows/linux.yml`).
 
 ## Version
 
@@ -68,24 +68,8 @@ A release builds it automatically if `ISCC.exe` (the Inno Setup compiler) is on 
 iscc /DMyAppVersion=0.95.0 installer\eve-maj-preview.iss
 ```
 
-## Releasing
+### Linux
 
-Releases are built in CI. `build-release.ps1` runs the unit tests, bumps the version, promotes the changelog's `[Unreleased]` section, commits, tags `vX.Y.Z` and pushes. `build-release-dev.ps1` tags the `dev` branch's head `vX.Y.Z-dev.N` and pushes. The tag starts the Release workflow (`.github/workflows/release.yml`), which runs the CI checks, then `tools/release/publish.ps1`: it builds, packages the zip and installer with a `SHA256SUMS.txt`, creates the GitHub release (a draft for `vX.Y.Z`, a prerelease for a dev tag) and announces it on Discord. Publish the draft on GitHub, then run `update-winget.ps1` to submit the winget manifest.
+`tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType, libcurl and libdbus development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases build it on GitHub Actions and publish it beside the Windows downloads.
 
-Both scripts take `-DryRun`, which builds and packages the next version locally and prints the release and announcement without changing or pushing anything. If the workflow fails, re-run it from the Actions tab, run it by hand there with the tag, or run `.\tools\release\publish.ps1 -Tag <tag>` locally; a tag that already has a release is skipped.
-
-The Discord webhook URLs aren't in the repo. The workflow reads them from the repository secrets `DISCORD_WEBHOOK_RELEASE` and `DISCORD_WEBHOOK_DEV`; a release without one skips the announcement. For local runs, save each once per machine (stored encrypted to your Windows account under `%LOCALAPPDATA%`), and copy a saved one into its secret with `-UploadToGitHub`:
-
-```powershell
-.\tools\discord-webhook.ps1 -Channel release
-.\tools\discord-webhook.ps1 -Channel dev
-.\tools\discord-webhook.ps1 -Channel release -UploadToGitHub
-.\tools\discord-webhook.ps1 -Channel dev -UploadToGitHub
-```
-
-The app's Update Now installs only what `SHA256SUMS.txt.sig` vouches for: an Ed25519 signature over `SHA256SUMS.txt`, made by `zig build sign-sums` with the key whose public half is `PUBLIC_KEY` in `src/update/signature.zig`. The workflow reads the private key from the repository secret `UPDATE_SIGNING_KEY` and fails without it. `tools\update-signing-key.ps1` keeps it like the webhooks; `-Generate` makes a new one and writes its public half into the source, which stops every installed copy from trusting releases signed with the old one:
-
-```powershell
-.\tools\update-signing-key.ps1 -CopyToClipboard   # back it up, e.g. in a password manager
-.\tools\update-signing-key.ps1 -UploadToGitHub
-```
+The archive holds `installer/linux/install.sh`, which installs per-user into `~/.local/share/eve-maj-preview` (no root) with a menu entry, icon and `~/.local/bin/eve-maj-preview` link, and upgrades an earlier install in place. The app keeps its profiles, logs and data in `$XDG_CONFIG_HOME/eve-maj-preview` (`~/.config/eve-maj-preview`), moving in what earlier builds kept next to the program, and `uninstall.sh` leaves them. Both scripts refuse to run while the app is.

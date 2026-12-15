@@ -1,6 +1,7 @@
 //! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
+const run_on_startup = @import("../../../platform/run_on_startup.zig");
+const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
 const chatlog = @import("chatlog.zig");
 const window_mod = @import("../window.zig");
@@ -36,10 +37,11 @@ fn preferences(window: *Window, context: *ui.Frame) !void {
 }
 
 fn startup(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSharedSection(context, "Startup", "Starting with Windows.", &style.section);
+    const is_windows = run_on_startup.STARTS_WITH_WINDOWS;
+    const section = try window.widgets.openSharedSection(context, "Startup", if (is_windows) "Starting with Windows." else "Starting when you log in.", &style.section);
     const global = window.session.global();
     try window.bind.toggle(context, global, "run_on_startup", "Run on Startup");
-    try window.widgets.hintText(context, .src(@src()), "Starts EVE-Maj Preview when you sign in to Windows.");
+    try window.widgets.hintText(context, .src(@src()), if (is_windows) "Starts EVE-Maj Preview when you sign in to Windows." else "Starts EVE-Maj Preview when you log in.");
     try section.close(context);
 }
 
@@ -63,7 +65,7 @@ fn protocolLinks(window: *Window, context: *ui.Frame) !void {
     var is_registering: bool = global.get("auto_register_protocol");
     const clicked = try window.widgets.switchRowWithLink(context, .src(@src()), "Auto-Register Protocol Handler", "Learn more", &is_registering);
     if (clicked.is_flipped) global.set("auto_register_protocol", is_registering);
-    if (clicked.is_action_clicked and !win32.shellOpenUrl(PROTOCOL_DOCS_URL)) slog.warn("Failed to open '{s}' in the browser", .{PROTOCOL_DOCS_URL});
+    if (clicked.is_action_clicked) shell.openUrl(PROTOCOL_DOCS_URL) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ PROTOCOL_DOCS_URL, err });
     try window.widgets.hintText(context, .src(@src()), "Lets links in other apps control EVE-Maj Preview.");
     const links = global.child("protocol_links");
     try window.bind.toggle(context, links, "allow_close_all", "Allow Links to Close All Clients");

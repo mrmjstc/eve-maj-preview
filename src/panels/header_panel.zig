@@ -1,29 +1,41 @@
 //! The window class and procedure shared by the panels dragged by their header strip: the client list and the History and Intel panels.
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const window_event = @import("../platform/window_event.zig");
+const double_click_mod = @import("double_click.zig");
 const drag = @import("drag.zig");
 const panel_header = @import("panel_header.zig");
 const log = @import("../log.zig");
 
+const PanelWindow = panel_window.PanelWindow;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("header_panel");
 
 /// What a panel's header keeps between messages; main thread only.
 pub const HeaderInput = struct {
     hovered: ?panel_header.Hit = null,
-    /// Set while a WM_MOUSELEAVE is armed, so it's armed once per visit.
+    /// Set while a pointer_leave is armed, so it's armed once per visit.
     is_tracking_leave: bool = false,
-    panel_drag: drag.PanelDrag = .{},
+    /// Set from a press on the header until its release.
+    dragging: ?drag.PointerDrag = null,
+    /// Presses on the header's drag area.
+    double_click: double_click_mod.DoubleClick = .{},
 
     /// Returns whether the hovered part changed.
-    fn hover(self: *HeaderInput, hwnd: win32.HWND, hit: ?panel_header.Hit) bool {
+    fn hover(self: *HeaderInput, panel: *const PanelWindow, hit: ?panel_header.Hit) bool {
         if (!self.is_tracking_leave) {
-            self.is_tracking_leave = win32.trackMouseLeave(hwnd);
+            self.is_tracking_leave = panel.trackPointerLeave();
             if (!self.is_tracking_leave) slog.debug("Failed to track the cursor leaving a panel, so a lit header button may stay lit", .{});
         }
         if (panel_header.sameHit(self.hovered, hit)) return false;
         self.hovered = hit;
         return true;
+    }
+
+    /// Whether a drag ended that moved the panel, which is then to be saved.
+    fn endDrag(self: *HeaderInput) bool {
+        const ended = self.dragging orelse return false;
+        self.dragging = null;
+        return ended.has_moved;
     }
 
     /// Returns whether a part was lit.
@@ -36,65 +48,59 @@ pub const HeaderInput = struct {
 };
 
 /// `Window` is attached as its PanelWindow's owner once stored.
-/// `Window` fields: `host: panel_host.Host` and `header_input: HeaderInput`.
+/// `Window` fields: `panel: PanelWindow`, `host: panel_host.Host` and `header_input: HeaderInput`.
 /// `Window` methods: `headerLayout`, `toggleCollapsed`, `runHeaderAction(action)`, `redraw`, `saveWindowPosition` and `isPositionLocked`.
-/// `Window` input: `onLeftClick(x, y)`, `handleMessage` or both; `handleMessage` returns null for a message left to Windows.
+/// `Window` input: `handleEvent(event)`, given what the header leaves, returning false for an event left to the OS.
 pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) type {
     return struct {
-        pub const register = gdi_overlay.WindowClass(class_name, windowProc).register;
+        pub const register = panel_window.PanelClass(Window, class_name, handle).register;
 
-        fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-            const window = panel_window.ownerOf(Window, hwnd);
-            // The header's buttons take clicks; the rest of it drags the panel unless it's locked.
-            if (msg == win32.WM_NCHITTEST) {
-                if (window) |open| {
-                    if (screenHitAt(open, hwnd, lParam) != null or open.isPositionLocked()) return win32.HTCLIENT;
-                }
-            }
-            const thumbnail_set = if (window) |open| open.host.thumbnail_set() else null;
-            const panel_drag = if (window) |open| &open.header_input.panel_drag else null;
-            if (drag.handleMessage(panel_drag, thumbnail_set, hwnd, msg, wParam, lParam, panel_header.HEIGHT)) |result| return result;
-            const open = window orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            switch (msg) {
-                win32.WM_EXITSIZEMOVE => {
-                    open.saveWindowPosition();
-                    return 0;
-                },
-                win32.WM_NCLBUTTONDBLCLK => if (wParam == @as(win32.WPARAM, @intCast(win32.HTCAPTION))) {
-                    open.toggleCollapsed();
-                    return 0;
-                },
-                win32.WM_MOUSEMOVE => {
-                    const hit = open.headerLayout().hitAt(win32.lparamX(lParam), win32.lparamY(lParam));
-                    if (open.header_input.hover(hwnd, hit)) open.redraw();
-                },
-                win32.WM_MOUSELEAVE => if (open.header_input.leave()) open.redraw(),
-                win32.WM_LBUTTONDOWN => if (open.headerLayout().hitAt(win32.lparamX(lParam), win32.lparamY(lParam))) |hit| {
-                    switch (hit) {
-                        .chevron => open.toggleCollapsed(),
-                        .button => |action| open.runHeaderAction(action),
+        /// The header's own input, then the panel's: the header's buttons take clicks, and the rest of it drags the panel unless it's locked.
+        fn handle(open: *Window, event: WindowEvent) bool {
+            const header_input = &open.header_input;
+            switch (event) {
+                .pointer_move => |point| {
+                    if (header_input.dragging) |*dragging| {
+                        dragging.follow(open.host.thumbnail_set(), &open.panel);
+                        return true;
                     }
-                    return 0;
+                    const hit = open.headerLayout().hitAt(point.x, point.y);
+                    if (header_input.hover(&open.panel, hit)) open.redraw();
                 },
-                else => {},
+                .pointer_leave => if (header_input.leave()) open.redraw(),
+                .left_press => |point| {
+                    if (open.headerLayout().hitAt(point.x, point.y)) |hit| {
+                        switch (hit) {
+                            .chevron => open.toggleCollapsed(),
+                            .button => |action| open.runHeaderAction(action),
+                        }
+                        return true;
+                    }
+                    if (point.y < panel_header.HEIGHT and !open.isPositionLocked()) {
+                        if (header_input.double_click.isDoubleClick(point)) {
+                            open.toggleCollapsed();
+                            return true;
+                        }
+                        header_input.dragging = drag.PointerDrag.begin(&open.panel);
+                        if (header_input.dragging != null) open.panel.capturePointer();
+                        return true;
+                    }
+                },
+                .left_release => if (header_input.dragging != null) {
+                    // Ended first, so the capture_lost from releasing the pointer finds no drag.
+                    const has_moved = header_input.endDrag();
+                    open.panel.releasePointer();
+                    if (has_moved) open.saveWindowPosition();
+                    return true;
+                },
+                // Another window took the pointer, so the panel stays where the drag got to.
+                .capture_lost => if (header_input.dragging != null) {
+                    if (header_input.endDrag()) open.saveWindowPosition();
+                    return true;
+                },
+                .timer, .set_cursor, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .move_ended, .caption_double_click => {},
             }
-            if (comptime @hasDecl(Window, "onLeftClick")) {
-                if (msg == win32.WM_LBUTTONDOWN) {
-                    open.onLeftClick(win32.lparamX(lParam), win32.lparamY(lParam));
-                    return 0;
-                }
-            }
-            if (comptime @hasDecl(Window, "handleMessage")) {
-                if (open.handleMessage(hwnd, msg, wParam, lParam)) |result| return result;
-            }
-            return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-        }
-
-        /// From WM_NCHITTEST's screen position.
-        fn screenHitAt(open: *const Window, hwnd: win32.HWND, lParam: win32.LPARAM) ?panel_header.Hit {
-            var window_rect: win32.RECT = undefined;
-            if (!win32.toBool(win32.GetWindowRect(hwnd, &window_rect))) return null;
-            return open.headerLayout().hitAt(win32.lparamX(lParam) - window_rect.left, win32.lparamY(lParam) - window_rect.top);
+            return open.handleEvent(event);
         }
     };
 }

@@ -1,6 +1,11 @@
 //! The running app: owns every long-lived subsystem, rebuilds them on a profile switch or Save, and runs each tick.
 const std = @import("std");
-const win32 = @import("platform/win32.zig");
+const clock = @import("platform/clock.zig");
+const documents_folder = @import("platform/documents_folder.zig");
+const mailbox_mod = @import("platform/mailbox.zig");
+const panel_window = @import("platform/panel_window.zig");
+const window_id = @import("platform/window_id.zig");
+const protocol_handler = @import("platform/protocol_handler.zig");
 const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
@@ -21,8 +26,9 @@ const hotkeys = @import("hotkeys/manager.zig");
 const commands_mod = @import("hotkeys/commands.zig");
 const cycling = @import("hotkeys/cycling.zig");
 const membership = @import("hotkeys/membership.zig");
-const hook_bindings = @import("hotkeys/hook_bindings.zig");
+const hooks = @import("hotkeys/hooks.zig");
 const launch = @import("hotkeys/launch.zig");
+const paste_upload = @import("hotkeys/paste_upload.zig");
 const profile_switch = @import("hotkeys/profile_switch.zig");
 const center = @import("notifications/center.zig");
 const alert_effects = @import("notifications/alert_effects.zig");
@@ -43,27 +49,29 @@ const travel_left_behind = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
-const registry = @import("protocol/registry.zig");
 const schedule = @import("util/schedule.zig");
-const app_state = @import("diagnostics/app_state.zig");
-const state_file = @import("diagnostics/state_file.zig");
-const messages = @import("messages.zig");
+const detached = @import("util/detached.zig");
+const events = @import("events.zig");
 const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
 const ThumbnailSet = set.ThumbnailSet;
 const HotkeyManager = hotkeys.HotkeyManager;
-const Recorders = app_state.Recorders;
 const slog = log.Scoped("app");
+
+/// Windows' module handle, which panels make their windows with; nothing on Linux, which needs none.
+pub const Instance = panel_window.Instance;
 
 /// Timed, not counted in ticks, so a slower scan interval doesn't stretch it.
 const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing happening, the tick only keeps up with the forced scan.
-const IDLE_TICK_INTERVAL_MS: win32.UINT = FORCED_SCAN_INTERVAL_MS;
+const IDLE_TICK_INTERVAL_MS: u32 = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
 /// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
 const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
+/// Enough for a request finishing as the app exits, without holding exit up; past it, the process ends rather than returning.
+const DETACHED_EXIT_WAIT_MS = 2000;
 /// What the panels ask of App, which they can't import.
 pub const PANEL_HOST: panel_host.Host = .{
     .thumbnail_set = currentThumbnailSet,
@@ -75,13 +83,13 @@ pub const PANEL_HOST: panel_host.Host = .{
 pub const DIALOG_HOST: dialog_host.Host = .{
     .thumbnail_set = currentThumbnailSet,
     .notifier = currentNotifier,
-    .timer_window = currentTimerWindow,
+    .mailbox = currentMailbox,
     .save = saveDialogSettings,
     .switch_profile = switchDialogProfile,
     .run = runDialogRequest,
 };
 
-/// What main.zig loads from disk before building App.
+/// What loadFromDisk reads before App is built.
 pub const Loaded = struct {
     global_settings: config.Global,
     character_ids: CharacterIds,
@@ -134,41 +142,38 @@ pub const App = struct {
     scout: scout_mod.Scout,
     persistent: Persistent,
     rebuilt: Rebuilt = .{},
-    instance: win32.HINSTANCE,
+    instance: Instance,
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
     trackers: runtime.Trackers,
-    /// The hidden window whose WM_TIMER drives the tick; others post to it.
-    timer_hwnd: ?win32.HWND = null,
+    /// Where the tick's timer and the background threads' events go.
+    main_mailbox: mailbox_mod.Mailbox,
     tray_icon: ?tray.Icon = null,
     /// Null until the dialog has started.
     dialog: ?dialog_host.DialogHooks = null,
     pending_profile_buffer: [PROFILE_NAME_BUFFER_SIZE]u8 = undefined,
     /// Borrows from pending_profile_buffer.
     pending_profile: ?[]const u8 = null,
-    last_forced_scan: win32.Ticks = .{},
-    tick_interval_ms: win32.UINT = 0,
+    last_forced_scan: clock.Ticks = .{},
+    tick_interval_ms: u32 = 0,
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
-    last_wake: win32.Ticks = .{},
-    last_travel_check: win32.Ticks = .{},
+    last_wake: clock.Ticks = .{},
+    last_travel_check: clock.Ticks = .{},
     /// Zero until the first tick, so that tick checks at once.
-    last_price_check: win32.Ticks = .{},
+    last_price_check: clock.Ticks = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
     /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
     taskbar_marks: ?bool = null,
-    /// Null unless the end-to-end tests asked for it.
-    state_report: ?state_file.StateFile = null,
-    /// Owned; null unless state_report is set.
-    recorders: ?*Recorders = null,
 
     /// Takes ownership of `loaded`, which deinit frees.
-    pub fn init(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, loaded: Loaded) App {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, instance: Instance, main_mailbox: mailbox_mod.Mailbox, loaded: Loaded) App {
         return .{
             .allocator = allocator,
             .io = io,
             .instance = instance,
+            .main_mailbox = main_mailbox,
             .store = loaded.store,
             .global_settings = loaded.global_settings,
             .character_ids = loaded.character_ids,
@@ -185,22 +190,22 @@ pub const App = struct {
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
-            .state_report = .init(if (config.environMap()) |environ_map| environ_map.get(state_file.ENVIRONMENT_VARIABLE) else null),
         };
     }
 
-    /// Everything main.zig doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
-    pub fn start(self: *App, timer_hwnd: win32.HWND) !void {
-        self.timer_hwnd = timer_hwnd;
+    /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
+    pub fn start(self: *App, tray_owner: tray.Owner) !void {
         self.store.live.logSettings();
-        if (self.state_report != null) self.startRecorders();
         self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
         self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
         self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
-        self.scout.listenForEvents(wakeFromEvent);
         self.focus.start();
-        self.tray_icon = try tray.Icon.init(self.allocator, timer_hwnd);
-        try restart.run(self, timer_hwnd, null, null);
+        self.scout.listenForEvents(wakeFromEvent);
+        self.tray_icon = tray.Icon.init(self.allocator, tray_owner) catch |err| blk: {
+            slog.warn("Failed to make the tray icon, so the app runs without one: {}", .{err});
+            break :blk null;
+        };
+        try restart.run(self, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| {
             for (self.store.live.characters.items) |character_config| {
                 monitor.resolveCharacterId(character_config.name) catch |err| {
@@ -208,6 +213,8 @@ pub const App = struct {
                 };
             }
         }
+        // Clients already running never show up in a tick's changes.
+        self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
         self.wake();
@@ -216,14 +223,11 @@ pub const App = struct {
     /// Safe after a startup that failed partway, but only once background threads have finished.
     pub fn deinit(self: *App) void {
         // Each part goes before what it borrows.
-        if (self.timer_hwnd) |timer_hwnd| _ = win32.KillTimer(timer_hwnd, messages.TICK_TIMER_ID);
+        events.Timer.tick.stop(self.mailbox());
         self.destroyHotkeyManager();
         if (self.tray_icon) |*icon| icon.deinit();
         self.tray_icon = null;
-        // Before the timer window, which its hide timer runs on.
-        self.focus.deinit(self.timer_hwnd);
-        if (self.timer_hwnd) |timer_hwnd| _ = win32.DestroyWindow(timer_hwnd);
-        self.timer_hwnd = null;
+        self.focus.deinit(self.mailbox());
         // Before the trackers, which its worker thread writes to.
         self.destroyChatlogMonitor();
         self.trackers.deinit();
@@ -242,29 +246,11 @@ pub const App = struct {
         self.scout.deinit();
         self.persistent.map_panel.deinit(self.allocator);
         self.persistent.history_panel.deinit();
-        self.persistent.notifications.deinit(self.allocator);
         self.persistent.intel_panel.deinit();
+        self.persistent.notifications.deinit(self.allocator);
         self.store.deinit();
         self.character_ids.deinit();
         self.global_settings.deinit();
-        if (self.state_report) |*report| report.deinit(self.allocator);
-        self.stopRecorders();
-    }
-
-    fn startRecorders(self: *App) void {
-        const recorders = Recorders.create(self.allocator) catch |err| {
-            slog.warn("Failed to start recording renders for the state file: {}", .{err});
-            return;
-        };
-        self.recorders = recorders;
-        self.persistent.notifications.alert_effects.play_counts = &recorders.plays;
-    }
-
-    fn stopRecorders(self: *App) void {
-        const recorders = self.recorders orelse return;
-        self.recorders = null;
-        self.persistent.notifications.alert_effects.play_counts = null;
-        recorders.destroy(self.allocator);
     }
 
     /// Shows alerts on the roster's clients, with or without a thumbnail set.
@@ -295,12 +281,13 @@ pub const App = struct {
             .notifier = self.notifier(),
             .roster = &self.persistent.roster,
             .cycle = &self.cycle,
+            .mailbox = self.mailbox(),
         };
     }
 
     /// After a client was focused by hand: every cycle continues from it.
-    pub fn syncCyclesToFocused(self: *App, character_name: []const u8, hwnd: win32.HWND) void {
-        if (!cycling.syncToFocusedCharacter(&self.commands(), character_name, hwnd)) return;
+    pub fn syncCyclesToFocused(self: *App, character_name: []const u8, window: window_id.WindowId) void {
+        if (!cycling.syncToFocusedCharacter(&self.commands(), character_name, window)) return;
         if (self.rebuilt.hotkey_manager) |manager| manager.syncCharacterCursors(character_name);
     }
 
@@ -320,22 +307,22 @@ pub const App = struct {
         };
     }
 
+    pub fn mailbox(self: *const App) mailbox_mod.Mailbox {
+        return self.main_mailbox;
+    }
+
     /// Deferred to the next message-loop turn, since the switch would tear down the caller; copies `profile_name`.
     pub fn requestProfileSwitch(self: *App, profile_name: []const u8) void {
         if (profile_name.len > self.pending_profile_buffer.len) {
             slog.err("Failed to switch to profile '{s}': name too long", .{profile_name});
             return;
         }
-        const timer_hwnd = self.timer_hwnd orelse {
-            slog.err("Failed to switch profile: the timer window isn't ready", .{});
-            return;
-        };
         @memcpy(self.pending_profile_buffer[0..profile_name.len], profile_name);
         self.pending_profile = self.pending_profile_buffer[0..profile_name.len];
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_SWITCH_PROFILE, 0, 0))) {
-            slog.err("Failed to switch to profile '{s}': the switch couldn't be queued", .{profile_name});
+        events.AppEvent.post(.switch_profile, self.mailbox()) catch |err| {
+            slog.err("Failed to switch to profile '{s}': the switch couldn't be queued: {}", .{ profile_name, err });
             self.pending_profile = null;
-        }
+        };
     }
 
     pub fn runPendingProfileSwitch(self: *App) void {
@@ -359,23 +346,22 @@ pub const App = struct {
     fn saveSettings(self: *App, save: dialog_host.Save) !void {
         if (save.is_profile_dirty) try self.store.commit();
         if (!save.is_profile_dirty and save.global_draft == null) return;
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
         // Adopting swaps in the replaced values, which a restart failing after it would otherwise leave in the window's draft.
         var draft_copy: ?config.Global = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
         defer if (draft_copy) |*copy| copy.deinit();
-        try restart.run(self, timer_hwnd, null, if (draft_copy) |*copy| copy else null);
+        try restart.run(self, null, if (draft_copy) |*copy| copy else null);
         if (save.global_draft == null) return;
 
         try self.global_settings.save(self.io);
-        applyGlobalSettings(&self.global_settings);
+        applyGlobalSettings(self.allocator, self.io, &self.global_settings);
     }
 
-    /// On WM_ORE_PRICES_FETCHED: a refresh is saved, then every result goes to the configuration window.
+    /// On ore_prices_fetched: a refresh is saved, then every result goes to the configuration window.
     pub fn applyFetchedOrePrices(self: *App) void {
         var next = self.persistent.ore_prices.takeAll();
         while (next) |fetched| {
             next = fetched.next;
-            defer fetched.deinit();
+            defer fetched.destroy();
             switch (fetched.origin) {
                 .button => {},
                 .stale => if (!self.adoptOrePrices(fetched)) continue,
@@ -426,7 +412,7 @@ pub const App = struct {
         self.restyleThumbnails(layout);
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
         // Remakes the thumbnails followViewMode dropped, once a mode shows them again.
-        thumbnail_set.populate(self.scout.getWindows());
+        thumbnail_set.populate(self.scout.eveWindows());
     }
 
     /// The thumbnails and client list, after the running profile changed under them; `layout` is which places the change can have moved.
@@ -460,7 +446,7 @@ pub const App = struct {
 
     pub fn tick(self: *App) void {
         log.flushConsole();
-        const tick_start = win32.Ticks.now();
+        const tick_start = clock.Ticks.now();
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
         if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
@@ -477,14 +463,43 @@ pub const App = struct {
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
         self.checkOrePrices(scout_result.windows, tick_start);
+        if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);
-        self.publishState();
+    }
+
+    /// Off Windows, EVE's Wine prefix is a guess until a client runs; waits while the settings window is open, whose Save would undo it.
+    fn followClientLogFolders(self: *App, windows: []const scout_mod.EveWindow) void {
+        if (!documents_folder.FINDS_CLIENT_FOLDERS) return;
+        if (self.dialog) |dialog| {
+            if (dialog.is_open()) return;
+        }
+        if (!self.global_settings.chatlog.hasMissingDir(self.io)) return;
+        var draft = self.global_settings.clone(self.allocator) catch |err| {
+            slog.warn("Failed to copy the settings to follow a client's log folders: {}", .{err});
+            return;
+        };
+        defer draft.deinit();
+        for (windows) |window| {
+            const changed = draft.chatlog.followClient(self.allocator, self.io, window.process_id) catch |err| {
+                slog.warn("Failed to find the log folders of process {d}: {}", .{ window.process_id, err });
+                continue;
+            };
+            if (changed) break;
+        } else return;
+        slog.info("Following a client's log folders: '{s}' and '{s}'", .{ draft.chatlog.chatlog_dir, draft.chatlog.gamelog_dir });
+        restart.run(self, null, &draft) catch |err| {
+            slog.err("Failed to switch to a client's log folders: {}", .{err});
+            return;
+        };
+        self.global_settings.save(self.io) catch |err| {
+            slog.err("Failed to save the client's log folders: {}", .{err});
+        };
     }
 
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, win32.Ticks.now());
+        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
         self.followNewClients();
         self.syncTaskbarMarks();
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
@@ -494,15 +509,15 @@ pub const App = struct {
             if (self.dialog) |dialog| dialog.redraw();
         }
         if (self.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(scout_result.windows);
-        hook_bindings.logFailedPosts();
+        hooks.logFailedPosts();
         focus_mod.afterActiveRefresh(self, scout_result.name_changes.items);
     }
 
     /// After discoverWindows; the thumbnails, the client list and auto-minimize.
-    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: win32.Ticks) void {
-        self.persistent.roster.expireAlerts(win32.Ticks.now());
-        const dragged_hwnd = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSourceHwnd() else null;
-        self.persistent.roster.refreshMinimized(dragged_hwnd);
+    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
+        self.persistent.roster.expireAlerts(clock.Ticks.now());
+        const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
+        self.persistent.roster.refreshMinimized(dragged);
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
             thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
@@ -510,7 +525,7 @@ pub const App = struct {
             self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
         self.renderListWindow();
-        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active_hwnd, dragged_hwnd);
+        self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
     }
 
     /// Delivers what the chatlog worker found since the last tick.
@@ -524,7 +539,7 @@ pub const App = struct {
         self.deliverChatlogFindings(&findings);
     }
 
-    /// On WM_CHATLOG_FINDINGS: what the worker just found, shown now rather than on the next tick.
+    /// On chatlog_findings: what the worker just found, shown now rather than on the next tick.
     pub fn showChatlogFindings(self: *App) void {
         const monitor = self.rebuilt.chatlog_monitor orelse return;
         var findings = monitor.drain();
@@ -544,7 +559,7 @@ pub const App = struct {
     }
 
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
-    fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+    fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         const presence = self.panelPresence();
         self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
         self.updateAlertPanels(presence);
@@ -574,7 +589,7 @@ pub const App = struct {
     }
 
     /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
-    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: win32.Ticks) void {
+    fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
         if (scout_mod.anyEveClient(windows)) return;
         if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
@@ -582,8 +597,7 @@ pub const App = struct {
         const max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds() orelse return;
         const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
         if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (self.persistent.ore_prices.fetch(self.io, .stale, timer_hwnd)) {
+        if (self.persistent.ore_prices.fetch(self.io, .stale, self.mailbox())) {
             slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
@@ -592,47 +606,11 @@ pub const App = struct {
     fn scheduleNextTick(self: *App, window_count: usize) void {
         const wanted_interval = self.tickIntervalFor(window_count);
         if (wanted_interval == self.tick_interval_ms) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (self.setTickInterval(timer_hwnd, wanted_interval)) {
-            slog.debug("Tick interval now {} ms", .{wanted_interval});
-        } else {
-            slog.warn("Failed to update the timer interval to {} ms, keeping {} ms", .{ wanted_interval, self.tick_interval_ms });
-        }
-    }
-
-    fn publishState(self: *App) void {
-        const report = if (self.state_report) |*report| report else return;
-        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena_state.deinit();
-        const snapshot = app_state.capture(arena_state.allocator(), self.stateSources()) catch |err| {
-            slog.warn("Failed to gather the app state: {}", .{err});
+        self.setTickInterval(wanted_interval) catch |err| {
+            slog.warn("Failed to update the timer interval to {} ms, keeping {} ms: {}", .{ wanted_interval, self.tick_interval_ms, err });
             return;
         };
-        report.publish(self.allocator, self.io, snapshot);
-    }
-
-    /// Borrows from App, so publish it before App changes.
-    fn stateSources(self: *const App) app_state.Sources {
-        return .{
-            .profile_name = self.store.live.profile_name,
-            .active_hwnd = self.persistent.roster.active_hwnd,
-            .are_hotkeys_suspended = if (self.rebuilt.hotkey_manager) |manager| manager.are_hotkeys_suspended else false,
-            .excluded_characters = self.persistent.exclusions.names.items,
-            .checked_characters = self.persistent.check_marks.names.items,
-            .hotkey_groups = self.store.live.hotkey_groups.items,
-            .thumbnails = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnails.items else &.{},
-            .clients = self.persistent.roster.clients.items,
-            .history = &self.persistent.notifications.history,
-            .intel_history = &self.persistent.intel.history,
-            .panel_hwnds = .init(.{
-                .client_list = if (self.rebuilt.list_window) |*window| window.panel.hwnd else null,
-                .history = if (self.persistent.history_panel.window) |*window| window.panel.hwnd else null,
-                .intel = if (self.persistent.intel_panel.window) |*window| window.panel.hwnd else null,
-                .map = if (self.persistent.map_panel.window) |*window| window.panel.hwnd else null,
-            }),
-            .are_alerts_muted = self.persistent.notifications.alert_effects.is_muted,
-            .recorders = self.recorders,
-        };
+        slog.debug("Tick interval now {} ms", .{wanted_interval});
     }
 
     /// Saves what teardown would, for exits that skip teardown: Windows ending the session, or a background thread outlasting the exit wait.
@@ -640,6 +618,13 @@ pub const App = struct {
         self.persistent.auto_colors.flush();
         self.persistent.cpu_priority.restoreAll();
         log.flush();
+    }
+
+    /// At exit, before the deinits of the state background threads use; past the wait, ending the process is safer than tearing that state down.
+    pub fn waitForBackgroundThreads(self: *App) void {
+        if (detached.waitForAll(self.io, DETACHED_EXIT_WAIT_MS)) return;
+        self.saveBeforeAbruptExit();
+        std.process.exit(0);
     }
 
     /// Temporary; not saved to the profile.
@@ -661,11 +646,11 @@ pub const App = struct {
     }
 
     fn toggleNotificationHistory(self: *App) void {
-        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
     }
 
     fn toggleMapPanel(self: *App) void {
-        self.persistent.map_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.getWindows()));
+        self.persistent.map_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
     }
 
     fn toggleIntelPanel(self: *App) void {
@@ -682,24 +667,23 @@ pub const App = struct {
     }
 
     fn panelPresence(self: *const App) panel_look.Presence {
-        return .{ .any_character_logged_in = scout_mod.anyCharacterLoggedIn(self.scout.getWindows()), .is_eve_focused = self.isEveFocused() };
+        return .{ .any_character_logged_in = scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()), .is_eve_focused = self.isEveFocused() };
     }
 
     /// For the panels' auto-hide; our own windows count, so the config dialog doesn't hide a panel being edited.
     fn isEveFocused(self: *const App) bool {
-        const foreground = win32.GetForegroundWindow() orelse return false;
-        if (win32.isOwnProcessWindow(foreground)) return true;
-        return self.persistent.roster.contains(foreground);
+        const foreground = window_id.WindowId.foreground() orelse return false;
+        return foreground.isOwn() or self.persistent.roster.contains(foreground);
     }
 
     fn deliverChatlogFindings(self: *App, findings: *const chatlog.Findings) void {
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         for (findings.system_updates.items) |system_update| {
             const client = self.persistent.roster.byName(system_update.character_name) orelse {
                 slog.debug("Dropped system update for '{s}': no window", .{system_update.character_name});
                 continue;
             };
-            self.persistent.roster.updateSystem(client.hwnd, system_update.system_name, system_update.event_timestamp, if (system_update.is_jump) now_ms else null) catch |err| {
+            self.persistent.roster.updateSystem(client.window, system_update.system_name, system_update.event_timestamp, if (system_update.is_jump) now_ms else null) catch |err| {
                 slog.err("Failed to update system name for '{s}': {}", .{ system_update.character_name, err });
             };
         }
@@ -709,7 +693,7 @@ pub const App = struct {
                 slog.debug("Dropped {s} notification for '{s}': no window", .{ @tagName(event.notification.notification_type), event.character_name });
                 continue;
             };
-            self.notifier().notify(client.hwnd, event.notification);
+            self.notifier().notify(client.window, event.notification);
         }
 
         for (findings.intel_sightings.items) |sighting| {
@@ -727,12 +711,12 @@ pub const App = struct {
 
         const now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds();
         for (findings.session_starts.items) |session_start| {
-            const hwnd = self.scout.getHwndByName(session_start.character_name) orelse {
+            const window = self.scout.windowByName(session_start.character_name) orelse {
                 slog.debug("Dropped session start for '{s}': no window", .{session_start.character_name});
                 continue;
             };
             // The roster takes the backdated time from Scout on its next sync.
-            _ = self.scout.backdateLogin(hwnd, session_start.started_at, now_seconds);
+            _ = self.scout.backdateLogin(window, session_start.started_at, now_seconds);
         }
     }
 
@@ -757,8 +741,8 @@ pub const App = struct {
         dialog.redraw();
     }
 
-    pub fn tickIntervalFor(self: *const App, window_count: usize) win32.UINT {
-        const now = win32.Ticks.now();
+    pub fn tickIntervalFor(self: *const App, window_count: usize) u32 {
+        const now = clock.Ticks.now();
         return tick_pace.intervalFor(.{
             .has_windows = window_count > 0,
             .is_busy = self.isBusy(now),
@@ -768,70 +752,66 @@ pub const App = struct {
 
     /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
     pub fn wake(self: *App) void {
-        self.last_wake = win32.Ticks.now();
+        self.last_wake = clock.Ticks.now();
         // With no clients, waking alone doesn't keep the tick fast, so the next tick would only undo it.
         if (self.persistent.roster.clients.items.len == 0) return;
         const fast_ms = self.store.saved.timer.scan_interval_ms;
         if (self.tick_interval_ms == fast_ms) return;
-        const timer_hwnd = self.timer_hwnd orelse return;
-        if (!self.setTickInterval(timer_hwnd, fast_ms)) {
-            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms", .{ fast_ms, self.tick_interval_ms });
-        }
+        self.setTickInterval(fast_ms) catch |err| {
+            slog.warn("Failed to speed the tick up to {} ms, keeping {} ms: {}", .{ fast_ms, self.tick_interval_ms, err });
+        };
     }
 
-    /// Before the message loop dispatches `msg`.
-    pub fn wakeForMessage(self: *App, msg: *const win32.MSG) void {
-        if (!tick_pace.isWakingMessage(msg.message)) return;
+    /// The cursor moved, entered or left `over`; wakes like `wake` unless it's a panel's.
+    pub fn wakeForPointerMove(self: *App, over: ?window_id.OwnWindow) void {
         // The panels follow the cursor in their own window procedures, unlike thumbnails, whose hover zoom waits on the tick.
-        if (tick_pace.isPointerMove(msg.message) and self.isPanelWindow(msg.hwnd)) return;
+        if (over) |target| {
+            if (self.isPanelWindow(target)) return;
+        }
         self.wake();
     }
 
-    fn isPanelWindow(self: *const App, hwnd: ?win32.HWND) bool {
-        const target = hwnd orelse return false;
+    fn isPanelWindow(self: *const App, target: window_id.OwnWindow) bool {
         if (self.rebuilt.list_window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.history_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.intel_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         if (self.persistent.map_panel.window) |*window| {
-            if (window.panel.hwnd == target) return true;
+            if (window.panel.ownWindow() == target) return true;
         }
         return false;
     }
 
     /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
-    fn isBusy(self: *const App, now: win32.Ticks) bool {
-        // Never idle under the end-to-end tests, which wait on the state file only a tick writes.
-        if (self.state_report != null) return true;
+    fn isBusy(self: *const App, now: clock.Ticks) bool {
         if (self.dialog) |dialog| {
             if (dialog.is_open()) return true;
         }
         const roster = &self.persistent.roster;
         if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
-        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active_hwnd, now, IDLE_TICK_INTERVAL_MS)) return true;
+        if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active, now, IDLE_TICK_INTERVAL_MS)) return true;
         if (self.persistent.auto_move.pending.items.len > 0) return true;
         if (self.persistent.cpu_priority.isSettling(now)) return true;
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
-        return thumbnail_set.draggedSourceHwnd() != null or thumbnail_set.isHoverZoomShown();
+        return thumbnail_set.draggedSource() != null or thumbnail_set.isHoverZoomShown();
     }
 
     /// Mirrors `windows` into the roster, and takes the foreground window as its active one.
     pub fn syncRoster(self: *App, windows: []const scout_mod.EveWindow) void {
         self.persistent.roster.sync(windows);
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .stale);
-        self.persistent.roster.setActive(win32.GetForegroundWindow());
+        self.persistent.roster.setActive(window_id.WindowId.foreground());
     }
 
-    /// Replaces the running timer in place; false on failure.
-    pub fn setTickInterval(self: *App, timer_hwnd: win32.HWND, interval_ms: win32.UINT) bool {
-        if (win32.SetTimer(timer_hwnd, messages.TICK_TIMER_ID, interval_ms, null) == 0) return false;
+    /// Replaces the running timer in place.
+    pub fn setTickInterval(self: *App, interval_ms: u32) !void {
+        try events.Timer.tick.start(self.mailbox(), interval_ms);
         self.tick_interval_ms = interval_ms;
-        return true;
     }
 
     fn createThumbnailSet(self: *App) !*ThumbnailSet {
@@ -843,10 +823,7 @@ pub const App = struct {
             .check_marks = &self.persistent.check_marks,
             .auto_colors = &self.persistent.auto_colors,
             .roster = &self.persistent.roster,
-        }, .{
-            .window_procedures = .{ .thumbnail = thumbnail_input.windowProc, .text = thumbnail_input.textWindowProc },
-            .destroy_hook = thumbnail_input.windowDestroyProc,
-        });
+        }, thumbnail_input.HANDLER);
         self.rebuilt.thumbnail_set = new_set;
         if (new_set.view_mode.showsClientList()) self.createListWindow();
         return new_set;
@@ -887,11 +864,32 @@ pub const App = struct {
         new_set.populate(windows);
     }
 
+    /// What reached the main loop through its Mailbox.
+    pub fn handleEvent(self: *App, event: events.AppEvent) void {
+        switch (event) {
+            .switch_profile => self.runPendingProfileSwitch(),
+            .ore_prices_fetched => self.applyFetchedOrePrices(),
+            .chatlog_findings => self.showChatlogFindings(),
+            .knots_command => |command| if (self.dialog) |dialog| dialog.run_command(command),
+            .timer => |timer| switch (timer) {
+                .tick => self.tick(),
+                .hide_debounce => focus_mod.onHideTimer(self),
+            },
+            .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
+            .key_captured => |combo| hooks.onKeyCaptured(combo),
+            .paste_uploaded => paste_upload.copyUploadedPage(),
+            .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| self.notifier().notifyAll(.{
+                .notification_type = .hotkey_suspend,
+                .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
+            }),
+        }
+    }
+
     /// What a command left for App, run once it has returned.
     pub fn runHotkeyOutcome(self: *App, outcome: commands_mod.Outcome) void {
         switch (outcome) {
             .none => {},
-            .activate => |hwnd| activation.activate(self, hwnd),
+            .activate => |window| activation.activate(self, window),
             .switch_profile => |profile_name| self.requestProfileSwitch(profile_name),
             .app => |command| switch (command) {
                 .next_profile => self.cycleProfile(true),
@@ -944,8 +942,6 @@ pub const App = struct {
     fn reloadWithProfile(self: *App, new_profile_name: []const u8) !void {
         slog.info("=== Starting profile reload: {s} ===", .{new_profile_name});
 
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
-
         // Strict, so a mistyped name from a link or hotkey is refused rather than switching to the default.
         const loaded = try config.loadExistingProfile(self.allocator, self.io, new_profile_name);
         // Built before anything is torn down, so a failure here leaves the running profile intact.
@@ -956,7 +952,7 @@ pub const App = struct {
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
         if (profile_changed) self.persistent.auto_minimizer.reset();
-        try restart.run(self, timer_hwnd, new_store, null);
+        try restart.run(self, new_store, null);
 
         if (profile_changed) {
             self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
@@ -968,8 +964,8 @@ pub const App = struct {
 
     /// Every EVE client to its saved window position, as on startup or a profile switch when the settings ask.
     fn moveClientsToSavedPositions(self: *App) void {
-        for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.hwnd, eve_window.character_name);
+        for (self.scout.eveWindows()) |eve_window| {
+            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window, eve_window.character_name);
         }
     }
 
@@ -981,10 +977,10 @@ pub const App = struct {
             switch (client.last_sync) {
                 .none => {},
                 .joined => {
-                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name);
-                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.hwnd);
+                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name);
+                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.window);
                 },
-                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.hwnd, client.character_name),
+                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name),
             }
         }
         self.persistent.auto_move.verify(live);
@@ -1003,32 +999,49 @@ pub const App = struct {
     }
 };
 
-/// For Win32 callbacks, which get no context of ours; null outside the run.
+/// For OS callbacks, which get no context of ours; null outside the run.
 pub var g_app: ?*App = null;
 
-/// For Win32 callbacks; null outside the run and while a rebuild failed.
+/// Null outside the run and while a rebuild failed.
 pub fn currentThumbnailSet() ?*ThumbnailSet {
     const app = g_app orelse return null;
     return app.rebuilt.thumbnail_set;
 }
 
-/// Quits the message loop, after the configuration window has closed if it's open.
+/// Quits the main loop, after the configuration window has closed if it's open.
 pub fn requestExit() void {
-    if (g_app) |app| {
-        if (app.dialog) |dialog| {
-            if (dialog.close_for_exit()) return;
-        }
+    const app = g_app orelse return;
+    if (app.dialog) |dialog| {
+        if (dialog.close_for_exit()) return;
     }
-    win32.PostQuitMessage(0);
+    app.mailbox().requestQuit();
 }
 
-/// The settings that reach outside the app: the log, the Run key and the protocol handler.
-pub fn applyGlobalSettings(settings: *const config.Global) void {
+/// The settings that reach outside the app: the log, the startup entry and the protocol handler.
+pub fn applyGlobalSettings(allocator: std.mem.Allocator, io: std.Io, settings: *const config.Global) void {
     log.setLevel(settings.log_level);
     if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
-    // Every launch too, since the Run value can be lost or point at a moved exe while the setting stays on.
-    run_on_startup.apply(settings.run_on_startup);
-    if (settings.auto_register_protocol) registry.ensureRegistered();
+    // Every launch too, since the startup entry can be lost or point at a moved executable while the setting stays on.
+    run_on_startup.apply(allocator, io, settings.run_on_startup);
+    if (settings.auto_register_protocol) protocol_handler.ensureRegistered(allocator, io);
+}
+
+/// `profile_argument`: the --profile argument; without one, the last used profile loads.
+pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_argument: ?[]const u8) !Loaded {
+    var global_settings: config.Global = try .load(allocator, io);
+    errdefer global_settings.deinit();
+    // First, so everything after it logs at the chosen level.
+    applyGlobalSettings(allocator, io, &global_settings);
+    // Before the dump, so it shows any Log Monitoring a profile brings along.
+    global_settings.finishLoading(io);
+    global_settings.logSettings();
+    var character_ids: CharacterIds = .load(allocator, io);
+    errdefer character_ids.deinit();
+
+    const last_used = global_settings.last_used_profile;
+    const profile_name = profile_argument orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
+    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
+    return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
 
 /// For the panels; null outside the run.
@@ -1049,9 +1062,9 @@ fn currentExclusions() ?*const exclusions_mod.Exclusions {
     return &app.persistent.exclusions;
 }
 
-fn currentTimerWindow() ?win32.HWND {
+fn currentMailbox() ?mailbox_mod.Mailbox {
     const app = g_app orelse return null;
-    return app.timer_hwnd;
+    return app.mailbox();
 }
 
 /// For Scout's hooks, which can't import App.
@@ -1077,10 +1090,9 @@ fn runDialogRequest(request: dialog_host.Request) void {
         .live_profile_edited => |layout| app.onLiveProfileEdited(layout),
         .suspend_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogSuspendHotkeys(),
         .resume_hotkeys_for_recording => {
-            const manager = app.rebuilt.hotkey_manager orelse return;
-            const timer_hwnd = app.timer_hwnd orelse return;
-            manager.dialogResumeHotkeys(timer_hwnd);
+            if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys();
         },
+        .quit => app.mailbox().requestQuit(),
     }
 }
 
@@ -1088,13 +1100,11 @@ fn runDialogRequest(request: dialog_host.Request) void {
 fn runPanelRequest(request: panel_host.Request) void {
     const app = g_app orelse return;
     switch (request) {
-        .activate => |hwnd| activation.activate(app, hwnd),
+        .activate => |window| activation.activate(app, window),
         .show_system => |system| app.persistent.map_panel.showSystem(system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => {
-            const manager = app.rebuilt.hotkey_manager orelse return;
-            const timer_hwnd = app.timer_hwnd orelse return;
-            manager.typingResumeHotkeys(timer_hwnd);
+            if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys();
         },
         .open_settings => |page| {
             const dialog = app.dialog orelse {

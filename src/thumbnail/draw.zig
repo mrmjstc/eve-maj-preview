@@ -1,19 +1,19 @@
 //! Pixel drawing for thumbnail overlays: text placement, borders, and the exclusion and check mark overlays.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
+const text_mod = @import("../platform/text.zig");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
-const box_mod = @import("../util/box.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const Box = box_mod.Box;
+const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
+const Font = text_mod.Font;
+const Pen = text_mod.Pen;
 const Corners = pixel_buffer.Corners;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
 
-const TEXT_BUFFER_SIZE = 256;
 /// Around each text run's background, in real pixels; the config dialog's preview pads the same.
 pub const TEXT_PADDING_X = 5;
 pub const TEXT_PADDING_Y = 2;
@@ -140,8 +140,8 @@ pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, tex
     const end_y = @min(start_y + text_height, canvas.height);
     const end_x = @min(start_x + text_width, canvas.width);
     if (end_x <= start_x or end_y <= start_y) return;
-    const box: Box = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
-    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.right - box.left, box.bottom - box.top }, .{ @intCast(canvas.width), @intCast(canvas.height) });
+    const box: Rect = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
+    const free = freeCorners(i32, .{ box.left, box.top }, .{ box.width(), box.height() }, .{ @intCast(canvas.width), @intCast(canvas.height) });
     // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
     pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);
 }
@@ -326,25 +326,25 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
     }
 }
 
-/// With padding, in the font already selected into `dc`.
-pub fn measureText(dc: win32.HDC, text: []const u8) TextDimensions {
-    const text_size = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text);
+/// With padding.
+pub fn measureText(pen: *Pen, font: Font, text: []const u8) TextDimensions {
+    const size = pen.measure(font, text);
     return .{
-        .width = @intCast(@max(0, text_size.cx) + (TEXT_PADDING_X * 2)),
-        .height = @intCast(@max(0, text_size.cy) + (TEXT_PADDING_Y * 2)),
+        .width = @intCast(size.width + TEXT_PADDING_X * 2),
+        .height = @intCast(size.height + TEXT_PADDING_Y * 2),
     };
 }
 
-/// In the font already selected into `dc`, inside measureText's padding.
-pub fn renderText(dc: win32.HDC, text: []const u8, x: i32, y: i32, color: u32) void {
-    gdi_overlay.drawTextUtf8(TEXT_BUFFER_SIZE, dc, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, text, color);
+/// Inside measureText's padding.
+pub fn renderText(pen: *Pen, font: Font, text: []const u8, x: i32, y: i32, color: u32) void {
+    pen.draw(font, text, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, color);
 }
 
 /// Like renderText, with the first `lead_length` bytes in `lead_color`.
-pub fn renderTextWithLead(dc: win32.HDC, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
-    renderText(dc, text[0..lead_length], x, y, lead_color);
-    const lead_width = gdi_overlay.measureTextSizeUtf8(TEXT_BUFFER_SIZE, dc, text[0..lead_length]).cx;
-    renderText(dc, text[lead_length..], x + lead_width, y, color);
+pub fn renderTextWithLead(pen: *Pen, font: Font, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
+    renderText(pen, font, text[0..lead_length], x, y, lead_color);
+    const lead_width = pen.measure(font, text[0..lead_length]).width;
+    renderText(pen, font, text[lead_length..], x + lead_width, y, color);
 }
 
 fn verticalAlignOf(position: TextPosition) VerticalAlign {

@@ -8,7 +8,7 @@ pub const ChannelLog = struct {
     path: []const u8,
     timestamp: u64,
 
-    pub fn deinit(self: *const ChannelLog, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *ChannelLog, allocator: std.mem.Allocator) void {
         allocator.free(self.channel);
         allocator.free(self.path);
     }

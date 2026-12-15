@@ -1,6 +1,6 @@
 //! What App lends the configuration window and what the window asks of it, since App starts the window and so can't be imported by it.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const config = @import("../config.zig");
 const scout_mod = @import("../clients/scout.zig");
 const character_ids_mod = @import("../chatlog/character_ids.zig");
@@ -36,6 +36,8 @@ pub const Request = union(enum) {
     /// While the window records a hotkey.
     suspend_hotkeys_for_recording,
     resume_hotkeys_for_recording,
+    /// The app's exit, once the window has closed for it.
+    quit,
 };
 
 /// What a Save hands App.
@@ -51,8 +53,8 @@ pub const Host = struct {
     thumbnail_set: *const fn () ?*ThumbnailSet,
     /// Null outside the run.
     notifier: *const fn () ?notifier_mod.Notifier,
-    /// The hidden window commands are posted to; null until main.zig creates it.
-    timer_window: *const fn () ?win32.HWND,
+    /// Where commands are posted; null until App.start.
+    mailbox: *const fn () ?mailbox_mod.Mailbox,
     /// Commits the profile, restarts what reads settings only at setup, then writes and applies the global settings.
     save: *const fn (save: Save) anyerror!void,
     /// Done before returning, unlike a hotkey's switch; `profile_name` is borrowed for the call.
@@ -73,4 +75,6 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
+    /// A knots_command event's payload, unchecked.
+    run_command: *const fn (command: usize) void,
 };

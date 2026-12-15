@@ -2,43 +2,41 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
-const win32 = @import("platform/win32.zig");
-const gdi_overlay = @import("platform/gdi_overlay.zig");
-const fonts = @import("platform/fonts.zig");
-const focus_grant = @import("platform/focus_grant.zig");
-const crash = @import("crash.zig");
+const win32 = @import("platform/windows/win32.zig");
+const clock = @import("platform/clock.zig");
+const splash = @import("platform/splash.zig");
+const windows_mailbox = @import("platform/windows/mailbox.zig");
+const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
+const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
+const focus_grant = @import("platform/windows/focus_grant.zig");
+const crash = @import("platform/windows/crash.zig");
+const single_instance = @import("platform/windows/single_instance.zig");
+const messages = @import("platform/windows/messages.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
+const waking_messages = @import("control/windows/waking_messages.zig");
 const config = @import("config.zig");
-const focus = @import("control/focus.zig");
-const character_ids_mod = @import("chatlog/character_ids.zig");
-const keyboard_hook = @import("hotkeys/keyboard_hook.zig");
 const hooks = @import("hotkeys/hooks.zig");
-const hook_thread = @import("hotkeys/hook_thread.zig");
+const hook_thread = @import("hotkeys/windows/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
 const sound = @import("notifications/sound.zig");
-const ipc = @import("protocol/ipc.zig");
 const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const install = @import("update/install.zig");
-const splash = @import("splash.zig");
 const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
-const messages = @import("messages.zig");
+const events = @import("events.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
-const CharacterIds = character_ids_mod.CharacterIds;
 const slog = log.Scoped("main");
 
 const INSTANCE_WAIT_ATTEMPTS = 100;
 const INSTANCE_WAIT_INTERVAL_MS = 100;
-/// Enough for a request finishing as the app exits, without holding exit up; past it, main ends the process rather than returning.
-const DETACHED_EXIT_WAIT_MS = 2000;
-/// Far past the replaced version's exit, which waits at most DETACHED_EXIT_WAIT_MS for its threads.
+/// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 /// Nothing shows while it waits, so a slow network barely holds up startup; Update Now offers what a late check finds.
 const UPDATE_CHECK_WAIT_MS = 3000;
@@ -82,14 +80,14 @@ fn mainImpl(init: std.process.Init) !void {
     config.migrateLegacyLayout(init.io);
 
     // toSlice's result spans several allocations, so it takes an arena.
-    var args_arena: std.heap.ArenaAllocator = .init(allocator);
-    defer args_arena.deinit();
-    const parsed = arguments.parse(try init.minimal.args.toSlice(args_arena.allocator()));
+    var arguments_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arguments_arena.deinit();
+    const parsed = arguments.parse(try init.minimal.args.toSlice(arguments_arena.allocator()));
 
     // Before the mutex check, so commands work even when another instance is already running.
     if (parsed.protocol_url) |protocol_url| {
         slog.info("Protocol handler invoked: {s}", .{protocol_url});
-        return ipc.forwardToRunningInstance(protocol_url);
+        return single_instance.forwardToRunningInstance(protocol_url);
     }
 
     const instance_mutex = try claimSingleInstance(init.io, parsed.is_after_update) orelse return;
@@ -99,7 +97,7 @@ fn mainImpl(init: std.process.Init) !void {
     if (parsed.invalid) |invalid| {
         switch (invalid) {
             .missing_profile_name => slog.err("Failed to parse arguments: --profile needs a profile name", .{}),
-            .unknown => |arg| slog.err("Failed to parse arguments: unknown argument '{s}'", .{arg}),
+            .unknown => |argument| slog.err("Failed to parse arguments: unknown argument '{s}'", .{argument}),
         }
         return error.InvalidArguments;
     }
@@ -108,7 +106,7 @@ fn mainImpl(init: std.process.Init) !void {
     // Elsewhere, the folders it would sweep might not be the app's.
     if (is_in_executable_dir) config.sweepTempFiles(init.io);
 
-    fonts.loadBundled();
+    gdi_fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
 
@@ -120,7 +118,11 @@ fn mainImpl(init: std.process.Init) !void {
         hook_thread.stop();
     }
 
-    var app: App = .init(allocator, init.io, instance, try loadFromDisk(allocator, init.io, parsed.profile));
+    // Before the App, which posts to it and whose deinit still needs it.
+    const timer_hwnd = try createTimerWindow();
+    defer _ = win32.DestroyWindow(timer_hwnd);
+
+    var app: App = .init(allocator, init.io, instance, .{ .impl = .{ .target = timer_hwnd } }, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
@@ -131,13 +133,12 @@ fn mainImpl(init: std.process.Init) !void {
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
     // Before anything starts a thread, so it runs before the deinits of the state they use, even on a failed startup.
-    defer waitForBackgroundThreads(&app, init.io);
+    defer app.waitForBackgroundThreads();
 
     defer tts.shutdown();
     defer sound.shutdown();
 
-    const timer_hwnd = try createTimerWindow();
-    if (updateBeforeStart(allocator, init.io, instance, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
+    if (updateBeforeStart(allocator, init.io, timer_hwnd, &app.global_settings, parsed.is_after_update)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();
@@ -148,28 +149,14 @@ fn mainImpl(init: std.process.Init) !void {
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
-        app.wakeForMessage(&msg);
+        if (waking_messages.isPointerMove(msg.message)) {
+            app.wakeForPointerMove(if (msg.hwnd) |hwnd| .fromHwnd(hwnd) else null);
+        } else if (waking_messages.isWaking(msg.message)) {
+            app.wake();
+        }
         _ = win32.TranslateMessage(&msg);
         _ = win32.DispatchMessageA(&msg);
     }
-}
-
-/// `profile_arg`: the --profile argument; without one, the last used profile loads.
-fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_arg: ?[]const u8) !app_mod.Loaded {
-    var global_settings: config.Global = try .load(allocator, io);
-    errdefer global_settings.deinit();
-    // First, so everything after it logs at the chosen level.
-    app_mod.applyGlobalSettings(&global_settings);
-    // Before the dump, so it shows any Log Monitoring a profile brings along.
-    global_settings.finishLoading(io);
-    global_settings.logSettings();
-    var character_ids: CharacterIds = .load(allocator, io);
-    errdefer character_ids.deinit();
-
-    const last_used = global_settings.last_used_profile;
-    const profile_name = profile_arg orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
-    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
-    return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
 
 /// The instance mutex, which the caller closes at exit; null when another instance runs, now asked to open its configuration window.
@@ -189,7 +176,7 @@ fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
         slog.info("Another instance of EVE-Maj Preview is already running", .{});
         return error.AlreadyRunning;
     };
-    try ipc.send(hwnd, url.OPEN_CONFIG_URL);
+    try single_instance.send(hwnd, url.OPEN_CONFIG_URL);
     return null;
 }
 
@@ -209,20 +196,20 @@ fn waitForReplacedInstance(instance_mutex: win32.HANDLE) !win32.HANDLE {
 /// Polls because the other instance may hold the mutex but still be starting up, e.g. when the installer launches both at once.
 fn waitForInstanceWindow(io: std.Io) ?win32.HWND {
     for (0..INSTANCE_WAIT_ATTEMPTS) |_| {
-        if (ipc.findExistingInstance()) |hwnd| return hwnd;
+        if (single_instance.findExistingInstance()) |hwnd| return hwnd;
         std.Io.sleep(io, .fromMilliseconds(INSTANCE_WAIT_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the running instance's window: {}", .{err});
             return null;
         };
     }
-    return ipc.findExistingInstance();
+    return single_instance.findExistingInstance();
 }
 
 /// The hidden window whose WM_TIMER drives the app; never shown, so its class's cursor never shows either.
 fn createTimerWindow() !win32.HWND {
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
-    try gdi_overlay.registerWindowClass(instance, timerWindowProc, ipc.MAIN_WINDOW_CLASS, null);
-    const hwnd = win32.CreateWindowExA(0, ipc.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return error.CreateWindowFailed;
+    try gdi_overlay.registerWindowClass(instance, timerWindowProc, single_instance.MAIN_WINDOW_CLASS, null);
+    const hwnd = win32.CreateWindowExA(0, single_instance.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return error.CreateWindowFailed;
     // An elevated instance otherwise never receives commands from an unelevated second launch or browser link.
     if (!win32.toBool(win32.ChangeWindowMessageFilterEx(hwnd, win32.WM_COPYDATA, win32.MSGFLT_ALLOW, null))) {
         slog.warn("Failed to let commands through to an elevated instance, so protocol links and second launches may not reach it: error {d}", .{win32.GetLastError()});
@@ -230,15 +217,8 @@ fn createTimerWindow() !win32.HWND {
     return hwnd;
 }
 
-/// Past the wait, ending the process is safer than tearing down what a thread still uses.
-fn waitForBackgroundThreads(app: *App, io: std.Io) void {
-    if (detached.waitForAll(io, DETACHED_EXIT_WAIT_MS)) return;
-    app.saveBeforeAbruptExit();
-    std.process.exit(0);
-}
-
 /// Before the App shows anything: true once a newer release has taken over, so this copy exits.
-fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
+fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global, is_after_update: bool) bool {
     if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
@@ -249,11 +229,11 @@ fn updateBeforeStart(allocator: std.mem.Allocator, io: std.Io, instance: win32.H
     };
     // A release that still reads as newer once installed would otherwise restart the app over and over.
     if (is_after_update or !settings.auto_update) return false;
-    return installFoundUpdate(allocator, io, instance, timer_hwnd, settings);
+    return installFoundUpdate(allocator, io, timer_hwnd, settings);
 }
 
 /// True once a found release has taken over.
-fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.HINSTANCE, timer_hwnd: win32.HWND, settings: *config.Global) bool {
+fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, timer_hwnd: win32.HWND, settings: *config.Global) bool {
     switch (pumpMessagesUntil(io, isUpdateCheckFinished, UPDATE_CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {
@@ -272,10 +252,10 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
     }
     slog.info("Installing {s} before starting", .{found.version});
     // Left up as this copy exits, since the new one shows none.
-    splash.show(instance);
+    splash.show();
     // HTTP timeouts bound the download, so the wait needs no limit of its own.
     // A hand-over posts WM_QUIT before the install stops, so ending without one means it failed.
-    const is_handed_over = knots_host.installAtStartup(timer_hwnd, found, install.detectKind()) and
+    const is_handed_over = knots_host.installAtStartup(.{ .impl = .{ .target = timer_hwnd } }, found, install.detectKind()) and
         pumpMessagesUntil(io, showInstallProgress, null) == .quit;
     if (!is_handed_over) {
         splash.close();
@@ -290,7 +270,7 @@ fn installFoundUpdate(allocator: std.mem.Allocator, io: std.Io, instance: win32.
 
 /// Keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
 fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) PumpEnd {
-    const started = win32.Ticks.now();
+    const started = clock.Ticks.now();
     var msg: win32.MSG = undefined;
     while (true) {
         while (win32.toBool(win32.PeekMessageA(&msg, null, 0, 0, win32.PM_REMOVE))) {
@@ -300,7 +280,7 @@ fn pumpMessagesUntil(io: std.Io, is_done: *const fn () bool, timeout_ms: ?u64) P
         }
         if (is_done()) return .met;
         if (timeout_ms) |limit| {
-            if (win32.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
+            if (clock.Ticks.now().elapsedSince(started) >= limit) return .timed_out;
         }
         std.Io.sleep(io, .fromMilliseconds(PUMP_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the update: {}", .{err});
@@ -321,14 +301,14 @@ fn showInstallProgress() bool {
 
 /// Run-key startup entries launch with an arbitrary working directory, not the exe's folder; false if it couldn't be changed.
 fn setCwdToExecutableDir() bool {
-    var executable_dir_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buf) catch |err| {
+    var executable_dir_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const executable_dir = win32.selfExecutableDirPath(&executable_dir_buffer) catch |err| {
         slog.warn("Failed to resolve the executable directory: {}", .{err});
         return false;
     };
 
-    var terminated_dir_buf: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
-    const terminated_dir = std.mem.printSentinel(&terminated_dir_buf, "{s}", .{executable_dir}, 0) catch |err| {
+    var terminated_dir_buffer: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
+    const terminated_dir = std.mem.printSentinel(&terminated_dir_buffer, "{s}", .{executable_dir}, 0) catch |err| {
         slog.warn("Failed to null-terminate the executable directory path: {}", .{err});
         return false;
     };
@@ -342,64 +322,35 @@ fn setCwdToExecutableDir() bool {
 
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (windows_mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
+        if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
+        return 0;
+    }
     switch (msg) {
         messages.WM_TRAYICON => {
-            if (app.tray_icon) |*icon| icon.handleTrayMessage(lParam, app);
+            if (app.tray_icon) |*icon| icon.impl.handleTrayMessage(lParam, app);
             return 0;
         },
         win32.WM_COMMAND => {
-            if (app.tray_icon) |*icon| icon.handleMenuCommand(@truncate(wParam), app);
-            return 0;
-        },
-        win32.WM_TIMER => {
-            if (wParam == messages.TICK_TIMER_ID) {
-                app.tick();
-            } else if (wParam == messages.HIDE_DEBOUNCE_TIMER_ID) {
-                focus.onHideTimer(app);
-            }
+            if (app.tray_icon) |*icon| icon.impl.handleMenuCommand(@truncate(wParam), app);
             return 0;
         },
         win32.WM_HOTKEY => {
             // Any process can post here; an id out of range is none of ours.
+            // Only focus_grant's conduit registers one; the hooks post presses as hotkey events.
             const id = std.math.cast(c_int, wParam) orelse return 0;
-            if (!focus_grant.handleWmHotkey(id)) {
-                if (app.rebuilt.hotkey_manager) |manager| app.runHotkeyOutcome(manager.handleHotkeyPress(id, lParam, &app.commands(), app.rebuilt.thumbnail_set));
-            }
-            return 0;
-        },
-        messages.WM_HOTKEYS_STATE_CHANGED => {
-            if (app.rebuilt.hotkey_manager) |manager| {
-                app.notifier().notifyAll(.{
-                    .notification_type = .hotkey_suspend,
-                    .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
-                });
-            }
-            return 0;
-        },
-        messages.WM_SWITCH_PROFILE => {
-            app.runPendingProfileSwitch();
+            _ = focus_grant.handleWmHotkey(id);
             return 0;
         },
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
-            run.handleCopyData(app, win32.lparamToPtr(win32.COPYDATASTRUCT, lParam));
-            return 0;
-        },
-        messages.WM_KEY_CAPTURED => {
-            keyboard_hook.onKeyCaptured(wParam);
-            return 0;
-        },
-        messages.WM_KNOTS_COMMAND => {
-            knots_host.onCommand(wParam);
-            return 0;
-        },
-        messages.WM_ORE_PRICES_FETCHED => {
-            app.applyFetchedOrePrices();
-            return 0;
-        },
-        messages.WM_CHATLOG_FINDINGS => {
-            app.showChatlogFindings();
+            const copy_data = win32.lparamToPtr(win32.COPYDATASTRUCT, lParam);
+            const text = single_instance.receivedUrl(copy_data) orelse {
+                slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
+                return 0;
+            };
+            run.handleText(app, text);
             return 0;
         },
         win32.WM_ENDSESSION => {
@@ -412,7 +363,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         },
         else => {
             if (app.tray_icon) |*icon| {
-                if (icon.handleTaskbarCreated(msg)) {
+                if (icon.impl.handleTaskbarCreated(msg)) {
                     app.taskbar_marks = null;
                     return 0;
                 }

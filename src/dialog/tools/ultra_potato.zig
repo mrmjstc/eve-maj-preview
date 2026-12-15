@@ -1,7 +1,7 @@
 //! Ultra Potato Mode: forces EVE's graphics settings files to their lowest quality, and keeps dated backups of them to restore.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
-const settings_lock = @import("settings_lock.zig");
+const clock = @import("../../platform/clock.zig");
+const read_only_file = @import("../../platform/read_only_file.zig");
 const atomic_file = @import("../../util/atomic_file.zig");
 const log = @import("../../log.zig");
 
@@ -176,16 +176,11 @@ pub fn backUp(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool 
         slog.err("Failed to compare '{s}' with its newest backup: {}", .{ path, err });
         return err;
     }) return false;
-    var system_time: win32.SYSTEMTIME = undefined;
-    win32.GetLocalTime(&system_time);
-    const stamp: Stamp = .{
-        .year = system_time.wYear,
-        .month = @intCast(system_time.wMonth),
-        .day = @intCast(system_time.wDay),
-        .hour = @intCast(system_time.wHour),
-        .minute = @intCast(system_time.wMinute),
-        .second = @intCast(system_time.wSecond),
+    const now = clock.localNow() orelse {
+        slog.err("Failed to read the local time to date the backup of '{s}'", .{path});
+        return error.LocalTimeFailed;
     };
+    const stamp: Stamp = .{ .year = now.year, .month = now.month, .day = now.day, .hour = now.hour, .minute = now.minute, .second = now.second };
     const backup_path = allocator.print("{s}.{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}" ++ BACKUP_EXTENSION, .{ path, stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second }) catch |err| {
         slog.err("Failed to build the backup path for '{s}': {}", .{ path, err });
         return err;
@@ -210,8 +205,8 @@ pub fn backUp(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool 
 
 /// Keeps a locked file locked; logs its own failures.
 pub fn restore(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8, path: []const u8) !void {
-    const was_locked = try unlockForWrite(allocator, path);
-    defer if (was_locked) relock(allocator, path);
+    const was_locked = try unlockForWrite(allocator, io, path);
+    defer if (was_locked) relock(allocator, io, path);
     const cwd = std.Io.Dir.cwd();
     cwd.copyFile(backup_path, cwd, path, io, .{ .permissions = .default_file }) catch |err| {
         slog.err("Failed to restore '{s}' from '{s}': {}", .{ path, backup_path, err });
@@ -221,7 +216,7 @@ pub fn restore(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8
 
 /// Logs its own failures.
 pub fn deleteBackup(allocator: std.mem.Allocator, io: std.Io, backup_path: []const u8) !void {
-    _ = try unlockForWrite(allocator, backup_path);
+    _ = try unlockForWrite(allocator, io, backup_path);
     std.Io.Dir.cwd().deleteFile(io, backup_path) catch |err| {
         slog.err("Failed to delete backup '{s}': {}", .{ backup_path, err });
         return err;
@@ -274,21 +269,21 @@ fn matchesNewestBackup(allocator: std.mem.Allocator, io: std.Io, path: []const u
 }
 
 /// Clears `path`'s read-only flag, returning whether it was set; logs its own failures.
-fn unlockForWrite(allocator: std.mem.Allocator, path: []const u8) !bool {
-    const is_locked = settings_lock.isReadOnly(allocator, path) catch |err| {
+fn unlockForWrite(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
+    const is_locked = read_only_file.isReadOnly(allocator, io, path) catch |err| {
         slog.err("Failed to check whether '{s}' is locked: {}", .{ path, err });
         return err;
     };
     if (!is_locked) return false;
-    settings_lock.setReadOnly(allocator, path, false) catch |err| {
+    read_only_file.setReadOnly(allocator, io, path, false) catch |err| {
         slog.err("Failed to unlock '{s}' to write it: {}", .{ path, err });
         return err;
     };
     return true;
 }
 
-fn relock(allocator: std.mem.Allocator, path: []const u8) void {
-    settings_lock.setReadOnly(allocator, path, true) catch |err| {
+fn relock(allocator: std.mem.Allocator, io: std.Io, path: []const u8) void {
+    read_only_file.setReadOnly(allocator, io, path, true) catch |err| {
         slog.err("Failed to lock '{s}' again: {}", .{ path, err });
     };
 }
@@ -316,10 +311,10 @@ fn applyToOneFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !A
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = "Failed to write backup" };
     };
 
-    const was_locked = unlockForWrite(allocator, path) catch |err| {
+    const was_locked = unlockForWrite(allocator, io, path) catch |err| {
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
-    defer if (was_locked) relock(allocator, path);
+    defer if (was_locked) relock(allocator, io, path);
     atomic_file.write(allocator, io, path, outcome.text) catch |err| {
         return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };

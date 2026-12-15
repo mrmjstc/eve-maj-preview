@@ -1,6 +1,8 @@
 //! Actions on EVE clients: minimizing, closing, and moving them to saved positions.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const monitor_id = @import("../platform/monitor_id.zig");
+const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
 const animation = @import("animation.zig");
@@ -9,6 +11,7 @@ const notifier_mod = @import("../notifications/notifier.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("actions");
 
 /// Kept clear of the screen edges so a restored window's title bar stays grabbable.
@@ -21,9 +24,9 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 
     var minimized_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
 
-        animation.showClient(config, eve_window.hwnd, win32.SW_FORCEMINIMIZE);
+        animation.minimizeClient(config, eve_window.window);
         minimized_count += 1;
         slog.debug("Minimized: {s}", .{eve_window.character_name});
     }
@@ -38,44 +41,30 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
 /// Onto the title bar's monitor when that title bar would be off every screen, or its corner sits on a monitor of another scale.
 pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     // Inside the title bar, since saved corners include the invisible resize border and can sit just off a screen edge.
-    const probe: win32.POINT = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
-    const monitor = win32.nearestMonitor(probe) orelse return position;
-    const monitor_rect = win32.monitorRect(monitor) orelse return position;
-    if (!win32.isOnMonitor(probe)) return clampToRect(position, monitor_rect);
+    const probe: geometry.Point = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };
+    const monitor = monitor_id.MonitorId.nearestTo(probe) orelse return position;
+    const monitor_rect = monitor.rect() orelse return position;
+    // The nearest monitor holds the probe unless it's off every screen.
+    if (!monitor_rect.containsPoint(probe)) return clampToRect(position, monitor_rect);
 
     // Windows rescales a DPI-unaware window's position when its corner lands on a monitor of another scale.
-    const corner_monitor = win32.nearestMonitor(.{ .x = position.x, .y = position.y }) orelse return position;
-    if (corner_monitor == monitor or win32.monitorDpi(corner_monitor) == win32.monitorDpi(monitor)) return position;
+    const corner_monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y }) orelse return position;
+    if (corner_monitor == monitor or corner_monitor.dpi() == monitor.dpi()) return position;
     return clampToRect(position, monitor_rect);
 }
 
 /// Ignores exclude_from_minimize: a new client is still at the login screen, so it has no character yet.
-pub fn minimizeNewClient(config: *const config_mod.Config, source_hwnd: win32.HWND) void {
-    animation.showClient(config, source_hwnd, win32.SW_FORCEMINIMIZE);
+pub fn minimizeNewClient(config: *const config_mod.Config, source: WindowId) void {
+    animation.minimizeClient(config, source);
     slog.info("Started a new client minimized", .{});
 }
 
 /// Restores a minimized or maximized window first.
-pub fn moveClientToPosition(config: *const config_mod.Config, hwnd: win32.HWND, position: config_mod.Position) void {
-    if (!win32.isWindow(hwnd)) return;
-
-    var placement: win32.WINDOWPLACEMENT = undefined;
-    placement.length = @sizeOf(win32.WINDOWPLACEMENT);
-    if (win32.toBool(win32.GetWindowPlacement(hwnd, &placement))) {
-        const is_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
-        if (is_minimized or placement.showCmd == win32.SW_SHOWMAXIMIZED) {
-            animation.showClient(config, hwnd, win32.SW_RESTORE);
-        }
-        // Minimized from maximized, the first restore only brings it back maximized.
-        if (is_minimized and placement.flags & win32.WPF_RESTORETOMAXIMIZED != 0) {
-            animation.showClient(config, hwnd, win32.SW_RESTORE);
-        }
-    } else {
-        slog.warn("Failed to get the placement of window {*}, moving it as is", .{hwnd});
-    }
-
+pub fn moveClientToPosition(config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
+    if (!window.exists()) return;
+    window.restore(animation.transitionOf(config)) catch |err| slog.warn("Failed to restore window {x}, moving it as is: {}", .{ window.toInt(), err });
     const clamped = clampOntoScreen(position);
-    _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, clamped.x, clamped.y, 0, 0, win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS);
+    window.moveTo(.{ .x = clamped.x, .y = clamped.y }) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
 }
 
 /// Tells `notifier` about each client moved.
@@ -85,9 +74,9 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
     var moved_count: usize = 0;
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
-        const position = config.getCharacterWindowPosition(eve_window.character_name) orelse continue;
-        moveClientToPosition(config, eve_window.hwnd, position);
-        notifier.notify(eve_window.hwnd, .{ .notification_type = .saved_position_move });
+        const position = config.characterWindowPosition(eve_window.character_name) orelse continue;
+        moveClientToPosition(config, eve_window.window, position);
+        notifier.notify(eve_window.window, .{ .notification_type = .saved_position_move });
         moved_count += 1;
         slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, position.x, position.y });
     }
@@ -106,7 +95,7 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
     var excluded_count: usize = 0;
 
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
 
         if (config.isExcludedFromCloseAll(eve_window.character_name)) {
             slog.debug("Skipping excluded character: {s}", .{eve_window.character_name});
@@ -121,7 +110,7 @@ pub fn closeAllClients(eve_windows: []const scout.EveWindow, config: *const conf
         }
 
         if (config.close_all.exclude_login_screen_clients and scout.isGenericCharacterName(eve_window.character_name)) {
-            slog.debug("Skipping login-screen client (hwnd {*})", .{eve_window.hwnd});
+            slog.debug("Skipping login-screen client (window {x})", .{eve_window.window.toInt()});
             excluded_count += 1;
             continue;
         }
@@ -145,15 +134,15 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
         return;
     }
     const group = &groups[group_index];
-    var name_buf: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
-    const group_name = group.displayName(&name_buf, group_index);
+    var name_buffer: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
+    const group_name = group.displayName(&name_buffer, group_index);
 
     var applied_count: usize = 0;
     for (eve_windows) |eve_window| {
-        if (!eve_window.is_eve_client or !win32.isWindow(eve_window.hwnd)) continue;
+        if (!eve_window.is_eve_client or !eve_window.window.exists()) continue;
         if (strings.indexOfString(group.characters.items, eve_window.character_name) == null) continue;
         switch (action) {
-            .minimize => animation.showClient(config, eve_window.hwnd, win32.SW_FORCEMINIMIZE),
+            .minimize => animation.minimizeClient(config, eve_window.window),
             .close => if (!closeClient(eve_window)) continue,
         }
         applied_count += 1;
@@ -172,15 +161,15 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
 
 /// Logs its own failure; returns whether the close was sent.
 pub fn closeClient(eve_window: scout.EveWindow) bool {
-    if (!win32.toBool(win32.PostMessageA(eve_window.hwnd, win32.WM_CLOSE, 0, 0))) {
-        slog.warn("Failed to send close to '{s}'", .{eve_window.character_name});
+    eve_window.window.requestClose() catch |err| {
+        slog.warn("Failed to send close to '{s}': {}", .{ eve_window.character_name, err });
         return false;
-    }
+    };
     slog.debug("Closing: {s}", .{eve_window.character_name});
     return true;
 }
 
-fn clampToRect(position: config_mod.Position, rect: win32.RECT) config_mod.Position {
+fn clampToRect(position: config_mod.Position, rect: geometry.Rect) config_mod.Position {
     const max_x = @max(rect.left, rect.right - SCREEN_EDGE_MARGIN);
     const max_y = @max(rect.top, rect.bottom - SCREEN_EDGE_MARGIN);
     return .{

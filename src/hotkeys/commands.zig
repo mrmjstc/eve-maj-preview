@@ -1,6 +1,7 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const mailbox_mod = @import("../platform/mailbox.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
@@ -41,7 +42,7 @@ pub const AppCommand = enum {
 pub const Outcome = union(enum) {
     none,
     /// The client to bring to the front.
-    activate: win32.HWND,
+    activate: window_id.WindowId,
     /// Borrows from the global settings; App copies it before they can change.
     switch_profile: []const u8,
     app: AppCommand,
@@ -73,6 +74,8 @@ pub const Commands = struct {
     roster: *roster_mod.Roster,
     /// Borrowed from App, which resets it whenever it recreates the hotkey manager.
     cycle: *cycling.CycleState,
+    /// Null before App starts; where a background job posts what it finished.
+    mailbox: ?mailbox_mod.Mailbox,
 
     /// The running copy, including the dialog's unsaved edits.
     pub fn live(self: *const Commands) *const config_mod.Config {
@@ -125,19 +128,19 @@ pub const Commands = struct {
             },
             .minimize_group => |minimize| {
                 slog.info("Minimize group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
                 slog.info("Close group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
                 slog.info("Minimize all hotkey pressed", .{});
-                actions.minimizeAllClients(self.scout.getWindows(), self.live());
+                actions.minimizeAllClients(self.scout.eveWindows(), self.live());
             },
             .close_all => {
                 slog.info("Close all hotkey pressed", .{});
-                actions.closeAllClients(self.scout.getWindows(), self.live(), self.exclusions);
+                actions.closeAllClients(self.scout.eveWindows(), self.live(), self.exclusions);
             },
             .toggle_visibility => {
                 slog.info("Toggle visibility hotkey pressed", .{});
@@ -167,7 +170,7 @@ pub const Commands = struct {
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
                 slog.info("Move to saved positions hotkey pressed", .{});
-                actions.moveAllClientsToSavedPositions(self.scout.getWindows(), self.live(), &self.notifier);
+                actions.moveAllClientsToSavedPositions(self.scout.eveWindows(), self.live(), &self.notifier);
             },
             .return_to_last_app => return .{ .app = .return_to_last_app },
             .next_app => launch.cycleApps(self.global_settings, true),
@@ -187,15 +190,17 @@ pub const Commands = struct {
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
             .activate_app => |activate| launch.activateApp(self.global_settings, activate.app_index),
-            .open_url => |open_url| launch.openUrl(self.allocator, self.global_settings, open_url.url_index),
+            .open_url => |open_url| {
+                launch.openUrl(self.allocator, self.mailbox, self.global_settings, open_url.url_index);
+            },
         }
         return .none;
     }
 
     pub fn foregroundEveWindow(self: *const Commands) ?scout_mod.EveWindow {
-        const foreground_hwnd = win32.GetForegroundWindow() orelse return null;
-        for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.hwnd == foreground_hwnd) return eve_window;
+        const foreground = window_id.WindowId.foreground() orelse return null;
+        for (self.scout.eveWindows()) |eve_window| {
+            if (eve_window.window == foreground) return eve_window;
         }
         return null;
     }
@@ -217,7 +222,7 @@ pub const Commands = struct {
             return;
         };
         slog.info("Toggle exclusion hotkey pressed for: {s}", .{eve_window.character_name});
-        membership.toggleExclusion(self, eve_window.hwnd);
+        membership.toggleExclusion(self, eve_window.window);
         // Now rather than on the next tick, so the exclusion shows at once.
         if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
     }
@@ -237,6 +242,6 @@ pub const Commands = struct {
     }
 };
 
-fn activating(client: ?win32.HWND) Outcome {
-    return if (client) |hwnd| .{ .activate = hwnd } else .none;
+fn activating(client: ?window_id.WindowId) Outcome {
+    return if (client) |window| .{ .activate = window } else .none;
 }

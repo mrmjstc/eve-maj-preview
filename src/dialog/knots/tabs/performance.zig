@@ -1,6 +1,7 @@
 //! The configuration window's Performance tab: CPU Priority and Ultra Potato Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const process_priority = @import("../../../platform/process_priority.zig");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
 const settings_lock = @import("../../tools/settings_lock.zig");
@@ -16,6 +17,8 @@ const Button = ui.component.Button;
 const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
+
+pub const HAS_CPU_PRIORITY = process_priority.IS_SUPPORTED;
 
 const PotatoScan = union(enum) {
     not_scanned,
@@ -67,7 +70,7 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try cpuPriority(window, context);
+    if (HAS_CPU_PRIORITY) try cpuPriority(window, context);
     try ultraPotato(window, context);
 }
 
@@ -88,7 +91,7 @@ fn ultraPotato(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Ultra Potato Mode", "Sets EVE's heaviest graphics options to their lowest quality.", &style.section);
     if (window.performance.potato == .not_scanned or window.performance.is_potato_rescan_due) scanPotato(window);
     // EVE writes its settings back as it exits, undoing a change made while it runs.
-    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.getWindows());
+    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.eveWindows());
     const row = try window.widgets.openBinding(context, .src(@src()), "EVE Settings Profile");
     const paths = try potatoSelect(window, context);
     if (try widgets.glyphButton(context, .src(@src()), .refresh, "", &style.icon_button, false)) {

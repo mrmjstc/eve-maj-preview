@@ -56,7 +56,7 @@ pub const Kept = struct {
 
 /// At the thumbnail's size, shrunk to fit the strip and MAX_STAGE_HEIGHT; pinned above the Appearance tab's scrolling sections.
 pub fn showPinned(window: *Window, context: *ui.Frame) !void {
-    const thumbnail = &window.session.profile().ptr.thumbnail;
+    const thumbnail = &window.session.profile().target.thumbnail;
     const width: f32 = @floatFromInt(@max(thumbnail.width, 1));
     const height: f32 = @floatFromInt(@max(thumbnail.height, 1));
     const arena = context.arena();
@@ -78,7 +78,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const stage_box = measuredBox(ui_state, stage_key);
     const opacity = @as(f32, @floatFromInt(thumbnail.thumbnail_opacity)) / 255.0;
     // Opaque, since the real fill ignores alpha.
-    const background = if (thumbnail.show_live_preview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().ptr.focusedBorderColor()) | 0xFF000000;
+    const background = if (thumbnail.show_live_preview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().target.focusedBorderColor()) | 0xFF000000;
     const stage_style = try arena.create(ui.Style);
     stage_style.* = .{
         .width = .fixed(stage_size[0]),
@@ -93,7 +93,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     inline for (chips.CHIPS, 0..) |chip, index| {
         try showChip(window, context, chip, index, stage_box, stage_size, scale);
     }
-    try focusedBorder(context, window.session.profile().ptr, stage_size);
+    try focusedBorder(context, window.session.profile().target, stage_size);
 
     try stage.close(context);
     try frame.close(context);

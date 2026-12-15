@@ -43,7 +43,7 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const group_count = profile.ptr.hotkey_groups.items.len;
+    const group_count = profile.target.hotkey_groups.items.len;
     const section = try window.widgets.openSection(context, "Hotkey Groups", "Characters to cycle through with hotkeys. List them here or assign them live.", if (group_count == 0) &style.fill_section else &style.card_columns);
     if (group_count == 0) {
         const state = try window.widgets.openEmptyState(context, .str("knots.groups.empty"), "No hotkey groups yet", "A group gives a set of characters their own cycle hotkeys.");
@@ -72,7 +72,7 @@ fn groupName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const groups = profile.ptr.hotkey_groups.items;
+    const groups = profile.target.hotkey_groups.items;
     const list = try window.widgets.openCardRoster(context, .str("knots.groups.roster"), true);
     var order = widgets.ReorderList.begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
     for (groups, 0..) |*group, index| {
@@ -144,7 +144,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         const name = try context.arena().dupe(u8, group.get("name"));
         profile.remove("hotkey_groups", index);
         carryToSpaces(profile, name, null);
-        window.kept.hotkey_groups.selected.afterRemove(index, profile.ptr.hotkey_groups.items.len);
+        window.kept.hotkey_groups.selected.afterRemove(index, profile.target.hotkey_groups.items.len);
     }
 }
 
@@ -158,17 +158,17 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 
 /// Carries a group's rename to spaces holding it, or drops it (`new_name` null), unless another group shares the name.
 fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u8) void {
-    if (old_name.len == 0 or profile.ptr.hasHotkeyGroupNamed(old_name)) return;
+    if (old_name.len == 0 or profile.target.hasHotkeyGroupNamed(old_name)) return;
     // An emptied name box is mid-edit, not a removal.
     if (new_name) |name| if (name.len == 0) return;
-    for (0..profile.ptr.thumbnail_spaces.items.len) |space_index| {
+    for (0..profile.target.thumbnail_spaces.items.len) |space_index| {
         const space = profile.item("thumbnail_spaces", space_index);
-        const at = space.ptr.groupIndex(old_name) orelse continue;
+        const at = space.target.groupIndex(old_name) orelse continue;
         const renamed = new_name orelse {
             space.remove("groups", at);
             continue;
         };
-        if (space.ptr.groupIndex(renamed) != null) {
+        if (space.target.groupIndex(renamed) != null) {
             space.remove("groups", at);
         } else {
             space.setStringAt("groups", at, renamed);
@@ -178,7 +178,7 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
 
 fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     const list = try window.widgets.openScrollPane(context, MEMBERS_KEY, style.members_fit);
-    const names = group.ptr.characters.items;
+    const names = group.target.characters.items;
     if (names.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with Add Open Clients.");
     }
@@ -206,7 +206,7 @@ fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     if (is_add_clicked or (is_focused and context.ui().input.containsKey(.enter))) addMember(window, group);
     if (try window.widgets.addOpenClientsButton(context, .src(@src()), &style.plain_button)) fillFromClients(window, context, group);
     try add_row.close(context);
-    if (try window.suggest.openClients(window.session, context, ADD_MEMBER_KEY, window.hotkey_groups.new_member.items, group.ptr.characters.items)) |picked| {
+    if (try window.suggest.openClients(window.session, context, ADD_MEMBER_KEY, window.hotkey_groups.new_member.items, group.target.characters.items)) |picked| {
         window.hotkey_groups.new_member.clearRetainingCapacity();
         try window.hotkey_groups.new_member.appendSlice(window.allocator, picked);
     }
@@ -224,7 +224,7 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     const row = Rect{ .key = MEMBER_ROW_KEY.indexed(member_index), .style = row_style };
     _ = try row.open(context);
     try widgets.dragHandle(context, memberHandleKey(member_index));
-    const name = group.ptr.characters.items[member_index];
+    const name = group.target.characters.items[member_index];
     try memberPortrait(window, context, name, member_index);
     const name_key = ui.Key.str("knots.groups.member.name").indexed(member_index);
     if (try window.bind.stringBox(context, name_key, name, "Character Name", &style.text_input)) |typed| {
@@ -232,7 +232,7 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     }
     const is_removed = (try context.interact(Button{ .key = ui.Key.str("knots.groups.member.remove").indexed(member_index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked;
     try row.close(context);
-    if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.ptr.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
+    if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.target.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
     return is_removed;
 }
 
@@ -250,7 +250,7 @@ fn memberHandleKey(member_index: usize) ui.Key {
 
 /// Adds every logged-in client the group doesn't list yet.
 fn fillFromClients(window: *Window, context: *ui.Frame, group: GroupRef) void {
-    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), group.ptr.characters.items) orelse return;
+    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), group.target.characters.items) orelse return;
     for (names) |name| group.appendString("characters", name);
     if (names.len > 0) {
         window.status.show(.success, "Added {n} character(s) to hotkey group", .{ .n = names.len });

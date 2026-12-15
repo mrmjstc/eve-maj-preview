@@ -11,7 +11,7 @@ Every file follows this order:
 ```zig
 //! One sentence: what this module owns or does.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const folder_watch = @import("../platform/folder_watch.zig");
 const config_mod = @import("../config.zig");
 const lines = @import("lines.zig");
 const log = @import("../log.zig");
@@ -47,22 +47,22 @@ Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straig
 | Functions | `camelCase` | `parseGameLine` |
 | Variables, parameters, fields | `snake_case` | `source_hwnd` |
 | Module-level constants | `SCREAMING_SNAKE` | `HIDE_DEBOUNCE_TIMER_ID` |
-| Mutable globals | `g_` + `snake_case` | `g_painter_ptr` |
+| Mutable globals | `g_` + `snake_case` | `g_held_buffer` |
 | Enum variants, error names | `snake_case` / `TitleCase` | `.jump`, `error.OpenFailed` |
 
 - **Deviation: constants.** Upstream Zig uses `snake_case` for constants. This codebase uses `SCREAMING_SNAKE` for module-level values (numbers, strings, IDs) so they stand out from locals. Keep it consistent; don't mix. Local `const` inside a function stays `snake_case`.
 - **Deviation: style values.** `dialog/knots/style.zig`'s `Style` values and theme are named like what they style (`pub const section: Style`), not `SCREAMING_SNAKE`. The plain numbers and colours there still are (`CONTROL_HEIGHT`, `BORDER`).
-- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
+- **Deviation: camelCase fields.** Only allowed where a struct mirrors another program's schema: Win32 struct definitions in `platform/windows/win32.zig`, or JSON another program writes, parsed straight into a struct. A file the app saves itself gets a `Wire` instead (config types, `clients/auto_colors.zig`'s `File`): `config/wire.zig` saves a field `start_x` as `startX` and an enum tag `top_left` as `TopLeft`. An enum saved by its exact tags declares `saves_tags_verbatim` (`Language`'s ISO codes).
 - **Deviation: Win32 message parameters.** Parameters carrying a Win32 message or hook's raw values keep their Win32 names, `wParam`, `lParam` and `nCode`, wherever they're passed on (window procedures, hook and enum callbacks, and helpers they hand them to). Never `lparam` or `code`. Other parameters of those callbacks follow the normal rules (`hwnd`, `msg`, `id_object`).
 - **Import aliases** use the file stem (`lines`, `wire`, `scout`). Add `_mod` only when the bare stem would clash with a field, local, parameter, capture, or declaration in that file (`config_mod`, because `config` is a common field name). Don't add `_mod` pre-emptively. The one exception is `platform/virtual_keys.zig`, imported as `vk` after the Win32 term (`VK_*`).
 - **Allocators**: `allocator` for a general allocator, `arena` when the caller is expected to pass an arena and the callee never frees. Not `alloc` or `gpa`.
 - **Log scope** is the file stem, prefixed by its folder when the stem alone is ambiguous (`"activity_tracker"`). Files in one feature may share a scope (`"config"`) when their messages belong together.
 - Name booleans as statements: `is_`, `has_` or `should_` for a state (`is_visible`, `is_enabled`, `has_focus`), past tense for a result of something that happened (`existed`, `added`), or a third-person verb (`wraps`, `shows_thumbnails`). A field mirroring an external API or the profile JSON keeps its name (knots' `.disabled`, config's `enabled`). Name counts `*_count` and indices `*_index`.
 - A type's name doesn't repeat its namespace, which callers already write: `chatlog.Monitor`, not `chatlog.ChatlogMonitor`, and `config.Thumbnail`, not `config.ThumbnailConfig`. A type named exactly for its file (`config.Config`) is fine. Don't alias such a name back to a bare one that's vague alone (`const Global = config.Global;`): write `config.Global`.
-- Name a function that returns a value for what it returns (`runningName()`, not `running()`), so the plain noun stays free for locals: Zig forbids shadowing.
+- Name a function that returns a value for what it returns (`runningName()`, not `running()`), so the plain noun stays free for locals: Zig forbids shadowing. Never with a `get` prefix (`eveWindows()`, not `getWindows()`), even for a lookup or a wrapper over an API's `Get…`.
 - A number used once, with a `///` saying why, may stay inline (`.min = 130`). A number two places must agree on gets a named constant (`NUMBER_WIDTH`).
 - Include units in names when the type doesn't carry them: `interval_ms`, `window_seconds`, `event_timestamp`.
-- Spell words out. `thumbnail` not `thmb`, `character_name` not `cname`, `timestamp` not `ts`, `Context` not `Ctx`, `delta_x` not `dx`, `point` not `pt`, `dimensions` not `dims`, `properties` not `props`, `name_length` not `name_len`. Single letters are fine only for Win32 names (`hwnd`, `hdc`, `rect`), loop captures (`i`, `it`), colour channels (`r`, `g`, `b`), the terms of a published formula (OKLab's `l`, `m`, `s`), and an `if (x) |v|` capture used within a line or two.
+- Spell words out. `thumbnail` not `thmb`, `character_name` not `cname`, `timestamp` not `ts`, `Context` not `Ctx`, `delta_x` not `dx`, `point` not `pt`, `dimensions` not `dims`, `properties` not `props`, `name_length` not `name_len`, `text_buffer` not `text_buf`, `argument` not `arg`, and `_pointer` not `_ptr` (std's own `key_ptr` and `value_ptr` stay). Single letters are fine only for Win32 names (`hwnd`, `hdc`, `rect`), loop captures (`i`, `it`), colour channels (`r`, `g`, `b`), the terms of a published formula (OKLab's `l`, `m`, `s`), and an `if (x) |v|` capture used within a line or two.
 - A comparator's pair is `first` and `second`, never `a` and `b`.
 - A null-terminated copy is `terminated_name`, not `name_z`.
 
@@ -136,11 +136,12 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
-- Each root (`main.zig`, `sim.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
+- Each root (`main.zig`, `main_linux.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
 
 ## 5. Memory and ownership
 
 - A type that owns resources has `pub fn init(...) T` (or `!T`) and `pub fn deinit(self: *T) void`. Heap-allocated singletons use `create`/`destroy`.
+  - **Exception, one OS handle:** a type wrapping a single OS handle (a folder listing, a socket, a hook) opens with `open` and ends with `close`, as std's `File` and `Dir` do.
 - `deinit` frees everything the type owns and never fails.
 - Store an `allocator` field only when the struct owns allocations it has to free later. Otherwise take it as a parameter.
 - `std.ArrayList` is unmanaged (since 0.16): pass the allocator to `append`/`deinit`, and don't wrap it to hide that.
@@ -152,7 +153,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 ## 6. Idioms
 
 - **Decl literals:** prefer `.init`, `.empty`, `.{}` and `.fromMilliseconds(1)` where the result type is known: `.names = .init(allocator)`. For a local, put the type on the left so it is: `var arena: std.heap.ArenaAllocator = .init(allocator);`, not `var arena = std.heap.ArenaAllocator.init(allocator);`. The same goes for `try .init(...)` and struct literals (`const entry: PendingAutoMove = .{ ... }`).
-  - **Exception, `catch`:** `catch` doesn't pass the result type to its left side, so `var session = Session.init() catch ...` keeps the type on the right.
+  - **Exception, `catch` and `orelse`:** neither passes the result type to its left side, so `var session = Session.init() catch ...` and `var files = MatchingFiles.init(...) orelse ...` keep the type on the right.
   - **Deviation: knots UI.** Files importing `ui` build their trees from `const row = Rect{ ... }` literals; keep that form there.
 - **Deprecated std:** don't use what the standard library marks `/// Deprecated` (`std.fmt.bufPrint`, `std.mem.indexOf`, `std.StaticBitSet`, ...); use what its doc comment names. `style_check.py` reads them from the installed std.
 - **`Self`:** use `const Self = @This();` only inside a type-returning function (generics). Everywhere else, name the type: `self: *ProfileStore`.
@@ -167,6 +168,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
 - **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either. A lookup returns that type, not a bare `?u16` (`Layout.nodeAt` returns a `NodeIndex`).
 - **JSON is parsed into structs** whose fields are the JSON's names, with `.ignore_unknown_fields = true` for other programs' replies, or `std.json.ArrayHashMap` for an object of arbitrary keys. A `std.json.Value` is for JSON whose shape isn't known, or that's changed rather than read: `config/`'s field-by-field reading and migrations.
+- **Rect extents** come from the type's methods: `rect.width()`, `rect.topLeft()`, `rect.size()`, and `Rect.fromSized` to build one from a corner and a size, never `rect.right - rect.left`. Any other type with edges gets its own `width()` and `height()`.
 - **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.
@@ -181,9 +183,42 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Every field that more than one thread can reach has a doc comment naming its owning thread or the mutex that guards it. Declare the mutex next to the fields it guards.
 - Data owned by one thread stays owned by that thread. Hand data over through a queue (`chatlog/queue.zig`) rather than sharing it under a lock.
 
-## 8. Win32
+## 8. Platforms
 
-- Win32 declarations live in `platform/win32.zig`. The only exception is a library used by one module alone (winmm in `sound.zig`, SAPI in `tts.zig`), which may declare its own `extern`s.
+### Facades
+
+Shared code reaches the OS through a facade: a top-level `platform/` file that picks one backend for the OS it's built for.
+
+```zig
+const impl = switch (builtin.os.tag) {
+    .windows => @import("windows/folder_watch.zig"),
+    .linux => @import("linux/folder_watch.zig"),
+    else => @compileError("Unsupported OS"),
+};
+
+pub const FolderWatch = struct {
+    impl: impl.FolderWatch,
+
+    /// False once the watch is lost, e.g. its folder was deleted.
+    pub fn rearm(self: *FolderWatch) bool {
+        return self.impl.rearm();
+    }
+};
+```
+
+- Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS). A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
+- The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration (`pub const Window = impl.Window;`): wrap a type as a struct holding `impl` and a function as one that forwards. Constants and native handle types are the exceptions.
+- A facade picks a module even when each function is a single call, so every facade reads the same.
+- A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
+- Only `platform/`, the entry points (`main.zig`, `main_linux.zig`) and `tests.zig` import a backend.
+- Nothing outside a selector and the entry points tests `builtin.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
+- A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
+- Use std where it already covers both OSes; a facade is for what std doesn't.
+
+### Declarations
+
+- Win32 declarations live in `platform/windows/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
+- Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/linux/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.

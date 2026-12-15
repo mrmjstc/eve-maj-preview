@@ -231,15 +231,15 @@ pub fn sample(notification_type: Kind) Notification {
     };
 }
 
-/// Falls back to defaultText when unset or a used placeholder has no value; may point into `buf`.
-pub fn text(notification: Notification, custom: CustomText, character_name: ?[]const u8, buf: []u8) []const u8 {
+/// Falls back to defaultText when unset or a used placeholder has no value; may point into `buffer`.
+pub fn text(notification: Notification, custom: CustomText, character_name: ?[]const u8, buffer: []u8) []const u8 {
     const is_alt = if (altState(notification.notification_type)) |alt| notification.state == alt else false;
-    const custom_text = (if (is_alt) custom.alt else custom.primary) orelse return defaultText(notification, buf);
-    if (custom_text.len == 0) return defaultText(notification, buf);
+    const custom_text = (if (is_alt) custom.alt else custom.primary) orelse return defaultText(notification, buffer);
+    if (custom_text.len == 0) return defaultText(notification, buffer);
 
-    return template.render(custom_text, placeholders(notification.notification_type), templateValues(notification, character_name), buf) orelse {
+    return template.render(custom_text, placeholders(notification.notification_type), templateValues(notification, character_name), buffer) orelse {
         slog.debug("Custom {s} text uses a placeholder this event has no value for, using the default", .{@tagName(notification.notification_type)});
-        return defaultText(notification, buf);
+        return defaultText(notification, buffer);
     };
 }
 
@@ -255,8 +255,8 @@ pub fn templateValues(notification: Notification, character_name: ?[]const u8) t
     };
 }
 
-/// Built-in wording for each type; the returned slice may point into `buf`.
-pub fn defaultText(notification: Notification, buf: []u8) []const u8 {
+/// Built-in wording for each type; the returned slice may point into `buffer`.
+pub fn defaultText(notification: Notification, buffer: []u8) []const u8 {
     return switch (notification.notification_type) {
         .fleet_invite => "Fleet invite",
         .fleet_follow => "Following",
@@ -285,18 +285,18 @@ pub fn defaultText(notification: Notification, buf: []u8) []const u8 {
         .jump_range => "Can't Jump: Range",
         .aggression_cant_jump => "Can't Jump: Aggression",
         .cloaked_cant_warp => "Can't Warp: Cloaked",
-        .conduit_jump => withField(buf, "Taking Conduit to {s}", notification.target, "Conduit Jump"),
-        .system_change => withField(buf, "Jumped to {s}", notification.target, "Jumped"),
-        .travel_left_behind => withField(buf, "Left behind in {s}", notification.source, "Left behind"),
-        .chat_intel => intelText(notification, buf),
-        .chat_keyword => chatText(notification, CHAT_KEYWORD_WORDING, &CHAT_KEYWORD, "Chat keyword", buf),
+        .conduit_jump => withField(buffer, "Taking Conduit to {s}", notification.target, "Conduit Jump"),
+        .system_change => withField(buffer, "Jumped to {s}", notification.target, "Jumped"),
+        .travel_left_behind => withField(buffer, "Left behind in {s}", notification.source, "Left behind"),
+        .chat_intel => intelText(notification, buffer),
+        .chat_keyword => chatText(notification, CHAT_KEYWORD_WORDING, &CHAT_KEYWORD, "Chat keyword", buffer),
         .group_membership => if (notification.state == .removed)
-            withField(buf, "Removed from {s}", notification.target, "Removed from group")
+            withField(buffer, "Removed from {s}", notification.target, "Removed from group")
         else
-            withField(buf, "Added to {s}", notification.target, "Added to group"),
+            withField(buffer, "Added to {s}", notification.target, "Added to group"),
         .cycle_exclusion => if (notification.state == .excluded) "Excluded" else "Included",
         .hotkey_suspend => if (notification.state == .suspended) "Hotkeys suspended" else "Hotkeys resumed",
-        .profile_switch => withField(buf, "Profile: {s}", notification.target, "Profile switched"),
+        .profile_switch => withField(buffer, "Profile: {s}", notification.target, "Profile switched"),
         .auto_minimize_toggle => if (notification.state == .on) "Auto-minimize on" else "Auto-minimize off",
         .saved_position_move => "Moved to saved position",
         .generic => notification.source orelse "",
@@ -304,22 +304,22 @@ pub fn defaultText(notification: Notification, buf: []u8) []const u8 {
 }
 
 /// Through the template rather than a format, so a long message is cut instead of losing the whole text.
-fn chatText(notification: Notification, wording: []const u8, chat_placeholders: []const Placeholder, fallback: []const u8, buf: []u8) []const u8 {
-    return template.render(wording, chat_placeholders, templateValues(notification, null), buf) orelse fallback;
+fn chatText(notification: Notification, wording: []const u8, chat_placeholders: []const Placeholder, fallback: []const u8, buffer: []u8) []const u8 {
+    return template.render(wording, chat_placeholders, templateValues(notification, null), buffer) orelse fallback;
 }
 
 /// The wording leads with the system, so the message drops its name; custom wording still gets the whole message.
-fn intelText(notification: Notification, buf: []u8) []const u8 {
+fn intelText(notification: Notification, buffer: []u8) []const u8 {
     var shown = notification;
     var is_bare = false;
-    var message_buf: [TEXT_MAX]u8 = undefined;
-    var jumps_buf: [JUMPS_TEXT_MAX]u8 = undefined;
+    var message_buffer: [TEXT_MAX]u8 = undefined;
+    var jumps_buffer: [JUMPS_TEXT_MAX]u8 = undefined;
     if (notification.jumps) |jumps| {
-        shown.jumps = if (std.mem.eql(u8, jumps, "1")) withField(&jumps_buf, "{s} jump", jumps, jumps) else withField(&jumps_buf, "{s} jumps", jumps, jumps);
+        shown.jumps = if (std.mem.eql(u8, jumps, "1")) withField(&jumps_buffer, "{s} jump", jumps, jumps) else withField(&jumps_buffer, "{s} jumps", jumps, jumps);
     }
     if (notification.target) |system| {
         if (notification.message) |message| {
-            const trimmed = withoutName(message, system, &message_buf);
+            const trimmed = withoutName(message, system, &message_buffer);
             shown.message = trimmed;
             is_bare = trimmed.len == 0;
         }
@@ -329,7 +329,7 @@ fn intelText(notification: Notification, buf: []u8) []const u8 {
         (if (is_bare) CHAT_INTEL_HERE_BARE_WORDING else CHAT_INTEL_HERE_WORDING)
     else
         (if (is_bare) CHAT_INTEL_BARE_WORDING else CHAT_INTEL_WORDING);
-    return chatText(shown, wording, &CHAT_INTEL, "Chat intel", buf);
+    return chatText(shown, wording, &CHAT_INTEL, "Chat intel", buffer);
 }
 
 /// `message` without whole-word matches of `name` in any case, or the punctuation that leaves at its ends; cut to `out`'s length, pointing into it.
@@ -362,9 +362,9 @@ fn isNameByte(byte: u8) bool {
     return std.ascii.isAlphanumeric(byte) or byte == '-' or byte >= 0x80;
 }
 
-fn withField(buf: []u8, comptime format: []const u8, field: ?[]const u8, fallback: []const u8) []const u8 {
+fn withField(buffer: []u8, comptime format: []const u8, field: ?[]const u8, fallback: []const u8) []const u8 {
     const value = field orelse return fallback;
-    return std.mem.print(buf, format, .{value}) catch |err| {
+    return std.mem.print(buffer, format, .{value}) catch |err| {
         slog.warn("Failed to fit notification text for '{s}', using \"{s}\": {}", .{ value, fallback, err });
         return fallback;
     };
@@ -373,61 +373,61 @@ fn withField(buf: []u8, comptime format: []const u8, field: ?[]const u8, fallbac
 const testing = std.testing;
 
 test "defaultText inserts the target, or falls back without one" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Taking Conduit to Ahbazon", defaultText(.{ .notification_type = .conduit_jump, .target = "Ahbazon" }, &buf));
-    try testing.expectEqualStrings("Conduit Jump", defaultText(.{ .notification_type = .conduit_jump }, &buf));
-    try testing.expectEqualStrings("Jumped to Jita", defaultText(.{ .notification_type = .system_change, .target = "Jita" }, &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Taking Conduit to Ahbazon", defaultText(.{ .notification_type = .conduit_jump, .target = "Ahbazon" }, &buffer));
+    try testing.expectEqualStrings("Conduit Jump", defaultText(.{ .notification_type = .conduit_jump }, &buffer));
+    try testing.expectEqualStrings("Jumped to Jita", defaultText(.{ .notification_type = .system_change, .target = "Jita" }, &buffer));
     try testing.expectEqualStrings("Left behind in Perimeter", defaultText(.{
         .notification_type = .travel_left_behind,
         .source = "Perimeter",
         .target = "Jita",
-    }, &buf));
-    try testing.expectEqualStrings("Profile switched", defaultText(.{ .notification_type = .profile_switch }, &buf));
+    }, &buffer));
+    try testing.expectEqualStrings("Profile switched", defaultText(.{ .notification_type = .profile_switch }, &buffer));
 }
 
 test "defaultText falls back when the text doesn't fit the buffer" {
-    var buf: [8]u8 = undefined;
-    try testing.expectEqualStrings("Jumped", defaultText(.{ .notification_type = .system_change, .target = "Jita" }, &buf));
+    var buffer: [8]u8 = undefined;
+    try testing.expectEqualStrings("Jumped", defaultText(.{ .notification_type = .system_change, .target = "Jita" }, &buffer));
 }
 
 test "defaultText words each state" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Self-Destruct", defaultText(.{ .notification_type = .self_destruct, .state = .started }, &buf));
-    try testing.expectEqualStrings("Self-Destruct Aborted", defaultText(.{ .notification_type = .self_destruct, .state = .aborted }, &buf));
-    try testing.expectEqualStrings("Added to Wing A", defaultText(.{ .notification_type = .group_membership, .state = .added, .target = "Wing A" }, &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Self-Destruct", defaultText(.{ .notification_type = .self_destruct, .state = .started }, &buffer));
+    try testing.expectEqualStrings("Self-Destruct Aborted", defaultText(.{ .notification_type = .self_destruct, .state = .aborted }, &buffer));
+    try testing.expectEqualStrings("Added to Wing A", defaultText(.{ .notification_type = .group_membership, .state = .added, .target = "Wing A" }, &buffer));
     try testing.expectEqualStrings("Removed from Wing A", defaultText(.{
         .notification_type = .group_membership,
         .state = .removed,
         .target = "Wing A",
-    }, &buf));
-    try testing.expectEqualStrings("Hotkeys suspended", defaultText(.{ .notification_type = .hotkey_suspend, .state = .suspended }, &buf));
-    try testing.expectEqualStrings("Hotkeys resumed", defaultText(.{ .notification_type = .hotkey_suspend, .state = .resumed }, &buf));
-    try testing.expectEqualStrings("Auto-minimize off", defaultText(.{ .notification_type = .auto_minimize_toggle, .state = .off }, &buf));
+    }, &buffer));
+    try testing.expectEqualStrings("Hotkeys suspended", defaultText(.{ .notification_type = .hotkey_suspend, .state = .suspended }, &buffer));
+    try testing.expectEqualStrings("Hotkeys resumed", defaultText(.{ .notification_type = .hotkey_suspend, .state = .resumed }, &buffer));
+    try testing.expectEqualStrings("Auto-minimize off", defaultText(.{ .notification_type = .auto_minimize_toggle, .state = .off }, &buffer));
 }
 
 test "defaultText cuts a long chat message rather than dropping it" {
-    var buf: [24]u8 = undefined;
+    var buffer: [24]u8 = undefined;
     const long_message: Notification = .{ .notification_type = .chat_keyword, .channel = "Fleet", .message = "bubble on the gate and more besides" };
-    try testing.expectEqualStrings("Fleet: bubble on the gat", defaultText(long_message, &buf));
-    try testing.expectEqualStrings("Chat keyword", defaultText(.{ .notification_type = .chat_keyword }, &buf));
+    try testing.expectEqualStrings("Fleet: bubble on the gat", defaultText(long_message, &buffer));
+    try testing.expectEqualStrings("Chat keyword", defaultText(.{ .notification_type = .chat_keyword }, &buffer));
 }
 
 test "defaultText leads intel with the system and how far off it is" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     const intel: Notification = .{ .notification_type = .chat_intel, .target = "Perimeter", .message = "Perimeter 3 hostiles on gate", .jumps = "1" };
-    try testing.expectEqualStrings("Perimeter (1 jump): 3 hostiles on gate", defaultText(intel, &buf));
+    try testing.expectEqualStrings("Perimeter (1 jump): 3 hostiles on gate", defaultText(intel, &buffer));
     var further = intel;
     further.jumps = "2";
-    try testing.expectEqualStrings("Perimeter (2 jumps): 3 hostiles on gate", defaultText(further, &buf));
+    try testing.expectEqualStrings("Perimeter (2 jumps): 3 hostiles on gate", defaultText(further, &buffer));
 }
 
 test "defaultText leaves the distance out of intel in a client's own system" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     const intel: Notification = .{ .notification_type = .chat_intel, .target = "Perimeter", .message = "Perimeter 3 hostiles on gate", .jumps = "0" };
-    try testing.expectEqualStrings("Perimeter: 3 hostiles on gate", defaultText(intel, &buf));
+    try testing.expectEqualStrings("Perimeter: 3 hostiles on gate", defaultText(intel, &buffer));
     var bare = intel;
     bare.message = "Perimeter";
-    try testing.expectEqualStrings("Perimeter", defaultText(bare, &buf));
+    try testing.expectEqualStrings("Perimeter", defaultText(bare, &buffer));
 }
 
 test "systemLeadLength covers a leading system, in intel alone" {
@@ -438,50 +438,50 @@ test "systemLeadLength covers a leading system, in intel alone" {
 }
 
 test "custom wording gets the bare jump count and the whole message" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     const intel: Notification = .{ .notification_type = .chat_intel, .target = "Perimeter", .message = "Perimeter gang", .jumps = "2" };
-    try testing.expectEqualStrings("2: Perimeter gang", text(intel, .{ .primary = "{jumps}: {message}" }, null, &buf));
+    try testing.expectEqualStrings("2: Perimeter gang", text(intel, .{ .primary = "{jumps}: {message}" }, null, &buffer));
 }
 
 test "defaultText shows intel that only named the system without a dangling colon" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     const intel: Notification = .{ .notification_type = .chat_intel, .target = "Perimeter", .message = "Perimeter", .jumps = "1" };
-    try testing.expectEqualStrings("Perimeter (1 jump)", defaultText(intel, &buf));
+    try testing.expectEqualStrings("Perimeter (1 jump)", defaultText(intel, &buffer));
 }
 
 test "withoutName takes out the whole name in any case, wherever it sits" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Kllaus Fehrnah", withoutName("Kllaus Fehrnah HED-GP", "HED-GP", &buf));
-    try testing.expectEqualStrings("hostile", withoutName("c-j6mt hostile", "C-J6MT", &buf));
-    try testing.expectEqualStrings("3 hostiles", withoutName("Perimeter, 3 hostiles", "Perimeter", &buf));
-    try testing.expectEqualStrings("spike", withoutName("New Caldari spike", "New Caldari", &buf));
-    try testing.expectEqualStrings("gang gone", withoutName("Hek gang Hek gone", "Hek", &buf));
-    try testing.expectEqualStrings("9+", withoutName("G-Q5JU* 9+", "G-Q5JU", &buf));
-    try testing.expectEqualStrings("Shiroji", withoutName("Shiroji N3-JBX*", "N3-JBX", &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Kllaus Fehrnah", withoutName("Kllaus Fehrnah HED-GP", "HED-GP", &buffer));
+    try testing.expectEqualStrings("hostile", withoutName("c-j6mt hostile", "C-J6MT", &buffer));
+    try testing.expectEqualStrings("3 hostiles", withoutName("Perimeter, 3 hostiles", "Perimeter", &buffer));
+    try testing.expectEqualStrings("spike", withoutName("New Caldari spike", "New Caldari", &buffer));
+    try testing.expectEqualStrings("gang gone", withoutName("Hek gang Hek gone", "Hek", &buffer));
+    try testing.expectEqualStrings("9+", withoutName("G-Q5JU* 9+", "G-Q5JU", &buffer));
+    try testing.expectEqualStrings("Shiroji", withoutName("Shiroji N3-JBX*", "N3-JBX", &buffer));
 }
 
 test "withoutName leaves a name inside a longer word or system" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Hekate gang", withoutName("Hekate gang", "Hek", &buf));
-    try testing.expectEqualStrings("X-1QGA hostile", withoutName("X-1QGA hostile", "1QGA", &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Hekate gang", withoutName("Hekate gang", "Hek", &buffer));
+    try testing.expectEqualStrings("X-1QGA hostile", withoutName("X-1QGA hostile", "1QGA", &buffer));
 }
 
 test "text fills custom wording, picking the alt state's own" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     const custom: CustomText = .{ .primary = "{character} invited by {pilot}", .alt = "unused" };
-    try testing.expectEqualStrings("Main invited by Some Pilot", text(.{ .notification_type = .fleet_invite, .source = "Some Pilot" }, custom, "Main", &buf));
+    try testing.expectEqualStrings("Main invited by Some Pilot", text(.{ .notification_type = .fleet_invite, .source = "Some Pilot" }, custom, "Main", &buffer));
 
     const self_destruct: CustomText = .{ .primary = "Boom", .alt = "Phew" };
-    try testing.expectEqualStrings("Boom", text(.{ .notification_type = .self_destruct, .state = .started }, self_destruct, null, &buf));
-    try testing.expectEqualStrings("Phew", text(.{ .notification_type = .self_destruct, .state = .aborted }, self_destruct, null, &buf));
+    try testing.expectEqualStrings("Boom", text(.{ .notification_type = .self_destruct, .state = .started }, self_destruct, null, &buffer));
+    try testing.expectEqualStrings("Phew", text(.{ .notification_type = .self_destruct, .state = .aborted }, self_destruct, null, &buffer));
 }
 
 test "text falls back to the default wording when unset or missing a value" {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{}, null, &buf));
-    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{ .primary = "" }, null, &buf));
-    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{ .primary = "From {pilot}" }, null, &buf));
-    try testing.expectEqualStrings("Self-Destruct Aborted", text(.{ .notification_type = .self_destruct, .state = .aborted }, .{ .primary = "Boom" }, null, &buf));
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{}, null, &buffer));
+    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{ .primary = "" }, null, &buffer));
+    try testing.expectEqualStrings("Fleet invite", text(.{ .notification_type = .fleet_invite }, .{ .primary = "From {pilot}" }, null, &buffer));
+    try testing.expectEqualStrings("Self-Destruct Aborted", text(.{ .notification_type = .self_destruct, .state = .aborted }, .{ .primary = "Boom" }, null, &buffer));
 }
 
 test "every placeholder a type offers is filled by its sample" {
@@ -502,8 +502,8 @@ test "every placeholder a type offers is filled by its sample" {
 }
 
 test "every notification type's sample has wording" {
-    var buf: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     for (std.enums.values(Kind)) |notification_type| {
-        try testing.expect(defaultText(sample(notification_type), &buf).len > 0);
+        try testing.expect(defaultText(sample(notification_type), &buffer).len > 0);
     }
 }
