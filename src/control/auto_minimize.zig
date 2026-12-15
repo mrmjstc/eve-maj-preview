@@ -6,10 +6,12 @@ const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const animation = @import("../clients/animation.zig");
 const roster = @import("../clients/roster.zig");
+const notifier_mod = @import("../notifications/notifier.zig");
 const minimize_rules = @import("minimize_rules.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
+const Notifier = notifier_mod.Notifier;
 const WindowId = window_id.WindowId;
 const MonitorId = monitor_id.MonitorId;
 const slog = log.Scoped("auto_minimize");
@@ -40,12 +42,12 @@ pub const AutoMinimizer = struct {
         self.enabled_override = null;
     }
 
-    /// Temporary, not saved to the profile (hotkey and tray action); returns whether it's now on.
-    pub fn toggle(self: *AutoMinimizer, config: *const Config) bool {
+    /// Temporary, not saved to the profile (hotkey and tray action); announced on every client.
+    pub fn toggle(self: *AutoMinimizer, config: *const Config, notifier: *const Notifier) void {
         const is_enabled = !self.isEnabled(config);
         self.enabled_override = .{ .is_enabled = is_enabled, .was_setting_enabled = config.auto_minimize.enabled };
         slog.info("Auto-minimize toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
-        return is_enabled;
+        notifier.notifyAll(.{ .notification_type = .auto_minimize_toggle, .state = if (is_enabled) .on else .off });
     }
 
     /// Also true when the monitor has no live recorded client, sparing everyone there.

@@ -25,11 +25,9 @@ const slog = log.Scoped("hotkeys");
 pub const AppCommand = enum {
     next_profile,
     previous_profile,
+    /// Needs the auto-minimizer, which only App holds.
     toggle_auto_minimize,
-    toggle_dragging,
-    toggle_travel_mode,
     toggle_notification_history,
-    clear_notification_history,
     toggle_map_panel,
     toggle_intel_panel,
     return_to_last_app,
@@ -68,7 +66,7 @@ pub const Commands = struct {
     check_marks: *exclusions_mod.Exclusions,
     /// Borrowed from App.
     notified_queue: *const notified_queue_mod.NotifiedQueue,
-    /// Shows the alerts for membership changes and saved-position moves, and holds the alert mute.
+    /// Shows the alerts for membership changes and saved-position moves, holds the alert mute, and clears the alert histories.
     notifier: notifier_mod.Notifier,
     /// Borrowed from App.
     roster: *roster_mod.Roster,
@@ -180,12 +178,12 @@ pub const Commands = struct {
                 return .{ .app = .exit };
             },
             .close_active => self.closeForegroundClient(),
-            .toggle_dragging => return .{ .app = .toggle_dragging },
-            .toggle_travel_mode => return .{ .app = .toggle_travel_mode },
+            .toggle_dragging => self.toggleDragging(),
+            .toggle_travel_mode => self.toggleTravelMode(),
             .toggle_notification_history => return .{ .app = .toggle_notification_history },
             .clear_notification_history => {
                 slog.info("Clear notification history hotkey pressed", .{});
-                return .{ .app = .clear_notification_history };
+                self.notifier.clearHistories();
             },
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
@@ -225,6 +223,18 @@ pub const Commands = struct {
         membership.toggleExclusion(self, eve_window.window);
         // Now rather than on the next tick, so the exclusion shows at once.
         if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
+    }
+
+    fn toggleDragging(self: *const Commands) void {
+        const is_enabled = !self.live().interaction.enable_dragging;
+        self.store.update(.{ .interaction = .{ .enable_dragging = is_enabled } });
+        slog.info("Thumbnail dragging toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
+    }
+
+    fn toggleTravelMode(self: *const Commands) void {
+        const is_enabled = !self.live().travel.enabled;
+        self.store.update(.{ .travel = .{ .enabled = is_enabled } });
+        slog.info("Travel Mode toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
     }
 
     fn closeForegroundClient(self: *const Commands) void {

@@ -139,7 +139,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 - State that must survive a rebuild lives on `App`: cycle exclusions, check marks, notification history, the auto-minimize toggle (an override on `auto_minimizer`).
 - Every user command, whether from a hotkey, the tray or a protocol link, runs through `App.commands()` (`hotkeys/commands.zig`).
   - `Commands` holds pointers into `App` rather than living on the `HotkeyManager`. The manager is rebuilt on each Save and profile switch, so tray and protocol commands don't depend on it existing.
-  - A command is given the current `ThumbnailSet` and returns an `Outcome`: activate a client, switch profile, toggle a panel, or return to the last app. `App.runHotkeyOutcome` then carries it out.
+  - A command is given the current `ThumbnailSet` and runs whatever its pointers reach. It returns an `Outcome` only for what needs a part only `App` holds: activate a client, switch or cycle profiles, toggle a panel or auto-minimize, suspend hotkeys, return to the last app, or exit. `App.runHotkeyOutcome` then carries it out.
 - `ThumbnailSet` borrows only the store, exclusions, check marks, auto colours and roster (`ThumbnailSet.Borrowed`). `App` passes in its `thumbnail_windows.Handler`, whose `destroyed` the Windows backend's own-process `EVENT_OBJECT_DESTROY` hook calls, so `thumbnail/` imports no input or panel code.
 
 ### Reload entry points

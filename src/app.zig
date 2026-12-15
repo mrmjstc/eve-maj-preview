@@ -612,24 +612,6 @@ pub const App = struct {
         std.process.exit(0);
     }
 
-    /// Temporary; not saved to the profile.
-    fn toggleAutoMinimize(self: *App) void {
-        const is_enabled = self.persistent.auto_minimizer.toggle(&self.store.live);
-        self.notifier().notifyAll(.{ .notification_type = .auto_minimize_toggle, .state = if (is_enabled) .on else .off });
-    }
-
-    fn toggleDragging(self: *App) void {
-        const is_enabled = !self.store.live.interaction.enable_dragging;
-        self.store.update(.{ .interaction = .{ .enable_dragging = is_enabled } });
-        slog.info("Thumbnail dragging toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
-    }
-
-    fn toggleTravelMode(self: *App) void {
-        const is_enabled = !self.store.live.travel.enabled;
-        self.store.update(.{ .travel = .{ .enabled = is_enabled } });
-        slog.info("Travel Mode toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
-    }
-
     fn togglePanel(self: *App, kind: panels_mod.Kind) void {
         self.persistent.panels.toggle(kind, self.panelContext(), self.panelPresence());
     }
@@ -813,11 +795,8 @@ pub const App = struct {
             .app => |command| switch (command) {
                 .next_profile => self.cycleProfile(true),
                 .previous_profile => self.cycleProfile(false),
-                .toggle_auto_minimize => self.toggleAutoMinimize(),
-                .toggle_dragging => self.toggleDragging(),
-                .toggle_travel_mode => self.toggleTravelMode(),
+                .toggle_auto_minimize => self.persistent.auto_minimizer.toggle(&self.store.live, &self.notifier()),
                 .toggle_notification_history => self.togglePanel(.history),
-                .clear_notification_history => self.clearNotificationHistories(),
                 .toggle_map_panel => self.togglePanel(.map),
                 .toggle_intel_panel => self.togglePanel(.intel),
                 .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
@@ -831,12 +810,6 @@ pub const App = struct {
                 .exit => requestExit(),
             },
         }
-    }
-
-    /// Empties the History Panel's list and the Intel Panel's.
-    fn clearNotificationHistories(self: *App) void {
-        self.persistent.notifications.history.clear();
-        self.persistent.intel.history.clear();
     }
 
     fn cycleProfile(self: *App, is_forward: bool) void {
