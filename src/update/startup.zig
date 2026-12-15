@@ -1,10 +1,10 @@
 //! The update check each entry point starts, and the release Auto-Update installs before the App shows anything.
 const std = @import("std");
 const build_options = @import("build_options");
-const splash = @import("../platform/splash.zig");
 const config = @import("../config.zig");
 const update = @import("../update.zig");
 const install = @import("install.zig");
+const progress_splash = @import("progress_splash.zig");
 const detached = @import("../util/detached.zig");
 const log = @import("../log.zig");
 
@@ -72,7 +72,7 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *insta
     }
     slog.info("Installing {s} before starting", .{found.version});
     // Left up as this copy exits, since the new one shows none.
-    splash.show();
+    progress_splash.show();
     // The wait watches the install itself, so it posts no progress.
     const end: WaitEnd = if (update_install.start(allocator, io, found, install.detectKind(), null))
         // HTTP timeouts bound the download, so the wait needs no limit of its own.
@@ -80,7 +80,7 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *insta
     else
         .met;
     if (!update_install.hasHandedOver()) {
-        splash.close();
+        progress_splash.close();
         return end == .quit;
     }
     // Saved before this copy lets go of the single instance, which the new copy waits on before reading settings.
@@ -100,6 +100,6 @@ fn isCheckFinished(context: *const anyopaque) bool {
 /// `context`: the install.Install it shows.
 fn showInstallProgress(context: *const anyopaque) bool {
     const update_install: *const install.Install = @ptrCast(@alignCast(context));
-    splash.showProgress(update_install.doneFraction());
+    progress_splash.showProgress(update_install.doneFraction());
     return update_install.hasHandedOver() or !update_install.isRunning();
 }

@@ -1,10 +1,10 @@
 //! The unique colours generated for systems and characters, kept in their own file.
 const std = @import("std");
+const atomic_file = @import("../platform/atomic_file.zig");
 const color_mod = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
 const wire = @import("../config/wire.zig");
 const files = @import("../config/files.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("auto_colors");

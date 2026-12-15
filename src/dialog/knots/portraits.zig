@@ -4,13 +4,13 @@ const ui = @import("ui");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const image_mod = @import("../../platform/image.zig");
 const http_client = @import("../../platform/http_client.zig");
+const atomic_file = @import("../../platform/atomic_file.zig");
 const files = @import("../../config/files.zig");
 const dialog_host = @import("../dialog_host.zig");
 const rgba = @import("../../util/rgba.zig");
 const detached = @import("../../util/detached.zig");
 const handoff = @import("../../util/handoff.zig");
 const events = @import("../../events.zig");
-const atomic_file = @import("../../util/atomic_file.zig");
 const log = @import("../../log.zig");
 
 const Image = ui.component.Image;

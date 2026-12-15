@@ -28,7 +28,7 @@ util/, log.zig            shared helpers, the log
 
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
-- `platform/` imports only `log.zig` and `util/`.
+- `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
 - Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS). Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
@@ -57,7 +57,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 ### File safety and migration
 
 - At startup, `config/files.zig`'s `migrateLegacyLayout` moves files that older versions kept beside the exe into `data/` and `logs/`. It never replaces a file already there.
-- Every save writes `<file>.<hex>.tmp` and renames it over the file (`util/atomic_file.zig`), so a crash mid-save never leaves a half-written file.
+- Every save writes `<file>.<hex>.tmp` and renames it over the file (`platform/atomic_file.zig`), so a crash mid-save never leaves a half-written file.
 - Also at startup, once this is the only instance, `sweepTempFiles` deletes `.tmp` files a killed process left behind in `profiles/`, `data/` and `data/portraits/`.
 
 ## Startup and teardown (`main_windows.zig`)
@@ -81,7 +81,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 7. **Startup update** (`update/startup.zig`, shared with `main_linux.zig`, which each hands its own wait):
    - Unless update checks are disabled, start the update check thread (`update.zig`).
    - With Auto-Update (`auto_update`), wait for it, at most 3 s and showing nothing. If it finds a newer release, install it with the App's `update_install`, which Update Now uses later, then exit without starting the App.
-   - The install shows a grey splash that colours in from the bottom up as the download goes. There is no splash otherwise.
+   - The install shows a grey splash (`update/progress_splash.zig`) that colours in from the bottom up as the download goes. There is no splash otherwise.
    - A copy started with `--after-update` doesn't wait or install.
    - A release Auto-Update already restarted into (`last_auto_update_version`) is left to Update Now. So a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
@@ -619,7 +619,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher and the update install.
   - It also takes `DIALOG_HOST`: thumbnail set, notifier, timer window, save, profile switch, requests. It hands back `DialogHooks`.
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
-- `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
+- `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.
 - Pure logic is split into its own file (marked "no I/O" in its header) and tested.
 
@@ -631,7 +631,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 |---|---|
 | `style_check.py` | Breaks of [STYLE.md](STYLE.md)'s mechanical rules; `--advisory` adds the heuristics a reviewer judges. |
 | `dead_code.py` | Declarations, fields and enum tags nothing references, which Zig's lazy analysis never warns about. |
-| `import_cycles.py` | Import cycles between features, outside the top layer that reaches back up to `App`. |
+| `import_cycles.py` | Import cycles between features, outside the top layer that reaches back up to `App`; and an import from `platform/` or `util/` of anything above them. |
 | `stale_refs.py` | Comments, and this file's backticked code and tick steps, naming identifiers or files that no longer exist. |
 | `lang_keys.py` | Translated strings missing from `src/lang/en.json`, unused keys, and keys a language lacks. |
 | `config_docs.py` | Settings missing from [CONFIGURATION.md](CONFIGURATION.md), and rows naming fields that are gone. |
@@ -674,7 +674,6 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 ### Shared helpers (`util/`)
 
 - **Threads:** spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`).
-- **Files:** crash-safe writes (`atomic_file.zig`).
 - **Drawing:** pixel buffers (`pixel_buffer.zig`, `rgba.zig`), changed-row hashes (`dirty_rows.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`).
 - **Text:** strings (`strings.zig`), number format (`format.zig`), UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`).
 - **Time:** tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`).
@@ -705,14 +704,15 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/documents_folder.zig` | The Documents folder EVE logs into, which fills an empty log folder setting: the shell's known folder on Windows, falling back to `USERPROFILE` (`windows/documents_folder.zig`); on Linux a Wine or Proton prefix's (`linux/documents_folder.zig`, through `linux/wine_documents.zig`). `findForProcess` is a running client's prefix, always null on Windows. |
 | `platform/detached_start.zig` | Starting a program that outlives the app from its own folder, as an update hands over to the new build or its installer: ShellExecute on Windows (`windows/detached_start.zig`); on Linux `linux/detached_process.zig`'s double fork, which changes into the folder before exec (`linux/detached_start.zig`). |
 | `platform/read_only_file.zig` | Whether a file can be written to, which the EVE settings lock and Ultra Potato Mode set: the read-only attribute on Windows (`windows/read_only_file.zig`), the write permissions on Linux (`linux/read_only_file.zig`), where unlocking gives back only the owner's. |
-| `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `util/atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
+| `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
+| `platform/atomic_file.zig` | Crash-safe writes: a temporary file renamed over the old one, created with `secrets.FILE_PERMISSIONS`. |
 | `platform/clipboard.zig` | Copying text to the clipboard and reading it back: Win32's clipboard on Windows (`windows/clipboard.zig`); on Linux the CLIPBOARD selection (`x11/clipboard.zig`), which the app owns after a copy and serves to other apps' pastes on the main thread, and which a paste waits up to a second for. |
 | `platform/file_picker.zig` | The settings window's Browse pickers, run off the main thread: Windows' own dialogs (`windows/file_picker.zig`), or on Linux (`linux/file_picker.zig`) kdialog (first on KDE) or zenity, whose exit code tells a cancel from a failure. The window a picker stays above comes from `DialogWindow.pickerOwner`. |
 | `platform/image.zig` | Decoding a JPEG or PNG (portraits, alliance logos) into RGBA: WIC on Windows (`windows/image.zig`), the vendored stb_image on Linux (`linux/image.zig`, `deps/stb/`); both refuse images over 1024 pixels a side. |
 | `platform/sound_player.zig` | `SoundPlayer`: one alert sound played to its end on the sound worker's thread. Media Foundation decodes WAV or MP3 and winmm plays it on Windows; on Linux `paplay`, PulseAudio's player, which PipeWire provides too, decodes and plays it at the alert's volume. |
 | `platform/speech.zig` | `Voice`: one spoken alert on the speech worker's thread, at the profile's volume and rate. SAPI's SpVoice through IDispatch on Windows; speech-dispatcher's `spd-say -w` on Linux, with SAPI's -10 to 10 rate and the 0 to 100 volume mapped onto its -100 to 100 scales. |
 | `platform/overlay_window.zig` | `OverlayWindow`: a topmost, click-through window showing an `OverlayBitmap`, made on first show and hidden between shows; the drag ghosts and hint use it. A layered popup on Windows (`windows/overlay_window.zig`); on X11 an ARGB override-redirect window with an empty input shape, kept clear of the settings window's ceiling (`x11/overlay_window.zig`). |
-| `platform/splash.zig` | The splash a startup update shows: `app_mark.unpackSplash`'s mark, greyed above the download's progress, in a layered popup on Windows (`windows/splash.zig`) or an ARGB override-redirect window on X11 (`x11/splash.zig`). |
+| `platform/splash.zig` | A click-through image centred on the primary screen, which `update/progress_splash.zig` shows a startup update's progress in: a layered popup on Windows (`windows/splash.zig`), an ARGB override-redirect window on X11 (`x11/splash.zig`). |
 | `platform/live_preview.zig` | `LivePreview`: a live, scaled copy of a client drawn into one of the app's windows, for thumbnails and the hover zoom. A DWM thumbnail on Windows; on X11 the client's Composite pixmap scaled by XRender, redrawn on Damage events and named again when the client is mapped or resized, since that replaces its pixmap. |
 | `platform/process_usage.zig` | A process's CPU time and memory, and each client's video memory: `GetProcessTimes`, `GetProcessMemoryInfo` and PDH's GPU Process Memory counters on Windows; `/proc/<pid>/stat` and `statm` on Linux, with VRAM from the `drm-memory-vram` fdinfo of each DRM device the process holds open (counted once per `drm-client-id`), unknown where the driver doesn't report it, as NVIDIA's doesn't. |
 | `platform/tcp_connections.zig` | The server a process is connected to on a port: `GetExtendedTcpTable` on Windows; on Linux `/proc/net/tcp`'s established connections matched to the socket inodes in `/proc/<pid>/fd`. Wine opens a socket in wineserver and hands the client its own fd once it first sends or receives, so a connected client's socket is in its fd table. |

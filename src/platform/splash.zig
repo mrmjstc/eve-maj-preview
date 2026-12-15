@@ -1,9 +1,8 @@
-//! The update splash: the app mark, centred on the primary screen while a startup update installs; main thread only.
+//! A splash: an image centred on the primary screen's work area, click-through and never activated, so it doesn't steal focus; main thread only.
 const builtin = @import("builtin");
-const app_mark = @import("../app_mark.zig");
-const log = @import("../log.zig");
+const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-const slog = log.Scoped("splash");
+const Canvas = pixel_buffer.Canvas;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/splash.zig"),
@@ -11,24 +10,14 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// How many rows, from the bottom, the mark was last drawn in colour; showProgress redraws only when it changes.
-var g_coloured_rows: u32 = 0;
-
-/// Grey until showProgress colours it in; click-through and never activated, so it doesn't steal focus from a client.
-pub fn show() void {
-    g_coloured_rows = 0;
-    impl.show() catch |err| slog.warn("Failed to show the splash screen: {}", .{err});
+/// `image`, premultiplied as pixel_buffer draws, sizes the window.
+pub fn show(image: Canvas) !void {
+    try impl.show(image);
 }
 
-/// Colours the mark in from the bottom up as `fraction` goes from 0 to 1.
-pub fn showProgress(fraction: f32) void {
-    const coloured_rows = app_mark.splashColouredRows(fraction);
-    if (coloured_rows == g_coloured_rows) return;
-    impl.showProgress(coloured_rows) catch |err| {
-        slog.warn("Failed to show the update's progress on the splash screen: {}", .{err});
-        return;
-    };
-    g_coloured_rows = coloured_rows;
+/// Redraws the splash with `image`, the size show was given; does nothing while none shows.
+pub fn present(image: Canvas) !void {
+    try impl.present(image);
 }
 
 pub fn close() void {

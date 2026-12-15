@@ -3,12 +3,12 @@ const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const image = @import("../platform/image.zig");
 const http_client = @import("../platform/http_client.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("../config/files.zig");
 const stats = @import("stats.zig");
 const holder_colors = @import("holder_colors.zig");
 const detached = @import("../util/detached.zig");
 const handoff = @import("../util/handoff.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const LogoColors = holder_colors.LogoColors;

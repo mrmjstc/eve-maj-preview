@@ -1,6 +1,6 @@
 //! The process environment and the on-disk layout of the app's profile and data files.
 const std = @import("std");
-const atomic_file = @import("../util/atomic_file.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("config");

@@ -1,8 +1,8 @@
 //! Profile files on disk: where they live, loading with fallbacks, saving, creating defaults, and the backups kept when one is deleted, reset, imported over or unreadable.
 const std = @import("std");
+const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("files.zig");
 const config_mod = @import("../config.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;

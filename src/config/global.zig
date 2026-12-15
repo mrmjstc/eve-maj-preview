@@ -1,6 +1,7 @@
 //! Settings shared by every profile (`profiles/global.settings.json`).
 const std = @import("std");
 const secrets = @import("../platform/secrets.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
 const files = @import("files.zig");
@@ -10,7 +11,6 @@ const migrate = @import("migrate.zig");
 const types = @import("types.zig");
 const chatlog_mod = @import("chatlog.zig");
 const ores = @import("../activity/ores.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;

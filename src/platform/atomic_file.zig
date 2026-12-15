@@ -1,6 +1,6 @@
 //! Crash-safe file writes through a temp file renamed over the target, and recognising the temp files a cut-short write leaves.
 const std = @import("std");
-const secrets = @import("../platform/secrets.zig");
+const secrets = @import("secrets.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("atomic_file");

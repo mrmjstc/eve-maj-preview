@@ -2,7 +2,7 @@
 const std = @import("std");
 const clock = @import("../../platform/clock.zig");
 const read_only_file = @import("../../platform/read_only_file.zig");
-const atomic_file = @import("../../util/atomic_file.zig");
+const atomic_file = @import("../../platform/atomic_file.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("ultra_potato");

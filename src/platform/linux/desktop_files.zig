@@ -1,7 +1,7 @@
 //! Saving and removing the app's desktop entries in the user's XDG folders, each written for wherever this executable now is.
 const std = @import("std");
 const xdg_dirs = @import("xdg_dirs.zig");
-const atomic_file = @import("../../util/atomic_file.zig");
+const atomic_file = @import("../atomic_file.zig");
 const log = @import("../../log.zig");
 
 const Dir = std.Io.Dir;
