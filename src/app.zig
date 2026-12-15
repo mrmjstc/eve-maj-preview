@@ -43,7 +43,7 @@ const delivery = @import("chatlog/delivery.zig");
 const log_folders = @import("chatlog/log_folders.zig");
 const runtime = @import("activity/runtime.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
-const travel_left_behind = @import("travel/left_behind.zig");
+const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const install = @import("update/install.zig");
@@ -65,7 +65,6 @@ pub const Instance = panel_window.Instance;
 const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing happening, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: u32 = FORCED_SCAN_INTERVAL_MS;
-const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
 const PROFILE_NAME_BUFFER_SIZE = 256;
 /// Enough for a request finishing as the app exits, without holding exit up; past it, the process ends rather than returning.
 const DETACHED_EXIT_WAIT_MS = 2000;
@@ -111,6 +110,7 @@ pub const Persistent = struct {
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
+    left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
     /// The install before startup, then Update Now's; its thread can outlive the configuration window that started it.
@@ -155,7 +155,6 @@ pub const App = struct {
     tick_interval_ms: u32 = 0,
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
     last_wake: clock.Ticks = .{},
-    last_travel_check: clock.Ticks = .{},
     taskbar_marks: taskbar.Marks = .{},
 
     /// Takes ownership of `loaded`, which deinit frees.
@@ -521,10 +520,7 @@ pub const App = struct {
         // The trackers' pushed stats mark thumbnails dirty.
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
 
-        if (schedule.isDue(tick_start.elapsedSince(self.last_travel_check), TRAVEL_CHECK_INTERVAL_MS, self.tick_interval_ms)) {
-            self.last_travel_check = tick_start;
-            travel_left_behind.check(&self.notifier(), &self.persistent.exclusions, tick_start);
-        }
+        self.persistent.left_behind.checkIfDue(&self.notifier(), &self.persistent.exclusions, tick_start, self.tick_interval_ms);
     }
 
     pub fn syncPanels(self: *App) void {
