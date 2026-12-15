@@ -35,9 +35,7 @@ const alert_effects = @import("notifications/alert_effects.zig");
 const notifier_mod = @import("notifications/notifier.zig");
 const intel_mod = @import("map/intel.zig");
 const list_view = @import("panels/list_view.zig");
-const history_panel_mod = @import("panels/history_panel.zig");
-const intel_panel_mod = @import("panels/intel_panel.zig");
-const map_panel_mod = @import("panels/map_panel.zig");
+const panels_mod = @import("panels/panels.zig");
 const panel_host = @import("panels/panel_host.zig");
 const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
@@ -107,13 +105,10 @@ pub const Persistent = struct {
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.Verifier,
     notifications: center.NotificationCenter = .{},
-    /// Lists `notifications`' history.
-    history_panel: history_panel_mod.HistoryPanel = .{},
     /// The pins and reports the Map Panel, Intel Panel and thumbnails show.
     intel: intel_mod.Intel = .{},
-    map_panel: map_panel_mod.MapPanel,
-    /// Lists `intel`'s reports.
-    intel_panel: intel_panel_mod.IntelPanel = .{},
+    /// List `notifications`' history and `intel`'s reports, and draw the map.
+    panels: panels_mod.Panels,
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
@@ -183,7 +178,7 @@ pub const App = struct {
                 .exclusions = .init(allocator),
                 .check_marks = .init(allocator),
                 .auto_move = .init(allocator),
-                .map_panel = .{ .host = PANEL_HOST },
+                .panels = .init(PANEL_HOST),
                 .auto_minimizer = .init(allocator),
                 .cpu_priority = .init(allocator),
                 .ore_prices = .init(allocator),
@@ -196,9 +191,11 @@ pub const App = struct {
     /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
     pub fn start(self: *App, tray_owner: tray.Owner) !void {
         self.store.live.logSettings();
-        self.persistent.history_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.notifications.history });
-        self.persistent.intel_panel.start(self.panelContext(), .{ .host = PANEL_HOST, .history = &self.persistent.intel.history });
-        self.persistent.map_panel.start(self.panelContext(), &self.persistent.intel, &self.global_settings);
+        self.persistent.panels.start(self.panelContext(), .{
+            .notifications = &self.persistent.notifications.history,
+            .intel = &self.persistent.intel,
+            .global = &self.global_settings,
+        });
         self.focus.start();
         self.scout.listenForEvents(wakeFromEvent);
         self.tray_icon = tray.Icon.init(self.allocator, tray_owner) catch |err| blk: {
@@ -243,9 +240,7 @@ pub const App = struct {
         self.taskbar_marks.clear(self.persistent.roster.clients.items);
         self.persistent.roster.deinit();
         self.scout.deinit();
-        self.persistent.map_panel.deinit(self.allocator);
-        self.persistent.history_panel.deinit();
-        self.persistent.intel_panel.deinit();
+        self.persistent.panels.deinit(self.allocator);
         self.persistent.notifications.deinit(self.allocator);
         self.store.deinit();
         self.character_ids.deinit();
@@ -546,7 +541,7 @@ pub const App = struct {
         defer findings.deinit(self.allocator);
         if (findings.isEmpty()) return;
         delivery.deliver(&findings, self.io, self.chatlogTargets());
-        self.updateAlertPanels(self.panelPresence());
+        self.persistent.panels.updateAlerts(&self.store.live, self.panelPresence());
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
         self.renderListWindow();
     }
@@ -560,9 +555,7 @@ pub const App = struct {
 
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
-        const presence = self.panelPresence();
-        self.persistent.map_panel.update(self.allocator, self.io, &self.store.live, presence);
-        self.updateAlertPanels(presence);
+        self.persistent.panels.update(self.allocator, self.io, &self.store.live, self.panelPresence());
 
         self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, &self.notifier());
         // The trackers' pushed stats mark thumbnails dirty.
@@ -574,18 +567,8 @@ pub const App = struct {
         }
     }
 
-    /// The History and Intel panels; after ingestLogs, so they list this tick's alerts.
-    fn updateAlertPanels(self: *App, presence: panel_look.Presence) void {
-        self.persistent.history_panel.update(&self.store.live, presence);
-        self.persistent.intel_panel.update(&self.store.live, presence);
-    }
-
-    /// Matches every panel to the running profile, after a dialog edit or a new profile.
     pub fn syncPanels(self: *App) void {
-        const context = self.panelContext();
-        self.persistent.map_panel.sync(context);
-        self.persistent.history_panel.sync(context);
-        self.persistent.intel_panel.sync(context);
+        self.persistent.panels.sync(self.panelContext());
     }
 
     fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
@@ -647,35 +630,12 @@ pub const App = struct {
         slog.info("Travel Mode toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
     }
 
-    fn toggleNotificationHistory(self: *App) void {
-        self.persistent.history_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
+    fn togglePanel(self: *App, kind: panels_mod.Kind) void {
+        self.persistent.panels.toggle(kind, self.panelContext(), self.panelPresence());
     }
 
-    fn toggleMapPanel(self: *App) void {
-        self.persistent.map_panel.toggle(self.panelContext(), scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()));
-    }
-
-    fn toggleIntelPanel(self: *App) void {
-        const presence = self.panelPresence();
-        const is_map_shown = self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in);
-        self.persistent.intel_panel.toggle(self.panelContext(), presence, is_map_shown);
-        // An attached Intel Panel is drawn inside the map, so turning it on has to show the map as well.
-        if (self.store.live.intel_panel.attached and !is_map_shown) self.toggleMapPanel();
-    }
-
-    pub fn isIntelPanelVisible(self: *const App) bool {
-        const presence = self.panelPresence();
-        return self.persistent.intel_panel.isVisible(&self.store.live, presence, self.persistent.map_panel.isVisible(&self.store.live, presence.any_character_logged_in));
-    }
-
-    fn panelPresence(self: *const App) panel_look.Presence {
-        return .{ .any_character_logged_in = scout_mod.anyCharacterLoggedIn(self.scout.eveWindows()), .is_eve_focused = self.isEveFocused() };
-    }
-
-    /// For the panels' auto-hide; our own windows count, so the config dialog doesn't hide a panel being edited.
-    fn isEveFocused(self: *const App) bool {
-        const foreground = window_id.WindowId.foreground() orelse return false;
-        return foreground.isOwn() or self.persistent.roster.contains(foreground);
+    pub fn panelPresence(self: *const App) panel_look.Presence {
+        return panels_mod.currentPresence(self.scout.eveWindows(), &self.persistent.roster);
     }
 
     fn chatlogTargets(self: *App) delivery.Targets {
@@ -743,16 +703,7 @@ pub const App = struct {
         if (self.rebuilt.list_window) |*window| {
             if (window.panel.ownWindow() == target) return true;
         }
-        if (self.persistent.history_panel.window) |*window| {
-            if (window.panel.ownWindow() == target) return true;
-        }
-        if (self.persistent.intel_panel.window) |*window| {
-            if (window.panel.ownWindow() == target) return true;
-        }
-        if (self.persistent.map_panel.window) |*window| {
-            if (window.panel.ownWindow() == target) return true;
-        }
-        return false;
+        return self.persistent.panels.ownsWindow(target);
     }
 
     /// Something on screen keeps changing that no event announces, so the tick mustn't idle.
@@ -865,10 +816,10 @@ pub const App = struct {
                 .toggle_auto_minimize => self.toggleAutoMinimize(),
                 .toggle_dragging => self.toggleDragging(),
                 .toggle_travel_mode => self.toggleTravelMode(),
-                .toggle_notification_history => self.toggleNotificationHistory(),
+                .toggle_notification_history => self.togglePanel(.history),
                 .clear_notification_history => self.clearNotificationHistories(),
-                .toggle_map_panel => self.toggleMapPanel(),
-                .toggle_intel_panel => self.toggleIntelPanel(),
+                .toggle_map_panel => self.togglePanel(.map),
+                .toggle_intel_panel => self.togglePanel(.intel),
                 .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
                 .suspend_hotkeys => {
                     const manager = self.rebuilt.hotkey_manager orelse {
@@ -1057,7 +1008,7 @@ fn runPanelRequest(request: panel_host.Request) void {
     const app = g_app orelse return;
     switch (request) {
         .activate => |window| activation.activate(app, window),
-        .show_system => |system| app.persistent.map_panel.showSystem(system),
+        .show_system => |system| app.persistent.panels.map.showSystem(system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => {
             if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys();

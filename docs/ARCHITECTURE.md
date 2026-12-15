@@ -125,7 +125,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `history_panel` (`HistoryPanel`), `intel` (`Intel`), `intel_panel` (`IntelPanel`), `map_panel` (`MapPanel`), `cpu_priority` (`CpuPriority`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -223,14 +223,13 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 20. ListWindow.render               the client list, when shown
 21. AutoMinimizer.check             minimize idle clients on the roster
 22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-23. MapPanel.update                 take new feed snapshots, render the map
-24. updateAlertPanels               History and Intel panels, after the chatlog so they list this tick's alerts
-25. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-26. travel_left_behind.check        every 2 s
-27. checkOrePrices                  hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-28. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-29. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+25. travel_left_behind.check        every 2 s
+26. checkOrePrices                  hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
 `tick` runs steps 4–13 as `discoverWindows`, 14–21 as `updateThumbnails`, 22 as `ingestLogs` and 23–26 as `updatePanels`; 27 is `checkOrePrices`, 28 `followClientLogFolders` and 29 `scheduleNextTick`.
@@ -335,6 +334,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop.
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
+- `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. Toggling an attached Intel Panel shows the map too.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
@@ -356,7 +356,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 
 ## Map Panel
 
-`panels/map_panel.zig` (`MapPanel`) is owned by `App`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills, Eve Stars state), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
+`panels/map_panel.zig` (`MapPanel`) is owned by `App`'s `Panels`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills, Eve Stars state), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
 
 ### Panel UI and state (`panels/map/`)
 
@@ -533,7 +533,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - `notifications/alert_effects.zig` (`AlertEffects`, kept on `NotificationCenter`): speech and sound, plus the session-only audio mute.
 - The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
 - `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
-- The panels sit on `App.persistent` beside what they list: the History Panel (`panels/history_panel.zig`) beside `notifications`, and the Intel Panel (`panels/intel_panel.zig`) beside `intel`. So `notifications/` and `map/` import no panel code.
+- The panels sit on `App.persistent` beside what they list, as `panels` (`panels/panels.zig`, `Panels`): the History Panel (`panels/history_panel.zig`) lists `notifications`' history, and the Intel Panel (`panels/intel_panel.zig`) `intel`'s reports. So `notifications/` and `map/` import no panel code.
 - `travel/`: Travel Mode's left-behind check, which alerts characters still in a system the rest of their group has moved on from. `left_behind.zig` runs it every 2 s from the tick; `stragglers.zig` (pure) works out the group's system and who's behind.
 
 ## Configuration model (`config.zig`, `config/`)

@@ -5,7 +5,6 @@ const update = @import("../update.zig");
 const app_mod = @import("../app.zig");
 const knots_host = @import("../dialog/knots/host.zig");
 const hotkey_groups = @import("../dialog/knots/tabs/hotkey_groups.zig");
-const scout = @import("../clients/scout.zig");
 const url = @import("../protocol/url.zig");
 const lang = @import("../lang/lang.zig");
 const log = @import("../log.zig");
@@ -129,7 +128,6 @@ pub const Commands = struct {
         try entries.append(arena, .{ .label = lang.text("Load Profile"), .submenu = try self.profileEntries(arena, app.io, config.profile_name), .has_rule_below = true });
 
         const view_mode = config.display.view_mode;
-        const any_character_logged_in = scout.anyCharacterLoggedIn(app.scout.eveWindows());
         const are_thumbnails_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnailsShown() else false;
         // The client list follows the thumbnails' visibility, so the one item names whichever the view shows.
         const visibility_label: ?[]const u8 = switch (view_mode) {
@@ -139,9 +137,11 @@ pub const Commands = struct {
             .nothing => null,
         };
         if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = are_thumbnails_shown });
-        try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = app.persistent.map_panel.isVisible(config, any_character_logged_in) });
-        try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = app.isIntelPanelVisible() });
-        try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = app.persistent.history_panel.isVisible(config, any_character_logged_in) });
+        const panels = &app.persistent.panels;
+        const presence = app.panelPresence();
+        try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = panels.isShown(.map, config, presence) });
+        try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = panels.isShown(.intel, config, presence) });
+        try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = panels.isShown(.history, config, presence) });
         try entries.append(arena, .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .label = lang.text("Clear Alert History"), .has_rule_below = true });
 
         // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.
