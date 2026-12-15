@@ -1,6 +1,6 @@
 name: Release
 
-# build-release.ps1, build-release-dev.ps1 and build-release-linux.ps1 push the tags; tools/release/publish.ps1 does the work.
+# build-release.ps1 and build-release-dev.ps1 push the tags; tools/release/publish.ps1 does the work.
 on:
   push:
     tags: ["v*"]
