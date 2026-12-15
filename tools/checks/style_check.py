@@ -26,8 +26,8 @@ from shared import SRC, Finding, allowlist, code_only, read_text, report, src_pa
 # §8: modules allowed their own externs, for a library only they use.
 EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
-BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt"}
-BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg"}
+BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs"}
+BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
@@ -352,6 +352,9 @@ def check_names(s):
         m = re.search(r"\bfn ([a-z]{1,2})\(", code)
         if m:
             s.add(i, "short-fn-name", f"function '{m.group(1)}': spell the word out (§2)")
+        m = re.search(r"\bfn (\w+Len)\(", code)
+        if m and "extern" not in code:
+            s.add(i, "abbreviation", f"function '{m.group(1)}': spell the word out, Length (§2)")
         m = re.search(r"\bfn (get[A-Z]\w*)\(", code)
         if m and "extern" not in code:
             s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
@@ -361,6 +364,12 @@ def check_names(s):
         m = re.match(r"^const (\w+)_mod = @import\(\"(?:[^\"]*/)?(\w+)\.zig\"\);", line)
         if m and m.group(1) == m.group(2) and m.group(1) != "config" and m.group(1) not in declared and not re.search(r"\bfn " + m.group(1) + r"\b", s.text):
             s.add(i, "mod-alias", f"'{m.group(1)}_mod': nothing named '{m.group(1)}' clashes, so drop _mod")
+
+    # An alias may add a folder or _mod to the stem, but keeps the stem, so a reader can find the file; vk is STYLE.md's one exception.
+    for i, line in enumerate(lines):
+        m = re.match(r"^(?:pub )?const (\w+) = @import\(\"(?:[^\"]*/)?(\w+)\.zig\"\);", line)
+        if m and m.group(2) not in m.group(1) and (m.group(1), m.group(2)) != ("vk", "virtual_keys"):
+            s.add(i, "import-alias", f"'{m.group(1)}': name the import for its file, {m.group(2)}, or {m.group(2)}_mod where that clashes")
 
     # An import named like a field compiles but reads as the field, so the import takes _mod.
     imported = set(re.findall(r"^const (\w+) = @import\(\"[^\"]+\.zig\"\);", s.text, re.M))
@@ -835,8 +844,53 @@ RECT_EXTENTS = (
 RECT_HELPERS = (
     (re.compile(rf"\.\{{ \.x = ({RECT_EXPRESSION})\.left, \.y = \1\.top \}}"), "topLeft()"),
     (re.compile(rf"\.\{{ \.width = ({RECT_EXPRESSION})\.width\(\), \.height = \1\.height\(\) \}}"), "size()"),
-    (re.compile(r"\.left = ([\w.]+), \.top = ([\w.]+), \.right = \1 \+ [^,]+, \.bottom = \2 \+ "), "Rect.fromSized"),
+    (re.compile(rf"@divTrunc\(({RECT_EXPRESSION})\.left \+ \1\.right, 2\)"), "center().x"),
+    (re.compile(rf"@divTrunc\(({RECT_EXPRESSION})\.top \+ \1\.bottom, 2\)"), "center().y"),
+    (re.compile(rf"(?<![\w.])({RECT_EXPRESSION}) >= ({RECT_EXPRESSION})\.left and \1 < \2\.right and ({RECT_EXPRESSION}) >= \2\.top and \3 < \2\.bottom(?![\w.(])"), "containsPoint"),
 )
+RECT_EDGE = re.compile(r"\.(left|top|right|bottom) = ([^,{}]+?)\s*(?=,|$)")
+
+
+def leading_operand(expression):
+    m = re.match(r"[\w.]+(?:\(\))?", expression)
+    return m.group(0) if m else expression
+
+
+def is_sized_edge(low, high):
+    """Whether `high` is `low` plus a size (`y - 1` to `y + h + 1` too), rather than a mirror round a centre or a shift of two edges."""
+    if high.startswith(low + " + "):
+        return True
+    lead = leading_operand(low)
+    offset = low[len(lead):].strip()
+    if not high.startswith(lead + " + ") or not offset.startswith("- "):
+        return False
+    return offset != "- " + high[len(lead) + 3:].strip()
+
+
+def rect_literals(codes):
+    """Each `.{ ... }` literal that sets all four edges, with the line it starts on, joined onto one line."""
+    for i, code in enumerate(codes):
+        for start in [m.start() for m in re.finditer(r"\.\{", code)]:
+            depth, parts = 0, []
+            for j in range(i, min(i + 12, len(codes))):
+                text = codes[j][start:] if j == i else codes[j]
+                for k, char in enumerate(text):
+                    depth += char in "([{"
+                    depth -= char in ")]}"
+                    if depth == 0 and char == "}":
+                        parts.append(text[: k + 1])
+                        break
+                else:
+                    parts.append(text)
+                    continue
+                break
+            literal = " ".join(part.strip() for part in parts)
+            inner = literal[2:-1]
+            if re.search(r"\.\{", inner):
+                continue
+            edges = dict(RECT_EDGE.findall(inner.strip()))
+            if len(edges) == 4:
+                yield i, edges
 
 
 def check_geometry(s):
@@ -853,8 +907,16 @@ def check_geometry(s):
                     continue
                 s.add(i, "rect-extent", f"write {m.group(1)}.{method}")
         for pattern, helper in RECT_HELPERS:
-            if pattern.search(code):
-                s.add(i, "rect-extent", f"write {helper}")
+            for m in pattern.finditer(code):
+                if helper == "containsPoint":
+                    s.add(i, "rect-extent", f"write {m.group(2)}.containsPoint")
+                elif helper.startswith("center"):
+                    s.add(i, "rect-extent", f"write {m.group(1)}.{helper}")
+                else:
+                    s.add(i, "rect-extent", f"write {helper}")
+    for i, edges in rect_literals(s.codes):
+        if is_sized_edge(edges["left"], edges["right"]) and is_sized_edge(edges["top"], edges["bottom"]):
+            s.add(i, "rect-extent", "write Rect.fromSized: this rect is a corner and a size")
 
 
 def is_backend(path):

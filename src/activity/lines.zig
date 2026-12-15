@@ -107,7 +107,7 @@ pub fn parseBountyLine(line: []const u8) ?f32 {
             has_digit = true;
             i += 1;
         } else if (has_digit) {
-            const separator_length = thousandsSeparatorLen(stripped[i..]);
+            const separator_length = thousandsSeparatorLength(stripped[i..]);
             if (separator_length == 0) break;
             i += separator_length;
         } else if (byte == ' ' or byte == '\t') {
@@ -201,7 +201,7 @@ fn parseLeadingAmount(text: []const u8) ?struct { amount: u32, end: usize } {
     return .{ .amount = amount, .end = digits_end };
 }
 
-fn thousandsSeparatorLen(text: []const u8) usize {
+fn thousandsSeparatorLength(text: []const u8) usize {
     for (THOUSANDS_SEPARATORS) |separator| {
         if (std.mem.startsWith(u8, text, separator)) return separator.len;
     }

@@ -95,7 +95,7 @@ pub const Trackers = struct {
             slog.err("Failed to create {s} tracker: {}", .{ label, err });
             return;
         };
-        tracker.* = T.init(self.allocator, self.io, window_seconds);
+        tracker.* = .init(self.allocator, self.io, window_seconds);
         slot.* = tracker;
         slog.debug("{s} tracking enabled ({d}s window)", .{ label, window_seconds });
     }
@@ -111,7 +111,7 @@ pub const Trackers = struct {
             slog.err("Failed to create {s} tracker: {}", .{ label, err });
             return;
         };
-        tracker.* = T.init(self.allocator);
+        tracker.* = .init(self.allocator);
         slot.* = tracker;
         slog.debug("{s} tracking enabled", .{label});
     }

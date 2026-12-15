@@ -335,12 +335,12 @@ const Content = struct {
         const pill_left = row_box.left + intel_look.PADDING_X;
         const swatch = intel_look.pillSwatch(jumps);
         const pill_top = center_y - @divTrunc(intel_look.PILL_HEIGHT, 2);
-        pixel_buffer.fillRoundedBox(canvas, .{
+        pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
             .left = pill_left,
             .top = pill_top,
-            .right = pill_left + pill_width,
-            .bottom = pill_top + intel_look.PILL_HEIGHT,
-        }, intel_look.PILL_RADIUS, intel_look.faded(swatch.fill, is_old));
+            .width = pill_width,
+            .height = intel_look.PILL_HEIGHT,
+        }), intel_look.PILL_RADIUS, intel_look.faded(swatch.fill, is_old));
         writer.draw(pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(swatch.text, is_old));
 
         var content_right = row_box.right - intel_look.PADDING_X;
@@ -369,12 +369,12 @@ const Content = struct {
             writer.select(text.small_font);
             const clear = intel_look.clearSwatch();
             const tag_width = @min(writer.width(intel_look.CLEAR_TEXT) + 2 * intel_look.TAG_PADDING_X, content_right - x);
-            pixel_buffer.fillRoundedBox(canvas, .{
+            pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
                 .left = x,
                 .top = small_y - 1,
-                .right = x + tag_width,
-                .bottom = small_y + small_height + 1,
-            }, intel_look.TAG_RADIUS, intel_look.faded(clear.fill, is_old));
+                .width = tag_width,
+                .height = small_height + 2,
+            }), intel_look.TAG_RADIUS, intel_look.faded(clear.fill, is_old));
             _ = writer.drawFitted(intel_look.CLEAR_TEXT, x + intel_look.TAG_PADDING_X, small_y, intel_look.faded(clear.text, is_old), tag_width - 2 * intel_look.TAG_PADDING_X);
             x += tag_width + history_look.TEXT_GAP;
         }
@@ -391,12 +391,12 @@ const Content = struct {
             action_index -= 1;
             const action = ROW_ACTIONS[action_index];
             left -= intel_look.ACTION_SIZE;
-            const action_box: Rect = .{
+            const action_box: Rect = .fromSized(.{
                 .left = left,
                 .top = center_y - @divTrunc(intel_look.ACTION_SIZE, 2),
-                .right = left + intel_look.ACTION_SIZE,
-                .bottom = center_y - @divTrunc(intel_look.ACTION_SIZE, 2) + intel_look.ACTION_SIZE,
-            };
+                .width = intel_look.ACTION_SIZE,
+                .height = intel_look.ACTION_SIZE,
+            });
             window.content.action_boxes[action_index] = action_box;
             const is_lit = window.content.hovered_action == action;
             if (is_lit) pixel_buffer.fillRoundedBox(canvas, action_box, intel_look.ACTION_RADIUS, palette.SURFACE);

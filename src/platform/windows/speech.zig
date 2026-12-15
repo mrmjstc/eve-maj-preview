@@ -17,7 +17,7 @@ const IID_NULL: win32.GUID = .{
     .Data1 = 0,
     .Data2 = 0,
     .Data3 = 0,
-    .Data4 = [8]u8{ 0, 0, 0, 0, 0, 0, 0, 0 },
+    .Data4 = @splat(0),
 };
 
 // SpVoice's member names aren't localized, so any valid LCID works.
@@ -96,7 +96,7 @@ const IDispatch = extern struct {
     }
 
     fn invokePropertyPut(self: *IDispatch, dispid: i32, value: i32) !void {
-        var args = [_]VARIANT{VARIANT.fromI32(value)};
+        var args = [_]VARIANT{.fromI32(value)};
         var named_args = [_]i32{DISPID_PROPERTYPUT};
         var params: DISPPARAMS = .{
             .rgvarg = &args,
@@ -175,7 +175,7 @@ pub const Voice = struct {
         };
         defer SysFreeString(bstr);
 
-        var args = [_]VARIANT{VARIANT.fromBstr(bstr)};
+        var args = [_]VARIANT{.fromBstr(bstr)};
         self.dispatch.invokeMethod(self.speak_dispid, &args) catch |err| {
             slog.warn("Failed to speak TTS alert: {}", .{err});
         };

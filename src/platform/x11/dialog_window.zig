@@ -231,7 +231,7 @@ pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
 }
 
-/// Through the main loop's once setLoopWait has given it.
+/// Runs the main loop's turn once setLoopWait has given it; until then, polls knots' own fds.
 pub fn waitForKnots(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) void {
     _ = context;
     const loop_wait = g_loop_wait orelse {

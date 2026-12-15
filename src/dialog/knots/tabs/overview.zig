@@ -246,10 +246,10 @@ fn setOn(window: *Window, feature: Feature, is_on: bool) void {
         .auto_minimize => profile.child("auto_minimize").set("enabled", is_on),
         // On turns on both halves, as most players want; Efficiency Mode is left to the Performance tab.
         .cpu_priority => {
-            const speed = global.child("cpu_priority");
-            speed.set("raise_focused_client", is_on);
-            speed.set("lower_background_clients", is_on);
-            if (!is_on) speed.set("background_efficiency_mode", false);
+            const priority = global.child("cpu_priority");
+            priority.set("raise_focused_client", is_on);
+            priority.set("lower_background_clients", is_on);
+            if (!is_on) priority.set("background_efficiency_mode", false);
         },
     }
 }

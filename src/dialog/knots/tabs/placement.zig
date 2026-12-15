@@ -561,12 +561,12 @@ fn savedPositions(context: *ui.Frame, map: *ScreenMap, profile: ProfileRef) !voi
         // Scaled for the monitor the thumbnail sits on, as thumbnail/arrange.zig does.
         const monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y });
         const scale = geometry.dpiToScale(if (monitor) |found| found.dpi() else geometry.DEFAULT_DPI);
-        const rect: geometry.Rect = .{
+        const rect: geometry.Rect = .fromSized(.{
             .left = position.x,
             .top = position.y,
-            .right = position.x + geometry.scalePixels(size.width, scale),
-            .bottom = position.y + geometry.scalePixels(size.height, scale),
-        };
+            .width = geometry.scalePixels(size.width, scale),
+            .height = geometry.scalePixels(size.height, scale),
+        });
         const box = map.frame.visibleBox(rect) orelse continue;
         try map.addSavedPosition(context, box);
     }

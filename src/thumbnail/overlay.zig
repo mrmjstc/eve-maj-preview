@@ -607,12 +607,12 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
         .height = @min(@as(usize, @intCast(settings.connection_map_height)), layout.height),
     };
     const origin = layout.position(text_style.position, dimensions, text_style.offset_x, text_style.offset_y);
-    const area: geometry.Rect = .{
+    const area: geometry.Rect = .fromSized(.{
         .left = origin.x,
         .top = origin.y,
-        .right = origin.x + @as(i32, @intCast(dimensions.width)),
-        .bottom = origin.y + @as(i32, @intCast(dimensions.height)),
-    };
+        .width = @intCast(dimensions.width),
+        .height = @intCast(dimensions.height),
+    });
     map.buildAround(systems[0..connections.len], area);
 
     labels.measure(layout, font, map, settings);

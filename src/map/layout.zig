@@ -249,10 +249,10 @@ pub const Claims = struct {
         const half_width = @divTrunc(width, 2);
         const half_height = @divTrunc(line_height, 2);
         const spots = [_]Rect{
-            .{ .left = x - half_width, .top = y + clearance, .right = x - half_width + width, .bottom = y + clearance + line_height },
-            .{ .left = x - half_width, .top = y - clearance - line_height, .right = x - half_width + width, .bottom = y - clearance },
-            .{ .left = x + clearance + EXIT_LABEL_GAP, .top = y - half_height, .right = x + clearance + EXIT_LABEL_GAP + width, .bottom = y - half_height + line_height },
-            .{ .left = x - clearance - EXIT_LABEL_GAP - width, .top = y - half_height, .right = x - clearance - EXIT_LABEL_GAP, .bottom = y - half_height + line_height },
+            .fromSized(.{ .left = x - half_width, .top = y + clearance, .width = width, .height = line_height }),
+            .fromSized(.{ .left = x - half_width, .top = y - clearance - line_height, .width = width, .height = line_height }),
+            .fromSized(.{ .left = x + clearance + EXIT_LABEL_GAP, .top = y - half_height, .width = width, .height = line_height }),
+            .fromSized(.{ .left = x - clearance - EXIT_LABEL_GAP - width, .top = y - half_height, .width = width, .height = line_height }),
         };
         for (spots) |spot| {
             const padded: Rect = .{ .left = spot.left - LABEL_SIDE_GAP, .top = spot.top, .right = spot.right + LABEL_SIDE_GAP, .bottom = spot.bottom };
@@ -1207,8 +1207,8 @@ test "a one-system region sits in the middle of the area" {
     var layout: Layout = .{};
     layout.build(.one(try regionNamed("Yasna Zakh")), TEST_AREA);
     try testing.expectEqual(1, layout.node_count);
-    try testing.expectEqual(@divTrunc(TEST_AREA.left + TEST_AREA.right, 2), layout.nodes[0].x);
-    try testing.expectEqual(@divTrunc(TEST_AREA.top + TEST_AREA.bottom, 2), layout.nodes[0].y);
+    try testing.expectEqual(TEST_AREA.center().x, layout.nodes[0].x);
+    try testing.expectEqual(TEST_AREA.center().y, layout.nodes[0].y);
 }
 
 test "an exit names the region its gate leads to" {

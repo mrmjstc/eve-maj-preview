@@ -193,7 +193,7 @@ pub fn opacityAt(track: Rect, x: i32) u8 {
 pub fn knobX(track: Rect, opacity: u8) i32 {
     const clamped: i32 = std.math.clamp(opacity, MIN_OPACITY, MAX_OPACITY);
     const span: i32 = MAX_OPACITY - MIN_OPACITY;
-    return track.left + @divTrunc((clamped - MIN_OPACITY) * (track.width()), span);
+    return track.left + @divTrunc((clamped - MIN_OPACITY) * track.width(), span);
 }
 
 /// E.g. "80%".

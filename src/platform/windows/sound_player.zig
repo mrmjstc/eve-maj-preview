@@ -330,7 +330,7 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !Deco
     };
 }
 
-/// Decodes and plays `path` (WAV/MP3), blocking until done or timed out; Media Foundation must already be started (see Player).
+/// Decodes and plays `path` (WAV/MP3), blocking until done or timed out; Media Foundation must already be started (see SoundPlayer).
 fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
     const path_utf16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
     defer allocator.free(path_utf16);

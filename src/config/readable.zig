@@ -106,9 +106,9 @@ pub fn dropUnreadable(comptime T: type, arena: std.mem.Allocator, value: *std.js
     return check.fits(T, value);
 }
 
-fn everyFieldHasDefault(field_attrs: []const std.lang.Type.Struct.FieldAttributes) bool {
-    for (field_attrs) |attrs| {
-        if (attrs.default_value_ptr == null) return false;
+fn everyFieldHasDefault(field_attributes: []const std.lang.Type.Struct.FieldAttributes) bool {
+    for (field_attributes) |attributes| {
+        if (attributes.default_value_ptr == null) return false;
     }
     return true;
 }

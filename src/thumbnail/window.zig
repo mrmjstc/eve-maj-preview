@@ -15,10 +15,9 @@ const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const LivePreview = live_preview_mod.LivePreview;
+const Size = geometry.Size;
 const ThumbnailState = config_mod.ThumbnailState;
 const slog = log.Scoped("thumbnail");
-
-const Size = geometry.Size;
 
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };
@@ -136,7 +135,7 @@ pub const ThumbnailWindow = struct {
     pub fn containsPoint(self: *const ThumbnailWindow, screen: geometry.Point) bool {
         if (!self.windows.isShown()) return false;
         const rect = self.windows.screenRect() orelse return false;
-        return screen.x >= rect.left and screen.x < rect.right and screen.y >= rect.top and screen.y < rect.bottom;
+        return rect.containsPoint(screen);
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {

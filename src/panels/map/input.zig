@@ -330,18 +330,17 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
 /// Zooming out past the fit opens New Eden, and zooming in leaves it.
 fn pressMapControl(window: *MapPanelWindow, control: look.MapControl) void {
     const area = window.currentAreas().map;
-    const x = @divTrunc(area.left + area.right, 2);
-    const y = @divTrunc(area.top + area.bottom, 2);
+    const center = area.center();
     const is_zoomable = !window.state.is_picking_region;
     switch (control) {
         .zoom_in => {
             if (!is_zoomable) return leaveNewEden(window, null);
-            window.state.layout.view = window.state.layout.view.zoomedAt(area, x, y, ZOOM_STEP);
+            window.state.layout.view = window.state.layout.view.zoomedAt(area, center.x, center.y, ZOOM_STEP);
         },
         .zoom_out => {
             if (!is_zoomable) return;
             if (window.state.layout.view.isFitted()) return openNewEden(window);
-            window.state.layout.view = window.state.layout.view.zoomedAt(area, x, y, 1 / ZOOM_STEP);
+            window.state.layout.view = window.state.layout.view.zoomedAt(area, center.x, center.y, 1 / ZOOM_STEP);
         },
         .fit => if (is_zoomable) {
             window.state.layout.view = .{};

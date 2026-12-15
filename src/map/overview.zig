@@ -80,7 +80,7 @@ pub const Overview = struct {
         if (nearest != null) return nearest;
         for (self.bubbles, 0..) |bubble, index| {
             const label = bubble.label orelse continue;
-            if (x >= label.left and x < label.right and y >= label.top and y < label.bottom) return .fromInt(index);
+            if (label.containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
         }
         return null;
     }

@@ -4,14 +4,14 @@ const mailbox_mod = @import("../platform/mailbox.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
-const hotkeys = @import("../hotkeys/manager.zig");
+const manager_mod = @import("../hotkeys/manager.zig");
 const hooks = @import("../hotkeys/hooks.zig");
 const chatlog = @import("../chatlog.zig");
 const restart_plan = @import("restart_plan.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
-const HotkeyManager = hotkeys.HotkeyManager;
+const HotkeyManager = manager_mod.HotkeyManager;
 const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("restart");
 

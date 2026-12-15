@@ -181,12 +181,12 @@ pub const ListWindow = struct {
         const x = config.list_view.x;
         const y = config.list_view.y;
         const sizes = list_look.metrics(&config.list_view);
-        const panel: PanelWindow = try .init(context.allocator, context.instance, LIST_WINDOW_CLASS, "EVE Client List", .{
+        const panel: PanelWindow = try .init(context.allocator, context.instance, LIST_WINDOW_CLASS, "EVE Client List", .fromSized(.{
             .left = x,
             .top = y,
-            .right = x + sizes.column_width,
-            .bottom = y + sizes.header_height,
-        }, config.list_view.always_on_top);
+            .width = sizes.column_width,
+            .height = sizes.header_height,
+        }), config.list_view.always_on_top);
         panel.setClickThrough(config.interaction.click_through);
         return .{
             .panel = panel,
@@ -650,12 +650,12 @@ pub const ListWindow = struct {
             list_look.ROW_HOVER
         else
             list_look.PANEL;
-        if (background != list_look.PANEL) pixel_buffer.fillBox(canvas, .{
+        if (background != list_look.PANEL) pixel_buffer.fillBox(canvas, .fromSized(.{
             .left = column_left,
             .top = row_top,
-            .right = column_left + column_width,
-            .bottom = row_top + row_height,
-        }, background);
+            .width = column_width,
+            .height = row_height,
+        }), background);
         if (focus.alertBorder(client)) |border_color| {
             const inset = list_look.ALERT_BORDER_INSET;
             pixel_buffer.drawRectOutline(canvas, column_left + inset, row_top + inset, @intCast(column_width - 2 * inset), @intCast(row_height - 2 * inset), list_look.ALERT_BORDER_WIDTH, border_color);
@@ -796,7 +796,7 @@ fn drawPill(canvas: pixel_buffer.Canvas, writer: *Writer, slot: Slot, text: []co
     if (room <= 0) return slot.right;
     const text_width = @min(writer.width(text), room);
     const left = slot.right - text_width - 2 * padding;
-    const pill: Rect = .{ .left = left, .top = slot.y - 1, .right = left + text_width + 2 * padding, .bottom = slot.y + slot.text_height + 1 };
+    const pill: Rect = .fromSized(.{ .left = left, .top = slot.y - 1, .width = text_width + 2 * padding, .height = slot.text_height + 2 });
     pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(colors.alert));
     pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(colors.alert, colors.chip));
     const lead_width = writer.drawFitted(text[0..lead.length], left + padding, slot.y, lead.color, text_width);

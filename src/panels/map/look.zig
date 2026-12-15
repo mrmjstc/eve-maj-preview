@@ -628,7 +628,7 @@ pub fn intelRowHeight(line_height: i32) i32 {
 pub fn drawIntelCard(canvas: pixel_buffer.Canvas, card: *const IntelCard, hovered_row: ?usize, is_header_hovered: bool) void {
     drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
     for (card.rows[0..card.row_count -| 1]) |row| drawDivider(canvas, card.box.left + ROW_INSET, card.box.right - ROW_INSET, row.bottom - 1);
-    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, @divTrunc(card.header.top + card.header.bottom, 2), !card.is_collapsed);
+    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
 pub fn listRowHeight(line_height: i32) i32 {
@@ -638,13 +638,13 @@ pub fn listRowHeight(line_height: i32) i32 {
 /// The card, its header's chevron and the divider under the header; a hovered row or header lit.
 pub fn drawListCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
     drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
-    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, @divTrunc(card.header.top + card.header.bottom, 2), !card.is_collapsed);
+    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
 /// A list card whose header closes it, with a cross where the others have their chevron.
 pub fn drawClosableCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
     drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
-    drawGlyphAt(canvas, .off, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, @divTrunc(card.header.top + card.header.bottom, 2), if (is_header_hovered) SEGMENT_TEXT else CARD_MUTED);
+    drawGlyphAt(canvas, .off, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, if (is_header_hovered) SEGMENT_TEXT else CARD_MUTED);
 }
 
 pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
@@ -781,7 +781,7 @@ pub fn drawTitleCard(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void 
 /// The search box, like the dialog's text fields; `accent` is set while it's hovered or has the keyboard.
 pub fn drawSearchCard(canvas: pixel_buffer.Canvas, box: Rect, is_open: bool, accent: ?u32) void {
     drawControl(canvas, box, CONTROL_FILL, accent);
-    const y = @divTrunc(box.top + box.bottom, 2);
+    const y = box.center().y;
     drawGlyphAt(canvas, .search, box.left + SEARCH_GLYPH_X, y, if (is_open) SEGMENT_TEXT else CARD_MUTED);
 }
 
@@ -794,7 +794,7 @@ pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Rect, on_accent: ?u32, ho
 /// Layers gets two stacked sheets, lit while its menu is open; Follow a crosshair in the active client's colour, grey while it's off.
 pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is_on: bool, active_color: u32) void {
     const x = box.left + TOGGLE_PADDING_X + TOGGLE_MARK_X;
-    const y = @divTrunc(box.top + box.bottom, 2);
+    const y = box.center().y;
     switch (toggle) {
         .follow => drawGlyphAt(canvas, .crosshair, x, y, if (is_on) active_color else CARD_MUTED),
         .layers => drawGlyphAt(canvas, .layers, x, y, if (is_on) list_look.NAME else CARD_MUTED),
@@ -860,7 +860,7 @@ pub fn clientTagOffset(reach: f32) i32 {
 /// From just outside the rings `reach` around the marker at `x`,`y` to its tag's `box`.
 pub fn drawClientLead(canvas: pixel_buffer.Canvas, x: i32, y: i32, reach: f32, box: Rect, tag_color: u32) void {
     const to_x = if (box.left > x) box.left else box.right - 1;
-    const to_y = @divTrunc(box.top + box.bottom, 2);
+    const to_y = box.center().y;
     const delta_x: f32 = @floatFromInt(to_x - x);
     const delta_y: f32 = @floatFromInt(to_y - y);
     const length = @sqrt(delta_x * delta_x + delta_y * delta_y);
@@ -924,7 +924,7 @@ pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i
     if (!ring.overlapsAny(covered) and areas.body.contains(ring)) return null;
     const free_right = if (areas.intel_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
     const target_x = @divTrunc(areas.map.left + free_right, 2);
-    const target_y = @divTrunc(areas.map.top + areas.map.bottom, 2);
+    const target_y = areas.map.center().y;
     return view.panned(areas.map, @floatFromInt(target_x - x), @floatFromInt(target_y - y));
 }
 
@@ -1021,7 +1021,8 @@ fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Rect, control: MapContr
         .fit => .fit,
         .always_on_top => .pin,
     };
-    drawGlyphAt(canvas, glyph, @divTrunc(box.left + box.right, 2), @divTrunc(box.top + box.bottom, 2), glyph_color);
+    const center = box.center();
+    drawGlyphAt(canvas, glyph, center.x, center.y, glyph_color);
 }
 
 /// Dashes carry on across the corners between `points`.

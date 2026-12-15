@@ -132,8 +132,7 @@ pub const PopupGrid = struct {
     /// Searched linearly, so it agrees with `cell`.
     pub fn rowAt(self: PopupGrid, x: i32, y: i32) ?usize {
         for (0..self.row_count) |index| {
-            const box = self.cell(index);
-            if (x >= box.left and x < box.right and y >= box.top and y < box.bottom) return index;
+            if (self.cell(index).containsPoint(.{ .x = x, .y = y })) return index;
         }
         return null;
     }

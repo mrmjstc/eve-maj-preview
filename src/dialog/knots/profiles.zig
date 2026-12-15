@@ -1,7 +1,7 @@
 //! Profile actions, run between frames since each can replace the documents, reload the app or change the profile folder, and the profile list, names and colours they keep current; main thread only.
 const std = @import("std");
 const config = @import("../../config.zig");
-const profile_files = @import("../../config/profiles.zig");
+const config_profiles = @import("../../config/profiles.zig");
 const style = @import("style.zig");
 const import_dialog = @import("import_dialog.zig");
 const window_mod = @import("window.zig");
@@ -19,7 +19,7 @@ pub const DEFAULT_ACCENT = blk: {
     break :blk @typeInfo(config.Config).@"struct".field_attrs[index].defaultValue(u32).?;
 };
 /// For the name prompts; part of en.json's keys, so changing the limit means updating them.
-pub const NAME_RULES = std.fmt.comptimePrint("letters, digits, spaces, '-' and '_', up to {d} characters", .{profile_files.MAX_NAME_LENGTH});
+pub const NAME_RULES = std.fmt.comptimePrint("letters, digits, spaces, '-' and '_', up to {d} characters", .{config_profiles.MAX_NAME_LENGTH});
 
 comptime {
     std.debug.assert(style.ACCENT_PRESETS[0] == DEFAULT_ACCENT);

@@ -168,7 +168,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - **Enums stay enums** between functions: return the tab, not its number. Convert an integer into one only at a boundary (a file, the OS, grid arithmetic), with `std.enums.fromInt` unless the integer is proven in range.
 - **An index or ID with a type name** is its own type, `enum(u16) { _ }` with `fromInt` and `toInt` (as `universe.SystemIndex`), not an alias of an integer, so a region can't pass for a system or a count for either. A lookup returns that type, not a bare `?u16` (`Layout.nodeAt` returns a `NodeIndex`).
 - **JSON is parsed into structs** whose fields are the JSON's names, with `.ignore_unknown_fields = true` for other programs' replies, or `std.json.ArrayHashMap` for an object of arbitrary keys. A `std.json.Value` is for JSON whose shape isn't known, or that's changed rather than read: `config/`'s field-by-field reading and migrations.
-- **Rect extents** come from the type's methods: `rect.width()`, `rect.topLeft()`, `rect.size()`, and `Rect.fromSized` to build one from a corner and a size, never `rect.right - rect.left`. Any other type with edges gets its own `width()` and `height()`.
+- **Rect extents** come from the type's methods: `rect.width()`, `rect.topLeft()`, `rect.size()`, `rect.center()`, `rect.containsPoint(point)`, and `Rect.fromSized` to build one from a corner and a size, never `rect.right - rect.left`. Any other type with edges gets its own `width()` and `height()`.
 - **Zeroed arrays** are `@splat(0)`. `std.mem.zeroes` is for extern structs.
 - **`anytype`:** only for comptime reflection (config patches, generic writers). Document the expected shape with `///`.
 - **Early returns** over nested `if`s. Guard clauses first.

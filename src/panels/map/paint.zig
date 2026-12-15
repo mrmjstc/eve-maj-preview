@@ -968,7 +968,7 @@ pub const Painter = struct {
         const storms = scene.shownStorms(self.config);
         const incursions = scene.shownIncursions(self.config);
         const campaigns = scene.shownCampaigns(self.config);
-        // Selected for the state file's record of each name's font.
+        // Selected for drawName's fallback through the writer.
         writer.select(label_font);
         writer.flush();
         for (layout.nodes[0..layout.node_count], 0..) |node, index| {
@@ -1295,7 +1295,7 @@ fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *cons
     const shape = tooltipShape(writer, &tooltip, fonts);
     const size = shape.size;
     const area = areas.body;
-    const middle = @divTrunc(toggle_bar.left + toggle_bar.right, 2);
+    const middle = toggle_bar.center().x;
     const left = std.math.clamp(middle - @divTrunc(size.x, 2), area.left, @max(area.left, area.right - size.x));
     const top = @max(area.top, toggle_bar.top - 2 * look.CARD_GAP - size.y);
     drawTextBox(bitmap, writer, &tooltip, .fromSized(.{ .left = left, .top = top, .width = size.x, .height = size.y }), fonts, shape);
@@ -1386,7 +1386,6 @@ fn centredTop(box: Rect, height: i32) i32 {
 
 /// A dark outline, so a name stays readable across the gates running behind it; the systems' names come from LabelSprites, which draws them this way.
 fn drawHaloText(writer: *Writer, text: []const u8, x: i32, y: i32, text_color: u32) void {
-    // Through the pen, so the state file records the name once rather than once per offset.
     if (writer.font) |font| {
         for (HALO_OFFSETS) |offset| writer.pen.draw(font, text, x + offset[0], y + offset[1], look.BACKGROUND);
     }

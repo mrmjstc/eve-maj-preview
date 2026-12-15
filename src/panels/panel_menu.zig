@@ -120,12 +120,12 @@ pub const PanelMenu = struct {
         self.button = button;
         const left = button.right - panel_menu_look.WIDTH;
         const top = button.bottom + BUTTON_GAP;
-        self.window = try PanelWindow.init(allocator, instance, MENU_WINDOW_CLASS, "EVE Panel Menu", .{
+        self.window = try PanelWindow.init(allocator, instance, MENU_WINDOW_CLASS, "EVE Panel Menu", .fromSized(.{
             .left = left,
             .top = top,
-            .right = left + panel_menu_look.WIDTH,
-            .bottom = top + 1,
-        }, true);
+            .width = panel_menu_look.WIDTH,
+            .height = 1,
+        }), true);
         try self.window.?.attachOwner(self);
         self.window.?.startTimer(POLL_TIMER_ID, POLL_INTERVAL_MS) catch |err| {
             slog.warn("Failed to watch for presses outside a panel menu, so only its rows and button close it: {}", .{err});
@@ -346,7 +346,7 @@ pub const PanelMenu = struct {
             slog.debug("Failed to read a panel menu's bounds for its outside press", .{});
             return;
         };
-        if (cursor.x >= bounds.left and cursor.x < bounds.right and cursor.y >= bounds.top and cursor.y < bounds.bottom) return;
+        if (bounds.containsPoint(cursor)) return;
         self.close();
     }
 };

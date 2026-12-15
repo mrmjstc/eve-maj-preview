@@ -68,7 +68,7 @@ pub fn setText(content: []const u8) bool {
     return xlib.XGetSelectionOwner(connection.display, owner.clipboard) == owner.window;
 }
 
-/// The clipboard's UTF-8 text, owned by the caller, or null (logged) if it holds none; blocks until its owner sends it.
+/// The clipboard's UTF-8 text, owned by the caller, or null if it holds none or couldn't be read; blocks until its owner sends it.
 pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     const owner = if (g_owner) |*owner| owner else return null;
     const connection = connection_mod.current() orelse return null;

@@ -2,7 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../config.zig");
-const profile_files = @import("../../config/profiles.zig");
+const config_profiles = @import("../../config/profiles.zig");
 const profiles = @import("profiles.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
@@ -27,7 +27,7 @@ const slog = log.Scoped("dialog_knots");
 
 const COPY_NAME = "{name} - Copy";
 /// Room for a translation's longer wording around the name.
-const SUGGESTION_LENGTH = profile_files.MAX_NAME_LENGTH + 64;
+const SUGGESTION_LENGTH = config_profiles.MAX_NAME_LENGTH + 64;
 const PROFILE_BUTTON_KEY: ui.Key = .str("knots.profile_menu.button");
 const MENU_KEY: ui.Key = .str("knots.profile_menu.menu");
 const NAME_INPUT_KEY: ui.Key = .str("knots.profile_menu.name");
@@ -356,7 +356,7 @@ fn openNamePrompt(window: *Window, prompt: NamePrompt, initial: []const u8, acce
 /// Returns false once it has logged a failure.
 fn setName(window: *Window, name: []const u8) bool {
     window.profile_menu.name_text.clearRetainingCapacity();
-    window.profile_menu.name_text.appendSlice(window.allocator, strings.utf8Prefix(name, profile_files.MAX_NAME_LENGTH)) catch |err| {
+    window.profile_menu.name_text.appendSlice(window.allocator, strings.utf8Prefix(name, config_profiles.MAX_NAME_LENGTH)) catch |err| {
         slog.err("Failed to fill in the profile name: {}", .{err});
         return false;
     };

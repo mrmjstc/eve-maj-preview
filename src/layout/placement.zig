@@ -141,8 +141,7 @@ pub const Layout = struct {
     /// In physical pixels, scaled for the space's own monitor rather than the app's; null unless `should_limit`.
     fn thumbnailSizeCap(self: Layout, region: geometry.Rect, should_limit: bool) ?RegionFitCap {
         if (!should_limit) return null;
-        const center: geometry.Point = .{ .x = @divTrunc(region.left + region.right, 2), .y = @divTrunc(region.top + region.bottom, 2) };
-        const scale = dpiToScale(monitors.dpiForMonitor(monitor_id.MonitorId.nearestTo(center)));
+        const scale = dpiToScale(monitors.dpiForMonitor(monitor_id.MonitorId.nearestTo(region.center())));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };
     }
 };

@@ -22,7 +22,7 @@ const restart = @import("control/restart.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
-const hotkeys = @import("hotkeys/manager.zig");
+const manager_mod = @import("hotkeys/manager.zig");
 const commands_mod = @import("hotkeys/commands.zig");
 const cycling = @import("hotkeys/cycling.zig");
 const membership = @import("hotkeys/membership.zig");
@@ -56,7 +56,7 @@ const log = @import("log.zig");
 
 const CharacterIds = character_ids_mod.CharacterIds;
 const ThumbnailSet = set.ThumbnailSet;
-const HotkeyManager = hotkeys.HotkeyManager;
+const HotkeyManager = manager_mod.HotkeyManager;
 const slog = log.Scoped("app");
 
 /// Windows' module handle, which panels make their windows with; nothing on Linux, which needs none.

@@ -228,12 +228,12 @@ pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, l
         const inset: i32 = if (run.fill != null) PILL_PADDING_X else 0;
         if (run.fill) |fill| {
             const pill_width = @min(writer.width(run.text) + 2 * inset, right - x);
-            pixel_buffer.fillRoundedBox(canvas, .{
+            pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
                 .left = x,
                 .top = y - 1,
-                .right = x + pill_width,
-                .bottom = y + text_height + 1,
-            }, PILL_RADIUS, fill);
+                .width = pill_width,
+                .height = text_height + 2,
+            }), PILL_RADIUS, fill);
         }
         x += writer.drawFitted(run.text, x + inset, y, run.color, right - x - 2 * inset) + 2 * inset + HEADER_TEXT_GAP;
     }

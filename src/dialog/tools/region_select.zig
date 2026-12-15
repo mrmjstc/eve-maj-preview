@@ -553,7 +553,7 @@ pub const Overlay = struct {
         return geometry.scalePixels(css_px, self.session.ui_scale);
     }
 
-    /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a DC to measure with.
+    /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a font to measure with.
     fn buttonWidthCss(self: *Overlay) i32 {
         var widest: i32 = 0;
         for ([_][]const u8{ labelText(&self.session.labels.save), labelText(&self.session.labels.cancel) }) |label| {
@@ -585,11 +585,11 @@ pub const Overlay = struct {
         return .{
             .fields = .init(.{
                 .width = .fromSized(.{ .left = x, .top = y, .width = width, .height = height }),
-                .height = .{ .left = x + width + gap, .top = y, .right = x + group_width, .bottom = y + height },
+                .height = .fromSized(.{ .left = x + width + gap, .top = y, .width = width, .height = height }),
             }),
             .buttons = .init(.{
                 .save = .fromSized(.{ .left = x, .top = button_y, .width = width, .height = height }),
-                .cancel = .{ .left = x + width + gap, .top = button_y, .right = x + group_width, .bottom = button_y + height },
+                .cancel = .fromSized(.{ .left = x + width + gap, .top = button_y, .width = width, .height = height }),
             }),
         };
     }
@@ -853,7 +853,7 @@ fn drawControlFace(bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, label: [
     pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
 }
 
-/// A dialog palette colour for GDI; converted as drawn, since the sRGB maths isn't known to fold at comptime.
+/// A dialog palette colour as an ARGB pixel; converted as drawn, since the sRGB maths isn't known to fold at comptime.
 fn paletteArgb(palette_color: ui.Color) u32 {
     return color_convert.toArgb(palette_color);
 }

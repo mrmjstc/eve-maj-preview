@@ -839,7 +839,7 @@ fn savedPosition(settings: *const config.Global) geometry.Point {
 fn isOnMonitor(point: geometry.Point) bool {
     const monitor = monitor_id.MonitorId.nearestTo(point) orelse return false;
     const rect = monitor.rect() orelse return false;
-    return point.x >= rect.left and point.x < rect.right and point.y >= rect.top and point.y < rect.bottom;
+    return rect.containsPoint(point);
 }
 
 /// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux.
