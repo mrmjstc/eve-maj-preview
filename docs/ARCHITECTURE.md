@@ -653,7 +653,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 ### Updates (`update/`)
 
 - `changelog.zig` *(pure)*: reads `docs/CHANGELOG.md`'s sections and picks those newer than `last_seen_version`, with `[Unreleased]` standing for a dev build's. It leaves out the lines whose fingerprints `last_seen_changes` holds.
-- `release.zig` *(pure)*: picks the release and its files from GitHub's list, prereleases too on the Dev `update_channel`. It keeps only files under this repo's download URL whose names are plain file names, as the name isn't signed. A dev build orders after the release it's numbered from, not before it as semver would.
+- `release.zig` *(pure)*: picks the release and its files from GitHub's list, prereleases too on the Dev `update_channel`. It keeps only files under this repo's download URL whose names are plain file names, as the name isn't signed. A package must be named for the release's tag, which the signed checksums then vouch for, so an older signed build can't pass as a newer release. A dev build orders after the release it's numbered from, not before it as semver would.
 - `signature.zig` *(pure)*: checks `SHA256SUMS.txt` against the Ed25519 key built into the app.
 - `startup.zig`: what each entry point runs before starting the App: the update check thread, and Auto-Update's install, waiting through the wait the entry point hands it.
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
