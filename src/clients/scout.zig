@@ -62,6 +62,11 @@ pub const UpdateResult = struct {
         freeClosedWindows(allocator, &self.closed_windows);
         freeNameChanges(allocator, &self.name_changes);
     }
+
+    /// A client joined, left, or logged in or out since the roster last synced; `roster_count` is how many it holds.
+    pub fn hasClientChanges(self: *const UpdateResult, roster_count: usize) bool {
+        return self.windows.len != roster_count or self.name_changes.items.len > 0 or self.closed_windows.items.len > 0;
+    }
 };
 
 pub const Scout = struct {

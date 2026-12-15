@@ -420,7 +420,7 @@ pub const App = struct {
         var scout_result = self.scout.update(should_force_scan, self.store.saved.window_filters.items);
         defer scout_result.deinit(self.allocator);
         // A client joining, leaving or logging in or out sets off follow-ups that the next ticks finish.
-        const has_client_changes = scout_result.windows.len != self.persistent.roster.clients.items.len or scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
+        const has_client_changes = scout_result.hasClientChanges(self.persistent.roster.clients.items.len);
         if (has_client_changes) self.last_wake = tick_start;
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
