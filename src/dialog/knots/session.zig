@@ -272,17 +272,20 @@ pub const Session = struct {
     fn retireStrings(self: *Session, comptime Item: type, allocator: std.mem.Allocator, value: Item) void {
         const info = @typeInfo(Item).@"struct";
         inline for (info.field_names, info.field_types) |name, F| {
-            if (F == []const u8) self.retireString(allocator, @field(value, name), fieldDefault(Item, name));
-            if (F == ?[]const u8) {
+            if (F == []const u8) {
+                self.retireString(allocator, @field(value, name), fieldDefault(Item, name));
+            } else if (F == ?[]const u8) {
                 if (@field(value, name)) |text| self.retireString(allocator, text, fieldDefault(Item, name));
-            }
-            // A string list's strings may still be drawn this frame, but nothing reads the list itself again.
-            if (F == std.ArrayList([]const u8)) {
+            } else if (F == std.ArrayList([]const u8)) {
+                // A string list's strings may still be drawn this frame, but nothing reads the list itself again.
                 var strings = @field(value, name);
                 for (strings.items) |text| self.retireString(allocator, text, "");
                 strings.deinit(allocator);
+            } else if (comptime wire.isNested(F)) {
+                self.retireStrings(F, allocator, @field(value, name));
+            } else if (comptime wire.hasPointers(F)) {
+                @compileError("retireStrings can't free " ++ @typeName(Item) ++ "." ++ name ++ " (" ++ @typeName(F) ++ "), which would leak when its item is removed");
             }
-            if (comptime @typeInfo(F) == .@"struct" and @hasDecl(F, "Wire")) self.retireStrings(F, allocator, @field(value, name));
         }
     }
 
