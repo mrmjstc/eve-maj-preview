@@ -56,10 +56,13 @@ pub const CharacterIds = struct {
         errdefer self.allocator.free(name_copy);
         const id_copy = try self.allocator.dupe(u8, id);
         errdefer self.allocator.free(id_copy);
-        if (try self.map.fetchPut(self.allocator, name_copy, id_copy)) |old| {
-            self.allocator.free(old.key);
-            self.allocator.free(old.value);
+        const entry = try self.map.getOrPut(self.allocator, name_copy);
+        // The map keeps the key it holds, so the new copy goes instead.
+        if (entry.found_existing) {
+            self.allocator.free(name_copy);
+            self.allocator.free(entry.value_ptr.*);
         }
+        entry.value_ptr.* = id_copy;
     }
 
     pub fn contains(self: *CharacterIds, name: []const u8) !bool {
@@ -117,4 +120,39 @@ fn writeMap(map: *const std.StringHashMapUnmanaged([]const u8), json_writer: *st
         try json_writer.write(entry.value_ptr.*);
     }
     try json_writer.endObject();
+}
+
+const testing = std.testing;
+
+fn testIds() CharacterIds {
+    return .{ .allocator = testing.allocator, .io = testing.io };
+}
+
+test "a character's newer ID replaces its old one" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    try ids.putOwned("Pilot One", "90000002");
+    const id = (try ids.get(testing.allocator, "Pilot One")).?;
+    defer testing.allocator.free(id);
+    try testing.expectEqualStrings("90000002", id);
+    try testing.expectEqual(1, ids.map.count());
+}
+
+test "an unknown character has no ID" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    try testing.expect(try ids.contains("Pilot One"));
+    try testing.expect(!try ids.contains("Pilot Two"));
+    try testing.expect(try ids.get(testing.allocator, "Pilot Two") == null);
+}
+
+test "the IDs are written as one object of names to IDs" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    const json = try ids.toJson(testing.allocator);
+    defer testing.allocator.free(json);
+    try testing.expectEqualStrings("{\n  \"Pilot One\": \"90000001\"\n}", json);
 }

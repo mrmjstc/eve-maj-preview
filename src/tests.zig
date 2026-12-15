@@ -12,6 +12,7 @@ test {
     _ = @import("activity/tracker.zig");
     _ = @import("arguments.zig");
     _ = @import("chatlog/alert_rules.zig");
+    _ = @import("chatlog/character_ids.zig");
     _ = @import("chatlog/interpret.zig");
     _ = @import("chatlog/lines.zig");
     _ = @import("chatlog/log_choice.zig");
