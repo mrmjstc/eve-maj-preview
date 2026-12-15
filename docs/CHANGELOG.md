@@ -12,6 +12,7 @@
 - Web requests and updates use https only, redirects included
 - Overlay texts start a few pixels in from the thumbnail's edges
 - Overlay text backgrounds default to 80% opacity
+- Windows downloads named -windows-x64-setup.exe and -windows-x64-portable.zip
 - Drag ghost outlines label characters like their thumbnails do
 
 ### Fixed

@@ -73,8 +73,8 @@ Measured in a virtual machine running 20 simulated EVE clients, with 60 seconds 
 
 Download the latest release, either:
 
-- **Installer** (`eve-maj-preview-vX.Y.Z-setup.exe`): installs per-user under `%LocalAppData%\Programs` (no admin) with Start Menu shortcuts for the app and its configuration window
-- **Portable** (`eve-maj-preview-vX.Y.Z-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
+- **Installer** (`eve-maj-preview-vX.Y.Z-windows-x64-setup.exe`): installs per-user under `%LocalAppData%\Programs` (no admin) with Start Menu shortcuts for the app and its configuration window
+- **Portable** (`eve-maj-preview-vX.Y.Z-windows-x64-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
 - **Linux** (`eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`): extract it and run `./install.sh`, which installs per-user under `~/.local/share/eve-maj-preview` (no root) with a menu entry; `uninstall.sh` there removes it
 
 Everything, including the configuration window, runs from the single `eve-maj-preview.exe` (`eve-maj-preview` on Linux, linked into `~/.local/bin` by the installer). Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.

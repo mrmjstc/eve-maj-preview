@@ -73,8 +73,8 @@ fn hexBytes(comptime length: usize, comptime hex: []const u8) [length]u8 {
 const testing = std.testing;
 
 const TEST_SEED: Seed = @splat(7);
-const TEST_SUMS = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  eve-maj-preview-v1.0.10-portable.zip\r\n" ++
-    "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  eve-maj-preview-v1.0.10-setup.exe\r\n";
+const TEST_SUMS = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  eve-maj-preview-v1.0.10-windows-x64-portable.zip\r\n" ++
+    "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  eve-maj-preview-v1.0.10-windows-x64-setup.exe\r\n";
 
 test "verify accepts what sign wrote for the same key" {
     const signature_hex = try sign(TEST_SUMS, TEST_SEED);
@@ -107,13 +107,13 @@ test "parseSeed reads 64 hex digits and refuses anything else" {
 }
 
 test "findDigest reads the line for the name asked, ignoring CRLF" {
-    const digest = findDigest(TEST_SUMS, "eve-maj-preview-v1.0.10-setup.exe") orelse return error.TestExpectedDigest;
+    const digest = findDigest(TEST_SUMS, "eve-maj-preview-v1.0.10-windows-x64-setup.exe") orelse return error.TestExpectedDigest;
     try testing.expectEqual(0xfe, digest[0]);
     try testing.expectEqual(0x10, digest[digest.len - 1]);
 }
 
 test "findDigest misses a name that only prefixes a listed one" {
-    try testing.expectEqual(null, findDigest(TEST_SUMS, "eve-maj-preview-v1.0.10-setup"));
+    try testing.expectEqual(null, findDigest(TEST_SUMS, "eve-maj-preview-v1.0.10-windows-x64-setup"));
 }
 
 test "findDigest accepts sha256sum's binary-mode marker" {

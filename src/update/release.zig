@@ -238,10 +238,10 @@ const TEST_RELEASES =
     \\  {"tag_name": "v1.0.10", "draft": false, "prerelease": false, "body": "1.0.10 notes",
     \\   "html_url": "https://github.com/mrmjstc/eve-maj-preview/releases/tag/v1.0.10",
     \\   "assets": [
-    \\     {"name": "eve-maj-preview-v1.0.10-setup.exe", "size": 6000000,
-    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-setup.exe"},
-    \\     {"name": "eve-maj-preview-v1.0.10-portable.zip", "size": 5900000,
-    \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-portable.zip"},
+    \\     {"name": "eve-maj-preview-v1.0.10-windows-x64-setup.exe", "size": 6000000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-windows-x64-setup.exe"},
+    \\     {"name": "eve-maj-preview-v1.0.10-windows-x64-portable.zip", "size": 5900000,
+    \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-windows-x64-portable.zip"},
     \\     {"name": "eve-maj-preview-v1.0.10-linux-x86_64.tar.gz", "size": 4100000,
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-linux-x86_64.tar.gz"},
     \\     {"name": "SHA256SUMS.txt", "size": 200,
@@ -309,7 +309,7 @@ test "pickNewest keeps only this repo's downloads" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", false)) orelse return error.TestExpectedRelease;
-    try testing.expectEqualStrings("eve-maj-preview-v1.0.10-setup.exe", found.assets.installer.?.name);
+    try testing.expectEqualStrings("eve-maj-preview-v1.0.10-windows-x64-setup.exe", found.assets.installer.?.name);
     try testing.expectEqual(6000000, found.assets.installer.?.size_bytes);
     try testing.expectEqual(null, found.assets.portable);
     try testing.expectEqual(4100000, found.assets.linux_archive.?.size_bytes);
@@ -322,7 +322,7 @@ test "pickNewest ignores an asset whose name is a path" {
     defer arena.deinit();
     const releases =
         \\[{"tag_name": "v2.0.0", "prerelease": false, "assets": [
-        \\  {"name": "../../eve-maj-preview-v2.0.0-setup.exe", "size": 1,
+        \\  {"name": "../../eve-maj-preview-v2.0.0-windows-x64-setup.exe", "size": 1,
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-setup.exe"},
         \\  {"name": "..\\\\eve-maj-preview-v2.0.0-linux-x86_64.tar.gz", "size": 1,
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-linux-x86_64.tar.gz"}
@@ -334,7 +334,7 @@ test "pickNewest ignores an asset whose name is a path" {
 }
 
 test "isPlainFileName refuses folders, drives and dot names" {
-    try testing.expect(isPlainFileName("eve-maj-preview-v2.0.0-portable.zip"));
+    try testing.expect(isPlainFileName("eve-maj-preview-v2.0.0-windows-x64-portable.zip"));
     try testing.expect(!isPlainFileName("sub/x.zip"));
     try testing.expect(!isPlainFileName("sub\\x.zip"));
     try testing.expect(!isPlainFileName("C:x.zip"));
