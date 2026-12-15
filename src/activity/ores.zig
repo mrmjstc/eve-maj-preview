@@ -1,5 +1,10 @@
-//! The ores, ice and gases mining yields are rated by: their volumes and a snapshot of their prices; no I/O.
+//! The ores, ice and gases mining yields are rated by: their volumes, a snapshot of their prices, and when it is refreshed; no I/O.
 const std = @import("std");
+const clock = @import("../platform/clock.zig");
+const schedule = @import("../util/schedule.zig");
+
+/// How often the saved prices' age is checked; also how soon a failed refresh is tried again.
+const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 
 /// One mined material; built in, never saved.
 pub const Ore = struct {
@@ -98,6 +103,32 @@ pub const CATALOG = [_]Ore{
     .{ .name = "Glare Crust", .category = "Ice", .volume_m3 = 1000.00, .price = 220200 },
 };
 
+/// Decides when stale prices are fetched: checked hourly, and only with no EVE client open, so a fetch never competes with the game.
+pub const PriceCheck = struct {
+    /// Zero until the first check, so the first tick checks unless the machine started under an hour ago.
+    last_check: clock.Ticks = .{},
+
+    pub const Inputs = struct {
+        has_eve_client: bool,
+        tick_start: clock.Ticks,
+        tick_interval_ms: u32,
+        /// Null when the prices are never refreshed.
+        max_age_seconds: ?i64,
+        fetched_at_seconds: i64,
+        now_seconds: i64,
+    };
+
+    /// Whether to fetch now; a due check is used up whatever it finds.
+    pub fn shouldFetch(self: *PriceCheck, inputs: Inputs) bool {
+        // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
+        if (inputs.has_eve_client) return false;
+        if (!schedule.isDue(inputs.tick_start.elapsedSince(self.last_check), PRICE_CHECK_INTERVAL_MS, inputs.tick_interval_ms)) return false;
+        self.last_check = inputs.tick_start;
+        const max_age_seconds = inputs.max_age_seconds orelse return false;
+        return arePricesStale(inputs.fetched_at_seconds, inputs.now_seconds, max_age_seconds);
+    }
+};
+
 /// Per unit; an exact name beats a grade variant.
 pub fn volume(name: []const u8) ?f64 {
     inline for (.{ true, false }) |is_exact| {
@@ -178,4 +209,30 @@ test "prices go stale at their max age, or at once if never fetched or dated in 
     try testing.expect(arePricesStale(fetched_at, fetched_at + max_age, max_age));
     try testing.expect(arePricesStale(0, fetched_at, max_age));
     try testing.expect(arePricesStale(fetched_at + 60, fetched_at, max_age));
+}
+
+test "an open client defers the price check without using it up" {
+    var check: PriceCheck = .{};
+    var inputs: PriceCheck.Inputs = .{ .has_eve_client = true, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 };
+    try testing.expect(!check.shouldFetch(inputs));
+    inputs.has_eve_client = false;
+    inputs.tick_start.ms += 1000;
+    try testing.expect(check.shouldFetch(inputs));
+}
+
+test "a check that finds fresh prices waits an hour before the next" {
+    const fetched_at = 1_700_000_000;
+    var check: PriceCheck = .{};
+    var inputs: PriceCheck.Inputs = .{ .has_eve_client = false, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = std.time.s_per_day, .fetched_at_seconds = fetched_at, .now_seconds = fetched_at + 60 };
+    try testing.expect(!check.shouldFetch(inputs));
+    inputs.now_seconds = fetched_at + std.time.s_per_day;
+    inputs.tick_start.ms += PRICE_CHECK_INTERVAL_MS - 1000;
+    try testing.expect(!check.shouldFetch(inputs));
+    inputs.tick_start.ms += 1000;
+    try testing.expect(check.shouldFetch(inputs));
+}
+
+test "prices set never to refresh are never fetched" {
+    var check: PriceCheck = .{};
+    try testing.expect(!check.shouldFetch(.{ .has_eve_client = false, .tick_start = .{ .ms = 10 * PRICE_CHECK_INTERVAL_MS }, .tick_interval_ms = 1000, .max_age_seconds = null, .fetched_at_seconds = 0, .now_seconds = 1_700_000_000 }));
 }

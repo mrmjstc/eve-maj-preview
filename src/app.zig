@@ -42,6 +42,7 @@ const panel_host = @import("panels/panel_host.zig");
 const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
+const delivery = @import("chatlog/delivery.zig");
 const runtime = @import("activity/runtime.zig");
 const ores = @import("activity/ores.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
@@ -67,8 +68,6 @@ const FORCED_SCAN_INTERVAL_MS: u64 = 1000;
 /// With nothing happening, the tick only keeps up with the forced scan.
 const IDLE_TICK_INTERVAL_MS: u32 = FORCED_SCAN_INTERVAL_MS;
 const TRAVEL_CHECK_INTERVAL_MS: u64 = 2000;
-/// How often the saved ore prices' age is checked; also how soon a failed refresh is tried again.
-const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 const PROFILE_NAME_BUFFER_SIZE = 256;
 /// Enough for a request finishing as the app exits, without holding exit up; past it, the process ends rather than returning.
 const DETACHED_EXIT_WAIT_MS = 2000;
@@ -160,12 +159,10 @@ pub const App = struct {
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
     last_wake: clock.Ticks = .{},
     last_travel_check: clock.Ticks = .{},
-    /// Zero until the first tick, so that tick checks at once.
-    last_price_check: clock.Ticks = .{},
+    price_check: ores.PriceCheck = .{},
     /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
-    /// What every client was last marked for the taskbar; null until the first tick and after Explorer restarts, which forgets the marks.
-    taskbar_marks: ?bool = null,
+    taskbar_marks: taskbar.Marks = .{},
 
     /// Takes ownership of `loaded`, which deinit frees.
     pub fn init(allocator: std.mem.Allocator, io: std.Io, instance: Instance, main_mailbox: mailbox_mod.Mailbox, loaded: Loaded) App {
@@ -240,8 +237,7 @@ pub const App = struct {
         self.persistent.exclusions.deinit();
         self.persistent.check_marks.deinit();
         self.persistent.auto_colors.deinit();
-        // Explorer would otherwise keep hiding the taskbar behind clients after the app has gone.
-        if (self.taskbar_marks == true) taskbar.markClients(self.persistent.roster.clients.items, .all, false);
+        self.taskbar_marks.clear(self.persistent.roster.clients.items);
         self.persistent.roster.deinit();
         self.scout.deinit();
         self.persistent.map_panel.deinit(self.allocator);
@@ -501,7 +497,7 @@ pub const App = struct {
         self.syncRoster(scout_result.windows);
         self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
         self.followNewClients();
-        self.syncTaskbarMarks();
+        self.taskbar_marks.sync(self.persistent.roster.clients.items, self.store.live.interaction.hide_taskbar_over_clients);
         if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
         self.clearLoggedOutMarks(scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
@@ -536,7 +532,7 @@ pub const App = struct {
         };
         var findings = monitor.drain();
         defer findings.deinit(self.allocator);
-        self.deliverChatlogFindings(&findings);
+        delivery.deliver(&findings, self.io, self.chatlogTargets());
     }
 
     /// On chatlog_findings: what the worker just found, shown now rather than on the next tick.
@@ -545,7 +541,7 @@ pub const App = struct {
         var findings = monitor.drain();
         defer findings.deinit(self.allocator);
         if (findings.isEmpty()) return;
-        self.deliverChatlogFindings(&findings);
+        delivery.deliver(&findings, self.io, self.chatlogTargets());
         self.updateAlertPanels(self.panelPresence());
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
         self.renderListWindow();
@@ -588,15 +584,17 @@ pub const App = struct {
         self.persistent.intel_panel.sync(context);
     }
 
-    /// Once the saved prices are older than ore_price_refresh allows, and only with no client open, so it never competes with the game.
     fn checkOrePrices(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
-        // Before the hourly gate, so prices gone stale meanwhile are fetched as soon as the last client closes.
-        if (scout_mod.anyEveClient(windows)) return;
-        if (!schedule.isDue(tick_start.elapsedSince(self.last_price_check), PRICE_CHECK_INTERVAL_MS, self.tick_interval_ms)) return;
-        self.last_price_check = tick_start;
-        const max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds() orelse return;
         const fetched_at_seconds = self.global_settings.ore_prices_fetched_at_seconds;
-        if (!ores.arePricesStale(fetched_at_seconds, std.Io.Timestamp.now(self.io, .real).toSeconds(), max_age_seconds)) return;
+        const should_fetch = self.price_check.shouldFetch(.{
+            .has_eve_client = scout_mod.anyEveClient(windows),
+            .tick_start = tick_start,
+            .tick_interval_ms = self.tick_interval_ms,
+            .max_age_seconds = self.global_settings.ore_price_refresh.maxAgeSeconds(),
+            .fetched_at_seconds = fetched_at_seconds,
+            .now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds(),
+        });
+        if (!should_fetch) return;
         if (self.persistent.ore_prices.fetch(self.io, .stale, self.mailbox())) {
             slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
@@ -676,48 +674,14 @@ pub const App = struct {
         return foreground.isOwn() or self.persistent.roster.contains(foreground);
     }
 
-    fn deliverChatlogFindings(self: *App, findings: *const chatlog.Findings) void {
-        const now_ms = clock.Ticks.now().ms;
-        for (findings.system_updates.items) |system_update| {
-            const client = self.persistent.roster.byName(system_update.character_name) orelse {
-                slog.debug("Dropped system update for '{s}': no window", .{system_update.character_name});
-                continue;
-            };
-            self.persistent.roster.updateSystem(client.window, system_update.system_name, system_update.event_timestamp, if (system_update.is_jump) now_ms else null) catch |err| {
-                slog.err("Failed to update system name for '{s}': {}", .{ system_update.character_name, err });
-            };
-        }
-
-        for (findings.notifications.items) |event| {
-            const client = self.persistent.roster.byName(event.character_name) orelse {
-                slog.debug("Dropped {s} notification for '{s}': no window", .{ @tagName(event.notification.notification_type), event.character_name });
-                continue;
-            };
-            self.notifier().notify(client.window, event.notification);
-        }
-
-        for (findings.intel_sightings.items) |sighting| {
-            if (sighting.is_pinned) {
-                const intel_settings = &self.store.live.intel;
-                self.persistent.intel.pin(sighting.system, sighting.message, sighting.is_clear, .{
-                    .shows_clear = intel_settings.show_clear,
-                    .lifetime_ms = intel_settings.shrinkMs(),
-                }, now_ms);
-            }
-            if (sighting.is_message_first) {
-                self.notifier().listIntel(sighting.system, sighting.message, sighting.is_clear);
-            }
-        }
-
-        const now_seconds = std.Io.Timestamp.now(self.io, .real).toSeconds();
-        for (findings.session_starts.items) |session_start| {
-            const window = self.scout.windowByName(session_start.character_name) orelse {
-                slog.debug("Dropped session start for '{s}': no window", .{session_start.character_name});
-                continue;
-            };
-            // The roster takes the backdated time from Scout on its next sync.
-            _ = self.scout.backdateLogin(window, session_start.started_at, now_seconds);
-        }
+    fn chatlogTargets(self: *App) delivery.Targets {
+        return .{
+            .roster = &self.persistent.roster,
+            .intel = &self.persistent.intel,
+            .intel_settings = &self.store.live.intel,
+            .notifier = self.notifier(),
+            .scout = &self.scout,
+        };
     }
 
     fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
@@ -984,18 +948,6 @@ pub const App = struct {
             }
         }
         self.persistent.auto_move.verify(live);
-    }
-
-    /// After the tick's sync: marks every client when the setting changed or Explorer restarted, else only those that joined.
-    fn syncTaskbarMarks(self: *App) void {
-        const should_hide = self.store.live.interaction.hide_taskbar_over_clients;
-        if (self.taskbar_marks == should_hide) {
-            if (should_hide) taskbar.markClients(self.persistent.roster.clients.items, .joined, true);
-            return;
-        }
-        // With nothing marked yet, unmarking would have nothing to undo.
-        if (self.taskbar_marks != null or should_hide) taskbar.markClients(self.persistent.roster.clients.items, .all, should_hide);
-        self.taskbar_marks = should_hide;
     }
 };
 

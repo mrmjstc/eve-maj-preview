@@ -24,6 +24,7 @@ test {
     _ = @import("clients/exclusions.zig");
     _ = @import("clients/roster.zig");
     _ = @import("clients/scout.zig");
+    _ = @import("clients/taskbar.zig");
     _ = @import("config.zig");
     _ = @import("config/activity.zig");
     _ = @import("config/behavior.zig");

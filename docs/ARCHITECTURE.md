@@ -207,7 +207,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
                                     mirror Scout's windows, read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
 6. followNewClients                 auto-move clients that joined or logged in, start new ones minimized, verify pending moves
-7. syncTaskbarMarks                 mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
+7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
 8. auto_colors.flush                save generated colours, once no client is left
 9. clearLoggedOutMarks              drop the cycle exclusions and check marks of clients that logged out
 10. dialog redraw                   after a login, logout or close, so the Characters tab is current
@@ -222,7 +222,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 19. redrawDialogIfThumbnailsMoved   while the dialog is open, so the Placement tab's map follows the thumbnails
 20. ListWindow.render               the client list, when shown
 21. AutoMinimizer.check             minimize idle clients on the roster
-22. chatlog.Monitor.update + drain  findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 23. MapPanel.update                 take new feed snapshots, render the map
 24. updateAlertPanels               History and Intel panels, after the chatlog so they list this tick's alerts
 25. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
@@ -497,7 +497,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 
 `chatlog.zig` (`chatlog.Monitor`) finds and follows the logs and owns the queues; `chatlog/interpret.zig` works out what each line means. Worker loop: `processCommands` → `pollLogFiles` → `rescanForNewLogs` → wait `poll_interval_ms` on a `std.Io.Event` the main thread sets to hand it a command.
 
-- **Main side:** the two threads talk only through the queues in `chatlog/queue.zig`. `update()` queues add, remove and resolve-ID commands; `drain()` returns `Findings`, which `App.deliverChatlogFindings` routes to `Roster`, `Intel`, `Notifier` and `Scout`. The monitor never touches them.
+- **Main side:** the two threads talk only through the queues in `chatlog/queue.zig`. `update()` queues add, remove and resolve-ID commands; `drain()` returns `Findings`, which `chatlog/delivery.zig`'s `deliver` routes to `Roster`, `Intel`, `Notifier` and `Scout`, which App passes in as `Targets`. The monitor never touches them.
 - **Finding and reading logs:**
   - `chatlog/discovery.zig` (`LogFinder`): finds a character's newest chatlog and gamelog, and its other chat channels' logs, among possibly tens of thousands of files.
     - By cached ID it matches file names (`*_<id>.txt`); without one it reads the `Listener:` headers of the newest 64 files. Which files win is `log_choice.zig`'s (pure, tested).
@@ -519,7 +519,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.
   - `resources.zig` samples CPU, RAM and VRAM per client process through `platform/process_usage.zig`; `ping.zig` finds each client's game server through `platform/tcp_connections.zig` and pings it with `platform/icmp_echo.zig`'s echoes, polled each tick. Both follow `store.live`, so they preview before Save, and write onto the roster client's `stats` (`activity/stats.zig`) through `Roster.updateStats`.
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
-  - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread. It runs for Fetch Prices, or when `App.checkOrePrices` finds the saved ones older than `ore_price_refresh` allows; that check runs hourly, and only with no EVE client open.
+  - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread. It runs for Fetch Prices, or when `ores.zig`'s `PriceCheck` (pure, tested) finds the saved ones older than `ore_price_refresh` allows; that check runs hourly, and only with no EVE client open.
 
 ## Notifications
 

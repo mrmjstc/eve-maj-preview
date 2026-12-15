@@ -299,7 +299,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         else => {
             if (app.tray_icon) |*icon| {
                 if (icon.impl.handleTaskbarCreated(msg)) {
-                    app.taskbar_marks = null;
+                    app.taskbar_marks.forget();
                     return 0;
                 }
             }
