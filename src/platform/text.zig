@@ -3,7 +3,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const fonts = @import("fonts.zig");
 
-
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/text.zig"),
     .linux => @import("linux/text.zig"),
