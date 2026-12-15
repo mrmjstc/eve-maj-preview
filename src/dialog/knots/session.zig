@@ -57,7 +57,7 @@ pub const Session = struct {
         return self.appHost().notifier();
     }
 
-    /// Where commands are posted; null until main.zig creates the main loop's window.
+    /// Where commands are posted; null until main_windows.zig creates the main loop's window.
     pub fn mailbox(self: *const Session) ?mailbox_mod.Mailbox {
         return self.appHost().mailbox();
     }

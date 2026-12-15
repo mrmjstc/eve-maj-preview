@@ -40,7 +40,7 @@ SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux"}
 # §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
-OS_ROOT_FILES = {"main.zig", "main_linux.zig", "tests.zig"}
+OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "tests.zig"}
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
@@ -58,7 +58,7 @@ DEPRECATED_STD = {
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
                      "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
 # §4: the roots, which route std.log into the log file.
-ROOT_FILES = {"main.zig", "main_linux.zig"}
+ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
 # §6: read from the installed std by main; see std_deprecations.
 STD_DEPRECATIONS = {}

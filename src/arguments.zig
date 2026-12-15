@@ -1,4 +1,4 @@
-//! The command line, parsed once into what main.zig acts on; no I/O.
+//! The command line, parsed once into what main_windows.zig acts on; no I/O.
 const std = @import("std");
 
 /// What update/install.zig starts the new copy with.

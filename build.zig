@@ -34,7 +34,7 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{
         .name = "eve-maj-preview",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
+            .root_source_file = b.path("src/main_windows.zig"),
             .target = target,
             .optimize = optimize,
         }),

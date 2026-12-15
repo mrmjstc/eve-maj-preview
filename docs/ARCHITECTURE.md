@@ -4,10 +4,11 @@ How `src/` fits together. For related docs, see [CONFIGURATION.md](CONFIGURATION
 
 ## Structure
 
-One process. `main.zig` starts it on Windows and `main_linux.zig` on Linux, `App` owns everything long-lived and runs it from the main thread's loop and tick, and each feature sits in its own folder under `src/`. Imports point down:
+One process. `main_windows.zig` starts it on Windows and `main_linux.zig` on Linux, `App` owns everything long-lived and runs it from the main thread's loop and tick, and each feature sits in its own folder under `src/`. Imports point down:
 
 ```
-main.zig, main_linux.zig  process setup, single instance, main loop
+main_windows.zig,         process setup, single instance, main loop
+main_linux.zig
    │
    ▼
 app.zig (App)             owns every subsystem; runs the tick
@@ -32,14 +33,14 @@ util/, log.zig            shared helpers, the log
 
 ## Overview
 
-- One executable, `eve-maj-preview.exe` (`src/main.zig`), built for the Windows subsystem. A console opens only when the log level is `debug`.
+- One executable, `eve-maj-preview.exe` (`src/main_windows.zig`), built for the Windows subsystem. A console opens only when the log level is `debug`.
 - The configuration window runs in-process on the main thread using `knots` and Vulkan. `zig build config` launches the app with `--config`.
 - `zig build test` runs `src/tests.zig` (Debug build), which imports every tested module. `zig build check` type-checks the app without emitting a binary; ZLS runs it on save. End-to-end and performance tests live in their own repo, eve-maj-preview-testing.
 - `knots` is vendored in `deps/knots/`. Local changes are marked `EVE-Maj patch` and listed in `deps/knots/PATCHES.md`.
 
 ## Files on disk
 
-All paths are relative to the app's folder, which each entry point makes the working directory at startup: the exe folder on Windows (`main.zig`), and on Linux `$XDG_CONFIG_HOME/eve-maj-preview`, by default `~/.config/eve-maj-preview` (`main_linux.zig`, `platform/linux/settings_folder.zig`). On its first start there, `config/files.zig`'s `moveAppFolders` moves in the `profiles/`, `data/` and `logs/` that earlier Linux builds kept beside the exe; if the profiles won't move, the app runs from the exe folder.
+All paths are relative to the app's folder, which each entry point makes the working directory at startup: the exe folder on Windows (`main_windows.zig`), and on Linux `$XDG_CONFIG_HOME/eve-maj-preview`, by default `~/.config/eve-maj-preview` (`main_linux.zig`, `platform/linux/settings_folder.zig`). On its first start there, `config/files.zig`'s `moveAppFolders` moves in the `profiles/`, `data/` and `logs/` that earlier Linux builds kept beside the exe; if the profiles won't move, the app runs from the exe folder.
 
 | Path | Contents | Owner |
 |---|---|---|
@@ -59,7 +60,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 - Every save writes `<file>.<hex>.tmp` and renames it over the file (`util/atomic_file.zig`), so a crash mid-save never leaves a half-written file.
 - Also at startup, once this is the only instance, `sweepTempFiles` deletes `.tmp` files a killed process left behind in `profiles/`, `data/` and `data/portraits/`.
 
-## Startup and teardown (`main.zig`)
+## Startup and teardown (`main_windows.zig`)
 
 ### Startup sequence
 
@@ -91,7 +92,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 ### Teardown sequence
 
-`main.zig`'s `defer`s run in reverse order of registration:
+`main_windows.zig`'s `defer`s run in reverse order of registration:
 
 1. **Process-wide services:** Uninstall the focus grant, shut down the sound and TTS workers, then wait for one-shot threads (see [Worker lifecycles and limits](#worker-lifecycles-and-limits)).
 2. **Dialog host:** `knots_host.deinit` runs before `App.deinit`, while the store it edits still lives.
@@ -140,7 +141,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 ## Main thread messages (`platform/windows/messages.zig`)
 
-`timerWindowProc` (`main.zig`) is the central dispatcher. `platform/windows/messages.zig` defines the app's own `WM_*` messages and checks they're unique, so `platform/windows/win32.zig` keeps only Windows' own.
+`timerWindowProc` (`main_windows.zig`) is the central dispatcher. `platform/windows/messages.zig` defines the app's own `WM_*` messages and checks they're unique, so `platform/windows/win32.zig` keeps only Windows' own.
 
 Other threads wake the main thread with an `events.AppEvent` (`events.zig`), posted through a `platform/mailbox.zig` `Mailbox`, which also runs the main loop's timers (`events.Timer`). On Windows (`windows/mailbox.zig`) that's one `WM_MAILBOX` message carrying the event's kind and a small payload, never a pointer. The timer window turns that message, or a timer's, into a `mailbox.Delivery`, `AppEvent.fromDelivery` checks it, and `App.handleEvent` runs it, as it does on Linux. On Linux, `platform/linux/event_loop.zig`'s `EventLoop` stands in for the message loop: posts cross a non-blocking pipe as 16-byte records, its own table keeps the timers, and `wait` polls the pipe and the fds it's given: the X server's connection, and the configuration window's while it's open.
 
@@ -167,7 +168,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 ## The tick (`App.tick`)
 
 Driven by `WM_TIMER` at `timer.scan_interval_ms` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
-- **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop (`main.zig`, through `control/windows/waking_messages.zig`), though not the cursor moving (`App.wakeForPointerMove`) over the Client List or the History, Intel or Map panels. On Linux, `main_linux.zig` does the same for X input through `control/x11/waking_events.zig` and for every mailbox post; the StatusNotifierItem tray's clicks, which arrive over D-Bus, wake it themselves. With no clients open, waking alone doesn't speed it up. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
+- **What starts the fast tick (`App.wake`):** input, hotkeys and the app's own messages, seen in the message loop (`main_windows.zig`, through `control/windows/waking_messages.zig`), though not the cursor moving (`App.wakeForPointerMove`) over the Client List or the History, Intel or Map panels. On Linux, `main_linux.zig` does the same for X input through `control/x11/waking_events.zig` and for every mailbox post; the StatusNotifierItem tray's clicks, which arrive over D-Bus, wake it themselves. With no clients open, waking alone doesn't speed it up. Also the foreground hook, `WM_COPYDATA`, Scout's rename, minimize and destroy hooks, and a tick that finds a client joining, leaving or logging in or out.
 - **What keeps it fast (`App.isBusy`):** the dialog, a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.
 
 Work that runs less often than every tick (every 2 s, every 15 min, ...) is timed by `util/schedule.zig`. Each interval is measured from the start of the tick that ran it, and the work runs on whichever tick lands nearest the due time rather than the first one past it. Timer ticks often arrive a few ms early, which would otherwise push the work back a whole tick.
@@ -211,7 +212,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 
 | Thread | Module | Talks to main via |
 |---|---|---|
-| Main | `main.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
+| Main | `main_windows.zig` (message loop, window procs, WinEvent hooks, tick, config window) | — |
 | Hotkey hooks | `hotkeys/windows/hook_thread.zig` (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`, time-critical priority) | Posts `hotkey` and `key_captured` events; main changes bindings through `hook_thread.call`. |
 | Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `chatlog_findings` event once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig`, speaking through `platform/speech.zig` (STA COM and SAPI on Windows, speech-dispatcher on Linux) | Fire-and-forget command queue (`notifications/worker.zig`). |
@@ -586,7 +587,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 | Module | Role |
 |---|---|
-| `arguments.zig` | *(pure)* The command line, parsed once into what `main.zig` acts on. |
+| `arguments.zig` | *(pure)* The command line, parsed once into what `main_windows.zig` acts on. |
 | `log.zig` | Buffered rotating file log, `Scoped(name)`, and the debug console through `platform/debug_console.zig`: a console Windows allocates (`windows/debug_console.zig`), or on Linux a terminal window reading a named pipe (`linux/debug_terminal.zig`), unless the app was started from a terminal. The backends never log, as they run under the log's lock. |
 | `platform/windows/crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
 | `palette.zig` | The app's colours, sizes and fonts; the GDI panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
@@ -635,7 +636,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `platform/linux/wine_documents.zig` | Where EVE under Wine or Proton logs: the Documents in `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, or `~/.wine`, whichever has `EVE/logs`, under whichever Windows user it's in; `findForProcess` reads a running client's prefix from its `/proc` environment, which `App.followClientLogFolders` uses while a log folder is missing. |
 | `platform/linux/dbus.zig`, `session_bus.zig` | libdbus's declarations, and `Bus`: the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop, with blocking calls under a 2 s timeout, signals offered to each `listen` handler, objects served through `serve`, and `Writer`/`Reader` for a message's values. |
 | `platform/linux/freetype.zig`, `freetype_font.zig` | FreeType's declarations, and `Font`: one of the bundled fonts at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas, as GDI text does on Windows. |
-| `main_linux.zig` | The Linux build's entry point (`zig build linux`, built on Linux, as it links libX11; `zig build check -Dtarget=x86_64-linux-gnu` type-checks it anywhere). It parses the command line as `main.zig` does and claims the single instance through `x11/single_instance.zig`, an X selection the server frees if the app dies; a later launch leaves its `--protocol` URL, or `evemajpreview://config`, on the instance's window for `protocol/run.zig` to run, and exits. It loads the settings and the profile, opens the configuration window on `--config` or a first run, checks for and installs updates before starting the App as `main.zig` does, splash included (`--after-update` polls the selection until the replaced copy lets go), and runs `App` on the `EventLoop`, which also watches the session bus (`linux/session_bus.zig`), handing X events to the scout, the window manager, the monitor list (`x11/displays.zig`), the key grabs, the thumbnail set (`handleNativeEvent`, which feeds the live previews and passes input to `control/thumbnail_input.zig`), the panels (`panel_window.handleXEvent`, and `handleTimer` for their timers), the region select's window (`region_window.handleXEvent`), the tray icon, the clipboard (`x11/clipboard.zig`), the configuration window's timers (`dialog_window.handleTimer`) and the foreground (`x11/foreground_watch.handleXEvent` on `_NET_ACTIVE_WINDOW`); its loop's turn is `MainLoop.turn`, which the configuration window's wait also runs; SIGINT and SIGTERM end the loop, so App tears down. What's Windows' alone so far is skipped on Linux by a compile-time OS check where it's called: CPU Priority and the taskbar marks, whose settings the configuration window hides there. |
+| `main_linux.zig` | The Linux build's entry point (`zig build linux`, built on Linux, as it links libX11; `zig build check -Dtarget=x86_64-linux-gnu` type-checks it anywhere). It parses the command line as `main_windows.zig` does and claims the single instance through `x11/single_instance.zig`, an X selection the server frees if the app dies; a later launch leaves its `--protocol` URL, or `evemajpreview://config`, on the instance's window for `protocol/run.zig` to run, and exits. It loads the settings and the profile, opens the configuration window on `--config` or a first run, checks for and installs updates before starting the App as `main_windows.zig` does, splash included (`--after-update` polls the selection until the replaced copy lets go), and runs `App` on the `EventLoop`, which also watches the session bus (`linux/session_bus.zig`), handing X events to the scout, the window manager, the monitor list (`x11/displays.zig`), the key grabs, the thumbnail set (`handleNativeEvent`, which feeds the live previews and passes input to `control/thumbnail_input.zig`), the panels (`panel_window.handleXEvent`, and `handleTimer` for their timers), the region select's window (`region_window.handleXEvent`), the tray icon, the clipboard (`x11/clipboard.zig`), the configuration window's timers (`dialog_window.handleTimer`) and the foreground (`x11/foreground_watch.handleXEvent` on `_NET_ACTIVE_WINDOW`); its loop's turn is `MainLoop.turn`, which the configuration window's wait also runs; SIGINT and SIGTERM end the loop, so App tears down. What's Windows' alone so far is skipped on Linux by a compile-time OS check where it's called: CPU Priority and the taskbar marks, whose settings the configuration window hides there. |
 | `util/` | Small shared helpers. Threads: spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`). Files: crash-safe writes (`atomic_file.zig`). Drawing: pixel buffers (`pixel_buffer.zig`, `rgba.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`). Text: strings, number format, UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`). Time: tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`). |
 
 ### Updates (`update/`)

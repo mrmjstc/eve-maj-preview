@@ -40,7 +40,7 @@ test "input and app messages wake the tick, but timers and paints don't" {
     try testing.expect(!isWaking(win32.WM_APP_LAST + 1));
 }
 
-test "every pointer move also wakes the tick, as main.zig's message loop relies on" {
+test "every pointer move also wakes the tick, as main_windows.zig's message loop relies on" {
     for (0..win32.WM_APP_LAST + 1) |msg| {
         if (isPointerMove(@intCast(msg))) try testing.expect(isWaking(@intCast(msg)));
     }
