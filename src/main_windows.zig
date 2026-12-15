@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
 const win32 = @import("platform/windows/win32.zig");
+const handles = @import("platform/windows/handles.zig");
 const clock = @import("platform/clock.zig");
 const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
@@ -145,7 +146,7 @@ fn mainImpl(init: std.process.Init) !void {
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
         if (waking_messages.isPointerMove(msg.message)) {
-            app.wakeForPointerMove(if (msg.hwnd) |hwnd| .fromHwnd(hwnd) else null);
+            app.wakeForPointerMove(if (msg.hwnd) |hwnd| handles.ownWindowOf(hwnd) else null);
         } else if (waking_messages.isWaking(msg.message)) {
             app.wake();
         }
@@ -270,9 +271,9 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
             return 0;
         },
         win32.WM_HOTKEY => {
-            // Any process can post here; an id out of range is none of ours.
-            // Only focus_grant's conduit registers one; the hooks post presses as hotkey events.
+            // Any process can post here, so an id out of range is none of ours.
             const id = std.math.cast(c_int, wParam) orelse return 0;
+            // Only focus_grant's conduit registers one; the hooks post presses as hotkey events.
             _ = focus_grant.handleWmHotkey(id);
             return 0;
         },

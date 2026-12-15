@@ -10,11 +10,9 @@ const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
-const fonts = @import("../fonts.zig");
 const mailbox_mod = @import("../mailbox.zig");
 const pointer_capture = @import("../pointer_capture.zig");
 const cursor = @import("../cursor.zig");
-const text = @import("../text.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -66,19 +64,14 @@ const Entry = struct {
 
 pub const PanelWindow = struct {
     window: ArgbWindow,
-    allocator: std.mem.Allocator,
     /// Borrowed from a PanelClass, which is static; attachOwner finds the class's handler by it.
     class_name: [*:0]const u8,
     is_topmost: bool,
-    font: text.CachedFont = .{},
-    /// A smaller font for headers and secondary text; ensureSmallFont makes it.
-    small_font: text.CachedFont = .{},
     bitmap: ?OverlayBitmap = null,
     /// The window's width; -1 forces a resize on the first frame.
     width: i32 = -1,
     /// The window's height; like `width`.
     height: i32 = -1,
-    last_signature: ?u64 = null,
     /// Where the settings last put the panel, so a drag isn't undone by followPosition until the settings change.
     placed: geometry.Point = .{ .x = 0, .y = 0 },
     /// The last opacity shown, so it's only set again when it changes.
@@ -88,16 +81,16 @@ pub const PanelWindow = struct {
     /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
     settled: ?geometry.Size = null,
 
-    pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+    pub fn init(instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .popup);
         ceiling.keepClear(connection, window.window);
-        return .{ .window = window, .allocator = allocator, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
+        return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
     /// The window manager's, without its frame; `client_rect` is the whole window.
-    pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+    pub fn initNative(instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const width = client_rect.width();
@@ -112,7 +105,6 @@ pub const PanelWindow = struct {
         if (xlib.XSetWMProtocols(connection.display, window.window, &protocols, protocols.len) == 0) return error.SetProtocolsFailed;
         var panel: PanelWindow = .{
             .window = window,
-            .allocator = allocator,
             .class_name = class_name,
             .is_topmost = is_topmost,
             .placed = client_rect.topLeft(),
@@ -204,8 +196,6 @@ pub const PanelWindow = struct {
     pub fn deinit(self: *PanelWindow) void {
         unregister(self.window.window);
         if (self.bitmap) |*bitmap| bitmap.deinit();
-        self.font.deinit(self.allocator);
-        self.small_font.deinit(self.allocator);
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.window.window);
         self.window.deinit(connection);
@@ -258,34 +248,7 @@ pub const PanelWindow = struct {
         _ = xlib.XRaiseWindow(connection.display, self.window.window);
     }
 
-    pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.font.ensure(self.allocator, context, name, size, weight);
-    }
-
-    pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.small_font.ensure(self.allocator, context, name, size, weight);
-    }
-
-    pub fn isUnchanged(self: *PanelWindow, signature: u64) bool {
-        if (self.bitmap == null or self.last_signature != signature) return false;
-        self.show();
-        return true;
-    }
-
-    pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        const bitmap = try self.sizeFrame(width, height);
-        bitmap.clear();
-        return bitmap;
-    }
-
-    pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
-        const bitmap = try self.sizeFrame(width, height);
-        bitmap.fill(argb);
-        return bitmap;
-    }
-
-    pub fn present(self: *PanelWindow, opacity: u8, signature: u64) void {
-        self.last_signature = signature;
+    pub fn present(self: *PanelWindow, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         if (self.opacity != opacity) {
             self.opacity = opacity;
@@ -310,11 +273,6 @@ pub const PanelWindow = struct {
         };
     }
 
-    pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
-        const rect = self.bounds() orelse return null;
-        return rect.topLeft();
-    }
-
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
         return .fromInt(self.window.window);
     }
@@ -329,8 +287,8 @@ pub const PanelWindow = struct {
     }
 
     pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
-        const top_left = self.topLeft() orelse return screen;
-        return .{ .x = screen.x - top_left.x, .y = screen.y - top_left.y };
+        const rect = self.bounds() orelse return screen;
+        return .{ .x = screen.x - rect.left, .y = screen.y - rect.top };
     }
 
     /// X reports every leave anyway, as the window asks for LeaveNotify.
@@ -368,7 +326,7 @@ pub const PanelWindow = struct {
     }
 
     /// A managed window stays shown while minimized, as mapping it again would restore it.
-    fn show(self: *PanelWindow) void {
+    pub fn show(self: *PanelWindow) void {
         if (self.is_shown) return;
         self.is_shown = true;
         const connection = connection_mod.current() orelse return;
@@ -379,7 +337,7 @@ pub const PanelWindow = struct {
     }
 
     /// A managed window keeps the size its owner tracks from resized events.
-    fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
+    pub fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         if (self.kind == .popup and (width != self.width or height != self.height)) {
             const connection = connection_mod.current() orelse return error.MissingConnection;
             _ = xlib.XResizeWindow(connection.display, self.window.window, @intCast(@max(width, 1)), @intCast(@max(height, 1)));

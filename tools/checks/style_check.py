@@ -935,9 +935,6 @@ def check_platform(s):
                 target = os.path.normpath(os.path.join(os.path.dirname(s.path), m.group(1))).replace(os.sep, "/")
                 if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
                     s.add(i, "backend-import", f"reach {target} through its platform/ facade")
-        for i, code in enumerate(s.codes):
-            if re.search(r"\.toHwnd\(\)", code):
-                s.add(i, "window-id-hwnd", "ask WindowId itself, so the Win32 call sits in its Windows backend")
     for i, code in enumerate(s.codes):
         if "builtin.os.tag" not in code:
             continue
@@ -960,6 +957,9 @@ def check_platform(s):
                 s.add(i, "facade-reexport", "wrap the backend's declaration: a type as a struct holding `impl: impl.X` whose methods forward, a function as one that forwards, so the facade carries the API and its docs")
     if re.fullmatch(r"platform/[^/]+\.zig", s.path):
         for i, code in enumerate(s.codes):
+            # A facade compiles on every OS, so it reaches a backend only through its selector.
+            if "@import(" in code and re.search(r'@import\("(?:windows|x11|linux)/', s.lines[i]) and not re.match(r"\.\w+\s*=>", code.strip()):
+                s.add(i, "facade-backend-import", "import the backend only in the facade's selector; a conversion to one OS's handle lives in that backend")
             if re.search(r"\b(?:win32\.[A-Z]\w*|xlib\.X\w*)\(", code):
                 s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
 

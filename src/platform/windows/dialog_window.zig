@@ -1,5 +1,6 @@
 //! Windows' side of the configuration window: knots' window subclassed so the host sees its messages first, placed as it's created, and styled, stacked and timed through Win32.
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
@@ -92,7 +93,7 @@ pub const DialogWindow = struct {
     }
 
     pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
-        return .fromOptionalHwnd(self.hwnd);
+        return handles.optionalWindowIdOf(self.hwnd);
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {
@@ -128,7 +129,7 @@ pub const DialogWindow = struct {
         const dpi = win32.GetDpiForWindow(hwnd);
         const scale = geometry.dpiToScale(if (dpi == 0) geometry.DEFAULT_DPI else dpi);
         const width = rect.width() + geometry.scalePixels(change, scale);
-        const monitor = monitor_id.MonitorId.forWindow(.fromHwnd(hwnd));
+        const monitor = monitor_id.MonitorId.forWindow(handles.windowIdOf(hwnd));
         const bounds = (if (monitor) |found| found.rect() else null) orelse rect;
         const x = @max(bounds.left, @min(rect.left, bounds.right - width));
         _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, rect.height(), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
@@ -214,8 +215,8 @@ fn setIcon(hwnd: win32.HWND) void {
         slog.warn("Failed to load the app icon for the configuration window", .{});
         return;
     };
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, @bitCast(@intFromPtr(icon)));
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, @bitCast(@intFromPtr(icon)));
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.ptrToLparam(icon));
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.ptrToLparam(icon));
 }
 
 /// Every attribute set here is a DWORD-sized BOOL or COLORREF.

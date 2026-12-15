@@ -1,7 +1,5 @@
 //! A display as shared code holds it, an HMONITOR on Windows and an X11 monitor on Linux, and what shared code asks of it.
-const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("windows/win32.zig");
 const window_id = @import("window_id.zig");
 const geometry = @import("../util/geometry.zig");
 
@@ -21,19 +19,6 @@ pub const VIRTUALIZES_DPI: bool = impl.VIRTUALIZES_DPI;
 /// A plain value, so it compares, hashes and copies like an integer; on X11, XRandR's name atom for it.
 pub const MonitorId = enum(usize) {
     _,
-
-    pub fn fromHmonitor(monitor: win32.HMONITOR) MonitorId {
-        return @fromBackingInt(@intFromPtr(monitor));
-    }
-
-    pub fn fromOptionalHmonitor(monitor: ?win32.HMONITOR) ?MonitorId {
-        return fromHmonitor(monitor orelse return null);
-    }
-
-    /// `self` must have come from fromHmonitor.
-    pub fn toHmonitor(self: MonitorId) win32.HMONITOR {
-        return @ptrFromInt(@backingInt(self));
-    }
 
     pub fn fromInt(value: usize) MonitorId {
         return @fromBackingInt(value);
@@ -88,9 +73,3 @@ pub const MonitorId = enum(usize) {
         return impl.dpi(self);
     }
 };
-
-test "a monitor ID round-trips through its HMONITOR" {
-    const monitor: win32.HMONITOR = @ptrFromInt(0x2340);
-    try std.testing.expectEqual(monitor, MonitorId.fromHmonitor(monitor).toHmonitor());
-    try std.testing.expectEqual(null, MonitorId.fromOptionalHmonitor(null));
-}

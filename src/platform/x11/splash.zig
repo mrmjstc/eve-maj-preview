@@ -6,40 +6,26 @@ const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
 const app_mark = @import("../../app_mark.zig");
 const geometry = @import("../../util/geometry.zig");
-const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
 const Connection = connection_mod.Connection;
-const slog = log.Scoped("splash");
 
 const MARK_SIZE = app_mark.SPLASH_SIZE;
 
 /// Null while the splash isn't showing.
 var g_window: ?ArgbWindow = null;
-/// How many rows, from the bottom, the mark was last drawn in colour; showProgress redraws only when it changes.
-var g_coloured_rows: u32 = 0;
 /// Static, as it's too large for the stack.
 var g_mark: app_mark.SplashMark = undefined;
 
-pub fn show() void {
-    const connection = connection_mod.current() orelse return;
-    g_coloured_rows = 0;
-    g_window = createWindow(connection) catch |err| {
-        slog.warn("Failed to show the splash screen: {}", .{err});
-        return;
-    };
+pub fn show() !void {
+    const connection = connection_mod.current() orelse return error.MissingConnection;
+    g_window = try createWindow(connection);
 }
 
-pub fn showProgress(fraction: f32) void {
+pub fn showProgress(coloured_rows: u32) !void {
     const window = g_window orelse return;
     const connection = connection_mod.current() orelse return;
-    const coloured_rows = app_mark.splashColouredRows(fraction);
-    if (coloured_rows == g_coloured_rows) return;
-    present(connection, window, coloured_rows) catch |err| {
-        slog.warn("Failed to show the update's progress on the splash screen: {}", .{err});
-        return;
-    };
-    g_coloured_rows = coloured_rows;
+    try present(connection, window, coloured_rows);
 }
 
 pub fn close() void {
@@ -66,7 +52,7 @@ fn createWindow(connection: *const Connection) !ArgbWindow {
     _ = xlib.XMapRaised(connection.display, window.window);
     // An override-redirect window is mapped once the server has the request, and pixels put before then are lost.
     _ = xlib.XSync(connection.display, 0);
-    try present(connection, window, g_coloured_rows);
+    try present(connection, window, 0);
     return window;
 }
 

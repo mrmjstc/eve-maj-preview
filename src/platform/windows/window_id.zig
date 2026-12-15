@@ -1,5 +1,6 @@
 //! WindowId's questions and requests, answered by Win32.
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -10,39 +11,39 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("window_id");
 
 pub fn exists(window: WindowId) bool {
-    return win32.isWindow(window.toHwnd());
+    return win32.isWindow(handles.hwndOf(window));
 }
 
 pub fn isMinimized(window: WindowId) bool {
-    return win32.isWindowIconic(window.toHwnd());
+    return win32.isWindowIconic(handles.hwndOf(window));
 }
 
 pub fn isMaximized(window: WindowId) bool {
-    return win32.isWindowZoomed(window.toHwnd());
+    return win32.isWindowZoomed(handles.hwndOf(window));
 }
 
 pub fn frameRect(window: WindowId) ?geometry.Rect {
     var rect: geometry.Rect = undefined;
-    if (!win32.toBool(win32.GetWindowRect(window.toHwnd(), &rect))) return null;
+    if (!win32.toBool(win32.GetWindowRect(handles.hwndOf(window), &rect))) return null;
     return rect;
 }
 
 pub fn clientSize(window: WindowId) ?geometry.Size {
     var rect: geometry.Rect = undefined;
-    if (!win32.toBool(win32.GetClientRect(window.toHwnd(), &rect))) return null;
+    if (!win32.toBool(win32.GetClientRect(handles.hwndOf(window), &rect))) return null;
     return rect.size();
 }
 
 pub fn requestClose(window: WindowId) !void {
-    if (!win32.toBool(win32.PostMessageA(window.toHwnd(), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
+    if (!win32.toBool(win32.PostMessageA(handles.hwndOf(window), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
 }
 
 pub fn minimize(window: WindowId, transition: Transition) !void {
-    show(window.toHwnd(), win32.SW_FORCEMINIMIZE, transition);
+    show(handles.hwndOf(window), win32.SW_FORCEMINIMIZE, transition);
 }
 
 pub fn restore(window: WindowId, transition: Transition) !void {
-    const hwnd = window.toHwnd();
+    const hwnd = handles.hwndOf(window);
     const placement = try placementOf(hwnd);
     const is_minimized = placement.showCmd == win32.SW_SHOWMINIMIZED;
     if (is_minimized or placement.showCmd == win32.SW_SHOWMAXIMIZED) show(hwnd, win32.SW_RESTORE, transition);
@@ -52,11 +53,11 @@ pub fn restore(window: WindowId, transition: Transition) !void {
 
 pub fn moveTo(window: WindowId, top_left: geometry.Point) !void {
     const flags = win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
-    if (!win32.toBool(win32.SetWindowPos(window.toHwnd(), win32.HWND_NOTOPMOST, top_left.x, top_left.y, 0, 0, flags))) return error.MoveFailed;
+    if (!win32.toBool(win32.SetWindowPos(handles.hwndOf(window), win32.HWND_NOTOPMOST, top_left.x, top_left.y, 0, 0, flags))) return error.MoveFailed;
 }
 
 pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {
-    const hwnd = window.toHwnd();
+    const hwnd = handles.hwndOf(window);
     if (!win32.isWindow(hwnd)) return error.MissingWindow;
     const was_minimized = (try placementOf(hwnd)).showCmd == win32.SW_SHOWMINIMIZED;
     focus_grant.forceSetForegroundWindow(hwnd, .{ .locks = options.locks });
@@ -65,23 +66,23 @@ pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {
 }
 
 pub fn takeForeground(window: WindowId) !void {
-    if (!focus_grant.setForegroundWindow(window.toHwnd())) return error.ForegroundRefused;
+    if (!focus_grant.setForegroundWindow(handles.hwndOf(window))) return error.ForegroundRefused;
 }
 
 pub fn isOwn(window: WindowId) bool {
-    return win32.isOwnProcessWindow(window.toHwnd());
+    return win32.isOwnProcessWindow(handles.hwndOf(window));
 }
 
 pub fn isDesktopShell(window: WindowId) bool {
-    return win32.isDesktopShellWindow(window.toHwnd());
+    return win32.isDesktopShellWindow(handles.hwndOf(window));
 }
 
 pub fn foreground() ?WindowId {
-    return .fromOptionalHwnd(win32.GetForegroundWindow());
+    return handles.optionalWindowIdOf(win32.GetForegroundWindow());
 }
 
 pub fn isTopmostApp(window: WindowId) bool {
-    const hwnd = window.toHwnd();
+    const hwnd = handles.hwndOf(window);
     const ex_style = win32.GetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE);
     return ex_style & win32.WS_EX_TOPMOST != 0 and !win32.isExplorerOwned(hwnd);
 }
@@ -91,7 +92,7 @@ pub fn unlockForeground() void {
 }
 
 pub fn trackPointerLeave(own: window_id.OwnWindow) bool {
-    return win32.trackMouseLeave(own.toHwnd());
+    return win32.trackMouseLeave(handles.hwndOf(own.windowId()));
 }
 
 fn placementOf(hwnd: win32.HWND) !win32.WINDOWPLACEMENT {

@@ -1,7 +1,5 @@
 //! Windows as shared code holds them, an HWND on Windows and an X11 Window on Linux, and what shared code asks of them.
-const std = @import("std");
 const builtin = @import("builtin");
-const win32 = @import("windows/win32.zig");
 const geometry = @import("../util/geometry.zig");
 
 const impl = switch (builtin.os.tag) {
@@ -27,19 +25,6 @@ pub const ActivateOptions = struct {
 /// A top-level window, usually another app's: a plain value that compares, hashes and copies like an integer, never 0 for a real window.
 pub const WindowId = enum(usize) {
     _,
-
-    pub fn fromHwnd(hwnd: win32.HWND) WindowId {
-        return @fromBackingInt(@intFromPtr(hwnd));
-    }
-
-    pub fn fromOptionalHwnd(hwnd: ?win32.HWND) ?WindowId {
-        return fromHwnd(hwnd orelse return null);
-    }
-
-    /// `self` must have come from fromHwnd.
-    pub fn toHwnd(self: WindowId) win32.HWND {
-        return @ptrFromInt(@backingInt(self));
-    }
 
     pub fn fromInt(value: usize) WindowId {
         return @fromBackingInt(value);
@@ -133,15 +118,6 @@ pub const WindowId = enum(usize) {
 pub const OwnWindow = enum(usize) {
     _,
 
-    pub fn fromHwnd(hwnd: win32.HWND) OwnWindow {
-        return @fromBackingInt(@intFromPtr(hwnd));
-    }
-
-    /// `self` must have come from fromHwnd.
-    pub fn toHwnd(self: OwnWindow) win32.HWND {
-        return @ptrFromInt(@backingInt(self));
-    }
-
     pub fn fromInt(value: usize) OwnWindow {
         return @fromBackingInt(value);
     }
@@ -164,18 +140,4 @@ pub const OwnWindow = enum(usize) {
 /// Lifts the foreground lock ActivateOptions.locks took, which Windows keeps when focus leaves EVE other than by a click or Alt; nothing on X11.
 pub fn unlockForeground() void {
     impl.unlockForeground();
-}
-
-test "a window ID round-trips through its HWND" {
-    const hwnd: win32.HWND = @ptrFromInt(0x1230);
-    try std.testing.expectEqual(hwnd, WindowId.fromHwnd(hwnd).toHwnd());
-    try std.testing.expectEqual(0x1230, WindowId.fromHwnd(hwnd).toInt());
-    try std.testing.expectEqual(null, WindowId.fromOptionalHwnd(null));
-}
-
-test "an own window keeps its value as a WindowId" {
-    const hwnd: win32.HWND = @ptrFromInt(0x4560);
-    const own: OwnWindow = .fromHwnd(hwnd);
-    try std.testing.expectEqual(hwnd, own.toHwnd());
-    try std.testing.expectEqual(WindowId.fromHwnd(hwnd), own.windowId());
 }

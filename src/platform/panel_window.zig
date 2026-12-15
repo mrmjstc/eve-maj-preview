@@ -31,19 +31,28 @@ pub const Instance = impl.Instance;
 /// Must stay put once attachOwner has run, as its window's input finds it by address.
 pub const PanelWindow = struct {
     impl: impl.PanelWindow,
+    allocator: std.mem.Allocator,
+    /// Made by ensureFont.
+    regular_font: text.CachedFont = .{},
+    /// Made by ensureSmallFont.
+    small_font: text.CachedFont = .{},
+    /// The frame present last showed, for isUnchanged; null before the first.
+    last_signature: ?u64 = null,
 
     /// A borderless overlay at `rect`, hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .init(allocator, instance, class_name, title, rect, is_topmost) };
+        return .{ .impl = try .init(instance, class_name, title, rect, is_topmost), .allocator = allocator };
     }
 
     /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws.
     pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .initNative(allocator, instance, class_name, title, client_rect, is_topmost) };
+        return .{ .impl = try .initNative(instance, class_name, title, client_rect, is_topmost), .allocator = allocator };
     }
 
     pub fn deinit(self: *PanelWindow) void {
         self.impl.deinit();
+        self.regular_font.deinit(self.allocator);
+        self.small_font.deinit(self.allocator);
     }
 
     /// Routes the window's input to `owner`'s PanelClass `handle`; call once both are where they stay.
@@ -53,7 +62,7 @@ pub const PanelWindow = struct {
 
     /// What the panel draws with, too.
     pub fn panelAllocator(self: *const PanelWindow) std.mem.Allocator {
-        return self.impl.allocator;
+        return self.allocator;
     }
 
     /// The client area's; negative before an overlay's first frame.
@@ -71,22 +80,22 @@ pub const PanelWindow = struct {
 
     /// Made by ensureFont.
     pub fn font(self: *const PanelWindow) *const text.CachedFont {
-        return &self.impl.font;
+        return &self.regular_font;
     }
 
     /// A smaller font for headers and secondary text, made by ensureSmallFont.
     pub fn smallFont(self: *const PanelWindow) *const text.CachedFont {
-        return &self.impl.small_font;
+        return &self.small_font;
     }
 
     /// Makes `font` match these settings, recreating it after a live-previewed change.
     pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.impl.ensureFont(context, name, size, weight);
+        try self.regular_font.ensure(self.allocator, context, name, size, weight);
     }
 
     /// Like ensureFont, for smallFont.
     pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.impl.ensureSmallFont(context, name, size, weight);
+        try self.small_font.ensure(self.allocator, context, name, size, weight);
     }
 
     /// Moves the panel when its configured position changes.
@@ -153,22 +162,29 @@ pub const PanelWindow = struct {
 
     /// Whether `signature` matches the last frame shown, so there's nothing to redraw; keeps the window shown either way.
     pub fn isUnchanged(self: *PanelWindow, signature: u64) bool {
-        return self.impl.isUnchanged(signature);
+        if (self.last_signature != signature) return false;
+        self.impl.show();
+        return true;
     }
 
     /// Sizes the window and its bitmap to `width`×`height`, and returns the bitmap cleared for drawing.
     pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        return self.impl.beginFrame(width, height);
+        const bitmap = try self.impl.sizeFrame(width, height);
+        bitmap.clear();
+        return bitmap;
     }
 
     /// Like beginFrame, filled with `argb` rather than cleared, for a panel whose background covers it all anyway.
     pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
-        return self.impl.beginFrameFilled(width, height, argb);
+        const bitmap = try self.impl.sizeFrame(width, height);
+        bitmap.fill(argb);
+        return bitmap;
     }
 
     /// Shows the frame drawn since beginFrame; `signature` identifies it for isUnchanged.
     pub fn present(self: *PanelWindow, opacity: u8, signature: u64) void {
-        self.impl.present(opacity, signature);
+        self.last_signature = signature;
+        self.impl.present(opacity);
     }
 
     /// For a normal window's paint event.
@@ -187,7 +203,8 @@ pub const PanelWindow = struct {
 
     /// Null, logged, if the window's position can't be read.
     pub fn topLeft(self: *const PanelWindow) ?Point {
-        return self.impl.topLeft();
+        const rect = self.bounds() orelse return null;
+        return rect.topLeft();
     }
 
     /// The window input arrives on, as snapping and drags name it.

@@ -1,6 +1,7 @@
 //! Windows' folder and file pickers: the shell's IFileOpenDialog.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const file_picker = @import("../file_picker.zig");
 
 const Request = file_picker.Request;
@@ -41,7 +42,7 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
     } else {
         _ = dialog.setOptions(win32.FOS_PICKFOLDERS);
     }
-    return showAndGetPath(allocator, dialog, if (request.owner) |owner| owner.toHwnd() else null);
+    return showAndGetPath(allocator, dialog, if (request.owner) |owner| handles.hwndOf(owner) else null);
 }
 
 /// The caller pairs it with CoUninitialize.

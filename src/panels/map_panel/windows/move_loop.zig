@@ -1,5 +1,6 @@
 //! Windows' move loop for the Map Panel's title bar drag, snapped as it goes.
 const win32 = @import("../../../platform/windows/win32.zig");
+const handles = @import("../../../platform/windows/handles.zig");
 const vk = @import("../../../platform/virtual_keys.zig");
 const geometry = @import("../../../util/geometry.zig");
 const set = @import("../../../thumbnail/set.zig");
@@ -59,12 +60,12 @@ pub const PanelDrag = struct {
         const visible_width = width - inset.left - inset.right;
         const visible_height = height - inset.top - inset.bottom;
 
-        const snapped: geometry.Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
+        const snapped: Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
             .x = intended_x,
             .y = intended_y,
             .width = visible_width,
             .height = visible_height,
-            .window = .fromHwnd(hwnd),
+            .window = handles.ownWindowOf(hwnd),
         }) else .{ .x = intended_x, .y = intended_y };
 
         rect.left = snapped.x - inset.left;

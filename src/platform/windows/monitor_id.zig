@@ -1,5 +1,6 @@
 //! MonitorId's lookups, answered by Win32.
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const monitor_id = @import("../monitor_id.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -17,23 +18,23 @@ const ListContext = struct {
 };
 
 pub fn forWindow(window: WindowId) ?MonitorId {
-    return .fromOptionalHmonitor(win32.MonitorFromWindow(window.toHwnd(), win32.MONITOR_DEFAULTTONEAREST));
+    return handles.optionalMonitorIdOf(win32.MonitorFromWindow(handles.hwndOf(window), win32.MONITOR_DEFAULTTONEAREST));
 }
 
 pub fn nearestTo(point: geometry.Point) ?MonitorId {
-    return .fromOptionalHmonitor(win32.nearestMonitor(point));
+    return handles.optionalMonitorIdOf(win32.nearestMonitor(point));
 }
 
 pub fn rect(monitor: MonitorId) ?geometry.Rect {
-    return win32.monitorRect(monitor.toHmonitor());
+    return win32.monitorRect(handles.hmonitorOf(monitor));
 }
 
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {
-    return win32.monitorWorkRect(monitor.toHmonitor());
+    return win32.monitorWorkRect(handles.hmonitorOf(monitor));
 }
 
 pub fn dpi(monitor: MonitorId) u32 {
-    return win32.monitorDpi(monitor.toHmonitor());
+    return win32.monitorDpi(handles.hmonitorOf(monitor));
 }
 
 pub fn list(buffer: *[monitor_id.MAX_COUNT]MonitorId) []MonitorId {
@@ -45,7 +46,7 @@ pub fn list(buffer: *[monitor_id.MAX_COUNT]MonitorId) []MonitorId {
 }
 
 pub fn primary() ?MonitorId {
-    return .fromOptionalHmonitor(win32.MonitorFromPoint(.{ .x = 0, .y = 0 }, win32.MONITOR_DEFAULTTOPRIMARY));
+    return handles.optionalMonitorIdOf(win32.MonitorFromPoint(.{ .x = 0, .y = 0 }, win32.MONITOR_DEFAULTTOPRIMARY));
 }
 
 pub fn desktopRect() geometry.Rect {
@@ -59,7 +60,7 @@ pub fn systemDpi() u32 {
 fn listProc(monitor: win32.HMONITOR, _: ?win32.HDC, _: ?*geometry.Rect, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
     const context = win32.lparamToPtr(ListContext, lParam);
     if (context.count == context.buffer.len) return win32.TRUE;
-    context.buffer[context.count] = .fromHmonitor(monitor);
+    context.buffer[context.count] = handles.monitorIdOf(monitor);
     context.count += 1;
     return win32.TRUE;
 }

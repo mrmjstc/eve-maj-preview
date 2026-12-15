@@ -1,12 +1,10 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
-const std = @import("std");
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
-const fonts = @import("../fonts.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
-const text = @import("../text.zig");
 const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
 const window_id = @import("../window_id.zig");
@@ -43,25 +41,20 @@ const ZOrder = struct { insert_after: win32.HWND, flags: win32.UINT };
 
 pub const PanelWindow = struct {
     hwnd: win32.HWND,
-    allocator: std.mem.Allocator,
     is_topmost: bool,
     /// Whether topmost.zig lifts it back over the thumbnails and other panels as they raise themselves.
     is_above_overlays: bool = false,
-    font: text.CachedFont = .{},
-    /// A smaller font for headers and secondary text; ensureSmallFont makes it.
-    small_font: text.CachedFont = .{},
     bitmap: ?OverlayBitmap = null,
     /// The client width; -1 forces an overlay's resize on the first frame, and a normal window's owner keeps it from WM_SIZE.
     width: i32 = -1,
     /// The client height; like `width`.
     height: i32 = -1,
-    last_signature: ?u64 = null,
     /// Where the settings last put the panel, so a drag isn't undone by followPosition until the settings change.
     placed: geometry.Point = .{ .x = 0, .y = 0 },
     /// Null for a borderless overlay.
     native: ?NativeState = null,
 
-    pub fn init(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+    pub fn init(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const hwnd = win32.CreateWindowExA(
             withTopmost(OVERLAY_EX_STYLE, is_topmost),
             class_name,
@@ -78,11 +71,11 @@ pub const PanelWindow = struct {
         ) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
-        return .{ .hwnd = hwnd, .allocator = allocator, .is_topmost = is_topmost, .placed = rect.topLeft() };
+        return .{ .hwnd = hwnd, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
     /// Painted on WM_PAINT through `paint`; `class_name`'s window procedure passes WM_NCCALCSIZE to calcClientArea.
-    pub fn initNative(allocator: std.mem.Allocator, instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+    pub fn initNative(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const width = client_rect.width();
         const height = client_rect.height();
         const outer = outerSize(width, height, win32.dpiForPoint(client_rect.topLeft()));
@@ -100,7 +93,6 @@ pub const PanelWindow = struct {
         }
         return .{
             .hwnd = hwnd,
-            .allocator = allocator,
             .is_topmost = is_topmost,
             .placed = client_rect.topLeft(),
             .width = width,
@@ -216,8 +208,6 @@ pub const PanelWindow = struct {
     pub fn deinit(self: *PanelWindow) void {
         if (self.is_above_overlays) topmost.setFront(null);
         if (self.bitmap) |*bitmap| bitmap.deinit();
-        self.font.deinit(self.allocator);
-        self.small_font.deinit(self.allocator);
         _ = win32.RemovePropA(self.hwnd, OWNER_PROP);
         _ = win32.RemovePropA(self.hwnd, PANEL_PROP);
         _ = win32.DestroyWindow(self.hwnd);
@@ -228,33 +218,7 @@ pub const PanelWindow = struct {
         if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return error.SetPropFailed;
     }
 
-    pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.font.ensure(self.allocator, context, name, size, weight);
-    }
-
-    pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
-        try self.small_font.ensure(self.allocator, context, name, size, weight);
-    }
-
-    pub fn isUnchanged(self: *const PanelWindow, signature: u64) bool {
-        if (self.bitmap == null or self.last_signature != signature) return false;
-        self.show();
-        return true;
-    }
-
-    pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        const bitmap = try self.sizeFrame(width, height);
-        bitmap.clear();
-        return bitmap;
-    }
-
-    pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
-        const bitmap = try self.sizeFrame(width, height);
-        bitmap.fill(argb);
-        return bitmap;
-    }
-
-    fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
+    pub fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         if (self.native == null and (width != self.width or height != self.height)) {
             const z_order = self.zOrderOnMove();
             _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, 0, 0, width, height, z_order.flags | win32.SWP_NOMOVE | win32.SWP_NOACTIVATE);
@@ -271,8 +235,7 @@ pub const PanelWindow = struct {
         return .{ .insert_after = win32.HWND_NOTOPMOST, .flags = win32.SWP_NOZORDER };
     }
 
-    pub fn present(self: *PanelWindow, opacity: u8, signature: u64) void {
-        self.last_signature = signature;
+    pub fn present(self: *PanelWindow, opacity: u8) void {
         if (self.native) |*native| {
             if (native.opacity != opacity) {
                 native.opacity = opacity;
@@ -296,7 +259,7 @@ pub const PanelWindow = struct {
         _ = win32.BitBlt(dc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.mem_dc, 0, 0, win32.SRCCOPY);
     }
 
-    fn show(self: *const PanelWindow) void {
+    pub fn show(self: *const PanelWindow) void {
         if (!win32.isWindowVisible(self.hwnd)) {
             topmost.show(self.hwnd, if (self.native == null) win32.SW_SHOWNOACTIVATE else win32.SW_SHOWNA);
         } else if (self.native == null) {
@@ -318,13 +281,8 @@ pub const PanelWindow = struct {
         return rect;
     }
 
-    pub fn topLeft(self: *const PanelWindow) ?geometry.Point {
-        const rect = self.bounds() orelse return null;
-        return rect.topLeft();
-    }
-
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
-        return .fromHwnd(self.hwnd);
+        return handles.ownWindowOf(self.hwnd);
     }
 
     pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
@@ -332,7 +290,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
-        return .fromHwnd(self.hwnd);
+        return handles.windowIdOf(self.hwnd);
     }
 
     pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
@@ -398,7 +356,7 @@ pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geome
             return win32.TRUE;
         }
     };
-    var context: Context = .{ .buffer = buffer, .except = except.toHwnd() };
+    var context: Context = .{ .buffer = buffer, .except = handles.hwndOf(except.windowId()) };
     _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
     return buffer[0..context.count];
 }

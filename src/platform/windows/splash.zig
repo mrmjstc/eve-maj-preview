@@ -3,9 +3,6 @@ const win32 = @import("win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const app_mark = @import("../../app_mark.zig");
 const geometry = @import("../../util/geometry.zig");
-const log = @import("../../log.zig");
-
-const slog = log.Scoped("splash");
 
 const MARK_SIZE = app_mark.SPLASH_SIZE;
 const WINDOW_CLASS_NAME = "EVE_SPLASH_CLASS";
@@ -14,26 +11,14 @@ const Class = gdi_overlay.WindowClass(WINDOW_CLASS_NAME, &win32.DefWindowProcA);
 
 /// Null while the splash isn't showing.
 var g_hwnd: ?win32.HWND = null;
-/// How many rows, from the bottom, the mark was last drawn in colour; showProgress redraws only when it changes.
-var g_coloured_rows: u32 = 0;
 
-pub fn show() void {
-    g_coloured_rows = 0;
-    g_hwnd = createWindow() catch |err| {
-        slog.warn("Failed to show the splash screen: {}", .{err});
-        return;
-    };
+pub fn show() !void {
+    g_hwnd = try createWindow();
 }
 
-pub fn showProgress(fraction: f32) void {
+pub fn showProgress(coloured_rows: u32) !void {
     const hwnd = g_hwnd orelse return;
-    const coloured_rows = app_mark.splashColouredRows(fraction);
-    if (coloured_rows == g_coloured_rows) return;
-    present(hwnd, null, coloured_rows) catch |err| {
-        slog.warn("Failed to show the update's progress on the splash screen: {}", .{err});
-        return;
-    };
-    g_coloured_rows = coloured_rows;
+    try present(hwnd, null, coloured_rows);
 }
 
 pub fn close() void {
@@ -66,7 +51,7 @@ fn createWindow() !win32.HWND {
     ) orelse return error.CreateWindowFailed;
     errdefer _ = win32.DestroyWindow(hwnd);
 
-    try present(hwnd, .{ .x = x, .y = y }, g_coloured_rows);
+    try present(hwnd, .{ .x = x, .y = y }, 0);
     _ = win32.ShowWindow(hwnd, win32.SW_SHOWNOACTIVATE);
     return hwnd;
 }

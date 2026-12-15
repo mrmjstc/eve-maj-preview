@@ -1,6 +1,7 @@
 //! Windows' thumbnail windows: two layered popups, the DWM preview's and the text overlay's, placed together through DeferWindowPos.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const monitor_id = @import("../monitor_id.zig");
@@ -46,8 +47,8 @@ pub const Pair = struct {
         errdefer _ = win32.DestroyWindow(overlay);
 
         if (options.source) |source| {
-            if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, source.toHwnd()))) return error.SetPropFailed;
-            if (!win32.toBool(win32.SetPropA(overlay, SOURCE_HWND_PROP, source.toHwnd()))) return error.SetPropFailed;
+            if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, handles.hwndOf(source)))) return error.SetPropFailed;
+            if (!win32.toBool(win32.SetPropA(overlay, SOURCE_HWND_PROP, handles.hwndOf(source)))) return error.SetPropFailed;
         }
         return .{ .picture = picture, .overlay = overlay };
     }
@@ -58,11 +59,11 @@ pub const Pair = struct {
     }
 
     pub fn pictureWindow(self: *const Pair) OwnWindow {
-        return .fromHwnd(self.picture);
+        return handles.ownWindowOf(self.picture);
     }
 
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
-        const hwnd = window.toHwnd();
+        const hwnd = handles.hwndOf(window.windowId());
         return hwnd == self.picture or hwnd == self.overlay;
     }
 
@@ -110,7 +111,7 @@ pub const Pair = struct {
     pub fn clientSize(self: *const Pair) ?Size {
         var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetClientRect(self.picture, &rect))) return null;
-        return .{ .width = rect.right, .height = rect.bottom };
+        return rect.size();
     }
 
     pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {
@@ -160,7 +161,7 @@ pub const Pair = struct {
     }
 
     pub fn monitor(self: *const Pair) ?MonitorId {
-        return .fromOptionalHmonitor(win32.MonitorFromWindow(self.picture, win32.MONITOR_DEFAULTTONEAREST));
+        return handles.optionalMonitorIdOf(win32.MonitorFromWindow(self.picture, win32.MONITOR_DEFAULTTONEAREST));
     }
 
     pub fn pictureId(self: *const Pair) usize {
@@ -249,23 +250,23 @@ pub fn handleNativeEvent(event: NativeEvent) void {
 }
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
-    const source: win32.HWND = @ptrCast(win32.GetPropA(window.toHwnd(), SOURCE_HWND_PROP) orelse return null);
-    return .fromHwnd(source);
+    const source: win32.HWND = @ptrCast(win32.GetPropA(handles.hwndOf(window.windowId()), SOURCE_HWND_PROP) orelse return null);
+    return handles.windowIdOf(source);
 }
 
 fn destroyProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const handler = g_handler orelse return;
-    handler.destroyed(.fromHwnd(event_hwnd orelse return));
+    handler.destroyed(handles.ownWindowOf(event_hwnd orelse return));
 }
 
 fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     switch (msg) {
-        win32.WM_ACTIVATE => handler.activated(.fromHwnd(hwnd)),
+        win32.WM_ACTIVATE => handler.activated(handles.ownWindowOf(hwnd)),
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
             const suggested = win32.lparamToPtr(geometry.Rect, lParam);
-            handler.dpi_changed(.fromHwnd(hwnd), suggested.topLeft());
+            handler.dpi_changed(handles.ownWindowOf(hwnd), suggested.topLeft());
             return 0;
         },
         else => {},
@@ -277,7 +278,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
 fn overlayProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const handler = g_handler orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     const event = event_decoder.fromMessage(msg, wParam, lParam) orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (!handler.input(.fromHwnd(hwnd), event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (!handler.input(handles.ownWindowOf(hwnd), event)) return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
     return event_decoder.handledResult(event);
 }
 

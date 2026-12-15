@@ -1,10 +1,9 @@
 //! The foreground's changes, through an EVENT_SYSTEM_FOREGROUND WinEvent hook.
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const foreground_watch = @import("../foreground_watch.zig");
-const window_id = @import("../window_id.zig");
 
 const Handler = foreground_watch.Handler;
-const WindowId = window_id.WindowId;
 
 pub const ForegroundWatch = struct {
     hook: win32.HWINEVENTHOOK,
@@ -26,5 +25,5 @@ var g_handler: ?Handler = null;
 
 fn foregroundProc(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, _: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const handler = g_handler orelse return;
-    handler(WindowId.fromOptionalHwnd(event_hwnd));
+    handler(handles.optionalWindowIdOf(event_hwnd));
 }

@@ -1,5 +1,6 @@
 //! Windows' side of finding client windows: walking the top-level windows, what each one is, and WinEvent hooks for renames, minimizes and closes.
 const win32 = @import("win32.zig");
+const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
 const log = @import("../../log.zig");
@@ -68,16 +69,16 @@ pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, Window
 }
 
 pub fn isShown(window: WindowId) bool {
-    return win32.isWindowVisible(window.toHwnd());
+    return win32.isWindowVisible(handles.hwndOf(window));
 }
 
 pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]const u8 {
-    return win32.className(window.toHwnd(), buffer);
+    return win32.className(handles.hwndOf(window), buffer);
 }
 
 pub fn processId(window: WindowId) u32 {
     var process_id: win32.DWORD = 0;
-    _ = win32.GetWindowThreadProcessId(window.toHwnd(), &process_id);
+    _ = win32.GetWindowThreadProcessId(handles.hwndOf(window), &process_id);
     return process_id;
 }
 
@@ -86,11 +87,11 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
 }
 
 pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
-    return win32.windowTitle(window.toHwnd(), buffer);
+    return win32.windowTitle(handles.hwndOf(window), buffer);
 }
 
 pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
-    return win32.windowTitleUtf8(window.toHwnd(), buffer);
+    return win32.windowTitleUtf8(handles.hwndOf(window), buffer);
 }
 
 pub fn processStartSeconds(process_id: u32) ?i64 {
@@ -106,7 +107,7 @@ fn walkTopLevel(walk: *const Walk) bool {
     var walked_count: usize = 0;
     while (next) |hwnd| : (walked_count += 1) {
         if (walked_count == MAX_WALKED_WINDOWS) return false;
-        walk.visit(walk.context, .fromHwnd(hwnd));
+        walk.visit(walk.context, handles.windowIdOf(hwnd));
         win32.SetLastError(0);
         next = win32.GetWindow(hwnd, win32.GW_HWNDNEXT);
     }
@@ -115,7 +116,7 @@ fn walkTopLevel(walk: *const Walk) bool {
 
 fn enumWindowsCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
     const walk = win32.lparamToPtr(Walk, lParam);
-    walk.visit(walk.context, .fromHwnd(hwnd));
+    walk.visit(walk.context, handles.windowIdOf(hwnd));
     return win32.TRUE;
 }
 
@@ -124,19 +125,19 @@ fn nameChangeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32
     // The main window only, not child controls.
     if (id_object != 0) return;
     const reports = g_reports orelse return;
-    reports.renamed(.fromHwnd(hwnd));
+    reports.renamed(handles.windowIdOf(hwnd));
 }
 
 fn minimizeCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const hwnd = event_hwnd orelse return;
     if (id_object != 0) return;
     const reports = g_reports orelse return;
-    reports.minimized(.fromHwnd(hwnd));
+    reports.minimized(handles.windowIdOf(hwnd));
 }
 
 fn windowDestroyCallback(_: win32.HWINEVENTHOOK, _: win32.DWORD, event_hwnd: ?win32.HWND, id_object: win32.LONG, _: win32.LONG, _: win32.DWORD, _: win32.DWORD) callconv(.c) void {
     const hwnd = event_hwnd orelse return;
     if (id_object != 0) return;
     const reports = g_reports orelse return;
-    reports.destroyed(.fromHwnd(hwnd));
+    reports.destroyed(handles.windowIdOf(hwnd));
 }
