@@ -156,7 +156,12 @@ pub const AutoColorStore = struct {
         }
     }
 
-    /// Deferred to when the last client leaves the roster, and deinit, so a session with EVE open never writes.
+    /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.
+    pub fn flushIfNoClients(self: *AutoColorStore, client_count: usize) void {
+        if (client_count == 0) self.flush();
+    }
+
+    /// Writes at once, for deinit and an exit that skips it.
     pub fn flush(self: *AutoColorStore) void {
         if (!self.system.is_dirty and !self.character.is_dirty) return;
         self.system.is_dirty = false;

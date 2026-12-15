@@ -455,7 +455,7 @@ pub const App = struct {
         self.persistent.auto_move.followSync(&self.store.live, clients);
         actions.minimizeJoined(&self.store.live, clients);
         self.taskbar_marks.sync(clients, self.store.live.interaction.hide_taskbar_over_clients);
-        if (clients.len == 0) self.persistent.auto_colors.flush();
+        self.persistent.auto_colors.flushIfNoClients(clients.len);
         membership.clearLoggedOut(&self.commands(), scout_result.name_changes.items);
         if (self.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(scout_result.windows);
         hooks.logFailedPosts();
