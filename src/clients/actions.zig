@@ -5,6 +5,7 @@ const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("scout.zig");
+const roster = @import("roster.zig");
 const animation = @import("animation.zig");
 const exclusions_mod = @import("exclusions.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
@@ -53,10 +54,14 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     return clampToRect(position, monitor_rect);
 }
 
-/// Ignores exclude_from_minimize: a new client is still at the login screen, so it has no character yet.
-pub fn minimizeNewClient(config: *const config_mod.Config, source: WindowId) void {
-    animation.minimizeClient(config, source);
-    slog.info("Started a new client minimized", .{});
+/// After the roster's sync, if the profile starts clients minimized; ignores exclude_from_minimize, as a new client has no character yet.
+pub fn minimizeJoined(config: *const config_mod.Config, clients: []const roster.Client) void {
+    if (!config.auto_minimize.start_minimized) return;
+    for (clients) |client| {
+        if (!client.is_eve_client or client.last_sync != .joined) continue;
+        animation.minimizeClient(config, client.window);
+        slog.info("Started a new client minimized", .{});
+    }
 }
 
 /// Restores a minimized or maximized window first.

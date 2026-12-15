@@ -206,10 +206,10 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 4. Roster.sync / refreshConfig / setActive
                                     mirror Scout's windows, read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
-6. followNewClients                 auto-move clients that joined or logged in, start new ones minimized, verify pending moves
+6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
 8. auto_colors.flush                save generated colours, once no client is left
-9. clearLoggedOutMarks              drop the cycle exclusions and check marks of clients that logged out
+9. membership.clearLoggedOut        drop the cycle exclusions and check marks of clients that logged out
 10. dialog redraw                   after a login, logout or close, so the Characters tab is current
 11. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
 12. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
@@ -466,9 +466,9 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
   - `focus.beforeActivate` (from `activation.activate`) and `focus.onClientFocused` speed a client up before it comes forward. The tick slows background clients only `plan.SETTLE_MS` after focus last moved, so cycling never waits on it.
   - Everything goes back to Windows' default when the options are turned off or the app exits.
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
-  - `actions.zig`: minimize, close and move.
+  - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
   - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with.
-  - `auto_move.zig`: correcting a client EVE moves while it loads.
+  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after the setting changes or Explorer restarts.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 

@@ -211,7 +211,7 @@ pub const App = struct {
         // Clients already running never show up in a tick's changes.
         self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
-        if (self.store.live.auto_move_position.move_on_startup) self.moveClientsToSavedPositions();
+        self.persistent.auto_move.moveAllFor(.startup, &self.store.live, &self.global_settings, self.scout.eveWindows());
         self.wake();
     }
 
@@ -459,10 +459,12 @@ pub const App = struct {
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
         self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
-        self.followNewClients();
-        self.taskbar_marks.sync(self.persistent.roster.clients.items, self.store.live.interaction.hide_taskbar_over_clients);
-        if (self.persistent.roster.clients.items.len == 0) self.persistent.auto_colors.flush();
-        self.clearLoggedOutMarks(scout_result.name_changes.items);
+        const clients = self.persistent.roster.clients.items;
+        self.persistent.auto_move.followSync(&self.store.live, clients);
+        actions.minimizeJoined(&self.store.live, clients);
+        self.taskbar_marks.sync(clients, self.store.live.interaction.hide_taskbar_over_clients);
+        if (clients.len == 0) self.persistent.auto_colors.flush();
+        membership.clearLoggedOut(&self.commands(), scout_result.name_changes.items);
         // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
         if (scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0) {
             if (self.dialog) |dialog| dialog.redraw();
@@ -578,17 +580,6 @@ pub const App = struct {
         };
     }
 
-    fn clearLoggedOutMarks(self: *App, name_changes: []const scout_mod.NameChange) void {
-        const clears_exclusion = self.store.live.exclusion.logout_clears_exclusion;
-        const clears_check_mark = self.store.live.check_mark.logout_clears_check_mark;
-        if (!clears_exclusion and !clears_check_mark) return;
-        for (name_changes) |change| {
-            if (!scout_mod.isGenericCharacterName(change.new_name) or scout_mod.isGenericCharacterName(change.old_name)) continue;
-            if (clears_exclusion) membership.clearLoggedOutExclusion(&self.commands(), change.old_name);
-            if (clears_check_mark) membership.clearLoggedOutCheckMark(&self.commands(), change.old_name);
-        }
-    }
-
     /// The Placement tab's map shows where thumbnails are, which the dialog doesn't see change.
     fn redrawDialogIfThumbnailsMoved(self: *App, thumbnail_set: *const ThumbnailSet) void {
         const dialog = self.dialog orelse return;
@@ -644,7 +635,7 @@ pub const App = struct {
         const roster = &self.persistent.roster;
         if (roster.hasAlertChangeWithin(now, IDLE_TICK_INTERVAL_MS)) return true;
         if (self.persistent.auto_minimizer.isDueWithin(&self.store.live, roster.clients.items, roster.active, now, IDLE_TICK_INTERVAL_MS)) return true;
-        if (self.persistent.auto_move.pending.items.len > 0) return true;
+        if (self.persistent.auto_move.isVerifying()) return true;
         if (self.persistent.cpu_priority.isSettling(now)) return true;
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return false;
         return thumbnail_set.draggedSource() != null or thumbnail_set.isHoverZoomShown();
@@ -796,34 +787,10 @@ pub const App = struct {
 
         if (profile_changed) {
             self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
-            if (self.global_settings.move_on_profile_switch) self.moveClientsToSavedPositions();
+            self.persistent.auto_move.moveAllFor(.profile_switch, &self.store.live, &self.global_settings, self.scout.eveWindows());
         }
 
         slog.info("=== Profile reload complete: {s} ===", .{new_profile_name});
-    }
-
-    /// Every EVE client to its saved window position, as on startup or a profile switch when the settings ask.
-    fn moveClientsToSavedPositions(self: *App) void {
-        for (self.scout.eveWindows()) |eve_window| {
-            if (eve_window.is_eve_client) self.persistent.auto_move.moveToSavedPosition(&self.store.live, eve_window.window, eve_window.character_name);
-        }
-    }
-
-    /// After the tick's sync: moves clients that joined or logged in to their saved positions, and starts new ones minimized, as the profile asks.
-    fn followNewClients(self: *App) void {
-        const live = &self.store.live;
-        for (self.persistent.roster.clients.items) |*client| {
-            if (!client.is_eve_client) continue;
-            switch (client.last_sync) {
-                .none => {},
-                .joined => {
-                    if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name);
-                    if (live.auto_minimize.start_minimized) actions.minimizeNewClient(live, client.window);
-                },
-                .logged_in => if (live.auto_move_position.enabled) self.persistent.auto_move.moveToSavedPosition(live, client.window, client.character_name),
-            }
-        }
-        self.persistent.auto_move.verify(live);
     }
 };
 

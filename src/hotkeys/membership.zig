@@ -42,10 +42,16 @@ pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
     });
 }
 
-pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.exclusions.remove(character_name)) return;
-    commands.cycle.excluded_index = null;
-    slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
+/// After the roster's sync: each character who logged out loses their cycle exclusion and check mark, if the profile asks.
+pub fn clearLoggedOut(commands: *const Commands, name_changes: []const scout.NameChange) void {
+    const clears_exclusion = commands.live().exclusion.logout_clears_exclusion;
+    const clears_check_mark = commands.live().check_mark.logout_clears_check_mark;
+    if (!clears_exclusion and !clears_check_mark) return;
+    for (name_changes) |change| {
+        if (!scout.isGenericCharacterName(change.new_name) or scout.isGenericCharacterName(change.old_name)) continue;
+        if (clears_exclusion) clearLoggedOutExclusion(commands, change.old_name);
+        if (clears_check_mark) clearLoggedOutCheckMark(commands, change.old_name);
+    }
 }
 
 pub fn toggleCheckMark(commands: *const Commands, source: WindowId) void {
@@ -64,11 +70,6 @@ pub fn toggleCheckMark(commands: *const Commands, source: WindowId) void {
     };
     commands.roster.bumpByName(character_name);
     slog.info("Toggled check mark for {s}: {s}", .{ character_name, if (is_checked) "Checked" else "Unchecked" });
-}
-
-pub fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.check_marks.remove(character_name)) return;
-    slog.info("Cleared check mark for {s} on logout", .{character_name});
 }
 
 /// No-op if nothing's hovered.
@@ -114,4 +115,15 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
         .state = if (added) .added else .removed,
         .target = group_label,
     });
+}
+
+fn clearLoggedOutExclusion(commands: *const Commands, character_name: []const u8) void {
+    if (!commands.exclusions.remove(character_name)) return;
+    commands.cycle.excluded_index = null;
+    slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
+}
+
+fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
+    if (!commands.check_marks.remove(character_name)) return;
+    slog.info("Cleared check mark for {s} on logout", .{character_name});
 }

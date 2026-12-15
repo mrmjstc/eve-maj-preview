@@ -5,10 +5,15 @@ const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const actions = @import("actions.zig");
+const roster = @import("roster.zig");
+const scout = @import("scout.zig");
 const log = @import("../log.zig");
 
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("auto_move");
+
+/// When every client moves to its saved position at once, each with its own setting.
+pub const Occasion = enum { startup, profile_switch };
 
 const PendingAutoMove = struct {
     window: WindowId,
@@ -30,8 +35,39 @@ pub const Verifier = struct {
         self.pending.deinit(self.allocator);
     }
 
+    /// A moved client is still being watched for EVE moving it back.
+    pub fn isVerifying(self: *const Verifier) bool {
+        return self.pending.items.len > 0;
+    }
+
+    /// After the roster's sync: clients that joined or logged in go to their saved positions, then moved ones are checked.
+    pub fn followSync(self: *Verifier, config: *const config_mod.Config, clients: []const roster.Client) void {
+        if (config.auto_move_position.enabled) {
+            for (clients) |*client| {
+                if (!client.is_eve_client) continue;
+                switch (client.last_sync) {
+                    .none => {},
+                    .joined, .logged_in => self.moveToSavedPosition(config, client.window, client.character_name),
+                }
+            }
+        }
+        self.verify(config);
+    }
+
+    /// Every EVE client, if the setting for `occasion` asks.
+    pub fn moveAllFor(self: *Verifier, occasion: Occasion, config: *const config_mod.Config, global: *const config_mod.Global, eve_windows: []const scout.EveWindow) void {
+        const is_wanted = switch (occasion) {
+            .startup => config.auto_move_position.move_on_startup,
+            .profile_switch => global.move_on_profile_switch,
+        };
+        if (!is_wanted) return;
+        for (eve_windows) |eve_window| {
+            if (eve_window.is_eve_client) self.moveToSavedPosition(config, eve_window.window, eve_window.character_name);
+        }
+    }
+
     /// Callers gate on their own setting; only the per-character exclusion is checked here.
-    pub fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, window: WindowId, character_name: []const u8) void {
+    fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, window: WindowId, character_name: []const u8) void {
         if (config.isExcludedFromAutoMove(character_name)) return;
         const position = config.characterWindowPosition(character_name) orelse return;
         actions.moveClientToPosition(config, window, position);
@@ -39,7 +75,7 @@ pub const Verifier = struct {
         slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, position.x, position.y });
     }
 
-    pub fn queue(self: *Verifier, config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
+    fn queue(self: *Verifier, config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
         if (config.auto_move_position.verify_count == 0) return;
         const entry: PendingAutoMove = .{
             .window = window,
@@ -59,7 +95,7 @@ pub const Verifier = struct {
     }
 
     /// Corrects a window once it stops moving between two polls; correcting mid-move would re-grab focus each time and make clients jump.
-    pub fn verify(self: *Verifier, config: *const config_mod.Config) void {
+    fn verify(self: *Verifier, config: *const config_mod.Config) void {
         const now = clock.Ticks.now();
         var i: usize = 0;
         while (i < self.pending.items.len) {
