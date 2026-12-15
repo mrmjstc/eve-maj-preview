@@ -106,9 +106,9 @@ pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *cons
     };
     defer eve_dir.close(io);
 
-    var install_iter = eve_dir.iterate();
+    var install_it = eve_dir.iterate();
     while (true) {
-        const install_entry = install_iter.next(io) catch |err| {
+        const install_entry = install_it.next(io) catch |err| {
             slog.warn("Failed to enumerate EVE install directory: {}", .{err});
             break;
         } orelse break;
@@ -123,9 +123,9 @@ pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *cons
         };
         defer install_dir.close(io);
 
-        var settings_iter = install_dir.iterate();
+        var settings_it = install_dir.iterate();
         while (true) {
-            const settings_entry = settings_iter.next(io) catch |err| {
+            const settings_entry = settings_it.next(io) catch |err| {
                 slog.warn("Failed to enumerate EVE settings directory: {}", .{err});
                 break;
             } orelse break;
@@ -236,8 +236,8 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !
     var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
     defer dir.close(io);
 
-    var iter = dir.iterate();
-    while (try iter.next(io)) |entry| {
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
         if (entry.kind != .file) continue;
         const name = parseBackupName(file_name, entry.name) orelse continue;
         const backup_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ dir_path, entry.name });

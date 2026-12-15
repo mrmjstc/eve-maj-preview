@@ -18,8 +18,8 @@ pub fn lockState(allocator: std.mem.Allocator, io: std.Io, profile_dir: []const 
     var unlocked_count: usize = 0;
     var dir = try std.Io.Dir.cwd().openDir(io, profile_dir, .{ .iterate = true });
     defer dir.close(io);
-    var iter = dir.iterate();
-    while (try iter.next(io)) |entry| {
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
         if (entry.kind != .file or !isSettingsFile(entry.name)) continue;
         const path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ profile_dir, entry.name });
         defer allocator.free(path);
@@ -35,9 +35,9 @@ pub fn setLocked(allocator: std.mem.Allocator, io: std.Io, profile_dir: []const 
         return err;
     };
     defer dir.close(io);
-    var iter = dir.iterate();
+    var it = dir.iterate();
     while (true) {
-        const entry = iter.next(io) catch |err| {
+        const entry = it.next(io) catch |err| {
             slog.err("Failed to list '{s}' to lock it: {}", .{ profile_dir, err });
             return err;
         } orelse break;

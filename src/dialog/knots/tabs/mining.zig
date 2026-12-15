@@ -141,7 +141,7 @@ fn priceControls(window: *Window, context: *ui.Frame) !void {
 /// In EVE time (UTC), the clock players already go by.
 fn fetchedLabel(arena: std.mem.Allocator, fetched_at_seconds: i64) ![]const u8 {
     if (fetched_at_seconds <= 0) return lang.text("Prices never fetched");
-    const day = std.time.epoch.EpochSeconds{ .secs = @intCast(fetched_at_seconds) };
+    const day: std.time.epoch.EpochSeconds = .{ .secs = @intCast(fetched_at_seconds) };
     const year_day = day.getEpochDay().calculateYearDay();
     const month_day = year_day.calculateMonthDay();
     const time = day.getDaySeconds();

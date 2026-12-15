@@ -26,8 +26,8 @@ from shared import SRC, Finding, allowlist, code_only, read_text, report, src_pa
 # §8: modules allowed their own externs, for a library only they use.
 EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/linux/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
-BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs"}
-BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs"}
+BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
+BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
@@ -613,6 +613,11 @@ def check_errors(s):
                     s.add(i, "message-quote", f"quote '{arg}' in a warn/err message: '{{s}}'", True)
 
 
+def needs_left_type(type_name, is_ui_file):
+    """§6's knots deviation covers the UI's own types, written bare (Rect) or through ui; any other module's type goes on the left."""
+    return not is_ui_file or ("." in type_name and not type_name.startswith("ui."))
+
+
 def check_idioms(s):
     """§5, §6 and §7: Self, receivers, unwrapping, bool parameters, unreachable, decl and struct literals, deprecated std, anytype and pointer globals."""
     lines, codes = s.lines, s.codes
@@ -687,11 +692,14 @@ def check_idioms(s):
             if name:
                 s.add(i, "deprecated-std", f"'{name}' is deprecated: {STD_DEPRECATIONS[name]} (§6)")
                 break
-        # knots UI files build their trees from `Rect{...}` literals by convention; everywhere else the type goes on the left.
-        if not is_ui_file:
-            literal = re.search(r"^\s*(?:var|const) (\w+) = ((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
-            if literal:
-                s.add(i, "struct-literal", f"'{literal.group(1)}': write `{literal.group(1)}: {literal.group(2)} = .{{...}}` (§6)")
+        # knots UI files build their trees from `Rect{...}` literals by convention, but a type from another module still goes on the left there.
+        literal = re.search(r"^\s*(?:var|const) (\w+) = ((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
+        if literal and needs_left_type(literal.group(2), is_ui_file):
+            s.add(i, "struct-literal", f"'{literal.group(1)}': write `{literal.group(1)}: {literal.group(2)} = .{{...}}` (§6)")
+        # A typed declaration passes its type through orelse and catch to the fallback, so the literal needs no name.
+        fallback_literal = re.search(r"^\s*(?:var|const) (\w+) = .*\b(orelse|catch)\s+(?:\|\w+\|\s*)?((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
+        if fallback_literal and needs_left_type(fallback_literal.group(3), is_ui_file):
+            s.add(i, "struct-literal", f"'{fallback_literal.group(1)}': write `{fallback_literal.group(1)}: {fallback_literal.group(3)} = ... {fallback_literal.group(2)} .{{...}}` (§6)")
 
     for name, start, end, signature in s.functions:
         sig = code_only(signature)

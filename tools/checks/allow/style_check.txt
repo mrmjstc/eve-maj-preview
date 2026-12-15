@@ -88,6 +88,7 @@ abbreviation platform/windows/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and Mon
 # Reads like a slice, which callers use it as.
 abbreviation config/key_list.zig len: u  # KeyList stands in for a slice, whose length is .len
 abbreviation config/thumbnail.zig blank_dims_border: bool  # "dims" is the verb: the fill dims the border colour
+abbreviation platform/linux/dbus.zig iter: *DBusMessageIter  # libdbus's own parameter name, kept as §8 keeps a header's names
 # OKLab's published terms, which STYLE.md section 2 allows.
 comparator-pair util/color.zig const a = chroma  # OKLab a
 comparator-pair util/color.zig const b = chroma  # OKLab b

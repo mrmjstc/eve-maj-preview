@@ -143,11 +143,11 @@ pub const Bus = struct {
 
 /// Writes a message's values in order; containers are opened into a Writer the caller keeps in place until it's closed.
 pub const Writer = struct {
-    iter: dbus.DBusMessageIter = .{},
+    iterator: dbus.DBusMessageIter = .{},
 
     pub fn init(message: *Message) Writer {
         var writer: Writer = .{};
-        dbus.dbus_message_iter_init_append(message, &writer.iter);
+        dbus.dbus_message_iter_init_append(message, &writer.iterator);
         return writer;
     }
 
@@ -175,17 +175,17 @@ pub const Writer = struct {
     /// Into an array opened with signature "y".
     pub fn bytes(self: *Writer, values: []const u8) !void {
         const first: [*]const u8 = values.ptr;
-        if (dbus.dbus_message_iter_append_fixed_array(&self.iter, dbus.DBUS_TYPE_BYTE, @ptrCast(&first), @intCast(values.len)) == 0) return error.OutOfMemory;
+        if (dbus.dbus_message_iter_append_fixed_array(&self.iterator, dbus.DBUS_TYPE_BYTE, @ptrCast(&first), @intCast(values.len)) == 0) return error.OutOfMemory;
     }
 
     /// `signature` names an array's elements or a variant's value, and is null for a struct or dict entry.
     pub fn open(self: *Writer, container_type: c_int, signature: ?[*:0]const u8, sub: *Writer) !void {
         sub.* = .{};
-        if (dbus.dbus_message_iter_open_container(&self.iter, container_type, signature, &sub.iter) == 0) return error.OutOfMemory;
+        if (dbus.dbus_message_iter_open_container(&self.iterator, container_type, signature, &sub.iterator) == 0) return error.OutOfMemory;
     }
 
     pub fn close(self: *Writer, sub: *Writer) !void {
-        if (dbus.dbus_message_iter_close_container(&self.iter, &sub.iter) == 0) return error.OutOfMemory;
+        if (dbus.dbus_message_iter_close_container(&self.iterator, &sub.iterator) == 0) return error.OutOfMemory;
     }
 
     /// A dict entry of an "a{sv}" array: `key` and a variant holding `value` as `signature` says.
@@ -208,24 +208,24 @@ pub const Writer = struct {
     }
 
     fn basic(self: *Writer, value_type: c_int, value: *const anyopaque) !void {
-        if (dbus.dbus_message_iter_append_basic(&self.iter, value_type, value) == 0) return error.OutOfMemory;
+        if (dbus.dbus_message_iter_append_basic(&self.iterator, value_type, value) == 0) return error.OutOfMemory;
     }
 };
 
 /// Reads a message's values in order; each read moves past the value, and a value of another type reads as null.
 pub const Reader = struct {
-    iter: dbus.DBusMessageIter = .{},
+    iterator: dbus.DBusMessageIter = .{},
     is_empty: bool = false,
 
     pub fn init(message: *Message) Reader {
         var reader: Reader = .{};
-        reader.is_empty = dbus.dbus_message_iter_init(message, &reader.iter) == 0;
+        reader.is_empty = dbus.dbus_message_iter_init(message, &reader.iterator) == 0;
         return reader;
     }
 
     pub fn argType(self: *Reader) c_int {
         if (self.is_empty) return dbus.DBUS_TYPE_INVALID;
-        return dbus.dbus_message_iter_get_arg_type(&self.iter);
+        return dbus.dbus_message_iter_get_arg_type(&self.iterator);
     }
 
     /// A string or object path; borrows from the message.
@@ -233,24 +233,24 @@ pub const Reader = struct {
         const argument_type = self.argType();
         if (argument_type != dbus.DBUS_TYPE_STRING and argument_type != dbus.DBUS_TYPE_OBJECT_PATH) return null;
         var text: [*:0]const u8 = undefined;
-        dbus.dbus_message_iter_get_basic(&self.iter, @ptrCast(&text));
-        _ = dbus.dbus_message_iter_next(&self.iter);
+        dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&text));
+        _ = dbus.dbus_message_iter_next(&self.iterator);
         return std.mem.span(text);
     }
 
     pub fn int32(self: *Reader) ?i32 {
         if (self.argType() != dbus.DBUS_TYPE_INT32) return null;
         var value: i32 = 0;
-        dbus.dbus_message_iter_get_basic(&self.iter, @ptrCast(&value));
-        _ = dbus.dbus_message_iter_next(&self.iter);
+        dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&value));
+        _ = dbus.dbus_message_iter_next(&self.iterator);
         return value;
     }
 
     pub fn uint32(self: *Reader) ?u32 {
         if (self.argType() != dbus.DBUS_TYPE_UINT32) return null;
         var value: u32 = 0;
-        dbus.dbus_message_iter_get_basic(&self.iter, @ptrCast(&value));
-        _ = dbus.dbus_message_iter_next(&self.iter);
+        dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&value));
+        _ = dbus.dbus_message_iter_next(&self.iterator);
         return value;
     }
 
@@ -261,8 +261,8 @@ pub const Reader = struct {
             else => return null,
         }
         var sub: Reader = .{};
-        dbus.dbus_message_iter_recurse(&self.iter, &sub.iter);
-        _ = dbus.dbus_message_iter_next(&self.iter);
+        dbus.dbus_message_iter_recurse(&self.iterator, &sub.iterator);
+        _ = dbus.dbus_message_iter_next(&self.iterator);
         return sub;
     }
 };

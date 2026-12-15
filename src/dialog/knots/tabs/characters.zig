@@ -211,7 +211,7 @@ fn thumbnailSize(window: *Window, context: *ui.Frame, character: CharacterRef) !
     const arena = context.arena();
     const row = try window.widgets.openBinding(context, .str("knots.character.size"), "Thumbnail Size");
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    const size = character.get("thumbnail_size") orelse config.CharacterThumbnailSize{};
+    const size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
     var next = size;
     switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), toFloat(size.width), try arena.print("{d}", .{inherited.width}), "px")) {
         .unchanged => {},
@@ -279,7 +279,7 @@ fn blankFallback(window: *Window, character: CharacterRef) u32 {
 fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.character.colors"), "Colors", "Reset a color to go back to the Appearance tab's.");
     const inherited = &window.session.profile().target.thumbnail;
-    const borders = character.get("border_colors") orelse config.CharacterBorderColors{};
+    const borders: config.CharacterBorderColors = character.get("border_colors") orelse .{};
     var next = borders;
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.active").indexed(character.index), "Active Border Color", borders.active_border_color, window.session.profile().target.focusedBorderColor())) |change| {
         next.active_border_color = switch (change) {

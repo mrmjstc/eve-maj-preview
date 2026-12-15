@@ -86,7 +86,7 @@ pub const AutoColorStore = struct {
         const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
         if (!config.shownColors().uses_unique_border_colors) return configured;
 
-        var colors = configured orelse config_mod.CharacterBorderColors{};
+        var colors: config_mod.CharacterBorderColors = configured orelse .{};
         if (colors.active_border_color == null) colors.active_border_color = self.characterColor(config, character_name);
         return colors;
     }
