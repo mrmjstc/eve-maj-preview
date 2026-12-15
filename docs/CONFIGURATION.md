@@ -92,7 +92,7 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `blankThumbnailColor` | colour | `0xFF000000` | | Fill of a thumbnail without a live preview; alpha ignored. |
 | `blankDimsBorder` | bool | `false` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
 | `thumbnailOpacity` | int | `255` | opacity | Overridden per character by `characters[].opacity`. |
-| `applyOpacityToOverlayTexts` | bool | `true` | | Opacity also applies to texts, text backgrounds and borders. |
+| `applyOpacityToOverlayTexts` | bool | `true` | | Below 100% opacity, opacity also applies to texts, text backgrounds and borders. |
 | `activeThumbnailHidden` | bool | `false` | | Hide the focused client's thumbnail. |
 | `hideWhenNoEveFocus` | bool | `false` | | Hide all thumbnails while no EVE client has focus. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |

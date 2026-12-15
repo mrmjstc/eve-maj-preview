@@ -20,6 +20,7 @@
 - Blank thumbnails take up a character's unique colour when it logs in
 - Blank thumbnails no longer flash black when unique character colours are toggled
 - No crash when Windows briefly gives focus to no window
+- Apply Opacity to Overlay Texts no longer makes text backgrounds opaque at 100% opacity
 
 ## [1.0.10] - 2026-12-09
 

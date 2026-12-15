@@ -189,7 +189,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     // A hidden thumbnail shows no border or text either.
     const hides_all = !is_shown or subject.is_hidden_for_character or is_active_hidden;
     const show_text = !hides_all and thumbnail_config.show_text;
-    const forces_opaque_backgrounds = thumbnail_config.apply_opacity_to_overlay_texts;
+    const forces_opaque_backgrounds = forcesOpaqueBackgrounds(thumbnail_config, subject.opacity);
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
     const stats = subject.stats;
@@ -340,6 +340,11 @@ fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisual
         .bg_color = resolveTextBgColor(state_config, style.bg_color, is_forced_opaque),
         .bg_corner_radius = scalePixels(style.bg_corner_radius, dpi_scale),
     };
+}
+
+/// Only below full opacity, so at 100% the backgrounds keep their own alpha.
+fn forcesOpaqueBackgrounds(thumbnail_config: *const config_mod.Thumbnail, opacity: u8) bool {
+    return thumbnail_config.apply_opacity_to_overlay_texts and opacity < 255;
 }
 
 /// Forced opaque when the window's Opacity applies, so the two alphas don't compound.
@@ -610,6 +615,15 @@ test "opacity on texts makes their backgrounds opaque and moves the alpha to the
     const unapplied = renderSettings(&config, &subject);
     try testing.expectEqual(0xE6000000, unapplied.character_name_style.bg_color);
     try testing.expectEqual(255, unapplied.overlay_alpha);
+}
+
+test "opacity on texts leaves their backgrounds alone at full opacity" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.character_name_text.style.bg_color = 0xE6000000;
+    config.thumbnail.apply_opacity_to_overlay_texts = true;
+    const subject = testSubject(.inactive);
+    try testing.expectEqual(0xE6000000, renderSettings(&config, &subject).character_name_style.bg_color);
 }
 
 test "the system name shows only once one is known" {
