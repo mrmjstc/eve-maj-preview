@@ -1,7 +1,6 @@
 //! The running app: owns every long-lived subsystem, rebuilds them on a profile switch or Save, and runs each tick.
 const std = @import("std");
 const clock = @import("platform/clock.zig");
-const documents_folder = @import("platform/documents_folder.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const panel_window = @import("platform/panel_window.zig");
 const window_id = @import("platform/window_id.zig");
@@ -41,6 +40,7 @@ const panel_look = @import("panels/panel_look.zig");
 const chatlog = @import("chatlog.zig");
 const character_ids_mod = @import("chatlog/character_ids.zig");
 const delivery = @import("chatlog/delivery.zig");
+const log_folders = @import("chatlog/log_folders.zig");
 const runtime = @import("activity/runtime.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
 const travel_left_behind = @import("travel/left_behind.zig");
@@ -338,15 +338,21 @@ pub const App = struct {
     /// The configuration window's Save; see dialog_host.Host.save.
     fn saveSettings(self: *App, save: dialog_host.Save) !void {
         if (save.is_profile_dirty) try self.store.commit();
-        if (!save.is_profile_dirty and save.global_draft == null) return;
+        const global_draft = save.global_draft orelse {
+            if (save.is_profile_dirty) try restart.run(self, null, null);
+            return;
+        };
         // Adopting swaps in the replaced values, which a restart failing after it would otherwise leave in the window's draft.
-        var draft_copy: ?config.Global = if (save.global_draft) |draft| try draft.clone(self.allocator) else null;
-        defer if (draft_copy) |*copy| copy.deinit();
-        try restart.run(self, null, if (draft_copy) |*copy| copy else null);
-        if (save.global_draft == null) return;
-
-        try self.global_settings.save(self.io);
+        var draft_copy = try global_draft.clone(self.allocator);
+        defer draft_copy.deinit();
+        try self.adoptGlobalDraft(&draft_copy);
         applyGlobalSettings(self.allocator, self.io, &self.global_settings);
+    }
+
+    /// Restarts on `draft` and saves it; adopting leaves the replaced values in `draft`.
+    fn adoptGlobalDraft(self: *App, draft: *config.Global) !void {
+        try restart.run(self, null, draft);
+        try self.global_settings.save(self.io);
     }
 
     /// On ore_prices_fetched: a refresh is saved, then every result goes to the configuration window.
@@ -437,32 +443,15 @@ pub const App = struct {
         self.scheduleNextTick(scout_result.windows.len);
     }
 
-    /// Off Windows, EVE's Wine prefix is a guess until a client runs; waits while the settings window is open, whose Save would undo it.
+    /// Waits while the settings window is open, whose Save would undo it.
     fn followClientLogFolders(self: *App, windows: []const scout_mod.EveWindow) void {
-        if (!documents_folder.FINDS_CLIENT_FOLDERS) return;
         if (self.dialog) |dialog| {
             if (dialog.is_open()) return;
         }
-        if (!self.global_settings.chatlog.hasMissingDir(self.io)) return;
-        var draft = self.global_settings.clone(self.allocator) catch |err| {
-            slog.warn("Failed to copy the settings to follow a client's log folders: {}", .{err});
-            return;
-        };
+        var draft = log_folders.followClients(self.allocator, self.io, &self.global_settings, windows) orelse return;
         defer draft.deinit();
-        for (windows) |window| {
-            const changed = draft.chatlog.followClient(self.allocator, self.io, window.process_id) catch |err| {
-                slog.warn("Failed to find the log folders of process {d}: {}", .{ window.process_id, err });
-                continue;
-            };
-            if (changed) break;
-        } else return;
-        slog.info("Following a client's log folders: '{s}' and '{s}'", .{ draft.chatlog.chatlog_dir, draft.chatlog.gamelog_dir });
-        restart.run(self, null, &draft) catch |err| {
+        self.adoptGlobalDraft(&draft) catch |err| {
             slog.err("Failed to switch to a client's log folders: {}", .{err});
-            return;
-        };
-        self.global_settings.save(self.io) catch |err| {
-            slog.err("Failed to save the client's log folders: {}", .{err});
         };
     }
 

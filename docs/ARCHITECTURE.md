@@ -507,6 +507,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
     - By cached ID it matches file names (`*_<id>.txt`); without one it reads the `Listener:` headers of the newest 64 files. Which files win is `log_choice.zig`'s (pure, tested).
     - It lists folders through `platform/matching_files.zig`: Windows filters by the pattern itself; Linux lists the folder and matches it with `util/glob.zig`.
     - It notices new logs through `platform/folder_watch.zig`: a change notification on Windows; inotify on Linux, which also watches the parent folder, as a folder holding an open log reports no deletion of its own.
+  - `chatlog/log_folders.zig`: off Windows, where EVE's Wine prefix is a guess until a client runs, points a log folder that doesn't exist at a running client's. It returns a settings draft, which App adopts through a restart once the configuration window is closed.
   - `chatlog/character_ids.zig` (`CharacterIds`): each character's EVE ID, learned from log file names and cached in `data/character_ids.json` so later lookups skip reading headers.
   - `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle. `tail_math.zig` (pure, tested) paces the polls, tells an append from a rewrite, and lays out the backward scan for the current system.
   - `chatlog/utf16.zig`, `lines.zig` (pure): decoding and parsing of system changes, jumps, undocks, file names and headers.
@@ -769,6 +770,6 @@ One-shot HTTPS for the feeds, ESI prices, portraits, paste upload and update che
 - `desktop_entry.zig` *(pure, tested)*: the autostart and link-handler desktop entries' text, and the default handler `mimeapps.list` names. `desktop_files.zig` saves them, rewritten only when this executable has moved; `xdg_dirs.zig` *(pure)* finds XDG's config and data homes.
 - `wine_documents.zig`: where EVE under Wine or Proton logs.
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
-  - `findForProcess` reads a running client's prefix from its `/proc` environment, which `App.followClientLogFolders` uses while a log folder is missing.
+  - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
 - `freetype.zig`, `freetype_font.zig`: FreeType's declarations, and `Font`: one of the bundled fonts at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas, as GDI text does on Windows.
