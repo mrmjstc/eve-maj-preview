@@ -10,6 +10,7 @@ const monitor_id = @import("../../platform/monitor_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
+const scout = @import("../../clients/scout.zig");
 const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
 const detached = @import("../../util/detached.zig");
@@ -115,6 +116,8 @@ pub const Host = struct {
     is_watching: bool = false,
     /// The tray asked for the update notice, which the next frame opens.
     is_update_requested: bool = false,
+    /// The ThumbnailSet.placementHash the open window was last redrawn for.
+    thumbnail_placement_hash: u64 = 0,
 
     /// The page openAt asked for since the last call, for form to show.
     pub fn takeRequestedPage(self: *Host) ?SettingsPage {
@@ -249,6 +252,16 @@ pub const Host = struct {
             slog.warn("Failed to start redrawing on a timer, so changes outside the window show only once it's redrawn: {}", .{err});
             self.is_watching = false;
         };
+    }
+
+    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show.
+    pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
+        if (self.window == null) return;
+        const has_login_changes = scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
+        const placement_hash = if (self.session.thumbnailSet()) |thumbnail_set| thumbnail_set.placementHash() else self.thumbnail_placement_hash;
+        if (!has_login_changes and placement_hash == self.thumbnail_placement_hash) return;
+        self.thumbnail_placement_hash = placement_hash;
+        self.redraw();
     }
 
     /// Draws a frame soon, for a change made outside one, e.g. a region selection finishing.
@@ -617,6 +630,7 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
     host.native = .init(.{ .context = host, .handle = routeInput });
     return .{
         .redraw = requestFrame,
+        .follow_tick = followTick,
         .is_open = isOpen,
         .close_for_exit = closeForExit,
         .live_global = liveGlobal,
@@ -693,6 +707,11 @@ fn closeForExit() bool {
 fn liveGlobal() *const config.Global {
     const host = currentHost() orelse unreachable;
     return host.session.liveGlobal();
+}
+
+fn followTick(scout_result: *const scout.UpdateResult) void {
+    const host = currentHost() orelse return;
+    host.followTick(scout_result);
 }
 
 fn requestFrame() void {

@@ -210,29 +210,28 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
 8. auto_colors.flush                save generated colours, once no client is left
 9. membership.clearLoggedOut        drop the cycle exclusions and check marks of clients that logged out
-10. dialog redraw                   after a login, logout or close, so the Characters tab is current
-11. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
-12. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
-13. focus.afterActiveRefresh        record focus, resync cycle cursors
-14. Roster.expireAlerts             drop expired alerts; flashing ones redraw
-15. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
-16. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
-17. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
-18. ThumbnailSet.checkHoverZoom     enlarged preview under the cursor
-19. redrawDialogIfThumbnailsMoved   while the dialog is open, so the Placement tab's map follows the thumbnails
-20. ListWindow.render               the client list, when shown
-21. AutoMinimizer.check             minimize idle clients on the roster
-22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
+11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
+12. focus.afterActiveRefresh        record focus, resync cycle cursors
+13. Roster.expireAlerts             drop expired alerts; flashing ones redraw
+14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
+15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
+16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
+17. ThumbnailSet.checkHoverZoom     enlarged preview under the cursor
+18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
+19. ListWindow.render               the client list, when shown
+20. AutoMinimizer.check             minimize idle clients on the roster
+21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-25. travel_left_behind.check        every 2 s
-26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+24. travel_left_behind.check        every 2 s
+25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–13 as `discoverWindows`, 14–21 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 21 as `ingestLogs` and 22–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
 
 ## Threads and concurrency
 

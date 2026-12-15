@@ -156,8 +156,6 @@ pub const App = struct {
     /// Zero until the first wake; the tick runs at the scan interval for tick_pace.AWAKE_MS after it.
     last_wake: clock.Ticks = .{},
     last_travel_check: clock.Ticks = .{},
-    /// The ThumbnailSet.placementHash the open dialog was last redrawn for.
-    thumbnail_placement_hash: u64 = 0,
     taskbar_marks: taskbar.Marks = .{},
 
     /// Takes ownership of `loaded`, which deinit frees.
@@ -465,16 +463,12 @@ pub const App = struct {
         self.taskbar_marks.sync(clients, self.store.live.interaction.hide_taskbar_over_clients);
         if (clients.len == 0) self.persistent.auto_colors.flush();
         membership.clearLoggedOut(&self.commands(), scout_result.name_changes.items);
-        // The Characters tab marks who's logged in, which only a login, logout or closed client changes.
-        if (scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0) {
-            if (self.dialog) |dialog| dialog.redraw();
-        }
         if (self.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(scout_result.windows);
         hooks.logFailedPosts();
         focus_mod.afterActiveRefresh(self, scout_result.name_changes.items);
     }
 
-    /// After discoverWindows; the thumbnails, the client list and auto-minimize.
+    /// After discoverWindows; the thumbnails, the open dialog, the client list and auto-minimize.
     fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
         self.persistent.roster.expireAlerts(clock.Ticks.now());
         const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
@@ -483,8 +477,8 @@ pub const App = struct {
             thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
             thumbnail_set.checkHoverZoom();
-            self.redrawDialogIfThumbnailsMoved(thumbnail_set);
         }
+        if (self.dialog) |dialog| dialog.follow_tick(scout_result);
         self.renderListWindow();
         self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
     }
@@ -578,16 +572,6 @@ pub const App = struct {
             .notifier = self.notifier(),
             .scout = &self.scout,
         };
-    }
-
-    /// The Placement tab's map shows where thumbnails are, which the dialog doesn't see change.
-    fn redrawDialogIfThumbnailsMoved(self: *App, thumbnail_set: *const ThumbnailSet) void {
-        const dialog = self.dialog orelse return;
-        if (!dialog.is_open()) return;
-        const hash = thumbnail_set.placementHash();
-        if (hash == self.thumbnail_placement_hash) return;
-        self.thumbnail_placement_hash = hash;
-        dialog.redraw();
     }
 
     pub fn tickIntervalFor(self: *const App, window_count: usize) u32 {
@@ -884,9 +868,7 @@ fn runDialogRequest(request: dialog_host.Request) void {
     switch (request) {
         .live_profile_edited => |layout| app.onLiveProfileEdited(layout),
         .suspend_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogSuspendHotkeys(),
-        .resume_hotkeys_for_recording => {
-            if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys();
-        },
+        .resume_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys(),
         .quit => app.mailbox().requestQuit(),
     }
 }
@@ -898,9 +880,7 @@ fn runPanelRequest(request: panel_host.Request) void {
         .activate => |window| activation.activate(app, window),
         .show_system => |system| app.persistent.panels.map.showSystem(system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
-        .resume_hotkeys => {
-            if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys();
-        },
+        .resume_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys(),
         .open_settings => |page| {
             const dialog = app.dialog orelse {
                 slog.err("Failed to open the settings: the configuration window hasn't started", .{});

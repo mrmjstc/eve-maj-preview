@@ -69,6 +69,8 @@ pub const Host = struct {
 pub const DialogHooks = struct {
     /// Draws a frame soon, for a change made outside one.
     redraw: *const fn () void,
+    /// After each tick's thumbnail update, for what the window shows that nothing announces; `scout_result` is borrowed for the call.
+    follow_tick: *const fn (scout_result: *const scout_mod.UpdateResult) void,
     is_open: *const fn () bool,
     /// Returns whether the exit waits for the window to close, which then posts the quit itself.
     close_for_exit: *const fn () bool,
