@@ -14,7 +14,7 @@
 [![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
 ![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
-![EVE-Maj Preview thumbnails](http://i.mjst.cc/IAfbC0m7wR.gif)
+![EVE-Maj Preview thumbnails](http://i.mjst.cc/LCWl7iyvbE.gif)
 
 A *very* lightweight Windows and Linux tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
