@@ -21,6 +21,8 @@ const pinned_list = @import("pinned_list.zig");
 const scene_mod = @import("scene.zig");
 const state_mod = @import("state.zig");
 const text_mod = @import("text.zig");
+const timer_list = @import("timer_list.zig");
+const wormhole_list = @import("wormhole_list.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
@@ -30,8 +32,6 @@ const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
-const timer_list = @import("timer_list.zig");
-const wormhole_list = @import("wormhole_list.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
@@ -298,7 +298,7 @@ pub const MapPanelWindow = struct {
             .is_collapsed = self.state.is_intel_collapsed,
         });
         card.tab = tab;
-        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, paint.cardTabName, writer, fonts, card.header, tab, &card.tabs);
+        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text_mod.cardTabName, writer, fonts, card.header, tab, &card.tabs);
         return card;
     }
 

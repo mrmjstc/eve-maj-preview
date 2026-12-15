@@ -635,6 +635,11 @@ pub fn listRowHeight(line_height: i32) i32 {
     return line_height + 2 * LIST_ROW_PADDING_Y;
 }
 
+/// The top of a line `height` tall, centred in `box`.
+pub fn centredTop(box: Rect, height: i32) i32 {
+    return box.top + @divTrunc(box.height() - height, 2);
+}
+
 /// The card, its header's chevron and the divider under the header; a hovered row or header lit.
 pub fn drawListCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
     drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
@@ -1406,4 +1411,8 @@ test "a storm's periphery gates are fainter than its core's" {
     const core = stormEdgeColor(.{ .kind = .plasma, .is_core = true });
     try testing.expectEqual(STORM_PLASMA, core);
     try testing.expect(stormEdgeColor(.{ .kind = .plasma, .is_core = false }) != core);
+}
+
+test "a centred line with an odd gap left sits a pixel nearer the top" {
+    try testing.expectEqual(13, centredTop(.{ .left = 0, .top = 10, .right = 50, .bottom = 21 }, 4));
 }

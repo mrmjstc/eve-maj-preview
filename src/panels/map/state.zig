@@ -195,6 +195,10 @@ pub const MapState = struct {
         return if (self.hover == kind) @field(self.hover, @tagName(kind)) else null;
     }
 
+    pub fn isHovered(self: *const MapState, comptime kind: Hover.Kind, value: @FieldType(Hover, @tagName(kind))) bool {
+        return self.hover == kind and @field(self.hover, @tagName(kind)) == value;
+    }
+
     pub fn showRegions(self: *MapState, regions: Regions) void {
         self.regions = regions;
         self.layout.view = .{};

@@ -548,6 +548,13 @@ pub fn hubName(hub: wormholes_mod.Hub) []const u8 {
     };
 }
 
+pub fn cardTabName(tab: look.CardTab) []const u8 {
+    return switch (tab) {
+        .intel => "Intel",
+        .kills => "zKillboard",
+    };
+}
+
 /// Each of `system`'s connections to `hub`: its signatures, the largest ship it takes and how long it has left.
 pub fn portalTooltip(connections: *const Connections, system: SystemIndex, hub: wormholes_mod.Hub) Tooltip {
     var tooltip: Tooltip = .{};

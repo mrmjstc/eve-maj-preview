@@ -366,7 +366,11 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
 | `input.zig` | Mouse and keyboard to `MapState` changes, menu actions and search. Hands back a redraw `Response`; doesn't import `map_panel.zig`. |
 | `state.zig` | *(pure, tested)* `MapState`: what the map shows and what's under the cursor, hit testing included. |
 | `scene.zig` | `Scene`: what `MapPanel` hands each render besides the settings, and which of its layers (storms, incursions, sov timers, wormholes, Ansiblex) the settings let through. |
-| `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. |
+| `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. Draws the map, overview, names and chrome itself, and hands the rest to the files below in a fixed order, as later layers paint over earlier ones. |
+| `cards.zig` | Draws the cards: Intel and zKillboard, Thera and Turnur, sov timers, pinned systems and the planned route. |
+| `legend_card.zig` | Draws and measures the legend card, one section per legend. |
+| `tooltips.zig` | Draws the tooltips and the Eve Stars notice. |
+| `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. Kept in both of GDI's curves, for light and for dark text, so the blend matches GDI. |
 | `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |

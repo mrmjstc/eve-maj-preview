@@ -44,7 +44,7 @@ clients/auto_colors.zig if (config.findSystemColor(system_name)) |custom_color| 
 dialog/knots/update_notice.zig style.modal_actions  # show
 
 # STYLE.md §6: switches on project enums list every variant, so two that return early for the same ones repeat the list.
-panels/map/paint.zig .none, .title, .toggle, .bar, .metric  # tooltipFor/tooltipAnchor
+panels/map/tooltips.zig .none, .title, .toggle, .bar, .metric  # tooltipFor/hoverAnchor
 
 # Incoming and outgoing DPS chips share their rows by design, each for its own fields.
 dialog/knots/tabs/thumbnails/chips.zig .chatlog_notice = NEEDS_LOGS,  # combat chips
