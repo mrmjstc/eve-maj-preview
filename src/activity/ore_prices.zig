@@ -5,8 +5,7 @@ const mailbox_mod = @import("../platform/mailbox.zig");
 const config = @import("../config.zig");
 const ores = @import("ores.zig");
 const esi_prices = @import("esi_prices.zig");
-const detached = @import("../util/detached.zig");
-const handoff = @import("../util/handoff.zig");
+const background = @import("../util/background.zig");
 const events = @import("../events.zig");
 const log = @import("../log.zig");
 
@@ -49,7 +48,7 @@ pub const Fetched = struct {
     has_failed: bool,
     /// Unix seconds when the fetch finished.
     fetched_at_seconds: i64 = 0,
-    /// The next result, linked by handoff.Stack.
+    /// The next result, linked by the fetches' queue.
     next: ?*Fetched = null,
 
     pub fn destroy(self: *Fetched) void {
@@ -101,44 +100,39 @@ pub const Tick = struct {
     has_eve_client: bool,
 };
 
+const FetchQueue = background.Queue(Fetched, destroyFetched);
+
+/// Main thread only.
 pub const Fetcher = struct {
-    /// Read by the fetch's thread too.
+    /// Thread-safe, as the fetches allocate their results from it.
     allocator: std.mem.Allocator,
-    /// Set while a fetch runs, so no second one starts alongside it; the main thread sets it and the fetch's thread clears it.
-    is_busy: std.atomic.Value(bool) = .init(false),
-    /// Pushed by the fetch's thread, taken by the main thread.
-    results: handoff.Stack(Fetched) = .{},
-    /// Main thread only.
+    /// At most one fetch at a time.
+    fetches: FetchQueue = .{},
     stale_check: ores.PriceCheck = .{},
 
     pub fn init(allocator: std.mem.Allocator) Fetcher {
         return .{ .allocator = allocator };
     }
 
-    /// Frees results nobody took; only once the fetch's thread has finished.
+    /// A fetch still going frees its result.
     pub fn deinit(self: *Fetcher) void {
-        var next = self.takeAll();
-        while (next) |fetched| {
-            next = fetched.next;
-            fetched.destroy();
-        }
+        self.fetches.deinit();
     }
 
-    /// Main thread: the fetches finished since the last call, oldest first through `next`; the caller destroys each.
+    /// The fetches finished since the last call, oldest first through `next`; the caller destroys each.
     pub fn takeAll(self: *Fetcher) ?*Fetched {
-        return self.results.takeAll();
+        return self.fetches.takeAll();
     }
 
     pub fn isFetching(self: *const Fetcher) bool {
-        return self.is_busy.load(.acquire);
+        return self.fetches.runCount() > 0;
     }
 
     /// `mailbox` receives ore_prices_fetched with the result; returns false if a fetch is already running or couldn't start.
     pub fn fetch(self: *Fetcher, io: std.Io, origin: Origin, mailbox: Mailbox) bool {
-        if (self.is_busy.swap(true, .acq_rel)) return false;
-        detached.spawn(fetchThread, .{ self, io, origin, mailbox }) catch |err| {
+        if (self.isFetching()) return false;
+        self.fetches.start(self.allocator, fetchThread, .{ io, origin, mailbox }) catch |err| {
             slog.err("Failed to fetch ore prices: {}", .{err});
-            self.is_busy.store(false, .release);
             return false;
         };
         return true;
@@ -160,25 +154,28 @@ pub const Fetcher = struct {
             slog.info("Refreshing ore prices last fetched at {d}", .{fetched_at_seconds});
         }
     }
-
-    /// The fetch's thread; touches nothing of the main thread's but the allocator, the results and the posted event.
-    fn fetchThread(self: *Fetcher, io: std.Io, origin: Origin, mailbox: Mailbox) void {
-        defer self.is_busy.store(false, .release);
-        const fetched = self.allocator.create(Fetched) catch |err| {
-            slog.err("Failed to fetch ore prices: {}", .{err});
-            return;
-        };
-        fetched.* = .{ .allocator = self.allocator, .arena = .init(self.allocator), .origin = origin, .prices = &.{}, .has_failed = false };
-        if (esi_prices.fetchOrePrices(self.allocator, fetched.arena.allocator(), io, &NAMES)) |prices| {
-            fetched.prices = prices.items;
-        } else |err| {
-            slog.err("Failed to fetch ore prices: {}", .{err});
-            fetched.has_failed = true;
-        }
-        fetched.fetched_at_seconds = std.Io.Timestamp.now(io, .real).toSeconds();
-        self.results.push(fetched);
-        events.AppEvent.post(.ore_prices_fetched, mailbox) catch |err| {
-            slog.err("Failed to pass on the fetched ore prices, they wait for the next fetch: {}", .{err});
-        };
-    }
 };
+
+fn destroyFetched(_: std.mem.Allocator, fetched: *Fetched) void {
+    fetched.destroy();
+}
+
+fn fetchThread(run: FetchQueue.Run, io: std.Io, origin: Origin, mailbox: Mailbox) void {
+    const allocator = run.allocator();
+    const fetched = allocator.create(Fetched) catch |err| {
+        slog.err("Failed to fetch ore prices: {}", .{err});
+        return;
+    };
+    fetched.* = .{ .allocator = allocator, .arena = .init(allocator), .origin = origin, .prices = &.{}, .has_failed = false };
+    if (esi_prices.fetchOrePrices(allocator, fetched.arena.allocator(), io, &NAMES)) |prices| {
+        fetched.prices = prices.items;
+    } else |err| {
+        slog.err("Failed to fetch ore prices: {}", .{err});
+        fetched.has_failed = true;
+    }
+    fetched.fetched_at_seconds = std.Io.Timestamp.now(io, .real).toSeconds();
+    run.push(fetched);
+    events.AppEvent.post(.ore_prices_fetched, mailbox) catch |err| {
+        slog.err("Failed to pass on the fetched ore prices, they wait for the next fetch: {}", .{err});
+    };
+}

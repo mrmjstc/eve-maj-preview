@@ -167,6 +167,7 @@ test {
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("platform/atomic_file.zig");
+    _ = @import("util/background.zig");
     _ = @import("util/color.zig");
     _ = @import("util/dirty_rows.zig");
     _ = @import("util/fixed_text.zig");

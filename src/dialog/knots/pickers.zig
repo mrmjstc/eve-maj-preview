@@ -4,8 +4,7 @@ const file_picker = @import("../../platform/file_picker.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_id = @import("../../platform/window_id.zig");
 const lang = @import("../../lang/lang.zig");
-const detached = @import("../../util/detached.zig");
-const handoff = @import("../../util/handoff.zig");
+const background = @import("../../util/background.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
@@ -35,7 +34,7 @@ pub const Picked = struct {
     index: usize,
     /// Owned; freed by the main thread with `destroy`.
     path: []const u8,
-    /// The next result, linked by handoff.Stack.
+    /// The next result, linked by the pickers' queue.
     next: ?*Picked = null,
 
     pub fn destroy(self: *Picked) void {
@@ -44,29 +43,34 @@ pub const Picked = struct {
     }
 };
 
+const PickQueue = background.Queue(Picked, destroyPicked);
+
+/// Main thread only.
 pub const Pickers = struct {
-    /// Read by picker threads too.
+    /// Thread-safe, as the pickers allocate their results from it.
     allocator: std.mem.Allocator,
-    /// Set while a picker is open, so a second click doesn't stack another; the main thread sets it and the picker's thread clears it.
-    is_busy: std.atomic.Value(bool) = .init(false),
-    /// Pushed by picker threads, taken by the main thread.
-    results: handoff.Stack(Picked) = .{},
+    /// At most one picker at a time, so a second click doesn't stack another.
+    picks: PickQueue = .{},
 
     pub fn init(allocator: std.mem.Allocator) Pickers {
         return .{ .allocator = allocator };
     }
 
-    /// Main thread: the paths picked since the last call, oldest first through `next`; the caller destroys each.
+    /// A picker still open frees what it picks.
+    pub fn deinit(self: *Pickers) void {
+        self.picks.deinit();
+    }
+
+    /// The paths picked since the last call, oldest first through `next`; the caller destroys each.
     pub fn takeAll(self: *Pickers) ?*Picked {
-        return self.results.takeAll();
+        return self.picks.takeAll();
     }
 
     /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
     pub fn browse(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
-        if (self.is_busy.swap(true, .acq_rel)) return;
+        if (self.picks.runCount() > 0) return;
         self.startPicker(io, target, index, title, owner, mailbox, command) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
-            self.is_busy.store(false, .release);
         };
     }
 
@@ -76,43 +80,47 @@ pub const Pickers = struct {
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
         errdefer self.allocator.free(file_type_name);
-        try detached.spawn(pickerThread, .{ self, io, target, index, shown_title, file_type_name, owner, mailbox, command });
-    }
-
-    /// Owns `title` and `file_type_name`; shares only the allocator, the results and the posted event with the main thread.
-    fn pickerThread(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
-        defer self.is_busy.store(false, .release);
-        defer self.allocator.free(title);
-        defer self.allocator.free(file_type_name);
-        const shown = switch (target) {
-            .chatlog_dir, .gamelog_dir => file_picker.show(self.allocator, io, .{ .title = title, .owner = owner }),
-            .sound_file, .rule_sound_file => sound: {
-                var sounds_folder_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-                break :sound file_picker.show(self.allocator, io, .{
-                    .title = title,
-                    .filter = .{ .name = file_type_name, .spec = "*.wav;*.mp3" },
-                    .start_folder = soundsFolderPath(io, &sounds_folder_buffer),
-                    .owner = owner,
-                });
-            },
-            .import_file => file_picker.show(self.allocator, io, .{ .title = title, .filter = .{ .name = file_type_name, .spec = "*.json;*.ini" }, .owner = owner }),
-        };
-        const path = shown catch |err| {
-            slog.err("Failed to open the picker: {}", .{err});
-            return;
-        } orelse return;
-        const picked = self.allocator.create(Picked) catch |err| {
-            slog.err("Failed to pass on the picked path: {}", .{err});
-            self.allocator.free(path);
-            return;
-        };
-        picked.* = .{ .allocator = self.allocator, .target = target, .index = index, .path = path };
-        self.results.push(picked);
-        events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
-            slog.err("Failed to pass on the picked path, it waits for the next pick: {}", .{err});
-        };
+        try self.picks.start(self.allocator, pickerThread, .{ io, target, index, shown_title, file_type_name, owner, mailbox, command });
     }
 };
+
+fn destroyPicked(_: std.mem.Allocator, picked: *Picked) void {
+    picked.destroy();
+}
+
+/// Owns `title` and `file_type_name`.
+fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    const allocator = run.allocator();
+    defer allocator.free(title);
+    defer allocator.free(file_type_name);
+    const shown = switch (target) {
+        .chatlog_dir, .gamelog_dir => file_picker.show(allocator, io, .{ .title = title, .owner = owner }),
+        .sound_file, .rule_sound_file => sound: {
+            var sounds_folder_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+            break :sound file_picker.show(allocator, io, .{
+                .title = title,
+                .filter = .{ .name = file_type_name, .spec = "*.wav;*.mp3" },
+                .start_folder = soundsFolderPath(io, &sounds_folder_buffer),
+                .owner = owner,
+            });
+        },
+        .import_file => file_picker.show(allocator, io, .{ .title = title, .filter = .{ .name = file_type_name, .spec = "*.json;*.ini" }, .owner = owner }),
+    };
+    const path = shown catch |err| {
+        slog.err("Failed to open the picker: {}", .{err});
+        return;
+    } orelse return;
+    const picked = allocator.create(Picked) catch |err| {
+        slog.err("Failed to pass on the picked path: {}", .{err});
+        allocator.free(path);
+        return;
+    };
+    picked.* = .{ .allocator = allocator, .target = target, .index = index, .path = path };
+    run.push(picked);
+    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+        slog.err("Failed to pass on the picked path, it waits for the next pick: {}", .{err});
+    };
+}
 
 /// Null if the exe's folder can't be found, so the picker opens where it last was, or the home folder on Linux.
 fn soundsFolderPath(io: std.Io, buffer: []u8) ?[]const u8 {

@@ -2,8 +2,7 @@
 const std = @import("std");
 const http_client = @import("../platform/http_client.zig");
 const campaigns_mod = @import("campaigns.zig");
-const detached = @import("../util/detached.zig");
-const handoff = @import("../util/handoff.zig");
+const background = @import("../util/background.zig");
 const log = @import("../log.zig");
 
 const Campaigns = campaigns_mod.Campaigns;
@@ -14,26 +13,25 @@ const CAMPAIGNS_URL = "https://esi.evetech.net/latest/sovereignty/campaigns/?dat
 const LIVE_INTERVAL_MS: u64 = 10 * std.time.ms_per_s;
 const RETRY_INTERVAL_MS: u64 = std.time.ms_per_min;
 
-/// Lives as long as the app, since its thread may outlast the panel's window.
+const FetchJob = background.Job(Campaigns, destroyCampaigns);
+
 pub const CampaignsFeed = struct {
     /// Main thread only.
     next_fetch_ms: u64 = 0,
-    /// Shared with the fetch thread.
-    job: handoff.Job(Campaigns) = .{},
+    job: FetchJob = .{},
 
-    /// After the fetch thread has finished; `allocator` is the one poll was given.
-    pub fn deinit(self: *CampaignsFeed, allocator: std.mem.Allocator) void {
-        if (self.take()) |campaigns| allocator.destroy(campaigns);
+    /// A fetch still going frees what it fetches.
+    pub fn deinit(self: *CampaignsFeed) void {
+        self.job.deinit();
     }
 
     /// Per tick while a running timer shows: starts a fetch once one is due.
     pub fn poll(self: *CampaignsFeed, allocator: std.mem.Allocator, now_ms: u64) void {
         if (self.job.takeFailure()) self.next_fetch_ms = now_ms + RETRY_INTERVAL_MS;
-        if (now_ms < self.next_fetch_ms or !self.job.claim()) return;
+        if (now_ms < self.next_fetch_ms or self.job.isBusy()) return;
         self.next_fetch_ms = now_ms + LIVE_INTERVAL_MS;
-        detached.spawn(fetchThread, .{ self, allocator }) catch |err| {
+        self.job.start(allocator, fetchThread, .{}) catch |err| {
             slog.err("Failed to fetch sov campaigns: {}", .{err});
-            self.job.finish();
         };
     }
 
@@ -43,15 +41,17 @@ pub const CampaignsFeed = struct {
     }
 };
 
-/// The fetch's thread; touches nothing of the main thread's but the feed's job and the allocator.
-fn fetchThread(feed: *CampaignsFeed, allocator: std.mem.Allocator) void {
-    defer feed.job.finish();
-    const campaigns = fetchCampaigns(allocator) catch |err| {
+fn destroyCampaigns(allocator: std.mem.Allocator, campaigns: *Campaigns) void {
+    allocator.destroy(campaigns);
+}
+
+fn fetchThread(run: FetchJob.Run) void {
+    const campaigns = fetchCampaigns(run.allocator()) catch |err| {
         slog.warn("Failed to fetch sov campaigns: {}", .{err});
-        feed.job.fail();
+        run.fail();
         return;
     };
-    if (feed.job.deliver(campaigns)) |unclaimed| allocator.destroy(unclaimed);
+    run.deliver(campaigns);
 }
 
 /// Caller destroys the result.

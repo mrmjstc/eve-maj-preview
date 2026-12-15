@@ -57,6 +57,9 @@ DEPRECATED_STD = {
 # §6: what an `@as` wraps that has no type without it.
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
                      "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
+# §7: the modules that start threads for the rest, and what starting one directly looks like.
+THREAD_STARTERS = {"util/background.zig", "util/detached.zig", "util/threads.zig"}
+THREAD_SPAWN = re.compile(r"\b(?:detached|threads|std\.Thread)\.spawn\(")
 # §4: the roots, which route std.log into the log file.
 ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
@@ -974,6 +977,15 @@ def check_platform(s):
                 s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
 
 
+def check_threads(s):
+    """§7: a one-shot thread starts through util/background.zig, so it's handed a counted cell rather than a pointer to its owner."""
+    if s.path in THREAD_STARTERS:
+        return
+    for i, code in enumerate(s.codes[:s.first_test]):
+        if THREAD_SPAWN.search(code):
+            s.add(i, "thread-spawn", "start the run with a util/background.zig Job or Queue, so the thread can't outlive what it points at; a long-lived worker goes in the allow file with its reason")
+
+
 def check_app(s):
     """§9: app.zig branches on no setting; the feature it calls checks its own."""
     if s.path != "app.zig":
@@ -1047,6 +1059,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_win32(s)
     check_geometry(s)
     check_platform(s)
+    check_threads(s)
     check_app(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]

@@ -10,7 +10,7 @@ bare-catch update.zig self.mutex.lock(io) catch return;  # update.Status.deinit,
 bare-catch activity/stat_text.zig catch {}  # write, per row and thumbnail per tick
 bare-catch config/readable.zig writer.print("{s}" ++ text_format, .{separator} ++ args) catch {};  # a setting's path label for messages; a truncated label still reads
 # §4: the callee's doc says it logs its own failures.
-bare-catch dialog/knots/portraits.zig atomic_file.write(self.context.allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
+bare-catch dialog/knots/portraits.zig atomic_file.write(allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
 bare-catch protocol/run.zig const command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
@@ -28,8 +28,10 @@ receiver platform/linux/process_usage.zig pub fn read(  # matches Windows' Video
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
+receiver util/background.zig pub fn take(self: *Self) ?*Result {  # empties the shared cell's slot through its pointer
+receiver util/background.zig pub fn takeFailure(  # clears the shared cell's failure through its pointer
+receiver util/background.zig pub fn takeAll(self: *Self) ?*Result {  # empties the shared cell's stack through its pointer
 receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
-receiver dialog/knots/pickers.zig fn startPicker(  # hands self to the picker thread, which clears is_busy
 
 # §2 booleans: RenderSettings' show_* fields, a bulk rename declined on 2026-10-11.
 bool-name thumbnail/look.zig show_  # declined bulk rename; the fields mirror the thumbnail config's show* settings
@@ -81,7 +83,6 @@ bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Sessio
 # Bounded per-hover text, where a cut line is visible on screen.
 bare-catch panels/map/text.zig writer.print(  # high-frequency formatting exception
 bare-catch util/fixed_text.zig writer.print(format, args) catch {};  # FixedText.print, per popup row per render; a cut line is visible
-receiver map/evestars_feed.zig fn spawnCall(  # hands self to the thread as the mutable slot it delivers into
 
 # Mirrors Win32 structs and an extern parameter, which keep their names.
 abbreviation platform/windows/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way
@@ -145,3 +146,12 @@ facade-reexport tray.zig pub const Owner  # a native window handle, or void
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 # Stage 5, feature backends: OS code that needs app types selects a backend named for its OS.
+
+# §7 threads started without util/background.zig: long-lived workers their owner joins, and one-shot threads that reach only globals or state kept for the app's run.
+thread-spawn chatlog.zig threads.spawn(workerMain  # the chatlog worker, joined by Monitor.stop
+thread-spawn hotkeys/windows/hook_thread.zig threads.spawn(threadMain  # the hook thread, joined at exit after the hooks come off
+thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, joined by Worker.stop
+thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
+thread-spawn update/startup.zig detached.spawn(update.checkForUpdatesBackground  # writes only the global update.Status
+thread-spawn dialog/knots/host.zig detached.spawn(checkThenRedraw  # writes only the global update.Status, then posts to the mailbox
+thread-spawn hotkeys/paste_upload.zig detached.spawn(uploadThread  # owns its copies and reaches only the module's atomic globals

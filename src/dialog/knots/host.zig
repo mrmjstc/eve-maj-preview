@@ -640,9 +640,10 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
     };
 }
 
-/// At app exit; the Host stays in place, since a picker's or a load's thread may still reach it.
+/// At app exit.
 pub fn deinit() void {
     const host = currentHost() orelse return;
+    host.pickers.deinit();
     host.portraits.deinit();
     host.region.deinit();
 }

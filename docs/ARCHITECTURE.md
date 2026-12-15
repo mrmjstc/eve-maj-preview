@@ -247,15 +247,15 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
 | Clipboard upload | `hotkeys/paste_upload.zig` (one per press, at most 4 at once) | None; slots claimed through atomics, and the finished page's link left in an atomic pointer for a `paste_uploaded` event. |
-| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/handoff.zig` `Stack`, then a `knots_command` event. |
-| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/handoff.zig` `Stack`, then an `ore_prices_fetched` event. |
-| Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; then fetches logos of alliances it hasn't seen) | Atomic snapshot and logo-colour swaps, taken on the tick. |
-| Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | Atomic reply swap, taken on the tick or the panel's 100 ms timer. |
-| Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | Atomic pointer swaps, taken on the tick or the panel's 100 ms timer. |
-| Live sov campaigns | `map/campaigns_feed.zig` (one-shot every 10 s while a running sov timer is listed for the shown regions) | Atomic campaigns swap, laid over the stats snapshot on the tick. |
-| zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | Atomic batch swap, taken on the tick. The read position and requested IDs belong to the running run, or to main between runs. |
+| Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
+| Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |
+| Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; taking a snapshot starts a second job for the logos of alliances it hasn't seen) | A `Job` each, taken on the tick. |
+| Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | A `Job` per kind, taken on the tick or the panel's 100 ms timer. |
+| Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | A `Job` each, taken on the tick or the panel's 100 ms timer. |
+| Live sov campaigns | `map/campaigns_feed.zig` (one-shot every 10 s while a running sov timer is listed for the shown regions) | A `Job`, laid over the stats snapshot on the tick. |
+| zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | A `Job`, taken on the tick. Its read position and requested IDs (`Progress`) travel in the batch: a run holds them until main takes it. |
 
-The dialog helpers, ore prices and map feeds all hand results over through `util/handoff.zig`. A feed uses a `Job` (one run at a time, newest result kept) or a `Slot`; the dialog helpers and ore prices use a `Stack`. All are lock-free atomic swaps, so neither thread waits on the other.
+The dialog helpers, ore prices and map feeds all run through `util/background.zig`. A feed uses a `Job` (one run at a time, newest result kept); the dialog helpers and ore prices use a `Queue` (results stacked). A run's thread is handed a counted cell, never a pointer to its owner, so the owner may be freed mid-run: whichever lets go last frees the cell and any result nobody took. Results pass through `util/handoff.zig`'s lock-free `Slot` and `Stack`, so neither thread waits on the other. `style_check.py`'s `thread-spawn` rule keeps new threads on it; the threads in the allow file are long-lived workers, or reach only globals and state kept for the app's run.
 
 ### Worker lifecycles and limits
 
@@ -263,7 +263,7 @@ The dialog helpers, ore prices and map feeds all hand results over through `util
   - Once a second, `alert_effects.releaseUnused` checks the profile with `rules.hasAudibleAlert`. If no alert would still speak (or play a sound), the speech (or sound) thread is stopped along with its engine, provided it has nothing queued.
   - `pushAlert` drops the oldest waiting alerts past a limit (`tts_max_waiting` for speech, 3 for sound), minor alerts first.
   - `push` (voice settings) is never dropped.
-- **One-shot threads:** Started through `util/detached.zig`, which counts them. At exit each entry point waits up to 2 s for them through `App.waitForBackgroundThreads`; if any are still running, it saves with `App.saveBeforeAbruptExit` and ends the process rather than freeing state they still hold.
+- **One-shot threads:** Started through `util/detached.zig`, mostly by way of `util/background.zig`, which counts them. At exit each entry point waits up to 2 s for them through `App.waitForBackgroundThreads`; if any are still running, it saves with `App.saveBeforeAbruptExit` and ends the process rather than freeing state they still hold.
 
 ### Cross-thread data
 
@@ -581,7 +581,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - On Windows it subclasses knots' window.
   - On X11 it's knots' `Config.event_filter`, and the window's timers run on the main loop. Its place is saved as it closes, as X11 says nothing when a move ends.
 - State has three owners, and no dialog file keeps globals but `g_host`:
-  - `Host` (`host.zig`), for the app's run: the session, the picker, price and portrait threads' results, the region overlay, and `Kept`. `g_host` is static rather than allocated, since those threads can outlive the window.
+  - `Host` (`host.zig`), for the app's run: the session, the picker and portrait threads' results, the region overlay, and `Kept`. `g_host` is static rather than allocated, since a picked path or a portrait can arrive after the window has closed.
   - `Kept` (`window.zig`): what the window remembers from one opening to the next, such as the open tab and each roster's selection.
   - `Window` (`window.zig`): everything a window's frames share, built in place as it opens and freed as it closes, so nothing carries over. Its parts point at one another (`Bind` at `Widgets`, `Widgets` at `Search`).
   - Tab-level code takes `window: *Window`; `widgets`, `bind`, `session`, `hotkey`, `search` and `status` take only their own struct. `frame` finds its `Window` with `@fieldParentPtr` from knots' `App`, held in `Running` beside it.
@@ -673,7 +673,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ### Shared helpers (`util/`)
 
-- **Threads:** spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`) and lock-free hand-off to main (`handoff.zig`).
+- **Threads:** spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`), runs that share only a counted cell with their owner (`background.zig`) and lock-free hand-off to main (`handoff.zig`).
 - **Drawing:** pixel buffers (`pixel_buffer.zig`, `rgba.zig`), changed-row hashes (`dirty_rows.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`).
 - **Text:** strings (`strings.zig`), number format (`format.zig`), UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`).
 - **Time:** tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`).

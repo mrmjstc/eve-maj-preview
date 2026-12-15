@@ -10,7 +10,6 @@ const Activity = activity_mod.Activity;
 const Snapshot = stats_mod.Snapshot;
 const TrafficSpan = types.TrafficSpan;
 
-/// Lives as long as the app, like its feed.
 pub const Traffic = struct {
     feed: activity_feed.ActivityFeed = .{},
     /// The newest sums for each span, kept so going back to one shows it at once; owned, destroyed in deinit.
@@ -18,7 +17,6 @@ pub const Traffic = struct {
     /// Raised by anything shown changing, for the render signature.
     revision: u32 = 0,
 
-    /// Only once the feed's threads have finished.
     pub fn deinit(self: *Traffic) void {
         self.feed.deinit();
         for (&self.activities.values) |*slot| {
@@ -73,12 +71,16 @@ const JITA_NPC_HOURS = .{
 fn deliverTotals(traffic: *Traffic, span: TrafficSpan, comptime ship_kills: u32) !void {
     const body = std.fmt.comptimePrint("{{\"kills\":{{\"hours\":1}},\"systems\":[{{\"id\":30000142,\"shipKills\":{d}}}]}}", .{ship_kills});
     const activity = try Activity.create(testing.allocator, span, body);
-    if (traffic.feed.totals.deliver(activity)) |replaced| replaced.destroy();
+    const run = try traffic.feed.totals.beginHere(testing.allocator);
+    defer run.end();
+    run.deliver(activity);
 }
 
 fn deliverNpcHours(traffic: *Traffic) !void {
     const hours = (try activity_mod.NpcHours.create(testing.allocator, JITA_NPC_HOURS[0], JITA_NPC_HOURS[1])).?;
-    if (traffic.feed.npc_hours.deliver(hours)) |replaced| replaced.destroy();
+    const run = try traffic.feed.npc_hours.beginHere(testing.allocator);
+    defer run.end();
+    run.deliver(hours);
 }
 
 fn jitaIndex() usize {

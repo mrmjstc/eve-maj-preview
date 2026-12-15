@@ -92,11 +92,11 @@ pub const MapPanel = struct {
         panel_lifecycle.sync(self, context);
     }
 
-    /// Only once the feeds' threads have finished; `allocator` is the one update was given.
+    /// `allocator` is the one update was given; feeds' threads still going free what they hold.
     pub fn deinit(self: *MapPanel, allocator: std.mem.Allocator) void {
         self.destroyWindow();
-        self.feed.deinit(allocator);
-        self.campaign_feed.deinit(allocator);
+        self.feed.deinit();
+        self.campaign_feed.deinit();
         self.kill_feed.deinit(allocator);
         self.kill_names.deinit(allocator);
         self.destinations.deinit();
@@ -152,7 +152,7 @@ pub const MapPanel = struct {
     pub fn update(self: *MapPanel, allocator: std.mem.Allocator, io: std.Io, config: *const config_mod.Config, presence: panel_look.Presence) void {
         self.visibility.note(presence, clock.Ticks.now().ms);
 
-        if (self.feed.take()) |fresh| {
+        if (self.feed.take(allocator, io)) |fresh| {
             if (self.stats) |old| {
                 fresh.carryNpcDelta(old);
                 stats_feed.destroySnapshot(old);
@@ -176,7 +176,7 @@ pub const MapPanel = struct {
             self.hideWindow(window);
             return;
         }
-        if (config.map_panel.live_stats) self.feed.poll(allocator, io, clock.Ticks.now());
+        if (config.map_panel.live_stats) self.feed.poll(allocator, clock.Ticks.now());
         if (config.map_panel.show_kills) self.kill_feed.poll(allocator, clock.Ticks.now().ms);
         if (self.stats) |snapshot| {
             if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, clock.unixSecondsNow())) self.campaign_feed.poll(allocator, clock.Ticks.now().ms);
@@ -208,8 +208,8 @@ pub const MapPanel = struct {
             }
         }
         self.kills.prune(clock.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
-        // Only the main thread starts a run, so none can start between this check and the reset.
-        if (self.kill_names.count() <= zkill.MAX_NAMES or self.kill_feed.isRunning()) return;
+        // Waits for the progress, so the asked ids are reset along with the names they cover.
+        if (self.kill_names.count() <= zkill.MAX_NAMES or !self.kill_feed.hasProgress()) return;
         self.kill_names.retainUsed(allocator, &self.kills) catch |err| {
             slog.warn("Failed to drop the names of past kills: {}", .{err});
             return;

@@ -36,7 +36,6 @@ pub const RouteRequest = struct {
     now_ms: u64,
 };
 
-/// Lives as long as the app, like its feed.
 pub const Destinations = struct {
     feed: evestars_feed.EveStarsFeed = .{},
     targets: evestars.Targets = .{},
@@ -63,7 +62,6 @@ pub const Destinations = struct {
     /// Raised by anything shown changing, for the render signature.
     revision: u32 = 0,
 
-    /// Only once the feed's threads have finished.
     pub fn deinit(self: *Destinations) void {
         self.feed.deinit();
     }
@@ -319,7 +317,9 @@ const testing = std.testing;
 fn deliver(call: anytype, reply: @FieldType(@TypeOf(call.*).Delivery, "reply")) !void {
     const delivery = try testing.allocator.create(@TypeOf(call.*).Delivery);
     delivery.* = .{ .allocator = testing.allocator, .reply = reply };
-    if (call.job.deliver(delivery)) |replaced| testing.allocator.destroy(replaced);
+    const run = try call.job.beginHere(testing.allocator);
+    defer run.end();
+    run.deliver(delivery);
 }
 
 fn avoidingJita() !evestars.AvoidList {
@@ -349,8 +349,8 @@ test "an avoid list read begun before a change is dropped" {
 test "an avoid list read is dropped while a change is still on its way" {
     var destinations: Destinations = .{};
     defer destinations.deinit();
-    try testing.expect(destinations.feed.avoid_change.job.claim());
-    defer destinations.feed.avoid_change.job.finish();
+    const change = try destinations.feed.avoid_change.job.beginHere(testing.allocator);
+    defer change.end();
     try deliver(&destinations.feed.avoid, .{ .answer = try avoidingJita() });
     destinations.poll(0);
     try testing.expectEqual(0, destinations.avoid.count);
