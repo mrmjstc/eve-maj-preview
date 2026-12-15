@@ -3,12 +3,14 @@
 
 # EVE-Maj Preview
 
-[![Windows build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=Windows%20build)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
+[![Windows build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=Windows%20build&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
 [![Linux build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/linux.yml?branch=main&label=Linux%20build&logo=linux&logoColor=white)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/linux.yml)
 [![Release](https://img.shields.io/github/v/release/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mrmjstc/eve-maj-preview/total)](https://github.com/mrmjstc/eve-maj-preview/releases)
 [![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
 [![Code size](https://img.shields.io/github/languages/code-size/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview)
+[![Zig](https://img.shields.io/badge/Zig-0.17.1-F7A41D?logo=zig&logoColor=white)](https://ziglang.org/download/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-blue)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
 ![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
