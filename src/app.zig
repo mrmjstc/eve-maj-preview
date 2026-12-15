@@ -4,8 +4,6 @@ const clock = @import("platform/clock.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const panel_window = @import("platform/panel_window.zig");
 const window_id = @import("platform/window_id.zig");
-const protocol_handler = @import("platform/protocol_handler.zig");
-const run_on_startup = @import("platform/run_on_startup.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
 const roster_mod = @import("clients/roster.zig");
@@ -18,6 +16,7 @@ const activation = @import("control/activation.zig");
 const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
 const restart = @import("control/restart.zig");
+const external_settings = @import("control/external_settings.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
@@ -337,7 +336,7 @@ pub const App = struct {
         var draft_copy = try global_draft.clone(self.allocator);
         defer draft_copy.deinit();
         try self.adoptGlobalDraft(&draft_copy);
-        applyGlobalSettings(self.allocator, self.io, &self.global_settings);
+        external_settings.apply(self.allocator, self.io, &self.global_settings);
     }
 
     /// Restarts on `draft` and saves it; adopting leaves the replaced values in `draft`.
@@ -784,21 +783,12 @@ pub fn requestExit() void {
     app.mailbox().requestQuit();
 }
 
-/// The settings that reach outside the app: the log, the startup entry and the protocol handler.
-pub fn applyGlobalSettings(allocator: std.mem.Allocator, io: std.Io, settings: *const config.Global) void {
-    log.setLevel(settings.log_level);
-    if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
-    // Every launch too, since the startup entry can be lost or point at a moved executable while the setting stays on.
-    run_on_startup.apply(allocator, io, settings.run_on_startup);
-    if (settings.auto_register_protocol) protocol_handler.ensureRegistered(allocator, io);
-}
-
 /// `profile_argument`: the --profile argument; without one, the last used profile loads.
 pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_argument: ?[]const u8) !Loaded {
     var global_settings: config.Global = try .load(allocator, io);
     errdefer global_settings.deinit();
     // First, so everything after it logs at the chosen level.
-    applyGlobalSettings(allocator, io, &global_settings);
+    external_settings.apply(allocator, io, &global_settings);
     // Before the dump, so it shows any Log Monitoring a profile brings along.
     global_settings.finishLoading(io);
     global_settings.logSettings();

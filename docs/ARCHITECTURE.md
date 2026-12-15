@@ -75,7 +75,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
    - Load bundled fonts (`platform/windows/gdi_fonts.zig`) and start the hotkey hook thread (`hotkeys/windows/hook_thread.zig`).
-   - Load `config.Global` and apply it through `app.applyGlobalSettings`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
+   - Load `config.Global` and apply it through `control/external_settings.zig`'s `apply`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
    - Create the hidden timer window, whose messages are the main loop's `Mailbox`; `App.init` takes that mailbox, and the profile and `CharacterIds` as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
 7. **Startup update** (`update/startup.zig`, shared with `main_linux.zig`, which each hands its own wait):
@@ -136,7 +136,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 ### Invariants
 
 - `App` owns, lends, routes and orders. It builds and tears down parts, lends them out (`notifier()`, `commands()`, the hosts), routes events, outcomes and requests with a call each, orders the tick's phases and runs reloads.
-  - It never decides whether a feature acts: the feature checks its own settings. `style_check.py`'s `app-setting-branch` holds app.zig to this; `applyGlobalSettings`, which applies the settings that reach outside the app, is its one exception.
+  - It never decides whether a feature acts: the feature checks its own settings. `style_check.py`'s `app-setting-branch` holds app.zig to this, with no exceptions: the settings that reach outside the app are applied by `control/external_settings.zig`.
 - Rebuilt subsystems are read from `App` each time, never cached elsewhere.
 - State that must survive a rebuild lives on `App`: cycle exclusions, check marks, notification history, the auto-minimize toggle (an override on `auto_minimizer`).
 - Every user command, whether from a hotkey, the tray or a protocol link, runs through `App.commands()` (`hotkeys/commands.zig`).
@@ -690,7 +690,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or libc's `localtime_r` (`linux/clock.zig`), which stamps the log and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist, and `bundledData`, the bundled face Linux draws a font setting in. On Windows `windows/gdi_fonts.zig` registers them process-private, and its `create` makes every GDI font. |
 | `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache, and the drag ghosts and hint draw through it. |
-| `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `app.applyGlobalSettings`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
+| `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`); Linux desktops have no counterpart. |
 | `platform/protocol_handler.zig` | Registering the `evemajpreview://` handler; see [Drag and protocol links](#drag-and-protocol-links). |

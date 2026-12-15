@@ -144,7 +144,3 @@ facade-reexport tray.zig pub const Owner  # a native window handle, or void
 # Stage 3, handles: window and monitor calls go through WindowId and MonitorId.
 # Stage 4, capabilities: one-OS behaviour reads a facade's constant or goes through a facade.
 # Stage 5, feature backends: OS code that needs app types selects a backend named for its OS.
-
-# §9: applyGlobalSettings applies the settings that reach outside the app (the log, the startup entry, the protocol handler), which no feature owns.
-app-setting-branch app.zig if (settings.log_level == .debug)  # the debug console follows the log level
-app-setting-branch app.zig if (settings.auto_register_protocol)  # the protocol handler is registered only when asked
