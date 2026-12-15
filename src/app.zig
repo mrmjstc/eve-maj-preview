@@ -346,15 +346,16 @@ pub const App = struct {
         try self.global_settings.save(self.io);
     }
 
-    /// On ore_prices_fetched: a refresh is saved, then every result goes to the configuration window.
+    /// On ore_prices_fetched.
     pub fn applyFetchedOrePrices(self: *App) void {
         var next = self.persistent.ore_prices.takeAll();
         while (next) |fetched| {
             next = fetched.next;
             defer fetched.destroy();
-            switch (fetched.origin) {
-                .button => {},
-                .stale => if (!fetched.hasPrices() or !self.saveOrePrices(fetched)) continue,
+            switch (fetched.handling()) {
+                .forward => {},
+                .save_then_forward => if (!self.saveOrePrices(fetched)) continue,
+                .drop => continue,
             }
             if (self.dialog) |dialog| dialog.use_fetched_ore_prices(fetched);
         }

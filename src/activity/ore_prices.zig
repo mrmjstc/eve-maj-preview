@@ -28,6 +28,16 @@ pub const Origin = enum {
     stale,
 };
 
+/// What the main thread does with a result before the configuration window sees it.
+pub const Handling = enum {
+    /// A button's: its prices go to the window's draft.
+    forward,
+    /// A refresh: saved, and then mirrored into the window's draft.
+    save_then_forward,
+    /// A refresh that found no prices.
+    drop,
+};
+
 /// Waits in `takeAll` until the main thread takes it.
 pub const Fetched = struct {
     /// The Fetcher's allocator, which the Fetched itself came from.
@@ -48,8 +58,16 @@ pub const Fetched = struct {
         arena.deinit();
     }
 
+    /// Logs why a refresh is dropped.
+    pub fn handling(self: *const Fetched) Handling {
+        return switch (self.origin) {
+            .button => .forward,
+            .stale => if (self.hasPrices()) .save_then_forward else .drop,
+        };
+    }
+
     /// Whether there are prices to save; logs why not.
-    pub fn hasPrices(self: *const Fetched) bool {
+    fn hasPrices(self: *const Fetched) bool {
         // The fetch's thread logged the failure.
         if (self.has_failed) return false;
         if (self.prices.len == 0) {
