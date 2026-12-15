@@ -232,6 +232,7 @@ pub const FolderWatch = struct {
 - Keep logic that needs no Win32, I/O or globals (parsing, layout math, formatting) in pure functions. When it's substantial or the host file imports `platform/`, give it its own file, e.g. `chatlog/lines.zig` ("no I/O"), so tests can import it without the app. Don't split a few trivial lines just to test them.
 - Split a file when it has two unrelated reasons to change, not at a line count.
 - Avoid import cycles through `main_windows.zig`. Pass what a module needs in, rather than reaching back up for it.
+- `app.zig` never branches on a setting. The feature checks its own, and `App` calls it unconditionally (see ARCHITECTURE.md's `App` invariants).
 
 ## 10. Tests
 

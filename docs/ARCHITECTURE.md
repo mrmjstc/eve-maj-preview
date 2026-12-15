@@ -135,6 +135,8 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 ### Invariants
 
+- `App` owns, lends, routes and orders. It builds and tears down parts, lends them out (`notifier()`, `commands()`, the hosts), routes events, outcomes and requests with a call each, orders the tick's phases and runs reloads.
+  - It never decides whether a feature acts: the feature checks its own settings. `style_check.py`'s `app-setting-branch` holds app.zig to this; `applyGlobalSettings`, which applies the settings that reach outside the app, is its one exception.
 - Rebuilt subsystems are read from `App` each time, never cached elsewhere.
 - State that must survive a rebuild lives on `App`: cycle exclusions, check marks, notification history, the auto-minimize toggle (an override on `auto_minimizer`).
 - Every user command, whether from a hotkey, the tray or a protocol link, runs through `App.commands()` (`hotkeys/commands.zig`).
@@ -202,7 +204,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 ```text
 1. tray.Icon.retryIfMissing         re-add a missing tray icon, at most every 5 s
 2. alert_effects.releaseUnused      on full-scan ticks only: stop audio threads no alert uses
-3. Scout.update(force_scan)         hook events, plus a full EnumWindows at least once a second
+3. Scout.update(should_scan)        hook events, plus a full EnumWindows at least once a second
 4. Roster.sync / refreshConfig / setActive
                                     mirror Scout's windows, read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
@@ -630,7 +632,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `style_check.py` | Breaks of [STYLE.md](STYLE.md)'s mechanical rules; `--advisory` adds the heuristics a reviewer judges. |
 | `dead_code.py` | Declarations, fields and enum tags nothing references, which Zig's lazy analysis never warns about. |
 | `import_cycles.py` | Import cycles between features, outside the top layer that reaches back up to `App`. |
-| `stale_refs.py` | Comments, and this file's backticked code, naming identifiers or files that no longer exist. |
+| `stale_refs.py` | Comments, and this file's backticked code and tick steps, naming identifiers or files that no longer exist. |
 | `lang_keys.py` | Translated strings missing from `src/lang/en.json`, unused keys, and keys a language lacks. |
 | `config_docs.py` | Settings missing from [CONFIGURATION.md](CONFIGURATION.md), and rows naming fields that are gone. |
 | `knots_patches.py` | `deps/knots/patches/` out of step with the vendored files, their `EVE-Maj patch` markers or `PATCHES.md`; `tools/update_knots.py export` rewrites the patches. |

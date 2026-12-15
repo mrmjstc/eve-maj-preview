@@ -68,6 +68,8 @@ MAX_TAG_WORDS = 4
 READ_ONLY_CALLS = {"get", "contains", "count", "items", "slice", "len", "hash", "eql", "dupe", "dupeZ", "dupeSentinel", "alloc", "create", "free", "destroy", "print", "allocPrint", "keyIterator", "valueIterator"}
 # §6: anytype parameters whose shape their name already says.
 SELF_EXPLAINING_ANYTYPE = {"args", "writer", "value", "self", "json_writer", "jw", "source", "options"}
+# §9: a setting read inside a condition; a profile or the global settings lent with `&` isn't one.
+SETTING_READ = re.compile(r"(?<![&\w.])(?:self\.)?(?:store\.(?:live|saved)|global_settings|settings)\.\w")
 
 
 class Source:
@@ -964,6 +966,29 @@ def check_platform(s):
                 s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
 
 
+def check_app(s):
+    """§9: app.zig branches on no setting; the feature it calls checks its own."""
+    if s.path != "app.zig":
+        return
+    for i, code in enumerate(s.codes):
+        for m in re.finditer(r"\b(?:if|while|switch)\s*\(", code):
+            if SETTING_READ.search(parenthesized(code, m.end())):
+                s.add(i, "app-setting-branch", "App doesn't branch on a setting: let the feature check it, and call the feature unconditionally")
+
+
+def parenthesized(code, start):
+    """What a `(` just before `start` encloses, up to the end of the line if it isn't closed on it."""
+    depth = 0
+    for i in range(start, len(code)):
+        if code[i] == "(":
+            depth += 1
+        elif code[i] == ")":
+            if depth == 0:
+                return code[start:i]
+            depth -= 1
+    return code[start:]
+
+
 def check_tests(s, tests_imports):
     """§10: tests run under zig build test, pure modules have them, and each is a named claim on the testing allocator without I/O."""
     if s.has_tests and s.path not in tests_imports and s.path != "tests.zig":
@@ -1014,6 +1039,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_win32(s)
     check_geometry(s)
     check_platform(s)
+    check_app(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]
 
