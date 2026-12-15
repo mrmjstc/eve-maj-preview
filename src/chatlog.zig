@@ -262,8 +262,14 @@ pub const Monitor = struct {
         self.allocator.free(entry.key);
     }
 
-    /// Backfills a character's ID from its existing logs without following them, unlike addCharacter.
-    pub fn resolveCharacterId(self: *Monitor, character_name: []const u8) !void {
+    /// Main thread only: backfills each character's ID from its existing logs without following them, unlike addCharacter.
+    pub fn resolveCharacterIds(self: *Monitor, characters: []const config.Character) void {
+        for (characters) |character| self.resolveCharacterId(character.name) catch |err| {
+            slog.warn("Failed to queue ID backfill for '{s}': {}", .{ character.name, err });
+        };
+    }
+
+    fn resolveCharacterId(self: *Monitor, character_name: []const u8) !void {
         try self.queueCommand(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
     }
 

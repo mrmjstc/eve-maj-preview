@@ -198,13 +198,7 @@ pub const App = struct {
             break :blk null;
         };
         try restart.run(self, null, null);
-        if (self.rebuilt.chatlog_monitor) |monitor| {
-            for (self.store.live.characters.items) |character_config| {
-                monitor.resolveCharacterId(character_config.name) catch |err| {
-                    slog.warn("Failed to queue ID backfill for '{s}': {}", .{ character_config.name, err });
-                };
-            }
-        }
+        if (self.rebuilt.chatlog_monitor) |monitor| monitor.resolveCharacterIds(self.store.live.characters.items);
         // Clients already running never show up in a tick's changes.
         self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
