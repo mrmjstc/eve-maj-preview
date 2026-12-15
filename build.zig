@@ -12,15 +12,19 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
 
     b.dependOnFileContents(b.path("VERSION"));
+    // A build without its version would always look out of date to Auto-Update.
     const version = blk: {
+        const version_path = b.root.joinString(b.allocator, "VERSION") catch @panic("OOM");
         const version_file = std.Io.Dir.cwd().readFileAlloc(
             b.graph.io,
-            "VERSION",
+            version_path,
             b.allocator,
             .limited(1024),
-        ) catch "0.0.0";
+        ) catch |err| std.process.fatal("Failed to read '{s}': {t}", .{ version_path, err });
         break :blk std.mem.trim(u8, version_file, &std.ascii.whitespace);
     };
+    const semantic_version = std.SemanticVersion.parse(version) catch |err|
+        std.process.fatal("Failed to parse VERSION '{s}': {t}", .{ version, err });
 
     // The tests need knots' core alone; the Linux app's configuration window draws through its X11 backend.
     if (target.result.os.tag == .linux) {
@@ -40,7 +44,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
         }),
-        .version = std.SemanticVersion.parse(version) catch .{ .major = 0, .minor = 0, .patch = 0 },
+        .version = semantic_version,
         .win32_manifest = null,
     });
 

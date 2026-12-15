@@ -621,7 +621,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
 - `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.
-- Pure logic is split into its own file (marked "no I/O" in its header) and tested.
+- Pure logic is split into its own file (marked "no I/O" in its header: it may log, but reads no files, network or OS state) and tested.
 
 ## Source checks (`tools/checks/`)
 
