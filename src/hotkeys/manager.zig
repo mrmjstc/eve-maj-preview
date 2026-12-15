@@ -10,6 +10,7 @@ const bindings = @import("bindings.zig");
 const plan_mod = @import("plan.zig");
 const cycle_order = @import("cycle_order.zig");
 const commands_mod = @import("commands.zig");
+const notifier_mod = @import("../notifications/notifier.zig");
 const events = @import("../events.zig");
 const log = @import("../log.zig");
 
@@ -17,6 +18,7 @@ const HotkeyAction = bindings.HotkeyAction;
 const ThumbnailSet = set.ThumbnailSet;
 const Commands = commands_mod.Commands;
 const Outcome = commands_mod.Outcome;
+const Notifier = notifier_mod.Notifier;
 const slog = log.Scoped("hotkeys");
 
 const KEY_NAME_SIZE = 32;
@@ -233,6 +235,11 @@ pub const HotkeyManager = struct {
 
     pub fn areHotkeysSuspended(self: *const HotkeyManager) bool {
         return self.are_hotkeys_suspended;
+    }
+
+    /// On hotkeys_state_changed, which toggleSuspend posts.
+    pub fn announceSuspendState(self: *const HotkeyManager, notifier: *const Notifier) void {
+        notifier.notifyAll(.{ .notification_type = .hotkey_suspend, .state = if (self.are_hotkeys_suspended) .suspended else .resumed });
     }
 
     /// Unbinds rather than gates, since the hooks would otherwise swallow the key the dialog is recording.

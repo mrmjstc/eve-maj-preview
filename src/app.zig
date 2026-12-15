@@ -692,10 +692,7 @@ pub const App = struct {
             .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
             .key_captured => |combo| hooks.onKeyCaptured(combo),
             .paste_uploaded => paste_upload.copyUploadedPage(),
-            .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| self.notifier().notifyAll(.{
-                .notification_type = .hotkey_suspend,
-                .state = if (manager.areHotkeysSuspended()) .suspended else .resumed,
-            }),
+            .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| manager.announceSuspendState(&self.notifier()),
         }
     }
 
