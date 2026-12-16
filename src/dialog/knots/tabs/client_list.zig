@@ -30,6 +30,7 @@ const PINNED_KEY: ui.Key = .str("knots.client_list.pinned");
 const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
 const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
 const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
+const SECTION_TITLE = "Client List";
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -171,7 +172,7 @@ const StatRows = struct {
     lasers_field: ?[]const u8 = null,
 };
 
-const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel };
+const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = widgets.sectionKey(SECTION_TITLE) };
 
 /// One window's, reset as each opens.
 pub const State = struct {
@@ -181,7 +182,7 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const list_view = window.session.profile().child("list_view");
     const profile = window.session.profile().target;
-    const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
+    const section = try window.widgets.openSection(context, SECTION_TITLE, "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
     try bench.openDesk(context, &style.bench_desk_flush);
@@ -293,7 +294,7 @@ fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, l
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), SAMPLES.len);
-    try window.client_list.picker.header(context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
+    try window.client_list.picker.header(window, context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
 
     var names: [SAMPLES.len]list_look.RowNames = undefined;
     var rows: [SAMPLES.len]usize = undefined;
@@ -616,7 +617,7 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
         inset = .{ look.scaled(PART_PADDING), inset_y };
         part_style.padding = .xy(inset[0], inset[1]);
     }
-    return window.client_list.picker.openPart(context, part_style, inset, part, is_shown);
+    return window.client_list.picker.openPart(window, context, part_style, inset, part, is_shown);
 }
 
 /// A row's dot, bigger for the active client; every dot sits in a slot that wide, so names line up.

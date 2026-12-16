@@ -24,6 +24,8 @@ const measuredBox = widgets.measuredBox;
 const Window = window_mod.Window;
 const Corners = pixel_buffer.Corners;
 
+/// The section holding the parts list, which text_overlays.zig opens.
+pub const SECTION_TITLE = "Text Overlays";
 const BENCH_KEY: ui.Key = .str("knots.stage.bench");
 const PINNED_KEY: ui.Key = .str("knots.stage.pinned");
 /// The pinned preview's tallest, so a big thumbnail shrinks rather than crowding out the settings under it.
@@ -51,7 +53,7 @@ pub const State = struct {
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
-    picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name },
+    picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name, .settings_section = widgets.sectionKey(SECTION_TITLE) },
 };
 
 /// At the thumbnail's size, shrunk to fit the strip and MAX_STAGE_HEIGHT; pinned above the Appearance tab's scrolling sections.
@@ -170,12 +172,15 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
             if (drag.has_moved) drag.position = dragTarget(mouse, drag.grab, stage_box, chip_size, stage_size, scale, range);
             position = drag.position;
         } else {
+            // A drag only moves the chip, so it selects without scrolling the settings into view.
             if (drag.has_moved) {
                 const drop = dropResult(drag.position, chip_size, stage_size, scale, range);
                 chips.place(window, chip, drop.anchor, drop.offset[0], drop.offset[1]);
                 position = drag.position;
+                window.kept.stage.picker.select(context, part);
+            } else {
+                try window.kept.stage.picker.pick(window, context, part);
             }
-            window.kept.stage.picker.select(context, part);
             window.stage.drag = null;
             context.requestRedraw();
         }

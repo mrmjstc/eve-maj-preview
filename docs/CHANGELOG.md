@@ -16,6 +16,7 @@
 - Drag ghost outlines label characters like their thumbnails do
 - Overlay and panel text drawn with FreeType: smoother edges on see-through backgrounds, same look on Windows and Linux
 - Map Panel system names bold by default
+- Clicking a text or part on the Appearance previews scrolls to its settings
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar

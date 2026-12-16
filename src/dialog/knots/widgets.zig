@@ -46,7 +46,7 @@ const MAX_PENDING_SCROLLS = 4;
 const SCROLL_TO_END: f32 = 1e9;
 /// Most sections the sidebar lists under the open tab; a tab's later ones go unlisted.
 const MAX_SECTION_LINKS = 16;
-/// How long a heading jumped to from the sidebar stays in the accent colour.
+/// How long a heading scrollTabToSection jumped to stays in the accent colour.
 const SECTION_FLASH_HOLD_MS = 500;
 /// How long it then takes to fade back to its own colour.
 const SECTION_FLASH_FADE_MS = 500;
@@ -1166,7 +1166,7 @@ pub const Widgets = struct {
     }
 
     fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        const key: ui.Key = .str("knots.section:" ++ name);
+        const key = sectionKey(name);
         const id = key.hash();
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
@@ -1445,6 +1445,11 @@ pub const Widgets = struct {
         return .{ .widgets = self, .rect = .{ .key = key, .style = lit_style }, .divider = divider, .is_clicked = is_clicked };
     }
 };
+
+/// The key of the section opened by `name`, its title unless opened with openNamedSection.
+pub fn sectionKey(comptime name: []const u8) ui.Key {
+    return .str("knots.section:" ++ name);
+}
 
 /// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
 pub fn partKey(key: ui.Key, part: Part) ui.Key {

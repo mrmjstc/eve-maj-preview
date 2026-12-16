@@ -183,6 +183,8 @@ pub fn Picker(comptime Kind: type) type {
     return struct {
         part_key: ui.Key,
         selected: Kind,
+        /// The section holding the parts list, scrolled to when a part is clicked on the preview; null when the preview sits in it.
+        settings_section: ?ui.Key = null,
         /// The stage's Show Off: off parts are drawn as ghosts.
         shows_off: bool = false,
         /// The part whose row was lit last frame, lit on the preview too.
@@ -204,21 +206,21 @@ pub fn Picker(comptime Kind: type) type {
             starts_group: bool = false,
         };
 
-        /// As Part.open, keyed for `part`; a click selects it.
-        pub fn openPart(self: *Self, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
+        /// As Part.open, keyed for `part`; a click picks it.
+        pub fn openPart(self: *Self, window: *Window, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
             const open = try Part.open(context, self.keyOf(part), base, inset, self.stateOf(part, is_shown));
-            if (open.is_clicked) self.select(context, part);
+            if (open.is_clicked) try self.pick(window, context, part);
             return open;
         }
 
-        /// A panel's header bar, clicked to select `part`: its chevron, `title` and muted `count` in the configuration window's font, as the panels draw it.
-        pub fn header(self: *Self, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
+        /// A panel's header bar, clicked to pick `part`: its chevron, `title` and muted `count` in the configuration window's font, as the panels draw it.
+        pub fn header(self: *Self, window: *Window, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
             if (response.hovered) context.ui().requestCursor(.pointer);
             try headerBar(context, key, title, count, scale);
             try button.close(context);
-            if (response.clicked) self.select(context, part);
+            if (response.clicked) try self.pick(window, context, part);
             if (response.hovered != self.is_header_hovered) {
                 self.is_header_hovered = response.hovered;
                 context.requestRedraw();
@@ -247,6 +249,13 @@ pub fn Picker(comptime Kind: type) type {
             if (self.selected == part) return;
             self.selected = part;
             context.requestRedraw();
+        }
+
+        /// Selects a part clicked on the preview, and scrolls to settings_section even when it was already selected.
+        pub fn pick(self: *Self, window: *Window, context: *ui.Frame, part: Kind) !void {
+            self.select(context, part);
+            const section = self.settings_section orelse return;
+            try window.widgets.scrollTabToSection(context, section.hash());
         }
 
         /// One row per part: its dot and name, which select it, then the switch `draw_switch` draws for it, named after the part.
