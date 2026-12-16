@@ -406,6 +406,8 @@
   "Clients at the login screen come after the group's characters.": "Les clients à l'écran de connexion viennent après les personnages du groupe.",
   "Stop at First/Last Character": "S'arrêter au premier/dernier personnage",
   "Pressing again at the end goes back to that character if you've switched away.": "Appuyer encore en bout de liste revient à ce personnage si vous en êtes parti.",
+  "Same System First Cycling": "Parcourir d'abord le même système",
+  "Cycles through every character in one system before moving to the next. Needs Log Monitoring.": "Parcourt tous les personnages d'un système avant de passer au suivant. Nécessite la surveillance des logs.",
   "Temporary Membership": "Adhésion temporaire",
   "Changes made with Assign Group are undone on restart.": "Les changements via Assigner au groupe sont annulés au redémarrage.",
   "Show Group Badge on Thumbnails": "Afficher l'insigne du groupe sur les miniatures",

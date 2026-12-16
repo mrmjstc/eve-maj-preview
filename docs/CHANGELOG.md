@@ -7,6 +7,7 @@
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
 - Linux version, with a per-user install script
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
+- Hotkey groups: Same System First Cycling, cycling one system's characters before the next
 
 ### Changed
 - Web requests and updates use https only, redirects included

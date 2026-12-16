@@ -406,6 +406,8 @@
   "Clients at the login screen come after the group's characters.": "Clients at the login screen come after the group's characters.",
   "Stop at First/Last Character": "Stop at First/Last Character",
   "Pressing again at the end goes back to that character if you've switched away.": "Pressing again at the end goes back to that character if you've switched away.",
+  "Same System First Cycling": "Same System First Cycling",
+  "Cycles through every character in one system before moving to the next. Needs Log Monitoring.": "Cycles through every character in one system before moving to the next. Needs Log Monitoring.",
   "Temporary Membership": "Temporary Membership",
   "Changes made with Assign Group are undone on restart.": "Changes made with Assign Group are undone on restart.",
   "Show Group Badge on Thumbnails": "Show Group Badge on Thumbnails",

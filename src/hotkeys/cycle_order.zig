@@ -95,6 +95,8 @@ pub const Chain = struct {
     includes_not_logged_in: bool,
     /// Every group in it stops at its ends; one that wraps makes the chain wrap.
     stops_at_ends: bool,
+    /// Any group in it cycles same system first, which then orders the whole chain by system.
+    orders_by_system: bool,
 };
 
 pub const ChainCheck = union(enum) {
@@ -108,6 +110,8 @@ pub const GroupCycle = struct {
     groups: []const HotkeyGroup,
     group_indices: []const usize,
     chain: Chain,
+    /// Chain positions in cycle order, from systemOrder; null cycles in chain order.
+    member_order: ?[]const usize,
     /// One cursor per group in `groups`.
     cursors: []const ?usize,
     last_cycled_group: ?usize,
@@ -120,7 +124,7 @@ pub const GroupCycle = struct {
     is_forward: bool,
 };
 
-/// What a group cycle press does; `position` counts members first, then not-logged-in clients, out of `total_count`.
+/// What a group cycle press does; `position` counts members first, in cycle order, then not-logged-in clients, out of `total_count`.
 pub const GroupStep = union(enum) {
     /// The chain holds no one.
     empty,
@@ -139,15 +143,39 @@ pub fn directionName(is_forward: bool) []const u8 {
 }
 
 pub fn chainOf(groups: []const HotkeyGroup, group_indices: []const usize) ChainCheck {
-    var chain: Chain = .{ .member_count = 0, .includes_not_logged_in = false, .stops_at_ends = true };
+    var chain: Chain = .{ .member_count = 0, .includes_not_logged_in = false, .stops_at_ends = true, .orders_by_system = false };
     for (group_indices) |group_index| {
         if (group_index >= groups.len) return .{ .invalid_group = group_index };
         const group = &groups[group_index];
         chain.member_count += group.characters.items.len;
         chain.includes_not_logged_in = chain.includes_not_logged_in or group.include_not_logged_in;
         chain.stops_at_ends = chain.stops_at_ends and group.stop_at_ends;
+        chain.orders_by_system = chain.orders_by_system or group.same_system_first;
     }
     return .{ .chain = chain };
+}
+
+/// The chain's positions with each system's members together, systems in the order of their first member; caller owns the slice.
+/// `clients`: `systemFor(name) []const u8`, empty when unknown.
+pub fn systemOrder(allocator: std.mem.Allocator, groups: []const HotkeyGroup, group_indices: []const usize, chain: Chain, clients: anytype) ![]usize {
+    const systems = try allocator.alloc([]const u8, chain.member_count);
+    defer allocator.free(systems);
+    for (systems, 0..) |*system, position| {
+        const member = chainMember(groups, group_indices, position);
+        system.* = clients.systemFor(groups[member.group_index].characters.items[member.index]);
+    }
+
+    const order = try allocator.alloc(usize, chain.member_count);
+    var order_count: usize = 0;
+    for (systems, 0..) |system, first| {
+        if (strings.indexOfString(systems[0..first], system) != null) continue;
+        for (systems[first..], first..) |other, position| {
+            if (!std.mem.eql(u8, other, system)) continue;
+            order[order_count] = position;
+            order_count += 1;
+        }
+    }
+    return order;
 }
 
 /// Walks the chain from its cursor to the next running, non-excluded member or not-logged-in client.
@@ -160,7 +188,11 @@ pub fn planGroupCycle(cycle: GroupCycle, clients: anytype) GroupStep {
     // Prefers the real foreground window for the not-logged-in tail, since logging out while already focused fires no OS focus event to update the cursor.
     var found_index: ?usize = null;
     if (indexOfWindow(cycle.not_logged_in_windows, cycle.foreground)) |i| found_index = member_count + i;
-    if (found_index == null) found_index = chainCursor(cycle.groups, cycle.group_indices, cycle.cursors, cycle.last_cycled_group, cycle.focused_name);
+    if (found_index == null) {
+        if (chainCursor(cycle.groups, cycle.group_indices, cycle.cursors, cycle.last_cycled_group, cycle.focused_name)) |chain_position| {
+            found_index = cycleIndexOf(cycle.member_order, chain_position);
+        }
+    }
     if (found_index == null) {
         if (indexOfWindow(cycle.not_logged_in_windows, cycle.last_not_logged_in)) |i| found_index = member_count + i;
     }
@@ -170,7 +202,7 @@ pub fn planGroupCycle(cycle: GroupCycle, clients: anytype) GroupStep {
         if (position >= member_count) return .{
             .not_logged_in = .{ .window = cycle.not_logged_in_windows[position - member_count], .position = position, .total_count = total_count },
         };
-        const member = chainMember(cycle.groups, cycle.group_indices, position);
+        const member = chainMember(cycle.groups, cycle.group_indices, chainPosition(cycle.member_order, position));
         const window = memberWindow(cycle, member, clients) orelse continue;
         return .{ .member = .{ .member = member, .window = window, .position = position, .total_count = total_count } };
     }
@@ -180,7 +212,7 @@ pub fn planGroupCycle(cycle: GroupCycle, clients: anytype) GroupStep {
     const window = if (current >= member_count)
         cycle.not_logged_in_windows[current - member_count]
     else
-        memberWindow(cycle, chainMember(cycle.groups, cycle.group_indices, current), clients) orelse return .none;
+        memberWindow(cycle, chainMember(cycle.groups, cycle.group_indices, chainPosition(cycle.member_order, current)), clients) orelse return .none;
     if (window == cycle.foreground) return .at_end;
     return .{ .refocus_end = .{ .window = window, .position = current, .total_count = total_count } };
 }
@@ -214,6 +246,17 @@ fn chainMember(groups: []const HotkeyGroup, group_indices: []const usize, positi
         remaining -= member_count;
     }
     unreachable;
+}
+
+/// `index` must be below the chain's total member count.
+fn chainPosition(member_order: ?[]const usize, index: usize) usize {
+    const order = member_order orelse return index;
+    return order[index];
+}
+
+fn cycleIndexOf(member_order: ?[]const usize, chain_position: usize) ?usize {
+    const order = member_order orelse return chain_position;
+    return std.mem.findScalar(usize, order, chain_position);
 }
 
 /// Prefers the group whose cursor is on the focused character, then the last-cycled one, since a character can sit in several groups.
@@ -263,10 +306,11 @@ fn fakeWindow(n: usize) WindowId {
     return .fromInt(0x1000 + n * 0x10);
 }
 
-/// planGroupCycle's `clients`: each name in `running` has fakeWindow(its index).
+/// planGroupCycle's and systemOrder's `clients`: each name in `running` has fakeWindow(its index), and the system at that index in `systems`.
 const FakeClients = struct {
     running: []const []const u8,
     excluded: []const []const u8 = &.{},
+    systems: []const []const u8 = &.{},
 
     fn windowFor(self: FakeClients, name: []const u8) ?WindowId {
         return fakeWindow(strings.indexOfString(self.running, name) orelse return null);
@@ -275,10 +319,15 @@ const FakeClients = struct {
     fn isExcluded(self: FakeClients, name: []const u8) bool {
         return strings.indexOfString(self.excluded, name) != null;
     }
+
+    fn systemFor(self: FakeClients, name: []const u8) []const u8 {
+        const index = strings.indexOfString(self.running, name) orelse return "";
+        return if (index < self.systems.len) self.systems[index] else "";
+    }
 };
 
-fn testGroup(names: [][]const u8, options: struct { stops_at_ends: bool = false, includes_not_logged_in: bool = false }) HotkeyGroup {
-    return .{ .characters = .fromOwnedSlice(names), .stop_at_ends = options.stops_at_ends, .include_not_logged_in = options.includes_not_logged_in };
+fn testGroup(names: [][]const u8, options: struct { stops_at_ends: bool = false, includes_not_logged_in: bool = false, same_system_first: bool = false }) HotkeyGroup {
+    return .{ .characters = .fromOwnedSlice(names), .stop_at_ends = options.stops_at_ends, .include_not_logged_in = options.includes_not_logged_in, .same_system_first = options.same_system_first };
 }
 
 /// A cycle over every group in `groups`, with nothing focused and no not-logged-in clients unless the test sets them.
@@ -287,6 +336,7 @@ fn cycleOver(groups: []const HotkeyGroup, group_indices: []const usize, cursors:
         .groups = groups,
         .group_indices = group_indices,
         .chain = chainOf(groups, group_indices).chain,
+        .member_order = null,
         .cursors = cursors,
         .last_cycled_group = null,
         .not_logged_in_windows = &.{},
@@ -349,6 +399,62 @@ test "chainOf stops at the ends only when every group does" {
     try testing.expect(!chain.stops_at_ends);
     try testing.expect(chain.includes_not_logged_in);
     try testing.expectEqual(2, chain.member_count);
+}
+
+test "chainOf orders by system when any group cycles same system first" {
+    var first = [_][]const u8{"A"};
+    var second = [_][]const u8{"B"};
+    const groups = [_]HotkeyGroup{ testGroup(&first, .{}), testGroup(&second, .{ .same_system_first = true }) };
+    try testing.expect(chainOf(&groups, &.{ 0, 1 }).chain.orders_by_system);
+    try testing.expect(!chainOf(&groups, &.{0}).chain.orders_by_system);
+}
+
+test "systemOrder keeps each system's members together, systems in the order of their first member" {
+    var names = [_][]const u8{ "John", "Dave", "Steve", "Sam", "Alex" };
+    const groups = [_]HotkeyGroup{testGroup(&names, .{ .same_system_first = true })};
+    const clients: FakeClients = .{ .running = &names, .systems = &.{ "FD-MLJ", "C-J6MT", "C-J6MT", "FD-MLJ", "C-J6MT" } };
+    const order = try systemOrder(testing.allocator, &groups, &.{0}, chainOf(&groups, &.{0}).chain, clients);
+    defer testing.allocator.free(order);
+    try testing.expectEqualSlices(usize, &.{ 0, 3, 1, 2, 4 }, order);
+}
+
+test "a same-system-first cycle finishes the current system before moving to the next" {
+    var names = [_][]const u8{ "John", "Dave", "Steve", "Sam", "Alex" };
+    const groups = [_]HotkeyGroup{testGroup(&names, .{ .same_system_first = true })};
+    const clients: FakeClients = .{ .running = &names, .systems = &.{ "FD-MLJ", "C-J6MT", "C-J6MT", "FD-MLJ", "C-J6MT" } };
+    const order = try systemOrder(testing.allocator, &groups, &.{0}, chainOf(&groups, &.{0}).chain, clients);
+    defer testing.allocator.free(order);
+
+    // From Steve, Alex comes before Sam even though Sam is listed first.
+    var cycle = cycleOver(&groups, &.{0}, &.{2});
+    cycle.member_order = order;
+    try testing.expectEqual(4, planGroupCycle(cycle, clients).member.member.index);
+
+    // From Alex, the last C-J6MT member, it wraps to FD-MLJ's first.
+    cycle.cursors = &.{4};
+    const wrapped = planGroupCycle(cycle, clients);
+    try testing.expectEqual(0, wrapped.member.member.index);
+    try testing.expectEqual(0, wrapped.member.position);
+
+    cycle.cursors = &.{1};
+    cycle.is_forward = false;
+    try testing.expectEqual(3, planGroupCycle(cycle, clients).member.member.index);
+}
+
+test "a same-system-first chain orders its members by system across groups" {
+    var first = [_][]const u8{ "A", "B" };
+    var second = [_][]const u8{ "C", "D" };
+    const groups = [_]HotkeyGroup{ testGroup(&first, .{ .same_system_first = true }), testGroup(&second, .{}) };
+    const clients: FakeClients = .{ .running = &.{ "A", "B", "C", "D" }, .systems = &.{ "Jita", "Amarr", "Jita", "Amarr" } };
+    const order = try systemOrder(testing.allocator, &groups, &.{ 0, 1 }, chainOf(&groups, &.{ 0, 1 }).chain, clients);
+    defer testing.allocator.free(order);
+    try testing.expectEqualSlices(usize, &.{ 0, 2, 1, 3 }, order);
+
+    var cycle = cycleOver(&groups, &.{ 0, 1 }, &.{ 0, null });
+    cycle.member_order = order;
+    const step = planGroupCycle(cycle, clients);
+    try testing.expectEqual(1, step.member.member.group_index);
+    try testing.expectEqual(0, step.member.member.index);
 }
 
 test "chainCursor prefers the group whose cursor is on the focused character" {

@@ -122,6 +122,8 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
     try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
     try window.widgets.hintText(context, .src(@src()), "Pressing again at the end goes back to that character if you've switched away.");
+    try window.bind.toggle(context, group, "same_system_first", "Same System First Cycling");
+    try window.widgets.hintText(context, .src(@src()), "Cycles through every character in one system before moving to the next. Needs Log Monitoring.");
     try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
     try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
     try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");

@@ -61,6 +61,12 @@ const Clients = struct {
         if (is_excluded) slog.debug("Skipping excluded character: {s}", .{name});
         return is_excluded;
     }
+
+    /// Borrows from the roster; empty when unknown, e.g. without Log Monitoring.
+    pub fn systemFor(self: Clients, name: []const u8) []const u8 {
+        const client = self.commands.roster.byName(name) orelse return "";
+        return client.system_name;
+    }
 };
 
 /// Cycles to the next running character sharing this hotkey.
@@ -107,10 +113,21 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         };
     }
 
+    const clients: Clients = .{ .commands = commands };
+    const member_order: ?[]usize = if (chain.orders_by_system)
+        cycle_order.systemOrder(commands.allocator, groups, group_indices, chain, clients) catch |err| blk: {
+            slog.warn("Failed to order the group cycle by system, so it cycles in list order: {}", .{err});
+            break :blk null;
+        }
+    else
+        null;
+    defer if (member_order) |order| commands.allocator.free(order);
+
     const step = cycle_order.planGroupCycle(.{
         .groups = groups,
         .group_indices = group_indices,
         .chain = chain,
+        .member_order = member_order,
         .cursors = commands.cycle.group_cursors.items,
         .last_cycled_group = commands.cycle.last_cycled_group,
         .not_logged_in_windows = not_logged_in_windows.items,
@@ -118,7 +135,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         .foreground = WindowId.foreground(),
         .focused_name = if (commands.foregroundEveWindow()) |eve_window| eve_window.character_name else null,
         .is_forward = is_forward,
-    }, Clients{ .commands = commands });
+    }, clients);
 
     switch (step) {
         .empty => slog.info("Hotkey group has no characters to cycle", .{}),

@@ -406,6 +406,8 @@
   "Clients at the login screen come after the group's characters.": "Клиенты на экране входа идут после персонажей группы.",
   "Stop at First/Last Character": "Останавливаться на первом/последнем персонаже",
   "Pressing again at the end goes back to that character if you've switched away.": "Повторное нажатие в конце возвращает к этому персонажу, если вы переключились.",
+  "Same System First Cycling": "Сначала та же система",
+  "Cycles through every character in one system before moving to the next. Needs Log Monitoring.": "Переключает всех персонажей в одной системе, прежде чем перейти к следующей. Нужен мониторинг логов.",
   "Temporary Membership": "Временное членство",
   "Changes made with Assign Group are undone on restart.": "Изменения через «Назначить группу» сбрасываются при перезапуске.",
   "Show Group Badge on Thumbnails": "Показывать значок группы на миниатюрах",
