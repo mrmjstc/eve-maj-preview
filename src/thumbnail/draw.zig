@@ -52,8 +52,6 @@ pub const HorizontalAlign = enum { left, center, right };
 
 const VerticalAlign = enum { top, middle, bottom };
 
-const Diagonal = enum { backslash, slash };
-
 const Point = @Vector(2, f32);
 /// A line's two ends, as fractions of its glyph's square from the square's centre.
 const Stroke = [2]Point;
@@ -217,7 +215,7 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
             }
         },
         .x => drawGlyph(canvas, blended, canvasCenter(canvas), shortSide(canvas) * GLYPH_SIZE, &CROSS_STROKES),
-        .diagonal_slash => drawDiagonalBand(canvas, blended, .slash),
+        .diagonal_slash => drawDiagonalSlash(canvas, blended),
     }
 }
 
@@ -363,7 +361,7 @@ fn alongFreeSpace(comptime T: type, free: T, step: u2) T {
     };
 }
 
-fn drawDiagonalBand(canvas: Canvas, color: u32, diagonal: Diagonal) void {
+fn drawDiagonalSlash(canvas: Canvas, color: u32) void {
     const pixels = canvas.pixels;
     const width = canvas.width;
     const height = canvas.height;
@@ -373,10 +371,7 @@ fn drawDiagonalBand(canvas: Canvas, color: u32, diagonal: Diagonal) void {
     for (0..height) |y| {
         const signed_y: i32 = @intCast(y);
         const row = pixels[y * width .. y * width + width];
-        const center_x = switch (diagonal) {
-            .backslash => @divTrunc(signed_y * signed_width, signed_height),
-            .slash => @divTrunc((signed_height - signed_y) * signed_width, signed_height),
-        };
+        const center_x = @divTrunc((signed_height - signed_y) * signed_width, signed_height);
         const start: usize = @intCast(@max(0, center_x - half_width));
         const end: usize = @intCast(@max(0, @min(signed_width, center_x + half_width + 1)));
         if (start < end) @memset(row[start..end], color);

@@ -1,5 +1,5 @@
 diff --git a/src/ui/Context.zig b/src/ui/Context.zig
-index 7aa5c1f..fb0b19c 100644
+index 7aa5c1f..7688edc 100644
 --- a/src/ui/Context.zig
 +++ b/src/ui/Context.zig
 @@ -27,7 +27,8 @@ const BorderWidth = style.BorderWidth;
@@ -12,7 +12,46 @@ index 7aa5c1f..fb0b19c 100644
  
  pub const Config = struct {
      ui: UI.Config = .{},
-@@ -489,6 +490,11 @@ fn captureHitAncestors(allocator: Allocator, layout_ctx: *layout.Context, id: El
+@@ -436,6 +437,9 @@ fn reflowWrappedText(ui: *UI) !bool {
+ fn syncStateBounds(ui: *UI) void {
+     if (ui.layout_ctx.root_slot == Element.INVALID_SLOT) return;
+     const root_box = ui.layout_ctx.pool.get(ui.layout_ctx.root_slot).box;
++    // EVE-Maj patch: see popup_top_inset.
++    const inset = std.math.clamp(ui.popup_top_inset, 0, root_box.h());
++    const viewport_box = math.Rect.init(root_box.x(), root_box.y() + inset, root_box.w(), root_box.h() - inset);
+     for (ui.layout_ctx.pool.elements.items) |el| {
+         if (ui.state.get(.text_select, el.id)) |s| s.box = el.box;
+         if (ui.state.get(.slider, el.id)) |s| s.bounds = el.box;
+@@ -447,23 +451,23 @@ fn syncStateBounds(ui: *UI) void {
+         if (ui.state.get(.resize, el.id)) |s| s.box = el.box;
+         if (ui.state.get(.select_input, el.id)) |s| {
+             s.anchor_box = el.box;
+-            s.viewport_box = root_box;
++            s.viewport_box = viewport_box;
+         }
+         if (ui.state.get(.color_picker, el.id)) |s| {
+             s.anchor_box = el.box;
+-            s.viewport_box = root_box;
++            s.viewport_box = viewport_box;
+         }
+         if (ui.state.get(.context_menu, el.id)) |s| {
+             s.anchor_box = el.box;
+-            s.viewport_box = root_box;
++            s.viewport_box = viewport_box;
+         }
+         if (ui.state.get(.menu_button, el.id)) |s| {
+             s.anchor_box = el.box;
+-            s.viewport_box = root_box;
++            s.viewport_box = viewport_box;
+         }
+         if (ui.state.get(.tooltip, el.id)) |s| {
+             s.anchor_box = el.box;
+-            s.viewport_box = root_box;
++            s.viewport_box = viewport_box;
+         }
+     }
+ }
+@@ -489,6 +493,11 @@ fn captureHitAncestors(allocator: Allocator, layout_ctx: *layout.Context, id: El
      }
  }
  
@@ -24,7 +63,7 @@ index 7aa5c1f..fb0b19c 100644
  fn resolveWindow(ui: *UI, input: input_types.Input, now_ms: i64, content_scale: f32) !void {
      ui.content_scale = content_scale;
      ui.state.selection_text = &.{};
-@@ -805,6 +811,16 @@ fn childClip(ui: *UI, slot: Element.Slot, parent_clip: Clip.State) !Clip.State {
+@@ -805,6 +814,16 @@ fn childClip(ui: *UI, slot: Element.Slot, parent_clip: Clip.State) !Clip.State {
          has_rounding = !math.isZero(radii);
      }
  
@@ -41,7 +80,7 @@ index 7aa5c1f..fb0b19c 100644
      var out = parent_clip;
      out.scissor = if (parent_clip.scissor) |scissor| scissor.intersect(clip_rect) else clip_rect;
  
-@@ -979,6 +995,8 @@ fn paintUnderlines(draw_list: *DrawList, el: *const Element, t: Decoration.Text,
+@@ -979,6 +998,8 @@ fn paintUnderlines(draw_list: *DrawList, el: *const Element, t: Decoration.Text,
  
  fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: []const Element.Slot, layer: Layer) !void {
      const elements = ui.layout_ctx.pool.elements.items;
@@ -50,7 +89,7 @@ index 7aa5c1f..fb0b19c 100644
  
      for (slots) |slot| {
          const el = &elements[slot];
-@@ -996,40 +1014,54 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
+@@ -996,40 +1017,54 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
              .rect => |r| {
                  // The backdrop filters what is already drawn; the fill then tints it.
                  if (r.backdrop.isActive() and r.backdrop.isValid()) try draw_list.pushBackdrop(el.box, r.corner_radius.value, r.backdrop, clip);
@@ -113,7 +152,7 @@ index 7aa5c1f..fb0b19c 100644
          }
      }
  
-@@ -1045,11 +1077,12 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
+@@ -1045,11 +1080,12 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
      }
  }
  

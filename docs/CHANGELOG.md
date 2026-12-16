@@ -18,6 +18,7 @@
 - Map Panel system names bold by default
 
 ### Fixed
+- Settings dropdowns opening upwards no longer hide their first options under the title bar
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
 - Map Panel kill ripples animate, rather than freezing as a ring
 - Settings window stays above thumbnails and panels with Always on Top on

@@ -655,8 +655,8 @@ pub const link: Style = .{
 /// One of three equal columns, as the credits list them.
 pub const thanks_name: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
 
-/// Prompts keep clear of it, since it draws over them.
-const HEADER_HEIGHT = 44;
+/// Prompts and popups keep clear of it, since it draws over them.
+pub const HEADER_HEIGHT = 44;
 /// The window's title bar: the brand, then the window's buttons flush with its top and right edges.
 pub const header: Style = .{
     .width = .grow(),
