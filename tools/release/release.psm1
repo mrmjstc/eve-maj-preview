@@ -11,6 +11,7 @@ $script:DistDir = Join-Path $script:Root "dist"
 $script:PackageItems = @(
     @{ Name = "eve-maj-preview.exe"; Source = "zig-out\bin" },
     @{ Name = "CascadiaCode-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
+    @{ Name = "FreeType-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "Geist-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "knots-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "eve-maj-preview-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },

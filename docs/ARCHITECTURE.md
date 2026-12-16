@@ -29,7 +29,7 @@ util/, log.zig            shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
-- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS). Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
 
@@ -74,7 +74,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
-   - Load bundled fonts (`platform/windows/gdi_fonts.zig`) and start the hotkey hook thread (`hotkeys/windows/hook_thread.zig`).
+   - Start the hotkey hook thread (`hotkeys/windows/hook_thread.zig`).
    - Load `config.Global` and apply it through `control/external_settings.zig`'s `apply`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
    - Create the hidden timer window, whose messages are the main loop's `Mailbox`; `App.init` takes that mailbox, and the profile and `CharacterIds` as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
@@ -326,7 +326,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 
 ### Panels and shared chrome
 
-- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows, text helpers, `HintBox`. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, alpha fix-up).
+- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage).
 - `platform/panel_window.zig` (`PanelWindow`): the window shared by the client list, the History, Intel and Map panels, and their ⋯ menus.
   - **Facade:** holds what both OSes share (the allocator, the fonts and the last frame's signature) and builds `beginFrame` on each backend's `sizeFrame`. Shared code reaches the window only through its methods (`clientSize`, `font`, `ownWindow`).
   - **Input:** `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. `shownBounds` lists the other shown panels for snapping to them.
@@ -341,7 +341,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
 - Shared by the panels in `panels/`:
-  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font, as GDI draws; `drawSpaced` tracks the map's legend headings.
+  - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font; `drawSpaced` tracks the map's legend headings.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse (`double_click.zig`, shared with the map's title bar), snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
@@ -372,7 +372,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `legend_card.zig` | Draws and measures the legend card, one section per legend. |
 | `tooltips.zig` | Draws the tooltips and the Eve Stars notice. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
-| `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. Kept in both of GDI's curves, for light and for dark text, so the blend matches GDI. |
+| `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |
 | `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
@@ -644,7 +644,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 |---|---|
 | `arguments.zig` | *(pure)* The command line, parsed once into what `main_windows.zig` acts on. |
 | `log.zig` | Buffered rotating file log, `Scoped(name)`, and the debug console through `platform/debug_console.zig`: a console Windows allocates (`windows/debug_console.zig`), or on Linux a terminal window reading a named pipe (`linux/debug_terminal.zig`), unless the app was started from a terminal. The backends never log, as they run under the log's lock. |
-| `palette.zig` | The app's colours, sizes and fonts; the GDI panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
+| `palette.zig` | The app's colours, sizes and fonts; the overlay panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
 | `app_mark.zig` | The app's mark, drawn by the tray icon, the Map Panel's title bar and the update splash. |
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see [Updates](#updates-update)). |
@@ -687,8 +687,9 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | Module | Role |
 |---|---|
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or libc's `localtime_r` (`linux/clock.zig`), which stamps the log and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
-| `platform/fonts.zig` | Bundled Cascadia and Geist, and `bundledData`, the bundled face Linux draws a font setting in. On Windows `windows/gdi_fonts.zig` registers them process-private, and its `create` makes every GDI font. |
-| `platform/text.zig` | `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay: GDI into the overlay bitmap's DC on Windows (`windows/text.zig`), FreeType straight into the canvas on Linux (`linux/text.zig`). The thumbnail overlay, its font cache, and the drag ghosts and hint draw through it. |
+| `platform/fonts.zig` | Bundled Cascadia and Geist: `bundledFace`, the face a font setting naming one draws in, and `fallbackFace`, Geist, for a font that can't be found. |
+| `platform/system_fonts.zig` | The installed font a font setting names, as its file's bytes. On Windows (`windows/system_fonts.zig`) GDI matches the face, substituting as it always has, and `GetFontData` reads it, with `util/font_collection.zig` picking a font collection's face; Linux looks none up. |
+| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`); Linux desktops have no counterpart. |
@@ -773,4 +774,9 @@ One-shot HTTPS for the feeds, ESI prices, portraits, paste upload and update che
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
-- `freetype.zig`, `freetype_font.zig`: FreeType's declarations, and `Font`: one of the bundled fonts at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas, as GDI text does on Windows.
+
+### FreeType (`platform/freetype/`)
+
+- Compiled from source into the Windows build (`deps/freetype/README.md`); Linux links the system's.
+- `freetype.zig`: FreeType's declarations.
+- `font.zig`: `Font`, a face at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas. Each glyph is rendered once a font and its coverage kept, so a draw only blends, which is faster than GDI's text.

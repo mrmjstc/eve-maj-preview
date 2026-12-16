@@ -91,7 +91,7 @@ const Characters = struct {
     }
 };
 
-/// Text drawn into a frame in a selected font, as GDI draws it: select a font, then draw and measure in it.
+/// Text drawn into a frame in a selected font: select a font, then draw and measure in it.
 pub const Writer = struct {
     pen: text_mod.Pen,
     /// Null until select, and for a font that couldn't be made, which then draws and measures nothing.
@@ -101,66 +101,56 @@ pub const Writer = struct {
         return .{ .pen = bitmap.pen() };
     }
 
-    /// Puts back the bitmap's own font, which can't be deleted while it's selected when the settings change it.
-    pub fn deinit(self: *Writer) void {
-        self.pen.deinit();
-    }
-
-    /// Before drawing on the canvas under text already drawn.
-    pub fn flush(self: *const Writer) void {
-        self.pen.flush();
-    }
-
     pub fn select(self: *Writer, font: ?Font) void {
         self.font = font;
     }
 
     /// Ignores `color`'s alpha byte; UTF-8, as chat and intel names can be.
-    pub fn draw(self: *Writer, content: []const u8, x: i32, y: i32, color: u32) void {
+    pub fn draw(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32) void {
         const font = self.font orelse return;
         self.pen.draw(font, content, x, y, color & 0x00FF_FFFF);
     }
 
     /// Cut short with "..." to fit `max_width` pixels; returns the width drawn.
-    pub fn drawFitted(self: *Writer, content: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
+    pub fn drawFitted(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
         var out: [MAX_TEXT_LENGTH]u8 = undefined;
         const fitted = self.fit(&out, content, @max(0, max_width));
         self.draw(fitted, x, y, color);
         return self.width(fitted);
     }
 
-    /// `spacing` pixels after each character, as GDI's character extra adds them.
-    pub fn drawSpaced(self: *Writer, content: []const u8, x: i32, y: i32, color: u32, spacing: i32) void {
+    /// `spacing` pixels after each character.
+    pub fn drawSpaced(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32, spacing: i32) void {
         const font = self.font orelse return;
         var left = x;
         var characters: Characters = .{ .content = content };
         while (characters.next()) |character| {
             self.pen.draw(font, character, left, y, color & 0x00FF_FFFF);
-            left += self.pen.measure(font, character).width + spacing;
+            left += font.measure(character).width + spacing;
         }
     }
 
     /// As drawSpaced draws it.
-    pub fn spacedWidth(self: *Writer, content: []const u8, spacing: i32) i32 {
+    pub fn spacedWidth(self: *const Writer, content: []const u8, spacing: i32) i32 {
         const font = self.font orelse return 0;
         var total: i32 = 0;
         var characters: Characters = .{ .content = content };
-        while (characters.next()) |character| total += self.pen.measure(font, character).width + spacing;
+        while (characters.next()) |character| total += font.measure(character).width + spacing;
         return total;
     }
 
-    pub fn width(self: *Writer, content: []const u8) i32 {
+    pub fn width(self: *const Writer, content: []const u8) i32 {
         const font = self.font orelse return 0;
-        return self.pen.measure(font, content[0..utf8.prefixLength(content, MAX_TEXT_LENGTH)]).width;
+        return font.measure(content[0..utf8.prefixLength(content, MAX_TEXT_LENGTH)]).width;
     }
 
-    pub fn lineHeight(self: *Writer) i32 {
+    pub fn lineHeight(self: *const Writer) i32 {
         const font = self.font orelse return 0;
-        return self.pen.measure(font, "Ag").height;
+        return font.lineHeight();
     }
 
     /// The longest prefix of `content` plus "..." that fits `max_width`, or all of it if it fits; never cut mid-character.
-    fn fit(self: *Writer, out: *[MAX_TEXT_LENGTH]u8, content: []const u8, max_width: i32) []const u8 {
+    fn fit(self: *const Writer, out: *[MAX_TEXT_LENGTH]u8, content: []const u8, max_width: i32) []const u8 {
         const whole = utf8.prefixLength(content, MAX_TEXT_LENGTH - ELLIPSIS.len);
         if (self.width(content[0..whole]) <= max_width) return content[0..whole];
         const budget = max_width - self.width(ELLIPSIS);
@@ -190,14 +180,9 @@ pub const Frame = struct {
     canvas: Canvas,
     /// Where a collapsed panel's summary starts.
     summary_left: i32,
-
-    /// Deferred straight after beginFrame, so a failed draw doesn't leave the panel's font selected.
-    pub fn end(self: *Frame) void {
-        self.writer.deinit();
-    }
 };
 
-/// Leaves the panel's font selected, which Frame.end undoes.
+/// Selects the panel's font in the frame's writer.
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
     const canvas = bitmap.canvas();
@@ -259,9 +244,8 @@ pub fn hashHeader(hasher: *std.hash.Wyhash, header: *const Header) void {
     }
 }
 
-/// The last of a frame's drawing: GDI text's alpha, then the rounded border over it all.
+/// The last of a frame's drawing: the rounded border over it all.
 pub fn finish(canvas: Canvas) void {
-    pixel_buffer.fixTextAlpha(canvas);
     pixel_buffer.drawRoundedFrame(canvas, list_look.CORNER_RADIUS, list_look.BORDER);
 }
 

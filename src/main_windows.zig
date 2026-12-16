@@ -7,7 +7,6 @@ const handles = @import("platform/windows/handles.zig");
 const clock = @import("platform/clock.zig");
 const windows_mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
-const gdi_fonts = @import("platform/windows/gdi_fonts.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("platform/windows/crash.zig");
 const single_instance = @import("platform/windows/single_instance.zig");
@@ -101,8 +100,6 @@ fn mainImpl(init: std.process.Init) !void {
     slog.info("EVE-Maj Preview v{s}", .{build_options.version});
     // Elsewhere, the folders it would sweep might not be the app's.
     if (is_in_executable_dir) config.sweepTempFiles(init.io);
-
-    gdi_fonts.loadBundled();
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
 

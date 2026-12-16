@@ -15,7 +15,6 @@ const Writer = panel_chrome.Writer;
 pub fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) void {
     const card = legendBox(writer, legends, areas, text, avoid) orelse return;
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    writer.flush();
     look.drawCard(bitmap.canvas(), card);
     var y = card.top;
     for (legends, 0..) |*legend, index| {

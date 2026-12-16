@@ -66,7 +66,7 @@ const BUTTON_MARGIN: i32 = 8;
 /// The dialog theme's radius, which its buttons and boxes use.
 const BUTTON_RADIUS: i32 = 6;
 const TEXT_FONT_PX: i32 = 12;
-/// Save's face, like the dialog's primary buttons; Geist SemiBold is its own face, since GDI won't embolden a variable font.
+/// Save's face, like the dialog's primary buttons.
 const STRONG_FACE = fonts.UI_SEMIBOLD_FACE;
 const HINT_PADDING: i32 = 10;
 const HINT_LINE_GAP: i32 = 4;
@@ -215,16 +215,16 @@ pub const Overlay = struct {
     }
 
     /// Two lines centred on the monitor the selection started on, over everything else.
-    fn drawHint(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen) void {
+    fn drawHint(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen) void {
         const font = self.text_font.font() orelse return;
         const lines = [2][]const u8{
             labelText(if (self.session.is_edit_mode) &self.session.labels.hint_edit else &self.session.labels.hint_new),
             labelText(&self.session.labels.hint_confirm),
         };
-        var sizes: [2]text_mod.Size = undefined;
+        var sizes: [2]text_mod.TextSize = undefined;
         var content_width: i32 = 0;
         for (lines, &sizes) |line, *size| {
-            const measured = pen.measure(font, line);
+            const measured = font.measure(line);
             size.* = .{ .width = measured.width + HINT_LINE_PADDING_X * 2, .height = measured.height + HINT_LINE_PADDING_Y * 2 };
             content_width = @max(content_width, size.width);
         }
@@ -237,8 +237,6 @@ pub const Overlay = struct {
         var line_top = top + HINT_PADDING;
         for (lines, sizes) |line, size| {
             pen.draw(font, line, left + HINT_PADDING + HINT_LINE_PADDING_X, line_top + HINT_LINE_PADDING_Y, self.session.label_color);
-            pen.flush();
-            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), left + HINT_PADDING, line_top, @intCast(size.width), @intCast(size.height));
             line_top += size.height + HINT_LINE_GAP;
         }
     }
@@ -292,13 +290,13 @@ pub const Overlay = struct {
         self.session.ui_scale = dpiScaleAt(rect.center());
     }
 
-    fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, selection: Rect) void {
+    fn drawSizeLabel(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen, selection: Rect) void {
         const font = self.text_font.font() orelse return;
 
         var text_buffer: [32]u8 = undefined;
         const text = std.mem.print(&text_buffer, "{d} x {d}", .{ selection.width(), selection.height() }) catch unreachable;
 
-        const text_size = pen.measure(font, text);
+        const text_size = font.measure(text);
         const label_width: i32 = text_size.width + @as(i32, LABEL_PADDING_X * 2);
         const label_height: i32 = text_size.height + @as(i32, LABEL_PADDING_Y * 2);
 
@@ -317,8 +315,6 @@ pub const Overlay = struct {
         const text_x: i32 = @intCast(local_x + LABEL_PADDING_X);
         const text_y: i32 = @intCast(local_y + LABEL_PADDING_Y);
         pen.draw(font, text, text_x, text_y, self.session.label_color);
-        pen.flush();
-        pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
     }
 
     fn hitTestEditRect(self: *const Overlay, point: geometry.Point) Handle {
@@ -554,7 +550,7 @@ pub const Overlay = struct {
     }
 
     /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a font to measure with.
-    fn buttonWidthCss(self: *Overlay) i32 {
+    fn buttonWidthCss(self: *const Overlay) i32 {
         var widest: i32 = 0;
         for ([_][]const u8{ labelText(&self.session.labels.save), labelText(&self.session.labels.cancel) }) |label| {
             var units: i32 = 0;
@@ -568,7 +564,7 @@ pub const Overlay = struct {
     }
 
     /// Width/Height over Save/Cancel, right-aligned under the region; flips above it, or inside its bottom edge, when there's no room below.
-    fn controlRects(self: *Overlay, region: Rect) Controls {
+    fn controlRects(self: *const Overlay, region: Rect) Controls {
         const width = self.scaled(self.buttonWidthCss());
         const height = self.scaled(BUTTON_HEIGHT);
         const gap = self.scaled(BUTTON_GAP);
@@ -594,7 +590,7 @@ pub const Overlay = struct {
         };
     }
 
-    fn buttonAt(self: *Overlay, point: geometry.Point) ?Button {
+    fn buttonAt(self: *const Overlay, point: geometry.Point) ?Button {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).buttons;
         for (std.enums.values(Button)) |button| {
@@ -603,7 +599,7 @@ pub const Overlay = struct {
         return null;
     }
 
-    fn fieldAt(self: *Overlay, point: geometry.Point) ?Field {
+    fn fieldAt(self: *const Overlay, point: geometry.Point) ?Field {
         if (!self.session.is_edit_mode or self.session.edit_handle != .none) return null;
         const rects = self.controlRects(self.session.edit_rect).fields;
         for (std.enums.values(Field)) |field| {
@@ -670,7 +666,7 @@ pub const Overlay = struct {
         self.strong_font.ensure(self.allocator, "region overlay", STRONG_FACE, height_px, .regular) catch return;
     }
 
-    fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, label: []const u8, button: Button) void {
+    fn drawButton(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen, rect: Rect, label: []const u8, button: Button) void {
         const font = switch (button) {
             .save => self.strong_font.font() orelse self.text_font.font(),
             .cancel => self.text_font.font(),
@@ -701,14 +697,14 @@ pub const Overlay = struct {
         };
     }
 
-    fn drawButtons(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen) void {
+    fn drawButtons(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen) void {
         if (self.session.edit_handle != .none) return;
         const rects = self.controlRects(self.session.edit_rect).buttons;
         self.drawButton(bitmap, pen, rects.get(.save), labelText(&self.session.labels.save), .save);
         self.drawButton(bitmap, pen, rects.get(.cancel), labelText(&self.session.labels.cancel), .cancel);
     }
 
-    fn drawField(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, field: Field, length: i32) void {
+    fn drawField(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen, rect: Rect, field: Field, length: i32) void {
         const font = self.text_font.font() orelse return;
         const is_focused = self.session.field_focus == field;
         const prefix = labelText(switch (field) {
@@ -729,7 +725,7 @@ pub const Overlay = struct {
     }
 
     /// Shown while drawing too, so they follow the region as it's dragged out.
-    fn drawFields(self: *Overlay, bitmap: *const OverlayBitmap, pen: *Pen, region: Rect) void {
+    fn drawFields(self: *const Overlay, bitmap: *const OverlayBitmap, pen: *const Pen, region: Rect) void {
         const rects = self.controlRects(region).fields;
         self.drawField(bitmap, pen, rects.get(.width), .width, region.width());
         self.drawField(bitmap, pen, rects.get(.height), .height, region.height());
@@ -747,8 +743,7 @@ pub const Overlay = struct {
     fn redraw(self: *Overlay) void {
         const bitmap = if (self.bitmap) |*overlay| overlay else return;
         self.ensureTextFonts();
-        var pen = bitmap.pen();
-        defer pen.deinit();
+        const pen = bitmap.pen();
 
         bitmap.fill(DIM_COLOR);
         for (self.session.other_regions[0..self.session.other_region_count]) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
@@ -842,15 +837,13 @@ fn cursorForHandle(handle: Handle) Cursor {
 }
 
 /// A filled, bordered, rounded control with `label` centred in `font`; `rect` is in bitmap coordinates.
-fn drawControlFace(bitmap: *const OverlayBitmap, pen: *Pen, rect: Rect, label: []const u8, font: text_mod.Font, face: ControlFace) void {
+fn drawControlFace(bitmap: *const OverlayBitmap, pen: *const Pen, rect: Rect, label: []const u8, font: text_mod.Font, face: ControlFace) void {
     pixel_buffer.fillRoundedBox(bitmap.canvas(), rect, face.radius, face.border);
     pixel_buffer.fillRoundedBox(bitmap.canvas(), rect.inset(@intCast(face.border_px)), face.radius -| face.border_px, face.fill);
-    const text_size = pen.measure(font, label);
+    const text_size = font.measure(label);
     const text_x = rect.left + @divTrunc(@max(0, rect.width() - text_size.width), 2);
     const text_y = rect.top + @divTrunc(@max(0, rect.height() - text_size.height), 2);
     pen.draw(font, label, text_x, text_y, face.text_color);
-    pen.flush();
-    pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_x, text_y, @intCast(text_size.width), @intCast(text_size.height));
 }
 
 /// A dialog palette colour as an ARGB pixel; converted as drawn, since the sRGB maths isn't known to fold at comptime.

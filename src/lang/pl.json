@@ -972,7 +972,7 @@
   "Everyone in the APM special interest group for their feedback": "Wszystkim w grupie zainteresowań APM za opinie",
   "License": "Licencja",
   "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.": "Ten projekt jest otwartoźródłowy i wydany na licencji GNU General Public License v3.0 (GPLv3). Kopia licencji jest dołączona do aplikacji.",
-  "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1) and knots (MIT License). Their license texts are included with the application.": "Aplikacja zawiera komponenty firm trzecich: czcionki Geist i Cascadia Code (SIL Open Font License 1.1) oraz knots (licencja MIT). Ich teksty licencji są dołączone do aplikacji.",
+  "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.": "Aplikacja zawiera komponenty firm trzecich: czcionki Geist i Cascadia Code (SIL Open Font License 1.1), knots (licencja MIT) oraz FreeType (licencja FreeType). Ich teksty licencji są dołączone do aplikacji.",
   "Restore From Backup": "Przywróć z kopii",
   "Save first: a backup holds only saved settings.": "Najpierw zapisz: kopia zawiera tylko zapisane ustawienia.",
   "Copies kept when a profile is deleted, reset, imported over or fails to load.": "Kopie profili usuniętych, zresetowanych, nadpisanych importem lub niewczytanych.",

@@ -20,11 +20,8 @@ const MAX_SPRITES = 2 * (layout.MAX_NODES + layout.MAX_EXITS + layout.MAX_PORTAL
 const SCRATCH_WIDTH = 256;
 const SCRATCH_HEIGHT = 32;
 
-/// GDI covers light text and dark text by different curves, so each name keeps both.
-const Curve = enum { light, dark };
-
-/// A sprite's coverage of the text, then of its halo, by each Curve.
-const Plane = enum { text_light, text_dark, halo_light, halo_dark };
+/// A sprite's coverage of the text, then of its halo.
+const Plane = enum { text, halo };
 
 /// One name's coverage, a MARGIN wider than the text all round.
 const Sprite = struct {
@@ -43,7 +40,7 @@ pub const LabelSprites = struct {
     sprites: std.StringHashMapUnmanaged(Sprite) = .empty,
     /// Borrowed from the window's label font; null until useFont.
     font: ?Font = null,
-    /// What `font` was made from, which identifies it, as a remade font can reuse a deleted one's handle.
+    /// What `font` was made from, which identifies it, as a remade font can reuse a freed one's face.
     font_signature: ?u64 = null,
     /// Where each new name is drawn.
     scratch: ?OverlayBitmap = null,
@@ -63,7 +60,7 @@ pub const LabelSprites = struct {
 
     /// Drops every name once the font or `signature`, what it was made from, changes.
     pub fn useFont(self: *LabelSprites, font: Font, signature: u64) void {
-        // Only the signature is compared, as a Linux font is a struct and can't be.
+        // Only the signature is compared, as a font is a struct and can't be.
         self.font = font;
         if (self.font_signature == signature) return;
         self.clear();
@@ -77,8 +74,9 @@ pub const LabelSprites = struct {
         const sprite = self.sprites.get(shown) orelse try self.add(shown);
         const left = x - MARGIN;
         const top = y - MARGIN;
-        pixel_buffer.fillGdiCoverage(canvas, left, top, sprite.plane(.halo_light), sprite.plane(.halo_dark), sprite.width, look.BACKGROUND);
-        pixel_buffer.fillGdiCoverage(canvas, left, top, sprite.plane(.text_light), sprite.plane(.text_dark), sprite.width, color);
+        const width: i32 = @intCast(sprite.width);
+        pixel_buffer.fillCoverage(canvas, left, top, sprite.plane(.halo), width, look.BACKGROUND | 0xFF00_0000);
+        pixel_buffer.fillCoverage(canvas, left, top, sprite.plane(.text), width, color | 0xFF00_0000);
     }
 
     fn add(self: *LabelSprites, name: []const u8) !Sprite {
@@ -101,19 +99,15 @@ pub const LabelSprites = struct {
 
     fn rasterize(self: *LabelSprites, name: []const u8) !Sprite {
         const font = self.font orelse return error.MissingFont;
-        var measuring = (try self.scratchOfAtLeast(1, 1)).pen();
-        defer measuring.deinit();
-        const extent = measuring.measure(font, name);
+        const extent = font.measure(name);
         const width: usize = @intCast(extent.width + 2 * MARGIN);
         const height: usize = @intCast(extent.height + 2 * MARGIN);
         const scratch = try self.scratchOfAtLeast(width, height);
 
         const coverage = try self.allocator.alloc(u8, std.enums.values(Plane).len * width * height);
         errdefer self.allocator.free(coverage);
-        drawCoverage(scratch, font, name, width, height, .light, planeOf(coverage, .text_light));
-        drawCoverage(scratch, font, name, width, height, .dark, planeOf(coverage, .text_dark));
-        pixel_buffer.haloCoverage(planeOf(coverage, .text_light), width, planeOf(coverage, .halo_light));
-        pixel_buffer.haloCoverage(planeOf(coverage, .text_dark), width, planeOf(coverage, .halo_dark));
+        drawCoverage(scratch, font, name, width, height, planeOf(coverage, .text));
+        pixel_buffer.haloCoverage(planeOf(coverage, .text), width, planeOf(coverage, .halo));
         return .{ .width = width, .coverage = coverage };
     }
 
@@ -145,27 +139,14 @@ fn planeOf(coverage: []u8, which: Plane) []u8 {
     return coverage[@as(usize, @backingInt(which)) * size ..][0..size];
 }
 
-/// Renders `name` at MARGIN into `coverage`: white on black for the light curve, or black on white then inverted for the dark one.
-fn drawCoverage(scratch: *const OverlayBitmap, font: Font, name: []const u8, width: usize, height: usize, curve: Curve, coverage: []u8) void {
-    const background: u32 = switch (curve) {
-        .light => 0,
-        .dark => 0xFFFF_FFFF,
-    };
+/// Renders `name` at MARGIN into `coverage`, as white over transparent black, whose green is then the coverage.
+fn drawCoverage(scratch: *const OverlayBitmap, font: Font, name: []const u8, width: usize, height: usize, coverage: []u8) void {
     const pixels = scratch.canvas();
-    for (0..height) |row| @memset(pixels.pixels[row * pixels.width ..][0..width], background);
-
-    var pen = scratch.pen();
-    defer pen.deinit();
-    pen.draw(font, name, MARGIN, MARGIN, ~background);
-    pen.flush();
-
+    for (0..height) |row| @memset(pixels.pixels[row * pixels.width ..][0..width], 0);
+    scratch.pen().draw(font, name, MARGIN, MARGIN, 0xFFFF_FFFF);
     for (0..height) |row| {
         for (0..width) |column| {
-            const green: u8 = @truncate(pixels.pixels[row * pixels.width + column] >> 8);
-            coverage[row * width + column] = switch (curve) {
-                .light => green,
-                .dark => 255 - green,
-            };
+            coverage[row * width + column] = @truncate(pixels.pixels[row * pixels.width + column] >> 8);
         }
     }
 }

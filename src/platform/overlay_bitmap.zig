@@ -53,6 +53,6 @@ pub const OverlayBitmap = struct {
     }
 
     pub fn pen(self: *const OverlayBitmap) text.Pen {
-        return .{ .impl = .init(self.impl.textTarget()) };
+        return .{ .canvas = self.canvas() };
     }
 };

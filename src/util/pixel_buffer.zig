@@ -1,4 +1,4 @@
-//! Drawing rects, lines and circles in a raw 0xAARRGGBB pixel buffer, and fixing GDI text's alpha; no I/O.
+//! Drawing rects, lines, circles and text coverage in a raw 0xAARRGGBB pixel buffer; no I/O.
 const std = @import("std");
 const geometry = @import("geometry.zig");
 const color_mod = @import("color.zig");
@@ -184,30 +184,6 @@ const ClippedBox = struct {
         return self.bottom - self.top;
     }
 };
-
-/// GDI text leaves alpha at 0, so non-black pixels still at 0 become opaque; alpha other drawing set is kept.
-pub fn fixTextAlphaRect(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize) void {
-    const width = canvas.width;
-    const start_x: usize = @intCast(@max(0, x));
-    const start_y: usize = @intCast(@max(0, y));
-    const end_x = @min(start_x + rect_width, width);
-    const end_y = @min(start_y + rect_height, canvas.height);
-    if (end_x <= start_x or end_y <= start_y) return;
-
-    for (start_y..end_y) |pixel_y| {
-        const row = canvas.pixels[pixel_y * width + start_x .. pixel_y * width + end_x];
-        for (row) |*pixel| {
-            const value = pixel.*;
-            if ((value >> 24) == 0 and (value & 0x00FF_FFFF) != 0) {
-                pixel.* = value | 0xFF00_0000;
-            }
-        }
-    }
-}
-
-pub fn fixTextAlpha(canvas: Canvas) void {
-    fixTextAlphaRect(canvas, 0, 0, canvas.width, canvas.height);
-}
 
 /// No-ops if the rect would overrun the buffer's row width or its height.
 pub fn fillRect(canvas: Canvas, x: usize, y: usize, rect_width: usize, rect_height: usize, argb: u32) void {
@@ -406,28 +382,6 @@ pub fn blendImage(canvas: Canvas, left: i32, top: i32, pixels: []const u32, widt
     }
 }
 
-/// As GDI blends grayscale text, clipped to the canvas; leaves alpha alone.
-/// `light`: coverage from 0 to 255 in rows `width` wide, starting at `left`,`top`, for channels where `rgb` is at least the pixel's.
-/// `dark`: the same for channels where `rgb` is darker, as GDI covers dark text by another curve.
-pub fn fillGdiCoverage(canvas: Canvas, left: i32, top: i32, light: []const u8, dark: []const u8, width: usize, rgb: u32) void {
-    if (width == 0) return;
-    const first_column: usize = @intCast(@max(0, -left));
-    const end_column: usize = @intCast(std.math.clamp(@as(i32, @intCast(canvas.width)) - left, 0, @as(i32, @intCast(width))));
-    if (end_column <= first_column) return;
-    for (0..light.len / width) |row| {
-        const y = top + @as(i32, @intCast(row));
-        if (y < 0) continue;
-        if (y >= canvas.height) break;
-        const pixels = canvas.pixels[@as(usize, @intCast(y)) * canvas.width ..];
-        for (first_column..end_column) |column| {
-            const index = row * width + column;
-            if (light[index] == 0 and dark[index] == 0) continue;
-            const pixel = &pixels[@intCast(left + @as(i32, @intCast(column)))];
-            pixel.* = gdiBlend(pixel.*, rgb, light[index], dark[index]);
-        }
-    }
-}
-
 /// What four copies of `coverage` cover together, each shifted one pixel in a different direction; `halo` is `coverage`'s size, rows `width` wide.
 pub fn haloCoverage(coverage: []const u8, width: usize, halo: []u8) void {
     const height = coverage.len / width;
@@ -447,22 +401,11 @@ fn stillUncovered(uncovered: u32, coverage: u8) u32 {
     return (uncovered * (255 - coverage) + 127) / 255;
 }
 
-fn gdiBlend(under: u32, rgb: u32, light: u8, dark: u8) u32 {
-    var blended = under & 0xFF00_0000;
-    for ([_]u5{ 16, 8, 0 }) |shift| {
-        const over = (rgb >> shift) & 0xFF;
-        const below = (under >> shift) & 0xFF;
-        const coverage: u32 = if (over >= below) light else dark;
-        blended |= ((over * coverage + below * (255 - coverage) + 127) / 255) << shift;
-    }
-    return blended;
-}
-
 /// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 /// `fill_argb`: whole pixels.
 /// `edge_argb`: blended into the arcs' partly covered pixels.
 fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
-    if (box.right <= box.left or box.bottom <= box.top) return;
+    if (box.width() <= 0 or box.height() <= 0) return;
     const box_width: usize = @intCast(box.width());
     const box_height: usize = @intCast(box.height());
     const corner_radius = @min(radius, @min(box_width, box_height) / 2);
@@ -578,23 +521,6 @@ test "blendImage blends each pixel by its own alpha and clips what falls off the
     try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF808080 }, &buffer);
 }
 
-test "fillGdiCoverage takes light coverage where the colour is brighter than what's under, dark where it's darker" {
-    var buffer = [_]u32{0xFF808080};
-    fillGdiCoverage(.{ .pixels = &buffer, .width = 1, .height = 1 }, 0, 0, &.{100}, &.{200}, 1, 0xFFFF0000);
-    try testing.expectEqual(0xFFB21C1C, buffer[0]);
-}
-
-test "fillGdiCoverage clips at the canvas and leaves uncovered pixels alone" {
-    var buffer: [3 * 2]u32 = @splat(0x00102030);
-    const canvas: Canvas = .{ .pixels = &buffer, .width = 3, .height = 2 };
-    const full = [_]u8{ 255, 0, 255, 255 };
-    fillGdiCoverage(canvas, 2, 1, &full, &full, 2, 0xFFFFFFFF);
-    try testing.expectEqualSlices(u32, &.{ 0x00102030, 0x00102030, 0x00102030, 0x00102030, 0x00102030, 0x00FFFFFF }, &buffer);
-    fillGdiCoverage(canvas, -1, -1, &full, &full, 2, 0xFF000000);
-    try testing.expectEqual(0x00000000, buffer[0]);
-    try testing.expectEqual(0x00102030, buffer[1]);
-}
-
 test "a halo covers a pixel's four neighbours but not the pixel or its corners" {
     var coverage: [3 * 3]u8 = @splat(0);
     coverage[4] = 255;
@@ -668,12 +594,6 @@ test "drawRectOutline moves a rect starting off the buffer onto its edge" {
     var buffer: [4 * 4]u32 = @splat(0);
     drawRectOutline(.{ .pixels = &buffer, .width = 4, .height = 4 }, -1, -1, 3, 3, 1, 5);
     try testing.expectEqualSlices(u32, &.{ 5, 5, 5, 0, 5, 0, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0 }, &buffer);
-}
-
-test "fixTextAlphaRect makes drawn text opaque without touching blank or already-set pixels" {
-    var buffer = [_]u32{ 0x00000000, 0x00123456, 0x80123456 };
-    fixTextAlphaRect(.{ .pixels = &buffer, .width = 3, .height = 1 }, 0, 0, 3, 1);
-    try testing.expectEqualSlices(u32, &.{ 0x00000000, 0xFF123456, 0x80123456 }, &buffer);
 }
 
 test "drawLine lands exactly on a straight run and stays inside the canvas" {

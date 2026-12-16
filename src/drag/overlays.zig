@@ -2,7 +2,6 @@
 const std = @import("std");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const overlay_window = @import("../platform/overlay_window.zig");
-const text = @import("../platform/text.zig");
 const window_id = @import("../platform/window_id.zig");
 const color = @import("../util/color.zig");
 const geometry = @import("../util/geometry.zig");
@@ -117,12 +116,11 @@ const GhostOverlay = struct {
             return;
         };
         bitmap.clear();
-        var pen = bitmap.pen();
-        defer pen.deinit();
+        const pen = bitmap.pen();
 
         // Reduced alpha, so it reads as a ghost rather than a real thumbnail.
         const outline_color: u32 = color.withAlpha(config.focusedBorderColor(), 0xB0);
-        // Labelled as an unfocused thumbnail at full opacity names its character.
+        // Styled like an unfocused thumbnail's name, at full opacity.
         const name_style = look.characterNameStyle(&config.thumbnail, .inactive, null, 255, geometry.dpiToScale(dpi));
 
         for (groups) |group| {
@@ -130,7 +128,7 @@ const GhostOverlay = struct {
             const local_x = group.rect.left - bounds.left;
             const local_y = group.rect.top - bounds.top;
 
-            const dimensions = draw.measureText(&pen, font, group.names);
+            const dimensions = draw.measureText(font, group.names);
             const placed = draw.calculateTextPosition(name_style.position, dimensions, ghost, name_style.offset_x, name_style.offset_y);
             const text_box: geometry.Rect = .fromSized(.{ .left = local_x + placed.x, .top = local_y + placed.y, .width = @intCast(dimensions.width), .height = @intCast(dimensions.height) });
             const free_corners = draw.freeCorners(i32, .{ placed.x, placed.y }, .{ text_box.width(), text_box.height() }, .{ group.rect.width(), group.rect.height() });
@@ -138,8 +136,6 @@ const GhostOverlay = struct {
 
             pixel_buffer.drawRectOutline(bitmap.canvas(), local_x, local_y, ghost.width, ghost.height, OUTLINE_THICKNESS, outline_color);
             draw.renderText(&pen, font, group.names, text_box.left, text_box.top, name_style.color);
-            pen.flush();
-            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), text_box.left, text_box.top, dimensions.width, dimensions.height);
         }
 
         self.window.show(bounds, bitmap);
@@ -170,7 +166,8 @@ const HintBox = struct {
             lang.text("Hold Ctrl to move all thumbnails together"),
             lang.text("Turn off dragging from the tray icon or settings"),
         };
-        const sizes = self.measure(font, &lines) orelse return;
+        var sizes: [lines.len]draw.TextDimensions = undefined;
+        for (lines, &sizes) |line, *size| size.* = draw.measureText(font, line);
         var content_width: usize = 0;
         for (sizes) |size| content_width = @max(content_width, size.width);
         const width: i32 = @intCast(content_width + HINT_PADDING * 2);
@@ -181,14 +178,11 @@ const HintBox = struct {
             return;
         };
         bitmap.fill(palette.HINT_BACKGROUND);
-        var pen = bitmap.pen();
-        defer pen.deinit();
+        const pen = bitmap.pen();
         const text_color = color.withAlpha(config.thumbnail.character_name_text.color, 0xFF);
         var line_top: i32 = HINT_PADDING;
         for (lines, sizes) |line, size| {
             draw.renderText(&pen, font, line, HINT_PADDING, line_top, text_color);
-            pen.flush();
-            pixel_buffer.fixTextAlphaRect(bitmap.canvas(), HINT_PADDING, line_top, size.width, size.height);
             line_top += @as(i32, @intCast(size.height)) + HINT_LINE_GAP;
         }
 
@@ -199,19 +193,6 @@ const HintBox = struct {
             .height = height,
         });
         self.window.show(rect, bitmap);
-    }
-
-    /// With draw's padding; measured with a pen on the last hint's bitmap, so an unchanged hint doesn't remake it.
-    fn measure(self: *HintBox, font: text.Font, lines: *const [2][]const u8) ?[2]draw.TextDimensions {
-        const bitmap = if (self.bitmap) |*existing| existing else OverlayBitmap.ensureSize(&self.bitmap, 1, 1) catch |err| {
-            slog.err("Failed to allocate the drag hint's bitmap: {}", .{err});
-            return null;
-        };
-        var pen = bitmap.pen();
-        defer pen.deinit();
-        var sizes: [2]draw.TextDimensions = undefined;
-        for (lines, &sizes) |line, *size| size.* = draw.measureText(&pen, font, line);
-        return sizes;
     }
 
     fn hide(self: *const HintBox) void {

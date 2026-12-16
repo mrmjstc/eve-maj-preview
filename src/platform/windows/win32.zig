@@ -1006,18 +1006,12 @@ pub extern "kernel32" fn GetTickCount64() callconv(.c) u64;
 pub extern "kernel32" fn QueryPerformanceCounter(lpPerformanceCount: *i64) callconv(.c) BOOL;
 pub extern "kernel32" fn QueryPerformanceFrequency(lpFrequency: *i64) callconv(.c) BOOL;
 
-pub extern "gdi32" fn GdiFlush() callconv(.c) BOOL;
 pub extern "gdi32" fn GetDeviceCaps(hdc: ?HDC, index: c_int) callconv(.c) c_int;
 pub const VREFRESH: c_int = 116;
 pub const SRCCOPY: DWORD = 0x00CC0020;
 pub extern "gdi32" fn BitBlt(hdc: HDC, x: c_int, y: c_int, cx: c_int, cy: c_int, hdcSrc: HDC, x1: c_int, y1: c_int, rop: DWORD) callconv(.c) BOOL;
-pub const CP_UTF8: UINT = 65001;
-pub extern "kernel32" fn MultiByteToWideChar(CodePage: UINT, dwFlags: DWORD, lpMultiByteStr: [*]const u8, cbMultiByte: c_int, lpWideCharStr: [*]u16, cchWideChar: c_int) callconv(.c) c_int;
-pub extern "gdi32" fn TextOutW(hdc: HDC, x: c_int, y: c_int, lpString: [*]const u16, c: c_int) callconv(.c) BOOL;
-pub extern "gdi32" fn GetTextExtentPoint32W(hdc: HDC, lpString: [*]const u16, c: c_int, psizl: *SIZE) callconv(.c) BOOL;
-pub extern "gdi32" fn SetBkMode(hdc: HDC, mode: c_int) callconv(.c) c_int;
-pub extern "gdi32" fn SetTextColor(hdc: HDC, color: DWORD) callconv(.c) DWORD;
-pub extern "gdi32" fn AddFontMemResourceEx(pFileView: [*]const u8, cjSize: DWORD, pvReserved: ?*anyopaque, pNumFonts: *DWORD) callconv(.c) ?HANDLE;
+pub const GDI_ERROR: DWORD = 0xFFFF_FFFF;
+pub extern "gdi32" fn GetFontData(hdc: HDC, dwTable: DWORD, dwOffset: DWORD, pvBuffer: ?*anyopaque, cjBuffer: DWORD) callconv(.c) DWORD;
 pub extern "gdi32" fn CreateFontA(
     cHeight: c_int,
     cWidth: c_int,
@@ -1082,13 +1076,12 @@ pub const DWMWA_USE_IMMERSIVE_DARK_MODE: DWORD = 20;
 /// Windows 11 only; earlier versions reject it.
 pub const DWMWA_BORDER_COLOR: DWORD = 34;
 
-pub const TRANSPARENT = 1;
 pub const FW_NORMAL = 400;
 pub const FW_BOLD = 700;
 pub const DEFAULT_CHARSET = 1;
 pub const OUT_DEFAULT_PRECIS = 0;
 pub const CLIP_DEFAULT_PRECIS = 0;
-pub const ANTIALIASED_QUALITY = 4;
+pub const DEFAULT_QUALITY = 0;
 pub const DEFAULT_PITCH = 0;
 
 pub const LWA_ALPHA = 0x00000002;

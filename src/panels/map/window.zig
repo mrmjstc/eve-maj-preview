@@ -122,7 +122,7 @@ pub const MapPanelWindow = struct {
     /// `class_name` must already be registered.
     pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
-        var panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
+        var panel: PanelWindow = try .initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
         panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
         return .{
             .panel = panel,
@@ -839,7 +839,6 @@ pub const MapPanelWindow = struct {
         const panel_height: i32 = @max(1, client_size.height);
         const bitmap = try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
         var writer: Writer = .init(bitmap);
-        defer writer.deinit();
         const areas = self.currentAreas();
 
         const fonts = self.mapFonts(&writer);

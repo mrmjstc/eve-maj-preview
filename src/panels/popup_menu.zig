@@ -100,7 +100,6 @@ pub const PopupMenu = struct {
     /// Measures the rows here, so hit testing goes by this render; inside `area`, beside `anchor`.
     pub fn draw(self: *PopupMenu, bitmap: *const OverlayBitmap, fonts: Fonts, area: Rect, anchor: geometry.Point, options: DrawOptions) void {
         var writer: Writer = .init(bitmap);
-        defer writer.deinit();
         const main_kind: Kind = if (options.flat_lit_color == null) .menu else .list;
         const main_row_height = if (options.row_height) |wanted| @max(wanted, fonts.chrome.name_height) else popup_look.MENU_ROW_HEIGHT;
         const main_width = columnWidth(&writer, fonts, options.rows, options.min_column_width, main_kind);
@@ -173,10 +172,9 @@ fn columnWidth(writer: *Writer, fonts: Fonts, rows: []const PopupRow, min_width:
     return column_width;
 }
 
-/// The box and its lit row, rules, arrows and ticks go on the canvas first, as GDI's text lands on top.
+/// The box, its lit row, rules, arrows and ticks, then the rows' text over them.
 fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *const PopupGrid, rows: []const PopupRow, colors: BoxColors, kind: Kind) void {
     const text = fonts.chrome;
-    writer.flush();
     const canvas = bitmap.canvas();
     popup_look.drawPopupBox(canvas, grid.box);
     if (colors.lit_row) |lit| {

@@ -197,7 +197,6 @@ fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: Fonts)
 
 fn drawTextBox(bitmap: *const OverlayBitmap, writer: *Writer, tooltip: *const text_mod.Tooltip, box: Rect, fonts: Fonts, shape: TooltipShape) void {
     const text = fonts.chrome;
-    writer.flush();
     const canvas = bitmap.canvas();
     popup_look.drawPopupBox(canvas, box);
     const left = box.left + shape.padding.x;

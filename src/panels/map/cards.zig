@@ -51,7 +51,6 @@ pub const Cards = struct {
 
     /// The newest reports or kills that fit, two lines each, under its tabs.
     pub fn drawIntelCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.IntelCard, entries: []const history.Entry, scene: Scene) void {
-        writer.flush();
         look.drawIntelCard(bitmap.canvas(), card, self.state.hoveredRow(.intel_row) orelse self.state.hoveredRow(.kill_row), self.state.hover == .intel_header);
 
         const text = self.chrome;
@@ -92,7 +91,6 @@ pub const Cards = struct {
 
     /// A tab per hub, then a line per connection: its system, region, largest ship and hours left.
     pub fn drawWormholeCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
-        writer.flush();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.wormhole_row), self.state.hover == .wormhole_header);
 
         const text = self.chrome;
@@ -133,7 +131,6 @@ pub const Cards = struct {
 
     /// A line per sov timer: its system, constellation, and its countdown or the defender's score.
     pub fn drawTimerCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
-        writer.flush();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.timer_row), self.state.hover == .timer_header);
 
         const text = self.chrome;
@@ -160,7 +157,6 @@ pub const Cards = struct {
 
     /// A line per pinned system: its system and region.
     pub fn drawPinnedCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard) void {
-        writer.flush();
         look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.pinned_row), self.state.hover == .pinned_header);
 
         const text = self.chrome;
@@ -222,7 +218,6 @@ pub const Cards = struct {
     /// The route's systems, its jumps and its kills.
     pub fn drawRouteCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
         const routes = if (scene.destinations.routes) |*shown| shown else return;
-        writer.flush();
         look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);
 
         const text = self.chrome;

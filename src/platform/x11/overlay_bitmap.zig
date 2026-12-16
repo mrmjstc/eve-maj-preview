@@ -28,11 +28,6 @@ pub const OverlayBitmap = struct {
     pub fn canvas(self: *const OverlayBitmap) Canvas {
         return .{ .pixels = self.pixels.ptr, .width = self.width, .height = self.height };
     }
-
-    /// What linux/text.zig's Pen draws into.
-    pub fn textTarget(self: *const OverlayBitmap) Canvas {
-        return self.canvas();
-    }
 };
 
 fn clamped(length: i32) usize {

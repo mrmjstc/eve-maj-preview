@@ -34,7 +34,7 @@ install -m 755 installer/linux/install.sh "$staging_dir/install.sh"
 install -m 755 installer/linux/uninstall.sh "$staging_dir/uninstall.sh"
 install -m 644 README.md "$staging_dir/README.md"
 # The same licenses as tools/release/release.psm1's PackageItems ship on Windows.
-for license in CascadiaCode-LICENSE.txt Geist-LICENSE.txt knots-LICENSE.txt eve-maj-preview-LICENSE.txt; do
+for license in CascadiaCode-LICENSE.txt FreeType-LICENSE.txt Geist-LICENSE.txt knots-LICENSE.txt eve-maj-preview-LICENSE.txt; do
     install -m 644 "licenses/$license" "$staging_dir/licenses/$license"
 done
 cp -R sounds "$staging_dir/sounds"

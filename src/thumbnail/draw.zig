@@ -142,7 +142,6 @@ pub fn fillTextBackground(canvas: Canvas, x: i32, y: i32, text_width: usize, tex
     if (end_x <= start_x or end_y <= start_y) return;
     const box: Rect = .{ .left = @intCast(start_x), .top = @intCast(start_y), .right = @intCast(end_x), .bottom = @intCast(end_y) };
     const free = freeCorners(i32, .{ box.left, box.top }, .{ box.width(), box.height() }, .{ @intCast(canvas.width), @intCast(canvas.height) });
-    // Premultiplied, or fixTextAlphaRect would make a transparent non-black background opaque.
     pixel_buffer.fillCornersRounded(canvas, box, @intCast(@max(0, radius)), corners.intersectWith(free), color);
 }
 
@@ -327,8 +326,8 @@ pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: Border
 }
 
 /// With padding.
-pub fn measureText(pen: *Pen, font: Font, text: []const u8) TextDimensions {
-    const size = pen.measure(font, text);
+pub fn measureText(font: Font, text: []const u8) TextDimensions {
+    const size = font.measure(text);
     return .{
         .width = @intCast(size.width + TEXT_PADDING_X * 2),
         .height = @intCast(size.height + TEXT_PADDING_Y * 2),
@@ -336,14 +335,14 @@ pub fn measureText(pen: *Pen, font: Font, text: []const u8) TextDimensions {
 }
 
 /// Inside measureText's padding.
-pub fn renderText(pen: *Pen, font: Font, text: []const u8, x: i32, y: i32, color: u32) void {
+pub fn renderText(pen: *const Pen, font: Font, text: []const u8, x: i32, y: i32, color: u32) void {
     pen.draw(font, text, x + TEXT_PADDING_X, y + TEXT_PADDING_Y, color);
 }
 
 /// Like renderText, with the first `lead_length` bytes in `lead_color`.
-pub fn renderTextWithLead(pen: *Pen, font: Font, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
+pub fn renderTextWithLead(pen: *const Pen, font: Font, text: []const u8, lead_length: usize, lead_color: u32, x: i32, y: i32, color: u32) void {
     renderText(pen, font, text[0..lead_length], x, y, lead_color);
-    const lead_width = pen.measure(font, text[0..lead_length]).width;
+    const lead_width = font.measure(text[0..lead_length]).width;
     renderText(pen, font, text[lead_length..], x + lead_width, y, color);
 }
 

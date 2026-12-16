@@ -241,7 +241,6 @@ pub const PanelWindow = struct {
                 native.opacity = opacity;
                 _ = win32.SetLayeredWindowAttributes(self.hwnd, 0, opacity, win32.LWA_ALPHA);
             }
-            _ = win32.GdiFlush();
             _ = win32.InvalidateRect(self.hwnd, null, win32.FALSE);
             // WM_PAINT otherwise waits for an empty queue, which a moving mouse keeps from happening.
             _ = win32.UpdateWindow(self.hwnd);

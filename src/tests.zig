@@ -138,6 +138,7 @@ test {
     _ = @import("panels/segmented.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/fonts.zig");
+    _ = @import("platform/freetype/font.zig");
     _ = @import("platform/linux/desktop_entry.zig");
     _ = @import("platform/linux/icmp_echo.zig");
     _ = @import("platform/linux/process_usage.zig");
@@ -171,6 +172,7 @@ test {
     _ = @import("util/color.zig");
     _ = @import("util/dirty_rows.zig");
     _ = @import("util/fixed_text.zig");
+    _ = @import("util/font_collection.zig");
     _ = @import("util/format.zig");
     _ = @import("util/geometry.zig");
     _ = @import("util/glob.zig");
@@ -194,7 +196,6 @@ test {
 test {
     if (builtin.os.tag != .windows) {
         _ = @import("platform/linux/event_loop.zig");
-        _ = @import("platform/linux/freetype_font.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");

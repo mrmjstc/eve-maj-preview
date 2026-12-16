@@ -972,7 +972,7 @@
   "Everyone in the APM special interest group for their feedback": "Everyone in the APM special interest group for their feedback",
   "License": "License",
   "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.": "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.",
-  "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1) and knots (MIT License). Their license texts are included with the application.": "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1) and knots (MIT License). Their license texts are included with the application.",
+  "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.": "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.",
   "Restore From Backup": "Restore From Backup",
   "Save first: a backup holds only saved settings.": "Save first: a backup holds only saved settings.",
   "Copies kept when a profile is deleted, reset, imported over or fails to load.": "Copies kept when a profile is deleted, reset, imported over or fails to load.",

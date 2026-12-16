@@ -149,11 +149,9 @@ pub const PanelMenu = struct {
         const picked_font = self.picked_font.font() orelse return error.MissingFont;
 
         const bitmap = try window.beginFrame(panel_menu_look.WIDTH, height);
-        var writer_state: panel_chrome.Writer = .init(bitmap);
-        defer writer_state.deinit();
-        const writer = &writer_state;
+        var writer: Writer = .init(bitmap);
         const canvas = bitmap.canvas();
-        // Sized for the picked label, so the segments don't move as the pick does; the menu's fonts outlive the DC's hold on them.
+        // Sized for the picked label, so the segments don't move as the pick does.
         writer.select(picked_font);
         var segment_widths: [panel_menu_look.ORDER_COUNT]i32 = undefined;
         for (panel_menu_look.ORDER_OPTIONS, &segment_widths) |order, *width| width.* = writer.width(panel_menu_look.orderLabel(order));
@@ -162,9 +160,8 @@ pub const PanelMenu = struct {
 
         popup_look.drawPopupBox(canvas, .{ .left = 0, .top = 0, .right = panel_menu_look.WIDTH, .bottom = height });
         for (self.rows(), self.layout.boxes[0..self.row_count], 0..) |row, row_box, index| {
-            self.drawRow(canvas, writer, &contents, row, row_box, index, .{ .label = label_font, .picked = picked_font, .small = small_font });
+            self.drawRow(canvas, &writer, &contents, row, row_box, index, .{ .label = label_font, .picked = picked_font, .small = small_font });
         }
-        pixel_buffer.fixTextAlpha(canvas);
         // Drawn only when something changed, so no signature is kept.
         window.present(255, 0);
         // Over its own panel, which Keep on Top raises, and over the map kept above the panels.

@@ -118,7 +118,6 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const areas = self.areas;
 
-        writer.flush();
         look.drawGrid(canvas, areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view);
         const paint = self.mapPaint(scene);
         if (self.state.is_picking_region) {
@@ -156,7 +155,6 @@ pub const Painter = struct {
             .activity = self.spannedActivity(scene, self.config.map_panel.metric),
         };
         shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
-        writer.flush();
         const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .has_eve_stars = self.has_eve_stars, .menu = self.menu };
         shown_popups.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
         tooltips.drawNotice(bitmap, writer, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
@@ -251,7 +249,6 @@ pub const Painter = struct {
     /// `stops` gets where the query's gaps were drawn.
     fn drawSearchBox(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: panel_chrome.Text, stops: *search.Stops) void {
         const box = self.areas.search_box;
-        writer.flush();
         const is_open = self.state.search != null;
         const is_lit = is_open or self.state.hover == .search_box;
         look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
@@ -377,7 +374,6 @@ pub const Painter = struct {
         const title = titleText(self.state);
         writer.select(fonts.heading_font);
         const title_width = writer.width(title.slice());
-        writer.flush();
 
         const canvas = bitmap.canvas();
         const title_box = chrome.title;
@@ -394,7 +390,7 @@ pub const Painter = struct {
         for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
             if (segmented.buttonFill(self.segmentState(segment, picked_segment), accent)) |fill| segmented.fillButton(canvas, box, fill);
         }
-        if (chrome.span_bar.right > chrome.span_bar.left) {
+        if (chrome.span_bar.width() > 0) {
             segmented.drawBar(canvas, chrome.span_bar);
             for (look.SPAN_ORDER, chrome.spans) |span, box| {
                 if (segmented.buttonFill(self.spanState(span), accent)) |fill| segmented.fillButton(canvas, box, fill);
@@ -423,7 +419,7 @@ pub const Painter = struct {
             const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
             writer.draw(label, label_x, look.centredTop(box, name_height), label_color);
         }
-        if (chrome.span_bar.right > chrome.span_bar.left) {
+        if (chrome.span_bar.width() > 0) {
             for (look.SPAN_ORDER, chrome.spans) |span, box| {
                 const state = self.spanState(span);
                 writer.select(if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
@@ -462,7 +458,6 @@ pub const Painter = struct {
     fn drawClientTags(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: panel_chrome.Text, paint: *const MapPaint) void {
         if (!self.config.map_panel.show_character_names) return;
         writer.select(text.small_font);
-        writer.flush();
         const canvas = bitmap.canvas();
         const area = self.areas.body;
         const layout = &self.state.layout;
@@ -745,7 +740,6 @@ pub const Painter = struct {
         const campaigns = scene.shownCampaigns(self.config);
         // Selected for drawName's fallback through the writer.
         writer.select(label_font);
-        writer.flush();
         for (layout.nodes[0..layout.node_count], 0..) |node, index| {
             const label = node.label orelse continue;
             const plain_color = if (self.state.isNoteworthy(node.system)) list_look.NAME else look.LABEL;

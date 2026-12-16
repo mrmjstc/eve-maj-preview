@@ -273,7 +273,6 @@ const Menu = struct {
         const height = area.height();
         const bitmap = try self.panel.beginFrame(width, height);
         var writer: Writer = .init(bitmap);
-        defer writer.deinit();
         writer.select(small_font);
         const small_height = writer.lineHeight();
         writer.select(name_font);

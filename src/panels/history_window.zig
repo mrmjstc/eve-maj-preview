@@ -249,7 +249,6 @@ pub fn HistoryWindow(comptime Content: type) type {
             const panel_width: i32 = @max(1, settings.width);
             const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
             var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
-            defer frame.end();
             self.drawn_count = 0;
             Content.draw(self, &frame, .{
                 .entries = entries,

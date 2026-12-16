@@ -84,6 +84,9 @@ pub fn build(b: *std.Build) void {
     exe.root_module.linkSystemLibrary("advapi32", .{});
     exe.root_module.linkSystemLibrary("crypt32", .{});
 
+    // Overlay text is drawn with FreeType (platform/freetype/).
+    if (addFreetype(b, target, optimize)) |freetype| exe.root_module.linkLibrary(freetype);
+
     // The configuration window is drawn with knots (src/dialog/knots/).
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize });
     exe.root_module.addImport("knots", knots.module("knots"));
@@ -149,6 +152,38 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
     tests.root_module.addImport("ui", knots.module("ui"));
     const test_step = b.step("test", "Run the unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
+}
+
+/// The units deps/freetype/modules.h names, and the base they share.
+const FREETYPE_SOURCES = [_][]const u8{
+    "src/base/ftbase.c",
+    "src/base/ftbitmap.c",
+    "src/base/ftdebug.c",
+    "src/base/ftinit.c",
+    "src/base/ftmm.c",
+    "src/base/ftsynth.c",
+    "src/base/ftsystem.c",
+    "src/autofit/autofit.c",
+    "src/cff/cff.c",
+    "src/psaux/psaux.c",
+    "src/pshinter/pshinter.c",
+    "src/psnames/psnames.c",
+    "src/sfnt/sfnt.c",
+    "src/smooth/smooth.c",
+    "src/truetype/truetype.c",
+};
+
+/// Null until the lazy dependency is fetched, which the build runner does and then reruns the build.
+fn addFreetype(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?*std.Build.Step.Compile {
+    const source = b.lazyDependency("freetype", .{}) orelse return null;
+    const module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+    module.addIncludePath(b.path("deps/freetype"));
+    module.addIncludePath(source.path("include"));
+    module.addCMacro("FT2_BUILD_LIBRARY", "1");
+    module.addCMacro("FT_CONFIG_MODULES_H", "<modules.h>");
+    module.addCMacro("FT_CONFIG_OPTIONS_H", "<options.h>");
+    module.addCSourceFiles(.{ .root = source.path("."), .files = &FREETYPE_SOURCES, .flags = &.{"-std=c99"} });
+    return b.addLibrary(.{ .name = "freetype", .linkage = .static, .root_module = module });
 }
 
 /// Built on Linux alone, as it links the system's X11 libraries.

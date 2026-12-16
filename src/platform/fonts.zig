@@ -8,7 +8,7 @@ pub const UI_SEMIBOLD_FACE = "Geist SemiBold";
 pub const GEIST_REGULAR_DATA = @embedFile("../assets/fonts/Geist-Regular.ttf");
 pub const GEIST_SEMIBOLD_DATA = @embedFile("../assets/fonts/Geist-SemiBold.ttf");
 
-// The SemiBold faces are separate because GDI won't embolden a variable font's weights.
+// A bold setting draws its family's SemiBold face where there is one.
 pub const BUNDLED_FONTS = [_]BundledFont{
     .{ .name = "Cascadia Code", .data = @embedFile("../assets/fonts/CascadiaCode-Regular.ttf") },
     .{ .name = "Cascadia Code SemiBold", .data = @embedFile("../assets/fonts/CascadiaCode-SemiBold.ttf") },
@@ -43,13 +43,25 @@ pub const FontWeight = enum {
     }
 };
 
-/// The bundled face a font setting is drawn in where fonts aren't looked up by name: `name`'s own, in SemiBold for a bold weight, else Geist.
-pub fn bundledData(name: []const u8, weight: FontWeight) []const u8 {
+/// A bundled face's bytes.
+pub const BundledFace = struct {
+    data: []const u8,
+    /// A SemiBold face picked for a bold setting, which needs no faked bold.
+    is_bold: bool,
+};
+
+/// `name`'s bundled face, in SemiBold for a bold weight where it has one; null if `name` isn't bundled.
+pub fn bundledFace(name: []const u8, weight: FontWeight) ?BundledFace {
     if (weight.isBold()) {
-        if (findBundled(name, " SemiBold")) |font| return font.data;
+        if (findBundled(name, " SemiBold")) |font| return .{ .data = font.data, .is_bold = true };
     }
-    if (findBundled(name, "")) |font| return font.data;
-    return if (weight.isBold()) GEIST_SEMIBOLD_DATA else GEIST_REGULAR_DATA;
+    const font = findBundled(name, "") orelse return null;
+    return .{ .data = font.data, .is_bold = false };
+}
+
+/// Geist, for a font setting no face can be found for.
+pub fn fallbackFace(weight: FontWeight) BundledFace {
+    return if (weight.isBold()) .{ .data = GEIST_SEMIBOLD_DATA, .is_bold = true } else .{ .data = GEIST_REGULAR_DATA, .is_bold = false };
 }
 
 /// `name`, case ignored, then `suffix` exactly.
@@ -64,11 +76,17 @@ fn findBundled(name: []const u8, suffix: []const u8) ?BundledFont {
 const testing = std.testing;
 
 test "a bold weight draws a bundled font in its SemiBold face" {
-    try testing.expectEqual(GEIST_SEMIBOLD_DATA.ptr, bundledData("geist", .bold).ptr);
-    try testing.expectEqual(GEIST_REGULAR_DATA.ptr, bundledData("Geist", .italic).ptr);
+    const bold = bundledFace("geist", .bold).?;
+    try testing.expectEqual(GEIST_SEMIBOLD_DATA.ptr, bold.data.ptr);
+    try testing.expect(bold.is_bold);
+    try testing.expectEqual(GEIST_REGULAR_DATA.ptr, bundledFace("Geist", .italic).?.data.ptr);
 }
 
-test "a font that isn't bundled draws in Geist" {
-    try testing.expectEqual(GEIST_REGULAR_DATA.ptr, bundledData("Arial", .regular).ptr);
-    try testing.expectEqual(GEIST_SEMIBOLD_DATA.ptr, bundledData("Arial", .bold_italic).ptr);
+test "a font that isn't bundled has no bundled face" {
+    try testing.expectEqual(null, bundledFace("Arial", .regular));
+}
+
+test "the fallback is Geist, SemiBold for a bold weight" {
+    try testing.expectEqual(GEIST_REGULAR_DATA.ptr, fallbackFace(.italic).data.ptr);
+    try testing.expectEqual(GEIST_SEMIBOLD_DATA.ptr, fallbackFace(.bold_italic).data.ptr);
 }

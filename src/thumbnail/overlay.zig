@@ -55,11 +55,11 @@ const MeasuredText = struct {
     font_size: i32 = 0,
     font_weight: types.FontWeight = .regular,
 
-    fn measure(self: *MeasuredText, layout: *Layout, font: Font, text: []const u8, text_style: TextStyle) TextDimensions {
+    fn measure(self: *MeasuredText, font: Font, text: []const u8, text_style: TextStyle) TextDimensions {
         if (self.dimensions) |cached| {
             if (look.stringsEqualFast(self.font_name, text_style.font_name) and self.font_size == text_style.font_size and self.font_weight == text_style.font_weight) return cached;
         }
-        const measured = layout.measure(font, text);
+        const measured = draw.measureText(font, text);
         self.* = .{
             .dimensions = measured,
             .font_name = text_style.font_name,
@@ -79,7 +79,7 @@ const ConnectionLabels = struct {
     line_height: i32 = 0,
 
     /// Measures again only when the font or a label's text changes.
-    fn measure(self: *ConnectionLabels, layout: *Layout, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
+    fn measure(self: *ConnectionLabels, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
         const text_style = settings.system_name_style;
         var hasher: std.hash.Wyhash = .init(0);
         hasher.update(text_style.font_name);
@@ -92,12 +92,12 @@ const ConnectionLabels = struct {
 
         self.line_height = 0;
         for (map.nodes[0..map.node_count], 0..) |node, index| {
-            const label = layout.measureRun(font, universe.systemName(node.system));
+            const label = measureRun(font, universe.systemName(node.system));
             self.node_widths[index] = @intCast(label.width);
             self.line_height = @max(self.line_height, @as(i32, @intCast(label.height)));
         }
         for (map.exits[0..map.exit_count], 0..) |exit, index| {
-            self.exit_widths[index] = @intCast(layout.measureRun(font, exitLabel(exit, settings)).width);
+            self.exit_widths[index] = @intCast(measureRun(font, exitLabel(exit, settings)).width);
         }
         self.signature = signature;
     }
@@ -166,7 +166,6 @@ const DrawLine = struct {
 
 /// The single-rect text runs one render lays out, before any of them is drawn.
 const Layout = struct {
-    pen: *Pen,
     width: usize,
     height: usize,
     lines: [MAX_LINES]DrawLine = undefined,
@@ -174,16 +173,6 @@ const Layout = struct {
     /// The lines' formatted text lives here, so a Layout is never copied once built.
     text_buffers: [MAX_LINES][TEXT_BUFFER_SIZE]u8 = undefined,
     used_text_count: usize = 0,
-
-    fn measure(self: *const Layout, font: Font, text: []const u8) TextDimensions {
-        return draw.measureText(self.pen, font, text);
-    }
-
-    /// Without measureText's padding, for text sharing a line.
-    fn measureRun(self: *const Layout, font: Font, text: []const u8) TextDimensions {
-        const padded = self.measure(font, text);
-        return .{ .width = padded.width - draw.TEXT_PADDING_X * 2, .height = padded.height - draw.TEXT_PADDING_Y * 2 };
-    }
 
     /// Short stat text only, so it can't outgrow its buffer in practice; "---" if it somehow does.
     fn print(self: *Layout, comptime text_format: []const u8, args: anytype) []const u8 {
@@ -223,7 +212,7 @@ const Layout = struct {
     /// `laser_line`: drawn after the first text, on its row, and added last.
     fn addStack(self: *Layout, font: Font, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
-        for (texts, 0..) |text, i| dimensions[i] = self.measure(font, text);
+        for (texts, 0..) |text, i| dimensions[i] = draw.measureText(font, text);
         const first_text_width = if (texts.len > 0) dimensions[0].width else 0;
         const lasers_width: usize = if (laser_line) |line| @intCast(laser_glyphs.TEXT_GAP + line.size.width(line.lasers.fitted_count)) else 0;
         if (texts.len > 0) dimensions[0].width += lasers_width;
@@ -316,10 +305,9 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
 
     const dpi = thumbnail.windows.dpi();
     const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
-    var pen = overlay.pen();
-    defer pen.deinit();
+    const pen = overlay.pen();
     const pixels = overlay.canvas();
-    var layout: Layout = .{ .pen = &pen, .width = pixels.width, .height = pixels.height };
+    var layout: Layout = .{ .width = pixels.width, .height = pixels.height };
 
     // Added in painting order: a later background covers an earlier overlapping one.
     try addCharacterName(&layout, fonts, cache, settings);
@@ -373,18 +361,6 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
             }
             y += @as(i32, @intCast(line_height));
         }
-    }
-
-    // Bounded to where text was drawn instead of scanning the whole overlay.
-    for (lines) |line| {
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height);
-    }
-    if (connection_font != null) {
-        const area = connection_map.area;
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), area.left, area.top, @intCast(area.width()), @intCast(area.height()));
-    }
-    if (notifications) |block| {
-        pixel_buffer.fixTextAlphaRect(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height);
     }
 
     var change = overlay.shown_rows.change(overlay.canvas());
@@ -450,7 +426,7 @@ fn addSessionTimer(layout: *Layout, fonts: Fonts, settings: RenderSettings) !voi
 /// Measured through `cache` when given, for a text that rarely changes.
 fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
     const font = try fonts.get(slot, text_style.font_name, text_style.font_size, text_style.font_weight);
-    const dimensions = if (cache) |measured| measured.measure(layout, font, text, text_style) else layout.measure(font, text);
+    const dimensions = if (cache) |measured| measured.measure(font, text, text_style) else draw.measureText(font, text);
     layout.addAt(font, text, dimensions, .{
         .anchor = text_style.position,
         .offset_x = text_style.offset_x,
@@ -469,7 +445,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         const style = &combat.incoming.style;
         const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
-        layout.addAt(font, text, layout.measure(font, text), .{
+        layout.addAt(font, text, draw.measureText(font, text), .{
             .anchor = style.position,
             .offset_x = style.offset_x,
             .offset_y = style.offset_y,
@@ -483,7 +459,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
         const style = &combat.outgoing.style;
         const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
-        layout.addAt(font, text, layout.measure(font, text), .{
+        layout.addAt(font, text, draw.measureText(font, text), .{
             .anchor = style.position,
             .offset_x = style.offset_x,
             .offset_y = style.offset_y,
@@ -533,7 +509,7 @@ fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const font = try fonts.scaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
     const text = statText(layout, .{ .kind = .bounty_isk, .value = isk_per_second * unit.seconds(), .has_prefix = bounty.show_prefix, .unit = unit });
-    layout.addAt(font, text, layout.measure(font, text), .{
+    layout.addAt(font, text, draw.measureText(font, text), .{
         .anchor = bounty.style.position,
         .offset_x = bounty.style.offset_x,
         .offset_y = bounty.style.offset_y,
@@ -583,7 +559,7 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
     if (!ping.shown or !stats.has_ping) return;
     const font = try fonts.scaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
-    layout.addAt(font, text, layout.measure(font, text), .{
+    layout.addAt(font, text, draw.measureText(font, text), .{
         .anchor = ping.style.position,
         .offset_x = ping.style.offset_x,
         .offset_y = ping.style.offset_y,
@@ -615,7 +591,7 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
     });
     map.buildAround(systems[0..connections.len], area);
 
-    labels.measure(layout, font, map, settings);
+    labels.measure(font, map, settings);
 
     var connection_order: [connections_mod.CAPACITY]u16 = undefined;
     var node_order: [connections_mod.CAPACITY]layout_mod.NodeIndex = undefined;
@@ -626,6 +602,12 @@ fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, l
     }
     map.placeLabelsInOrder(node_order[0..node_order_count], &labels.node_widths, &labels.exit_widths, labels.line_height);
     return font;
+}
+
+/// Without measureText's padding, for text sharing a line.
+fn measureRun(font: Font, text: []const u8) TextDimensions {
+    const padded = draw.measureText(font, text);
+    return .{ .width = padded.width - draw.TEXT_PADDING_X * 2, .height = padded.height - draw.TEXT_PADDING_Y * 2 };
 }
 
 /// Ended by a 0, so one label's end can't pass for the next's start.
@@ -676,7 +658,7 @@ fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout,
 }
 
 /// The character's own system keeps its colour unless intel names it.
-fn renderConnectionLabels(pen: *Pen, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
+fn renderConnectionLabels(pen: *const Pen, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
     for (map.nodes[0..map.node_count], 0..) |node, index| {
         const label = node.label orelse continue;
         const plain_color = if (index == 0) settings.system_name_style.color else settings.connection_color;
@@ -694,7 +676,7 @@ fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) 
     const font = try fonts.get(.notification, settings.notifications_font_name, settings.notifications_font_size, settings.notifications_font_weight);
     var block: NotificationBlock = .{ .font = font, .origin = undefined, .dimensions = .{ .width = 0, .height = 0 }, .line_heights = undefined };
     for (settings.notification_lines[0..settings.notification_line_count], 0..) |line, i| {
-        const dimensions = layout.measure(font, line.text);
+        const dimensions = draw.measureText(font, line.text);
         block.line_heights[i] = dimensions.height;
         block.dimensions.width = @max(block.dimensions.width, dimensions.width);
         block.dimensions.height += dimensions.height;

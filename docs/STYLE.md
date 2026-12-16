@@ -207,7 +207,7 @@ pub const FolderWatch = struct {
 };
 ```
 
-- Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS). A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
+- Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS); `platform/freetype/` is a library both OSes' text shares, and counts as a backend. A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
 - The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration (`pub const Window = impl.Window;`): wrap a type as a struct holding `impl` and a function as one that forwards. Constants and native handle types are the exceptions.
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
@@ -219,7 +219,7 @@ pub const FolderWatch = struct {
 ### Declarations
 
 - Win32 declarations live in `platform/windows/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
-- Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/linux/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.
+- Xlib's declarations live in `platform/x11/xlib.zig`, FreeType's in `platform/freetype/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.

@@ -123,6 +123,6 @@ fn thanks(window: *Window, context: *ui.Frame) !void {
 fn license(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "License", "", &style.section);
     try window.widgets.paragraph(context, .str("knots.about.license"), "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.");
-    try window.widgets.paragraph(context, .str("knots.about.third_party"), "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1) and knots (MIT License). Their license texts are included with the application.");
+    try window.widgets.paragraph(context, .str("knots.about.third_party"), "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.");
     try section.close(context);
 }

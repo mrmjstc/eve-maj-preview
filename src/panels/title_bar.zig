@@ -107,7 +107,6 @@ pub const TitleBar = struct {
 
     /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
     pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, panel: *const PanelWindow, title: []const u8) void {
-        writer.flush();
         const canvas = bitmap.canvas();
         const width: i32 = @intCast(canvas.width);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);

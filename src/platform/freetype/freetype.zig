@@ -1,13 +1,17 @@
-//! The FreeType declarations the app uses, mirroring its C headers for 64-bit Linux, where FT_Pos and FT_Fixed are C longs.
+//! The FreeType declarations the app uses, mirroring its C headers; FT_Pos is a C long, which c_long sizes for each OS.
 pub const FT_Library = *opaque {};
 pub const FT_Error = c_int;
 /// 26.6 fixed point for positions and sizes.
 pub const FT_Pos = c_long;
 
-pub const FT_LOAD_RENDER: i32 = 1 << 2;
+/// Skips a face's embedded bitmaps, which are often one-bit.
+pub const FT_LOAD_NO_BITMAP: i32 = 1 << 3;
 /// FT_RENDER_MODE_LIGHT's hinting, which keeps glyph shapes and only snaps them vertically.
 pub const FT_LOAD_TARGET_LIGHT: i32 = 1 << 16;
+pub const FT_RENDER_MODE_LIGHT: c_uint = 1;
 pub const FT_PIXEL_MODE_GRAY = 2;
+pub const FT_STYLE_FLAG_ITALIC: c_long = 1 << 0;
+pub const FT_STYLE_FLAG_BOLD: c_long = 1 << 1;
 
 pub const FT_Generic = extern struct {
     data: ?*anyopaque,
@@ -103,9 +107,12 @@ pub const FT_FaceRec = extern struct {
     charmap: ?*anyopaque,
 };
 
-pub extern "freetype" fn FT_Init_FreeType(library: *FT_Library) FT_Error;
-pub extern "freetype" fn FT_Done_FreeType(library: FT_Library) FT_Error;
-pub extern "freetype" fn FT_New_Memory_Face(library: FT_Library, file_base: [*]const u8, file_size: c_long, face_index: c_long, face: **FT_FaceRec) FT_Error;
-pub extern "freetype" fn FT_Done_Face(face: *FT_FaceRec) FT_Error;
-pub extern "freetype" fn FT_Set_Pixel_Sizes(face: *FT_FaceRec, pixel_width: c_uint, pixel_height: c_uint) FT_Error;
-pub extern "freetype" fn FT_Load_Char(face: *FT_FaceRec, char_code: c_ulong, load_flags: i32) FT_Error;
+pub extern fn FT_Init_FreeType(library: *FT_Library) FT_Error;
+pub extern fn FT_Done_FreeType(library: FT_Library) FT_Error;
+pub extern fn FT_New_Memory_Face(library: FT_Library, file_base: [*]const u8, file_size: c_long, face_index: c_long, face: **FT_FaceRec) FT_Error;
+pub extern fn FT_Done_Face(face: *FT_FaceRec) FT_Error;
+pub extern fn FT_Set_Pixel_Sizes(face: *FT_FaceRec, pixel_width: c_uint, pixel_height: c_uint) FT_Error;
+pub extern fn FT_Load_Char(face: *FT_FaceRec, char_code: c_ulong, load_flags: i32) FT_Error;
+pub extern fn FT_Render_Glyph(slot: *FT_GlyphSlotRec, render_mode: c_uint) FT_Error;
+pub extern fn FT_GlyphSlot_Embolden(slot: *FT_GlyphSlotRec) void;
+pub extern fn FT_GlyphSlot_Oblique(slot: *FT_GlyphSlotRec) void;
