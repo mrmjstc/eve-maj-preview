@@ -152,7 +152,7 @@ pub const MapPanel = struct {
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .regular,
+    font_weight: types.FontWeight = .bold,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
     region_id: u32 = 10000002,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.

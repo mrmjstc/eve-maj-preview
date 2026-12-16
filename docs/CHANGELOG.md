@@ -15,6 +15,7 @@
 - Windows downloads named -windows-x64-setup.exe and -windows-x64-portable.zip
 - Drag ghost outlines label characters like their thumbnails do
 - Overlay and panel text drawn with FreeType: smoother edges on see-through backgrounds, same look on Windows and Linux
+- Map Panel system names bold by default
 
 ### Fixed
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s

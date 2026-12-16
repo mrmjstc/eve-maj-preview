@@ -454,7 +454,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `opacity` | int | `255` | opacity | |
 | `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips use the configuration window's font, Geist, and its colours. |
 | `fontSize` | int | `12` | font size | Names on the map only. |
-| `fontWeight` | enum | `Regular` | weight | Names on the map only. |
+| `fontWeight` | enum | `Bold` | weight | Names on the map only. |
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
 | `extraRegionId1` … `3` | int | `0` | | Further regions shown beside it, by CCP's ID; `0` for none. Set by Ctrl+clicking a region or an exit. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
