@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVE-Maj Preview</title>
+<meta name="description" content="A very lightweight Windows and Linux tool for live thumbnail previews of your EVE Online clients, with hotkey switching, alerts and overlays.">
+<meta property="og:title" content="EVE-Maj Preview">
+<meta property="og:description" content="Live thumbnails of every EVE client, hotkey switching, alerts and overlays, using a fraction of a percent of one CPU core.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#131416">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="28" height="28"><span>EVE-Maj Preview</span></a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#performance">Performance</a>
+      <a href="#download">Download</a>
+      <a class="nav-gh" href="https://github.com/mrmjstc/eve-maj-preview">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <img class="wordmark" src="wordmark.svg" alt="EVE-Maj Preview" width="390" height="139">
+    <h1>Live previews of your EVE clients</h1>
+    <p class="lede">Thumbnails of every EVE Online client, with hotkey switching, alerts and overlays, on Windows and Linux.</p>
+
+    <div class="downloads" id="download">
+      <div class="dl-card">
+        <div class="dl-head">
+          <h2>Windows</h2>
+          <span class="dl-meta">Windows 10 / 11 · 64-bit</span>
+        </div>
+        <div class="dl-buttons">
+          <a class="btn btn-primary" id="dl-setup" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download installer</a>
+          <a class="btn" id="dl-portable" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Portable .zip</a>
+        </div>
+        <p class="dl-note">The installer needs no admin rights. Or use winget:</p>
+        <div class="cmd"><code>winget install mrmjstc.EVE-MajPreview</code></div>
+      </div>
+
+      <div class="dl-card">
+        <div class="dl-head">
+          <h2>Linux</h2>
+          <span class="dl-meta">X11 · Wayland via XWayland · glibc 2.31+</span>
+        </div>
+        <div class="dl-buttons">
+          <a class="btn btn-primary" id="dl-linux" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download .tar.gz</a>
+        </div>
+        <p class="dl-note" id="dl-linux-note">Extract it and run <code>./install.sh</code>, or install from a terminal. Both install per-user, no root needed:</p>
+        <div class="cmd" id="dl-linux-cmd"><code>curl -fsSL https://mrmjstc.github.io/eve-maj-preview/install.sh | sh</code></div>
+      </div>
+    </div>
+
+    <p class="release-line"><span id="release-info">Latest release on GitHub</span> · <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CHANGELOG.md">Changelog</a> · <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/BUILDING.md">Build from source</a></p>
+
+    <figure class="hero-shot">
+      <img src="img/thumbnails.gif" alt="Three EVE client thumbnails with character names and the current system, the active one outlined" width="789" height="147">
+    </figure>
+
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="wrap">
+    <h2 class="section-title">Features</h2>
+
+    <div class="feature-grid">
+      <article class="feature">
+        <h3>Previews</h3>
+        <ul>
+          <li><strong>Live thumbnails</strong> of all your clients, updated as you play</li>
+          <li><strong>Compact list</strong> with one row per client, showing its name and system</li>
+          <li><strong>Thumbnail spaces</strong> lay out each hotkey group's thumbnails in an area of the screen</li>
+          <li><strong>Per-character settings</strong> for colours, sizes, names and hotkeys</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3>Switching</h3>
+        <ul>
+          <li><strong>Hotkey groups</strong> let you cycle through or switch between clients using your keyboard</li>
+          <li><strong>Quick groups</strong> are temporary hotkey groups</li>
+          <li><strong>Alert cycling</strong> jumps between the characters that recently had an alert</li>
+          <li><strong>Stream Deck buttons</strong> can switch characters, load profiles and more</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3>Alerts</h3>
+        <ul>
+          <li><strong>Game alerts</strong> colour or flash a character's thumbnail border</li>
+          <li><strong>Chat alerts</strong> for messages in the channels you pick</li>
+          <li><strong>Spoken alerts</strong> read out what happened, so you don't need to look</li>
+          <li><strong>Alert history</strong> keeps the ones you missed</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3>Map and intel</h3>
+        <ul>
+          <li><strong>Region map</strong> showing gates, security, kills, jumps and sovereignty</li>
+          <li><strong>Your characters and intel</strong> on the map, with each report pinned to its system</li>
+          <li><strong>Intel panel</strong> lists every report from your intel channels in one place</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3>Overlays</h3>
+        <ul>
+          <li><strong>Current system</strong> shown on each thumbnail</li>
+          <li><strong>Combat DPS</strong> dealt and taken, per character</li>
+          <li><strong>Mining rate</strong>, with alerts when a laser goes idle or mining stops</li>
+          <li><strong>Bounty ISK per hour</strong> while you rat</li>
+          <li><strong>Client stats</strong> show each client's CPU and memory use, and its ping</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3>Keeping your PC fast</h3>
+        <ul>
+          <li><strong>Auto-minimize</strong> sends clients you're not using to the taskbar, apart from any you exclude</li>
+          <li><strong>CPU Priority</strong> gives the client you're on more of your PC's power (Windows only)</li>
+          <li><strong>Ultra Potato Mode</strong> turns EVE's most demanding graphics settings down to the lowest</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="performance">
+  <div class="wrap">
+    <h2 class="section-title">Performance</h2>
+    <p class="section-lede">How hard each preview tool works your PC with 20 EVE clients open. Lower is better.</p>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-value">0.1%</span><span class="stat-label">of one CPU core, even with chat and combat busy</span></div>
+      <div class="stat"><span class="stat-value">11 MB</span><span class="stat-label">of memory with 20 clients open</span></div>
+      <div class="stat"><span class="stat-value">6 MB</span><span class="stat-label">download, with nothing else to install</span></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3 id="chart-title">While chat and combat are busy</h3>
+        <div class="segmented" role="tablist" aria-label="Measurement">
+          <button type="button" role="tab" data-metric="idle">Idle</button>
+          <button type="button" role="tab" data-metric="logs" aria-selected="true">Chat and combat</button>
+          <button type="button" role="tab" data-metric="switching">Switching clients</button>
+          <button type="button" role="tab" data-metric="memory">Memory</button>
+        </div>
+      </div>
+      <p class="chart-unit" id="chart-unit">Share of one CPU core in use</p>
+      <div class="chart" id="chart" aria-describedby="chart-unit"></div>
+      <div class="tooltip" id="tooltip" hidden></div>
+
+      <details class="table-view">
+        <summary>Show as a table</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Tool</th><th>Idle</th><th>Chat and combat</th><th>Switching clients</th><th>Memory</th></tr></thead>
+            <tbody id="bench-table"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <p class="fine">Measured on a test machine running 20 stand-in EVE clients, a minute of each activity, taking the middle of 3 runs. Nicotine doesn't track chat or combat. <a href="https://github.com/mrmjstc/eve-maj-preview/tree/main/docs/benchmarks">Full results</a>.</p>
+  </div>
+</section>
+
+<section class="section" id="settings">
+  <div class="wrap split">
+    <div class="split-text">
+      <h2 class="section-title">Settings</h2>
+      <p>Double-click the tray icon to open the settings window. Changes preview live on your thumbnails and are only kept once you save.</p>
+      <ul class="plain">
+        <li>An overview with a setup checklist, your groups and a switch for each feature</li>
+        <li>Characters, client windows and performance</li>
+        <li>Appearance, placement, map and intel</li>
+        <li>Hotkeys, hotkey groups and mouse</li>
+        <li>Alert options, game events, chat events and alert history</li>
+      </ul>
+      <p>Just want the basics? Pick <strong>Simple</strong> at the bottom of the sidebar for display, characters and hotkey groups, with everything else turned off. <strong>Standard</strong> brings the rest back.</p>
+    </div>
+    <figure class="split-shot">
+      <img id="shot" src="img/settings-overview.png" alt="The settings window's Overview: a setup checklist, two hotkey groups and a switch for each feature" width="810" height="990" loading="lazy">
+      <div class="segmented shot-tabs" role="tablist" aria-label="Settings screenshots">
+        <button type="button" role="tab" aria-selected="true" data-src="img/settings-overview.png" data-alt="The settings window's Overview: a setup checklist, two hotkey groups and a switch for each feature">Overview</button>
+        <button type="button" role="tab" data-src="img/settings-appearance.png" data-alt="The Appearance tab: a live thumbnail preview above the display mode and text overlay settings">Appearance</button>
+        <button type="button" role="tab" data-src="img/settings-hotkeygroups.png" data-alt="The Hotkey Groups tab: a group's cycle keys, behavior switches and characters">Hotkey Groups</button>
+        <button type="button" role="tab" data-src="img/settings-simple.png" data-alt="Simple mode: the sidebar cut down to About, Characters, Appearance, Hotkeys and Hotkey Groups">Simple</button>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="section section-alt" id="start">
+  <div class="wrap">
+    <h2 class="section-title">Getting started</h2>
+    <ol class="steps">
+      <li><h3>Download</h3><p>Get the Windows or Linux version from <a href="#download">the top of this page</a>.</p></li>
+      <li><h3>Start your clients</h3><p>Run EVE-Maj Preview and log in. A thumbnail appears for each EVE client it finds.</p></li>
+      <li><h3>Make it yours</h3><p>Double-click the tray icon for settings, or import your old preview tool's settings from there.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="section cta">
+  <div class="wrap">
+    <h2 class="section-title">Free and open source</h2>
+    <p class="section-lede">Made by Mr Majestic for the APM special interest group in Goonswarm. Found a bug or want a feature? Open an issue on GitHub.</p>
+    <div class="cta-buttons">
+      <a class="btn btn-primary" href="#download">Download</a>
+      <a class="btn" href="https://github.com/mrmjstc/eve-maj-preview">View on GitHub</a>
+      <a class="btn" href="https://github.com/mrmjstc/eve-maj-preview/issues/new/choose">Report a bug</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-links">
+      <a href="https://github.com/mrmjstc/eve-maj-preview">GitHub</a>
+      <a href="https://github.com/mrmjstc/eve-maj-preview/releases">Releases</a>
+      <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CONFIGURATION.md">Settings reference</a>
+      <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/LICENSE">License (GPLv3)</a>
+    </div>
+    <p class="legal">EVE Online, the EVE logo, EVE and all associated logos and designs are the intellectual property of Fenris Creations. All artwork, screenshots, characters, vehicles, storylines, world facts or other recognizable features of the intellectual property relating to these trademarks are likewise the intellectual property of Fenris Creations. EVE Online and the EVE logo are the registered trademarks of Fenris Creations. All rights are reserved worldwide. All other trademarks are the property of their respective owners. Fenris Creations has granted permission to EVE-Maj Preview to use EVE Online and all associated logos and designs for promotional and information purposes on its website but does not endorse, and is not in any way affiliated with, EVE-Maj Preview. Fenris Creations is in no way responsible for the content on or functioning of this program, nor can it be liable for any damage arising from the use of this program.</p>
+  </div>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>
