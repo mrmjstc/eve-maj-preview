@@ -65,8 +65,9 @@ pub fn activeRect(space: *const ThumbnailSpace) ?geometry.Rect {
     return rect(space);
 }
 
-/// The spaces layout considers, in list order; none in Manual placement mode.
+/// The spaces layout considers, in list order; none in Manual placement mode or Simple Mode.
 pub fn listed(config: *const Config) []const ThumbnailSpace {
+    if (!config.allowsThumbnailSpaces()) return &.{};
     switch (config.display.placement_mode) {
         .manual => return &.{},
         .thumbnail_spaces => {},
@@ -253,6 +254,16 @@ test "in Manual placement mode every character is placed by hand" {
 
     try testing.expectEqual(null, spaceFor(&config, "Miner A"));
     try testing.expectEqual(null, spaceFor(&config, "Hauler"));
+    try testing.expect(!anyActive(&config));
+}
+
+test "Simple Mode places every character by hand, keeping its spaces" {
+    var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
+    spaces[0].takes_unassigned = true;
+    var config = testConfig(&.{}, &spaces);
+    config.is_simple_mode = true;
+
+    try testing.expectEqual(null, spaceFor(&config, "Pilot"));
     try testing.expect(!anyActive(&config));
 }
 

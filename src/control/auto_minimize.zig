@@ -59,6 +59,7 @@ pub const AutoMinimizer = struct {
     }
 
     pub fn isEnabled(self: *const AutoMinimizer, config: *const Config) bool {
+        if (!config.allowsAutoMinimize()) return false;
         const setting = config.auto_minimize.enabled;
         const override = self.enabled_override orelse return setting;
         return if (override.was_setting_enabled == setting) override.is_enabled else setting;

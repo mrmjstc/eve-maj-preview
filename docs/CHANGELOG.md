@@ -8,6 +8,7 @@
 - Linux version, with a per-user install script
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
+- Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
 
 ### Changed
 - Web requests and updates use https only, redirects included
@@ -18,6 +19,7 @@
 - Overlay and panel text drawn with FreeType: smoother edges on see-through backgrounds, same look on Windows and Linux
 - Map Panel system names bold by default
 - Clicking a text or part on the Appearance previews scrolls to its settings
+- Blank thumbnails use the dimmed border color by default
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar

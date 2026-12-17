@@ -128,7 +128,7 @@ fn handleDpiChanged(own: OwnWindow, top_left: Point) void {
 fn handleThumbnailShiftClick(running: *app.App, source: WindowId) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
-    if (!thumbnail_set.config.exclusion.enable_shift_click_exclude) {
+    if (!thumbnail_set.config.exclusion.enable_shift_click_exclude or !thumbnail_set.config.allowsClientMarks()) {
         // A plain click rather than swallowing the input.
         activation.activate(running, source);
         return;
@@ -142,7 +142,7 @@ fn handleThumbnailShiftClick(running: *app.App, source: WindowId) void {
 fn handleThumbnailCtrlClick(running: *app.App, source: WindowId) void {
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
 
-    if (!thumbnail_set.config.check_mark.enable_ctrl_click_check) {
+    if (!thumbnail_set.config.check_mark.enable_ctrl_click_check or !thumbnail_set.config.allowsClientMarks()) {
         activation.activate(running, source);
         return;
     }

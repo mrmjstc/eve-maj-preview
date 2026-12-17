@@ -270,7 +270,7 @@ pub const ListWindow = struct {
     pub fn menuContents(self: *const ListWindow) panel_menu_look.Contents {
         // It's shown by the view mode, which belongs to the dialog.
         var contents = panel_section.menuContents(self.config, SETTINGS_SECTION, "Client List Settings\u{2026}", false);
-        contents.groups_by_system = self.config.list_view.group_by_system;
+        if (self.config.allowsGroupBySystem()) contents.groups_by_system = self.config.list_view.group_by_system;
         contents.order = self.config.list_view.order;
         return contents;
     }
@@ -362,7 +362,7 @@ pub const ListWindow = struct {
         try list_look.orderRows(self.panel.panelAllocator(), self.rows.items, self.names.items, .{
             .order = list_settings.order,
             .configured = self.config.characters.items,
-            .groups_by_system = list_settings.group_by_system,
+            .groups_by_system = self.config.groupsBySystem(),
         });
         try self.row_sources.resize(self.panel.panelAllocator(), self.rows.items.len);
         for (self.rows.items, self.row_sources.items) |client_index, *source| source.* = clients[client_index].window;
@@ -375,6 +375,9 @@ pub const ListWindow = struct {
         panel_chrome.hashHeader(&hasher, panel_header_state);
         hasher.update(std.mem.asBytes(&self.rows.items.len));
         panel_look.hashSettings(&hasher, list_settings.*);
+        // Simple Mode turns grouping off without changing list_settings.
+        const groups_by_system = self.config.groupsBySystem();
+        hasher.update(std.mem.asBytes(&groups_by_system));
         hasher.update(std.mem.asBytes(&self.config.bounty.isk_rate_unit));
         hasher.update(std.mem.asBytes(&self.config.mining.m3_rate_unit));
         const hovered_value: usize = if (self.hovered_source) |hovered| hovered.toInt() else 0;
@@ -507,7 +510,7 @@ pub const ListWindow = struct {
         const row_height = if (list_look.showsAnyStat(self.statSettings())) sizes.stats_row_height else sizes.row_height;
         const lines_bottom = try list_look.layOutLines(self.panel.panelAllocator(), &self.lines, self.rows.items, self.names.items, .{
             .columns = @intCast(columns),
-            .groups_by_system = list_settings.group_by_system,
+            .groups_by_system = self.config.groupsBySystem(),
             .top = sizes.header_height,
             .row_height = row_height,
         });
@@ -717,7 +720,7 @@ pub const ListWindow = struct {
         }
         if (self.isExcluded(client)) return drawRightAligned(writer, slot, "Excluded", list_look.MUTED);
         // Grouped rows sit under their system's heading.
-        if (!list_settings.show_system_name or list_settings.group_by_system or client.system_name.len == 0) return slot.right;
+        if (!list_settings.show_system_name or self.config.groupsBySystem() or client.system_name.len == 0) return slot.right;
 
         var system_slot = slot;
         if (list_settings.show_system_security) security_suffix: {

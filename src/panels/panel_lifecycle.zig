@@ -27,6 +27,11 @@ pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) voi
 
 /// Turns the panel's `show` setting on and shows it past its auto-hide; `panel` as for toggle.
 pub fn show(panel: anytype, context: panel_host.Context) void {
+    // Simple Mode has no panels, and turning `show` on would open it once Simple Mode is off.
+    if (!context.store.live.allowsPanels()) {
+        slog.debug("Ignoring a panel toggle in Simple Mode", .{});
+        return;
+    }
     panel.setShown(context.store, true);
     panel.visibility.force();
     sync(panel, context);

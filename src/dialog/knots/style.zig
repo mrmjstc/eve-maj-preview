@@ -162,6 +162,14 @@ pub const sidebar_tabs: Style = .{
     .padding = .init(1, 6, 6, 6),
     .overflow = .scroll_y,
 };
+/// The settings mode control, over sidebar_foot rather than in it, so the foot stays as tall as the footer beside it.
+pub const sidebar_mode: Style = .{
+    .width = .grow(),
+    .direction = .row,
+    .padding = .all(6),
+    .border_width = .edges(1, 0, 0, 0),
+    .border_color = .{ .color = DIVIDER },
+};
 /// The profile button, padded like the footer beside it so their top borders run as one line.
 pub const sidebar_foot: Style = .{
     .width = .grow(),
@@ -543,6 +551,10 @@ pub const segment_label: Style = .{
     .hover = &.{ .foreground = .{ .color = TEXT } },
 };
 pub const segment_label_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = INK_DARK } };
+pub const segmented_filling: Style = segmented.with(.{ .width = .grow() });
+/// Padded less than segment, since a narrow column is where these go.
+pub const segment_filling: Style = segment.with(.{ .width = .grow(), .padding = .xy(4, 0) });
+pub const segment_filling_selected: Style = segment_selected.with(.{ .width = .grow(), .padding = segment_filling.padding });
 
 /// Shared by number boxes with and without a unit inside, so their left edges line up; a unit box widens past it for a long unit.
 pub const NUMBER_WIDTH = 64;

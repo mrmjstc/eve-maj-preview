@@ -1,4 +1,4 @@
-//! The configuration window's Characters tab: a reorderable roster beside the selected character's details; main thread only.
+//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, down to its name, hotkey, appearance and colors in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -170,10 +170,20 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try hotkey_row.close(context);
     try window.widgets.hintText(context, .str("knots.character.hotkey.hint"), "Brings this character's client to the front.");
     try identity.close(context);
+    try overrides(window, context, character, window.session.global().get("simple_mode"));
+    try stack.close(context);
 
+    if (removed) {
+        profile.remove("characters", index);
+        window.kept.characters.selected.afterRemove(index, profile.target.characters.items.len);
+    }
+}
+
+/// Simple Mode stops after the colors, since it turns the rest off.
+fn overrides(window: *Window, context: *ui.Frame, character: CharacterRef, is_simple_mode: bool) !void {
     const appearance = try window.widgets.openSubsection(context, .str("knots.character.appearance"), "Appearance", "Overrides the Appearance tab for this character.");
     try thumbnailSize(window, context, character);
-    try window.widgets.hintText(context, .str("knots.character.size.hint"), "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
+    try window.widgets.hintText(context, .str("knots.character.size.hint"), if (is_simple_mode) "Leave blank to use the Appearance tab's size." else "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
     try opacity(window, context, character);
     try window.widgets.hintText(context, .str("knots.character.opacity.hint"), "Grayed while it follows the Appearance tab; moving the slider gives this character its own.");
     try preview(window, context, character);
@@ -181,6 +191,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try appearance.close(context);
 
     try colors(window, context, character);
+    if (is_simple_mode) return;
     try windowPosition(window, context, character);
 
     const exclusions = try window.widgets.openSubsection(context, .str("knots.character.exclusions"), "Exclusions", "Leave this client out of actions that apply to every client.");
@@ -190,12 +201,6 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const alerts = try window.widgets.openSubsection(context, .str("knots.character.alerts"), "Alerts", "Silence this character's alerts.");
     try toggles(window, context, character, &ALERT_FLAGS);
     try alerts.close(context);
-    try stack.close(context);
-
-    if (removed) {
-        profile.remove("characters", index);
-        window.kept.characters.selected.afterRemove(index, profile.target.characters.items.len);
-    }
 }
 
 fn toggles(window: *Window, context: *ui.Frame, character: CharacterRef, comptime flags: []const Flag) !void {

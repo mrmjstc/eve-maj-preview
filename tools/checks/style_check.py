@@ -59,6 +59,8 @@ NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", 
                      "@bitCast", "@ptrCast", "@ptrFromInt", "@splat", "@alignCast", "@errorCast", ".{", "undefined", "@as(")
 # §7: the modules that start threads for the rest, and what starting one directly looks like.
 THREAD_STARTERS = {"util/background.zig", "util/detached.zig", "util/threads.zig"}
+# Config.is_simple_mode's setter and its methods, and the tray, whose menu is laid out for Simple Mode rather than one feature.
+SIMPLE_MODE_READERS = {"config.zig", "config/store.zig", "tray/menu.zig"}
 THREAD_SPAWN = re.compile(r"\b(?:detached|threads|std\.Thread)\.spawn\(")
 # §4: the roots, which route std.log into the log file.
 ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
@@ -996,6 +998,16 @@ def check_app(s):
                 s.add(i, "app-setting-branch", "App doesn't branch on a setting: let the feature check it, and call the feature unconditionally")
 
 
+def check_simple_mode(s):
+    """Features ask Config's allows methods, so config.zig lists everything Simple Mode turns off."""
+    if s.path in SIMPLE_MODE_READERS:
+        return
+    # A test may set the flag up.
+    for i, code in enumerate(s.codes[:s.first_test]):
+        if re.search(r"\.is_simple_mode\b", code):
+            s.add(i, "simple-mode-read", "ask a Config allows method instead, adding one if the feature has none, so config.zig lists everything Simple Mode turns off")
+
+
 def parenthesized(code, start):
     """What a `(` just before `start` encloses, up to the end of the line if it isn't closed on it."""
     depth = 0
@@ -1061,6 +1073,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_platform(s)
     check_threads(s)
     check_app(s)
+    check_simple_mode(s)
     check_tests(s, tests_imports)
     return [finding for _, finding in sorted(s.findings, key=lambda entry: entry[0])]
 

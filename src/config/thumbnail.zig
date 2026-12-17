@@ -208,7 +208,7 @@ pub const Thumbnail = struct {
     show_live_preview: bool = true,
     blank_thumbnail_color: u32 = 0xFF000000,
     /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
-    blank_dims_border: bool = false,
+    blank_dims_border: bool = true,
 
     show_border_when_focused: bool = true,
     border_width: u8 = 2,
@@ -365,7 +365,7 @@ test "a text's own offset stays on top of the inset" {
 }
 
 test "a blank thumbnail takes its set colour unless it dims the border colour" {
-    var thumbnail: Thumbnail = .{ .blank_thumbnail_color = 0xFF123456 };
+    var thumbnail: Thumbnail = .{ .blank_thumbnail_color = 0xFF123456, .blank_dims_border = false };
     try testing.expectEqual(0xFF123456, thumbnail.blankFill(0xFFFFFFFF));
     thumbnail.blank_dims_border = true;
     try testing.expectEqual(0xFF3F3F3F, thumbnail.blankFill(0xFFFFFFFF));

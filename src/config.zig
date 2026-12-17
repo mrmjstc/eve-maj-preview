@@ -171,8 +171,10 @@ pub const Config = struct {
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
     chat_alerts: std.ArrayList(ChatAlert) = .empty,
     hotkeys: Hotkeys = .{},
+    /// Global.simple_mode, copied in by the app; features read it only through the methods below.
+    is_simple_mode: bool = false,
 
-    pub const runtime_fields = .{ "allocator", "profile_name" };
+    pub const runtime_fields = .{ "allocator", "profile_name", "is_simple_mode" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
@@ -305,15 +307,15 @@ pub const Config = struct {
     }
 
     pub fn isExcludedFromMinimize(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_minimize", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_minimize", false);
     }
 
     pub fn isExcludedFromCpuPriority(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_cpu_priority", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_cpu_priority", false);
     }
 
     pub fn isExcludedFromCloseAll(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_close_all", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_close_all", false);
     }
 
     pub fn isThumbnailHidden(self: *const Config, character_name: []const u8) bool {
@@ -325,7 +327,49 @@ pub const Config = struct {
     }
 
     pub fn isExcludedFromAutoMove(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_auto_move", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_auto_move", false);
+    }
+
+    /// Exclusions and check marks; false in Simple Mode, as is each allows method here.
+    pub fn allowsClientMarks(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Auto-Minimize and Start Minimized.
+    pub fn allowsAutoMinimize(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Moving windows to their saved positions.
+    pub fn allowsAutoMove(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn allowsTravelMode(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// The Map, Intel and Alert History panels.
+    pub fn allowsPanels(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Simple Mode can't turn the game logs on, which grouping needs.
+    pub fn allowsGroupBySystem(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn allowsThumbnailSpaces(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn groupsBySystem(self: *const Config) bool {
+        return self.list_view.group_by_system and self.allowsGroupBySystem();
+    }
+
+    /// Alerts for game events, which Simple Mode turns off; feedback for the user's own actions still shows.
+    pub fn showsGameAlerts(self: *const Config) bool {
+        return self.notifications.enabled and !self.is_simple_mode;
     }
 
     pub fn isNotificationMuted(self: *const Config, character_name: []const u8) bool {
@@ -397,7 +441,7 @@ pub const Config = struct {
     /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
-        const has_alerts = notifications.enabled and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
+        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
         return has_alerts or self.showsMiningRate();
     }
 
@@ -495,7 +539,7 @@ test "a character's own settings override the profile's, which apply to unknown 
 
 test "a character's preview choice overrides the profile's, and Default follows it" {
     var config = try testConfig(
-        \\{"thumbnail": {"showLivePreview": false, "blankThumbnailColor": "0xFF102030"},
+        \\{"thumbnail": {"showLivePreview": false, "blankThumbnailColor": "0xFF102030", "blankDimsBorder": false},
         \\ "characters": [{"name": "Alpha", "preview": "Live"}, {"name": "Bravo", "blankThumbnailColor": "0xFF405060"}]}
     );
     defer config.deinit();
@@ -505,6 +549,21 @@ test "a character's preview choice overrides the profile's, and Default follows 
     try testing.expect(!config.showsLivePreview("Charlie"));
     try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFFFFFF));
     try testing.expectEqual(0xFF102030, config.blankThumbnailColor("Charlie", 0xFFFFFFFF));
+}
+
+test "Simple Mode ignores per-character exclusions and turns game alerts off, keeping what's saved" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "excludeFromMinimize": true, "excludeFromCloseAll": true}]}
+    );
+    defer config.deinit();
+    try testing.expect(config.isExcludedFromMinimize("Alpha"));
+    try testing.expect(config.showsGameAlerts());
+
+    config.is_simple_mode = true;
+    try testing.expect(!config.isExcludedFromMinimize("Alpha"));
+    try testing.expect(!config.isExcludedFromCloseAll("Alpha"));
+    try testing.expect(!config.showsGameAlerts());
+    try testing.expect(config.characters.items[0].exclude_from_minimize);
 }
 
 test "a dimmed border fill darkens the border colour, but a character's own colour still wins" {

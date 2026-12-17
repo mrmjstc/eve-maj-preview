@@ -133,6 +133,7 @@ pub const Global = struct {
     cpu_priority: CpuPriority = .{},
     always_on_top: bool = true,
     advanced_mode: bool = false,
+    simple_mode: bool = false,
     move_on_profile_switch: bool = false,
     ore_table: std.ArrayList(OrePrice) = .empty,
     ore_price_refresh: types.OrePriceRefresh = .never,
@@ -184,6 +185,16 @@ pub const Global = struct {
         };
         settings.load_report.needs_profile_chatlog = !has_chatlog;
         return settings;
+    }
+
+    /// All off in Simple Mode, which hides it, though cpu_priority stays saved.
+    pub fn cpuPriorityInEffect(self: *const Global) CpuPriority {
+        return if (self.simple_mode) .{} else self.cpu_priority;
+    }
+
+    /// Simple Mode hides the game logs, so it doesn't read them either.
+    pub fn readsGameLogs(self: *const Global) bool {
+        return self.chatlog.enabled and !self.simple_mode;
     }
 
     /// No global settings file was found, so this is the app's first start here.

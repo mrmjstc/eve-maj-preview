@@ -95,7 +95,7 @@ pub const IntelPanel = struct {
 
     /// For panel_lifecycle: only while it's out of the map.
     pub fn wantsWindow(_: *const IntelPanel, config: *const config_mod.Config) bool {
-        return config.intel_panel.show and !config.intel_panel.attached;
+        return config.allowsPanels() and config.intel_panel.show and !config.intel_panel.attached;
     }
 
     /// For panel_lifecycle.

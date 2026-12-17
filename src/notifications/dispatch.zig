@@ -54,6 +54,7 @@ pub const Context = struct {
 
 /// Shows `notification` on one client under its type's or chat rule's settings; History lists it unless it's switched off.
 pub fn notify(context: Context, client: *Client, notification: notification_mod.Notification) void {
+    if (!isShown(context.config, notification.notification_type)) return;
     const settings = &context.config.notifications;
     const type_config = alertFor(context.config, notification);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
@@ -122,6 +123,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
 
 /// Shows `notification` on every EVE client for a global user action; kept out of history, with its sound played once.
 pub fn notifyAll(context: Context, clients: []Client, notification: notification_mod.Notification) void {
+    if (!isShown(context.config, notification.notification_type)) return;
     const settings = &context.config.notifications;
     const type_config = settings.alertFor(notification.notification_type);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
@@ -178,6 +180,12 @@ fn systemLead(context: Context, notification: notification_mod.Notification, tex
         .known_only => context.auto_colors.knownSystemNameColor(context.config, system_name),
     };
     return .{ .length = length, .color = color };
+}
+
+/// Feedback for the user's own actions shows whenever alerts are on, Simple Mode included.
+fn isShown(config: *const config_mod.Config, notification_type: notification_mod.Kind) bool {
+    if (notification_mod.isUserAction(notification_type)) return config.notifications.enabled;
+    return config.showsGameAlerts();
 }
 
 fn firstEveClient(clients: []const Client) ?*const Client {
@@ -334,6 +342,19 @@ test "a muted character's alert is neither shown nor listed" {
     try testing.expectEqual(0, records.history.entry_count);
     try testing.expectEqual(0, client.notifications.items().len);
     try testing.expectEqual(0, client.revision);
+}
+
+test "Simple Mode shows feedback for the user's own actions but not game alerts" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    records.profile.is_simple_mode = true;
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite });
+    try testing.expectEqual(0, client.notifications.items().len);
+    notify(records.context(), &client, .{ .notification_type = .hotkey_suspend });
+    try testing.expectEqual(1, client.notifications.items().len);
 }
 
 test "notify shows intel but leaves it to the Intel Panel to list" {

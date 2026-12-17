@@ -67,7 +67,8 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
     }
 
     app.persistent.roster.setActive(window);
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
+    const cpu_priority = app.global_settings.cpuPriorityInEffect();
+    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(window)) app.persistent.auto_minimizer.recordFocus(window);
     syncCycles(app, window);
@@ -76,7 +77,8 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
 
 /// Before `window` is brought forward, so a slowed client draws its first frame at full speed.
 pub fn beforeActivate(app: *App, window: WindowId) void {
-    app.persistent.cpu_priority.focusClient(&app.global_settings.cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
+    const cpu_priority = app.global_settings.cpuPriorityInEffect();
+    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
 }
 
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.

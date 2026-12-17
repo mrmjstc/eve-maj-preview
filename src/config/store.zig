@@ -79,6 +79,12 @@ pub const ProfileStore = struct {
         return is_pinned;
     }
 
+    /// Into both copies, so a commit or discard keeps it.
+    pub fn setSimpleMode(self: *ProfileStore, is_simple_mode: bool) void {
+        self.live.is_simple_mode = is_simple_mode;
+        self.saved.is_simple_mode = is_simple_mode;
+    }
+
     /// Leaves `saved` as it was if the write fails, so the edits stay unsaved.
     pub fn commit(self: *ProfileStore) !void {
         var fresh = try self.live.clone(self.live.allocator);

@@ -102,6 +102,14 @@ pub const Tab = enum {
         };
     }
 
+    /// Offered in Simple Mode too.
+    pub fn isSimple(self: Tab) bool {
+        return switch (self) {
+            .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
+            .overview, .general, .client_windows, .performance, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
+        };
+    }
+
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Tab) bool {
         return switch (self) {

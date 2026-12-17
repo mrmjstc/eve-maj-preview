@@ -216,7 +216,7 @@ pub const Recorder = struct {
                 context.requestRedraw();
             }
         }
-        if (self.session.global().get("advanced_mode")) {
+        if (self.showsTypingButton()) {
             const is_editing = self.manualEditFor(id) != null;
             const is_clicked = if (is_editing)
                 try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", &style.hotkey_edit_on, false)
@@ -303,11 +303,17 @@ pub const Recorder = struct {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
         }
-        if (self.session.global().get("advanced_mode")) {
+        if (self.showsTypingButton()) {
             width += style.CONTROL_HEIGHT;
             part_count += 1;
         }
         return width + keycaps.size.combo_gap * @as(f32, @floatFromInt(part_count -| 1));
+    }
+
+    /// Simple Mode hides it even with Advanced Mode on.
+    fn showsTypingButton(self: *const Recorder) bool {
+        const global = self.session.global();
+        return global.get("advanced_mode") and !global.get("simple_mode");
     }
 
     /// Where the combo being recorded will go: a prompt, then the modifiers held so far as they're pressed.

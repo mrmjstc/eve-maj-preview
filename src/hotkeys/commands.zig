@@ -232,6 +232,11 @@ pub const Commands = struct {
     }
 
     fn toggleTravelMode(self: *const Commands) void {
+        // It would change a setting Simple Mode hides, and ignores.
+        if (!self.live().allowsTravelMode()) {
+            slog.debug("Ignoring Travel Mode toggle in Simple Mode", .{});
+            return;
+        }
         const is_enabled = !self.live().travel.enabled;
         self.store.update(.{ .travel = .{ .enabled = is_enabled } });
         slog.info("Travel Mode toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});

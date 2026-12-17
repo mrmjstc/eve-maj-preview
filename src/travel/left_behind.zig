@@ -27,7 +27,7 @@ pub const Checker = struct {
 /// Flags the notifier's clients behind the group's current system by more than config.travel.window_seconds.
 fn check(notifier: *const Notifier, exclusions: *const Exclusions, now: clock.Ticks) void {
     const travel = &notifier.config.travel;
-    if (!travel.enabled) return;
+    if (!travel.enabled or !notifier.config.allowsTravelMode()) return;
 
     const allocator = notifier.allocator;
     const clients = notifier.roster.clients.items;

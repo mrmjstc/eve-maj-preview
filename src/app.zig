@@ -449,7 +449,8 @@ pub const App = struct {
     /// First, since every later phase reads the roster it syncs.
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
-        self.persistent.cpu_priority.update(&self.global_settings.cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
+        const cpu_priority = self.global_settings.cpuPriorityInEffect();
+        self.persistent.cpu_priority.update(&cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
         const clients = self.persistent.roster.clients.items;
         self.persistent.auto_move.followSync(&self.store.live, clients);
         actions.minimizeJoined(&self.store.live, clients);
@@ -797,7 +798,8 @@ pub fn loadFromDisk(allocator: std.mem.Allocator, io: std.Io, profile_argument: 
 
     const last_used = global_settings.last_used_profile;
     const profile_name = profile_argument orelse if (last_used.len > 0) last_used else config.DEFAULT_PROFILE;
-    const store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
+    var store: config.ProfileStore = try .init(try config.loadProfile(allocator, io, profile_name), io);
+    store.setSimpleMode(global_settings.simple_mode);
     return .{ .global_settings = global_settings, .character_ids = character_ids, .store = store };
 }
 

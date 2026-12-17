@@ -1,4 +1,4 @@
-//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's keys, behaviour and members; main thread only.
+//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's keys, behaviour and members, only its cycle keys and members in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -23,8 +23,20 @@ const MEMBER_ROW_KEY: ui.Key = .str("knots.groups.member");
 const MEMBERS_KEY: ui.Key = .str("knots.groups.members");
 const ADD_MEMBER_KEY: ui.Key = .str("knots.groups.add_member");
 const MEMBER_PORTRAIT_KEY: ui.Key = .str("knots.groups.member.portrait");
+const CYCLE_KEYS = [_]GroupKey{
+    .{ .field = "backward_key", .label = "Cycle Backward", .hint = "Switches to the previous character in this group." },
+    .{ .field = "forward_key", .label = "Cycle Forward", .hint = "Switches to the next character in this group." },
+};
+/// Left out in Simple Mode.
+const ACTION_KEYS = [_]GroupKey{
+    .{ .field = "assign_key", .label = "Assign Group", .hint = "Hover a thumbnail and press this to add or remove it." },
+    .{ .field = "minimize_key", .label = "Minimize Group", .hint = "Minimizes every open client in this group." },
+    .{ .field = "close_key", .label = "Close Group", .hint = "Closes every open client in this group." },
+};
 /// An unnamed group's name wherever the dialog shows it; English, for lang.format with `.n` counting from 1.
 pub const UNNAMED_GROUP_FORMAT = "Hotkey Group {n}";
+
+const GroupKey = struct { field: []const u8, label: []const u8, hint: []const u8 };
 
 /// One window's, reset as each opens.
 pub const State = struct {
@@ -58,6 +70,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try roster(window, context, profile);
     try detail(window, context, profile, window.kept.hotkey_groups.selected.index);
     try section.close(context);
+    if (window.session.global().get("simple_mode")) return;
 
     // Its own card, so it doesn't read as a setting of the selected group.
     const all = try window.widgets.openSection(context, "All Groups", "", &style.section);
@@ -102,33 +115,12 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     carryToSpaces(profile, name_before, group.get("name"));
     try identity.close(context);
 
+    const is_simple_mode = window.session.global().get("simple_mode");
     const keys = try window.widgets.openSubsection(context, .str("knots.groups.keys"), "Hotkeys", "Keys that act on this group's characters.");
-    inline for (.{
-        .{ "backward_key", "Cycle Backward", "Switches to the previous character in this group." },
-        .{ "forward_key", "Cycle Forward", "Switches to the next character in this group." },
-        .{ "assign_key", "Assign Group", "Hover a thumbnail and press this to add or remove it." },
-        .{ "minimize_key", "Minimize Group", "Minimizes every open client in this group." },
-        .{ "close_key", "Close Group", "Closes every open client in this group." },
-    }) |key| {
-        const row = try window.widgets.openWrappingBinding(context, .str("knots.groups.key:" ++ key[0]), key[1]);
-        try window.hotkey.field(context, group, key[0]);
-        try row.close(context);
-        try window.widgets.hintText(context, .str("knots.groups.key.hint:" ++ key[0]), key[2]);
-    }
+    try keyRows(window, context, group, &CYCLE_KEYS);
+    if (!is_simple_mode) try keyRows(window, context, group, &ACTION_KEYS);
     try keys.close(context);
-
-    const behavior = try window.widgets.openSubsection(context, .str("knots.groups.behavior"), "Behavior", "How the group cycles, and how it shows on thumbnails.");
-    try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
-    try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
-    try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
-    try window.widgets.hintText(context, .src(@src()), "Pressing again at the end goes back to that character if you've switched away.");
-    try window.bind.toggle(context, group, "same_system_first", "Same System First Cycling");
-    try window.widgets.hintText(context, .src(@src()), "Cycles through every character in one system before moving to the next. Needs Log Monitoring.");
-    try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
-    try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
-    try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
-    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
-    try behavior.close(context);
+    if (!is_simple_mode) try behavior(window, context, group);
 
     const characters = try window.widgets.openSubsection(context, .str("knots.groups.characters"), "Characters", "The characters this group cycles through, in order.");
     // Temporary members are assigned while the app runs, so there's no list to edit.
@@ -136,7 +128,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     if (has_member_list) {
         try members(window, context, group);
     } else {
-        try window.widgets.paragraph(context, .src(@src()), "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.");
+        // Simple Mode neither shows nor registers the Assign Group key.
+        const how = if (is_simple_mode) "Members are assigned while the app runs, with the Assign Group key. Switch to Standard to set it." else "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.";
+        try window.widgets.paragraph(context, .src(@src()), how);
     }
     if (has_member_list) try addMemberRow(window, context, group);
     try characters.close(context);
@@ -148,6 +142,30 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         carryToSpaces(profile, name, null);
         window.kept.hotkey_groups.selected.afterRemove(index, profile.target.hotkey_groups.items.len);
     }
+}
+
+fn keyRows(window: *Window, context: *ui.Frame, group: GroupRef, comptime keys: []const GroupKey) !void {
+    inline for (keys) |key| {
+        const row = try window.widgets.openWrappingBinding(context, .str("knots.groups.key:" ++ key.field), key.label);
+        try window.hotkey.field(context, group, key.field);
+        try row.close(context);
+        try window.widgets.hintText(context, .str("knots.groups.key.hint:" ++ key.field), key.hint);
+    }
+}
+
+fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
+    const card = try window.widgets.openSubsection(context, .str("knots.groups.behavior"), "Behavior", "How the group cycles, and how it shows on thumbnails.");
+    try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
+    try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
+    try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
+    try window.widgets.hintText(context, .src(@src()), "Pressing again at the end goes back to that character if you've switched away.");
+    try window.bind.toggle(context, group, "same_system_first", "Same System First Cycling");
+    try window.widgets.hintText(context, .src(@src()), "Cycles through every character in one system before moving to the next. Needs Log Monitoring.");
+    try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
+    try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
+    try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
+    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
+    try card.close(context);
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.

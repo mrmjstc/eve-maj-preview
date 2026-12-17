@@ -21,6 +21,11 @@ pub const Exclusions = struct {
         return strings.indexOfString(self.names.items, character_name) != null;
     }
 
+    pub fn clear(self: *Exclusions) void {
+        for (self.names.items) |name| self.allocator.free(name);
+        self.names.clearRetainingCapacity();
+    }
+
     /// Returns whether the character was listed.
     pub fn remove(self: *Exclusions, character_name: []const u8) bool {
         const index = strings.indexOfString(self.names.items, character_name) orelse return false;

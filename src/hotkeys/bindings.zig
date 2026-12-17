@@ -25,9 +25,9 @@ pub const HOTKEY_ID_CLOSE_GROUP_BASE: c_int = 7000;
 pub const HOTKEY_ID_MINIMIZE_GROUP_BASE: c_int = 8000;
 
 pub const GLOBAL_BINDINGS = [_]GlobalBinding{
-    .{ .action = .minimize_all, .protocol = .minimize_all, .field = "hotkey_minimize_all", .description = "minimize all clients" },
+    .{ .action = .minimize_all, .protocol = .minimize_all, .field = "hotkey_minimize_all", .is_simple = true, .description = "minimize all clients" },
     .{ .action = .close_all, .protocol = .close_all, .field = "hotkey_close_all", .description = "close all clients" },
-    .{ .action = .toggle_visibility, .protocol = .toggle_visibility, .field = "hotkey_toggle_visibility", .description = "toggle thumbnails visibility" },
+    .{ .action = .toggle_visibility, .protocol = .toggle_visibility, .field = "hotkey_toggle_visibility", .is_simple = true, .description = "toggle thumbnails visibility" },
     .{ .action = .next_profile, .protocol = .next_profile, .field = "hotkey_next_profile", .is_global_setting = true, .description = "cycle to next profile" },
     .{ .action = .previous_profile, .protocol = .previous_profile, .field = "hotkey_previous_profile", .is_global_setting = true, .description = "cycle to previous profile" },
     .{ .action = .toggle_exclusion, .protocol = .toggle_exclusion, .field = "hotkey_toggle_exclusion", .description = "toggle character exclusion from cycling" },
@@ -38,8 +38,8 @@ pub const GLOBAL_BINDINGS = [_]GlobalBinding{
     .{ .action = .toggle_alert_mute, .protocol = .toggle_alert_mute, .field = "hotkey_toggle_alert_mute", .description = "mute/unmute TTS and sound alerts" },
     .{ .action = .cycle_notified, .protocol = .cycle_notified, .field = "hotkey_cycle_notified", .description = "cycle to most recently notified character" },
     .{ .action = .previous_notified, .protocol = .previous_notified, .field = "hotkey_previous_notified", .description = "cycle backward through notified characters" },
-    .{ .action = .next_all_clients, .protocol = .next_all_clients, .field = "hotkey_cycle_all_clients_forward", .is_global_setting = true, .description = "cycle forward through all logged-in clients" },
-    .{ .action = .previous_all_clients, .protocol = .previous_all_clients, .field = "hotkey_cycle_all_clients_backward", .is_global_setting = true, .description = "cycle backward through all logged-in clients" },
+    .{ .action = .next_all_clients, .protocol = .next_all_clients, .field = "hotkey_cycle_all_clients_forward", .is_global_setting = true, .is_simple = true, .description = "cycle forward through all logged-in clients" },
+    .{ .action = .previous_all_clients, .protocol = .previous_all_clients, .field = "hotkey_cycle_all_clients_backward", .is_global_setting = true, .is_simple = true, .description = "cycle backward through all logged-in clients" },
     .{ .action = .next_not_logged_in, .protocol = .next_not_logged_in, .field = "hotkey_cycle_not_logged_in_forward", .is_global_setting = true, .description = "cycle forward through not-logged-in clients" },
     .{ .action = .previous_not_logged_in, .protocol = .previous_not_logged_in, .field = "hotkey_cycle_not_logged_in_backward", .is_global_setting = true, .description = "cycle backward through not-logged-in clients" },
     .{ .action = .move_to_saved_positions, .protocol = .move_to_saved_positions, .field = "hotkey_move_to_saved_positions", .description = "move all clients to saved positions" },
@@ -61,6 +61,7 @@ pub const SUSPEND_BINDING: GlobalBinding = .{
     .action = .suspend_hotkeys,
     .protocol = .suspend_hotkeys,
     .field = "hotkey_suspend",
+    .is_simple = true,
     .description = "suspend/resume all hotkeys",
 };
 
@@ -139,6 +140,8 @@ pub const GlobalBinding = struct {
     /// Name of the KeyList field, on Global when `is_global_setting`, else on the profile's Config.hotkeys.
     field: []const u8,
     is_global_setting: bool = false,
+    /// On Simple Mode's Hotkeys page, so it stays registered while Simple Mode is on.
+    is_simple: bool = false,
     description: []const u8,
 };
 

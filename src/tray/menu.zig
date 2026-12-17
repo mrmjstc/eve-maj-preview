@@ -136,33 +136,39 @@ pub const Commands = struct {
             .thumbnails_and_list => lang.text("Show Thumbnails and Client List"),
             .nothing => null,
         };
-        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = are_thumbnails_shown });
-        const panels = &app.persistent.panels;
-        const presence = app.panelPresence();
-        try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = panels.isShown(.map, config, presence) });
-        try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = panels.isShown(.intel, config, presence) });
-        try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = panels.isShown(.history, config, presence) });
-        try entries.append(arena, .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .label = lang.text("Clear Alert History"), .has_rule_below = true });
+        // Simple Mode turns off the panels and features most of the items below show and switch.
+        const is_simple_mode = config.is_simple_mode;
+        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = are_thumbnails_shown, .has_rule_below = is_simple_mode });
+        if (!is_simple_mode) {
+            const panels = &app.persistent.panels;
+            const presence = app.panelPresence();
+            try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = panels.isShown(.map, config, presence) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = panels.isShown(.intel, config, presence) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = panels.isShown(.history, config, presence) });
+            try entries.append(arena, .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .label = lang.text("Clear Alert History"), .has_rule_below = true });
 
-        // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.
-        if (view_mode.showsThumbnails() and !config.interaction.click_through) {
-            try entries.append(arena, .{ .id = ID_TOGGLE_DRAGGING, .label = lang.text("Enable Dragging"), .is_checked = config.interaction.enable_dragging });
+            // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.
+            if (view_mode.showsThumbnails() and !config.interaction.click_through) {
+                try entries.append(arena, .{ .id = ID_TOGGLE_DRAGGING, .label = lang.text("Enable Dragging"), .is_checked = config.interaction.enable_dragging });
+            }
+            try entries.append(arena, .{ .id = ID_TOGGLE_AUTO_MINIMIZE, .label = lang.text("Enable Auto-Minimize"), .is_checked = app.persistent.auto_minimizer.isEnabled(config) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_TRAVEL_MODE, .label = lang.text("Enable Travel Mode"), .is_checked = config.travel.enabled, .has_rule_below = true });
         }
-        try entries.append(arena, .{ .id = ID_TOGGLE_AUTO_MINIMIZE, .label = lang.text("Enable Auto-Minimize"), .is_checked = app.persistent.auto_minimizer.isEnabled(config) });
-        try entries.append(arena, .{ .id = ID_TOGGLE_TRAVEL_MODE, .label = lang.text("Enable Travel Mode"), .is_checked = config.travel.enabled, .has_rule_below = true });
 
         if (app.rebuilt.hotkey_manager) |manager| {
-            try entries.append(arena, .{ .id = ID_SUSPEND_HOTKEYS, .label = lang.text("Suspend Hotkeys"), .is_checked = manager.areHotkeysSuspended() });
+            try entries.append(arena, .{ .id = ID_SUSPEND_HOTKEYS, .label = lang.text("Suspend Hotkeys"), .is_checked = manager.areHotkeysSuspended(), .has_rule_below = is_simple_mode });
         }
-        try entries.append(arena, .{ .id = ID_TOGGLE_ALERT_MUTE, .label = lang.text("Mute Audio Alerts"), .is_checked = app.persistent.notifications.alert_effects.is_muted, .has_rule_below = true });
+        if (!is_simple_mode) try entries.append(arena, .{ .id = ID_TOGGLE_ALERT_MUTE, .label = lang.text("Mute Audio Alerts"), .is_checked = app.persistent.notifications.alert_effects.is_muted, .has_rule_below = true });
 
         // Ordered from least to most destructive, ending with Close All Clients.
-        try entries.append(arena, .{ .id = ID_MOVE_TO_SAVED_POSITIONS, .label = lang.text("Move Windows to Saved Positions") });
+        if (!is_simple_mode) try entries.append(arena, .{ .id = ID_MOVE_TO_SAVED_POSITIONS, .label = lang.text("Move Windows to Saved Positions") });
         try entries.append(arena, .{ .id = ID_MINIMIZE_ALL_CLIENTS, .label = lang.text("Minimize All Clients") });
-        // The saved groups, which a group command runs against, as from a hotkey or link.
-        const saved_groups = app.store.saved.hotkey_groups.items;
-        try entries.append(arena, .{ .label = lang.text("Minimize Group"), .submenu = try groupEntries(arena, saved_groups, ID_MINIMIZE_GROUP_BASE) });
-        try entries.append(arena, .{ .label = lang.text("Close Group"), .submenu = try groupEntries(arena, saved_groups, ID_CLOSE_GROUP_BASE) });
+        if (!is_simple_mode) {
+            // The saved groups, which a group command runs against, as from a hotkey or link.
+            const saved_groups = app.store.saved.hotkey_groups.items;
+            try entries.append(arena, .{ .label = lang.text("Minimize Group"), .submenu = try groupEntries(arena, saved_groups, ID_MINIMIZE_GROUP_BASE) });
+            try entries.append(arena, .{ .label = lang.text("Close Group"), .submenu = try groupEntries(arena, saved_groups, ID_CLOSE_GROUP_BASE) });
+        }
         try entries.append(arena, .{ .id = ID_CLOSE_ALL_CLIENTS, .label = lang.text("Close All Clients"), .has_rule_below = true });
         try entries.append(arena, .{ .id = ID_EXIT, .label = lang.text("Exit") });
         return entries.items;

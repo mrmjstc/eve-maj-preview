@@ -10,7 +10,7 @@ const Window = window_mod.Window;
 /// Thumbnails mode only.
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const thumbnail = window.session.profile().child("thumbnail");
-    const section = try window.widgets.openSection(context, stage.SECTION_TITLE,"Drag a text to move it, or click it to edit it.", &style.bench_section);
+    const section = try window.widgets.openSection(context, stage.SECTION_TITLE, "Drag a text to move it, or click it to edit it.", &style.bench_section);
     const intro = Rect{ .key = .src(@src()), .style = &style.bench_intro };
     _ = try intro.open(context);
     try window.bind.toggle(context, thumbnail, "show_text", "Enable Text Overlays");

@@ -199,6 +199,22 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails() });
 }
 
+/// Simple Mode's few list settings, in place of show's parts and inspector.
+pub fn showSimple(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, SECTION_TITLE, "", &style.section);
+    const list_view = window.session.profile().child("list_view");
+    // Grouping needs the game logs, which Simple Mode has no switch for.
+    try arrangement(window, context, list_view, false);
+    try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Name Colors");
+    try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
+    // Beside thumbnails, the mark takes the thumbnails' active border color instead.
+    if (!window.session.showsThumbnails()) {
+        try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Active Colors");
+        try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
+    }
+    try section.close(context);
+}
+
 /// The panel's preview, which form pins above the Appearance tab's scrolling sections.
 pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
@@ -265,20 +281,27 @@ fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
 
 /// The Panel part's settings: how the list orders and arranges its clients, and its font.
 fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
-    try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
-    try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
-    try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
-    try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
-    try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
-    try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
-    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
-    try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
+    try arrangement(window, context, list_view, true);
     try window.bind.segmented(context, list_view, "indicator_style", "Indicator", &.{ "Dot", "Square", "None" });
     try window.widgets.hintText(context, .src(@src()), "The mark beside each client that shows its state.");
     const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
     try window.bind.fontBoxes(context, list_view, "font_name", "font_size", "font_weight");
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
+}
+
+/// The list's order, grouping and columns.
+fn arrangement(window: *Window, context: *ui.Frame, list_view: ListRef, shows_grouping: bool) !void {
+    try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
+    try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
+    if (shows_grouping) {
+        try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
+        try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
+    }
+    try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
+    try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
+    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
+    try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
 }
 
 /// The panel in list_look's look, with sample clients in its order and grouping, at `look.scale`.

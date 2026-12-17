@@ -42,7 +42,7 @@ pub const Verifier = struct {
 
     /// After the roster's sync: clients that joined or logged in go to their saved positions, then moved ones are checked.
     pub fn followSync(self: *Verifier, config: *const config_mod.Config, clients: []const roster.Client) void {
-        if (config.auto_move_position.enabled) {
+        if (config.auto_move_position.enabled and config.allowsAutoMove()) {
             for (clients) |*client| {
                 if (!client.is_eve_client) continue;
                 switch (client.last_sync) {
@@ -60,7 +60,7 @@ pub const Verifier = struct {
             .startup => config.auto_move_position.move_on_startup,
             .profile_switch => global.move_on_profile_switch,
         };
-        if (!is_wanted) return;
+        if (!is_wanted or !config.allowsAutoMove()) return;
         for (eve_windows) |eve_window| {
             if (eve_window.is_eve_client) self.moveToSavedPosition(config, eve_window.window, eve_window.character_name);
         }

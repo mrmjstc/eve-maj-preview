@@ -60,7 +60,7 @@ pub const HistoryPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const HistoryPanel, config: *const config_mod.Config) bool {
-        return config.history_panel.show;
+        return config.allowsPanels() and config.history_panel.show;
     }
 
     /// For panel_lifecycle.

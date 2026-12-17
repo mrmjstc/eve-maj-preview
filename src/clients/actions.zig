@@ -56,7 +56,7 @@ pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
 
 /// After the roster's sync, if the profile starts clients minimized; ignores exclude_from_minimize, as a new client has no character yet.
 pub fn minimizeJoined(config: *const config_mod.Config, clients: []const roster.Client) void {
-    if (!config.auto_minimize.start_minimized) return;
+    if (!config.auto_minimize.start_minimized or !config.allowsAutoMinimize()) return;
     for (clients) |client| {
         if (!client.is_eve_client or client.last_sync != .joined) continue;
         animation.minimizeClient(config, client.window);

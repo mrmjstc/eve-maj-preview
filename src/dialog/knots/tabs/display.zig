@@ -1,4 +1,4 @@
-//! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, and system colours; main thread only.
+//! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, a few of each in Simple Mode, and system colours; main thread only.
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
@@ -74,15 +74,28 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const display = window.session.profile().child("display");
     try displayMode(window, context, display);
     const view_mode = display.get("view_mode");
+    const is_simple_mode = window.session.global().get("simple_mode");
     if (view_mode.showsThumbnails()) {
-        try text_overlays.show(window, context);
+        if (is_simple_mode) try simpleTexts(window, context, thumbnail) else try text_overlays.show(window, context);
         try dimensions(window, context, thumbnail);
-        try livePreview(window, context, thumbnail);
+        try livePreview(window, context, thumbnail, is_simple_mode);
         try borders(window, context, thumbnail);
-        try visibility(window, context, thumbnail);
+        try visibility(window, context, thumbnail, is_simple_mode);
+        if (is_simple_mode) try simplePlacement(window, context);
     }
-    if (view_mode.showsClientList()) try client_list.show(window, context);
+    if (view_mode.showsClientList()) {
+        if (is_simple_mode) try client_list.showSimple(window, context) else try client_list.show(window, context);
+    }
+    if (is_simple_mode) return;
     if (view_mode.showsThumbnails() or view_mode.showsClientList()) try system_colors.show(window, context);
+}
+
+/// Simple Mode's only text setting, in place of the text bench.
+fn simpleTexts(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+    const section = try window.widgets.openSection(context, "Text Overlays", "", &style.section);
+    try window.bind.toggle(context, thumbnail.child("character_name_text"), "uses_unique_colors", "Unique Name Colors");
+    try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
+    try section.close(context);
 }
 
 fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
@@ -159,10 +172,16 @@ fn clientRatio(window: *Window) ?f32 {
     return null;
 }
 
-fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_simple_mode: bool) !void {
     const section = try window.widgets.openSection(context, "Live Preview", "A live picture of each client, or a plain fill behind the texts.", &style.section);
+    const was_live = thumbnail.get("show_live_preview");
     try window.bind.toggle(context, thumbnail, "show_live_preview", "Show Live Preview");
     try window.widgets.hintText(context, .src(@src()), "Off shows a plain fill, which is lighter on your PC; hover zoom then does nothing.");
+    if (is_simple_mode) {
+        // Simple Mode has no Blank Color, so a blank thumbnail takes the dimmed border.
+        if (thumbnail.get("show_live_preview") != was_live) thumbnail.set("blank_dims_border", true);
+        return section.close(context);
+    }
     const blank = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("show_live_preview"));
     try window.bind.toggle(context, thumbnail, "blank_dims_border", "Use Dimmed Border Color");
     try window.widgets.hintText(context, .src(@src()), "A dark shade of each character's focused border color.");
@@ -220,20 +239,35 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     try window.widgets.hintText(context, .str("knots.border.hint:" ++ fields.label), fields.hint);
 }
 
-fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_simple_mode: bool) !void {
     const section = try window.widgets.openSection(context, "Visibility", "How see-through thumbnails are, and when they're hidden automatically.", &style.section);
     try window.bind.slider(context, thumbnail, "thumbnail_opacity", "Opacity", .{ .display = .percent_of_255 });
     try window.widgets.hintText(context, .src(@src()), "Lower lets you see through thumbnails.");
-    try window.bind.toggle(context, thumbnail, "apply_opacity_to_overlay_texts", "Apply Opacity to Overlay Texts");
-    try window.widgets.hintText(context, .src(@src()), "When off, texts stay solid while the thumbnail fades.");
+    if (!is_simple_mode) {
+        try window.bind.toggle(context, thumbnail, "apply_opacity_to_overlay_texts", "Apply Opacity to Overlay Texts");
+        try window.widgets.hintText(context, .src(@src()), "When off, texts stay solid while the thumbnail fades.");
+    }
     try window.bind.toggle(context, thumbnail, "active_thumbnail_hidden", "Hide Active Thumbnail");
     try window.widgets.hintText(context, .src(@src()), "Hides the thumbnail of the client you're in.");
+    if (is_simple_mode) return section.close(context);
     try window.bind.toggle(context, thumbnail, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails come back when you return to EVE.");
     const delay = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("hide_when_no_eve_focus"));
     try window.bind.number(context, thumbnail, "hide_debounce_ms", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "Waits this long, so quick switches don't flicker.");
     try delay.close(context);
+    try section.close(context);
+}
+
+/// Simple Mode's stand-in for Placement's Enable Dragging, inverted.
+fn simplePlacement(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Thumbnail Placement", "", &style.section);
+    const interaction = window.session.profile().child("interaction");
+    // Click Through already stops dragging, as on Placement.
+    const lock = try window.widgets.openGroup(context, .src(@src()), !interaction.get("click_through"));
+    try window.bind.invertedToggle(context, interaction, "enable_dragging", "Lock Thumbnail Positions");
+    try lock.close(context);
+    try window.widgets.hintText(context, .src(@src()), "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.");
     try section.close(context);
 }
 

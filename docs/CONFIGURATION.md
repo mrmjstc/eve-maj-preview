@@ -90,7 +90,7 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `height` | int | `158` | 50–2160 | |
 | `showLivePreview` | bool | `true` | | Off skips the DWM preview: a plain fill (`blankThumbnailColor`, or `blankDimsBorder`'s) under the overlay, and no hover zoom. Overridden per character by `characters[].preview`. |
 | `blankThumbnailColor` | colour | `0xFF000000` | | Fill of a thumbnail without a live preview; alpha ignored. |
-| `blankDimsBorder` | bool | `false` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
+| `blankDimsBorder` | bool | `true` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
 | `thumbnailOpacity` | int | `255` | opacity | Overridden per character by `characters[].opacity`. |
 | `applyOpacityToOverlayTexts` | bool | `true` | | Below 100% opacity, opacity also applies to texts, text backgrounds and borders. |
 | `activeThumbnailHidden` | bool | `false` | | Hide the focused client's thumbnail. |
@@ -836,6 +836,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `logLevel` | enum | `err` | `debug` `info` `warn` `err` |
 | `language` | enum | `en` | `en` `de` `es` `fr` `pl` `pt` `ru`. Dialog and on-screen hints. |
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
+| `simpleMode` | bool | `false` | Offer only the basics in the config dialog: Display Mode with a few thumbnail settings in the same sections, borders included (Lock Thumbnail Positions among them, the inverse of `interaction.enableDragging`; flipping Show Live Preview there turns `thumbnail.blankDimsBorder` on) and Client List settings, characters' names, hotkeys, appearance and colors, a few hotkeys (cycling every client, Minimize All, visibility and Suspend), hotkey groups' cycle keys and members, and About. Overrides `advancedMode`. While on, the app also ignores what it hides, without changing those settings: cycle exclusions, check marks and per-character exclusions, the Map, Intel and Alert History panels, alerts for game events (feedback for the user's own actions, such as Profile Switch, still shows), Travel Mode, Auto-Minimize, auto-moving windows, `cpuPriority`, Thumbnail Spaces, the game logs (`chatlog.enabled`) and Group by System, and every hotkey its pages don't show; the tray menu leaves out their items. |
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |

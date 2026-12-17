@@ -71,6 +71,9 @@ pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob,
 /// Whose settings a section holds.
 pub const SectionScope = enum { profile, all_profiles };
 
+/// Whether a segmented control's options are as wide as their labels or share the width it's given.
+const SegmentSizing = enum { natural, filling };
+
 /// A segmented control at the right of a section's heading, e.g. a filter for the whole tab.
 pub const HeadingPicker = struct {
     /// Borrows the caller's; segmented translates them.
@@ -882,15 +885,12 @@ pub const Widgets = struct {
 
     /// Returns the index clicked, unless it's `selected`.
     pub fn segmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
-        const group = Rect{ .key = key, .style = &style.segmented };
-        _ = try group.open(context);
-        var clicked_index: ?usize = null;
-        for (options, 0..) |option, index| {
-            const is_selected = index == selected;
-            if (try self.segment(context, key.indexed(index + 1), option, is_selected) and !is_selected) clicked_index = index;
-        }
-        try group.close(context);
-        return clicked_index;
+        return self.sizedSegmented(context, key, options, selected, .natural);
+    }
+
+    /// segmented with its options sharing the width it's given, for a narrow column such as the sidebar.
+    pub fn fillingSegmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
+        return self.sizedSegmented(context, key, options, selected, .filling);
     }
 
     /// segmented with each option on or off by itself; returns the index clicked, to flip.
@@ -900,7 +900,7 @@ pub const Widgets = struct {
         _ = try group.open(context);
         var clicked_index: ?usize = null;
         for (options, selected, 0..) |option, is_selected, index| {
-            if (try self.segment(context, key.indexed(index + 1), option, is_selected)) clicked_index = index;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected, .natural)) clicked_index = index;
         }
         try group.close(context);
         return clicked_index;
@@ -1261,14 +1261,32 @@ pub const Widgets = struct {
         return .{ .is_flipped = true, .is_action_clicked = false };
     }
 
+    fn sizedSegmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize, sizing: SegmentSizing) !?usize {
+        const group = Rect{ .key = key, .style = switch (sizing) {
+            .natural => &style.segmented,
+            .filling => &style.segmented_filling,
+        } };
+        _ = try group.open(context);
+        var clicked_index: ?usize = null;
+        for (options, 0..) |option, index| {
+            const is_selected = index == selected;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected, sizing) and !is_selected) clicked_index = index;
+        }
+        try group.close(context);
+        return clicked_index;
+    }
+
     /// One of segmented's buttons; returns whether it was clicked.
-    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool) !bool {
+    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool, sizing: SegmentSizing) !bool {
         const shown = lang.text(option);
         self.search.captureText(shown);
         return (try context.interact(Button{
             .key = key,
             .label = shown,
-            .style = if (is_selected) &style.segment_selected else &style.segment,
+            .style = switch (sizing) {
+                .natural => if (is_selected) &style.segment_selected else &style.segment,
+                .filling => if (is_selected) &style.segment_filling_selected else &style.segment_filling,
+            },
             .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
         })).clicked;
     }
@@ -1535,6 +1553,20 @@ pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Sty
     const font_size = if (text_style.font_size) |size| size.resolve(&ui_state.theme) else ui_state.theme.font_size[1];
     const layout = try ui_state.textLayout(text, font_size, text_style.font, 0);
     return layout.width / ui_state.content_scale;
+}
+
+/// How wide fillingSegmented needs to be to show each option in full.
+pub fn fillingSegmentedWidth(context: *ui.Frame, options: []const []const u8) !f32 {
+    const group = comptime style.segmented_filling;
+    const segment_padding = comptime style.segment_filling.padding.?;
+    // Top, right, bottom, left.
+    const border = comptime group.border_width.?.value;
+    var width = group.padding.?.left() + group.padding.?.right() + border[3] + border[1] + group.gap.? * @as(f32, @floatFromInt(options.len -| 1));
+    // Equal shares, so the widest option sets every segment's width.
+    var widest: f32 = 0;
+    for (options) |option| widest = @max(widest, try textWidth(context, lang.text(option), &style.segment_label_selected));
+    width += @as(f32, @floatFromInt(options.len)) * (segment_padding.left() + widest + segment_padding.right());
+    return width;
 }
 
 /// Ends in "..." to fit `max_width`, as knots only clips; `text` itself if it fits or the width's unknown, else in the frame's arena.

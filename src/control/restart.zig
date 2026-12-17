@@ -7,6 +7,7 @@ const scout = @import("../clients/scout.zig");
 const manager_mod = @import("../hotkeys/manager.zig");
 const hooks = @import("../hotkeys/hooks.zig");
 const chatlog = @import("../chatlog.zig");
+const exclusions = @import("../clients/exclusions.zig");
 const restart_plan = @import("restart_plan.zig");
 const log = @import("../log.zig");
 
@@ -33,17 +34,18 @@ pub fn run(app: *App, replacement: ?config.ProfileStore, global_draft: ?*config.
     errdefer if (pending) |*store| store.deinit();
     const main_mailbox = app.mailbox();
     // Shared by every profile, so a Save's global draft holds what comes next.
-    const next_chatlog = if (global_draft) |draft| &draft.chatlog else &app.global_settings.chatlog;
+    const next_global = global_draft orelse &app.global_settings;
+    const reads_game_logs = next_global.readsGameLogs();
 
     const plan: restart_plan.Plan = .init(.{
         .is_profile_replaced = pending != null,
         .has_thumbnail_set = app.rebuilt.thumbnail_set != null,
         .has_monitor = app.rebuilt.chatlog_monitor != null,
-        .is_monitor_on_next_folders = if (app.rebuilt.chatlog_monitor) |monitor| monitor.runsWith(next_chatlog) else false,
-        .is_chatlog_enabled_next = next_chatlog.enabled,
+        .is_monitor_on_next_folders = if (app.rebuilt.chatlog_monitor) |monitor| reads_game_logs and monitor.runsWith(&next_global.chatlog) else false,
+        .is_chatlog_enabled_next = reads_game_logs,
         .has_global_draft = global_draft != null,
     });
-    if (!next_chatlog.enabled) slog.info("Chatlog monitoring disabled", .{});
+    if (!reads_game_logs) slog.info("Chatlog monitoring disabled", .{});
 
     var restart: Restart = .{ .mailbox = main_mailbox, .pending = &pending, .global_draft = global_draft };
     // Between the old hotkey manager going and the new one coming, so a key held through a Save keeps its verdict.
@@ -75,7 +77,11 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             app.destroyChatlogMonitor();
             slog.debug("Cleaned up chatlog monitor", .{});
         },
-        .adopt_global_draft => if (restart.global_draft) |draft| app.global_settings.adopt(draft),
+        .adopt_global_draft => if (restart.global_draft) |draft| {
+            app.global_settings.adopt(draft);
+            syncSimpleMode(app);
+            app.syncPanels();
+        },
         .destroy_hotkey_manager => {
             const manager = app.rebuilt.hotkey_manager orelse return;
             restart.is_recording_hotkey = manager.is_dialog_suspended;
@@ -87,6 +93,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             app.store.deinit();
             app.store = store;
             restart.pending.* = null;
+            syncSimpleMode(app);
             // At once, as a kept set's caches borrow from the store just freed.
             if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();
@@ -157,6 +164,17 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             };
             slog.debug("Updated timer interval to {} ms", .{new_interval});
         },
+    }
+}
+
+/// Copies Simple Mode into the running profile; turning it on drops the cycle exclusions and check marks it can neither show nor undo.
+fn syncSimpleMode(app: *App) void {
+    const is_simple_mode = app.global_settings.simple_mode;
+    app.store.setSimpleMode(is_simple_mode);
+    if (!is_simple_mode) return;
+    for ([_]*exclusions.Exclusions{ &app.persistent.exclusions, &app.persistent.check_marks }) |marks| {
+        for (marks.names.items) |name| app.persistent.roster.bumpByName(name);
+        marks.clear();
     }
 }
 

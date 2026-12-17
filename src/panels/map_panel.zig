@@ -140,7 +140,7 @@ pub const MapPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const MapPanel, config: *const config_mod.Config) bool {
-        return config.map_panel.show;
+        return config.allowsPanels() and config.map_panel.show;
     }
 
     /// For panel_lifecycle.

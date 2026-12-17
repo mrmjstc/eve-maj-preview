@@ -13,6 +13,10 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
 pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
+    if (!commands.live().allowsClientMarks()) {
+        slog.debug("Ignoring exclusion toggle in Simple Mode", .{});
+        return;
+    }
     const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
@@ -55,6 +59,10 @@ pub fn clearLoggedOut(commands: *const Commands, name_changes: []const scout.Nam
 }
 
 pub fn toggleCheckMark(commands: *const Commands, source: WindowId) void {
+    if (!commands.live().allowsClientMarks()) {
+        slog.debug("Ignoring check mark toggle in Simple Mode", .{});
+        return;
+    }
     const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
