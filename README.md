@@ -13,7 +13,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-blue)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
-![EVE-Maj Preview screenshot](http://i.mjst.cc/TAizsQmmus.png)
+<img src="https://mrmjstc.github.io/eve-maj-preview/img/settings-overview.png" alt="The settings window's Overview: a setup checklist, hotkey groups and a switch for each feature" width="49%"> <img src="https://mrmjstc.github.io/eve-maj-preview/img/settings-appearance.png" alt="The settings window's Appearance tab, with a live thumbnail preview" width="49%">
 ![EVE-Maj Preview thumbnails](http://i.mjst.cc/LCWl7iyvbE.gif)
 
 A *very* lightweight Windows and Linux tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
