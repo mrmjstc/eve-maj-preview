@@ -28,6 +28,7 @@
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
 - Map Panel kill ripples animate, rather than freezing as a ring
 - Settings window stays above thumbnails and panels with Always on Top on
+- Recording a hotkey stops when the settings window loses focus, rather than keeping hotkeys, Win and Alt+Tab off
 - Blank thumbnails take up a character's unique colour when it logs in
 - Blank thumbnails no longer flash black when unique character colours are toggled
 - No crash when Windows briefly gives focus to no window

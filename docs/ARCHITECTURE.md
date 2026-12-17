@@ -579,7 +579,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position.
   - Every save goes through `saveChanges`, which refuses while `plan.conflicts` finds hotkey conflicts.
   - Anything that replaces documents or touches the app is posted as a `knots_command` event and runs between frames.
-- `platform/dialog_window.zig` (`DialogWindow`): the OS's side of the window. It routes input to the host first: the close, move end and timers as `WindowEvent`s, and a hotkey field's recording as `key_capture.CaptureInput`s, which keep the key details recording needs (Windows' fake Shift before Shift+Numpad).
+- `platform/dialog_window.zig` (`DialogWindow`): the OS's side of the window. It routes input to the host first: the close, move end, focus loss and timers as `WindowEvent`s, and a hotkey field's recording as `key_capture.CaptureInput`s, which keep the key details recording needs (Windows' fake Shift before Shift+Numpad).
   - On Windows it subclasses knots' window.
   - On X11 it's knots' `Config.event_filter`, and the window's timers run on the main loop. Its place is saved as it closes, as X11 says nothing when a move ends.
 - State has three owners, and no dialog file keeps globals but `g_host`:
@@ -606,7 +606,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `whats_new.zig`: the changelog sections an update brought (`docs/CHANGELOG.md`, built in), shown the first time the window opens after it.
   - `setup.zig`: the guided setup the Overview opens. It edits a draft of its own and writes it to the settings only on Finish.
   - `status.zig`: the footer's status line.
-- `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
+- `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, cancelling it if the window loses focus, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
 - `tools/`:
   - `region_select.zig`: a full-screen overlay for drawing a thumbnail space. Its window is `platform/region_window.zig`'s `RegionWindow`: a layered popup on Windows, an ARGB override-redirect window holding the keyboard on X11. Its math is in `region_math.zig`.
   - `ultra_potato.zig`: patches EVE's graphics YAML, and keeps dated backups of it to restore.

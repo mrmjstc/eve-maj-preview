@@ -78,7 +78,7 @@ pub const Recorder = struct {
     session: *session_mod.Session,
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
-    /// Called once a capture arrives from outside a frame, so the window redraws to apply it.
+    /// Called when a recording changes outside a frame, so the window redraws to show it.
     on_capture: *const fn () void,
     recording: ?Recording = null,
     /// Combos bound more than once, found by beginFrame; borrows from that frame's arena, so only that frame may read it.
@@ -243,6 +243,14 @@ pub const Recorder = struct {
     pub fn onHookCapture(self: *Recorder, combo: u32) void {
         const recording = if (self.recording) |*active| active else return;
         if (recording.captured == null) self.capture(vk.extractVk(combo), vk.extractModifiers(combo));
+    }
+
+    /// Cancels a recording, since it suspends every hotkey and the hook swallows keys system-wide; a combo already captured is still applied.
+    pub fn onFocusLost(self: *Recorder) void {
+        const recording = self.recording orelse return;
+        if (recording.captured != null) return;
+        self.stopRecording();
+        self.redraw();
     }
 
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.

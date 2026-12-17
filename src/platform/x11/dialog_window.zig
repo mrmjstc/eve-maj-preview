@@ -181,6 +181,11 @@ pub const DialogWindow = struct {
             return false;
         }
         const route = self.route;
+        // Left for knots too, which tracks its own focus.
+        if (x_event.type == xlib.FocusOut) {
+            _ = route.handle(route.context, .{ .event = .focus_lost });
+            return false;
+        }
         if (x_event.type == xlib.ClientMessage) {
             const connection = connection_mod.current() orelse return false;
             const message = &x_event.xclient;

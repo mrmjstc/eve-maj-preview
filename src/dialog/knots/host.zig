@@ -593,7 +593,9 @@ pub const Host = struct {
                 },
                 else => {},
             },
-            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .set_cursor, .caption_double_click => {},
+            // Passed on, so knots also sees the focus go.
+            .focus_lost => if (self.window) |window| window.hotkey.onFocusLost(),
+            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .resized, .paint, .set_cursor, .caption_double_click => {},
         }
         return false;
     }
