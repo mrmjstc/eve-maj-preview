@@ -374,7 +374,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. |
 | `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Also set from the header's ⋯ menu. |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the active client and any alerts. |
-| `groupBySystem` | bool | `false` | | Rows under a heading per system, the biggest first. Also set from the header's ⋯ menu. |
+| `groupBySystem` | bool | `false` | | Rows under a heading per system, systems in the order of their first row. Also set from the header's ⋯ menu. |
 | `lockPosition` | bool | `false` | | The header no longer drags the list. Also set from the header's ⋯ menu. |
 | `rememberPosition` | bool | `true` | | |
 | `alwaysOnTop` | bool | `true` | | Keep the list above other windows, game clients included. Also the header's pin. |
