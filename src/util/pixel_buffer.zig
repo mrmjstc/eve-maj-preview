@@ -1,4 +1,4 @@
-//! Drawing rects, lines, circles and text coverage in a raw 0xAARRGGBB pixel buffer; no I/O.
+//! Drawing rects, lines, circles, masks and text coverage in a raw 0xAARRGGBB pixel buffer; no I/O.
 const std = @import("std");
 const geometry = @import("geometry.zig");
 const color_mod = @import("color.zig");
@@ -7,6 +7,10 @@ const Rect = geometry.Rect;
 
 /// A Mask's steps to the pixel, which caps how deep it can tell apart at about 16 pixels.
 const MASK_DEPTH_STEPS: f32 = 16;
+/// Where fillMask paints a pixel half covered; fillHoles takes a pixel this deep or more as the shape's.
+const EDGE_STEPS: f32 = MASK_DEPTH_STEPS / 2;
+/// The squares fillHoles floods in, a sixteenth of the work of flooding pixels.
+const HOLE_BLOCK = 4;
 
 pub const Corner = enum { top_left, top_right, bottom_left, bottom_right };
 
@@ -119,6 +123,54 @@ pub const Mask = struct {
         }
     }
 
+    /// Fills every gap the shape closes round, such as a ring of gates' middle; the shape's bands must be over 3 * HOLE_BLOCK pixels wide.
+    pub fn fillHoles(self: *Mask, allocator: std.mem.Allocator) !void {
+        if (self.isEmpty()) return;
+        const grid: BlockGrid = .init(self);
+        const reached = try allocator.alloc(bool, grid.columns * grid.rows);
+        defer allocator.free(reached);
+        @memset(reached, false);
+        var pending: std.ArrayList(GridPoint) = .empty;
+        defer pending.deinit(allocator);
+        // The ring's corner is always outside, and the ring joins up all that is.
+        reached[0] = true;
+        try pending.append(allocator, .{ .column = 0, .row = 0 });
+        while (pending.pop()) |block| {
+            for (std.enums.values(Side)) |side| {
+                const next = stepped(block, side, grid.columns, grid.rows) orelse continue;
+                const index = next.row * grid.columns + next.column;
+                if (reached[index] or grid.isInside(next)) continue;
+                reached[index] = true;
+                try pending.append(allocator, next);
+            }
+        }
+        for (1..grid.rows - 1) |row| {
+            for (1..grid.columns - 1) |column| {
+                const hole: GridPoint = .{ .column = column, .row = row };
+                if (reached[row * grid.columns + column] or grid.isInside(hole)) continue;
+                self.fillBlock(&grid, hole);
+                // The shape's soft edge toward the hole lies in the blocks round it.
+                for (row - 1..row + 2) |near_row| {
+                    for (column - 1..column + 2) |near_column| {
+                        const near: GridPoint = .{ .column = near_column, .row = near_row };
+                        if (grid.isInside(near)) self.fillBlock(&grid, near);
+                    }
+                }
+            }
+        }
+    }
+
+    fn fillBlock(self: *Mask, grid: *const BlockGrid, block: GridPoint) void {
+        const left = (grid.left + @as(i32, @intCast(block.column))) * HOLE_BLOCK;
+        const top = (grid.top + @as(i32, @intCast(block.row))) * HOLE_BLOCK;
+        const span: RowSpan = .{ .start = clampedTo(left, self.width), .end = clampedTo(left + HOLE_BLOCK, self.width) };
+        if (span.end <= span.start) return;
+        for (clampedTo(top, self.height)..clampedTo(top + HOLE_BLOCK, self.height)) |pixel_y| {
+            @memset(self.depth[pixel_y * self.width + span.start .. pixel_y * self.width + span.end], 255);
+            self.includeRow(pixel_y, span);
+        }
+    }
+
     fn includeRow(self: *Mask, pixel_y: usize, span: RowSpan) void {
         const row = &self.row_spans[pixel_y];
         row.* = if (row.end == 0) span else .{ .start = @min(row.start, span.start), .end = @max(row.end, span.end) };
@@ -143,6 +195,49 @@ pub const Mask = struct {
 
 /// The line down a band's middle.
 const BandLine = struct { start_x: f32, start_y: f32, delta_x: f32, delta_y: f32 };
+
+/// A step from one block of a BlockGrid to the next.
+const Side = enum { top, right, bottom, left };
+
+/// A block of a BlockGrid, counted from its corner.
+const GridPoint = struct { column: usize, row: usize };
+
+/// A mask's touched pixels in HOLE_BLOCK squares, and a ring of untouched ones round them, so all that's outside the shape joins up.
+const BlockGrid = struct {
+    /// Borrowed.
+    mask: *const Mask,
+    /// The ring's column and row, in blocks from the mask's corner; -1 where the shape reaches its side.
+    left: i32,
+    top: i32,
+    /// Across and down, the ring included.
+    columns: usize,
+    rows: usize,
+
+    /// `mask` must not be empty.
+    fn init(mask: *const Mask) BlockGrid {
+        var leftmost = mask.right;
+        for (mask.row_spans[mask.top..mask.bottom]) |row| {
+            if (row.end > 0) leftmost = @min(leftmost, row.start);
+        }
+        const first_column = leftmost / HOLE_BLOCK;
+        const first_row = mask.top / HOLE_BLOCK;
+        return .{
+            .mask = mask,
+            .left = @as(i32, @intCast(first_column)) - 1,
+            .top = @as(i32, @intCast(first_row)) - 1,
+            .columns = (mask.right - 1) / HOLE_BLOCK - first_column + 3,
+            .rows = (mask.bottom - 1) / HOLE_BLOCK - first_row + 3,
+        };
+    }
+
+    /// By the pixel at its middle; off the mask is outside.
+    fn isInside(self: *const BlockGrid, block: GridPoint) bool {
+        const x = (self.left + @as(i32, @intCast(block.column))) * HOLE_BLOCK + HOLE_BLOCK / 2;
+        const y = (self.top + @as(i32, @intCast(block.row))) * HOLE_BLOCK + HOLE_BLOCK / 2;
+        if (x < 0 or y < 0 or x >= @as(i32, @intCast(self.mask.width)) or y >= @as(i32, @intCast(self.mask.height))) return false;
+        return @as(f32, @floatFromInt(self.mask.depth[@as(usize, @intCast(y)) * self.mask.width + @as(usize, @intCast(x))])) >= EDGE_STEPS;
+    }
+};
 
 /// Pixels `start` up to `end` of a row.
 const RowSpan = struct {
@@ -365,6 +460,24 @@ pub fn outlineMask(canvas: Canvas, mask: *const Mask, thickness: f32, argb: u32)
     }
 }
 
+/// Diagonal stripes every `spacing` pixels, through `origin` so they move with what's under them; `mask` is the canvas's size.
+pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width: usize, origin: geometry.Point, argb: u32) void {
+    if (mask.isEmpty() or spacing == 0) return;
+    const period_pixels: i32 = @intCast(spacing);
+    const stripe_pixels: i32 = @intCast(stripe_width);
+    for (mask.top..mask.bottom) |pixel_y| {
+        const row = mask.row_spans[pixel_y];
+        for (row.start..row.end) |pixel_x| {
+            const steps = mask.depth[pixel_y * mask.width + pixel_x];
+            if (steps == 0) continue;
+            const diagonal = @as(i32, @intCast(pixel_x + pixel_y)) - origin.x - origin.y;
+            if (@mod(diagonal, period_pixels) >= stripe_pixels) continue;
+            const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
+            blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, @min(depth, 1));
+        }
+    }
+}
+
 /// `coverage` is rows `width` wide of 0 for none up to 255 for all of `argb`, its corner at `left` and `top`; clipped to the canvas.
 pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, width: i32, argb: u32) void {
     for (coverage, 0..) |value, index| {
@@ -468,6 +581,16 @@ fn framedPixel(content: u32, border: u32, content_weight: f32, border_weight: f3
         out |= channel << shift;
     }
     return out;
+}
+
+/// The next of `columns` x `rows` over to `side`; null past them.
+fn stepped(from: GridPoint, side: Side, columns: usize, rows: usize) ?GridPoint {
+    return switch (side) {
+        .top => if (from.row == 0) null else .{ .column = from.column, .row = from.row - 1 },
+        .bottom => if (from.row + 1 >= rows) null else .{ .column = from.column, .row = from.row + 1 },
+        .left => if (from.column == 0) null else .{ .column = from.column - 1, .row = from.row },
+        .right => if (from.column + 1 >= columns) null else .{ .column = from.column + 1, .row = from.row },
+    };
 }
 
 fn clampedTo(value: i32, limit: usize) usize {
@@ -741,6 +864,37 @@ test "outlineMask marks the edge, leaves the middle, and skips where the canvas 
     mask.addDisc(0, 7, 5);
     outlineMask(canvas, &mask, 1, 0xFFFFFFFF);
     try testing.expectEqual(0xFF000000, buffer[7 * 15]);
+}
+
+test "fillHoles fills a frame's middle and leaves its outside and its outer soft edge" {
+    var mask: Mask = try .init(testing.allocator, 120, 100);
+    defer mask.deinit();
+    mask.addBand(20, 15, 100, 15, 8);
+    mask.addBand(100, 15, 100, 85, 8);
+    mask.addBand(100, 85, 20, 85, 8);
+    mask.addBand(20, 85, 20, 15, 8);
+    const outer_fringe = mask.depth[50 * 120 + 108];
+    try testing.expect(outer_fringe > 0 and outer_fringe < MASK_DEPTH_STEPS);
+    try mask.fillHoles(testing.allocator);
+    try testing.expectEqual(255, mask.depth[50 * 120 + 60]);
+    try testing.expectEqual(255, mask.depth[50 * 120 + 92]);
+    try testing.expectEqual(0, mask.depth[50 * 120 + 5]);
+    try testing.expectEqual(outer_fringe, mask.depth[50 * 120 + 108]);
+    mask.clear();
+    for (mask.depth) |depth| try testing.expectEqual(0, depth);
+}
+
+test "hatchMask stripes the shape diagonally, through its origin, and leaves the rest" {
+    var mask: Mask = try .init(testing.allocator, 12, 12);
+    defer mask.deinit();
+    mask.addBand(2, 6, 10, 6, 4);
+    var buffer: [12 * 12]u32 = @splat(0xFF000000);
+    const canvas: Canvas = .{ .pixels = &buffer, .width = 12, .height = 12 };
+    hatchMask(canvas, &mask, 4, 1, .{ .x = 1, .y = 0 }, 0xFFFFFFFF);
+    try testing.expectEqual(0xFFFFFFFF, buffer[6 * 12 + 3]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[5 * 12 + 4]);
+    try testing.expectEqual(0xFF000000, buffer[6 * 12 + 4]);
+    try testing.expectEqual(0xFF000000, buffer[0]);
 }
 
 test "drawRoundedFrame borders the buffer and clears outside its corners" {

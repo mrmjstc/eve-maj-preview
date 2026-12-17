@@ -29,6 +29,7 @@ const stats_mod = @import("../../map/stats.zig");
 const activity_mod = @import("../../map/activity.zig");
 const storms_mod = @import("../../map/storms.zig");
 const incursions_mod = @import("../../map/incursions.zig");
+const campaigns_mod = @import("../../map/campaigns.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
 const evestars = @import("../../map/evestars.zig");
@@ -47,6 +48,8 @@ const Writer = panel_chrome.Writer;
 const Rect = geometry.Rect;
 const AvoidList = evestars.AvoidList;
 const Kills = zkill.Kills;
+const Campaigns = campaigns_mod.Campaigns;
+const ConstellationIndex = universe.ConstellationIndex;
 const LabelSprites = label_sprites_mod.LabelSprites;
 const FixedText = fixed_text.FixedText;
 const Incursions = incursions_mod.Incursions;
@@ -110,7 +113,7 @@ pub const Painter = struct {
     menu: ?popups.OpenMenu,
     /// The window's; draws the names on the map.
     label_sprites: *LabelSprites,
-    /// The window's; shapes the storms, incursions and routes, kept between frames.
+    /// The window's; shapes the storms, incursions, sov timer zones and routes, kept between frames.
     mask: *?pixel_buffer.Mask,
 
     /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
@@ -540,6 +543,7 @@ pub const Painter = struct {
         const storms = scene.shownStorms(self.config);
         const incursions = scene.shownIncursions(self.config);
         self.drawAreas(allocator, canvas, scene, scale);
+        self.drawSovZones(allocator, canvas, scene, scale);
         self.drawRoutes(allocator, canvas, scene, scale);
         const focus_node_index: ?NodeIndex = if (self.state.focus_system) |system| layout.nodeOf(system) else null;
         for (layout.edges[0..layout.edge_count]) |edge| {
@@ -661,6 +665,48 @@ pub const Painter = struct {
                 look.drawAreaCore(canvas, mask, look.INCURSION);
             }
         }
+    }
+
+    /// A striped zone over each sov timer's constellation here, as its command nodes can spawn in any of its systems.
+    fn drawSovZones(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
+        const campaigns = scene.shownCampaigns(self.config) orelse return;
+        var contested_buffer: [campaigns_mod.MAX_CAMPAIGNS]campaigns_mod.Contested = undefined;
+        const contested = campaigns.contestedConstellations(scene.now_seconds, &contested_buffer);
+        if (contested.len == 0) return;
+        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+            slog.warn("Failed to draw sov timer zones: {}", .{err});
+            return;
+        };
+        const layout = &self.state.layout;
+        const radius = look.zoneRadius(scale);
+        const lit = self.hoveredTimerConstellation(campaigns);
+        const origin: geometry.Point = .{ .x = @intFromFloat(layout.view.pan_x), .y = @intFromFloat(layout.view.pan_y) };
+        for (contested) |zone| {
+            var systems: universe.SystemSet = .empty;
+            for (layout.nodes[0..layout.node_count]) |node| {
+                if (universe.systemInfo(node.system).constellation == zone.constellation) systems.set(node.system.toInt());
+            }
+            if (systems.count() == 0) continue;
+            self.fillMaskWith(mask, &systems, radius);
+            mask.fillHoles(allocator) catch |err| {
+                slog.warn("Failed to fill a sov timer zone: {}", .{err});
+                return;
+            };
+            look.drawZone(canvas, mask, .{ .has_started = zone.has_started, .is_lit = lit == zone.constellation }, origin);
+        }
+    }
+
+    /// The constellation of the sov timer whose row or system is under the cursor.
+    fn hoveredTimerConstellation(self: *const Painter, campaigns: *const Campaigns) ?ConstellationIndex {
+        const hover = self.state.hover;
+        const system = if (hover == .timer_row)
+            (self.state.timerEntryAt(hover.timer_row) orelse return null).system
+        else if (hover == .node)
+            self.state.layout.nodes[hover.node.toInt()].system
+        else
+            return null;
+        if (campaigns.soonestIn(system) == null) return null;
+        return universe.systemInfo(system).constellation;
     }
 
     /// Each planned route as a band along its gates here, the others faint under the one hovered in the card, or else the fastest.

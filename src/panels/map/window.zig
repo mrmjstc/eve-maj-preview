@@ -79,7 +79,7 @@ pub const MapPanelWindow = struct {
     label_font: text.CachedFont = .{},
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
-    /// The Painter's mask, made the first frame with a storm, incursion or route.
+    /// The Painter's mask, made the first frame with a storm, incursion, sov timer or route.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
     title_font: text.CachedFont = .{},

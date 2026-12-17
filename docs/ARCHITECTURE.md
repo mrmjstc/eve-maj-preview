@@ -326,7 +326,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 
 ### Panels and shared chrome
 
-- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage).
+- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage, and masks of discs and bands, filled, outlined or striped).
 - `platform/panel_window.zig` (`PanelWindow`): the window shared by the client list, the History, Intel and Map panels, and their ⋯ menus.
   - **Facade:** holds what both OSes share (the allocator, the fonts and the last frame's signature) and builds `beginFrame` on each backend's `sizeFrame`. Shared code reaches the window only through its methods (`clientSize`, `font`, `ownWindow`).
   - **Input:** `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. `shownBounds` lists the other shown panels for snapping to them.

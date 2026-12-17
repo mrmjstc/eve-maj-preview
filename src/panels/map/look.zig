@@ -111,6 +111,19 @@ const AREA_ALPHA: u8 = 30;
 const AREA_CORE_ALPHA: u8 = 46;
 const AREA_RIM_ALPHA: u8 = 170;
 const AREA_RIM_THICKNESS = 2;
+/// Round a sov timer zone's systems and gates, before the marker scale; wider than an area's, so it encloses them.
+const ZONE_RADIUS: f32 = 26;
+/// Between a zone's stripes, which set it apart from an area's flat tint.
+const ZONE_HATCH_SPACING = 8;
+const ZONE_HATCH_WIDTH = 2;
+const ZONE_HATCH_ALPHA: u8 = 45;
+const ZONE_RUNNING_HATCH_ALPHA: u8 = 75;
+/// The zone of the timer hovered, in its card or on the map.
+const ZONE_LIT_HATCH_ALPHA: u8 = 120;
+const ZONE_RIM_ALPHA: u8 = 150;
+const ZONE_RUNNING_RIM_ALPHA: u8 = 210;
+const ZONE_LIT_RIM_ALPHA: u8 = 255;
+const ZONE_RIM_THICKNESS = 1.5;
 /// How far a planned route's band spreads either side of its gates, before the marker scale.
 const ROUTE_RADIUS: f32 = 5;
 const ROUTE_ALPHA: u8 = 55;
@@ -257,6 +270,14 @@ pub const Ripple = struct {
     /// Before the marker scale.
     radius: f32,
     alpha: u8,
+};
+
+/// How a sov timer's constellation zone is drawn.
+pub const Zone = struct {
+    /// True once any of its timers has.
+    has_started: bool,
+    /// Its timer is hovered, in the card or on the map.
+    is_lit: bool,
 };
 
 /// The zoom controls stack in the bottom right, top to bottom, with the always on top pin alone above them.
@@ -748,6 +769,18 @@ pub fn drawArea(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, sha
 
 pub fn drawAreaCore(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, shade: u32) void {
     pixel_buffer.fillMask(canvas, mask, color.withAlpha(shade, AREA_CORE_ALPHA));
+}
+
+pub fn zoneRadius(scale: f32) f32 {
+    return ZONE_RADIUS * scale;
+}
+
+/// Striped inside a solid rim; `origin` is where the map's pan puts its corner, so the stripes move with it.
+pub fn drawZone(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, zone: Zone, origin: geometry.Point) void {
+    const hatch_alpha = if (zone.is_lit) ZONE_LIT_HATCH_ALPHA else if (zone.has_started) ZONE_RUNNING_HATCH_ALPHA else ZONE_HATCH_ALPHA;
+    const rim_alpha = if (zone.is_lit) ZONE_LIT_RIM_ALPHA else if (zone.has_started) ZONE_RUNNING_RIM_ALPHA else ZONE_RIM_ALPHA;
+    pixel_buffer.hatchMask(canvas, mask, ZONE_HATCH_SPACING, ZONE_HATCH_WIDTH, origin, color.withAlpha(SOV_TIMER, hatch_alpha));
+    pixel_buffer.outlineMask(canvas, mask, ZONE_RIM_THICKNESS, color.withAlpha(SOV_TIMER, rim_alpha));
 }
 
 /// Dots that move with the map, so a drag shows even over an empty stretch.

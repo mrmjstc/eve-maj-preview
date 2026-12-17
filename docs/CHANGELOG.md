@@ -10,6 +10,7 @@
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
 - Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
 - Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
+- Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
 
 ### Changed
 - Web requests and updates use https only, redirects included
