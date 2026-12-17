@@ -1,9 +1,63 @@
 //! Which gamelog lines raise a notification, and of what type.
 const std = @import("std");
+const activity_lines = @import("../activity/lines.zig");
 const notification = @import("notification.zig");
 const lines = @import("../chatlog/lines.zig");
+const log_strings = @import("../chatlog/log_strings.zig");
+const log_template = @import("../chatlog/log_template.zig");
 
 const Notification = notification.Notification;
+const Pattern = log_template.Pattern;
+
+/// The other client languages' wording for question lines, tried once the English rules find nothing.
+const LOCALIZED_QUESTIONS = [_]LocalizedEvent{
+    .{ .kind = .fleet_invite, .patterns = &log_strings.FLEET_INVITES },
+};
+
+/// The same for notify lines, in order.
+const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
+    .{ .kind = .fleet_follow, .patterns = &log_strings.FLEET_FOLLOWS },
+    .{ .kind = .fleet_regroup, .patterns = &log_strings.FLEET_REGROUPS },
+    .{ .kind = .fleet_disband, .patterns = &log_strings.FLEET_DISBANDS },
+    .{ .kind = .jump_cloning, .patterns = &log_strings.CLONE_JUMPS },
+    .{ .kind = .mining_compression, .patterns = &log_strings.COMPRESSIONS },
+    .{ .kind = .asteroid_depleted, .patterns = &log_strings.ASTEROIDS_DEPLETED },
+    .{ .kind = .cargo_full, .patterns = &log_strings.CARGO_FULL },
+    .{ .kind = .observatory_decloak, .patterns = &log_strings.PULSE_DECLOAKS },
+    .{ .kind = .decloak, .patterns = &log_strings.PROXIMITY_DECLOAKS },
+    .{ .kind = .cloak_failed, .patterns = &log_strings.CLOAK_FAILURES },
+    .{ .kind = .crystal_broke, .patterns = &log_strings.CRYSTALS_BROKEN },
+    .{ .kind = .bomb_launcher_empty, .patterns = &log_strings.LAUNCHERS_EMPTY, .source_contains = "Bomb Launcher" },
+    .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCTS, .state = .started },
+    .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCT_ABORTS, .state = .aborted },
+    .{ .kind = .docking, .patterns = &log_strings.DOCKING_REFUSALS },
+    .{ .kind = .autopilot_reached, .patterns = &log_strings.WAYPOINTS_REACHED },
+    .{ .kind = .autopilot_approaching, .patterns = &log_strings.AUTOPILOT_APPROACHES },
+    .{ .kind = .jump_range, .patterns = &log_strings.JUMP_RANGES },
+    .{ .kind = .warp_bubble, .patterns = &log_strings.WARP_BUBBLES },
+    .{ .kind = .aggression_cant_jump, .patterns = &log_strings.AGGRESSION_JUMPS },
+    .{ .kind = .cloaked_cant_warp, .patterns = &log_strings.CLOAKED_WARPS },
+};
+
+/// The same for combat lines.
+const LOCALIZED_COMBAT = [_]LocalizedEvent{
+    .{ .kind = .warp_scrambled, .patterns = &log_strings.WARP_SCRAMBLES },
+    .{ .kind = .warp_disrupted, .patterns = &log_strings.WARP_DISRUPTIONS },
+    .{ .kind = .ecm_jammed, .patterns = &log_strings.JAMS },
+};
+
+/// The same for untyped lines.
+const LOCALIZED_UNTYPED = [_]LocalizedEvent{
+    .{ .kind = .conversation_invite, .patterns = &log_strings.CONVERSATION_INVITES },
+};
+
+const LocalizedEvent = struct {
+    kind: notification.Kind,
+    patterns: []const Pattern,
+    state: ?notification.State = null,
+    /// The source must name this, which it does in English when the line marks its translation.
+    source_contains: ?[]const u8 = null,
+};
 
 /// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
 pub fn classify(event_text: []const u8) ?Notification {
@@ -75,7 +129,7 @@ fn parseQuestionEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .fleet_invite, .source = textBefore(trimmed, " wants you to join their fleet") };
     }
 
-    return null;
+    return localizedEvent(&LOCALIZED_QUESTIONS, trimmed);
 }
 
 fn parseNotifyEvent(message: []const u8) ?Notification {
@@ -193,7 +247,7 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .conduit_jump };
     }
 
-    return null;
+    return localizedEvent(&LOCALIZED_NOTIFICATIONS, trimmed);
 }
 
 /// Only scrambles, disruptions and jams pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
@@ -223,7 +277,9 @@ fn parseCombatEvent(message: []const u8) ?Notification {
         };
     }
 
-    return null;
+    // Damage starts with its amount and is the busiest line, so it skips the patterns.
+    if (trimmed.len == 0 or std.ascii.isDigit(trimmed[0])) return null;
+    return localizedEvent(&LOCALIZED_COMBAT, trimmed);
 }
 
 fn parseNoneEvent(message: []const u8) ?Notification {
@@ -237,7 +293,20 @@ fn parseNoneEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .conversation_invite, .source = textBefore(trimmed, " is inviting you to a conversation") };
     }
 
-    return genericEvent(trimmed);
+    return localizedEvent(&LOCALIZED_UNTYPED, trimmed) orelse genericEvent(trimmed);
+}
+
+/// A line in another client language, read from the game's own wording.
+fn localizedEvent(events: []const LocalizedEvent, message: []const u8) ?Notification {
+    for (events) |event| {
+        const captures = log_template.matchAny(event.patterns, message) orelse continue;
+        if (event.source_contains) |required| {
+            const source = captures.source orelse continue;
+            if (std.mem.find(u8, source, required) == null) continue;
+        }
+        return .{ .notification_type = event.kind, .state = event.state, .source = captures.source, .target = captures.target };
+    }
+    return null;
 }
 
 const testing = std.testing;
@@ -377,3 +446,46 @@ test "classify reads the conduit destination" {
     try testing.expectEqual(notification.Kind.conduit_jump, conduit.notification_type);
     try testing.expectEqualStrings("Ahbazon", conduit.target.?);
 }
+
+test "classify reads other client languages' alerts" {
+    const cases = [_]struct { []const u8, notification.Kind }{
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Folge Fleet Commander in den Warp", .fleet_follow },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Ihre Flotte wurde aufgelöst", .fleet_disband },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) 你的<localized hint=\"Miner II\">采矿器 II*</localized>完成了操作。舰船的货柜舱满了。", .cargo_full },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) 由于附近的Stargate的影响，你的隐形状态已解除。", .decloak },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Маскировка выключается из-за импульса ловушки Mobile Observatory.", .observatory_decloak },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Pilotage automatique en phase d'approche de la cible", .autopilot_approaching },
+        .{ "[ 2026.09.06 16:13:00 ] (combat) Попытка варп-глушения: источник Some Rat, цель вы!", .warp_scrambled },
+        .{ "[ 2026.09.06 16:13:00 ] (None) Some Pilot lädt Sie zu einem Gespräch ein.", .conversation_invite },
+    };
+    for (cases) |case| {
+        var buffer: [512]u8 = undefined;
+        const stripped = activity_lines.stripHtml(case[0], &buffer);
+        try testing.expectEqual(case[1], classifiedType(stripped).?);
+    }
+}
+
+test "classify reads who and what from another language's alert" {
+    const invite = classify("[ 2026.07.13 01:53:44 ] (question) 示例角色B邀请你加入舰队，是否接受？注意：攻击己方舰队队员是未经统合部批准的行为，警方会对此作出回应，你的安全等级也会降低。").?;
+    try testing.expectEqual(notification.Kind.fleet_invite, invite.notification_type);
+    try testing.expectEqualStrings("示例角色B", invite.source.?);
+
+    const jammed = classify("[ 2026.11.27 06:01:52 ] (combat) Sie wurden gestört von Kitsune [U4D] Some Pilot - Magnetometric ECM II").?;
+    try testing.expectEqualStrings("Kitsune [U4D] Some Pilot", jammed.source.?);
+    try testing.expectEqualStrings("Magnetometric ECM II", jammed.target.?);
+
+    const started = classify("[ 2026.09.06 16:13:00 ] (notify) あなたの Rifter は 120秒 後に自爆します").?;
+    try testing.expectEqual(notification.Kind.self_destruct, started.notification_type);
+    try testing.expectEqual(notification.State.started, started.state.?);
+}
+
+test "classify only takes another language's empty launcher for a bomb launcher" {
+    try testing.expectEqual(notification.Kind.bomb_launcher_empty, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II ist die Munition ausgegangen").?);
+    try testing.expect(classify("[ 2026.09.06 16:13:00 ] (notify) Heavy Missile Launcher II ist die Munition ausgegangen") == null);
+}
+
+test "classify leaves another language's damage and unknown lines alone" {
+    try testing.expect(classify("[ 2026.07.13 02:06:45 ] (combat) 2 对 Some Pilot - Civilian Gatling Railgun - 命中") == null);
+    try testing.expect(classify("[ 2026.07.13 02:06:45 ] (notify) 一条未知的消息") == null);
+}
+

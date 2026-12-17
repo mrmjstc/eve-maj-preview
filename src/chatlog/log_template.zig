@@ -2,8 +2,12 @@
 const std = @import("std");
 const system_names = @import("../map/system_names.zig");
 
-const HINT_OPEN = "<localized hint=\"";
+/// How the game marks a translated name with its English one: `<localized hint="Jita">吉他*</localized>`.
+pub const HINT_OPEN = "<localized hint=\"";
 const LOCALIZED_MARK = "*";
+const FULL_WIDTH_STOP = "。";
+/// The bytes of the separators a client may group an amount's digits with: comma, full stop, and the UTF-8 of no-break spaces.
+const AMOUNT_SEPARATORS = ",. \xc2\xa0\xe2\x80\xaf";
 
 /// A localized sentence split around the one placeholder wanted; the others match anything.
 pub const Template = struct {
@@ -29,6 +33,74 @@ pub const Template = struct {
     }
 };
 
+/// What a pattern's placeholder holds; `.other` matches anything and is dropped.
+pub const Slot = enum { source, target, amount, other };
+
+/// The text a pattern's placeholders matched, trimmed; each borrows from the matched text.
+pub const Captures = struct {
+    source: ?[]const u8 = null,
+    target: ?[]const u8 = null,
+    /// Only digits and thousands separators.
+    amount: ?[]const u8 = null,
+};
+
+/// A localized sentence without its markup, split at its placeholders; it matches from the start of a line, which may go on after it.
+pub const Pattern = struct {
+    /// The fixed text around the placeholders, one more than `slots`.
+    literals: []const []const u8,
+    slots: []const Slot,
+
+    pub const MAX_SLOTS = 6;
+
+    /// Tries each place a short separator occurs, so a name holding it can't end the match early.
+    pub fn match(self: *const Pattern, text: []const u8) ?Captures {
+        std.debug.assert(self.literals.len == self.slots.len + 1 and self.slots.len <= MAX_SLOTS);
+        const line = std.mem.trim(u8, text, " \t\r\n");
+        if (!std.mem.startsWith(u8, line, self.literals[0])) return null;
+        if (self.slots.len == 0) return .{};
+        var spans: [MAX_SLOTS]Span = undefined;
+        if (!self.matchSlot(line, self.literals[0].len, 0, &spans)) return null;
+
+        var captures: Captures = .{};
+        var previous: ?Slot = null;
+        for (self.slots, spans[0..self.slots.len]) |slot, span| {
+            defer previous = slot;
+            const field = switch (slot) {
+                .source => &captures.source,
+                .target => &captures.target,
+                .amount => &captures.amount,
+                .other => continue,
+            };
+            // Two placeholders side by side, like a quantity and an item, make one capture.
+            if (previous == slot and field.* != null) {
+                const start = @intFromPtr(field.*.?.ptr) - @intFromPtr(line.ptr);
+                field.* = trimmedCapture(line[start..span.end]);
+            } else if (field.* == null) {
+                field.* = trimmedCapture(line[span.start..span.end]);
+            }
+        }
+        return captures;
+    }
+
+    fn matchSlot(self: *const Pattern, line: []const u8, start: usize, slot_index: usize, spans: *[MAX_SLOTS]Span) bool {
+        const literal = self.literals[slot_index + 1];
+        const is_last = slot_index + 1 == self.slots.len;
+        if (is_last and literal.len == 0) {
+            spans[slot_index] = .{ .start = start, .end = line.len };
+            return fits(self.slots[slot_index], line[start..]);
+        }
+        var search = start;
+        while (std.mem.findPos(u8, line, search, literal)) |end| : (search = end + 1) {
+            spans[slot_index] = .{ .start = start, .end = end };
+            if (!fits(self.slots[slot_index], line[start..end])) continue;
+            if (is_last or self.matchSlot(line, end + literal.len, slot_index + 1, spans)) return true;
+        }
+        return false;
+    }
+
+    const Span = struct { start: usize, end: usize };
+};
+
 /// English, from a `<localized hint="Jita">吉他*</localized>` mark or a bare translated name; borrows from `name` or the static table.
 pub fn resolveSystemName(name: []const u8) []const u8 {
     const untagged = withoutEdgeTags(name);
@@ -48,6 +120,34 @@ pub fn captureAny(templates: []const Template, text: []const u8) ?[]const u8 {
         if (template.capture(text)) |captured| return captured;
     }
     return null;
+}
+
+/// The first of `patterns` that matches `text`.
+pub fn matchAny(patterns: []const Pattern, text: []const u8) ?Captures {
+    for (patterns) |*pattern| {
+        if (pattern.match(text)) |captures| return captures;
+    }
+    return null;
+}
+
+/// An amount must be a number; the other slots may be anything.
+fn fits(slot: Slot, text: []const u8) bool {
+    if (slot != .amount) return true;
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (trimmed.len == 0 or !std.ascii.isDigit(trimmed[0])) return false;
+    for (trimmed) |byte| {
+        if (!std.ascii.isDigit(byte) and std.mem.findScalar(u8, AMOUNT_SEPARATORS, byte) == null) return false;
+    }
+    return true;
+}
+
+/// Null when empty; drops a sentence's closing full stop.
+fn trimmedCapture(text: []const u8) ?[]const u8 {
+    var trimmed = std.mem.trim(u8, text, " \t");
+    trimmed = std.mem.trimEnd(u8, trimmed, ".");
+    if (std.mem.endsWith(u8, trimmed, FULL_WIDTH_STOP)) trimmed = trimmed[0 .. trimmed.len - FULL_WIDTH_STOP.len];
+    trimmed = std.mem.trim(u8, trimmed, " \t");
+    return if (trimmed.len == 0) null else trimmed;
 }
 
 /// Drops markup such as `<b>` or `</localized>` around a name, keeping a leading hint mark.
@@ -100,4 +200,45 @@ test "resolveSystemName drops other markup around a name" {
     try testing.expectEqualStrings("Jita", resolveSystemName("<b>吉他*</b>"));
     try testing.expectEqualStrings("Jita", resolveSystemName("<color=0xffffffff>吉他*"));
     try testing.expectEqualStrings("Jita", resolveSystemName("<color=0xffffffff><localized hint=\"Jita\">吉他*</localized></color>"));
+}
+
+test "a pattern captures each role and ignores other placeholders" {
+    const jam: Pattern = .{ .literals = &.{ "Sie wurden gestört von ", " - ", "" }, .slots = &.{ .source, .target } };
+    const captures = jam.match("Sie wurden gestört von Kitsune [U4D] Some Pilot - Magnetometric ECM II").?;
+    try testing.expectEqualStrings("Kitsune [U4D] Some Pilot", captures.source.?);
+    try testing.expectEqualStrings("Magnetometric ECM II", captures.target.?);
+    const aborted: Pattern = .{ .literals = &.{ "Вы отменили самоликвидацию вашего корабля через ", "." }, .slots = &.{.other} };
+    try testing.expectEqual(Captures{}, aborted.match("Вы отменили самоликвидацию вашего корабля через 1 минуту.").?);
+}
+
+test "a pattern joins side-by-side placeholders of one role but keeps the first of two apart" {
+    const compression: Pattern = .{ .literals = &.{ "Erfolgreich ", " zu ", " ", " komprimiert." }, .slots = &.{ .source, .target, .target } };
+    const compressed = compression.match("Erfolgreich Veldspar zu 10 Compressed Veldspar komprimiert.").?;
+    try testing.expectEqualStrings("Veldspar", compressed.source.?);
+    try testing.expectEqualStrings("10 Compressed Veldspar", compressed.target.?);
+    const crystal: Pattern = .{ .literals = &.{ "", "所装配的", "被毁，", "自动关闭。" }, .slots = &.{ .source, .target, .source } };
+    const broke = crystal.match("Modulated Strip Miner II所装配的Veldspar Mining Crystal II被毁，Modulated Strip Miner II自动关闭。").?;
+    try testing.expectEqualStrings("Modulated Strip Miner II", broke.source.?);
+    try testing.expectEqualStrings("Veldspar Mining Crystal II", broke.target.?);
+}
+
+test "a pattern tries later separators until its amount is a number" {
+    const korean: Pattern = .{ .literals = &.{ "", " ", "유닛 채굴" }, .slots = &.{ .source, .amount } };
+    const mined = korean.match("Dark Glitter 1,052유닛 채굴").?;
+    try testing.expectEqualStrings("Dark Glitter", mined.source.?);
+    try testing.expectEqualStrings("1,052", mined.amount.?);
+    try testing.expectEqual(null, korean.match("Dark Glitter many유닛 채굴"));
+}
+
+test "a pattern needs its start, lets the line go on, and drops a closing full stop" {
+    const follow: Pattern = .{ .literals = &.{ "Folge ", " in den Warp" }, .slots = &.{.source} };
+    try testing.expectEqualStrings("Fleet Commander", follow.match("Folge Fleet Commander in den Warp.").?.source.?);
+    try testing.expectEqual(null, follow.match("Ich folge Fleet Commander in den Warp"));
+    const invite: Pattern = .{ .literals = &.{ "", "邀请你加入舰队，是否接受？" }, .slots = &.{.source} };
+    try testing.expectEqualStrings("Some Pilot", invite.match("Some Pilot邀请你加入舰队，是否接受？注意：攻击己方舰队队员是未经统合部批准的行为。").?.source.?);
+    const regroup: Pattern = .{ .literals = &.{ "Перегруппировка к ", "" }, .slots = &.{.source} };
+    try testing.expectEqualStrings("Fleet Commander", regroup.match("Перегруппировка к Fleet Commander。").?.source.?);
+    const disband: Pattern = .{ .literals = &.{"Ihre Flotte wurde aufgelöst"}, .slots = &.{} };
+    try testing.expect(disband.match("Ihre Flotte wurde aufgelöst") != null);
+    try testing.expectEqual(null, disband.match("Ihre Flotte"));
 }

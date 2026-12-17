@@ -9,7 +9,7 @@
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
 - Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
-- Non-English EVE clients: system tracking, jumps and log discovery in every game language
+- Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
 
 ### Changed
 - Web requests and updates use https only, redirects included

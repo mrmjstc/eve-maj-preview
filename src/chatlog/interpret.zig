@@ -295,7 +295,7 @@ pub const Interpreter = struct {
         const stripped_text = activity_lines.stripHtml(event_text, &stripped_buffer);
 
         if (self.combat_tracker) |tracker| {
-            if (activity_lines.parseCombatLine(stripped_text)) |parsed| {
+            if (activity_lines.parseCombatLine(stripped_text, activity_lines.amountColor(event_text))) |parsed| {
                 // Filtered weapons still count toward DPS but mustn't retrigger Taking Damage.
                 const counts_for_alert = !activity_lines.isWeaponExcluded(parsed.weapon, self.damage_alert_excluded_weapons);
                 const hit: tracker_mod.CombatWindow.Hit = .{
