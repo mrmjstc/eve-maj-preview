@@ -5,7 +5,7 @@
 ### Added
 - Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
-- Linux version, with a per-user install script
+- Linux version, with a per-user install script or a one-line curl install that asks where to put it
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
 - Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
