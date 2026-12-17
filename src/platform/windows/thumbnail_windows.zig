@@ -143,9 +143,14 @@ pub const Pair = struct {
     }
 
     /// Kept in the picture's GWLP_USERDATA for its WM_ERASEBKGND, plus one so that 0 means none and the class's black brush paints it.
-    pub fn repaint(self: *const Pair, color: u32) void {
+    pub fn setBackground(self: *const Pair, color: u32) void {
         _ = win32.SetWindowLongPtrA(self.picture, win32.GWLP_USERDATA, @as(isize, color) + 1);
+    }
+
+    pub fn repaint(self: *const Pair, color: u32) void {
+        self.setBackground(color);
         _ = win32.InvalidateRect(self.picture, null, win32.TRUE);
+        _ = win32.UpdateWindow(self.picture);
     }
 
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
@@ -282,7 +287,7 @@ fn overlayProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
     return event_decoder.handledResult(event);
 }
 
-/// The colour repaint kept; false when there's none, as on the hover zoom's picture.
+/// The colour setBackground kept; false when there's none, as on the hover zoom's picture.
 fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     const stored = win32.GetWindowLongPtrA(hwnd, win32.GWLP_USERDATA);
     if (stored == 0) return false;

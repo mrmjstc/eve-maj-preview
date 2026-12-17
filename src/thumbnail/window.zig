@@ -75,7 +75,7 @@ pub const ThumbnailWindow = struct {
         const has_blank_color_changed = blank_color != self.cached_blank_color;
         self.cached_blank_color = blank_color;
         // Painted only when the window is, so a login, which takes up the character's own colour, would keep the old fill.
-        if (has_blank_color_changed and self.live_preview == null) self.windows.repaint(self.backgroundColor());
+        if (has_blank_color_changed and self.live_preview == null) self.windows.repaint(self.cached_blank_color);
     }
 
     /// Takes ownership of `new_text`; drops the render cache that borrows the old string before freeing it.
@@ -159,18 +159,21 @@ pub const ThumbnailWindow = struct {
         self.setThumbnailRect(size);
     }
 
-    /// Starts or stops the live preview to match cached_shows_live_preview, and repaints the fill under it.
+    /// Starts or stops the live preview to match cached_shows_live_preview.
     pub fn applyLivePreview(self: *ThumbnailWindow) !void {
-        defer self.windows.repaint(self.backgroundColor());
         if (!self.cached_shows_live_preview) return self.dropLivePreview();
         if (self.live_preview != null) return;
 
         const size = self.windows.clientSize() orelse return error.GetClientRectFailed;
         self.live_preview = try .start(self.windows.picture(), self.source_window, size);
+        // Black from the next repaint, not now, so the fill shows until the preview's first frame.
+        self.windows.setBackground(0);
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
         const preview = self.live_preview orelse return;
+        // Under the preview first, so black never shows between it going and the fill being painted.
+        self.windows.repaint(self.cached_blank_color);
         preview.stop();
         self.live_preview = null;
     }
@@ -179,11 +182,6 @@ pub const ThumbnailWindow = struct {
     pub fn presentOverlay(self: *const ThumbnailWindow) void {
         const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
         self.windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
-    }
-
-    /// The blank fill, or black under a live preview, where it only shows before the preview's first frame.
-    pub fn backgroundColor(self: *const ThumbnailWindow) u32 {
-        return if (self.live_preview == null) self.cached_blank_color else 0;
     }
 
     fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {

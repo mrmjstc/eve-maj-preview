@@ -13,11 +13,11 @@ const MonitorId = monitor_id.MonitorId;
 const OwnWindow = window_id.OwnWindow;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Point = geometry.Point;
+const Size = geometry.Size;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
 pub const NativeEvent = live_preview.NativeEvent;
-const Size = geometry.Size;
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows/thumbnail_windows.zig"),
@@ -139,7 +139,12 @@ pub const Pair = struct {
         self.impl.setClickThrough(is_click_through);
     }
 
-    /// The picture's background from now on, `color` where no live preview covers it.
+    /// The picture's background from its next repaint, `color` where no live preview covers it; what's drawn stays.
+    pub fn setBackground(self: *const Pair, color: u32) void {
+        self.impl.setBackground(color);
+    }
+
+    /// Sets the background and paints it at once, before anything drawn after this call.
     pub fn repaint(self: *const Pair, color: u32) void {
         self.impl.repaint(color);
     }

@@ -147,10 +147,15 @@ pub const Pair = struct {
         popup_window.setClickThrough(connection, self.overlay.window, is_click_through);
     }
 
-    /// The server paints `color` itself, so a blank thumbnail needs no drawing of its own; black under a live preview.
-    pub fn repaint(self: *const Pair, color: u32) void {
+    /// The server paints `color` itself, so a blank thumbnail needs no drawing of its own.
+    pub fn setBackground(self: *const Pair, color: u32) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XSetWindowBackground(connection.display, self.picture, color & 0x00FF_FFFF);
+    }
+
+    pub fn repaint(self: *const Pair, color: u32) void {
+        self.setBackground(color);
+        const connection = connection_mod.current() orelse return;
         _ = xlib.XClearArea(connection.display, self.picture, 0, 0, 0, 0, 1);
     }
 
