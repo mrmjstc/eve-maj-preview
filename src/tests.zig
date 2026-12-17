@@ -16,6 +16,7 @@ test {
     _ = @import("chatlog/interpret.zig");
     _ = @import("chatlog/lines.zig");
     _ = @import("chatlog/log_choice.zig");
+    _ = @import("chatlog/log_template.zig");
     _ = @import("chatlog/queue.zig");
     _ = @import("chatlog/routing.zig");
     _ = @import("chatlog/tail_math.zig");
@@ -101,6 +102,7 @@ test {
     _ = @import("map/stats.zig");
     _ = @import("map/storms.zig");
     _ = @import("map/system_links.zig");
+    _ = @import("map/system_names.zig");
     _ = @import("map/universe.zig");
     _ = @import("map/wormholes.zig");
     _ = @import("map/zkill.zig");

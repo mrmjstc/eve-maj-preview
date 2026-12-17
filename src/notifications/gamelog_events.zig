@@ -230,9 +230,7 @@ fn parseNoneEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
     // The chatlog interpreter reads jumps as system changes.
-    if (std.mem.startsWith(u8, trimmed, "Jumping from")) {
-        return null;
-    }
+    if (lines.jumpDestination(trimmed) != null) return null;
 
     // "<a href...>NAME</a> is inviting you to a conversation"
     if (std.mem.find(u8, trimmed, "is inviting you to a conversation") != null) {
@@ -315,6 +313,8 @@ test "classify reads fleet and conversation invites" {
 test "classify skips hints and jumps, and keeps untagged lines as generic" {
     try testing.expect(classify("[ 2026.09.06 23:07:39 ] (hint) Attempting to join a channel") == null);
     try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ") == null);
+    try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) Springe von Jita nach Perimeter") == null);
+    try testing.expect(classify("[ 2026.09.05 01:16:08 ] (None) 从<localized hint=\"Jita\">吉他*</localized>跳到<localized hint=\"Perimeter\">彼尔米特*</localized>") == null);
 
     const generic = classify("[ 2026.09.05 01:16:08 ] Session changed...").?;
     try testing.expectEqual(notification.Kind.generic, generic.notification_type);

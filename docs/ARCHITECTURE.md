@@ -394,6 +394,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | File(s) | Role |
 |---|---|
 | `universe.zig` | Reads the embedded map, `universe.bin`: every system, gate and region. `tools/build_universe.py` rebuilds it from CCP's static data after a game update changes the map. |
+| `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
 | `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions side by side; gates between regions curve around systems in the way. Also places exits and portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end), applies zoom and pan, and places labels. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
 | `markers.zig` | The marks both the Map Panel and the thumbnails' connection map draw, so they look the same: system markers, rings, gate colours, exits and intel halos. |
@@ -505,13 +506,14 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - **Main side:** the two threads talk only through the queues in `chatlog/queue.zig`. `update()` queues add, remove and resolve-ID commands; `drain()` returns `Findings`, which `chatlog/delivery.zig`'s `deliver` routes to `Roster`, `Intel`, `Notifier` and `Scout`, which App passes in as `Targets`. The monitor never touches them.
 - **Finding and reading logs:**
   - `chatlog/discovery.zig` (`LogFinder`): finds a character's newest chatlog and gamelog, and its other chat channels' logs, among possibly tens of thousands of files.
-    - By cached ID it matches file names (`*_<id>.txt`); without one it reads the `Listener:` headers of the newest 64 files. Which files win is `log_choice.zig`'s (pure, tested).
+    - By cached ID it matches file names (`*_<id>.txt`); without one it reads the listener in the headers of the newest 64 files. Which files win is `log_choice.zig`'s (pure, tested).
     - It lists folders through `platform/matching_files.zig`: Windows filters by the pattern itself; Linux lists the folder and matches it with `util/glob.zig`.
     - It notices new logs through `platform/folder_watch.zig`: a change notification on Windows; inotify on Linux, which also watches the parent folder, as a folder holding an open log reports no deletion of its own.
   - `chatlog/log_folders.zig`: off Windows, where EVE's Wine prefix is a guess until a client runs, points a log folder that doesn't exist at a running client's. It returns a settings draft, which App adopts through a restart once the configuration window is closed.
   - `chatlog/character_ids.zig` (`CharacterIds`): each character's EVE ID, learned from log file names and cached in `data/character_ids.json` so later lookups skip reading headers.
   - `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle. `tail_math.zig` (pure, tested) paces the polls, tells an append from a rewrite, and lays out the backward scan for the current system.
   - `chatlog/utf16.zig`, `lines.zig` (pure): decoding and parsing of system changes, jumps, undocks, file names and headers.
+  - `chatlog/log_strings.zig` (generated) and `log_template.zig` (pure): EVE's log wording in all eight client languages, from the game's localization tables. `tools/build_log_strings.py` regenerates it from a local EVE install.
 - **Interpreting (worker thread):**
   - `chatlog/interpret.zig` (`Interpreter`, worker only): each line to system changes, chat alerts, intel sightings, game events and tracker entries. It holds the alert rules, weapon filter, trackers and where each client is; the monitor sets them while the worker is stopped.
   - `chatlog/alert_rules.zig` (pure, tested): which chat lines raise an alert, plus duplicate suppression and cooldowns.
