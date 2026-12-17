@@ -158,7 +158,7 @@ pub const Painter = struct {
             .activity = self.spannedActivity(scene, self.config.map_panel.metric),
         };
         shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
-        const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .has_eve_stars = self.has_eve_stars, .menu = self.menu };
+        const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .menu = self.menu };
         shown_popups.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
         tooltips.drawNotice(bitmap, writer, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
     }
@@ -305,8 +305,8 @@ pub const Painter = struct {
         var totals: [universe.REGION_COUNT]u32 = @splat(0);
         var peak: u32 = 0;
         if (self.shownTraffic(scene, metric)) |traffic| {
-            for (traffic, 0..) |system_stats, index| {
-                totals[universe.systemInfo(.fromInt(index)).region.toInt()] += metric_segments.metricValue(metric, system_stats);
+            for (traffic, 0..) |system_stats, system_index| {
+                totals[universe.systemInfo(.fromInt(system_index)).region.toInt()] += metric_segments.metricValue(metric, system_stats);
             }
             peak = std.mem.max(u32, &totals);
         }
@@ -323,14 +323,14 @@ pub const Painter = struct {
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => {},
             }
         }
-        for (overview.bubbles, totals, 0..) |bubble, total, index| {
-            const region: RegionIndex = .fromInt(index);
+        for (overview.bubbles, totals, 0..) |bubble, total, region_index| {
+            const region: RegionIndex = .fromInt(region_index);
             const metric_color = switch (metric) {
-                .sovereignty => ranks.colorOf(region_holders[index]),
-                .faction_warfare => if (region_occupiers[index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[index]),
+                .sovereignty => ranks.colorOf(region_holders[region_index]),
+                .faction_warfare => if (region_occupiers[region_index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region_index]),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
-            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[index]) else metric_color;
+            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region_index]) else metric_color;
             look.drawMarker(canvas, bubble.x, bubble.y, bubble.radius, bubble_color);
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             // A picked region's ring is heavier than a hover's, so the picks stay visible while pointing elsewhere.
@@ -359,8 +359,8 @@ pub const Painter = struct {
     /// A region with a client in it stands out, as the likely pick.
     fn drawOverviewLabels(self: *const Painter, writer: *Writer, label_font: Font) void {
         writer.select(label_font);
-        for (self.state.overview.bubbles, 0..) |bubble, index| {
-            const region: RegionIndex = .fromInt(index);
+        for (self.state.overview.bubbles, 0..) |bubble, region_index| {
+            const region: RegionIndex = .fromInt(region_index);
             const label = bubble.label orelse continue;
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             const label_color = if (self.state.marks.countIn(region) > 0) self.config.listActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) list_look.NAME else look.LABEL;
@@ -472,8 +472,8 @@ pub const Painter = struct {
             for (placed) |item| claims.add(layout_mod.chipBox(item.label orelse continue));
         }
         for (layout.region_labels[0..layout.regions.count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
-        for (self.state.marks.slice(), 0..) |mark, index| {
-            if (!self.state.marks.leadsSystem(index)) continue;
+        for (self.state.marks.slice(), 0..) |mark, mark_index| {
+            if (!self.state.marks.leadsSystem(mark_index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
             const node = layout.nodes[node_index.toInt()];
             const label = text_mod.clientTagText(mark.character_name, self.state.marks.countAt(mark.system) - 1);
@@ -513,8 +513,8 @@ pub const Painter = struct {
     /// The colour of the client whose tag names the selected system, else FOCUS.
     fn focusRingColor(self: *const Painter) u32 {
         const system = self.state.focus_system orelse return markers.FOCUS;
-        for (self.state.marks.slice(), 0..) |mark, index| {
-            if (mark.system == system and self.state.marks.leadsSystem(index)) return self.markColor(mark);
+        for (self.state.marks.slice(), 0..) |mark, mark_index| {
+            if (mark.system == system and self.state.marks.leadsSystem(mark_index)) return self.markColor(mark);
         }
         return markers.FOCUS;
     }
@@ -556,8 +556,8 @@ pub const Painter = struct {
             const points = layout.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
         }
-        for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
-            const is_hovered = self.state.isHovered(.exit, .fromInt(index));
+        for (layout.exits[0..layout.exit_count], 0..) |exit, exit_index| {
+            const is_hovered = self.state.isHovered(.exit, .fromInt(exit_index));
             markers.drawExit(canvas, layout.nodes[exit.from_index.toInt()], exit, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         if (scene.shownBridges(self.config, self.has_eve_stars)) |bridges| {
@@ -567,19 +567,19 @@ pub const Painter = struct {
                 look.drawBridge(canvas, layout, from_index, to_index, look.ANSIBLEX);
             }
         }
-        for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
-            look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.state.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
+        for (layout.portals[0..layout.portal_count], 0..) |portal, portal_index| {
+            look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.state.isHovered(.portal, .fromInt(portal_index))) look.EDGE_HOVER else portalColor(portal.target));
         }
         if (self.state.focusNode()) |node| look.drawFocusMark(canvas, node.x, node.y, self.focusRadius(paint, node.system));
 
         const focus_ring_color = self.focusRingColor();
-        for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
             const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[node.system.toInt()]) else 0;
             const radius = look.markerRadius(value, paint.peak) * scale;
             const ring_radius = radius + markers.RING_GAP;
             const is_focus = self.state.focus_system == node.system;
             look.drawMarker(canvas, node.x, node.y, radius, if (self.state.isOutOfRange(node.system)) look.OUT_OF_RANGE else paint.markerColor(node.system, value));
-            const is_hovered = if (hovered_node) |hovered| hovered.toInt() == index else false;
+            const is_hovered = if (hovered_node) |hovered| hovered.toInt() == node_index else false;
             if (is_focus) {
                 pixel_buffer.drawRing(canvas, node.x, node.y, ring_radius, look.FOCUS_RING_THICKNESS, focus_ring_color);
             } else if (is_hovered) {
@@ -591,8 +591,8 @@ pub const Painter = struct {
         for (self.state.marks.slice()) |mark| {
             // The selected system's ring takes the client's colour instead, as a second ring there lands on its border.
             if (self.state.focus_system == mark.system) continue;
-            const index = layout.nodeOf(mark.system) orelse continue;
-            const node = layout.nodes[index.toInt()];
+            const node_index = layout.nodeOf(mark.system) orelse continue;
+            const node = layout.nodes[node_index.toInt()];
             pixel_buffer.drawRing(canvas, node.x, node.y, self.markRingRadius(), markers.RING_THICKNESS, self.markColor(mark));
         }
         if (self.state.reach) |*reach| {
@@ -600,18 +600,18 @@ pub const Painter = struct {
                 if (reach.includes(node.system)) look.drawRangeMark(canvas, node.x, node.y, scale);
             }
             // Outside a client's ring, as the origin is often where one sits.
-            if (layout.nodeOf(reach.origin)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
+            if (layout.nodeOf(reach.origin)) |node_index| pixel_buffer.drawRing(canvas, layout.nodes[node_index.toInt()].x, layout.nodes[node_index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
         }
         // Outside a client's ring and the jump range's origin, as Turnur is the hub itself.
         if (scene.shownWormholes(self.config) != null) {
             if (universe.findSystemById(wormholes.TURNUR_ID)) |turnur| {
-                if (layout.nodeOf(turnur)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
+                if (layout.nodeOf(turnur)) |node_index| pixel_buffer.drawRing(canvas, layout.nodes[node_index.toInt()].x, layout.nodes[node_index.toInt()].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
             }
         }
         if (scene.shownCampaigns(self.config)) |campaigns| {
             for (campaigns.slice()) |*campaign| {
-                const index = layout.nodeOf(campaign.system) orelse continue;
-                const node = layout.nodes[index.toInt()];
+                const node_index = layout.nodeOf(campaign.system) orelse continue;
+                const node = layout.nodes[node_index.toInt()];
                 look.drawTimerMark(canvas, node.x, node.y, scale, campaign.hasStarted(scene.now_seconds));
             }
         }
@@ -624,8 +624,8 @@ pub const Painter = struct {
         const layout = &self.state.layout;
         const lifetime_seconds = self.config.map_panel.killLifetimeSeconds();
         var is_marked: [layout_mod.MAX_NODES]bool = @splat(false);
-        for (0..kills.count) |index| {
-            const kill = kills.fromNewest(index);
+        for (0..kills.count) |kill_index| {
+            const kill = kills.fromNewest(kill_index);
             const node_index = (layout.nodeOf(kill.system) orelse continue).toInt();
             const node = layout.nodes[node_index];
             if (look.rippleAt(now_ms -| kill.seen_ms)) |ripple| look.drawRipple(canvas, node.x, node.y, ripple, scale, look.KILL);
@@ -659,8 +659,8 @@ pub const Painter = struct {
                 self.fillMaskWith(mask, &incursion.infested, radius);
                 look.drawArea(canvas, mask, look.INCURSION);
                 mask.clear();
-                const index = self.state.layout.nodeOf(incursion.staging) orelse continue;
-                const staging = self.state.layout.nodes[index.toInt()];
+                const node_index = self.state.layout.nodeOf(incursion.staging) orelse continue;
+                const staging = self.state.layout.nodes[node_index.toInt()];
                 mask.addDisc(staging.x, staging.y, radius);
                 look.drawAreaCore(canvas, mask, look.INCURSION);
             }
@@ -718,8 +718,8 @@ pub const Painter = struct {
         };
         const radius = look.routeRadius(scale);
         const lit_index = self.state.hoveredRow(.route_row) orelse 0;
-        for (routes.slice(), 0..) |*route, index| {
-            if (index == lit_index) continue;
+        for (routes.slice(), 0..) |*route, route_index| {
+            if (route_index == lit_index) continue;
             self.fillRouteMask(mask, route, radius);
             look.drawRoute(canvas, mask, false);
         }
@@ -786,28 +786,28 @@ pub const Painter = struct {
         const campaigns = scene.shownCampaigns(self.config);
         // Selected for drawName's fallback through the writer.
         writer.select(label_font);
-        for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
             const label = node.label orelse continue;
             const plain_color = if (self.state.isNoteworthy(node.system)) list_look.NAME else look.LABEL;
             const label_color = if (self.state.focus_system == node.system) look.FOCUS_NAME else if (scene.pins.find(node.system, self.config.intel.shrinkMs(), now_ms) != null) list_look.NAME else stormCenterColor(storms, node.system) orelse incursionStagingColor(incursions, node.system) orelse plain_color;
             self.drawName(bitmap, writer, universe.systemName(node.system), label.left, label.top, label_color);
             var suffix_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
             if (self.labelSuffix(node.system, &suffix_buffer)) |suffix| {
-                self.drawName(bitmap, writer, suffix.text, label.left + self.state.label_widths.names[index] + look.LABEL_SUFFIX_GAP, label.top, suffix.color);
+                self.drawName(bitmap, writer, suffix.text, label.left + self.state.label_widths.names[node_index] + look.LABEL_SUFFIX_GAP, label.top, suffix.color);
             }
             const shown_campaigns = campaigns orelse continue;
             const campaign = shown_campaigns.soonestIn(node.system) orelse continue;
             // A timed name's box is two lines tall, the timer on the second.
             self.drawName(bitmap, writer, text_mod.timerText(campaign, scene.now_seconds).slice(), label.left, label.top + @divTrunc(label.height(), 2), look.SOV_TIMER);
         }
-        for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
+        for (layout.exits[0..layout.exit_count], 0..) |exit, exit_index| {
             const label = exit.label orelse continue;
-            const is_hovered = self.state.isHovered(.exit, .fromInt(index));
+            const is_hovered = self.state.isHovered(.exit, .fromInt(exit_index));
             self.drawName(bitmap, writer, text_mod.exitLabel(exit).slice(), label.left, label.top, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
-        for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
+        for (layout.portals[0..layout.portal_count], 0..) |portal, portal_index| {
             const label = portal.label orelse continue;
-            self.drawName(bitmap, writer, text_mod.portalLabel(portal.target), label.left, label.top, if (self.state.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
+            self.drawName(bitmap, writer, text_mod.portalLabel(portal.target), label.left, label.top, if (self.state.isHovered(.portal, .fromInt(portal_index))) look.EDGE_HOVER else portalColor(portal.target));
         }
     }
 

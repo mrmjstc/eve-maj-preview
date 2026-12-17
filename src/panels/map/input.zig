@@ -78,7 +78,7 @@ pub fn handleEvent(window: *MapPanelWindow, context: Context, event: WindowEvent
         },
         .wheel => |wheel| return if (onWheel(window, wheel)) .redraw_paced else .none,
         .right_press => |point| handleRightClick(window, context, point.x, point.y),
-        .text_input => |char| onSearchChar(window, char),
+        .text_input => |character| onSearchCharacter(window, character),
         .key_press => |key| onSearchKey(window, context, key),
         .focus_lost => {
             if (window.state.search == null) return .none;
@@ -138,8 +138,9 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
         if (window.state.search) |*open| open.picked_index = row;
     }
     if (window.state.menu) |*menu| {
-        if (window.state.hoveredRow(.popup_row)) |row| menu.followRow(window.hasEveStars(), row);
-        if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(window.menuContext(context.destinations, menu.system), row);
+        const menu_context = window.menuContext(context.destinations, menu.system);
+        if (window.state.hoveredRow(.popup_row)) |row| menu.followRow(menu_context, row);
+        if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(menu_context, row);
         followMenu(window);
     }
     return true;
@@ -464,7 +465,7 @@ fn pressPopupRow(window: *MapPanelWindow, context: Context, row_index: usize) vo
     if (window.state.region_menu) |region_menu| return pressRegionRow(window, context, region_menu, row_index);
     if (window.state.layers_menu) |*layers_menu| return toggleLayer(window, layers_menu.layerAt(row_index) orelse return);
     const menu = if (window.state.menu) |*open| open else return pickHit(window, context, row_index);
-    const action = menu.pressRow(window.hasEveStars(), row_index);
+    const action = menu.pressRow(window.menuContext(context.destinations, menu.system), row_index);
     followMenu(window);
     runMenuAction(window, context, action);
 }
@@ -526,6 +527,14 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Act
         .send => |index| {
             const options = routeOptions(window.config);
             destinations.send(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
+        },
+        .spread_to_all => {
+            const options = routeOptions(window.config);
+            destinations.spreadToAll(routeRequest(window, &options, now_ms), menu.system);
+        },
+        .spread => |index| {
+            const options = routeOptions(window.config);
+            destinations.spreadGroup(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
         },
     }
 }
@@ -646,9 +655,9 @@ fn endSelecting(window: *MapPanelWindow) void {
 }
 
 /// Shows the hit on the map; a hit list that has since shrunk picks nothing.
-fn pickHit(window: *MapPanelWindow, context: Context, index: usize) void {
+fn pickHit(window: *MapPanelWindow, context: Context, hit_index: usize) void {
     const open = window.state.search orelse return;
-    const hit = open.hitAt(index) orelse return;
+    const hit = open.hitAt(hit_index) orelse return;
     closePopup(window, context, .hand_back);
     switch (hit) {
         .system => |system| window.pingSystem(system),
@@ -656,9 +665,9 @@ fn pickHit(window: *MapPanelWindow, context: Context, index: usize) void {
     }
 }
 
-fn onSearchChar(window: *MapPanelWindow, char: u16) void {
+fn onSearchCharacter(window: *MapPanelWindow, character: u16) void {
     const open = if (window.state.search) |*shown| shown else return;
-    _ = open.typeChar(char);
+    _ = open.typeCharacter(character);
 }
 
 /// Ctrl+F opens the search while it's closed.

@@ -27,7 +27,6 @@ pub const Popups = struct {
     /// Borrowed for one render.
     config: *const config_mod.Config,
     areas: look.Areas,
-    has_eve_stars: bool,
     /// Null while the menu's closed.
     menu: ?OpenMenu,
 
@@ -49,7 +48,7 @@ pub const Popups = struct {
         if (self.state.region_menu) |*region_menu| return region_menu.litRow(self.state.hoveredRow(.popup_row));
         if (self.state.layers_menu != null) return self.state.hoveredRow(.popup_row);
         const open = self.menu orelse return null;
-        return open.menu.litRow(self.has_eve_stars, self.state.hoveredRow(.popup_row));
+        return open.menu.litRow(open.context, self.state.hoveredRow(.popup_row));
     }
 
     pub fn drawPopup(self: *const Popups, bitmap: *const OverlayBitmap, fonts: popup_menu.Fonts, popup: *popup_menu.PopupMenu) void {
@@ -72,7 +71,7 @@ pub const Popups = struct {
             const context = open.context;
             if (menu.branch) |branch| options.submenu = .{
                 .rows = menu.fill(context, .{ .branch = branch }, &submenu_rows),
-                .parent_index = menu_mod.branchRowIndex(context.has_eve_stars, branch),
+                .parent_index = menu_mod.branchRowIndex(context, branch),
                 .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
             };
             if (menu.nested) |nested| {

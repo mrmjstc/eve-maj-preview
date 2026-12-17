@@ -1,7 +1,8 @@
-//! The Map Panel's Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, a planned route, and how each call turned out; main thread only.
+//! The Map Panel's Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, a planned route, a spread over a constellation, and how each call turned out; main thread only.
 const std = @import("std");
 const evestars = @import("../../map/evestars.zig");
 const evestars_feed = @import("../../map/evestars_feed.zig");
+const constellation_split = @import("../../map/constellation_split.zig");
 const universe = @import("../../map/universe.zig");
 const log = @import("../../log.zig");
 
@@ -36,6 +37,43 @@ pub const RouteRequest = struct {
     now_ms: u64,
 };
 
+/// Characters spread over a sov timer's constellation, sent one system at a time, as Eve Stars sets one destination per call.
+const Spread = struct {
+    plan: constellation_split.Plan,
+    /// Copied, as the request's is borrowed for one call.
+    options: evestars.RouteOptions,
+    timer_system: SystemIndex,
+    /// Into plan.legs: the next to send.
+    next_leg_index: usize = 0,
+    /// A leg's send is on its way.
+    is_sending: bool = false,
+    set_count: usize = 0,
+    sent_count: usize = 0,
+    is_missing_ansiblex: bool = false,
+
+    fn constellationName(self: *const Spread) []const u8 {
+        return universe.constellationName(universe.systemInfo(self.timer_system).constellation);
+    }
+
+    fn isDone(self: *const Spread) bool {
+        return self.next_leg_index == self.plan.leg_count;
+    }
+
+    /// Every leg's result in one line, and the Ansiblex warning; only nobody set counts as failing.
+    fn summary(self: *const Spread) Notice {
+        var notice: Notice = .{ .is_failure = self.set_count == 0 };
+        notice.add(.print("{s}: set for {d} of {d} over {d} {s}", .{
+            self.constellationName(),
+            self.set_count,
+            self.sent_count,
+            self.plan.leg_count,
+            if (self.plan.leg_count == 1) "system" else "systems",
+        }));
+        if (self.is_missing_ansiblex) notice.add(evestars.missingAnsiblexText());
+        return notice;
+    }
+};
+
 pub const Destinations = struct {
     feed: evestars_feed.EveStarsFeed = .{},
     targets: evestars.Targets = .{},
@@ -59,6 +97,8 @@ pub const Destinations = struct {
     avoid_read_change_count: u32 = 0,
     /// The ways to the system Show Route was asked for; null while none is shown.
     routes: ?evestars.Routes = null,
+    /// Null while no spread is under way.
+    spread: ?Spread = null,
     /// Raised by anything shown changing, for the render signature.
     revision: u32 = 0,
 
@@ -68,7 +108,7 @@ pub const Destinations = struct {
 
     /// Whether answers or timed changes are still to come.
     pub fn isWaiting(self: *const Destinations) bool {
-        return self.feed.isBusy() or self.notice != null;
+        return self.feed.isBusy() or self.notice != null or self.spread != null;
     }
 
     /// Takes any replies and drops an expired notice.
@@ -131,8 +171,10 @@ pub const Destinations = struct {
             self.revision +%= 1;
         }
         if (self.feed.send.take()) |reply| {
-            switch (reply) {
-                .answer => |notice| self.show(notice, if (notice.is_failure) FAILURE_NOTICE_MS else NOTICE_MS, now_ms),
+            if (self.spread) |*running| {
+                self.takeSpreadReply(running, reply, now_ms);
+            } else switch (reply) {
+                .answer => |outcome| self.showResult(outcome.notice(), now_ms),
                 .failure => |failure| self.showFailure(failure, now_ms),
             }
         }
@@ -140,6 +182,26 @@ pub const Destinations = struct {
             self.notice = null;
             self.revision +%= 1;
         }
+    }
+
+    /// Sends a running spread's next system once the last one has answered.
+    pub fn continueSpread(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+        const running = if (self.spread) |*shown| shown else return;
+        if (running.is_sending or running.isDone()) return;
+        const leg = running.plan.slice()[running.next_leg_index];
+        const system_name = universe.systemName(leg.system);
+        const has_started = self.feed.startSend(allocator, token, universe.systemInfo(leg.system).id, running.plan.characterIds(leg), &running.options) catch |err| blk: {
+            slog.err("Failed to set '{s}' as a destination while spreading over '{s}': {}", .{ system_name, running.constellationName(), err });
+            break :blk false;
+        };
+        if (!has_started) {
+            // Stopped at once, rather than retried every pump against a call that won't start.
+            self.showFailureText(.print("Stopped spreading over {s} before {s}", .{ running.constellationName(), system_name }), now_ms);
+            self.spread = null;
+            return;
+        }
+        running.is_sending = true;
+        running.next_leg_index += 1;
     }
 
     /// Asks for the characters once they're older than `max_age_ms`; the menu shows the newest known until the answer comes.
@@ -224,16 +286,16 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 
-    /// Sets the shown route at `index` for the character called `character_name`, sending an alternative through the system it goes via.
-    pub fn sendRoute(self: *Destinations, request: RouteRequest, index: usize, character_name: []const u8) void {
+    /// Sets the shown route at `route_index` for the character called `character_name`, sending an alternative through the system it goes via.
+    pub fn sendRoute(self: *Destinations, request: RouteRequest, route_index: usize, character_name: []const u8) void {
         const routes = if (self.routes) |*shown| shown else return;
-        if (index >= routes.count) return;
+        if (route_index >= routes.count) return;
         const target = self.characterNamed(character_name) orelse {
             self.showFailureText(.print("{s} isn't online on your Eve Stars account", .{character_name}), request.now_ms);
             return;
         };
         var pinned = request.options.*;
-        pinned.via_id = if (routes.routes[index].via) |via| universe.systemInfo(via).id else null;
+        pinned.via_id = if (routes.routes[route_index].via) |via| universe.systemInfo(via).id else null;
         var pinned_request = request;
         pinned_request.options = &pinned;
         self.send(pinned_request, target, routes.to);
@@ -264,6 +326,37 @@ pub const Destinations = struct {
         self.startSend(request, system, character_ids[0..character_count], .print("Setting {s} for {d} {s}", .{ universe.systemName(system), character_count, if (character_count == 1) "character" else "characters" }));
     }
 
+    /// Spreads every character that can take a route over `timer_system`'s constellation.
+    pub fn spreadToAll(self: *Destinations, request: RouteRequest, timer_system: SystemIndex) void {
+        var characters: [evestars.MAX_TARGETS]constellation_split.Character = undefined;
+        var character_count: usize = 0;
+        for (self.targets.slice()) |*target| {
+            if (!target.isSendableCharacter()) continue;
+            characters[character_count] = .{ .id = target.id, .location = target.location };
+            character_count += 1;
+        }
+        self.startSpread(request, timer_system, characters[0..character_count]);
+    }
+
+    /// Spreads `group`'s characters that can take a route over `timer_system`'s constellation, or says why it can't.
+    pub fn spreadGroup(self: *Destinations, request: RouteRequest, group: *const evestars.Target, timer_system: SystemIndex) void {
+        if (!group.can_send) {
+            self.showFailureText(.print("{s}: {s}", .{ group.name.slice(), group.why.slice() }), request.now_ms);
+            return;
+        }
+        var characters: [evestars.MAX_TARGETS]constellation_split.Character = undefined;
+        var character_count: usize = 0;
+        var members = group.members.iterator(.{});
+        while (members.next()) |index| {
+            if (index >= self.targets.count) continue;
+            const member = &self.targets.items[index];
+            if (!member.isSendableCharacter()) continue;
+            characters[character_count] = .{ .id = member.id, .location = member.location };
+            character_count += 1;
+        }
+        self.startSpread(request, timer_system, characters[0..character_count]);
+    }
+
     pub fn showInfo(self: *Destinations, text: evestars.Text, now_ms: u64) void {
         var notice: Notice = .{};
         notice.add(text);
@@ -276,9 +369,59 @@ pub const Destinations = struct {
         self.show(notice, FAILURE_NOTICE_MS, now_ms);
     }
 
+    /// Sends the first system; continueSpread sends the rest as each answers.
+    fn startSpread(self: *Destinations, request: RouteRequest, timer_system: SystemIndex, characters: []const constellation_split.Character) void {
+        const now_ms = request.now_ms;
+        if (characters.len == 0) {
+            self.showFailureText(.print("No characters can take a route", .{}), now_ms);
+            return;
+        }
+        if (self.isSending()) {
+            self.showFailureText(.print("A destination is still being set: try again shortly", .{}), now_ms);
+            return;
+        }
+        self.spread = .{ .plan = constellation_split.spread(timer_system, characters), .options = request.options.*, .timer_system = timer_system };
+        self.continueSpread(request.allocator, request.token, now_ms);
+        // continueSpread has said why it couldn't start.
+        const running = if (self.spread) |*shown| shown else return;
+        var notice: Notice = .{};
+        notice.add(.print("Spreading {d} {s} over {s}", .{ characters.len, if (characters.len == 1) "character" else "characters", running.constellationName() }));
+        self.show(notice, SENDING_NOTICE_MS, now_ms);
+    }
+
+    /// Counts a spread's leg in, and ends the spread after its last leg or a failed one.
+    fn takeSpreadReply(self: *Destinations, running: *Spread, reply: evestars_feed.Reply(evestars.SendOutcome), now_ms: u64) void {
+        running.is_sending = false;
+        switch (reply) {
+            .answer => |outcome| {
+                running.set_count += outcome.set_count;
+                running.sent_count += outcome.sent_count;
+                running.is_missing_ansiblex = running.is_missing_ansiblex or outcome.is_missing_ansiblex;
+                if (!running.isDone()) return;
+                self.showResult(running.summary(), now_ms);
+            },
+            .failure => |failure| {
+                var notice: Notice = .{ .is_failure = true };
+                notice.add(failure.text);
+                notice.add(.print("Stopped after {d} of {d} systems in {s}", .{ running.next_leg_index - 1, running.plan.leg_count, running.constellationName() }));
+                self.show(notice, FAILURE_NOTICE_MS, now_ms);
+            },
+        }
+        self.spread = null;
+    }
+
+    /// A send or a spread is under way, and a second would race it in the characters' clients.
+    fn isSending(self: *const Destinations) bool {
+        return self.feed.send.isBusy() or self.spread != null;
+    }
+
     /// `sending_text` shows until the reply does.
     fn startSend(self: *Destinations, request: RouteRequest, system: SystemIndex, target_ids: []const u64, sending_text: evestars.Text) void {
         const now_ms = request.now_ms;
+        if (self.spread != null) {
+            self.showFailureText(.print("Characters are still being spread: try again shortly", .{}), now_ms);
+            return;
+        }
         const has_started = self.feed.startSend(request.allocator, request.token, universe.systemInfo(system).id, target_ids, request.options) catch |err| blk: {
             slog.err("Failed to set '{s}' as a destination: {}", .{ universe.systemName(system), err });
             break :blk false;
@@ -298,6 +441,11 @@ pub const Destinations = struct {
             if (target.kind == .character and std.ascii.eqlIgnoreCase(target.name.slice(), name)) return target;
         }
         return null;
+    }
+
+    /// Up for longer when it failed, so it can be read.
+    fn showResult(self: *Destinations, notice: Notice, now_ms: u64) void {
+        self.show(notice, if (notice.is_failure) FAILURE_NOTICE_MS else NOTICE_MS, now_ms);
     }
 
     fn showFailure(self: *Destinations, failure: evestars.Failure, now_ms: u64) void {
@@ -325,6 +473,18 @@ fn deliver(call: anytype, reply: @FieldType(@TypeOf(call.*).Delivery, "reply")) 
 fn avoidingJita() !evestars.AvoidList {
     const empty: evestars.AvoidList = .{};
     return empty.toggled(universe.findSystem("Jita").?);
+}
+
+/// Two legs, with the first already sent, as continueSpread leaves them.
+fn testSpread() Spread {
+    var plan: constellation_split.Plan = .{ .leg_count = 2 };
+    plan.legs[0] = .{ .system = universe.findSystem("Jita").?, .start = 0, .end = 1 };
+    plan.legs[1] = .{ .system = universe.findSystem("Perimeter").?, .start = 1, .end = 2 };
+    return .{ .plan = plan, .options = .{ .preference = .shorter, .uses_ansiblex = false }, .timer_system = universe.findSystem("Jita").?, .next_leg_index = 1, .is_sending = true };
+}
+
+fn testOutcome(set_count: usize) evestars.SendOutcome {
+    return .{ .to_name = .print("Jita", .{}), .set_count = set_count, .sent_count = 1 };
 }
 
 test "an avoid list read with no change since it began replaces the list shown" {
@@ -422,4 +582,52 @@ test "a notice goes once its time is up" {
     try testing.expect(destinations.notice != null);
     destinations.poll(NOTICE_MS);
     try testing.expect(destinations.notice == null);
+}
+
+test "a spread's leg is counted in, and the next waits for continueSpread" {
+    var destinations: Destinations = .{ .spread = testSpread() };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .answer = testOutcome(1) });
+    destinations.poll(0);
+    const running = destinations.spread orelse return error.TestExpectedSpread;
+    try testing.expect(!running.is_sending);
+    try testing.expectEqual(1, running.set_count);
+    try testing.expect(destinations.isWaiting());
+}
+
+test "a spread's last leg sums up every leg in one notice" {
+    var spread = testSpread();
+    spread.next_leg_index = 2;
+    spread.set_count = 1;
+    spread.sent_count = 1;
+    var destinations: Destinations = .{ .spread = spread };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .answer = testOutcome(0) });
+    destinations.poll(0);
+    try testing.expect(destinations.spread == null);
+    const notice = destinations.notice orelse return error.TestExpectedNotice;
+    try testing.expect(!notice.is_failure);
+    try testing.expectEqualStrings("Kimotoro: set for 1 of 2 over 2 systems", notice.line(0));
+}
+
+test "a failed leg stops the spread and says how far it got" {
+    var destinations: Destinations = .{ .spread = testSpread() };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .failure = evestars.Failure.unreachedService() });
+    destinations.poll(0);
+    try testing.expect(destinations.spread == null);
+    const notice = destinations.notice orelse return error.TestExpectedNotice;
+    try testing.expect(notice.is_failure);
+    try testing.expectEqualStrings("Stopped after 0 of 2 systems in Kimotoro", notice.line(1));
+}
+
+test "a send is refused while a spread is under way" {
+    var destinations: Destinations = .{ .spread = testSpread() };
+    defer destinations.deinit();
+    const options: evestars.RouteOptions = .{ .preference = .shorter, .uses_ansiblex = false };
+    const target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
+    destinations.send(.{ .allocator = testing.allocator, .token = "", .options = &options, .now_ms = 0 }, &target, universe.findSystem("Amarr").?);
+    const notice = destinations.notice orelse return error.TestExpectedNotice;
+    try testing.expect(notice.is_failure);
+    try testing.expect(!destinations.feed.send.isBusy());
 }

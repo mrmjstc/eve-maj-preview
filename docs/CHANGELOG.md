@@ -11,6 +11,7 @@
 - Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
 - Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
 - Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
+- Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
 
 ### Changed
 - Web requests and updates use https only, redirects included

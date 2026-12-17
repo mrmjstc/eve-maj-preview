@@ -12,7 +12,7 @@ const SEND_TIMEOUT_MS: c_int = 120_000;
 
 pub const EveStarsFeed = struct {
     characters: Call(evestars.Targets, evestars.parseTargets) = .{},
-    send: Call(evestars.Notice, evestars.parseSend) = .{},
+    send: Call(evestars.SendOutcome, evestars.parseSend) = .{},
     bridges: Call(evestars.Bridges, evestars.parseBridges) = .{},
     avoid: Call(evestars.AvoidList, evestars.parseAvoid) = .{},
     /// Apart from `avoid`, so a change isn't refused while the list is being read.

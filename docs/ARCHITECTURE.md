@@ -384,7 +384,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region. |
 | `pinned_list.zig` | *(pure, tested)* The Pinned card's list, from the profile's pinned system IDs, in the order pinned. |
 | `timer_list.zig` | *(pure, tested)* The sov timer card's list, soonest first. |
-| `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, and how each call turned out. That avoid list is the only one; profiles don't keep one. |
+| `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, a spread over a constellation (one send per system, one after another), and how each call turned out. That avoid list is the only one; profiles don't keep one. |
 | `traffic.zig` | Owns the Eve Stars activity feed for the panel: keeps the latest kill and jump totals for each span, and fills in the NPC delta's missing hour (see **NPC delta** under [Map data and feeds](#map-data-and-feeds-map)). |
 
 ### Map data and feeds (`map/`)
@@ -409,6 +409,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `nearest.zig` | Which positions are nearest a system by gate jumps, ties kept. Used by the chatlog worker's intel routing and the Intel Panel's "N jumps from X", each with its own range and filter. |
 | `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel, `Notifier` and the thumbnails' connection map. |
 | `evestars.zig` + `evestars_feed.zig` | The Eve Stars route API: sends, route plans, the Ansiblex list and the saved avoid list. |
+| `constellation_split.zig` | Which system of a sov timer's constellation each character is sent to, for Spread Over Constellation. |
 | `activity.zig` + `activity_feed.zig` | Eve Stars' per-system kills and jumps, totalled over the span picked in the panel (ESI only gives the last hour), and its NPC kills for the last two single hours. |
 | `system_links.zig` | A system's Dotlan, zKillboard and Eve Stars pages. |
 

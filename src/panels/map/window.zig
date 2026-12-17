@@ -489,6 +489,7 @@ pub const MapPanelWindow = struct {
         return .{
             .has_eve_stars = self.hasEveStars(),
             .targets = &destinations.targets,
+            .has_timer = self.state.showsTimerAt(system),
             .is_loading = destinations.feed.characters.isBusy(),
             .has_reach = self.state.reach != null,
             .is_pinned = pinned_list.isPinned(map_settings.pinned_system_ids.items, system),
@@ -603,11 +604,11 @@ pub const MapPanelWindow = struct {
         return hasher.final();
     }
 
-    /// The label width of the node at `index` in `layout`, with its security once zoomed in enough; a sov timer goes on the line below.
-    fn labelWidthAt(self: *const MapPanelWindow, index: usize, has_timer: bool) i32 {
+    /// The label width of the node at `node_index` in `layout`, with its security once zoomed in enough; a sov timer goes on the line below.
+    fn labelWidthAt(self: *const MapPanelWindow, node_index: usize, has_timer: bool) i32 {
         const widths = &self.state.label_widths;
-        var width = widths.names[index];
-        if (look.showsSecurityLabel(self.state.layout.view.zoom)) width += look.LABEL_SUFFIX_GAP + widths.securities[index];
+        var width = widths.names[node_index];
+        if (look.showsSecurityLabel(self.state.layout.view.zoom)) width += look.LABEL_SUFFIX_GAP + widths.securities[node_index];
         return if (has_timer) @max(width, widths.timer) else width;
     }
 

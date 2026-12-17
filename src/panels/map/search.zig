@@ -73,9 +73,9 @@ pub const Search = struct {
         return self.buffer[range.start..range.end];
     }
 
-    /// Whether the query changed: `char` is WM_CHAR's, and names are ASCII, so anything else is ignored, as is what would overrun the box.
-    pub fn typeChar(self: *Search, char: usize) bool {
-        if (char == BACKSPACE) {
+    /// Whether the query changed: `character` is WM_CHAR's, and names are ASCII, so anything else is ignored, as is what would overrun the box.
+    pub fn typeCharacter(self: *Search, character: usize) bool {
+        if (character == BACKSPACE) {
             if (!self.deleteSelection() and self.cursor > 0) {
                 self.anchor = self.cursor - 1;
                 _ = self.deleteSelection();
@@ -83,18 +83,18 @@ pub const Search = struct {
             self.refreshHits();
             return true;
         }
-        if (!isNameChar(char)) return false;
-        const byte: u8 = @intCast(char);
+        if (!isNameCharacter(character)) return false;
+        const byte: u8 = @intCast(character);
         return self.insert(&.{byte});
     }
 
     /// Whether the query changed: `text` replaces the selection, less what names can't hold and what would overrun the box.
     pub fn insert(self: *Search, text: []const u8) bool {
         var changed = self.deleteSelection();
-        for (text) |char| {
-            if (!isNameChar(char) or self.length == self.buffer.len) continue;
+        for (text) |character| {
+            if (!isNameCharacter(character) or self.length == self.buffer.len) continue;
             @memmove(self.buffer[self.cursor + 1 .. self.length + 1], self.buffer[self.cursor..self.length]);
-            self.buffer[self.cursor] = char;
+            self.buffer[self.cursor] = character;
             self.length += 1;
             self.cursor += 1;
             changed = true;
@@ -127,9 +127,9 @@ pub const Search = struct {
         self.placeCursor(self.motionTarget(motion), extent);
     }
 
-    /// `index` past the query is taken as its end.
-    pub fn placeCursor(self: *Search, index: usize, extent: Extent) void {
-        self.cursor = @min(index, self.length);
+    /// `position` past the query is taken as its end.
+    pub fn placeCursor(self: *Search, position: usize, extent: Extent) void {
+        self.cursor = @min(position, self.length);
         switch (extent) {
             .move => self.anchor = self.cursor,
             .extend => {},
@@ -150,9 +150,9 @@ pub const Search = struct {
     }
 
     /// Null past the hits, as a list can shrink under the cursor.
-    pub fn hitAt(self: *const Search, index: usize) ?search.Hit {
+    pub fn hitAt(self: *const Search, hit_index: usize) ?search.Hit {
         const hits = self.hits.slice();
-        return if (index < hits.len) hits[index] else null;
+        return if (hit_index < hits.len) hits[hit_index] else null;
     }
 
     /// The status line is never lit.
@@ -200,22 +200,22 @@ pub const Search = struct {
     /// Words end at spaces alone, so a name like 4-HWWF moves as one.
     fn motionTarget(self: *const Search, motion: Motion) usize {
         const text = self.query();
-        var index = self.cursor;
+        var position = self.cursor;
         switch (motion) {
-            .left => return index -| 1,
-            .right => return @min(index + 1, self.length),
+            .left => return position -| 1,
+            .right => return @min(position + 1, self.length),
             .home => return 0,
             .end => return self.length,
             .word_left => {
-                while (index > 0 and text[index - 1] == ' ') index -= 1;
-                while (index > 0 and text[index - 1] != ' ') index -= 1;
+                while (position > 0 and text[position - 1] == ' ') position -= 1;
+                while (position > 0 and text[position - 1] != ' ') position -= 1;
             },
             .word_right => {
-                while (index < text.len and text[index] != ' ') index += 1;
-                while (index < text.len and text[index] == ' ') index += 1;
+                while (position < text.len and text[position] != ' ') position += 1;
+                while (position < text.len and text[position] == ' ') position += 1;
             },
         }
-        return index;
+        return position;
     }
 };
 
@@ -241,14 +241,14 @@ fn hitLabel(hit: search.Hit) HitLabel {
     };
 }
 
-fn isNameChar(char: usize) bool {
-    return char >= ' ' and char < 0x7F;
+fn isNameCharacter(character: usize) bool {
+    return character >= ' ' and character < 0x7F;
 }
 
 const testing = std.testing;
 
 fn typeText(shown: *Search, text: []const u8) void {
-    for (text) |char| _ = shown.typeChar(char);
+    for (text) |character| _ = shown.typeCharacter(character);
 }
 
 test "typing finds what starts with the query, and Backspace takes a letter off" {
@@ -256,22 +256,22 @@ test "typing finds what starts with the query, and Backspace takes a letter off"
     typeText(&shown, "Jit");
     try testing.expectEqualStrings("Jit", shown.query());
     try testing.expect(shown.hits.count > 0);
-    try testing.expect(shown.typeChar(BACKSPACE));
+    try testing.expect(shown.typeCharacter(BACKSPACE));
     try testing.expectEqualStrings("Ji", shown.query());
 }
 
 test "Backspace on an empty query leaves it empty" {
     var shown: Search = .{};
-    try testing.expect(shown.typeChar(BACKSPACE));
+    try testing.expect(shown.typeCharacter(BACKSPACE));
     try testing.expectEqual(0, shown.length);
 }
 
 test "characters names can't hold are ignored, as is typing past the box" {
     var shown: Search = .{};
-    try testing.expect(!shown.typeChar(0x0D));
-    try testing.expect(!shown.typeChar(0xE9));
-    for (0..search.MAX_QUERY_LENGTH) |_| _ = shown.typeChar('a');
-    try testing.expect(!shown.typeChar('a'));
+    try testing.expect(!shown.typeCharacter(0x0D));
+    try testing.expect(!shown.typeCharacter(0xE9));
+    for (0..search.MAX_QUERY_LENGTH) |_| _ = shown.typeCharacter('a');
+    try testing.expect(!shown.typeCharacter('a'));
     try testing.expectEqual(search.MAX_QUERY_LENGTH, shown.length);
 }
 
@@ -283,7 +283,7 @@ test "typing replaces the selection, and Backspace deletes it whole" {
     typeText(&shown, "Ji");
     try testing.expectEqualStrings("Ji", shown.query());
     shown.move(.home, .extend);
-    _ = shown.typeChar(BACKSPACE);
+    _ = shown.typeCharacter(BACKSPACE);
     try testing.expectEqualStrings("", shown.query());
 }
 
@@ -339,7 +339,7 @@ test "the picked result stays among the hits, and typing goes back to the first"
     try testing.expectEqual(0, shown.picked_index);
     for (0..search.MAX_HITS + 2) |_| shown.pickNext();
     try testing.expectEqual(shown.hits.count - 1, shown.picked_index);
-    _ = shown.typeChar('m');
+    _ = shown.typeCharacter('m');
     try testing.expectEqual(0, shown.picked_index);
 }
 

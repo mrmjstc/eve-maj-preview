@@ -297,6 +297,14 @@ pub const MapState = struct {
         return self.timer_entries[row_index];
     }
 
+    /// Whether the sov timer card lists `system`, as it does every timer the map shows.
+    pub fn showsTimerAt(self: *const MapState, system: SystemIndex) bool {
+        for (self.timer_entries[0..self.timer_entry_count]) |entry| {
+            if (entry.system == system) return true;
+        }
+        return false;
+    }
+
     /// Null with nothing selected.
     pub fn focusNode(self: *const MapState) ?layout_mod.Node {
         const system = self.focus_system orelse return null;
@@ -494,4 +502,13 @@ test "showing other regions drops the selection, the pick and the zoom" {
     try testing.expectEqual(null, state.focus_system);
     try testing.expect(!state.is_picking_region);
     try testing.expect(state.layout.view.isFitted());
+}
+
+test "showsTimerAt finds only the systems the sov timer card lists" {
+    var state = forgeState();
+    const jita = universe.findSystem("Jita").?;
+    state.timer_entries[0] = .{ .index = 0, .system = jita };
+    state.timer_entry_count = 1;
+    try testing.expect(state.showsTimerAt(jita));
+    try testing.expect(!state.showsTimerAt(universe.findSystem("Amarr").?));
 }

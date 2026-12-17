@@ -86,6 +86,7 @@ test {
     _ = @import("map/activity.zig");
     _ = @import("map/campaigns.zig");
     _ = @import("map/connections.zig");
+    _ = @import("map/constellation_split.zig");
     _ = @import("map/evestars.zig");
     _ = @import("map/faction_warfare.zig");
     _ = @import("map/holder_colors.zig");
@@ -139,6 +140,7 @@ test {
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
     _ = @import("performance/plan.zig");
+    _ = @import("platform/atomic_file.zig");
     _ = @import("platform/fonts.zig");
     _ = @import("platform/freetype/font.zig");
     _ = @import("platform/linux/desktop_entry.zig");
@@ -149,14 +151,14 @@ test {
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/virtual_keys.zig");
-    _ = @import("platform/windows/win32.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
-    _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/windows/keyboard_layout.zig");
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
+    _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
     _ = @import("protocol/url.zig");
@@ -169,7 +171,6 @@ test {
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
-    _ = @import("platform/atomic_file.zig");
     _ = @import("util/background.zig");
     _ = @import("util/color.zig");
     _ = @import("util/dirty_rows.zig");
@@ -199,8 +200,8 @@ test {
     if (builtin.os.tag != .windows) {
         _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/http_client.zig");
+        _ = @import("platform/linux/proc.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");
-        _ = @import("platform/linux/proc.zig");
     }
 }

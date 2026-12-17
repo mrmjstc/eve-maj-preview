@@ -235,10 +235,11 @@ pub const MapPanel = struct {
         self.window = null;
     }
 
-    /// Per tick, and on the pump timer: takes Eve Stars' replies, keeps an open menu's list fresh and closes New Eden once Ctrl is let go.
+    /// Per tick, and on the pump timer: Eve Stars' replies and a spread's next send, an open menu's list, and New Eden closing once Ctrl is let go.
     fn pump(self: *MapPanel, allocator: std.mem.Allocator) void {
         const now_ms = clock.Ticks.now().ms;
         self.destinations.poll(now_ms);
+        if (self.global) |settings| self.destinations.continueSpread(allocator, settings.evestars_token, now_ms);
         self.traffic.poll(self.stats);
         const window = if (self.window) |*w| w else return;
         input.finishChoosingRegions(window);
