@@ -18,6 +18,8 @@
 
 A *very* lightweight Windows and Linux tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
+**Website and downloads:** [mrmjstc.github.io/eve-maj-preview](https://mrmjstc.github.io/eve-maj-preview/)
+
 ## What EVE-Maj Preview Isn't
 
 It's **never** going to let you input broadcast, display cropped portions of your eve client, manipulate your eve client in any way or intentionally help you break the EVE Online EULA/TOS. 
