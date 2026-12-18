@@ -16,7 +16,8 @@ $script:PackageItems = @(
     @{ Name = "knots-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "eve-maj-preview-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "sounds"; Source = "." },
-    @{ Name = "README.md"; Source = "." }
+    @{ Name = "README.md"; Source = "." },
+    @{ Name = "PRIVACY.md"; Source = "." }
 )
 
 function Get-RepoRoot { return $script:Root }
