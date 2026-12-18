@@ -152,6 +152,16 @@ See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the full configuration re
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of how the source modules fit together - entry points, the threading model, and the per-tick update flow.
 
+## Code Signing Policy
+
+Only the Windows executable and installer built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, on GitHub's own build machines. Nothing built anywhere else is signed.
+
+Committer, reviewer and approver: [mrmjstc](https://github.com/mrmjstc)
+
+Every change is reviewed before it's merged, and every release is approved by hand before it's signed.
+
+Privacy: the app makes no network requests unless you turn on a feature that needs one. See the [privacy policy](PRIVACY.md) for what each feature contacts and how to turn it off.
+
 ## License
 
 See [LICENSE](LICENSE) file for details.
