@@ -53,7 +53,7 @@ if [ "$(readlink "$bin_dir/$APP_ID" 2>/dev/null)" = "$install_dir/$APP_ID" ]; th
 fi
 # update and the .old program are what the app's updater leaves until the app next starts.
 rm -rf "$install_dir/licenses" "$install_dir/sounds" "$install_dir/update"
-rm -f "$install_dir/$APP_ID" "$install_dir/$APP_ID.old" "$install_dir/README.md" "$install_dir/uninstall.sh"
+rm -f "$install_dir/$APP_ID" "$install_dir/$APP_ID.old" "$install_dir/README.md" "$install_dir/PRIVACY.md" "$install_dir/uninstall.sh"
 if [ "$deletes_settings" = true ]; then
     rm -rf "${settings_dir:?}"
 fi

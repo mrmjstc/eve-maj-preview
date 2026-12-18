@@ -67,6 +67,7 @@ mkdir -p "$install_dir"
 install -m 755 "$source_dir/$APP_ID" "$install_dir/$APP_ID"
 install -m 755 "$source_dir/uninstall.sh" "$install_dir/uninstall.sh"
 install -m 644 "$source_dir/README.md" "$install_dir/README.md"
+install -m 644 "$source_dir/PRIVACY.md" "$install_dir/PRIVACY.md"
 for folder in licenses sounds; do
     rm -rf "${install_dir:?}/${folder:?}"
     cp -R "$source_dir/$folder" "$install_dir/$folder"
