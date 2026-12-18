@@ -678,8 +678,6 @@
   "Switch to: {name}": "Mudar para: {name}",
   "e.g., Discord.exe": "ex: Discord.exe",
   "Pick Running Window": "Escolher Janela em Execução",
-  "Upload Clipboard Content (dscan/local)": "Enviar Área de Transferência (D-scan/Local)",
-  "Sends the clipboard to aDashboard and opens the result.": "Envia a área de transferência ao aDashboard e abre o resultado.",
   "Add URL Hotkey": "Adicionar Atalho de URL",
   "Startup": "Inicialização",
   "Starting with Windows.": "Iniciar com o Windows.",

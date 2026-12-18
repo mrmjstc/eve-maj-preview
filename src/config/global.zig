@@ -55,11 +55,9 @@ pub const AppHotkey = struct {
     pub const Wire = wire.Wire(AppHotkey);
 };
 
-/// With upload_clipboard, the clipboard is POSTed as a paste first (see paste_upload.zig).
 pub const UrlHotkey = struct {
     hotkey: KeyList = .empty,
     url: []const u8 = "",
-    upload_clipboard: bool = false,
 
     pub const Wire = wire.Wire(UrlHotkey);
 };

@@ -678,8 +678,6 @@
   "Switch to: {name}": "Basculer vers : {name}",
   "e.g., Discord.exe": "ex., Discord.exe",
   "Pick Running Window": "Choisir une fenêtre ouverte",
-  "Upload Clipboard Content (dscan/local)": "Envoyer le presse-papiers (dscan/local)",
-  "Sends the clipboard to aDashboard and opens the result.": "Envoie le presse-papiers à aDashboard et ouvre le résultat.",
   "Add URL Hotkey": "Ajouter un raccourci URL",
   "Startup": "Démarrage",
   "Starting with Windows.": "Lancement avec Windows.",

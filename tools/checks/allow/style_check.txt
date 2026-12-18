@@ -151,4 +151,3 @@ thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, jo
 thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
 thread-spawn update/startup.zig detached.spawn(update.checkForUpdatesBackground  # writes only the global update.Status
 thread-spawn dialog/knots/host.zig detached.spawn(checkThenRedraw  # writes only the global update.Status, then posts to the mailbox
-thread-spawn hotkeys/paste_upload.zig detached.spawn(uploadThread  # owns its copies and reaches only the module's atomic globals

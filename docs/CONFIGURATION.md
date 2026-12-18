@@ -867,8 +867,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `hotkeyReturnToLastApp` | keys | | Focus the last non-EVE window. |
 | `appHotkeys` | `[{hotkey, executableName}]` | `[]` | Focus the frontmost window of that executable; nothing if not running. |
 | `hotkeyCycleAppsForward`, `hotkeyCycleAppsBackward` | keys | | Step through running `appHotkeys` apps in list order. |
-| `urlHotkeys` | `[{hotkey, url, uploadClipboard}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
-| `urlHotkeys[].uploadClipboard` | bool | `false` | POST clipboard text to `url` as form field `Paste anything`, put the result URL on the clipboard and open it; falls back to opening `url`. For `adashboard.info`. |
+| `urlHotkeys` | `[{hotkey, url}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
 | `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
 | `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |

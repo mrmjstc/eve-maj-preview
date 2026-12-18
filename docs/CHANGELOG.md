@@ -28,6 +28,7 @@
 - Map Panel and settings window title bars shorter
 - Closing a client clears its character's exclusion and check mark, like logging out
 - Auto-Register Protocol Handler off by default
+- URL hotkeys no longer upload the clipboard to aDashboard
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar

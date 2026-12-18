@@ -678,8 +678,6 @@
   "Switch to: {name}": "Cambiar a: {name}",
   "e.g., Discord.exe": "ej. Discord.exe",
   "Pick Running Window": "Elegir ventana en ejecución",
-  "Upload Clipboard Content (dscan/local)": "Subir portapapeles (dscan/local)",
-  "Sends the clipboard to aDashboard and opens the result.": "Envía el portapapeles a aDashboard y abre el resultado.",
   "Add URL Hotkey": "Añadir atajo de URL",
   "Startup": "Inicio",
   "Starting with Windows.": "Inicio con Windows.",

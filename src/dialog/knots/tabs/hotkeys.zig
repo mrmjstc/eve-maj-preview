@@ -498,13 +498,6 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
         try window.bind.textBox(context, entry, "url", "https://example.com");
         try window.hotkey.field(context, entry, "hotkey");
         try row.close(context);
-        // Only aDashboard takes a clipboard upload, so the option is cleared for any other URL.
-        if (isAdashboard(entry.get("url"))) {
-            try window.bind.toggle(context, entry, "upload_clipboard", "Upload Clipboard Content (dscan/local)");
-            try window.widgets.hintText(context, ui.Key.str("knots.hotkeys.url.upload.hint").indexed(index), "Sends the clipboard to aDashboard and opens the result.");
-        } else if (entry.get("upload_clipboard")) {
-            entry.set("upload_clipboard", false);
-        }
         // A just-added row starts blank, so it stays until its box has had focus.
         if (window.hotkeys.fresh_url_index == index and context.ui().focused(bind.boxKey(entry, "url").hash())) window.hotkeys.fresh_url_index = null;
         if (window.hotkeys.fresh_url_index != index and isBlank(context, entry, "url")) {

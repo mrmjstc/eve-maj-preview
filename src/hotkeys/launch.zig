@@ -1,13 +1,11 @@
 //! Hotkeys that switch to another app or open a URL.
 const std = @import("std");
-const mailbox_mod = @import("../platform/mailbox.zig");
 const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_scan = @import("../platform/window_scan.zig");
 const config = @import("../config.zig");
 const global_config = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
-const paste_upload = @import("paste_upload.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
@@ -72,8 +70,7 @@ pub fn cycleApps(global_settings: *const config.Global, is_forward: bool) void {
     slog.debug("Cycle apps hotkey pressed - no other app in the App Hotkeys list is running", .{});
 }
 
-/// `mailbox`: where a clipboard upload posts its page to be copied; null skips the copy.
-pub fn openUrl(allocator: std.mem.Allocator, mailbox: ?mailbox_mod.Mailbox, global_settings: *const config.Global, url_index: usize) void {
+pub fn openUrl(global_settings: *const config.Global, url_index: usize) void {
     if (url_index >= global_settings.url_hotkeys.items.len) {
         slog.err("Failed to open URL: hotkey index {} is out of range", .{url_index});
         return;
@@ -85,12 +82,6 @@ pub fn openUrl(allocator: std.mem.Allocator, mailbox: ?mailbox_mod.Mailbox, glob
     }
     if (!strings.isWebUrl(url_hotkey.url)) {
         slog.warn("Failed to open URL '{s}': only http:// and https:// links open", .{url_hotkey.url});
-        return;
-    }
-
-    if (url_hotkey.upload_clipboard) {
-        slog.info("Open URL hotkey pressed (uploading clipboard): {s}", .{url_hotkey.url});
-        paste_upload.uploadClipboardAndOpenAsync(allocator, mailbox, url_hotkey.url);
         return;
     }
 

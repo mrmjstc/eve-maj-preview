@@ -678,8 +678,6 @@
   "Switch to: {name}": "Switch to: {name}",
   "e.g., Discord.exe": "e.g., Discord.exe",
   "Pick Running Window": "Pick Running Window",
-  "Upload Clipboard Content (dscan/local)": "Upload Clipboard Content (dscan/local)",
-  "Sends the clipboard to aDashboard and opens the result.": "Sends the clipboard to aDashboard and opens the result.",
   "Add URL Hotkey": "Add URL Hotkey",
   "Startup": "Startup",
   "Starting with Windows.": "Starting with Windows.",

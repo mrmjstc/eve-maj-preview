@@ -678,8 +678,6 @@
   "Switch to: {name}": "Переключить на: {name}",
   "e.g., Discord.exe": "напр., Discord.exe",
   "Pick Running Window": "Выбрать запущенное окно",
-  "Upload Clipboard Content (dscan/local)": "Загрузить содержимое буфера обмена (dscan/local)",
-  "Sends the clipboard to aDashboard and opens the result.": "Отправляет буфер обмена в aDashboard и открывает результат.",
   "Add URL Hotkey": "Добавить горячую клавишу URL",
   "Startup": "Запуск",
   "Starting with Windows.": "Запуск с Windows.",
