@@ -102,12 +102,17 @@ const LoadReport = struct {
     token_error: ?anyerror = null,
     /// The file held the token unencrypted, so finishLoading saves to encrypt it.
     has_plain_token: bool = false,
+    /// The file had no log name key, so load made one, which finishLoading saves.
+    has_new_log_name_key: bool = false,
 };
 
 pub const Global = struct {
     allocator: std.mem.Allocator,
     last_used_profile: []const u8 = files.DEFAULT_PROFILE,
     log_level: log.Level = .err,
+    hide_names_in_logs: bool = true,
+    /// Hex key for hidden names' codes in the log, kept so a name's code lasts across starts; never logged.
+    log_name_key: []const u8 = "",
     language: types.Language = .en,
     chatlog: chatlog_mod.Chatlog = .{},
     hotkey_next_profile: KeyList = .empty,
@@ -157,7 +162,7 @@ pub const Global = struct {
     pub const runtime_fields = .{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "last_used_profile", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
+    pub const running_fields = .{ "last_used_profile", "log_name_key", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
 
     pub fn validate(self: *Global) void {
         ranges_mod.clamp(Global, self);
@@ -170,6 +175,23 @@ pub const Global = struct {
 
     /// Falls back to defaults on a missing, unreadable or malformed file; logs nothing until finishLoading, since the log level isn't set yet.
     pub fn load(allocator: std.mem.Allocator, io: std.Io) !Global {
+        var settings = try read(allocator, io);
+        errdefer settings.deinit();
+        if (settings.logNameKey() == null) try settings.makeLogNameKey(io);
+        // Profiles hide their names as they load, which is after finishLoading logs this one.
+        files.hideProfileName(settings.last_used_profile);
+        return settings;
+    }
+
+    /// The key for log.setNameKey; null if the file had none, or a damaged one.
+    pub fn logNameKey(self: *const Global) ?log.NameKey {
+        var key: log.NameKey = undefined;
+        if (self.log_name_key.len != key.len * 2) return null;
+        _ = std.fmt.hexToBytes(&key, self.log_name_key) catch return null;
+        return key;
+    }
+
+    fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
         const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
             if (err == error.FileNotFound) return defaults(allocator, .{ .outcome = .missing, .needs_profile_chatlog = true });
             return defaults(allocator, keepUnreadable(io, .unreadable, err));
@@ -232,8 +254,24 @@ pub const Global = struct {
             } else |err| {
                 slog.warn("Failed to encrypt the Eve Stars token in the global settings, which still hold it unencrypted: {}", .{err});
             }
+        } else if (report.has_new_log_name_key) {
+            // Saving the token above has written the key already.
+            self.save(io) catch |err| {
+                slog.warn("Failed to save the new log name key, so names get other codes next start: {}", .{err});
+            };
         }
         self.chatlog.warnUnreachableDirs(io);
+    }
+
+    /// finishLoading saves it only into a file that loaded, so a first run doesn't create the settings file early.
+    fn makeLogNameKey(self: *Global, io: std.Io) !void {
+        var key: log.NameKey = undefined;
+        io.random(&key);
+        const hex = std.fmt.bytesToHex(key, .upper);
+        const owned = try self.allocator.dupe(u8, &hex);
+        self.allocator.free(self.log_name_key);
+        self.log_name_key = owned;
+        self.load_report.has_new_log_name_key = self.load_report.outcome == .loaded;
     }
 
     /// Decrypts evestars_token_protected into evestars_token and empties it; a token the file holds unencrypted wins, as it was typed in by hand.
@@ -262,7 +300,7 @@ pub const Global = struct {
     }
 
     fn defaults(allocator: std.mem.Allocator, report: LoadReport) !Global {
-        var settings = try Global.fromWire(.{}, allocator);
+        var settings: Global = try .fromWire(.{}, allocator);
         settings.load_report = report;
         return settings;
     }
@@ -353,6 +391,7 @@ pub const Global = struct {
     pub fn logSettings(self: *const Global) void {
         var shown = self.*;
         shown.evestars_token = "";
+        shown.log_name_key = "";
         wire.logJson(self.allocator, &shown);
     }
 
@@ -445,6 +484,8 @@ pub const Global = struct {
     }
 
     fn isRunningField(comptime name: []const u8) bool {
+        // Comparing every field's name with every running field's, byte by byte, runs past the default.
+        @setEvalBranchQuota(10_000);
         inline for (running_fields) |running| {
             if (!@hasField(Global, running)) @compileError("running_fields names '" ++ running ++ "', which isn't a field");
             if (comptime std.mem.eql(u8, name, running)) return true;
@@ -525,7 +566,7 @@ fn profileChatlog(arena: std.mem.Allocator, content: []const u8) !?chatlog_mod.C
 const testing = std.testing;
 
 test "updateLastUsed keeps the new name when the save fails" {
-    var settings = try Global.defaults(testing.allocator, .{ .move_error = error.AccessDenied });
+    var settings: Global = try .defaults(testing.allocator, .{ .move_error = error.AccessDenied });
     defer settings.deinit();
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "first"));
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));
@@ -533,14 +574,14 @@ test "updateLastUsed keeps the new name when the save fails" {
 }
 
 test "saved global settings keep their lowercase log level and language" {
-    var settings = try Global.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"language\": \"de\"}");
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"language\": \"de\"}");
     defer settings.deinit();
     try testing.expectEqual(log.Level.info, settings.log_level);
     try testing.expectEqual(types.Language.de, settings.language);
 }
 
 test "saved JSON without some fields is the saved JSON less those fields" {
-    var settings = try Global.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"dialogX\": 40}");
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"dialogX\": 40}");
     defer settings.deinit();
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

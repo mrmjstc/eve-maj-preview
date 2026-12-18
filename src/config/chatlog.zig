@@ -30,7 +30,7 @@ pub const Chatlog = struct {
     pub fn warnUnreachableDirs(self: *const Chatlog, io: std.Io) void {
         if (!self.enabled) return;
         if (self.chatlog_dir.len == 0) {
-            slog.warn("Chatlog monitoring enabled but chatlogDir is empty", .{});
+            slog.warn("Failed to find the chat logs: Log Monitoring is on but chatlogDir is empty", .{});
         } else {
             std.Io.Dir.cwd().access(io, self.chatlog_dir, .{}) catch |err| {
                 slog.warn("Failed to access chatlog directory '{s}': {}", .{ self.chatlog_dir, err });
@@ -38,7 +38,7 @@ pub const Chatlog = struct {
         }
 
         if (self.gamelog_dir.len == 0) {
-            slog.warn("Chatlog monitoring enabled but gamelogDir is empty", .{});
+            slog.warn("Failed to find the game logs: Log Monitoring is on but gamelogDir is empty", .{});
         } else {
             std.Io.Dir.cwd().access(io, self.gamelog_dir, .{}) catch |err| {
                 slog.warn("Failed to access gamelog directory '{s}': {}", .{ self.gamelog_dir, err });
@@ -77,6 +77,8 @@ pub const Chatlog = struct {
         };
         const documents_dir = try documents_folder.findForProcess(allocator, environ_map, process_id) orelse return false;
         defer allocator.free(documents_dir);
+        // A Wine prefix's folder holds the account name too.
+        log.hideFolder(documents_dir, "%DOCUMENTS%");
         const chatlog_changed = try followDir(allocator, io, &self.chatlog_dir, documents_dir, "Chatlogs");
         const gamelog_changed = try followDir(allocator, io, &self.gamelog_dir, documents_dir, "Gamelogs");
         return chatlog_changed or gamelog_changed;

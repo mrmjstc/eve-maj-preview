@@ -52,6 +52,8 @@ pub const CharacterIds = struct {
 
     /// Caller holds mutex, or no other thread has the ids yet.
     fn putOwned(self: *CharacterIds, name: []const u8, id: []const u8) !void {
+        log.hideName(.character, name);
+        log.hideName(.character_id, id);
         const name_copy = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(name_copy);
         const id_copy = try self.allocator.dupe(u8, id);

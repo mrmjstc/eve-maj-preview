@@ -949,6 +949,8 @@
   "How much detail is written to the log file.": "Niveau de détail écrit dans le fichier de log.",
   "Log Level": "Niveau de log",
   "Use Debug when reporting a problem.": "Utilisez Débogage pour signaler un problème.",
+  "Hide Names in Logs": "Masquer les noms dans les journaux",
+  "Writes characters as codes like Pilot-3FA9C1 and leaves out your folders, so a log is safe to share.": "Écrit les personnages sous forme de codes comme Pilot-3FA9C1 et omet vos dossiers, pour partager un journal sans risque.",
   "Scanning": "Balayage",
   "How often to check for new EVE windows.": "Fréquence de vérification des nouvelles fenêtres EVE.",
   "Scan Interval": "Intervalle de balayage",

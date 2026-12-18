@@ -949,6 +949,8 @@
   "How much detail is written to the log file.": "O nível de detalhes gravados no arquivo de log.",
   "Log Level": "Nível de Log",
   "Use Debug when reporting a problem.": "Use Depuração ao relatar um problema.",
+  "Hide Names in Logs": "Ocultar nomes nos registros",
+  "Writes characters as codes like Pilot-3FA9C1 and leaves out your folders, so a log is safe to share.": "Escreve os personagens como códigos como Pilot-3FA9C1 e omite suas pastas, para que um registro possa ser compartilhado com segurança.",
   "Scanning": "Varredura",
   "How often to check for new EVE windows.": "Com que frequência verificar novas janelas do EVE.",
   "Scan Interval": "Intervalo de Varredura",

@@ -11,7 +11,7 @@ pub const GLOBAL_SETTINGS_FILE = PROFILES_DIR ++ "/global.settings.json";
 /// The most readSettingsFile reads, so saves refuse anything this size or more, which wouldn't load again.
 pub const MAX_CONFIG_FILE_SIZE: u64 = 300 * 1024;
 /// A locked file is often freed within moments, e.g. once an antivirus scan or sync lets go of it.
-const READ_ATTEMPTS = 5;
+const READ_ATTEMPT_COUNT = 5;
 const READ_RETRY_MS = 100;
 
 /// App state that isn't a setting, kept out of PROFILES_DIR so copying profiles doesn't carry it along.
@@ -151,7 +151,7 @@ pub fn readSettingsFile(allocator: std.mem.Allocator, io: std.Io, path: []const 
     var attempt: usize = 1;
     while (true) : (attempt += 1) {
         return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MAX_CONFIG_FILE_SIZE)) catch |err| {
-            if (err == error.FileNotFound or attempt == READ_ATTEMPTS) return err;
+            if (err == error.FileNotFound or attempt == READ_ATTEMPT_COUNT) return err;
             // The read's error is the one worth reporting, not the wait's.
             std.Io.sleep(io, .fromMilliseconds(READ_RETRY_MS), .awake) catch return err;
             continue;
@@ -204,6 +204,18 @@ pub fn expandEnvironmentVariables(allocator: std.mem.Allocator, path: []const u8
     return result.toOwnedSlice(allocator);
 }
 
+/// "Main" for "Main.json"; borrows from `file_name`.
+pub fn displayName(file_name: []const u8) []const u8 {
+    return if (std.mem.endsWith(u8, file_name, ".json")) file_name[0 .. file_name.len - ".json".len] else file_name;
+}
+
+/// The default profile's name is the app's own, not the user's, so it stays readable in the log.
+pub fn hideProfileName(file_name: []const u8) void {
+    const name = displayName(file_name);
+    if (std.mem.eql(u8, name, displayName(DEFAULT_PROFILE))) return;
+    log.hideName(.profile, name);
+}
+
 /// One that can't be checked counts as there, so nothing is moved over it.
 fn isPresent(io: std.Io, dir: std.Io.Dir, name: []const u8) bool {
     dir.access(io, name, .{}) catch |err| return err != error.FileNotFound;
@@ -226,4 +238,10 @@ test "a temp file is swept only for the app's file types" {
     try std.testing.expect(!isTempFileName("default.9862892f.tmp"));
     try std.testing.expect(!isTempFileName(".json.9862892f.tmp"));
     try std.testing.expect(!isTempFileName("default.json.notahex.tmp"));
+}
+
+test "displayName drops only a trailing .json" {
+    try std.testing.expectEqualStrings("Main", displayName("Main.json"));
+    try std.testing.expectEqualStrings("My.json Alts", displayName("My.json Alts"));
+    try std.testing.expectEqualStrings("Main", displayName("Main"));
 }

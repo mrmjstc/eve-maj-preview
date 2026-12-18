@@ -83,7 +83,7 @@ pub const Session = struct {
         self.retired = .empty;
         if (self.global_draft) |*draft| draft.deinit();
         self.global_draft = null;
-        log.setLevel(self.appContext().global_settings.log_level);
+        applyLogSettings(self.appContext().global_settings);
         self.dropProfileEdits();
     }
 
@@ -159,7 +159,7 @@ pub const Session = struct {
     pub fn discard(self: *Session) !void {
         self.dropProfileEdits();
         try self.resetGlobalDraft();
-        log.setLevel(self.appContext().global_settings.log_level);
+        applyLogSettings(self.appContext().global_settings);
         self.is_dirty_stale = true;
     }
 
@@ -171,10 +171,10 @@ pub const Session = struct {
         // Even after a failed op, since those before it were applied.
         defer {
             // A list set whole comes in without ids.
-            patch.assignIds(config.Config, target, ids);
+            patch.assignIds(Config, target, ids);
             self.edited(.profile, .all, .none);
         }
-        for (ops) |op| _ = try patch.apply(config.Config, target, op, patch_context);
+        for (ops) |op| _ = try patch.apply(Config, target, op, patch_context);
     }
 
     /// Patch ops on the global settings' draft, e.g. an import's Log Monitoring.
@@ -207,7 +207,7 @@ pub const Session = struct {
                     return;
                 };
                 draft.validate();
-                log.setLevel(draft.log_level);
+                applyLogSettings(draft);
             },
         }
     }
@@ -381,7 +381,7 @@ pub fn Ref(comptime T: type) type {
                 return null;
             };
             // Characters and hotkey groups are tracked by id, e.g. to keep a selection across a reorder.
-            if (self.doc == .profile) patch.assignIds(config.Config, self.session.profile().target, &self.session.appContext().store.ids);
+            if (self.doc == .profile) patch.assignIds(Config, self.session.profile().target, &self.session.appContext().store.ids);
             self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
             return self.item(field, list.items.len - 1);
         }
@@ -486,6 +486,12 @@ fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: L
 /// LiveLayout's tags run from narrowest to widest.
 fn wider(first: LiveLayout, second: LiveLayout) LiveLayout {
     return if (@backingInt(first) >= @backingInt(second)) first else second;
+}
+
+/// Previews the edited logging settings, or puts the saved ones back.
+fn applyLogSettings(settings: *const config.Global) void {
+    log.setHidesNames(settings.hide_names_in_logs);
+    log.setLevel(settings.log_level);
 }
 
 const testing = std.testing;

@@ -13,6 +13,7 @@
 - Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
 - Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
 - Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
+- Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
 
 ### Changed
 - Web requests and updates use https only, redirects included

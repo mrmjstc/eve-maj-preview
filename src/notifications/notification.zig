@@ -365,7 +365,7 @@ fn isNameByte(byte: u8) bool {
 fn withField(buffer: []u8, comptime format: []const u8, field: ?[]const u8, fallback: []const u8) []const u8 {
     const value = field orelse return fallback;
     return std.mem.print(buffer, format, .{value}) catch |err| {
-        slog.warn("Failed to fit notification text for '{s}', using \"{s}\": {}", .{ value, fallback, err });
+        slog.warn("Failed to fit notification text for '{f}', using \"{s}\": {}", .{ log.gameText(value), fallback, err });
         return fallback;
     };
 }

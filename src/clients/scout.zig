@@ -236,10 +236,10 @@ pub const Scout = struct {
 
     /// Their ids can be reused for new windows, which must be judged afresh.
     fn forgetUnseenRejections(self: *Scout) void {
-        var i: usize = self.rejected_windows.count();
-        while (i > 0) {
-            i -= 1;
-            if (self.rejected_windows.values()[i] != self.scan_count) self.rejected_windows.swapRemoveAt(i);
+        var index: usize = self.rejected_windows.count();
+        while (index > 0) {
+            index -= 1;
+            if (self.rejected_windows.values()[index] != self.scan_count) self.rejected_windows.swapRemoveAt(index);
         }
     }
 
@@ -269,6 +269,7 @@ pub const Scout = struct {
     }
 
     fn renameWindow(self: *Scout, eve_window: *EveWindow, new_name: []const u8) void {
+        hideCharacterName(eve_window.is_eve_client, new_name);
         const window_name = self.allocator.dupe(u8, new_name) catch |err| {
             slog.err("Failed to allocate character name '{s}': {}", .{ new_name, err });
             return;
@@ -314,14 +315,14 @@ pub const Scout = struct {
 
     /// Catches windows closed without a destroy event, e.g. when that hook couldn't be installed.
     fn dropClosedWindows(self: *Scout) void {
-        var i: usize = self.windows.items.len;
-        while (i > 0) {
-            i -= 1;
-            const window = self.windows.items[i];
+        var index: usize = self.windows.items.len;
+        while (index > 0) {
+            index -= 1;
+            const window = self.windows.items[index];
             if (window.window.exists()) continue;
             if (!self.reportClosed(window)) continue;
             slog.info("Window closed without a destroy event: '{s}' (window {x})", .{ window.character_name, window.window.toInt() });
-            self.removeWindowAt(i);
+            self.removeWindowAt(index);
         }
     }
 
@@ -404,15 +405,15 @@ pub const Scout = struct {
 
     /// After a reload, before thumbnails rebuild: drops windows no filter matches now, as scans skip tracked ones, and renames those whose filter was.
     pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
-        var i: usize = self.windows.items.len;
-        while (i > 0) {
-            i -= 1;
-            const window = &self.windows.items[i];
+        var index: usize = self.windows.items.len;
+        while (index > 0) {
+            index -= 1;
+            const window = &self.windows.items[index];
             const filter = switch (verdictOf(filters, window.window, window.process_id)) {
                 .matched => |matched| matched,
                 .rejected, .undecided => {
                     if (!self.reportClosed(window.*)) continue;
-                    self.removeWindowAt(i);
+                    self.removeWindowAt(index);
                     continue;
                 },
             };
@@ -468,6 +469,11 @@ fn extractCharacterName(title: []const u8) []const u8 {
     const dash_index = std.mem.find(u8, title, " - ") orelse return title;
     const name = title[dash_index + " - ".len ..];
     return if (name.len == 0) title else name;
+}
+
+/// Leaves the login screen's "EVE" and other apps' filter names showing in the log.
+fn hideCharacterName(is_eve_client: bool, name: []const u8) void {
+    if (is_eve_client and !isGenericCharacterName(name)) log.hideName(.character, name);
 }
 
 fn loginTime(is_eve_client: bool, character_name: []const u8) clock.Ticks {
@@ -580,6 +586,7 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     // Non-EVE titles aren't a stable per-window identity, so fall back to the filter's own name.
     const is_eve_client = isEveClient(window, process_id);
     const character_name_slice = if (is_eve_client) extractCharacterName(title) else matching_filter.name;
+    hideCharacterName(is_eve_client, character_name_slice);
     const character_name = scout.allocator.dupe(u8, character_name_slice) catch |err| {
         slog.err("Failed to allocate character name '{s}' for window {x}: {}", .{ character_name_slice, window.toInt(), err });
         return;

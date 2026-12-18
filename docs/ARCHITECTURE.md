@@ -23,7 +23,7 @@ features                  thumbnail/  panels/  map/  dialog/  hotkeys/
    │
    ▼
 platform/                 OS declarations and wrappers
-util/, log.zig            shared helpers, the log
+util/, log.zig, log/      shared helpers, the log
 ```
 
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
@@ -51,7 +51,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
-| `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB | `log.zig` |
+| `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB; while `hide_names_in_logs` is on, each line has its names swapped for codes as it's written (`log/redact.zig`) | `log.zig` |
 | `logs/eve-maj-crash.dmp` | Minidump of the latest crash | `platform/windows/crash.zig` |
 
 ### File safety and migration

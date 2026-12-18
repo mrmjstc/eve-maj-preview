@@ -54,7 +54,7 @@ pub const listProfileBackups = profiles.listBackups;
 pub const profileBackupDir = profiles.backupDir;
 pub const parseBackupName = profiles.parseBackupName;
 pub const profileFileName = profiles.fileNameFor;
-pub const profileDisplayName = profiles.displayName;
+pub const profileDisplayName = files.displayName;
 pub const ProfileStore = store.ProfileStore;
 pub const KeyList = key_list.KeyList;
 pub const parseHexColor = wire.parseHexColor;
@@ -219,7 +219,7 @@ pub const Config = struct {
         const parsed = try wire.parseMigrated(Config.Wire, allocator, json_text, migrate.profile);
         defer parsed.deinit();
 
-        var config = try Config.fromWire(parsed.value, allocator, profile_name);
+        var config: Config = try .fromWire(parsed.value, allocator, profile_name);
         config.validate();
         return config;
     }
@@ -476,6 +476,14 @@ pub const Config = struct {
         self.allocator.free(self.profile_name);
     }
 
+    /// Its characters may not be running, so the scout hasn't hidden them yet.
+    pub fn hideCharacterNames(self: *const Config) void {
+        for (self.characters.items) |character| log.hideName(.character, character.name);
+        for (self.hotkey_groups.items) |group| {
+            for (group.characters.items) |name| log.hideName(.character, name);
+        }
+    }
+
     pub fn logSettings(self: *const Config) void {
         slog.info("Config loaded from profile: {s}", .{self.profile_name});
         wire.logJson(self.allocator, self);
@@ -672,7 +680,7 @@ test "a profile's saved names load and save back unchanged, the space direction'
 }
 
 test "findOrCreateCharacter returns an existing character rather than adding another" {
-    var config = try Config.defaultsWithProfile(testing.allocator, "Test");
+    var config: Config = try .defaultsWithProfile(testing.allocator, "Test");
     defer config.deinit();
 
     (try config.findOrCreateCharacter("Alpha")).opacity = 100;

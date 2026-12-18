@@ -80,8 +80,11 @@ fn protocolLinks(window: *Window, context: *ui.Frame) !void {
 }
 
 fn logging(window: *Window, context: *ui.Frame) !void {
+    const global = window.session.global();
     const section = try window.widgets.openSharedSection(context, "Logging", "How much detail is written to the log file.", &style.section);
-    try window.bind.choice(context, window.session.global(), "log_level", "Log Level");
+    try window.bind.choice(context, global, "log_level", "Log Level");
     try window.widgets.hintText(context, .src(@src()), "Use Debug when reporting a problem.");
+    try window.bind.toggle(context, global, "hide_names_in_logs", "Hide Names in Logs");
+    try window.widgets.hintText(context, .src(@src()), "Writes characters as codes like Pilot-3FA9C1 and leaves out your folders, so a log is safe to share.");
     try section.close(context);
 }

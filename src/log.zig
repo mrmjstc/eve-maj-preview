@@ -1,10 +1,13 @@
-//! The app's log file, rotated at 20MB, with a scoped logger per module and an optional debug console.
+//! The app's log file, rotated at 20MB, with a scoped logger per module, hidden names and an optional debug console.
 const std = @import("std");
 const builtin = @import("builtin");
 const clock = @import("platform/clock.zig");
 const debug_console = @import("platform/debug_console.zig");
+const redact = @import("log/redact.zig");
 
 const slog = Scoped("log");
+
+pub const NameKey = redact.Key;
 
 pub const LOG_DIR = "logs";
 pub const LOG_FILE_NAME = LOG_DIR ++ "/eve-maj.log";
@@ -14,8 +17,12 @@ pub const MINIDUMP_FILE_NAME = LOG_DIR ++ "/eve-maj-crash.dmp";
 const MAX_LOG_FILE_BYTES: u64 = 20 * 1024 * 1024;
 
 const TRUNCATED_MARKER = "...[truncated]\n";
+const UNKNOWN_TIMESTAMP = "????-??-?? ??:??:??.???";
+const LINE_SIZE = 2048;
 /// A held line's level byte and two-byte length, before the line itself.
 const HELD_HEADER_SIZE = 3;
+/// Room for a line once its names are swapped for codes, which can be longer than the names.
+const HIDDEN_LINE_SIZE = 2 * LINE_SIZE;
 
 pub const Level = enum(u8) {
     debug,
@@ -33,6 +40,17 @@ pub const Level = enum(u8) {
             .warn => "WARN",
             .err => "ERROR",
         };
+    }
+};
+
+/// Game text names other players, who can't be known in advance, so while names are hidden only its length is shown.
+pub const GameText = struct {
+    /// Borrows from the caller's text.
+    text: []const u8,
+
+    pub fn format(self: GameText, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        if (g_hides_names.load(.monotonic)) return writer.print("[game text, {d} bytes]", .{self.text.len});
+        try writer.writeAll(self.text);
     }
 };
 
@@ -54,6 +72,12 @@ var g_log_buffer_length: usize = 0;
 /// The console's copy of the lines, written out together by flushConsole: each console write costs far more than a file write.
 var g_console_buffer: [16 * 1024]u8 = undefined;
 var g_console_buffer_length: usize = 0;
+/// Set by the main thread, read by every logging thread; on until the settings say otherwise, so startup lines are hidden too.
+var g_hides_names: std.atomic.Value(bool) = .init(true);
+/// Names and folders kept out of the log; guarded by g_log_mutex.
+var g_hidden: redact.List = .{};
+/// Makes the hidden names' codes; guarded by g_log_mutex.
+var g_name_key: NameKey = @splat(0);
 /// Lines logged before the first setLevel, each after its HELD_HEADER_SIZE header; guarded by g_log_mutex.
 var g_held_buffer: [16 * 1024]u8 = undefined;
 var g_held_length: usize = 0;
@@ -66,6 +90,39 @@ pub fn setLevel(level: Level) void {
     if (g_is_level_set.swap(true, .acq_rel)) return;
     const dropped_count = releaseHeld(level);
     if (dropped_count > 0) slog.warn("Failed to keep {d} line(s) logged before the log level was set: the startup buffer was full", .{dropped_count});
+}
+
+/// Main thread; lines written from now on show hidden names as codes, or as they are.
+pub fn setHidesNames(hides_names: bool) void {
+    g_hides_names.store(hides_names, .monotonic);
+}
+
+/// Main thread, before the first setLevel, so held lines get the saved key's codes.
+pub fn setNameKey(key: NameKey) void {
+    if (builtin.is_test) return;
+    g_log_mutex.lock(g_io) catch return;
+    defer g_log_mutex.unlock(g_io);
+    g_name_key = key;
+}
+
+/// Any thread; from now on, while names are hidden, lines show `name` as a code such as Pilot-3FA9C1.
+pub fn hideName(kind: redact.Kind, name: []const u8) void {
+    hide(name, .{ .coded = kind });
+}
+
+/// Any thread; from now on, while names are hidden, lines show `folder` as `replacement`, such as "%USERPROFILE%", also as JSON escapes it.
+pub fn hideFolder(folder: []const u8, replacement: []const u8) void {
+    hide(folder, .{ .replaced = replacement });
+    var escaped_buffer: [1024]u8 = undefined;
+    const escaped = redact.jsonEscaped(&escaped_buffer, folder) catch {
+        slog.warn("Failed to hide a folder in the log as JSON writes it: its path is over {d} bytes escaped", .{escaped_buffer.len});
+        return;
+    };
+    hide(escaped, .{ .replaced = replacement });
+}
+
+pub fn gameText(text: []const u8) GameText {
+    return .{ .text = text };
 }
 
 /// Must be called once before any logging happens.
@@ -118,27 +175,28 @@ pub fn deinitFile() void {
 
 /// Retries tryLock briefly rather than locking, so a crash inside the logger can't deadlock.
 pub fn writeCrashLine(comptime text_format: []const u8, args: anytype) void {
-    const lock_retries = 20;
+    const max_attempt_count = 20;
     var attempt_count: u32 = 0;
     while (!g_log_mutex.tryLock()) {
         attempt_count += 1;
-        if (attempt_count >= lock_retries) return;
+        if (attempt_count >= max_attempt_count) return;
         std.Io.sleep(g_io, .fromMilliseconds(1), .awake) catch {};
     }
     defer g_log_mutex.unlock(g_io);
 
     flushLocked();
     flushConsoleLocked();
-    var timestamp_buffer: [23]u8 = undefined;
+    var timestamp_buffer: [UNKNOWN_TIMESTAMP.len]u8 = undefined;
     var line_buffer: [512]u8 = undefined;
-    appendLocked(formatLine(&line_buffer, "[{s}][CRASH] " ++ text_format ++ "\n", .{formatTimestamp(&timestamp_buffer)} ++ args));
+    var hidden_buffer: [HIDDEN_LINE_SIZE]u8 = undefined;
+    appendLocked(hideNamesLocked(&hidden_buffer, formatLine(&line_buffer, "[{s}][CRASH] " ++ text_format ++ "\n", .{formatTimestamp(&timestamp_buffer)} ++ args)));
 }
 
 pub fn Scoped(comptime scope: []const u8) type {
     return struct {
         fn logImpl(comptime level: Level, comptime text_format: []const u8, args: anytype) void {
             if (shouldLog(level)) {
-                var timestamp_buffer: [23]u8 = undefined;
+                var timestamp_buffer: [UNKNOWN_TIMESTAMP.len]u8 = undefined;
                 writeLine(level, formatTimestamp(&timestamp_buffer), scope, text_format, args);
             }
         }
@@ -170,6 +228,19 @@ pub fn stdLogFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), c
         .err => .err,
     };
     Scoped(@tagName(scope)).logImpl(log_level, text_format, args);
+}
+
+fn hide(text: []const u8, hidden: redact.Hidden) void {
+    // Tests never call setIo, so locking would go through an undefined Io.
+    if (builtin.is_test) return;
+    const is_full = blk: {
+        g_log_mutex.lock(g_io) catch return;
+        defer g_log_mutex.unlock(g_io);
+        g_hidden.add(text, hidden) catch break :blk true;
+        break :blk false;
+    };
+    // Logged without the text, which this failed to hide.
+    if (is_full) slog.warn("Failed to hide a name in the log: the list of hidden names is full", .{});
 }
 
 /// Whether QuickEdit stayed on, which the caller reports once the lock is let go.
@@ -214,13 +285,14 @@ fn releaseHeld(level: Level) usize {
     if (builtin.is_test) return 0;
     g_log_mutex.lock(g_io) catch return 0;
     defer g_log_mutex.unlock(g_io);
+    var hidden_buffer: [HIDDEN_LINE_SIZE]u8 = undefined;
     var index: usize = 0;
     while (index < g_held_length) {
         const line_level: Level = @fromBackingInt(g_held_buffer[index]);
         const line_length = std.mem.readInt(u16, g_held_buffer[index + 1 ..][0..2], .little);
         const line = g_held_buffer[index + HELD_HEADER_SIZE ..][0..line_length];
         index += HELD_HEADER_SIZE + line_length;
-        if (@backingInt(line_level) >= @backingInt(level)) bufferLocked(line);
+        if (@backingInt(line_level) >= @backingInt(level)) bufferLocked(hideNamesLocked(&hidden_buffer, line));
     }
     g_held_length = 0;
     flushLocked();
@@ -229,12 +301,23 @@ fn releaseHeld(level: Level) usize {
     return dropped_count;
 }
 
-fn formatTimestamp(buffer: *[23]u8) []const u8 {
-    const unknown = "????-??-?? ??:??:??.???";
-    const now = clock.localNow() orelse return unknown;
+fn formatTimestamp(buffer: *[UNKNOWN_TIMESTAMP.len]u8) []const u8 {
+    const now = clock.localNow() orelse return UNKNOWN_TIMESTAMP;
     return std.mem.print(buffer, "{d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}", .{
         now.year, now.month, now.day, now.hour, now.minute, now.second, now.millisecond,
-    }) catch unknown;
+    }) catch UNKNOWN_TIMESTAMP;
+}
+
+/// Caller holds g_log_mutex; leaves the line's "[time][LEVEL][scope] " alone, so a name can't turn a scope into a code.
+fn hideNamesLocked(buffer: *[HIDDEN_LINE_SIZE]u8, line: []const u8) []const u8 {
+    if (!g_hides_names.load(.monotonic)) return line;
+    const message_start = if (std.mem.find(u8, line, "] ")) |index| index + "] ".len else 0;
+    @memcpy(buffer[0..message_start], line[0..message_start]);
+    const message = g_hidden.redact(&g_name_key, line[message_start..], buffer[message_start..]) catch {
+        @memcpy(buffer[buffer.len - TRUNCATED_MARKER.len ..], TRUNCATED_MARKER);
+        return buffer;
+    };
+    return buffer[0 .. message_start + message.len];
 }
 
 /// Keeps what fits of an overlong line, marked as cut, rather than losing it.
@@ -313,13 +396,16 @@ fn writeLine(comptime level: Level, timestamp: []const u8, comptime scope: []con
     g_log_mutex.lock(g_io) catch return;
     defer g_log_mutex.unlock(g_io);
 
-    var line_buffer: [2048]u8 = undefined;
-    const line = formatLine(&line_buffer, "[{s}][{s}][{s}] " ++ text_format ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
+    var line_buffer: [LINE_SIZE]u8 = undefined;
+    const formatted = formatLine(&line_buffer, "[{s}][{s}][{s}] " ++ text_format ++ "\n", .{ timestamp, comptime level.asString(), scope } ++ args);
 
     // An error passes any level, so it's written at once, in case startup crashes before the level is set.
     if (comptime level != .err) {
-        if (!g_is_level_set.load(.monotonic)) return holdLocked(level, line);
+        // Held as it is, so names learnt before the release are hidden too.
+        if (!g_is_level_set.load(.monotonic)) return holdLocked(level, formatted);
     }
+    var hidden_buffer: [HIDDEN_LINE_SIZE]u8 = undefined;
+    const line = hideNamesLocked(&hidden_buffer, formatted);
     bufferLocked(line);
 
     if (g_is_console_shown) {

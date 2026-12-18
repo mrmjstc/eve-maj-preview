@@ -249,7 +249,7 @@ fn show(context: Context, client: *Client, text: []const u8, notification_type: 
     // Game events feed the "cycle to recently notified" queue; feedback on the user's own action must not.
     if (!notification_mod.isUserAction(notification_type)) context.records.notified_queue.track(context.allocator, client.character_name, now);
 
-    slog.debug("Queued notification for {s}: [{s}] {s} (border_color_override: {?})", .{ client.character_name, @tagName(notification_type), text, type_config.border_color });
+    slog.debug("Queued notification for {s}: [{s}] {f} (border_color_override: {?})", .{ client.character_name, @tagName(notification_type), log.gameText(text), type_config.border_color });
 }
 
 fn push(allocator: std.mem.Allocator, client: *Client, entry: stack.ActiveNotification) void {

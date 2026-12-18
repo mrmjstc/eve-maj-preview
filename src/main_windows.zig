@@ -28,12 +28,13 @@ const knots_host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
 const events = @import("events.zig");
+const user_folders = @import("log/user_folders.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
 const slog = log.Scoped("main");
 
-const INSTANCE_WAIT_ATTEMPTS = 100;
+const INSTANCE_WAIT_ATTEMPT_COUNT = 100;
 const INSTANCE_WAIT_INTERVAL_MS = 100;
 /// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
@@ -70,6 +71,7 @@ fn mainImpl(init: std.process.Init) !void {
     tts.setup(init.io, allocator);
     sound.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);
+    user_folders.hide(allocator, init.environ_map);
 
     const is_in_executable_dir = setCwdToExecutableDir();
     config.migrateLegacyLayout(init.io);
@@ -188,7 +190,7 @@ fn waitForReplacedInstance(instance_mutex: win32.HANDLE) !win32.HANDLE {
 
 /// Polls because the other instance may hold the mutex but still be starting up, e.g. when the installer launches both at once.
 fn waitForInstanceWindow(io: std.Io) ?win32.HWND {
-    for (0..INSTANCE_WAIT_ATTEMPTS) |_| {
+    for (0..INSTANCE_WAIT_ATTEMPT_COUNT) |_| {
         if (single_instance.findExistingInstance()) |hwnd| return hwnd;
         std.Io.sleep(io, .fromMilliseconds(INSTANCE_WAIT_INTERVAL_MS), .awake) catch |err| {
             slog.warn("Failed to wait for the running instance's window: {}", .{err});

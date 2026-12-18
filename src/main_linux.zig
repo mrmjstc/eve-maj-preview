@@ -36,6 +36,7 @@ const update = @import("update.zig");
 const startup = @import("update/startup.zig");
 const swap = @import("update/swap.zig");
 const detached = @import("util/detached.zig");
+const user_folders = @import("log/user_folders.zig");
 const log = @import("log.zig");
 
 const App = app_mod.App;
@@ -109,6 +110,7 @@ fn mainImpl(init: std.process.Init) !void {
     sound.setup(init.io, allocator);
     tts.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);
+    user_folders.hide(allocator, init.environ_map);
     useAppFolder(init.io);
     config.migrateLegacyLayout(init.io);
     // toSlice's result spans several allocations, so it takes an arena.

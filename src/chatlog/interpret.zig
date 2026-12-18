@@ -322,7 +322,7 @@ pub const Interpreter = struct {
             file.is_hold_full = true;
         }
         self.queueNotification(file.character_name, notification);
-        slog.debug("Gamelog event: {s} -> {s}", .{ file.character_name, event_text });
+        slog.debug("Gamelog event: {s} -> {f}", .{ file.character_name, log.gameText(event_text) });
     }
 
     /// A missing price counts as 0 ISK; only a missing volume drops the yield, since m3 can't be computed without it.

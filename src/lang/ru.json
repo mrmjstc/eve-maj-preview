@@ -949,6 +949,8 @@
   "How much detail is written to the log file.": "Уровень детализации записей в файле лога.",
   "Log Level": "Уровень логов",
   "Use Debug when reporting a problem.": "Используйте «Отладку», когда сообщаете о проблеме.",
+  "Hide Names in Logs": "Скрывать имена в логах",
+  "Writes characters as codes like Pilot-3FA9C1 and leaves out your folders, so a log is safe to share.": "Записывает персонажей кодами вроде Pilot-3FA9C1 и не указывает ваши папки, так что логом можно безопасно поделиться.",
   "Scanning": "Сканирование",
   "How often to check for new EVE windows.": "Как часто проверять новые окна EVE.",
   "Scan Interval": "Интервал сканирования",
