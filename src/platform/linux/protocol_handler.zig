@@ -12,7 +12,7 @@ const MAX_MIMEAPPS_LENGTH = 256 * 1024;
 /// How long xdg-mime and update-desktop-database may take before they're killed.
 const CHILD_TIMEOUT_MS = 5000;
 
-pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
+pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
     var entry_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const entry_path = desktop_files.path(&entry_path_buffer, .data, "applications/" ++ desktop_entry.URL_HANDLER_NAME) catch |err| {
         slog.warn("Failed to find the applications folder for the protocol handler: {}", .{err});
@@ -32,6 +32,7 @@ pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
         slog.warn("Failed to write the protocol handler for '{s}': {}", .{ program, err });
         return;
     };
+    if (!is_enabled) return removeIfHolds(io, entry_path, writer.buffered());
     // Rewritten when the executable moved, so the handler follows it.
     const changed = desktop_files.saveIfChanged(allocator, io, entry_path, writer.buffered()) catch |err| {
         slog.warn("Failed to save the protocol handler '{s}': {}", .{ entry_path, err });
@@ -51,6 +52,16 @@ pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
         return;
     };
     slog.info("Protocol handler registered: {s}", .{entry_path});
+}
+
+/// Only an entry pointing at this executable, so another copy's handler keeps working.
+fn removeIfHolds(io: std.Io, entry_path: []const u8, entry: []const u8) void {
+    if (!desktop_files.holds(io, entry_path, entry)) return;
+    _ = desktop_files.remove(io, entry_path) catch |err| {
+        slog.warn("Failed to remove the protocol handler '{s}': {}", .{ entry_path, err });
+        return;
+    };
+    slog.info("Removed the protocol handler '{s}'", .{entry_path});
 }
 
 /// Read from mimeapps.list rather than asked of xdg-mime, which takes a moment on every launch.

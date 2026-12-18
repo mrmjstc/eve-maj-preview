@@ -33,8 +33,10 @@
 - URL hotkeys no longer upload the clipboard to aDashboard
 - Check for Updates off by default
 - Character portraits off by default, with a Show Character Portraits switch in General
+- Turning off Auto-Register Protocol Handler removes the handler
 
 ### Fixed
+- Uninstalling on Windows leaves no protocol handler or startup entry behind
 - Settings dropdowns opening upwards no longer hide their first options under the title bar
 - Thumbnails no longer flash black when Show Live Preview is switched on or off
 - Map Panel kills no longer keep zKillboard's block going by retrying every 30 s

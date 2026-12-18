@@ -497,7 +497,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `url.zig` (pure, tested): parses `evemajpreview://` URLs into a `Command`.
   - `platform/windows/single_instance.zig`: sends the URL to the running instance over `WM_COPYDATA`, giving up after 5 s on a hung one. The timer window lets the message through UIPI, so an elevated instance still receives it.
   - `run.zig`: runs the command through the same code as its hotkey or tray item (group actions via `Commands.runGroup`). It refuses one that closes clients or the app (`Command.closeAction`) unless `protocol_links` allows that action (`allow_close_all`, `allow_close_active`, `allow_close_group`, `allow_exit_app`). So a web page can't close your clients.
-  - `platform/protocol_handler.zig` registers the handler while `auto_register_protocol` is on, again whenever the exe path changes: a URL class under `HKCU\Software\Classes` on Windows; on Linux a hidden desktop entry for `x-scheme-handler/evemajpreview`, made the default with xdg-mime unless `mimeapps.list` already names it.
+  - `platform/protocol_handler.zig` registers the handler while `auto_register_protocol` is on, again whenever the exe path changes, and removes it while off if it points at this executable: a URL class under `HKCU\Software\Classes` on Windows; on Linux a hidden desktop entry for `x-scheme-handler/evemajpreview`, made the default with xdg-mime unless `mimeapps.list` already names it.
 
 ## Log monitoring and trackers
 

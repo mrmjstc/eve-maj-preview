@@ -160,10 +160,28 @@ begin
     Log(Format('Failed to delete ''%s''', [Path]));
 end;
 
+// Each only while it points at this install, so another copy's entry keeps working.
+procedure RemoveRegistryEntries();
+var
+  Command: String;
+  Exe: String;
+begin
+  Exe := Lowercase(ExpandConstant('{app}\{#MyAppExeName}'));
+  if RegQueryStringValue(HKCU, 'Software\Classes\evemajpreview\shell\open\command', '', Command) and
+      (Pos(Exe, Lowercase(Command)) > 0) and not RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\evemajpreview') then
+    Log('Failed to remove the protocol handler');
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', Command) and
+      (Pos(Exe, Lowercase(Command)) > 0) and not RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}') then
+    Log('Failed to remove the startup entry');
+end;
+
 // The app creates these folders beside the exe, so uninstalling leaves them unless the user asks;
 // a silent uninstall (winget) keeps them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // Even a silent uninstall, since both would point at an exe that's gone.
+  if CurUninstallStep = usUninstall then
+    RemoveRegistryEntries();
   if (CurUninstallStep = usUninstall) and not UninstallSilent then
     ShouldDeleteUserFiles := MsgBox('Also delete your profiles, settings and logs?' + #13#10#13#10 +
       'Choose No to keep them, so they come back if you install {#MyAppName} again.',

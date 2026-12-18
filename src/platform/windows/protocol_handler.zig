@@ -11,14 +11,13 @@ const COMMAND_KEY = CLASS_KEY ++ "\\shell\\open\\command";
 /// The executable's path plus the quoted arguments around it.
 const COMMAND_SIZE = std.Io.Dir.max_path_bytes + 32;
 
-pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
-    _ = allocator;
-    _ = io;
+pub fn apply(_: std.mem.Allocator, _: std.Io, is_enabled: bool) void {
     var command_buffer: [COMMAND_SIZE]u8 = undefined;
     const command = openCommand(&command_buffer) catch |err| {
         slog.warn("Failed to build the protocol handler command: {}", .{err});
         return;
     };
+    if (!is_enabled) return removeIfRegisteredAs(command);
     if (isRegisteredAs(command)) {
         slog.debug("Protocol handler already registered", .{});
         return;
@@ -44,6 +43,17 @@ fn isRegisteredAs(command: []const u8) bool {
     if (result != win32.ERROR_SUCCESS) return false;
     // `size` counts the terminator.
     return std.mem.eql(u8, registered_buffer[0..size -| 1], command);
+}
+
+/// Another copy's handler stays, so its links keep working.
+fn removeIfRegisteredAs(command: []const u8) void {
+    if (!isRegisteredAs(command)) return;
+    const result = win32.RegDeleteTreeA(win32.HKEY_CURRENT_USER, CLASS_KEY);
+    if (result != win32.ERROR_SUCCESS) {
+        slog.warn("Failed to remove the protocol handler 'HKCU\\{s}': error {}", .{ CLASS_KEY, result });
+        return;
+    }
+    slog.info("Removed the protocol handler", .{});
 }
 
 fn register(command: [:0]const u8) !void {

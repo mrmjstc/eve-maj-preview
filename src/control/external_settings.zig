@@ -14,5 +14,5 @@ pub fn apply(allocator: std.mem.Allocator, io: std.Io, settings: *const config.G
     if (settings.log_level == .debug) log.openDebugConsole() else log.closeDebugConsole();
     // Every launch too, since the startup entry can be lost or point at a moved executable while the setting stays on.
     run_on_startup.apply(allocator, io, settings.run_on_startup);
-    if (settings.auto_register_protocol) protocol_handler.ensureRegistered(allocator, io);
+    protocol_handler.apply(allocator, io, settings.auto_register_protocol);
 }

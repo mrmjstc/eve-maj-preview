@@ -41,13 +41,13 @@ pub fn remove(io: std.Io, file_path: []const u8) !bool {
     return true;
 }
 
-/// False for a missing or unreadable file, which saveIfChanged then writes whole.
-fn holds(io: std.Io, file_path: []const u8, content: []const u8) bool {
+/// Whether the file holds exactly `content`; false for a missing or unreadable one.
+pub fn holds(io: std.Io, file_path: []const u8, content: []const u8) bool {
     var existing_buffer: [MAX_ENTRY_LENGTH]u8 = undefined;
     const existing = Dir.cwd().readFile(io, file_path, &existing_buffer) catch |err| switch (err) {
         error.FileNotFound => return false,
         else => {
-            slog.debug("Failed to read '{s}', so it's written again: {}", .{ file_path, err });
+            slog.debug("Failed to read '{s}', so it counts as changed: {}", .{ file_path, err });
             return false;
         },
     };

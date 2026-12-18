@@ -8,7 +8,7 @@ const impl = switch (builtin.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Registers again whenever the handler points elsewhere, so a moved executable takes it back; logs its own failures.
-pub fn ensureRegistered(allocator: std.mem.Allocator, io: std.Io) void {
-    impl.ensureRegistered(allocator, io);
+/// Registers this executable, again whenever the handler points elsewhere, or removes a handler pointing at it; logs its own failures.
+pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
+    impl.apply(allocator, io, is_enabled);
 }
