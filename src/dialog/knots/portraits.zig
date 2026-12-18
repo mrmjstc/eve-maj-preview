@@ -66,6 +66,8 @@ pub const Portraits = struct {
     loading_count: u32 = 0,
     /// IDs waiting for one of the MAX_LOADS, oldest first; each owned, freed in deinit.
     waiting: std.ArrayList([]const u8) = .empty,
+    /// The window's show_portraits, draft included; while false, nothing is fetched or shown.
+    is_shown: bool = false,
 
     pub fn init(app_context: dialog_host.Context) Portraits {
         return .{ .context = app_context };
@@ -107,6 +109,7 @@ pub const Portraits = struct {
 
     /// Starts loading `name`'s portrait, if its ID is known, so it's ready before the roster is shown.
     pub fn preload(self: *Portraits, name: []const u8) void {
+        if (!self.is_shown) return;
         const id = self.lookUp(self.context.allocator, name) orelse return;
         defer self.context.allocator.free(id);
         if (!self.entries.contains(id)) self.request(id);
@@ -114,6 +117,7 @@ pub const Portraits = struct {
 
     /// Null until loaded or while its ID is unknown; the first call starts loading it.
     pub fn image(self: *Portraits, arena: std.mem.Allocator, key: ui.Key, name: []const u8, image_style: *const ui.Style) ?Image {
+        if (!self.is_shown) return null;
         const id = self.lookUp(arena, name) orelse return null;
         const entry = self.entries.getPtr(id) orelse {
             self.request(id);

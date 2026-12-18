@@ -943,6 +943,8 @@
   "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.": "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.",
   "Always on Top": "Always on Top",
   "Keeps this window above other windows.": "Keeps this window above other windows.",
+  "Show Character Portraits": "Show Character Portraits",
+  "Loads your characters' pictures from EVE's image server.": "Loads your characters' pictures from EVE's image server.",
   "Logging": "Logging",
   "How much detail is written to the log file.": "How much detail is written to the log file.",
   "Log Level": "Log Level",

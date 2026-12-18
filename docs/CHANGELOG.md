@@ -15,6 +15,7 @@
 - Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
 - Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
 - Privacy policy, shown by the Windows installer and included with the app
+- Windows installer: Check for Updates and Auto-Update choices on a fresh install
 
 ### Changed
 - Web requests and updates use https only, redirects included
@@ -30,6 +31,8 @@
 - Closing a client clears its character's exclusion and check mark, like logging out
 - Auto-Register Protocol Handler off by default
 - URL hotkeys no longer upload the clipboard to aDashboard
+- Check for Updates off by default
+- Character portraits off by default, with a Show Character Portraits switch in General
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar

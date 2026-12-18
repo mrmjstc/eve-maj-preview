@@ -33,6 +33,8 @@ fn preferences(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, global, "always_on_top", "Always on Top");
     try window.widgets.hintText(context, .src(@src()), "Keeps this window above other windows.");
     if (global.get("always_on_top") != was_on_top) window.host.setAlwaysOnTop(!was_on_top);
+    try window.bind.toggle(context, global, "show_portraits", "Show Character Portraits");
+    try window.widgets.hintText(context, .src(@src()), "Loads your characters' pictures from EVE's image server.");
     try section.close(context);
 }
 

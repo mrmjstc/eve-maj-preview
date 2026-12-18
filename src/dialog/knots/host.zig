@@ -374,6 +374,7 @@ pub const Host = struct {
         defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
         self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
+        self.portraits.is_shown = self.session.global().get("show_portraits");
         for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
         defer lang.use(self.session.appContext().global_settings.language);
@@ -746,6 +747,7 @@ fn frame(view: *knots.View, context: *ui.Frame) !void {
     const window = running.window;
     const host = window.host;
     if (!host.is_present_mode_chosen) host.choosePresentMode(view);
+    host.portraits.is_shown = window.session.global().get("show_portraits");
     try form.frame(window, context);
     if (window.status.takeShownMs()) |show_ms| host.startStatusTimer(show_ms);
 }

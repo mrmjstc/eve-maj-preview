@@ -52,6 +52,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; Offered only on a fresh install, so an update never overrides what was chosen in the app.
+Name: "checkforupdates"; Description: "Check for updates at startup"; GroupDescription: "Updates (you can change these later in General settings):"; Flags: unchecked; Check: IsFreshInstall
+Name: "checkforupdates\autoupdate"; Description: "Install updates automatically"; Flags: unchecked dontinheritcheck; Check: IsFreshInstall
 
 [Files]
 Source: "{#BinDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -117,6 +120,35 @@ end;
 function ShouldRelaunch(): Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+// The app keeps its settings beside the exe, so none there means nothing was chosen yet.
+function IsFreshInstall(): Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{app}\profiles\global.settings.json'));
+end;
+
+function JsonBool(Value: Boolean): String;
+begin
+  if Value then Result := 'true' else Result := 'false';
+end;
+
+// The app reads this only until it saves its own settings, as files.INSTALLER_SETTINGS_FILE.
+procedure SaveInstallerSettings();
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\data\installer_settings.json');
+  ForceDirectories(ExtractFileDir(Path));
+  if not SaveStringToFile(Path, '{"disableUpdateChecks": ' + JsonBool(not WizardIsTaskSelected('checkforupdates')) +
+      ', "autoUpdate": ' + JsonBool(WizardIsTaskSelected('checkforupdates\autoupdate')) + '}', False) then
+    Log(Format('Failed to save ''%s''', [Path]));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and IsFreshInstall() then
+    SaveInstallerSettings();
 end;
 
 procedure DeleteUserFolder(const Name: String);

@@ -23,7 +23,8 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
-| `data\portraits\<id>.jpg` | Character portraits, downloaded once. Delete one to refetch it. |
+| `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
+| `data\installer_settings.json` | The Windows installer's Check for Updates and Auto-Update choices, written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
 | `logs\eve-maj.log`, `eve-maj.log.old` | Log, and the previous one. |
 | `logs\eve-maj-crash.dmp` | Minidump from the last crash. |
@@ -840,6 +841,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
 | `simpleMode` | bool | `false` | Offer only the basics in the config dialog: Display Mode with a few thumbnail settings in the same sections, borders included (Lock Thumbnail Positions among them, the inverse of `interaction.enableDragging`; flipping Show Live Preview there turns `thumbnail.blankDimsBorder` on) and Client List settings, characters' names, hotkeys, appearance and colors, a few hotkeys (cycling every client, Minimize All, visibility and Suspend), hotkey groups' cycle keys and members, and About. Overrides `advancedMode`. While on, the app also ignores what it hides, without changing those settings: cycle exclusions, check marks and per-character exclusions, the Map, Intel and Alert History panels, alerts for game events (feedback for the user's own actions, such as Profile Switch, still shows), Travel Mode, Auto-Minimize, auto-moving windows, `cpuPriority`, Thumbnail Spaces, the game logs (`chatlog.enabled`) and Group by System, and every hotkey its pages don't show; the tray menu leaves out their items. |
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
+| `showPortraits` | bool | `false` | Show characters' portraits in the configuration window, fetched from EVE's image server by character ID. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
@@ -856,7 +858,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
-| `disableUpdateChecks` | bool | `false` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
+| `disableUpdateChecks` | bool | `true` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
 | `autoUpdate` | bool | `false` | Installs a new version the startup check finds before the app starts, then restarts. |
 | `updateChannel` | enum | `Stable` | `Stable`, `Dev`. `Dev` also offers prereleases (`vX.Y.Z-dev.N`), and installs them with Update Now. |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |

@@ -102,6 +102,10 @@ const LoadReport = struct {
     has_plain_token: bool = false,
     /// The file had no log name key, so load made one, which finishLoading saves.
     has_new_log_name_key: bool = false,
+    /// There was no settings file, so the installer's choices were loaded instead.
+    has_installer_settings: bool = false,
+    /// Why the installer's choices couldn't be read or parsed.
+    installer_settings_error: ?anyerror = null,
 };
 
 pub const Global = struct {
@@ -126,7 +130,8 @@ pub const Global = struct {
     profile_switch_hotkeys: std.ArrayList(ProfileSwitchHotkey) = .empty,
     app_hotkeys: std.ArrayList(AppHotkey) = .empty,
     url_hotkeys: std.ArrayList(UrlHotkey) = .empty,
-    disable_update_checks: bool = false,
+    /// Set by default, so the app goes online for updates only once asked to.
+    disable_update_checks: bool = true,
     /// Installs what the startup check finds before the app starts; does nothing while disable_update_checks is set.
     auto_update: bool = false,
     update_channel: types.UpdateChannel = .stable,
@@ -135,6 +140,8 @@ pub const Global = struct {
     protocol_links: ProtocolLinks = .{},
     cpu_priority: CpuPriority = .{},
     always_on_top: bool = true,
+    /// Off by default, since it sends character IDs to EVE's image server.
+    show_portraits: bool = false,
     advanced_mode: bool = false,
     simple_mode: bool = false,
     move_on_profile_switch: bool = false,
@@ -191,7 +198,7 @@ pub const Global = struct {
 
     fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
         const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
-            if (err == error.FileNotFound) return defaults(allocator, .{ .outcome = .missing, .needs_profile_chatlog = true });
+            if (err == error.FileNotFound) return firstRunSettings(allocator, io);
             return defaults(allocator, keepUnreadable(io, .unreadable, err));
         };
         defer allocator.free(content);
@@ -243,6 +250,8 @@ pub const Global = struct {
                 }
             },
         }
+        if (report.has_installer_settings) slog.info("Started from the installer's settings in '{s}'", .{files.INSTALLER_SETTINGS_FILE});
+        if (report.installer_settings_error) |err| slog.warn("Failed to read the installer's settings in '{s}', using defaults: {}", .{ files.INSTALLER_SETTINGS_FILE, err });
         if (report.chatlog_check_error) |err| slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
         if (report.needs_profile_chatlog) self.adoptProfileChatlog(io);
         if (report.token_error) |err| slog.warn("Failed to decrypt the Eve Stars token, which only the Windows account that saved it can read, so it needs entering again: {}", .{err});
@@ -295,6 +304,23 @@ pub const Global = struct {
             self.load_report.token_error = err;
             return;
         };
+    }
+
+    /// The installer's choices if it left any, else the defaults; the settings file stays missing, so this is still a first run.
+    fn firstRunSettings(allocator: std.mem.Allocator, io: std.Io) !Global {
+        var report: LoadReport = .{ .outcome = .missing, .needs_profile_chatlog = true };
+        const content = files.readSettingsFile(allocator, io, files.INSTALLER_SETTINGS_FILE) catch |err| {
+            if (err != error.FileNotFound) report.installer_settings_error = err;
+            return defaults(allocator, report);
+        };
+        defer allocator.free(content);
+        var settings = loadFromJson(allocator, content) catch |err| {
+            report.installer_settings_error = err;
+            return defaults(allocator, report);
+        };
+        report.has_installer_settings = true;
+        settings.load_report = report;
+        return settings;
     }
 
     fn defaults(allocator: std.mem.Allocator, report: LoadReport) !Global {
@@ -576,6 +602,15 @@ test "saved global settings keep their lowercase log level and language" {
     defer settings.deinit();
     try testing.expectEqual(log.Level.info, settings.log_level);
     try testing.expectEqual(types.Language.de, settings.language);
+}
+
+test "the installer's settings file sets its two update choices and leaves the rest at their defaults" {
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"disableUpdateChecks\": false, \"autoUpdate\": true}");
+    defer settings.deinit();
+    try testing.expect(!settings.disable_update_checks);
+    try testing.expect(settings.auto_update);
+    try testing.expect(!settings.show_portraits);
+    try testing.expectEqual(types.UpdateChannel.stable, settings.update_channel);
 }
 
 test "saved JSON without some fields is the saved JSON less those fields" {

@@ -943,6 +943,8 @@
   "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.": "Без закрепления перетаскивание правой кнопкой двигает миниатюру, а Ctrl+перетаскивание правой — все сразу.",
   "Always on Top": "Поверх всех окон",
   "Keeps this window above other windows.": "Держит это окно поверх других.",
+  "Show Character Portraits": "Показывать портреты персонажей",
+  "Loads your characters' pictures from EVE's image server.": "Загружает изображения ваших персонажей с сервера изображений EVE.",
   "Logging": "Логирование",
   "How much detail is written to the log file.": "Уровень детализации записей в файле лога.",
   "Log Level": "Уровень логов",

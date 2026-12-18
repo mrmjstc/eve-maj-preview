@@ -943,6 +943,8 @@
   "Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.": "Destravadas, arrastar com o botão direito move uma miniatura e Ctrl+arrastar com o botão direito move todas.",
   "Always on Top": "Sempre no Topo",
   "Keeps this window above other windows.": "Mantém esta janela acima das outras.",
+  "Show Character Portraits": "Mostrar Retratos dos Personagens",
+  "Loads your characters' pictures from EVE's image server.": "Carrega as imagens dos seus personagens do servidor de imagens do EVE.",
   "Logging": "Logs",
   "How much detail is written to the log file.": "O nível de detalhes gravados no arquivo de log.",
   "Log Level": "Nível de Log",

@@ -22,6 +22,8 @@ pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.
 pub const LOGO_COLORS_FILE = DATA_DIR ++ "/logo_colors.json";
+/// Global settings the Windows installer chose, in GLOBAL_SETTINGS_FILE's format; read only while that file is missing.
+pub const INSTALLER_SETTINGS_FILE = DATA_DIR ++ "/installer_settings.json";
 /// The folders the app's own files are written into; their subfolders aren't swept.
 const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR };
 /// What the app writes in TEMP_FILE_DIRS, so a temp file for anything else isn't the app's.

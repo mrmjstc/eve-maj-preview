@@ -620,13 +620,13 @@ test "a global edit undone leaves the settings clean, and setting a value alread
     const settings = app.session.global();
     try testing.expect(!app.session.isDirty());
 
-    settings.set("disable_update_checks", true);
+    settings.set("disable_update_checks", false);
     try testing.expect(app.session.isDirty());
     try testing.expect(app.session.takeEdited());
-    settings.set("disable_update_checks", true);
+    settings.set("disable_update_checks", false);
     try testing.expect(!app.session.takeEdited());
 
-    settings.set("disable_update_checks", false);
+    settings.set("disable_update_checks", true);
     try testing.expect(!app.session.isDirty());
 }
 
@@ -634,11 +634,11 @@ test "a failed save keeps global edits unsaved, even once they match the running
     var app: TestApp = undefined;
     try app.init("{}", FAILING_HOST);
     defer app.deinit();
-    app.session.global().set("disable_update_checks", true);
+    app.session.global().set("disable_update_checks", false);
     try testing.expectError(error.SaveFailed, app.session.save());
 
     // As if App adopted the draft before its write failed.
-    app.global_settings.disable_update_checks = true;
+    app.global_settings.disable_update_checks = false;
     try testing.expect(app.session.isDirty());
 
     app.session.app_host = SAVING_HOST;
@@ -651,13 +651,13 @@ test "discard puts back the saved profile and drops global edits" {
     try app.init("{}", SAVING_HOST);
     defer app.deinit();
     app.session.profile().child("thumbnail").set("width", 400);
-    app.session.global().set("disable_update_checks", true);
+    app.session.global().set("disable_update_checks", false);
     try testing.expect(app.session.isDirty());
 
     try app.session.discard();
     try testing.expect(!app.session.isDirty());
     try testing.expectEqual(app.store.saved.thumbnail.width, app.store.live.thumbnail.width);
-    try testing.expect(!app.session.global().get("disable_update_checks"));
+    try testing.expect(app.session.global().get("disable_update_checks"));
 }
 
 test "display edits re-lay out every thumbnail, size edits only the spaces, and the wider layout wins" {
