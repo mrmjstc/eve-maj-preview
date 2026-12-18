@@ -14,7 +14,7 @@ pub const WINDOW_RADIUS: usize = 8;
 /// From a panel's sides to its rows' text, as the dialog's sections inset theirs.
 pub const PADDING_X: i32 = 12;
 /// The configuration window's and the Map Panel's title bar.
-pub const TITLE_BAR_HEIGHT: i32 = 44;
+pub const TITLE_BAR_HEIGHT: i32 = 36;
 /// A title bar's minimize, maximize and close, as wide as Windows' own.
 pub const CAPTION_BUTTON_WIDTH: i32 = 46;
 /// A menu's width, and the room inside its border round its rows.

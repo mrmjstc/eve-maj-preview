@@ -23,6 +23,7 @@
 - Map Panel system names bold by default
 - Clicking a text or part on the Appearance previews scrolls to its settings
 - Blank thumbnails use the dimmed border color by default
+- Map Panel and settings window title bars shorter
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar
