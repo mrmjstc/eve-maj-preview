@@ -846,7 +846,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
 | `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
 | `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux; re-applied each launch, and removed while off. |
-| `autoRegisterProtocol` | bool | `true` | Register `evemajpreview://` at startup if missing. |
+| `autoRegisterProtocol` | bool | `false` | Register `evemajpreview://` at startup if missing. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
 | `protocolLinks.allowCloseAll` | bool | `false` | Let `hotkey/close_all` URLs run. Off, they're refused and logged, since any web page can open a link. |
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
@@ -897,7 +897,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `--config` | Open the config dialog. Any second launch forwards this to the running instance. |
 | `--protocol <url>` | Forward a protocol URL to the running instance and exit. |
 
-`evemajpreview://` URLs are forwarded to the running instance and dropped if none is running. Registered under `HKCU\Software\Classes\evemajpreview` (no admin) with the current executable's path; re-registered at startup if the exe has moved. Names are percent-encoded (`%20` for a space); `+` is kept as written. URLs that close clients or exit the app run only with their [`protocolLinks`](#global-settings) setting on.
+`evemajpreview://` URLs are forwarded to the running instance and dropped if none is running. While `autoRegisterProtocol` is on, registered under `HKCU\Software\Classes\evemajpreview` (no admin) with the current executable's path; re-registered at startup if the exe has moved. Names are percent-encoded (`%20` for a space); `+` is kept as written. URLs that close clients or exit the app run only with their [`protocolLinks`](#global-settings) setting on.
 
 | URL | Effect |
 |---|---|

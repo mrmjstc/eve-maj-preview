@@ -27,6 +27,7 @@
 - Blank thumbnails use the dimmed border color by default
 - Map Panel and settings window title bars shorter
 - Closing a client clears its character's exclusion and check mark, like logging out
+- Auto-Register Protocol Handler off by default
 
 ### Fixed
 - Settings dropdowns opening upwards no longer hide their first options under the title bar
