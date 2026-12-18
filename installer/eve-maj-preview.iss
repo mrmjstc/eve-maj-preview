@@ -85,11 +85,14 @@ Type: files; Name: "{app}\licenses\webui-LICENSE.txt"
 Type: files; Name: "{app}\licenses\webview-LICENSE.txt"
 Type: files; Name: "{app}\licenses\WebView2-LICENSE.txt"
 
-; Profiles, settings and logs are created next to the exe at runtime (see
-; docs/BUILDING.md) and deliberately left in place on uninstall so a
-; reinstall/upgrade doesn't wipe user configuration.
+[UninstallDelete]
+; What the app's updater leaves until the app next starts.
+Type: filesandordirs; Name: "{app}\update"
+Type: files; Name: "{app}\{#MyAppExeName}.old"
 
 [Code]
+var
+  ShouldDeleteUserFiles: Boolean;
 // The app's updater starts Setup and then exits; a silent Setup that found the app
 // still running would answer its own "close it" prompt with Cancel and quit, so wait.
 // Runs before Setup's AppMutex check.
@@ -111,4 +114,31 @@ end;
 function ShouldRelaunch(): Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+procedure DeleteUserFolder(const Name: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if DirExists(Path) and not DelTree(Path, True, True, True) then
+    Log(Format('Failed to delete ''%s''', [Path]));
+end;
+
+// The app creates these folders beside the exe, so uninstalling leaves them unless the user asks;
+// a silent uninstall (winget) keeps them.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usUninstall) and not UninstallSilent then
+    ShouldDeleteUserFiles := MsgBox('Also delete your profiles, settings and logs?' + #13#10#13#10 +
+      'Choose No to keep them, so they come back if you install {#MyAppName} again.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  if (CurUninstallStep = usPostUninstall) and ShouldDeleteUserFiles then
+  begin
+    DeleteUserFolder('profiles');
+    DeleteUserFolder('data');
+    DeleteUserFolder('logs');
+    // Only empty, so files the user added to the folder are never deleted.
+    RemoveDir(ExpandConstant('{app}'));
+  end;
 end;

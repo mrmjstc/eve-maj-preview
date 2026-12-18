@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs EVE-Maj Preview for the current user from the extracted release archive, or upgrades an
 # earlier install in place; --help lists its options. Needs no root. The app keeps its profiles, logs
-# and data in ~/.config/eve-maj-preview, which an upgrade or uninstall leaves alone.
+# and data in ~/.config/eve-maj-preview, which an upgrade leaves alone and uninstall.sh asks about.
 set -eu
 
 APP_ID=eve-maj-preview

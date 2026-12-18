@@ -12,6 +12,7 @@
 - Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
 - Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
 - Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
+- Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
 
 ### Changed
 - Web requests and updates use https only, redirects included
