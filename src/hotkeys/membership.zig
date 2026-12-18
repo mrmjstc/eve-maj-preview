@@ -1,4 +1,5 @@
 //! Changes to cycle exclusions, check marks and hotkey-group membership.
+const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
@@ -11,6 +12,13 @@ const Commands = commands_mod.Commands;
 const ThumbnailSet = set.ThumbnailSet;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
+
+const Clearing = struct {
+    clears_exclusion: bool,
+    clears_check_mark: bool,
+};
+
+const Departure = enum { logout, close };
 
 pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
     if (!commands.live().allowsClientMarks()) {
@@ -46,15 +54,21 @@ pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
     });
 }
 
-/// After the roster's sync: each character who logged out loses their cycle exclusion and check mark, if the profile asks.
-pub fn clearLoggedOut(commands: *const Commands, name_changes: []const scout.NameChange) void {
-    const clears_exclusion = commands.live().exclusion.logout_clears_exclusion;
-    const clears_check_mark = commands.live().check_mark.logout_clears_check_mark;
-    if (!clears_exclusion and !clears_check_mark) return;
-    for (name_changes) |change| {
+/// After the roster's sync: each character who logged out or closed their client loses their cycle exclusion and check mark, if the profile asks.
+pub fn clearDeparted(commands: *const Commands, scout_result: *const scout.UpdateResult) void {
+    const clearing: Clearing = .{
+        .clears_exclusion = commands.live().exclusion.logout_clears_exclusion,
+        .clears_check_mark = commands.live().check_mark.logout_clears_check_mark,
+    };
+    if (!clearing.clears_exclusion and !clearing.clears_check_mark) return;
+    for (scout_result.name_changes.items) |change| {
         if (!scout.isGenericCharacterName(change.new_name) or scout.isGenericCharacterName(change.old_name)) continue;
-        if (clears_exclusion) clearLoggedOutExclusion(commands, change.old_name);
-        if (clears_check_mark) clearLoggedOutCheckMark(commands, change.old_name);
+        clearMarks(commands, clearing, change.old_name, .logout);
+    }
+    for (scout_result.closed_windows.items) |closed| {
+        // A filter's windows all share its name, so its marks stay while any of them is open.
+        if (isOpen(scout_result.windows, closed.character_name)) continue;
+        clearMarks(commands, clearing, closed.character_name, .close);
     }
 }
 
@@ -125,13 +139,19 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
     });
 }
 
-fn clearLoggedOutExclusion(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.exclusions.remove(character_name)) return;
-    commands.cycle.excluded_index = null;
-    slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
+fn clearMarks(commands: *const Commands, clearing: Clearing, character_name: []const u8, departure: Departure) void {
+    if (clearing.clears_exclusion and commands.exclusions.remove(character_name)) {
+        commands.cycle.excluded_index = null;
+        slog.info("Cleared cycle exclusion for {s} on {t}", .{ character_name, departure });
+    }
+    if (clearing.clears_check_mark and commands.check_marks.remove(character_name)) {
+        slog.info("Cleared check mark for {s} on {t}", .{ character_name, departure });
+    }
 }
 
-fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.check_marks.remove(character_name)) return;
-    slog.info("Cleared check mark for {s} on logout", .{character_name});
+fn isOpen(windows: []const scout.EveWindow, character_name: []const u8) bool {
+    for (windows) |window| {
+        if (std.mem.eql(u8, window.character_name, character_name)) return true;
+    }
+    return false;
 }

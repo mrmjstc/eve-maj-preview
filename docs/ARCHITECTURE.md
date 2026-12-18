@@ -211,7 +211,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
 8. AutoColorStore.flushIfNoClients  save generated colours, once no client is left
-9. membership.clearLoggedOut        drop the cycle exclusions and check marks of clients that logged out
+9. membership.clearDeparted         drop the cycle exclusions and check marks of clients that logged out or closed
 10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
 11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
 12. focus.afterActiveRefresh        record focus, resync cycle cursors

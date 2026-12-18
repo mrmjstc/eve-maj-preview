@@ -594,7 +594,7 @@ Excluded characters are skipped by group cycling and [travel](#travel), and by a
 |---|---|---|---|
 | `enableShiftClickExclude` | bool | `true` | `false`: Shift+click activates like a plain click. |
 | `autoMinimizeExcluded` | bool | `false` | Minimize a client when it's excluded. |
-| `logoutClearsExclusion` | bool | `true` | Logging out to the login screen re-includes the character. |
+| `logoutClearsExclusion` | bool | `true` | Logging out to the login screen, or closing the client, re-includes the character. |
 
 ### checkMark
 
@@ -603,7 +603,7 @@ A check mark is a visual marker only, toggled by Ctrl+left-click. Runtime-only, 
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `enableCtrlClickCheck` | bool | `false` | `false`: Ctrl+click activates like a plain click. Shift+Ctrl+click excludes. |
-| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen removes the check mark. |
+| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen, or closing the client, removes the check mark. |
 
 ### autoMinimize
 

@@ -51,7 +51,7 @@ fn exclusion(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, ref, "auto_minimize_excluded", "Auto-Minimize Excluded Characters");
     try window.widgets.hintText(context, .src(@src()), "Minimizes them straight away, without the delay.");
     try window.bind.toggle(context, ref, "logout_clears_exclusion", "Logging Out Clears Exclusion");
-    try window.widgets.hintText(context, .src(@src()), "A character stops being excluded once you log it out.");
+    try window.widgets.hintText(context, .src(@src()), "A character stops being excluded once you log it out or close its client.");
     if (window.session.showsThumbnails()) try exclusionOverlay(window, context);
     try section.close(context);
 }
@@ -72,7 +72,7 @@ fn checkMark(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, ref, "enable_ctrl_click_check", "Enable Ctrl+Click to Check");
     try window.widgets.hintText(context, .src(@src()), "Ctrl+click a thumbnail to mark its character with a check.");
     try window.bind.toggle(context, ref, "logout_clears_check_mark", "Logging Out Clears Check Mark");
-    try window.widgets.hintText(context, .src(@src()), "A character loses its check mark once you log it out.");
+    try window.widgets.hintText(context, .src(@src()), "A character loses its check mark once you log it out or close its client.");
     if (window.session.showsThumbnails()) try checkMarkOverlay(window, context);
     try section.close(context);
 }
