@@ -579,7 +579,7 @@ const TestApp = struct {
         self.session.end();
         self.ore_prices.deinit();
         self.character_ids.deinit();
-        self.scout.deinit();
+        // Not scout.deinit, which links X11 into the test build; the scout is never scanned, so holds nothing.
         self.global_settings.deinit();
         self.store.deinit();
     }

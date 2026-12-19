@@ -418,10 +418,7 @@ pub const Destinations = struct {
     /// `sending_text` shows until the reply does.
     fn startSend(self: *Destinations, request: RouteRequest, system: SystemIndex, target_ids: []const u64, sending_text: evestars.Text) void {
         const now_ms = request.now_ms;
-        if (self.spread != null) {
-            self.showFailureText(.print("Characters are still being spread: try again shortly", .{}), now_ms);
-            return;
-        }
+        if (self.refusesWhileSpreading(now_ms)) return;
         const has_started = self.feed.startSend(request.allocator, request.token, universe.systemInfo(system).id, target_ids, request.options) catch |err| blk: {
             slog.err("Failed to set '{s}' as a destination: {}", .{ universe.systemName(system), err });
             break :blk false;
@@ -433,6 +430,13 @@ pub const Destinations = struct {
         var notice: Notice = .{};
         notice.add(sending_text);
         self.show(notice, SENDING_NOTICE_MS, now_ms);
+    }
+
+    // Apart from startSend so a test can reach it without the feed, whose thread links curl.
+    fn refusesWhileSpreading(self: *Destinations, now_ms: u64) bool {
+        if (self.spread == null) return false;
+        self.showFailureText(.print("Characters are still being spread: try again shortly", .{}), now_ms);
+        return true;
     }
 
     /// Searched linearly, as an account has only a few dozen.
@@ -624,10 +628,14 @@ test "a failed leg stops the spread and says how far it got" {
 test "a send is refused while a spread is under way" {
     var destinations: Destinations = .{ .spread = testSpread() };
     defer destinations.deinit();
-    const options: evestars.RouteOptions = .{ .preference = .shorter, .uses_ansiblex = false };
-    const target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
-    destinations.send(.{ .allocator = testing.allocator, .token = "", .options = &options, .now_ms = 0 }, &target, universe.findSystem("Amarr").?);
+    try testing.expect(destinations.refusesWhileSpreading(0));
     const notice = destinations.notice orelse return error.TestExpectedNotice;
     try testing.expect(notice.is_failure);
-    try testing.expect(!destinations.feed.send.isBusy());
+}
+
+test "a send isn't refused while no spread is under way" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try testing.expect(!destinations.refusesWhileSpreading(0));
+    try testing.expect(destinations.notice == null);
 }
