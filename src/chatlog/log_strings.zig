@@ -93,63 +93,63 @@ pub const CONDUITS = [_]Template{
 
 /// A fleet invite; source is who sent it.
 pub const FLEET_INVITES = [_]Pattern{
-    .{ .literals = &.{ "", " möchte, dass Sie deren Flotte beitreten, nehmen Sie die Einladung an?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " quiere que te unas a su flota, ¿aceptas?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " souhaite que vous rejoigniez leur flotte, acceptez-vous ?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " があなたにフリートへの参加を要請しています。承諾しますか ?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "은(는) 당신을 함대로 초대했습니다. 초대를 받아들이시겠습니까?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Пилот ", " приглашает вас присоединиться к его флоту. Принять предложение?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "希望你加入他们的舰队，你接受吗？" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " möchte, dass Sie deren Flotte beitreten. Nehmen Sie die Einladung an?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " souhaite que vous rejoigniez sa flotte, acceptez-vous ?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "がフリートに勧誘しています。受け入れますか?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " 캡슐리어가 함대 가입을 요청했습니다. 요청을 수락하시겠습니까?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " приглашает вас в свой флот. Принять приглашение?" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "邀请你加入舰队，是否接受？" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "", " möchte, dass Sie deren Flotte beitreten, nehmen Sie die Einladung an?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " quiere que te unas a su flota, ¿aceptas?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " souhaite que vous rejoigniez leur flotte, acceptez-vous ?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " があなたにフリートへの参加を要請しています。承諾しますか ?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "은(는) 당신을 함대로 초대했습니다. 초대를 받아들이시겠습니까?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Пилот ", " приглашает вас присоединиться к его флоту. Принять предложение?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "希望你加入他们的舰队，你接受吗？" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " möchte, dass Sie deren Flotte beitreten. Nehmen Sie die Einladung an?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " souhaite que vous rejoigniez sa flotte, acceptez-vous ?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "がフリートに勧誘しています。受け入れますか?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " 캡슐리어가 함대 가입을 요청했습니다. 요청을 수락하시겠습니까?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " приглашает вас в свой флот. Принять приглашение?" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "邀请你加入舰队，是否接受？" }, .slots = &.{.source} },
 };
 
 /// Warping with the fleet; source is the leader.
 pub const FLEET_FOLLOWS = [_]Pattern{
-    .{ .literals = &.{ "Folge ", " in den Warp" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Siguiendo a ", " en warp." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Voler en warp derrière le leader, ", "" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " の先導でワープします" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "워프로 ", "을(를) 따라가는 중" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Переход в варп-режим по приказу ", "" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "跟随", "跃迁" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Folge ", " in den Warp" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Siguiendo a ", " en warp." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Voler en warp derrière le leader, ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " の先導でワープします" }, .slots = &.{.source} },
+    .{ .literals = &.{ "워프로 ", "을(를) 따라가는 중" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Переход в варп-режим по приказу ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "跟随", "跃迁" }, .slots = &.{.source} },
 };
 
 /// Regrouping to the fleet; source is the leader.
 pub const FLEET_REGROUPS = [_]Pattern{
-    .{ .literals = &.{ "Neugruppierung bei ", "" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Reagrupándose con ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Regroupement sous les ordres de : ", "" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " を中心に集合します" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "(으)로재집결 중" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Перегруппировка у ", "" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "重新集合在", "周围" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Neugruppierung bei ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Reagrupándose con ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Regroupement sous les ordres de : ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " を中心に集合します" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "(으)로재집결 중" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Перегруппировка у ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "重新集合在", "周围" }, .slots = &.{.source} },
 };
 
 /// The fleet disbanding.
 pub const FLEET_DISBANDS = [_]Pattern{
-    .{ .literals = &.{ "Ihre Flotte wurde aufgelöst" }, .slots = &.{} },
-    .{ .literals = &.{ "Tu flota se está disolviendo" }, .slots = &.{} },
-    .{ .literals = &.{ "Votre flotte est dissoute" }, .slots = &.{} },
-    .{ .literals = &.{ "フリートを解散中です" }, .slots = &.{} },
-    .{ .literals = &.{ "함대가 해체됩니다." }, .slots = &.{} },
-    .{ .literals = &.{ "Идёт роспуск флота" }, .slots = &.{} },
-    .{ .literals = &.{ "正在为你解散舰队" }, .slots = &.{} },
+    .{ .literals = &.{"Ihre Flotte wurde aufgelöst"}, .slots = &.{} },
+    .{ .literals = &.{"Tu flota se está disolviendo"}, .slots = &.{} },
+    .{ .literals = &.{"Votre flotte est dissoute"}, .slots = &.{} },
+    .{ .literals = &.{"フリートを解散中です"}, .slots = &.{} },
+    .{ .literals = &.{"함대가 해체됩니다."}, .slots = &.{} },
+    .{ .literals = &.{"Идёт роспуск флота"}, .slots = &.{} },
+    .{ .literals = &.{"正在为你解散舰队"}, .slots = &.{} },
 };
 
 /// A clone jump starting.
 pub const CLONE_JUMPS = [_]Pattern{
-    .{ .literals = &.{ "Starte Klonsprung" }, .slots = &.{} },
-    .{ .literals = &.{ "Comenzar salto de clon" }, .slots = &.{} },
-    .{ .literals = &.{ "Initiation du saut de clone" }, .slots = &.{} },
-    .{ .literals = &.{ "クローンジャンプを開始中" }, .slots = &.{} },
-    .{ .literals = &.{ "클론 점프 개시" }, .slots = &.{} },
-    .{ .literals = &.{ "Начинается перемещение в джамп-клона" }, .slots = &.{} },
-    .{ .literals = &.{ "开始远距克隆传送" }, .slots = &.{} },
+    .{ .literals = &.{"Starte Klonsprung"}, .slots = &.{} },
+    .{ .literals = &.{"Comenzar salto de clon"}, .slots = &.{} },
+    .{ .literals = &.{"Initiation du saut de clone"}, .slots = &.{} },
+    .{ .literals = &.{"クローンジャンプを開始中"}, .slots = &.{} },
+    .{ .literals = &.{"클론 점프 개시"}, .slots = &.{} },
+    .{ .literals = &.{"Начинается перемещение в джамп-клона"}, .slots = &.{} },
+    .{ .literals = &.{"开始远距克隆传送"}, .slots = &.{} },
 };
 
 /// Ore compressed; source is the ore, target the result.
@@ -166,24 +166,24 @@ pub const COMPRESSIONS = [_]Pattern{
 
 /// A miner stopping on an empty asteroid; source is the module.
 pub const ASTEROIDS_DEPLETED = [_]Pattern{
-    .{ .literals = &.{ "", " schaltet ab, da die abgebaute Materie nur noch ein ausgesaugter Schatten dessen ist, was sie einmal war." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "El módulo ", " se desactiva porque detecta que el recurso que estaba recolectando es una pálida sombra de lo que solía ser." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " : désactivation, en effet la quantité de ressources qu'il collectait a fondu comme neige au soleil." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " を停止します。採掘していた豊富な資源はもうありません。" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "채굴하고 있던 대상이 사라지고 ", "은(는) 비활성화되었습니다." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " деактивируется, так как добываемый им ресурс обращен в пыль." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "由于开采资源已尽，", "已停转。" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "", " schaltet ab, da die abgebaute Materie nur noch ein ausgesaugter Schatten dessen ist, was sie einmal war." }, .slots = &.{.source} },
+    .{ .literals = &.{ "El módulo ", " se desactiva porque detecta que el recurso que estaba recolectando es una pálida sombra de lo que solía ser." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " : désactivation, en effet la quantité de ressources qu'il collectait a fondu comme neige au soleil." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " を停止します。採掘していた豊富な資源はもうありません。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "채굴하고 있던 대상이 사라지고 ", "은(는) 비활성화되었습니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " деактивируется, так как добываемый им ресурс обращен в пыль." }, .slots = &.{.source} },
+    .{ .literals = &.{ "由于开采资源已尽，", "已停转。" }, .slots = &.{.source} },
 };
 
 /// A miner stopping on a full hold; source is the module.
 pub const CARGO_FULL = [_]Pattern{
-    .{ .literals = &.{ "Ihr Modul ", " hat Aktionen beendet. Der Frachtraum des Schiffs ist voll." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Este módulo ha completado las operaciones: ", ". La bodega está llena." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Votre module ", " a terminé son travail. La soute du vaisseau est pleine." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "あなたの", "はオペレーションを完了しました。自艦のカーゴホールドは満載状態です。" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "이(가) 작동을 끝마쳤습니다. 함선의 화물실이 꽉 차 있습니다." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " завершил функционирование. Ваш грузовой отсек полон." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "你的", "完成了操作。舰船的货柜舱满了。" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Ihr Modul ", " hat Aktionen beendet. Der Frachtraum des Schiffs ist voll." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Este módulo ha completado las operaciones: ", ". La bodega está llena." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Votre module ", " a terminé son travail. La soute du vaisseau est pleine." }, .slots = &.{.source} },
+    .{ .literals = &.{ "あなたの", "はオペレーションを完了しました。自艦のカーゴホールドは満載状態です。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "이(가) 작동을 끝마쳤습니다. 함선의 화물실이 꽉 차 있습니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " завершил функционирование. Ваш грузовой отсек полон." }, .slots = &.{.source} },
+    .{ .literals = &.{ "你的", "完成了操作。舰船的货柜舱满了。" }, .slots = &.{.source} },
 };
 
 /// A cloak dropped by a pulse; source is what sent it.
@@ -195,31 +195,31 @@ pub const PULSE_DECLOAKS = [_]Pattern{
     .{ .literals = &.{ "", "(소유주: ", ")에서 발생한 펄스로 인해 클로킹이 해제됩니다." }, .slots = &.{ .source, .other } },
     .{ .literals = &.{ "Маскировка выключается из-за импульса излучателя ", " пилота ", "." }, .slots = &.{ .source, .other } },
     .{ .literals = &.{ "由于", "部署的", "的脉冲波影响，你的隐形状态已解除。" }, .slots = &.{ .other, .source } },
-    .{ .literals = &.{ "Ihr Tarnmodul wird aufgrund eines Pulses von ", " deaktiviert." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Tu camuflaje se desactiva por un pulso de lo siguiente: ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Votre camouflage est désactivé par une impulsion de : ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "のパルスにより、クロークが解除されます。" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "에서 발생한 펄스로 인해 클로킹이 해제됩니다." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Маскировка выключается из-за импульса ловушки ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "由于", "的脉冲波影响，你的隐形状态已解除。" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Ihr Tarnmodul wird aufgrund eines Pulses von ", " deaktiviert." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Tu camuflaje se desactiva por un pulso de lo siguiente: ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Votre camouflage est désactivé par une impulsion de : ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "のパルスにより、クロークが解除されます。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "에서 발생한 펄스로 인해 클로킹이 해제됩니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Маскировка выключается из-за импульса ловушки ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "由于", "的脉冲波影响，你的隐形状态已解除。" }, .slots = &.{.source} },
 };
 
 /// A cloak dropped by something nearby; source is what.
 pub const PROXIMITY_DECLOAKS = [_]Pattern{
-    .{ .literals = &.{ "Ihr Tarnmodul wird aufgrund des Abstands zu einem nahe gelegenen Objekt deaktiviert." }, .slots = &.{} },
-    .{ .literals = &.{ "Tu camuflaje se desactiva por proximidad a un objeto cercano." }, .slots = &.{} },
-    .{ .literals = &.{ "Votre camouflage est désactivé à cause d’un objet à proximité." }, .slots = &.{} },
-    .{ .literals = &.{ "付近のオブジェクトに接近したため、クロークが解除されます。" }, .slots = &.{} },
-    .{ .literals = &.{ "주변 물체로 인해 클로킹이 해제됩니다." }, .slots = &.{} },
-    .{ .literals = &.{ "Маскировка выключается: вы подлетели к объекту." }, .slots = &.{} },
-    .{ .literals = &.{ "由于附近物体的影响，你的隐形状态已解除。" }, .slots = &.{} },
-    .{ .literals = &.{ "Ihr Tarnmodul wird aufgrund des Abstands zu einem nahe gelegenen ", " deaktiviert." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Tu camuflaje se desactiva por la cercanía de lo siguiente: ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Votre camouflage est désactivé à cause de la proximité avec ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "付近の", "に接近したため、クロークが解除されます。" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "(으)로 인해 클로킹이 해제됩니다." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Маскировка выключается: вы подлетели к объекту ", "." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "由于附近的", "的影响，你的隐形状态已解除。" }, .slots = &.{ .source } },
+    .{ .literals = &.{"Ihr Tarnmodul wird aufgrund des Abstands zu einem nahe gelegenen Objekt deaktiviert."}, .slots = &.{} },
+    .{ .literals = &.{"Tu camuflaje se desactiva por proximidad a un objeto cercano."}, .slots = &.{} },
+    .{ .literals = &.{"Votre camouflage est désactivé à cause d’un objet à proximité."}, .slots = &.{} },
+    .{ .literals = &.{"付近のオブジェクトに接近したため、クロークが解除されます。"}, .slots = &.{} },
+    .{ .literals = &.{"주변 물체로 인해 클로킹이 해제됩니다."}, .slots = &.{} },
+    .{ .literals = &.{"Маскировка выключается: вы подлетели к объекту."}, .slots = &.{} },
+    .{ .literals = &.{"由于附近物体的影响，你的隐形状态已解除。"}, .slots = &.{} },
+    .{ .literals = &.{ "Ihr Tarnmodul wird aufgrund des Abstands zu einem nahe gelegenen ", " deaktiviert." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Tu camuflaje se desactiva por la cercanía de lo siguiente: ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Votre camouflage est désactivé à cause de la proximité avec ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "付近の", "に接近したため、クロークが解除されます。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "(으)로 인해 클로킹이 해제됩니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Маскировка выключается: вы подлетели к объекту ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "由于附近的", "的影响，你的隐形状态已解除。" }, .slots = &.{.source} },
 };
 
 /// A cloak that can't activate this close to something.
@@ -247,13 +247,13 @@ pub const CRYSTALS_BROKEN = [_]Pattern{
 
 /// A launcher out of charges; source is the launcher.
 pub const LAUNCHERS_EMPTY = [_]Pattern{
-    .{ .literals = &.{ "", " ist die Munition ausgegangen" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " se ha quedado sin cargas." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " est à court de charges" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " のチャージがなくなりました" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "의 차지가 고갈되었습니다" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "В ", " закончились заряды" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "已没有弹药可用" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "", " ist die Munition ausgegangen" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " se ha quedado sin cargas." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " est à court de charges" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " のチャージがなくなりました" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "의 차지가 고갈되었습니다" }, .slots = &.{.source} },
+    .{ .literals = &.{ "В ", " закончились заряды" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "已没有弹药可用" }, .slots = &.{.source} },
 };
 
 /// Your own ship's self-destruct starting.
@@ -269,59 +269,59 @@ pub const SELF_DESTRUCTS = [_]Pattern{
 
 /// Your own ship's self-destruct aborted.
 pub const SELF_DESTRUCT_ABORTS = [_]Pattern{
-    .{ .literals = &.{ "Sie haben die Selbstzerstörung Ihres Schiffes abgebrochen, die ansonsten in ", " zu einer Explosion geführt hätte." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Has anulado la autodestrucción de tu nave, que estaba programada para explotar en ", "." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Vous avez annulé l'autodestruction de votre vaisseau dont l'explosion était initialement programmée dans ", "." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "船の自爆プロセスを、爆発 ", " 前に停止しました。" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "", " 후 함선이 자폭할 예정이었지만 중지되었습니다." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Вы отменили самоликвидацию вашего корабля, который должен был взорваться через ", "." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "已经取消了你的飞船的自毁进程，原本飞船将在", "后爆炸。" }, .slots = &.{ .other } },
+    .{ .literals = &.{ "Sie haben die Selbstzerstörung Ihres Schiffes abgebrochen, die ansonsten in ", " zu einer Explosion geführt hätte." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Has anulado la autodestrucción de tu nave, que estaba programada para explotar en ", "." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Vous avez annulé l'autodestruction de votre vaisseau dont l'explosion était initialement programmée dans ", "." }, .slots = &.{.other} },
+    .{ .literals = &.{ "船の自爆プロセスを、爆発 ", " 前に停止しました。" }, .slots = &.{.other} },
+    .{ .literals = &.{ "", " 후 함선이 자폭할 예정이었지만 중지되었습니다." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Вы отменили самоликвидацию вашего корабля, который должен был взорваться через ", "." }, .slots = &.{.other} },
+    .{ .literals = &.{ "已经取消了你的飞船的自毁进程，原本飞船将在", "后爆炸。" }, .slots = &.{.other} },
 };
 
 /// An action refused while docking.
 pub const DOCKING_REFUSALS = [_]Pattern{
-    .{ .literals = &.{ "Sie können dies während des Andockvorgangs nicht tun." }, .slots = &.{} },
-    .{ .literals = &.{ "No puedes hacer eso mientras te acoplas." }, .slots = &.{} },
-    .{ .literals = &.{ "Opération impossible lors de l'amarrage." }, .slots = &.{} },
-    .{ .literals = &.{ "入港中は実行できません。" }, .slots = &.{} },
-    .{ .literals = &.{ "도킹 중에는 이행할 수 없습니다." }, .slots = &.{} },
-    .{ .literals = &.{ "Вы не можете выполнить данное действие во время входа корабля в док." }, .slots = &.{} },
-    .{ .literals = &.{ "进站时不能那样做。" }, .slots = &.{} },
+    .{ .literals = &.{"Sie können dies während des Andockvorgangs nicht tun."}, .slots = &.{} },
+    .{ .literals = &.{"No puedes hacer eso mientras te acoplas."}, .slots = &.{} },
+    .{ .literals = &.{"Opération impossible lors de l'amarrage."}, .slots = &.{} },
+    .{ .literals = &.{"入港中は実行できません。"}, .slots = &.{} },
+    .{ .literals = &.{"도킹 중에는 이행할 수 없습니다."}, .slots = &.{} },
+    .{ .literals = &.{"Вы не можете выполнить данное действие во время входа корабля в док."}, .slots = &.{} },
+    .{ .literals = &.{"进站时不能那样做。"}, .slots = &.{} },
 };
 
 /// The autopilot reaching its waypoint.
 pub const WAYPOINTS_REACHED = [_]Pattern{
-    .{ .literals = &.{ "Autopilot deaktiviert - Wegpunkt erreicht" }, .slots = &.{} },
-    .{ .literals = &.{ "Piloto automático desactivado. Punto de ruta alcanzado." }, .slots = &.{} },
-    .{ .literals = &.{ "Pilotage automatique désactivé (L'étape a été atteinte)" }, .slots = &.{} },
-    .{ .literals = &.{ "オートパイロット解除 - 経由地点に到達" }, .slots = &.{} },
-    .{ .literals = &.{ "오토파일럿 비활성화 - 웨이포인트 도착" }, .slots = &.{} },
-    .{ .literals = &.{ "Автопилот отключен — корабль прибыл в место назначения" }, .slots = &.{} },
-    .{ .literals = &.{ "自动导航关闭 - 到达航标点" }, .slots = &.{} },
-    .{ .literals = &.{ "Pilote automatique désactivé - étape atteinte" }, .slots = &.{} },
-    .{ .literals = &.{ "自动导航关闭——到达航标" }, .slots = &.{} },
+    .{ .literals = &.{"Autopilot deaktiviert - Wegpunkt erreicht"}, .slots = &.{} },
+    .{ .literals = &.{"Piloto automático desactivado. Punto de ruta alcanzado."}, .slots = &.{} },
+    .{ .literals = &.{"Pilotage automatique désactivé (L'étape a été atteinte)"}, .slots = &.{} },
+    .{ .literals = &.{"オートパイロット解除 - 経由地点に到達"}, .slots = &.{} },
+    .{ .literals = &.{"오토파일럿 비활성화 - 웨이포인트 도착"}, .slots = &.{} },
+    .{ .literals = &.{"Автопилот отключен — корабль прибыл в место назначения"}, .slots = &.{} },
+    .{ .literals = &.{"自动导航关闭 - 到达航标点"}, .slots = &.{} },
+    .{ .literals = &.{"Pilote automatique désactivé - étape atteinte"}, .slots = &.{} },
+    .{ .literals = &.{"自动导航关闭——到达航标"}, .slots = &.{} },
 };
 
 /// The autopilot approaching its target.
 pub const AUTOPILOT_APPROACHES = [_]Pattern{
-    .{ .literals = &.{ "Autopilot nähert sich dem Ziel" }, .slots = &.{} },
-    .{ .literals = &.{ "Piloto automático aproximándose al objetivo." }, .slots = &.{} },
-    .{ .literals = &.{ "Pilotage automatique en phase d'approche de la cible" }, .slots = &.{} },
-    .{ .literals = &.{ "オートパイロット : 目標に接近開始" }, .slots = &.{} },
-    .{ .literals = &.{ "오토파일럿 - 목표 접근 중" }, .slots = &.{} },
-    .{ .literals = &.{ "Работает автопилот — корабль приближается к гиперворотам" }, .slots = &.{} },
-    .{ .literals = &.{ "正在以自动导航方式接近目标" }, .slots = &.{} },
+    .{ .literals = &.{"Autopilot nähert sich dem Ziel"}, .slots = &.{} },
+    .{ .literals = &.{"Piloto automático aproximándose al objetivo."}, .slots = &.{} },
+    .{ .literals = &.{"Pilotage automatique en phase d'approche de la cible"}, .slots = &.{} },
+    .{ .literals = &.{"オートパイロット : 目標に接近開始"}, .slots = &.{} },
+    .{ .literals = &.{"오토파일럿 - 목표 접근 중"}, .slots = &.{} },
+    .{ .literals = &.{"Работает автопилот — корабль приближается к гиперворотам"}, .slots = &.{} },
+    .{ .literals = &.{"正在以自动导航方式接近目标"}, .slots = &.{} },
 };
 
 /// Too far from a stargate to jump.
 pub const JUMP_RANGES = [_]Pattern{
-    .{ .literals = &.{ "Bitte nähern Sie sich dem Sprungtor auf mindestens ", " Meter, um zu springen." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Acércate a menos de ", " metros del portal estelar para saltar." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Rapprochez-vous à ", " mètres du portail stellaire pour sauter." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "ジャンプするには、スターゲートから ", " メートル以内に接近して下さい。" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "점프하려면 스타게이트로부터 ", "미터 안까지 들어와주십시오." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Для прыжка через звездные врата вы должны находиться от них в пределах ", " м." }, .slots = &.{ .other } },
-    .{ .literals = &.{ "请到达距星门", "米范围内以便跳跃。" }, .slots = &.{ .other } },
+    .{ .literals = &.{ "Bitte nähern Sie sich dem Sprungtor auf mindestens ", " Meter, um zu springen." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Acércate a menos de ", " metros del portal estelar para saltar." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Rapprochez-vous à ", " mètres du portail stellaire pour sauter." }, .slots = &.{.other} },
+    .{ .literals = &.{ "ジャンプするには、スターゲートから ", " メートル以内に接近して下さい。" }, .slots = &.{.other} },
+    .{ .literals = &.{ "점프하려면 스타게이트로부터 ", "미터 안까지 들어와주십시오." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Для прыжка через звездные врата вы должны находиться от них в пределах ", " м." }, .slots = &.{.other} },
+    .{ .literals = &.{ "请到达距星门", "米范围内以便跳跃。" }, .slots = &.{.other} },
 };
 
 /// Held in a warp disruption zone; source is what holds you.
@@ -339,51 +339,51 @@ pub const WARP_BUBBLES = [_]Pattern{
     .{ .literals = &.{ "ワープ妨害のゾーン内です。ワープするには、", " から ", " m 以上離れて下さい。" }, .slots = &.{ .source, .other } },
     .{ .literals = &.{ "워프 디스럽션 지대 안에 있습니다. 워프하려면 ", "(으)로부터 ", "미터 떨어져야 합니다." }, .slots = &.{ .source, .other } },
     .{ .literals = &.{ "Ваш корабль находится в радиусе действия систем глушения варп-двигателей. Для перехода в варп-режим вам следует отойти от объекта ", " на ", "." }, .slots = &.{ .source, .other } },
-    .{ .literals = &.{ "你正处在跃迁干扰区域内。在离", "米后才可跃迁。" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "你正处在跃迁干扰区域内。在离", "米后才可跃迁。" }, .slots = &.{.source} },
 };
 
 /// A stargate refusing a jump after aggression.
 pub const AGGRESSION_JUMPS = [_]Pattern{
-    .{ .literals = &.{ "Das Sprungtor verweigert Ihnen momentan die Erlaubnis zum Springen, da Sie sich vor kurzem aggressiv gezeigt haben." }, .slots = &.{} },
-    .{ .literals = &.{ "Debido a tus recientes actos hostiles, el portal estelar te impide saltar por el momento." }, .slots = &.{} },
-    .{ .literals = &.{ "Le portail stellaire vous interdit d'effectuer un saut pour l'instant en raison des actes récents d'agression dont vous êtes coupable." }, .slots = &.{} },
-    .{ .literals = &.{ "スターゲートはジャンプ要請を拒否しました。あなたが最後に敵対行為をおこなってからまだ所定の時間が経過していません。" }, .slots = &.{} },
-    .{ .literals = &.{ "최근 일으킨 적대적 행위로 인해 점프 요청이 거부되었습니다." }, .slots = &.{} },
-    .{ .literals = &.{ "В разрешении на активацию ворот отказано — не истек срок действия наказания за агрессивные действия в отношении других пилотов." }, .slots = &.{} },
-    .{ .literals = &.{ "由于你最近的攻击性行为，该星门目前拒绝你的跳跃请求。" }, .slots = &.{} },
+    .{ .literals = &.{"Das Sprungtor verweigert Ihnen momentan die Erlaubnis zum Springen, da Sie sich vor kurzem aggressiv gezeigt haben."}, .slots = &.{} },
+    .{ .literals = &.{"Debido a tus recientes actos hostiles, el portal estelar te impide saltar por el momento."}, .slots = &.{} },
+    .{ .literals = &.{"Le portail stellaire vous interdit d'effectuer un saut pour l'instant en raison des actes récents d'agression dont vous êtes coupable."}, .slots = &.{} },
+    .{ .literals = &.{"スターゲートはジャンプ要請を拒否しました。あなたが最後に敵対行為をおこなってからまだ所定の時間が経過していません。"}, .slots = &.{} },
+    .{ .literals = &.{"최근 일으킨 적대적 행위로 인해 점프 요청이 거부되었습니다."}, .slots = &.{} },
+    .{ .literals = &.{"В разрешении на активацию ворот отказано — не истек срок действия наказания за агрессивные действия в отношении других пилотов."}, .slots = &.{} },
+    .{ .literals = &.{"由于你最近的攻击性行为，该星门目前拒绝你的跳跃请求。"}, .slots = &.{} },
 };
 
 /// A warp refused while cloaked.
 pub const CLOAKED_WARPS = [_]Pattern{
-    .{ .literals = &.{ "Sie können nicht warpen, während Sie getarnt sind." }, .slots = &.{} },
-    .{ .literals = &.{ "No puedes warpear con la nave camuflada." }, .slots = &.{} },
-    .{ .literals = &.{ "Vous ne pouvez pas warper tant que votre vaisseau reste camouflé." }, .slots = &.{} },
-    .{ .literals = &.{ "遮蔽したままではワープできません。" }, .slots = &.{} },
-    .{ .literals = &.{ "클로킹 상태로 워프할 수 없습니다." }, .slots = &.{} },
-    .{ .literals = &.{ "Варп-режим недоступен — работает система маскировки." }, .slots = &.{} },
-    .{ .literals = &.{ "隐形时无法跃迁。" }, .slots = &.{} },
+    .{ .literals = &.{"Sie können nicht warpen, während Sie getarnt sind."}, .slots = &.{} },
+    .{ .literals = &.{"No puedes warpear con la nave camuflada."}, .slots = &.{} },
+    .{ .literals = &.{"Vous ne pouvez pas warper tant que votre vaisseau reste camouflé."}, .slots = &.{} },
+    .{ .literals = &.{"遮蔽したままではワープできません。"}, .slots = &.{} },
+    .{ .literals = &.{"클로킹 상태로 워프할 수 없습니다."}, .slots = &.{} },
+    .{ .literals = &.{"Варп-режим недоступен — работает система маскировки."}, .slots = &.{} },
+    .{ .literals = &.{"隐形时无法跃迁。"}, .slots = &.{} },
 };
 
 /// A warp scramble aimed at you; source is who.
 pub const WARP_SCRAMBLES = [_]Pattern{
-    .{ .literals = &.{ "Warp-Unterbrechungsversuch von ", " gegen Sie!" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Intento de distorsión de warp de ", " a ti." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Tentative d'inhibition de warp par ", " contre vous !" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "ワープスクランブル 発信源: ", " 対象:あなた！" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "워프 스크램블 시도 시전자 -  ", " , 대상 - 당신" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Попытка варп-глушения: источник ", ", цель вы!" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "来自 ", " 试图跃迁扰频 你！" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Warp-Unterbrechungsversuch von ", " gegen Sie!" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Intento de distorsión de warp de ", " a ti." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Tentative d'inhibition de warp par ", " contre vous !" }, .slots = &.{.source} },
+    .{ .literals = &.{ "ワープスクランブル 発信源: ", " 対象:あなた！" }, .slots = &.{.source} },
+    .{ .literals = &.{ "워프 스크램블 시도 시전자 -  ", " , 대상 - 당신" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Попытка варп-глушения: источник ", ", цель вы!" }, .slots = &.{.source} },
+    .{ .literals = &.{ "来自 ", " 试图跃迁扰频 你！" }, .slots = &.{.source} },
 };
 
 /// A warp disruption aimed at you; source is who.
 pub const WARP_DISRUPTIONS = [_]Pattern{
-    .{ .literals = &.{ "Warp-Störversuch von ", " gegen Sie!" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Intento de disrupción de warp por parte de ", " hacia ti." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Tentative de perturbation de warp par ", " contre vous !" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "ワープ妨害 発信源: ", " 対象:あなた！" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "워프 디스럽트 시도: 시전자 -  ", ", 대상 - 당신" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Попытка варп-подавления: источник ", ", цель вы!" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " 试图跃迁扰断 你！" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "Warp-Störversuch von ", " gegen Sie!" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Intento de disrupción de warp por parte de ", " hacia ti." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Tentative de perturbation de warp par ", " contre vous !" }, .slots = &.{.source} },
+    .{ .literals = &.{ "ワープ妨害 発信源: ", " 対象:あなた！" }, .slots = &.{.source} },
+    .{ .literals = &.{ "워프 디스럽트 시도: 시전자 -  ", ", 대상 - 당신" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Попытка варп-подавления: источник ", ", цель вы!" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " 试图跃迁扰断 你！" }, .slots = &.{.source} },
 };
 
 /// An ECM jam on you; source is who, target the module.
@@ -399,13 +399,13 @@ pub const JAMS = [_]Pattern{
 
 /// An invite to a conversation; source is who sent it.
 pub const CONVERSATION_INVITES = [_]Pattern{
-    .{ .literals = &.{ "", " lädt Sie zu einem Gespräch ein." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " quiere hablar contigo." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " vous invite à prendre part à une conversation." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " があなたを個人会話に招待しています。" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " 이(가) 대화에 초대했습니다." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "Пилот ", " запрашивает связь." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "邀请你进行对话。" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "", " lädt Sie zu einem Gespräch ein." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " quiere hablar contigo." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " vous invite à prendre part à une conversation." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " があなたを個人会話に招待しています。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " 이(가) 대화에 초대했습니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Пилот ", " запрашивает связь." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "邀请你进行对话。" }, .slots = &.{.source} },
 };
 
 /// A shot missing you; source is the shooter, target the weapon when it's named.
@@ -417,13 +417,13 @@ pub const COMBAT_MISSES = [_]Pattern{
     .{ .literals = &.{ "", "의 ", "이(가) 완전히 빗나감" }, .slots = &.{ .source, .target } },
     .{ .literals = &.{ "Орудие ", " пилота ", " промахнулось мимо вашего корабля" }, .slots = &.{ .target, .source } },
     .{ .literals = &.{ "", "的", "完全没有击中你" }, .slots = &.{ .source, .target } },
-    .{ .literals = &.{ "", " verfehlt Sie völlig" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " falla por mucho." }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", " vous a complètement manqué" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "の攻撃はあなたを完全に外した" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "의 공격이 완전히 빗나감" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", ": промах мимо вашего корабля" }, .slots = &.{ .source } },
-    .{ .literals = &.{ "", "完全没有打中你" }, .slots = &.{ .source } },
+    .{ .literals = &.{ "", " verfehlt Sie völlig" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " falla por mucho." }, .slots = &.{.source} },
+    .{ .literals = &.{ "", " vous a complètement manqué" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "の攻撃はあなたを完全に外した" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "의 공격이 완전히 빗나감" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", ": промах мимо вашего корабля" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "完全没有打中你" }, .slots = &.{.source} },
 };
 
 /// A mining cycle's yield; source is the ore.
@@ -457,13 +457,13 @@ pub const MINING_CRITICALS = [_]Pattern{
 
 /// Ore lost as residue, which the player doesn't gain.
 pub const MINING_RESIDUES = [_]Pattern{
-    .{ .literals = &.{ "Zusätzliche ", " Einheiten aus Asteroid als Rückstände erschöpft" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "", " unidades adicionales del asteroide desperdiciadas como residuo" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "", " unités supplémentaires épuisées de l'astéroïde comme résidu" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "追加で", "ユニットが残留物として消費されました" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "소행성에서 ", "유닛이 추가로 손실" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "Ещё ", " ед. превратилось в отходы" }, .slots = &.{ .other } },
-    .{ .literals = &.{ "额外", "单位从小行星耗竭，成为残渣" }, .slots = &.{ .other } },
+    .{ .literals = &.{ "Zusätzliche ", " Einheiten aus Asteroid als Rückstände erschöpft" }, .slots = &.{.other} },
+    .{ .literals = &.{ "", " unidades adicionales del asteroide desperdiciadas como residuo" }, .slots = &.{.other} },
+    .{ .literals = &.{ "", " unités supplémentaires épuisées de l'astéroïde comme résidu" }, .slots = &.{.other} },
+    .{ .literals = &.{ "追加で", "ユニットが残留物として消費されました" }, .slots = &.{.other} },
+    .{ .literals = &.{ "소행성에서 ", "유닛이 추가로 손실" }, .slots = &.{.other} },
+    .{ .literals = &.{ "Ещё ", " ед. превратилось в отходы" }, .slots = &.{.other} },
+    .{ .literals = &.{ "额外", "单位从小行星耗竭，成为残渣" }, .slots = &.{.other} },
     .{ .literals = &.{ "Zusätzliche ", " Einheiten aus ", " als Rückstände erschöpft" }, .slots = &.{ .other, .other } },
     .{ .literals = &.{ "", " Unidades adicionales de ", " desperdiciadas como residuo" }, .slots = &.{ .other, .other } },
     .{ .literals = &.{ "", " unités supplémentaires perdues de ", " sous forme de résidu" }, .slots = &.{ .other, .other } },

@@ -194,12 +194,20 @@ def render(tables):
         out.append(f"/// {doc}")
         out.append(f"pub const {name} = [_]Pattern{{")
         for literals, slots in patterns:
-            literal_list = ", ".join(zig_string(literal) for literal in literals)
-            slot_list = ", ".join(f".{slot}" for slot in slots)
-            out.append(f"    .{{ .literals = &.{{ {literal_list} }}, .slots = &.{{{' ' + slot_list + ' ' if slots else ''}}} }},")
+            literal_list = zig_list(zig_string(literal) for literal in literals)
+            slot_list = zig_list(f".{slot}" for slot in slots)
+            out.append(f"    .{{ .literals = &{literal_list}, .slots = &{slot_list} }},")
         out.append("};")
         out.append("")
     return "\n".join(out).rstrip("\n") + "\n"
+
+
+def zig_list(items):
+    """An anonymous list literal spaced as zig fmt leaves it: none inside for one item or none."""
+    items = list(items)
+    if len(items) <= 1:
+        return ".{" + "".join(items) + "}"
+    return ".{ " + ", ".join(items) + " }"
 
 
 def main():

@@ -460,4 +460,3 @@ test "stripHtml turns a translated name into its English hint" {
     try testing.expectEqualStrings("Jita", stripHtml("<localized hint=\"Jita\">吉他</localized>", &buffer));
     try testing.expectEqualStrings("Ve", stripHtml("<localized hint=\"Veldspar\">凡晶石*", buffer[0..2]));
 }
-

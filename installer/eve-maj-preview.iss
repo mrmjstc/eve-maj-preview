@@ -12,11 +12,16 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
+; Windows' numeric version takes no pre-release tag, so a dev build's "1.2.0-dev.3" becomes 1.2.0.0.
+#define MyAppNumericVersion Copy(MyAppVersion, 1, Pos("-", MyAppVersion + "-") - 1) + ".0"
 
 [Setup]
 AppId={{250B696E-4677-48C1-B75B-F8B810155B6D}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppNumericVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoProductTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases

@@ -488,4 +488,3 @@ test "classify leaves another language's damage and unknown lines alone" {
     try testing.expect(classify("[ 2026.07.13 02:06:45 ] (combat) 2 对 Some Pilot - Civilian Gatling Railgun - 命中") == null);
     try testing.expect(classify("[ 2026.07.13 02:06:45 ] (notify) 一条未知的消息") == null);
 }
-

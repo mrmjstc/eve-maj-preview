@@ -77,8 +77,15 @@ pub fn build(b: *std.Build) void {
     exe.root_module.linkSystemLibrary("winhttp", .{});
     exe.root_module.linkSystemLibrary("iphlpapi", .{});
 
+    const version_header = b.addWriteFiles();
+    _ = version_header.add("version.h", b.fmt(
+        \\#define APP_VERSION_NUMBERS {d},{d},{d},0
+        \\#define APP_VERSION_TEXT "{s}"
+        \\
+    , .{ semantic_version.major, semantic_version.minor, semantic_version.patch, version }));
     exe.root_module.addWin32ResourceFile(.{
         .file = b.path("app.rc"),
+        .include_paths = &.{version_header.getDirectory()},
     });
 
     exe.root_module.linkSystemLibrary("advapi32", .{});
