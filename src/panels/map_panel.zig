@@ -365,7 +365,7 @@ pub const MapPanel = struct {
                 window.panel.releasePointer();
                 if (has_moved) window.afterSizeMove();
             },
-            else => return false,
+            .pointer_leave, .left_press, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .set_cursor, .move_ended, .caption_double_click => return false,
         }
         return true;
     }
@@ -377,7 +377,7 @@ pub const MapPanel = struct {
 
 fn initWindow(context: panel_host.Context, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
     try impl.Class.register(context.instance);
-    return MapPanelWindow.init(context, WINDOW_CLASS_NAME, intel_history, global);
+    return .init(context, WINDOW_CLASS_NAME, intel_history, global);
 }
 
 fn setPumping(window: *MapPanelWindow, is_wanted: bool) void {

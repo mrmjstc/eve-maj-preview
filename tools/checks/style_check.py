@@ -579,7 +579,10 @@ def check_errors(s):
         if re.search(r"\bcatch\s*\{\s*\}", code) or re.search(r"\bcatch\s+return\s*;", code):
             s.add(i, "bare-catch", "log before giving up, unless this is a teardown, logger or high-frequency formatting path")
         fallback = re.search(r"\bcatch\s+(null|false|true|-?\d+|\"\"|\.\w+|\w+)\s*[;,)]", code)
-        if fallback and fallback.group(1) not in ("return", "continue", "break", "unreachable"):
+        is_fallback = fallback and fallback.group(1) not in ("return", "continue", "break", "unreachable")
+        # `catch return error.X` hands the failure on under another name, so it isn't dropped.
+        drops_error = re.search(r"\bcatch\s+(?:return\s+(?!error\.)[^\s;]|continue\b|break\b)|\belse\s*\|_\|\s*\{\s*\}", code)
+        if is_fallback or drops_error:
             s.add(i, "catch-fallback", "a fallback after a failure is logged: catch |err| blk: { ... break :blk fallback; }", True)
         if re.search(r"_\s*=\s*win32\.(CreateWindowEx\w*|SetTimer|SetWindowsHookEx\w*|RegisterHotKey|CreateEvent\w*|CreateMutex\w*|CreateFile\w*|SetWinEventHook|setWinEventHook\w*)\(", code):
             s.add(i, "unchecked-create", "check and log a first-time resource creation")
@@ -655,9 +658,10 @@ def check_idioms(s):
         m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
         if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
-        m = re.search(r"\.\* = (?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
-        if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
-            s.add(i, "decl-literal", f"the pointer gives the type: write `.* = .{m.group(2)}...`, not {m.group(1)}.{m.group(2)} (§6)")
+        # A typed declaration, a field, a pointer's target or a variable already has its type.
+        m = m or re.search(r"(?:^\s*(?:pub\s+)?(?:var|const) \w+: [^=]+|^\s*[\w.\[\]]+(?:\.\*)?|[{,]\s*\.\w+) = (?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
+        if m and m.lastindex == 2 and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
+            s.add(i, "decl-literal", f"the left side gives the type: write `= .{m.group(2)}...`, not {m.group(1)}.{m.group(2)} (§6)")
         if re.search(r"\bfn deinit\(self: \*const ", code):
             s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
@@ -715,6 +719,10 @@ def check_idioms(s):
             params = re.findall(r"(\w+)\s*:\s*(\??bool)\b", sig.split("{", 1)[0])
             if len(params) >= 2:
                 s.add(start, "bool-params", f"{name} takes {len(params)} bool parameters; use an options struct or enum")
+        for i in range(start, end + 1):
+            m = re.search(r"\breturn (?:try\s+)?((?:\w+\.)*([A-Z]\w*))\.(init\w*|empty|fromWire)\b", codes[i])
+            if m and re.search(r"\)\s*[!?]*(?:\w+\.)*" + m.group(2) + r"\s*\{", sig) and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
+                s.add(i, "decl-literal", f"the return type gives the type: write `return .{m.group(3)}...`, not {m.group(1)}.{m.group(3)} (§6)")
         # unreachable states what rules the case out, on its function or the line above.
         has_doc = start > 0 and lines[start - 1].strip().startswith("///")
         for i in range(start, end + 1):

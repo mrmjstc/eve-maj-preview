@@ -181,7 +181,7 @@ pub const Global = struct {
         wire.deinit(Global, self, self.allocator);
     }
 
-    /// Falls back to defaults on a missing, unreadable or malformed file; logs nothing until finishLoading, since the log level isn't set yet.
+    /// Falls back to defaults on a missing, unreadable or malformed file, which finishLoading logs once the log level is set.
     pub fn load(allocator: std.mem.Allocator, io: std.Io) !Global {
         var settings = try read(allocator, io);
         errdefer settings.deinit();
@@ -395,7 +395,7 @@ pub const Global = struct {
     fn loadFromJson(allocator: std.mem.Allocator, json_text: []const u8) !Global {
         const parsed = try wire.parse(Global.Wire, allocator, json_text);
         defer parsed.deinit();
-        return Global.fromWire(parsed.value, allocator);
+        return .fromWire(parsed.value, allocator);
     }
 
     /// Caller owns the returned slice.

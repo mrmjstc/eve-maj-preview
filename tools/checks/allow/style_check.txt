@@ -46,9 +46,42 @@ catch-fallback * std.math.add(  # overflow means the digits aren't a value
 catch-fallback platform/linux/process_usage.zig return std.math.mul(u64, amount, multiplier) catch null;  # overflow means the size isn't a value
 catch-fallback main_linux.zig var bus: ?Bus = Bus.open() catch null;  # Bus.open logs its own failure, and the app runs without the bus
 catch-fallback panels/panel_chrome.zig std.unicode.utf8ByteSequenceLength(  # a stray byte is drawn as a character of its own, not a failure
+catch-fallback * parseHexColor(  # text that isn't a colour is a normal miss
+catch-fallback * parseTagVersion(  # a tag or heading that isn't a version is a normal miss
+catch-fallback * std.unicode.calcUtf16LeLen(  # text that isn't UTF-8 can't be converted; the caller is told
+catch-fallback * std.unicode.utf16LeToUtf8(  # text that isn't UTF-16 can't be converted; the caller is told
+catch-fallback activity/lines.zig std.math.mul(T, amount, 10) catch return null;  # overflow means the digits aren't an amount
+catch-fallback config/import/eve_apm.zig } else |_| {}  # a '%' not followed by hex digits is a plain character
+catch-fallback config/import/eve_o.zig tokens.appendBounded(trimmed) catch return null;  # more keys than any hotkey has
+catch-fallback config/import/importer.zig } else |_| {}  # text that isn't JSON is tried as EVE-APM's INI next
+catch-fallback config/readable.zig std.json.parseFromValueLeaky(W  # asks whether the value parses; the caller logs what it drops
+catch-fallback config/wire.zig } else |_| {}  # the test expects the parse to fail
+catch-fallback dialog/knots/tabs/hotkeys.zig std.Uri.parse(  # text that isn't a URL is a normal miss while typing
+catch-fallback platform/freetype/font.zig catch return self.skipByte();  # a stray byte is skipped, not a failure
+catch-fallback platform/virtual_keys.zig std.unicode.Utf8View.init(  # text that isn't UTF-8 names no key
+catch-fallback platform/windows/win32.zig std.unicode.utf8ToUtf16Le(  # win32.zig doesn't log; the caller is told
+catch-fallback update/signature.zig std.fmt.hexToBytes(&digest  # a malformed line holds no digest; the caller reports it missing
+# §4: a path or URL too long for its buffer.
+catch-fallback platform/linux/file_picker.zig std.mem.printSentinel(  # a PATH folder that long can't be opened either
+catch-fallback platform/linux/process_usage.zig std.mem.printSentinel(  # /proc's numeric names always fit
+catch-fallback platform/linux/tcp_connections.zig std.mem.printSentinel(  # /proc's numeric names always fit
+catch-fallback platform/windows/win32.zig std.mem.printSentinel(  # win32.zig doesn't log; the caller is told
+# §4: the callee logs its own failures, or the caller does.
+catch-fallback * http_client.Session.init() catch return  # Session.init logs its own failure
+catch-fallback * session.fetch(  # Session.fetch logs every failure itself
+catch-fallback * session.send(  # Session.send logs every failure itself
+catch-fallback activity/esi_prices.zig }) catch return result;  # the end of a session.fetch call, which logs every failure itself
+catch-fallback hotkeys/x11.zig self.grab(allocator, combined_vk) catch continue;  # Grabber.grab logs its own failure
+catch-fallback platform/x11/clipboard.zig owner.allocator.dupe(  # setText says it doesn't log, and its callers do
+catch-fallback config/files.zig .awake) catch return err;  # the read's own error is returned, for the caller to log
+# §4 exception, teardown.
+catch-fallback performance/cpu_priority.zig apply(&process.os_process, .{}) catch continue;  # restoreAll, at exit
+# Called by the logger, where logging would be circular.
+catch-fallback clients/name_book.zig catch return cut(&writer);  # a line cut to its buffer is marked as cut
 # §4 exception, bounded formatting whose fallback text is visible.
 catch-fallback * catch "---";  # overlay text
 catch-fallback * catch "?";  # format.zig's short labels
+catch-fallback util/format.zig catch return "?";  # format.zig's short labels
 # §4 exception, the logger's own code.
 catch-fallback log.zig catch  # the logger's timestamp and file paths
 
@@ -151,3 +184,6 @@ thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, jo
 thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
 thread-spawn update/startup.zig detached.spawn(update.checkForUpdatesBackground  # writes only the global update.Status
 thread-spawn dialog/knots/host.zig detached.spawn(checkThenRedraw  # writes only the global update.Status, then posts to the mailbox
+
+# §6 decl literal: T is a comptime parameter just asked for this very declaration.
+decl-literal config/wire.zig return T.fromWire(saved, allocator);  # reads beside fromWire(T, ...), the file's own function

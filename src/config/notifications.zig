@@ -218,7 +218,7 @@ const testing = std.testing;
 fn parseTestConfigs(arena: std.mem.Allocator, text: []const u8) !Alerts {
     const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, text, .{});
     const saved = try std.json.parseFromValueLeaky(Alerts.Wire, arena, value, .{ .ignore_unknown_fields = true });
-    return Alerts.fromWire(saved, testing.allocator);
+    return .fromWire(saved, testing.allocator);
 }
 
 test "a type's left-out fields take that type's defaults, not the general ones" {

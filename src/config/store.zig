@@ -270,7 +270,7 @@ const testing = std.testing;
 
 /// Built from `json_text` without touching the disk; nothing here saves.
 fn testStore(json_text: []const u8) !ProfileStore {
-    return ProfileStore.init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
+    return .init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
 }
 
 fn expectMembers(group: *const config_mod.HotkeyGroup, expected: []const []const u8) !void {
