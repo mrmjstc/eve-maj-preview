@@ -867,6 +867,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
 | `hotkeyCycleAllClientsForward`, `hotkeyCycleAllClientsBackward` | keys | | All logged-in clients, in `characters` order, then the rest. |
 | `cycleAllClientsRespectExclusions` | bool | `false` | Skip excluded characters in the above. |
+| `hotkeyPreviousClient` | keys | | Switch to the open EVE client focused most recently before the focused window, so pressing it again flips back. |
 | `hotkeyCycleNotLoggedInForward`, `hotkeyCycleNotLoggedInBackward` | keys | | Login-screen clients, oldest logout first. |
 | `hotkeyReturnToLastApp` | keys | | Focus the last non-EVE window. |
 | `appHotkeys` | `[{hotkey, executableName}]` | `[]` | Focus the frontmost window of that executable; nothing if not running. |
@@ -933,6 +934,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `exit_app` | `hotkeyExitApp` |
 | `next_profile`, `previous_profile` | `hotkeyNextProfile`, `hotkeyPreviousProfile` |
 | `next_all_clients`, `previous_all_clients` | `hotkeyCycleAllClientsForward`, `…Backward` |
+| `previous_client` | `hotkeyPreviousClient` |
 | `next_not_logged_in`, `previous_not_logged_in` | `hotkeyCycleNotLoggedInForward`, `…Backward` |
 | `return_to_last_app` | `hotkeyReturnToLastApp` |
 | `next_app`, `previous_app` | `hotkeyCycleAppsForward`, `…Backward` |

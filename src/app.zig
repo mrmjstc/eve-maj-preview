@@ -708,6 +708,11 @@ pub const App = struct {
                 .toggle_map_panel => self.togglePanel(.map),
                 .toggle_intel_panel => self.togglePanel(.intel),
                 .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
+                .previous_client => {
+                    const window = focus_mod.previousClient(self) orelse return slog.debug("Previous client hotkey pressed, but no other open client has had focus", .{});
+                    slog.info("Previous client hotkey pressed", .{});
+                    activation.activate(self, window);
+                },
                 .suspend_hotkeys => {
                     const manager = self.rebuilt.hotkey_manager orelse {
                         slog.warn("Failed to suspend or resume hotkeys: the hotkey manager is being rebuilt", .{});

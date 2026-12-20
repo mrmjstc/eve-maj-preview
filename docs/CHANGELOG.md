@@ -18,6 +18,7 @@
 - Windows installer: Check for Updates and Auto-Update choices on a fresh install
 - Map Panel: Show Past Borders, up to 5 jumps of neighboring regions' systems beside their gates, under their region's name
 - Map Panel: Shift+click a gate out of the map to show 5 jumps past that border, remembered per gate
+- Previous Client hotkey, switching back to the client you were in before
 
 ### Changed
 - Web requests and updates use https only, redirects included

@@ -122,6 +122,7 @@ pub const Global = struct {
     hotkey_cycle_all_clients_forward: KeyList = .empty,
     hotkey_cycle_all_clients_backward: KeyList = .empty,
     cycle_all_clients_respect_exclusions: bool = false,
+    hotkey_previous_client: KeyList = .empty,
     hotkey_cycle_not_logged_in_forward: KeyList = .empty,
     hotkey_cycle_not_logged_in_backward: KeyList = .empty,
     hotkey_return_to_last_app: KeyList = .empty,

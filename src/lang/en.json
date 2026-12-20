@@ -660,6 +660,8 @@
   "Skip Excluded Characters": "Skip Excluded Characters",
   "Logged-In Clients": "Logged-In Clients",
   "Every logged-in client, in Characters tab order.": "Every logged-in client, in Characters tab order.",
+  "Previous Client": "Previous Client",
+  "Switches back to the client you were in before this one.": "Switches back to the client you were in before this one.",
   "Logged-Out Clients": "Logged-Out Clients",
   "Clients at the login screen, oldest logout first.": "Clients at the login screen, oldest logout first.",
   "Profiles": "Profiles",

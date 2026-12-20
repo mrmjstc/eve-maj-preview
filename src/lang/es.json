@@ -660,6 +660,8 @@
   "Skip Excluded Characters": "Omitir personajes excluidos",
   "Logged-In Clients": "Clientes conectados",
   "Every logged-in client, in Characters tab order.": "Todos los clientes conectados, en el orden de la pestaña Personajes.",
+  "Previous Client": "Cliente anterior",
+  "Switches back to the client you were in before this one.": "Vuelve al cliente en el que estabas antes de este.",
   "Logged-Out Clients": "Clientes desconectados",
   "Clients at the login screen, oldest logout first.": "Clientes en la pantalla de inicio de sesión, del más antiguo al más reciente.",
   "Profiles": "Perfiles",

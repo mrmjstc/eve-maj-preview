@@ -6,11 +6,13 @@ const mailbox = @import("../platform/mailbox.zig");
 const hooks = @import("../hotkeys/hooks.zig");
 const app_mod = @import("../app.zig");
 const scout = @import("../clients/scout.zig");
+const client_history_mod = @import("client_history.zig");
 const arrange = @import("../thumbnail/arrange.zig");
 const events = @import("../events.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
+const ClientHistory = client_history_mod.ClientHistory;
 const ForegroundWatch = foreground_watch.ForegroundWatch;
 const Mailbox = mailbox.Mailbox;
 const WindowId = window_id.WindowId;
@@ -25,6 +27,7 @@ pub const Tracker = struct {
     synced: ?WindowId = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
     last_non_eve_foreground: ?WindowId = null,
+    client_history: ClientHistory = .{},
 
     pub fn start(self: *Tracker) void {
         self.watch = ForegroundWatch.open(onForeground) catch |err| {
@@ -70,9 +73,21 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
     const cpu_priority = app.global_settings.cpuPriorityInEffect();
     app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
-    if (app.persistent.roster.isEveClient(window)) app.persistent.auto_minimizer.recordFocus(window);
+    if (app.persistent.roster.isEveClient(window)) {
+        app.persistent.auto_minimizer.recordFocus(window);
+        app.focus.client_history.noteFocused(window);
+    }
     syncCycles(app, window);
     return true;
+}
+
+/// For the previous-client hotkey: the open EVE client focused most recently, other than the focused window.
+pub fn previousClient(app: *const App) ?WindowId {
+    const foreground = WindowId.foreground();
+    for (app.focus.client_history.recent()) |window| {
+        if (window != foreground and app.persistent.roster.isEveClient(window)) return window;
+    }
+    return null;
 }
 
 /// Before `window` is brought forward, so a slowed client draws its first frame at full speed.

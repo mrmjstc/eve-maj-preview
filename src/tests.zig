@@ -55,6 +55,7 @@ test {
     _ = @import("config/thumbnail.zig");
     _ = @import("config/window_filters.zig");
     _ = @import("config/wire.zig");
+    _ = @import("control/client_history.zig");
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
     _ = @import("control/tick_pace.zig");

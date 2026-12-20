@@ -30,6 +30,8 @@ pub const AppCommand = enum {
     toggle_map_panel,
     toggle_intel_panel,
     return_to_last_app,
+    /// Needs the focus history, which only App holds.
+    previous_client,
     /// Needs the hotkey manager, which App may be rebuilding.
     suspend_hotkeys,
     exit,
@@ -161,6 +163,7 @@ pub const Commands = struct {
             .previous_notified => return activating(cycling.cycleNotified(self, false)),
             .next_all_clients => return activating(cycling.cycleAllClients(self, true)),
             .previous_all_clients => return activating(cycling.cycleAllClients(self, false)),
+            .previous_client => return .{ .app = .previous_client },
             .next_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, true)),
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {

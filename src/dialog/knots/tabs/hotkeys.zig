@@ -25,6 +25,7 @@ const SIMPLE_CLIENT_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_cycle_all_clients_backward", .next = "hotkey_cycle_all_clients_forward", .hint = "Every logged-in client, in Characters tab order." } },
 };
 const CLIENT_CYCLING_ROWS = SIMPLE_CLIENT_CYCLING_ROWS ++ [_]Row{
+    .{ .binding = .{ .field = "hotkey_previous_client", .hint = "Switches back to the client you were in before this one." } },
     .{ .pair = .{ .previous = "hotkey_cycle_not_logged_in_backward", .next = "hotkey_cycle_not_logged_in_forward", .hint = "Clients at the login screen, oldest logout first." } },
 };
 const SPECIAL_CYCLING_ROWS = [_]Row{

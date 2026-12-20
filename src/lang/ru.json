@@ -660,6 +660,8 @@
   "Skip Excluded Characters": "Пропускать исключенных персонажей",
   "Logged-In Clients": "Вошедшие клиенты",
   "Every logged-in client, in Characters tab order.": "Все вошедшие клиенты в порядке вкладки «Персонажи».",
+  "Previous Client": "Предыдущий клиент",
+  "Switches back to the client you were in before this one.": "Возвращает в клиент, в котором вы были до этого.",
   "Logged-Out Clients": "Вышедшие клиенты",
   "Clients at the login screen, oldest logout first.": "Клиенты на экране входа, начиная с самого давнего выхода.",
   "Profiles": "Профили",

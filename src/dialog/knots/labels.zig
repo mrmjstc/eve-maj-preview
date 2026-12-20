@@ -52,6 +52,7 @@ const HOTKEY_LABELS = std.StaticStringMap(HotkeyLabel).initComptime(.{
     .{ "hotkey_exit_app", HotkeyLabel{ .text = "Exit App" } },
     .{ "hotkey_cycle_all_clients_backward", HotkeyLabel{ .text = "Logged-In Clients", .half = .back } },
     .{ "hotkey_cycle_all_clients_forward", HotkeyLabel{ .text = "Logged-In Clients", .half = .forward } },
+    .{ "hotkey_previous_client", HotkeyLabel{ .text = "Previous Client" } },
     .{ "hotkey_cycle_not_logged_in_backward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .back } },
     .{ "hotkey_cycle_not_logged_in_forward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .forward } },
     .{ "hotkey_previous_profile", HotkeyLabel{ .text = "Profile", .half = .back } },
