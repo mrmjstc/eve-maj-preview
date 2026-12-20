@@ -458,6 +458,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `fontWeight` | enum | `Bold` | weight | Names on the map only. |
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
 | `extraRegionId1` … `3` | int | `0` | | Further regions shown beside it, by CCP's ID; `0` for none. Set by Ctrl+clicking a region or an exit. |
+| `borderJumps` | int | `0` | 0–5 | Also show the systems this many jumps into neighboring regions, beside the gates leading there and named for their region. `0` for none. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
 | `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
@@ -477,6 +478,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
 | `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
+| `peeredSystemIds` | int[] | `[]` | up to 32 | Systems just past a region, by CCP's ID, each showing up to 5 jumps past the region through it alone whenever a region it borders shows. Set by Shift+clicking a gate leading out of the map or a system just past it; a 33rd drops the earliest. |
 
 ### intelPanel
 

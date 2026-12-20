@@ -95,6 +95,7 @@ pub const Tooltips = struct {
             .wormholes = scene.shownWormholes(self.config),
             .bridges = scene.shownBridges(self.config, self.has_eve_stars),
             .now_seconds = scene.now_seconds,
+            .peering = self.peeringOf(system),
         };
         var names: [marks.MAX_MARKS][]const u8 = undefined;
         facts.characters = self.state.marks.namesAt(system, &names);
@@ -104,6 +105,15 @@ pub const Tooltips = struct {
             facts.is_intel_clear = pin.is_clear;
         }
         return text_mod.systemTooltip(facts);
+    }
+
+    /// Only a border system just past the regions can be peered through, by Shift+clicking it.
+    fn peeringOf(self: *const Tooltips, system: SystemIndex) text_mod.Peering {
+        const layout = &self.state.layout;
+        const node = layout.nodeOf(system) orelse return .unavailable;
+        if (!layout.isBorder(node) or !layout.isJustPast(system)) return .unavailable;
+        const is_peered = std.mem.findScalar(u32, self.config.map_panel.peered_system_ids.items, universe.systemInfo(system).id) != null;
+        return if (is_peered) .peered else .available;
     }
 
     pub fn drawTooltip(self: *const Tooltips, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, fonts: Fonts, now_ms: u64) void {

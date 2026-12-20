@@ -14,14 +14,32 @@ pub const MAX_REGIONS = 4;
 const MAX_REGION_EDGES = 300;
 /// The most gates out of any region; a test holds every region to it.
 const MAX_REGION_EXITS = 48;
-pub const MAX_NODES = universe.MAX_REGION_SYSTEMS * MAX_REGIONS;
+/// The furthest Border.jumps reaches, and how far a peered system shows past the regions.
+pub const MAX_BORDER_JUMPS = 5;
+/// The most systems Border.peered holds.
+pub const MAX_PEERED = 32;
+/// Past the 402 that Sinq Laison reaches at MAX_BORDER_JUMPS, the most of any one region; several regions together may lose their furthest.
+const MAX_BORDER_SYSTEMS = 448;
+/// Past the 43 pieces Metropolis' border systems make at MAX_BORDER_JUMPS, the most of any one region.
+const MAX_BORDER_GROUPS = 64;
+const MAX_BORDER_EDGES = 2 * MAX_BORDER_SYSTEMS;
+/// The regions shown, then the pieces of their border systems.
+pub const MAX_GROUPS = MAX_REGIONS + MAX_BORDER_GROUPS;
+comptime {
+    std.debug.assert(MAX_GROUPS <= std.math.maxInt(u8));
+}
+pub const MAX_NODES = universe.MAX_REGION_SYSTEMS * MAX_REGIONS + MAX_BORDER_SYSTEMS;
 /// A gate between two regions shown is an edge rather than an exit.
-pub const MAX_EDGES = (MAX_REGION_EDGES + MAX_REGION_EXITS) * MAX_REGIONS;
+pub const MAX_EDGES = (MAX_REGION_EDGES + MAX_REGION_EXITS) * MAX_REGIONS + MAX_BORDER_EDGES;
 pub const MAX_EXITS = MAX_REGION_EXITS * MAX_REGIONS;
 /// Wormhole and Ansiblex stubs shown at once; past both hubs' forty-odd wormholes and the gates out of a coalition's busiest regions.
 pub const MAX_PORTALS = 96;
 /// Between regions shown together, in CCP's map units, where a gate inside a region is about 65 long.
 const REGION_GAP: f32 = 160;
+/// How far a border system first sits from the system whose gate leads to it, in CCP's map units.
+const BORDER_REACH: f32 = 100;
+/// Between a region's border systems and the regions and border systems placed before them.
+const BORDER_GAP: f32 = 60;
 /// Packing stops sooner, once no two regions overlap.
 const PACK_ROUNDS = 64;
 /// Kept between a gate between regions and any other system it would run past, in pixels.
@@ -290,6 +308,30 @@ const RegionLabelSpot = struct {
     }
 };
 
+/// Which systems past the regions shown also show.
+pub const Border = struct {
+    /// Every system up to this many jumps past the regions shows; at most MAX_BORDER_JUMPS.
+    jumps: u8 = 0,
+    /// Systems just past the regions, each showing up to MAX_BORDER_JUMPS past them through it alone; any other is ignored.
+    peered: [MAX_PEERED]SystemIndex = undefined,
+    peered_count: usize = 0,
+
+    pub fn peeredSlice(self: *const Border) []const SystemIndex {
+        return self.peered[0..self.peered_count];
+    }
+
+    /// Past MAX_PEERED, leaves the rest out.
+    pub fn addPeered(self: *Border, system: SystemIndex) void {
+        if (self.peered_count == MAX_PEERED) return;
+        self.peered[self.peered_count] = system;
+        self.peered_count += 1;
+    }
+
+    fn eql(self: *const Border, other: *const Border) bool {
+        return self.jumps == other.jumps and std.mem.eql(SystemIndex, self.peeredSlice(), other.peeredSlice());
+    }
+};
+
 /// A gate between two systems shown.
 pub const Edge = struct {
     first_index: NodeIndex,
@@ -350,29 +392,40 @@ pub const PortalEnd = struct {
 /// A few regions side by side, or a few systems around one; gathered again when the regions change, placed again when the area or view does.
 pub const Layout = struct {
     regions: Regions = .{},
-    /// How far each region's diagram moved from CCP's place for it, by its place in `regions`.
-    offsets: [MAX_REGIONS]MapPoint = @splat(.{ .x = 0, .y = 0 }),
-    /// Around each region's systems, by its place in `regions`.
-    region_areas: [MAX_REGIONS]Rect = undefined,
-    /// Each region's name, by its place in `regions`; null until placeRegionLabels, while one region shows, or with no room.
-    region_labels: [MAX_REGIONS]?Rect = @splat(null),
+    /// Only `build` honours it: the systems past `regions` it names show too, beside the gates leading in.
+    border: Border = .{},
+    /// The region of each of `regions`, then of each piece of border systems joined by their own gates, nearest first; a region can have several pieces.
+    groups: [MAX_GROUPS]RegionIndex = undefined,
+    group_count: usize = 0,
+    /// How far each group's diagram moved from CCP's place for it, by its place in `groups`.
+    offsets: [MAX_GROUPS]MapPoint = @splat(.{ .x = 0, .y = 0 }),
+    /// Around each group's systems, by its place in `groups`.
+    region_areas: [MAX_GROUPS]Rect = undefined,
+    /// Each group's name, by its place in `groups`; null until placeRegionLabels, while one group shows, or with no room.
+    region_labels: [MAX_GROUPS]?Rect = @splat(null),
     area: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
     /// Only `build` honours it, and a system zoomed off the area stays in `nodes`, with no label.
     view: View = .{},
     nodes: [MAX_NODES]Node = undefined,
     node_count: usize = 0,
+    /// Where the border systems start in `nodes`, after those in `regions`.
+    border_start: usize = 0,
     edges: [MAX_EDGES]Edge = undefined,
     edge_count: usize = 0,
     exits: [MAX_EXITS]Exit = undefined,
     exit_count: usize = 0,
     /// The regions `nodes`, `edges` and `exits` were gathered for, which a pan or zoom keeps; null after buildAround.
     gathered: ?Regions = null,
-    /// Each node's point on CCP's map, shifted by its region's offset, in `nodes` order.
+    /// The border they were gathered for.
+    gathered_border: Border = .{},
+    /// Each node's point on CCP's map, shifted by its group's offset, in `nodes` order.
     points: [MAX_NODES]MapPoint = undefined,
+    /// Each node's place in `groups`, in `nodes` order.
+    node_groups: [MAX_NODES]u8 = undefined,
     /// Around every node's point.
     bounds: Bounds = .{},
-    /// Around each region's points, by its place in `regions`.
-    region_bounds: [MAX_REGIONS]Bounds = @splat(.{}),
+    /// Around each group's points, by its place in `groups`.
+    region_bounds: [MAX_GROUPS]Bounds = @splat(.{}),
     /// Which way each exit points on CCP's map, as a unit step, by its place in `exits`.
     exit_steps: [MAX_EXITS]Vector = undefined,
     /// Set by setPortals, and dropped when the regions change.
@@ -380,7 +433,7 @@ pub const Layout = struct {
     portal_count: usize = 0,
     /// Which way each portal points on CCP's map, as a unit step, by its place in `portals`.
     portal_steps: [MAX_PORTALS]Vector = undefined,
-    /// Most connected first, for placeLabels.
+    /// Those in `regions` before the border systems, each most connected first, for placeLabels.
     label_order: [MAX_NODES]NodeIndex = undefined,
     /// Each system's place in `nodes`, or NO_NODE; a lookup, as the panel asks for it per client and mark each frame.
     node_index: [universe.SYSTEM_COUNT]u16 = @splat(NO_NODE),
@@ -394,7 +447,7 @@ pub const Layout = struct {
         var fit = self.bounds.fitTo(area);
         fit.view = self.view;
         self.placeNodes(fit);
-        for (self.region_bounds[0..regions.count], self.region_areas[0..regions.count]) |shown, *region_area| region_area.* = fit.boxOf(shown);
+        for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = fit.boxOf(shown);
         // Only the long gates between regions run past other systems; a region's own diagram keeps clear of them.
         for (self.edges[0..self.edge_count]) |*edge| edge.bend = if (edge.kind == .between_regions) self.bendAround(edge.first_index, edge.second_index) else 0;
         self.placeExits();
@@ -490,21 +543,21 @@ pub const Layout = struct {
         self.clearNodes();
         self.gathered = null;
         self.regions = .one(universe.systemInfo(systems[0]).region);
+        self.groups[0] = self.regions.items[0];
+        self.group_count = 1;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
         self.region_labels = @splat(null);
         self.area = area;
+        self.bounds = .{};
+        self.region_bounds = @splat(.{});
 
-        var bounds: Bounds = .{};
         for (systems) |system| {
-            const info = universe.systemInfo(system);
-            if (!self.regions.contains(info.region)) continue;
-            const point = self.mapPoint(info);
-            bounds.include(point);
-            self.addNode(system, point);
+            if (self.regions.contains(universe.systemInfo(system).region)) self.addNode(system, 0);
         }
-        const fit = bounds.fitTo(area);
+        self.border_start = self.node_count;
+        const fit = self.bounds.fitTo(area);
         self.placeNodes(fit);
-        self.region_areas[0] = fit.boxOf(bounds);
+        self.region_areas[0] = fit.boxOf(self.bounds);
         for (0..self.node_count) |index| {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| {
@@ -529,12 +582,12 @@ pub const Layout = struct {
         }
     }
 
-    /// After placeLabels, while several regions show: by each region, the first clear spot inside `label_area`, else the least crowded.
+    /// After placeLabels, while several groups show: by each group, the first clear spot inside `label_area`, else the least crowded.
     /// `covered`: kept clear of, like the systems, names, exits and gates.
-    /// `widths`: by place in `regions`.
+    /// `widths`: by place in `groups`.
     pub fn placeRegionLabels(self: *Layout, label_area: Rect, covered: []const Rect, widths: []const i32, line_height: i32) void {
-        if (self.regions.count < 2) return;
-        var taken: [TAKEN_CAPACITY + MAX_REGIONS]Rect = undefined;
+        if (self.group_count < 2) return;
+        var taken: [TAKEN_CAPACITY + MAX_GROUPS]Rect = undefined;
         var claims: Claims = .{ .area = label_area, .boxes = &taken };
         takeCovered(&claims, covered);
         self.takeMarkers(&claims);
@@ -547,7 +600,7 @@ pub const Layout = struct {
         for (self.portals[0..self.portal_count]) |portal| {
             claims.add(chipBox(portal.label orelse continue));
         }
-        for (self.region_areas[0..self.regions.count], widths[0..self.regions.count], self.region_labels[0..self.regions.count]) |around, width, *region_label| {
+        for (self.region_areas[0..self.group_count], widths[0..self.group_count], self.region_labels[0..self.group_count]) |around, width, *region_label| {
             region_label.* = self.leastCrowdedSpot(label_area, around, width, line_height, claims.taken());
             claims.add(region_label.* orelse continue);
         }
@@ -637,9 +690,19 @@ pub const Layout = struct {
         return null;
     }
 
+    /// `regions`, then the regions the border systems lie in.
+    pub fn groupRegions(self: *const Layout) []const RegionIndex {
+        return self.groups[0..self.group_count];
+    }
+
+    /// Whether the node at `index` is a border system, outside `regions`.
+    pub fn isBorder(self: *const Layout, index: NodeIndex) bool {
+        return index.toInt() >= self.border_start;
+    }
+
     /// The region whose name is under the cursor, else the one with the system nearest it; null with no systems.
     pub fn regionNear(self: *const Layout, x: i32, y: i32) ?RegionIndex {
-        for (self.region_labels[0..self.regions.count], self.regions.slice()) |region_label, region| {
+        for (self.region_labels[0..self.group_count], self.groupRegions()) |region_label, region| {
             const label = region_label orelse continue;
             if (label.containsPoint(.{ .x = x, .y = y })) return region;
         }
@@ -680,31 +743,164 @@ pub const Layout = struct {
 
     fn hasGathered(self: *const Layout, regions: Regions) bool {
         const gathered = self.gathered orelse return false;
-        return std.mem.eql(RegionIndex, gathered.slice(), regions.slice());
+        return self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, gathered.slice(), regions.slice());
     }
 
-    /// The systems and gates among `regions`, and where each system sits on CCP's map, none of which a pan or zoom changes.
+    /// The systems and gates among `regions` and their border systems, and where each system sits on CCP's map, none of which a pan or zoom changes.
     fn gather(self: *Layout, regions: Regions) void {
         self.clearNodes();
         self.regions = regions;
         self.gathered = regions;
-        self.offsets = packRegions(regions.slice());
+        self.gathered_border = self.border;
+        @memcpy(self.groups[0..regions.count], regions.slice());
+        self.group_count = regions.count;
+        self.offsets = @splat(.{ .x = 0, .y = 0 });
+        self.offsets[0..MAX_REGIONS].* = packRegions(regions.slice());
         self.bounds = .{};
         self.region_bounds = @splat(.{});
         for (0..universe.SYSTEM_COUNT) |index| {
             const system: SystemIndex = .fromInt(index);
-            const info = universe.systemInfo(system);
-            const slot = regions.indexOf(info.region) orelse continue;
-            const point = self.mapPoint(info);
-            self.bounds.include(point);
-            self.region_bounds[slot].include(point);
-            self.addNode(system, point);
+            const slot = regions.indexOf(universe.systemInfo(system).region) orelse continue;
+            self.addNode(system, slot);
         }
+        self.border_start = self.node_count;
+        self.gatherBorder();
         for (0..self.node_count) |index| {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
         }
         self.sortLabelOrder();
+    }
+
+    /// The systems `border` names, nearest first until the limits, in pieces joined by their region's own gates, each placed in turn.
+    fn gatherBorder(self: *Layout) void {
+        if (self.border.jumps == 0 and self.border.peered_count == 0) return;
+        var distances: universe.Distances = undefined;
+        self.measureBorder(&distances);
+
+        var is_gathered: universe.SystemSet = .empty;
+        var systems: [MAX_BORDER_SYSTEMS]SystemIndex = undefined;
+        var count: usize = 0;
+        gathering: for (1..MAX_BORDER_JUMPS + 1) |jumps| {
+            for (distances, 0..) |distance, index| {
+                if (distance != jumps) continue;
+                if (count == MAX_BORDER_SYSTEMS) break :gathering;
+                systems[count] = .fromInt(index);
+                is_gathered.set(index);
+                count += 1;
+            }
+        }
+
+        // Each piece starts from its nearest system, so whatever leads into it is placed first.
+        var is_grouped: universe.SystemSet = .empty;
+        var members: [MAX_BORDER_SYSTEMS]SystemIndex = undefined;
+        for (systems[0..count]) |first| {
+            if (is_grouped.isSet(first.toInt()) or self.group_count == MAX_GROUPS) continue;
+            const region = universe.systemInfo(first).region;
+            members[0] = first;
+            is_grouped.set(first.toInt());
+            var member_count: usize = 1;
+            var next: usize = 0;
+            while (next < member_count) : (next += 1) {
+                var links = universe.neighbours(members[next]);
+                while (links.next()) |neighbour| {
+                    if (!is_gathered.isSet(neighbour.toInt()) or is_grouped.isSet(neighbour.toInt())) continue;
+                    if (universe.systemInfo(neighbour).region != region) continue;
+                    members[member_count] = neighbour;
+                    is_grouped.set(neighbour.toInt());
+                    member_count += 1;
+                }
+            }
+            self.groups[self.group_count] = region;
+            self.group_count += 1;
+            self.placeBorderGroup(self.group_count - 1, members[0..member_count]);
+        }
+    }
+
+    /// Jumps from `regions` to each system `border` shows, through the peered systems as well as any way within its jumps; UNREACHED for the rest.
+    fn measureBorder(self: *const Layout, distances: *universe.Distances) void {
+        var starts: [MAX_NODES]SystemIndex = undefined;
+        var shown: universe.SystemSet = .empty;
+        for (self.nodes[0..self.node_count], starts[0..self.node_count]) |node, *start| {
+            start.* = node.system;
+            shown.set(node.system.toInt());
+        }
+        universe.measureDistancesFrom(starts[0..self.node_count], self.border.jumps, &.empty, distances);
+        if (self.border.peered_count == 0) return;
+
+        var peered: [MAX_PEERED]SystemIndex = undefined;
+        var peered_count: usize = 0;
+        for (self.border.peeredSlice()) |system| {
+            if (!self.isJustPast(system)) continue;
+            peered[peered_count] = system;
+            peered_count += 1;
+        }
+        // Kept out of the regions, so it can't come back out by another of their gates.
+        var through: universe.Distances = undefined;
+        universe.measureDistancesFrom(peered[0..peered_count], MAX_BORDER_JUMPS - 1, &shown, &through);
+        for (distances, through) |*distance, peered_distance| {
+            if (peered_distance != universe.UNREACHED) distance.* = @min(distance.*, peered_distance + 1);
+        }
+    }
+
+    /// Whether `system` lies outside `regions` with a gate into them, so it can be peered through.
+    pub fn isJustPast(self: *const Layout, system: SystemIndex) bool {
+        if (self.regions.contains(universe.systemInfo(system).region)) return false;
+        var links = universe.neighbours(system);
+        while (links.next()) |neighbour| {
+            if (self.regions.contains(universe.systemInfo(neighbour).region)) return true;
+        }
+        return false;
+    }
+
+    /// Adds `members`, a piece of border systems, out past the systems whose gates lead in, clear of every node and piece so far.
+    fn placeBorderGroup(self: *Layout, group: usize, members: []const SystemIndex) void {
+        var shown: Bounds = .{};
+        for (self.region_bounds[0..self.regions.count]) |region_bounds| {
+            shown.include(.{ .x = region_bounds.min_x, .y = region_bounds.min_y });
+            shown.include(.{ .x = region_bounds.max_x, .y = region_bounds.max_y });
+        }
+        var own_bounds: Bounds = .{};
+        var offset_sum: Vector = @splat(0);
+        var direction: Vector = @splat(0);
+        var crossing_count: usize = 0;
+        for (members) |system| {
+            const info = universe.systemInfo(system);
+            own_bounds.include(.{ .x = info.x, .y = info.y });
+            var links = universe.neighbours(system);
+            while (links.next()) |neighbour| {
+                const from = (self.nodeOf(neighbour) orelse continue).toInt();
+                const from_point = vectorOfPoint(self.points[from]);
+                // Outward from the middle of the gate's region, as CCP's way between regions points at their places in New Eden instead.
+                const from_group = self.node_groups[from];
+                // A piece reached through another heads away from all the regions, as from that piece's middle it can point back over them.
+                const middle = if (from_group < self.regions.count) self.region_bounds[from_group].center() else shown.center();
+                const outward = unitOr(from_point - middle, stepToward(universe.systemInfo(neighbour), info));
+                offset_sum += from_point + outward * @as(Vector, @splat(BORDER_REACH)) - vectorOfPoint(.{ .x = info.x, .y = info.y });
+                direction += outward;
+                crossing_count += 1;
+            }
+        }
+        // Its nearest system was reached from a nearer one, which is already placed.
+        std.debug.assert(crossing_count > 0);
+        var offset = offset_sum / @as(Vector, @splat(@floatFromInt(crossing_count)));
+        const unit = unitOr(direction, .{ 0, -1 });
+
+        // Pushed only along `unit`, so it leaves every system and piece behind in the end.
+        for (0..PACK_ROUNDS) |_| {
+            var has_overlap = false;
+            for (self.points[0..self.node_count]) |point| {
+                if (pushClear(own_bounds, &offset, .{ .min_x = point.x, .min_y = point.y, .max_x = point.x, .max_y = point.y }, unit)) has_overlap = true;
+            }
+            for (self.region_bounds[self.regions.count..group]) |placed| {
+                if (pushClear(own_bounds, &offset, placed, unit)) has_overlap = true;
+            }
+            if (!has_overlap) break;
+        }
+
+        const rounded = @round(offset);
+        self.offsets[group] = .{ .x = @intFromFloat(rounded[0]), .y = @intFromFloat(rounded[1]) };
+        for (members) |system| self.addNode(system, group);
     }
 
     fn clearNodes(self: *Layout) void {
@@ -715,11 +911,17 @@ pub const Layout = struct {
         self.portal_count = 0;
     }
 
-    /// A system listed twice keeps its first place for nodeOf.
-    fn addNode(self: *Layout, system: SystemIndex, point: MapPoint) void {
+    /// At its place on CCP's map moved by `group`'s offset, inside `bounds` and the group's; a system listed twice keeps its first place for nodeOf.
+    fn addNode(self: *Layout, system: SystemIndex, group: usize) void {
+        const info = universe.systemInfo(system);
+        const offset = self.offsets[group];
+        const point: MapPoint = .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y };
+        self.bounds.include(point);
+        self.region_bounds[group].include(point);
         if (self.node_index[system.toInt()] == NO_NODE) self.node_index[system.toInt()] = @intCast(self.node_count);
         self.nodes[self.node_count] = .{ .system = system, .x = 0, .y = 0 };
         self.points[self.node_count] = point;
+        self.node_groups[self.node_count] = @intCast(group);
         self.node_count += 1;
     }
 
@@ -727,12 +929,6 @@ pub const Layout = struct {
         const order = self.label_order[0..self.node_count];
         for (order, 0..) |*slot, index| slot.* = .fromInt(index);
         std.mem.sort(NodeIndex, order, self, moreConnected);
-    }
-
-    /// Where a system sits once its region's diagram has moved; one outside `regions` stays at CCP's place.
-    fn mapPoint(self: *const Layout, info: universe.SystemInfo) MapPoint {
-        const offset = if (self.regions.indexOf(info.region)) |slot| self.offsets[slot] else MapPoint{ .x = 0, .y = 0 };
-        return .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y };
     }
 
     /// Clears their labels, which no longer fit where they moved to.
@@ -779,13 +975,13 @@ pub const Layout = struct {
         const system = self.nodes[index.toInt()].system;
         const info = universe.systemInfo(system);
         const other = universe.systemInfo(neighbour);
-        if (!self.regions.contains(other.region)) {
-            self.addExit(index, neighbour, info, other);
+        const second = self.nodeOf(neighbour) orelse {
+            // A border system's other gates lead further out, which isn't asked for.
+            if (!self.isBorder(index)) self.addExit(index, neighbour, info, other);
             return;
-        }
+        };
         // Each gate is seen from both ends, so only the lower system's end adds it.
         if (neighbour.toInt() < system.toInt() or self.edge_count == MAX_EDGES) return;
-        const second = self.nodeOf(neighbour) orelse return;
         const kind: GateKind = if (other.region != info.region) .between_regions else if (other.constellation == info.constellation) .within_constellation else .within_region;
         self.edges[self.edge_count] = .{ .first_index = index, .second_index = second, .kind = kind };
         self.edge_count += 1;
@@ -863,6 +1059,7 @@ pub const Layout = struct {
     }
 
     fn moreConnected(self: *const Layout, first: NodeIndex, second: NodeIndex) bool {
+        if (self.isBorder(first) != self.isBorder(second)) return self.isBorder(second);
         const first_count = gateCount(self.nodes[first.toInt()].system);
         const second_count = gateCount(self.nodes[second.toInt()].system);
         if (first_count != second_count) return first_count > second_count;
@@ -889,6 +1086,14 @@ const Bounds = struct {
 
     fn center(self: Bounds) Vector {
         return .{ centerOf(self.min_x, self.max_x), centerOf(self.min_y, self.max_y) };
+    }
+
+    /// By `offset` rounded to whole units, as the points it bounds will be.
+    fn shifted(self: Bounds, offset: Vector) Bounds {
+        const rounded = @round(offset);
+        const shift_x: i32 = @intFromFloat(rounded[0]);
+        const shift_y: i32 = @intFromFloat(rounded[1]);
+        return .{ .min_x = self.min_x + shift_x, .min_y = self.min_y + shift_y, .max_x = self.max_x + shift_x, .max_y = self.max_y + shift_y };
     }
 
     fn size(self: Bounds) Vector {
@@ -980,7 +1185,7 @@ fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
         var has_overlap = false;
         for (0..regions.len) |first| {
             for (first + 1..regions.len) |second| {
-                const push = separation(bounds[first], bounds[second], places[second] - places[first], centers[second] - centers[first]) orelse continue;
+                const push = separation(bounds[first], bounds[second], places[second] - places[first], centers[second] - centers[first], REGION_GAP) orelse continue;
                 places[first] -= push * @as(Vector, @splat(0.5));
                 places[second] += push * @as(Vector, @splat(0.5));
                 has_overlap = true;
@@ -997,9 +1202,9 @@ fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
     return offsets;
 }
 
-/// The push along `direction` that clears two regions' boxes by REGION_GAP, `apart` being the second's place less the first's; null if they're clear.
-fn separation(first: Bounds, second: Bounds, apart: Vector, direction: Vector) ?Vector {
-    const needed = (first.size() + second.size()) * @as(Vector, @splat(0.5)) + @as(Vector, @splat(REGION_GAP));
+/// The push along `direction` that clears two boxes by `gap`, `apart` being the second's place less the first's; null if they're clear.
+fn separation(first: Bounds, second: Bounds, apart: Vector, direction: Vector, gap: f32) ?Vector {
+    const needed = (first.size() + second.size()) * @as(Vector, @splat(0.5)) + @as(Vector, @splat(gap));
     if (@abs(apart[0]) >= needed[0] or @abs(apart[1]) >= needed[1]) return null;
     const length = @sqrt(@reduce(.Add, direction * direction));
     const unit: Vector = if (length > 0) direction / @as(Vector, @splat(length)) else .{ 1, 0 };
@@ -1009,6 +1214,13 @@ fn separation(first: Bounds, second: Bounds, apart: Vector, direction: Vector) ?
     }
     // A unit over, so rounding to whole units can't leave them short.
     return unit * @as(Vector, @splat(distance + 1));
+}
+
+/// Moves `offset` along `unit` until `bounds` shifted by it clears `placed` by BORDER_GAP; whether it had to.
+fn pushClear(bounds: Bounds, offset: *Vector, placed: Bounds, unit: Vector) bool {
+    const moved = bounds.shifted(offset.*);
+    offset.* += separation(placed, moved, moved.center() - placed.center(), unit, BORDER_GAP) orelse return false;
+    return true;
 }
 
 fn centerOf(low: i32, high: i32) f32 {
@@ -1084,6 +1296,16 @@ fn vectorOf(node: Node) Vector {
     return .{ @floatFromInt(node.x), @floatFromInt(node.y) };
 }
 
+fn vectorOfPoint(point: MapPoint) Vector {
+    return .{ @floatFromInt(point.x), @floatFromInt(point.y) };
+}
+
+/// `vector` scaled to one long, or `fallback` when it has no length.
+fn unitOr(vector: Vector, fallback: Vector) Vector {
+    const length = @sqrt(@reduce(.Add, vector * vector));
+    return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
+}
+
 fn isListed(systems: []const SystemIndex, system: SystemIndex) bool {
     for (systems) |listed| {
         if (listed == system) return true;
@@ -1132,6 +1354,11 @@ const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 /// About a 10 px font's width for an average name.
 const TEST_LABEL_WIDTH = 36;
 const TEST_LINE_HEIGHT = 12;
+
+/// `moving` is BORDER_GAP clear of `placed` on one axis at least.
+fn isClearOf(moving: Bounds, placed: Bounds) bool {
+    return separation(placed, moving, moving.center() - placed.center(), .{ 1, 0 }, BORDER_GAP) == null;
+}
 
 fn regionNamed(name: []const u8) !RegionIndex {
     for (0..universe.REGION_COUNT) |index| {
@@ -1271,6 +1498,152 @@ test "a gate between two regions shown is an edge rather than an exit" {
         has_edge = true;
     }
     try testing.expect(has_edge);
+}
+
+test "every region's border systems at the most jumps show, with every gate among them, and no exits from them" {
+    var layout: Layout = .{ .border = .{ .jumps = MAX_BORDER_JUMPS } };
+    for (0..universe.REGION_COUNT) |index| {
+        const region: RegionIndex = .fromInt(index);
+        layout.build(.one(region), TEST_AREA);
+        var starts: [universe.MAX_REGION_SYSTEMS]SystemIndex = undefined;
+        var start_count: usize = 0;
+        for (0..universe.SYSTEM_COUNT) |system_index| {
+            if (universe.systemInfo(.fromInt(system_index)).region != region) continue;
+            starts[start_count] = .fromInt(system_index);
+            start_count += 1;
+        }
+        var distances: universe.Distances = undefined;
+        universe.measureDistancesFrom(starts[0..start_count], MAX_BORDER_JUMPS, &.empty, &distances);
+        var reached_count: usize = 0;
+        for (distances) |distance| {
+            if (distance != 0 and distance != universe.UNREACHED) reached_count += 1;
+        }
+        try testing.expectEqual(start_count, layout.border_start);
+        try testing.expectEqual(reached_count, layout.node_count - layout.border_start);
+
+        var gate_count: usize = 0;
+        for (layout.nodes[0..layout.node_count]) |node| {
+            var links = universe.neighbours(node.system);
+            while (links.next()) |neighbour| {
+                if (layout.nodeOf(neighbour) != null) gate_count += 1;
+            }
+        }
+        try testing.expectEqual(gate_count / 2, layout.edge_count);
+        for (layout.exits[0..layout.exit_count]) |exit| try testing.expect(!layout.isBorder(exit.from_index));
+    }
+}
+
+test "a border system is joined to the region shown by its gate, and kept clear of its systems" {
+    const dodixie = universe.findSystem("Dodixie").?;
+    const meves = universe.findSystem("Meves").?;
+    var layout: Layout = .{ .border = .{ .jumps = 1 } };
+    layout.build(.one(universe.systemInfo(dodixie).region), TEST_AREA);
+    const meves_index = layout.nodeOf(meves).?;
+    try testing.expect(layout.isBorder(meves_index));
+    try testing.expectEqual(GateKind.between_regions, layout.edgeBetween(layout.nodeOf(dodixie).?, meves_index).?.kind);
+    for (layout.exits[0..layout.exit_count]) |exit| try testing.expect(exit.destination != meves);
+
+    const group = layout.node_groups[meves_index.toInt()];
+    try testing.expect(group >= layout.regions.count);
+    const border = layout.region_bounds[group];
+    for (layout.points[0..layout.border_start]) |point| try testing.expect(isClearOf(border, .{ .min_x = point.x, .min_y = point.y, .max_x = point.x, .max_y = point.y }));
+}
+
+test "a region's border systems sit near the gates into them, rather than where their regions lie in New Eden" {
+    var layout: Layout = .{ .border = .{ .jumps = 1 } };
+    layout.build(.one(try regionNamed("Delve")), TEST_AREA);
+    var crossing_count: usize = 0;
+    for (layout.edges[0..layout.edge_count]) |edge| {
+        if (edge.kind != .between_regions) continue;
+        const apart = vectorOfPoint(layout.points[edge.first_index.toInt()]) - vectorOfPoint(layout.points[edge.second_index.toInt()]);
+        try testing.expect(@sqrt(@reduce(.Add, apart * apart)) < 3 * BORDER_REACH);
+        crossing_count += 1;
+    }
+    try testing.expect(crossing_count > 0);
+}
+
+test "border groups clear the systems placed before them, and each other" {
+    var layout: Layout = .{ .border = .{ .jumps = MAX_BORDER_JUMPS } };
+    for (0..universe.REGION_COUNT) |index| {
+        layout.build(.one(.fromInt(index)), TEST_AREA);
+        var placed_count = layout.border_start;
+        for (layout.regions.count..layout.group_count) |group| {
+            const border = layout.region_bounds[group];
+            for (layout.points[0..placed_count]) |point| try testing.expect(isClearOf(border, .{ .min_x = point.x, .min_y = point.y, .max_x = point.x, .max_y = point.y }));
+            for (layout.region_bounds[layout.regions.count..group]) |placed| try testing.expect(isClearOf(border, placed));
+            // Each group's nodes follow the last's.
+            while (placed_count < layout.node_count and layout.node_groups[placed_count] == group) placed_count += 1;
+        }
+    }
+}
+
+test "the systems of the regions shown are named before their border systems" {
+    var layout: Layout = .{ .border = .{ .jumps = 2 } };
+    layout.build(.one(try regionNamed("Delve")), TEST_AREA);
+    try testing.expect(layout.node_count > layout.border_start);
+    for (layout.label_order[0..layout.border_start]) |node_index| try testing.expect(!layout.isBorder(node_index));
+}
+
+test "changing the border jumps gathers again, and none shows only the regions" {
+    var layout: Layout = .{ .border = .{ .jumps = 2 } };
+    const regions: Regions = .one(try regionNamed("Delve"));
+    layout.build(regions, TEST_AREA);
+    const border_count = layout.node_count - layout.border_start;
+    layout.border.jumps = 3;
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.node_count - layout.border_start > border_count);
+    layout.border.jumps = 0;
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(layout.border_start, layout.node_count);
+    try testing.expectEqual(1, layout.group_count);
+}
+
+test "a peered system shows what lies up to the most jumps past the region through it alone" {
+    const regions: Regions = .one(try regionNamed("Delve"));
+    var layout: Layout = .{};
+    layout.build(regions, TEST_AREA);
+    const peered = layout.exits[0].destination;
+    try testing.expect(layout.isJustPast(peered));
+    layout.border.addPeered(peered);
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.isBorder(layout.nodeOf(peered).?));
+
+    var shown: universe.SystemSet = .empty;
+    for (layout.nodes[0..layout.border_start]) |node| shown.set(node.system.toInt());
+    var through: universe.Distances = undefined;
+    universe.measureDistancesFrom(&.{peered}, MAX_BORDER_JUMPS - 1, &shown, &through);
+    var reached_count: usize = 0;
+    for (through) |distance| reached_count += @intFromBool(distance != universe.UNREACHED);
+    try testing.expectEqual(reached_count, layout.node_count - layout.border_start);
+    for (layout.nodes[layout.border_start..layout.node_count]) |node| try testing.expect(through[node.system.toInt()] != universe.UNREACHED);
+}
+
+test "a peered system that isn't just past the regions shows nothing, and unpeering gathers again" {
+    const regions: Regions = .one(try regionNamed("Delve"));
+    var layout: Layout = .{};
+    layout.border.addPeered(universe.findSystem("Jita").?);
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(layout.border_start, layout.node_count);
+
+    layout.border.peered_count = 0;
+    layout.border.addPeered(layout.exits[0].destination);
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.node_count > layout.border_start);
+    layout.border.peered_count = 0;
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(layout.border_start, layout.node_count);
+}
+
+test "a lone region with border systems names every group" {
+    const widths: [MAX_NODES]i32 = @splat(TEST_LABEL_WIDTH);
+    const exit_widths: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
+    const region_widths: [MAX_GROUPS]i32 = @splat(60);
+    var layout: Layout = .{ .border = .{ .jumps = 1 } };
+    layout.build(.one(try regionNamed("Delve")), TEST_AREA);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeRegionLabels(TEST_AREA, &.{}, &region_widths, TEST_LINE_HEIGHT);
+    try testing.expect(layout.group_count > 1);
+    for (layout.region_labels[0..layout.group_count]) |region_label| try testing.expect(region_label != null);
 }
 
 test "a gate with nothing in its way stays straight" {

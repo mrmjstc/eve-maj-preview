@@ -37,6 +37,8 @@ const slog = log.Scoped("map_panel");
 
 /// Each wheel notch or zoom button press.
 const ZOOM_STEP: f32 = 1.25;
+/// Takes a verb and a system's name, when pinning or peering fails.
+const TOGGLE_FAILED_FORMAT = "Couldn't {s} {s}";
 /// How long the wheel must rest at the fit before scrolling out further opens New Eden, so one flick stops at the fit.
 const WHEEL_PAUSE_MS: u64 = 400;
 /// How far the cursor must move before a press on empty map counts as a drag.
@@ -293,6 +295,9 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         },
         .node => |node| {
             const system = window.state.layout.nodes[node.toInt()].system;
+            if (input_state.isShiftDown() and window.state.layout.isBorder(node) and window.state.layout.isJustPast(system)) {
+                return togglePeered(window, context.destinations, system);
+            }
             window.state.focus_system = if (window.state.focus_system == system) null else system;
             for (window.state.marks.slice()) |mark| {
                 if (mark.system != system) continue;
@@ -302,6 +307,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         },
         .exit => |exit_index| {
             const exit = window.state.layout.exits[exit_index.toInt()];
+            if (input_state.isShiftDown()) return togglePeered(window, context.destinations, exit.destination);
             if (input_state.isCtrlDown()) {
                 if (window.toggleRegion(context.destinations, exit.region)) window.state.focus_system = exit.destination;
                 return;
@@ -583,12 +589,36 @@ fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: Syste
         destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), now_ms);
         return;
     }
-    const is_pinned = window.store.togglePinnedSystem(universe.systemInfo(system).id) catch |err| {
+    const is_pinned = window.store.toggleMapSystem(.pinned_system_ids, universe.systemInfo(system).id) catch |err| {
         slog.err("Failed to {s} '{s}': {}", .{ verb, name, err });
-        destinations.showFailureText(.print("Couldn't {s} {s}", .{ verb, name }), now_ms);
+        destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), now_ms);
         return;
     };
     if (is_pinned) window.state.is_pinned_collapsed = false;
+}
+
+/// Shows the systems up to MAX_BORDER_JUMPS past the regions through `system`, or stops.
+fn togglePeered(window: *MapPanelWindow, destinations: *Destinations, system: SystemIndex) void {
+    const name = universe.systemName(system);
+    const id = universe.systemInfo(system).id;
+    const verb = if (std.mem.findScalar(u32, window.config.map_panel.peered_system_ids.items, id) == null) "peer past" else "stop peering past";
+    togglePeeredId(window, id) catch |err| {
+        slog.err("Failed to {s} '{s}': {}", .{ verb, name, err });
+        destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), clock.Ticks.now().ms);
+        return;
+    };
+    // The map grows or shrinks to fit, and a hovered exit can be gone once it's rebuilt.
+    window.state.layout.view = .{};
+    window.state.hover = .none;
+}
+
+/// A full list drops its earliest to make room.
+fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
+    const peered = window.config.map_panel.peered_system_ids.items;
+    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config_mod.MapPanel.MAX_PEERED_SYSTEMS) {
+        _ = try window.store.toggleMapSystem(.peered_system_ids, peered[0]);
+    }
+    _ = try window.store.toggleMapSystem(.peered_system_ids, id);
 }
 
 fn copySystemName(destinations: *Destinations, system: SystemIndex) void {

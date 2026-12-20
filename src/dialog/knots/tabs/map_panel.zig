@@ -113,6 +113,9 @@ fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.widgets.hintText(context, .src(@src()), "Opens a client's region when you switch to it, or when it jumps into another.");
     try window.bind.toggle(context, ref, "wheel_opens_new_eden", "Scroll Out to New Eden");
     try window.widgets.hintText(context, .src(@src()), "Scrolling out past the whole region, after a pause, opens the New Eden map. Off, only the map's title and the zoom-out button open it.");
+    try window.bind.number(context, ref, "border_jumps", "Show Past Borders", .{ .unit = "jumps" });
+    try window.widgets.hintText(context, .src(@src()), "Also shows the systems this many jumps into neighboring regions, beside the gates leading there and named for their region, with their intel and kills. 0 shows none.");
+    try window.widgets.hintText(context, .src(@src()), "Shift+click a gate leading out of the map to show 5 jumps past that border alone, whatever this is set to. The map remembers it; Shift+click again to hide them.");
     try window.bind.toggle(context, ref, "show_character_names", "Show Character Names");
     try window.widgets.hintText(context, .src(@src()), "Tags each system with a client in it. More than one in a system shows as a count.");
     try window.bind.toggle(context, ref, "live_stats", "Live Stats");

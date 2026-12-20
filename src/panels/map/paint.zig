@@ -451,7 +451,7 @@ pub const Painter = struct {
     fn drawRegionLabels(self: *const Painter, writer: *Writer, title_font: Font) void {
         const layout = &self.state.layout;
         writer.select(title_font);
-        for (layout.regions.slice(), layout.region_labels[0..layout.regions.count]) |region, region_label| {
+        for (layout.groupRegions(), layout.region_labels[0..layout.group_count]) |region, region_label| {
             const label = region_label orelse continue;
             drawHaloText(writer, universe.regionName(region), label.left, label.top, look.REGION_NAME);
         }
@@ -464,14 +464,14 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const area = self.areas.body;
         const layout = &self.state.layout;
-        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_REGIONS + marks.MAX_MARKS]Rect = undefined;
+        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS + marks.MAX_MARKS]Rect = undefined;
         var claims: layout_mod.Claims = .{ .area = area, .boxes = &taken };
         // Every name on the map, a region's and an exit's too, so no tag lands on one.
         const labels = .{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] };
         inline for (labels) |placed| {
             for (placed) |item| claims.add(layout_mod.chipBox(item.label orelse continue));
         }
-        for (layout.region_labels[0..layout.regions.count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
+        for (layout.region_labels[0..layout.group_count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
         for (self.state.marks.slice(), 0..) |mark, mark_index| {
             if (!self.state.marks.leadsSystem(mark_index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
@@ -636,7 +636,7 @@ pub const Painter = struct {
         }
     }
 
-    /// Each storm and incursion as one shape following its systems and gates here, so an area that leaves the regions shown stops at their edge.
+    /// Each storm and incursion as one shape following its systems and gates here, so an area that leaves the systems shown stops at their edge.
     fn drawAreas(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
         // The legends list what reaches the map, and most regions have nothing to mask.
         if (self.stormLegend(scene) == null and self.incursionLegend(scene) == null) return;

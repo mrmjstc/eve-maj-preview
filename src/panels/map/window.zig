@@ -60,6 +60,11 @@ const DEFAULT_REGION_ID = 10000002;
 /// When the screen's refresh rate can't be read.
 const FALLBACK_REFRESH_HZ: u64 = 60;
 
+comptime {
+    std.debug.assert(config_mod.MapPanel.MAX_BORDER_JUMPS == layout.MAX_BORDER_JUMPS);
+    std.debug.assert(config_mod.MapPanel.MAX_PEERED_SYSTEMS == layout.MAX_PEERED);
+}
+
 /// What the cards sized to their text show this render.
 const ChromeShown = struct {
     /// Borrowed for the render.
@@ -234,7 +239,7 @@ pub const MapPanelWindow = struct {
     /// Keeps the regions shown when they hold `system`.
     fn selectSystem(self: *MapPanelWindow, system: SystemIndex) void {
         const region = universe.systemInfo(system).region;
-        if (self.state.regions.contains(region)) self.state.is_picking_region = false else self.chooseRegion(region);
+        if (self.state.regions.contains(region) or self.isOnMap(system)) self.state.is_picking_region = false else self.chooseRegion(region);
         self.state.focus_system = system;
     }
 
@@ -242,6 +247,11 @@ pub const MapPanelWindow = struct {
     pub fn pingSystem(self: *MapPanelWindow, system: SystemIndex) void {
         self.selectSystem(system);
         self.state.ping = .{ .system = system, .started_ms = clock.Ticks.now().ms };
+    }
+
+    /// In a region shown or among its border systems, as last laid out.
+    fn isOnMap(self: *const MapPanelWindow, system: SystemIndex) bool {
+        return self.state.layout.nodeOf(system) != null;
     }
 
     fn isIntelInside(self: *const MapPanelWindow) bool {
@@ -427,14 +437,14 @@ pub const MapPanelWindow = struct {
         }, areas.sideBottom());
     }
 
-    /// The newest kills in the regions shown, up to `capacity`, into kill_rows; returns how many.
+    /// The newest kills on the map, up to `capacity`, into kill_rows; returns how many.
     fn listKills(self: *MapPanelWindow, scene: Scene, capacity: usize) usize {
         const kills = scene.kills orelse return 0;
         var count: usize = 0;
         for (0..kills.count) |index| {
             if (count == capacity) break;
             const kill = kills.fromNewest(index);
-            if (!self.state.regions.contains(universe.systemInfo(kill.system).region)) continue;
+            if (!self.isOnMap(kill.system)) continue;
             self.state.kill_rows[count] = kill.*;
             count += 1;
         }
@@ -447,21 +457,21 @@ pub const MapPanelWindow = struct {
         return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
-    /// A new pin's or kill's ripple is playing in a shown region, or a ping's, which wants frames faster than the tick.
+    /// A new pin's or kill's ripple is playing on the map, or a ping's, which wants frames faster than the tick.
     pub fn hasRipple(self: *const MapPanelWindow, scene: Scene, now_ms: u64) bool {
         if (self.state.ping) |ping| {
             if (look.rippleAt(now_ms -| ping.started_ms) != null) return true;
         }
         for (&scene.pins.pins) |*pin| {
             if (pin.seen_ms == 0 or look.rippleAt(now_ms -| pin.seen_ms) == null) continue;
-            if (self.state.regions.contains(universe.systemInfo(pin.system).region)) return true;
+            if (self.isOnMap(pin.system)) return true;
         }
         const kills = scene.kills orelse return false;
         // Newest first, so the first too old to ripple ends the search.
         for (0..kills.count) |index| {
             const kill = kills.fromNewest(index);
             if (look.rippleAt(now_ms -| kill.seen_ms) == null) break;
-            if (self.state.regions.contains(universe.systemInfo(kill.system).region)) return true;
+            if (self.isOnMap(kill.system)) return true;
         }
         return false;
     }
@@ -554,7 +564,7 @@ pub const MapPanelWindow = struct {
         const halo_scale = look.markerScale(self.state.layout.view.zoom);
         // By whole pixels, so a shrinking halo redraws only when it can show.
         for (&scene.pins.pins) |*pin| {
-            if (!pin.isLive(lifetime_ms, now_ms) or !self.state.regions.contains(universe.systemInfo(pin.system).region)) continue;
+            if (!pin.isLive(lifetime_ms, now_ms) or !self.isOnMap(pin.system)) continue;
             const halo_radius: i32 = @intFromFloat(paint.intelHaloRadius(&self.config.intel, pin, halo_scale, now_ms));
             hasher.update(std.mem.asBytes(&halo_radius));
             if (look.rippleAt(now_ms -| pin.seen_ms)) |ripple| hashRipple(&hasher, ripple, halo_scale);
@@ -567,7 +577,7 @@ pub const MapPanelWindow = struct {
             for (0..kills.count) |index| {
                 const kill = kills.fromNewest(index);
                 const ripple = look.rippleAt(now_ms -| kill.seen_ms) orelse break;
-                if (self.state.regions.contains(universe.systemInfo(kill.system).region)) hashRipple(&hasher, ripple, halo_scale);
+                if (self.isOnMap(kill.system)) hashRipple(&hasher, ripple, halo_scale);
             }
         }
         if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intel_panel, &self.config.notifications);
@@ -580,9 +590,16 @@ pub const MapPanelWindow = struct {
     fn layoutSignature(self: *const MapPanelWindow) u64 {
         var hasher: std.hash.Wyhash = .init(1);
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
+        self.hashBorder(&hasher);
         hasher.update(std.mem.asBytes(&self.state.layout.view));
         self.hashAreaAndFonts(&hasher);
         return hasher.final();
+    }
+
+    fn hashBorder(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
+        const map_settings = &self.config.map_panel;
+        hasher.update(std.mem.asBytes(&map_settings.border_jumps));
+        hasher.update(std.mem.sliceAsBytes(map_settings.peered_system_ids.items));
     }
 
     fn hashAreaAndFonts(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
@@ -612,10 +629,11 @@ pub const MapPanelWindow = struct {
         return if (has_timer) @max(width, widths.timer) else width;
     }
 
-    /// Only when the regions or fonts change, as a pan or zoom keeps every label's width; with `writer` holding the label font, after `layout` is built.
+    /// Only when the systems or fonts change, as a pan or zoom keeps every width; with `writer` holding the label font, after `layout` is built.
     fn measureLabels(self: *MapPanelWindow, writer: *Writer) void {
         var hasher: std.hash.Wyhash = .init(4);
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
+        self.hashBorder(&hasher);
         self.hashFonts(&hasher);
         const signature = hasher.final();
         if (self.state.label_widths_signature == signature) return;
@@ -653,6 +671,7 @@ pub const MapPanelWindow = struct {
         const signature = self.layoutSignature();
         if (self.state.layout_signature == signature) return;
         self.state.layout_signature = signature;
+        self.state.layout.border = borderFromSettings(&self.config.map_panel);
         self.state.layout.build(self.state.regions, areas.map);
         self.state.labels_signature = null;
     }
@@ -728,8 +747,9 @@ pub const MapPanelWindow = struct {
         self.state.layout.placeLabels(areas.body, covered, sizes, loaded.label_height, look.labelClearance(self.state.layout.view.zoom));
 
         writer.select(loaded.title_font);
-        var region_widths: [layout.MAX_REGIONS]i32 = undefined;
-        for (self.state.layout.regions.slice(), region_widths[0..self.state.layout.regions.count]) |region, *width| width.* = writer.width(universe.regionName(region));
+        var region_widths: [layout.MAX_GROUPS]i32 = undefined;
+        const groups = self.state.layout.groupRegions();
+        for (groups, region_widths[0..groups.len]) |region, *width| width.* = writer.width(universe.regionName(region));
         self.state.layout.placeRegionLabels(areas.body, covered, &region_widths, loaded.title_height);
     }
 
@@ -901,7 +921,8 @@ pub const MapPanelWindow = struct {
     fn updateTitle(self: *MapPanelWindow, scene: Scene, now_ms: u64) void {
         var age_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const regions = text_mod.regionsTitle(self.state.regions.slice());
-        const system_count = self.state.layout.node_count;
+        // The regions' own, as the title names only them.
+        const system_count = self.state.layout.border_start;
         const new_title: FixedText = if (scene.stats) |stats|
             .print("{s} - {d} systems - Stats {s}", .{ regions.slice(), system_count, panel_look.relativeTime(&age_buffer, now_ms -| stats.fetched_ms) })
         else
@@ -970,6 +991,13 @@ fn regionsFromSettings(map_settings: *const config_mod.MapPanel) Regions {
         _ = regions.add(region);
     }
     return regions;
+}
+
+/// A peered system the map no longer has is left out.
+fn borderFromSettings(map_settings: *const config_mod.MapPanel) layout.Border {
+    var border: layout.Border = .{ .jumps = @intCast(std.math.clamp(map_settings.border_jumps, 0, layout.MAX_BORDER_JUMPS)) };
+    for (map_settings.peered_system_ids.items) |id| border.addPeered(universe.findSystemById(id) orelse continue);
+    return border;
 }
 
 fn savedRegionIds(map_settings: *const config_mod.MapPanel) [layout.MAX_REGIONS]u32 {

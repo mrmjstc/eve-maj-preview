@@ -10,6 +10,9 @@ const log = @import("../log.zig");
 const Config = config_mod.Config;
 const slog = log.Scoped("config");
 
+/// The Map Panel's lists of systems by CCP's ID, named for their fields.
+pub const MapSystemList = enum { pinned_system_ids, peered_system_ids };
+
 pub const ProfileStore = struct {
     live: Config,
     saved: Config,
@@ -72,11 +75,11 @@ pub const ProfileStore = struct {
         return toggle.is_member;
     }
 
-    /// Pins `system_id` to the Map Panel's Pinned card, or unpins it; returns whether it's now pinned.
-    pub fn togglePinnedSystem(self: *ProfileStore, system_id: u32) !bool {
-        const is_pinned = try togglePinnedSystemInBoth(&self.live, &self.saved, system_id);
+    /// Adds `system_id` to the Map Panel's `list`, or takes it out; returns whether it's now listed.
+    pub fn toggleMapSystem(self: *ProfileStore, list: MapSystemList, system_id: u32) !bool {
+        const is_listed = try toggleMapSystemInBoth(&self.live, &self.saved, list, system_id);
         self.persist();
-        return is_pinned;
+        return is_listed;
     }
 
     /// Into both copies, so a commit or discard keeps it.
@@ -213,22 +216,29 @@ fn setMembership(config: *Config, group: *config_mod.HotkeyGroup, character_name
 }
 
 /// Decided by `live`, which the map shows.
-fn togglePinnedSystemInBoth(live: *Config, saved: *Config, system_id: u32) !bool {
-    const is_pinned = std.mem.findScalar(u32, live.map_panel.pinned_system_ids.items, system_id) == null;
-    try setPinned(saved, system_id, is_pinned);
-    try setPinned(live, system_id, is_pinned);
-    return is_pinned;
+fn toggleMapSystemInBoth(live: *Config, saved: *Config, list: MapSystemList, system_id: u32) !bool {
+    const is_listed = std.mem.findScalar(u32, mapSystems(live, list).items, system_id) == null;
+    try setListed(saved, list, system_id, is_listed);
+    try setListed(live, list, system_id, is_listed);
+    return is_listed;
 }
 
 /// Idempotent, like setMembership.
-fn setPinned(config: *Config, system_id: u32, is_pinned: bool) !void {
-    const pinned = &config.map_panel.pinned_system_ids;
-    const index = std.mem.findScalar(u32, pinned.items, system_id);
-    if (is_pinned and index == null) {
-        try pinned.append(config.allocator, system_id);
-    } else if (!is_pinned) {
-        if (index) |i| _ = pinned.orderedRemove(i);
+fn setListed(config: *Config, list: MapSystemList, system_id: u32, is_listed: bool) !void {
+    const systems = mapSystems(config, list);
+    const index = std.mem.findScalar(u32, systems.items, system_id);
+    if (is_listed and index == null) {
+        try systems.append(config.allocator, system_id);
+    } else if (!is_listed) {
+        if (index) |i| _ = systems.orderedRemove(i);
     }
+}
+
+fn mapSystems(config: *Config, list: MapSystemList) *std.ArrayList(u32) {
+    return switch (list) {
+        .pinned_system_ids => &config.map_panel.pinned_system_ids,
+        .peered_system_ids => &config.map_panel.peered_system_ids,
+    };
 }
 
 /// Leaves must hold no pointers, since both copies would then share one allocation.
@@ -323,13 +333,13 @@ test "a pin toggle adds the system to both copies in the order pinned, and a sec
     );
     defer store.deinit();
 
-    try testing.expect(try togglePinnedSystemInBoth(&store.live, &store.saved, 30002187));
+    try testing.expect(try toggleMapSystemInBoth(&store.live, &store.saved, .pinned_system_ids, 30002187));
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         try testing.expectEqualSlices(u32, &.{ 30000142, 30002187 }, config.map_panel.pinned_system_ids.items);
     }
     try testing.expect(!store.isDirty());
 
-    try testing.expect(!try togglePinnedSystemInBoth(&store.live, &store.saved, 30000142));
+    try testing.expect(!try toggleMapSystemInBoth(&store.live, &store.saved, .pinned_system_ids, 30000142));
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         try testing.expectEqualSlices(u32, &.{30002187}, config.map_panel.pinned_system_ids.items);
     }

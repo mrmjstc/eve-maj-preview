@@ -16,6 +16,8 @@
 - Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
 - Privacy policy, shown by the Windows installer and included with the app
 - Windows installer: Check for Updates and Auto-Update choices on a fresh install
+- Map Panel: Show Past Borders, up to 5 jumps of neighboring regions' systems beside their gates, under their region's name
+- Map Panel: Shift+click a gate out of the map to show 5 jumps past that border, remembered per gate
 
 ### Changed
 - Web requests and updates use https only, redirects included
