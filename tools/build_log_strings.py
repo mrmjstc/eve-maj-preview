@@ -63,6 +63,7 @@ PATTERNS = [
     ("JAMS", "An ECM jam on you; source is who, target the module.", [517846], {"specialObject": "source", "type.name": "target"}),
     ("CONVERSATION_INVITES", "An invite to a conversation; source is who sent it.", [78278], {"inviter.name": "source"}),
     ("COMBAT_MISSES", "A shot missing you; source is the shooter, target the weapon when it's named.", [285202, 285203], {"source": "source", "owner": "source", "weapon.name": "target"}),
+    ("OUTGOING_MISSES", "Your own shot missing; source is the weapon.", [285201, 285200], {"weapon.name": "source"}),
     ("MINING_YIELDS", "A mining cycle's yield; source is the ore.", [1019582, 530055], {"amount": "amount", "oreTypeID.name": "source"}),
     ("MINING_CRITICALS", "A critical mining success's extra yield; source is the ore.", [1019592], {"amount": "amount", "oreTypeID.name": "source"}),
     ("MINING_RESIDUES", "Ore lost as residue, which the player doesn't gain.", [517487, 1032435], {}),

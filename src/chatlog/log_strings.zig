@@ -426,6 +426,24 @@ pub const COMBAT_MISSES = [_]Pattern{
     .{ .literals = &.{ "", "完全没有打中你" }, .slots = &.{.source} },
 };
 
+/// Your own shot missing; source is the weapon.
+pub const OUTGOING_MISSES = [_]Pattern{
+    .{ .literals = &.{ "Ihre ", "-Gruppe hat ", " völlig verfehlt" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Tu grupo de ", " no acierta en ", " por mucho." }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Votre groupe de ", " a complètement manqué ", "" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "あなたの", "グループの攻撃は", "を完全に外した" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "", " 그룹이 ", "을(를) 완전히 빗나감" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Ваша группа ", " промахнулась мимо ", "" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "你的一组", "完全没有打中", "" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Ihr ", " hat ", " völlig verfehlt" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Tu ", " no acierta en ", " por mucho." }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Votre ", " a complètement manqué ", "" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "あなたの", "の攻撃は", "を完全に外した" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "", "이(가) ", "을(를) 완전히 빗나감" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "Ваше орудие ", " промахнулось мимо ", "" }, .slots = &.{ .source, .other } },
+    .{ .literals = &.{ "你的", "完全没有打中", "" }, .slots = &.{ .source, .other } },
+};
+
 /// A mining cycle's yield; source is the ore.
 pub const MINING_YIELDS = [_]Pattern{
     .{ .literals = &.{ "Sie haben ", " Einheiten ", " abgebaut" }, .slots = &.{ .amount, .source } },

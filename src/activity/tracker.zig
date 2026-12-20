@@ -16,6 +16,9 @@ const MIN_RATE_SPAN_MS: u64 = 3 * std.time.ms_per_s;
 /// Lines landing this soon after a streak's first one (lasers cycling in step, one volley) count as its first moment.
 const FIRST_MOMENT_MS: u64 = 1 * std.time.ms_per_s;
 
+/// Shots must span this long before their stopping alerts, so a lone volley, bomb or drone hit doesn't.
+const SUSTAINED_FIRE_MS: u64 = 15 * std.time.ms_per_s;
+
 const WindowSum = struct {
     total: f32 = 0,
     after_first_moment: f32 = 0,
@@ -77,15 +80,31 @@ pub const CombatWindow = struct {
     last_incoming_hit: Ticks = .{},
     /// Zero = never fired.
     last_damage_alert: Ticks = .{},
+    /// The first of the current run of shots, or zero between runs.
+    shooting_since: Ticks = .{},
+    /// The current run's latest shot, hit or miss; meaningless between runs.
+    last_shot: Ticks = .{},
 
     pub fn init(window_seconds: u32) CombatWindow {
         return .{ .ring = .init(window_seconds) };
     }
 
-    /// `counts_for_alert` only gates checkDamageAlert; the hit always counts toward DPS.
-    pub const Hit = struct { amount: u32, timestamp: Ticks, is_incoming: bool, counts_for_alert: bool = true };
+    pub const Hit = struct {
+        /// 0 for a miss.
+        amount: u32,
+        timestamp: Ticks,
+        is_incoming: bool,
+        /// Only gates checkDamageAlert; the hit always counts toward DPS.
+        counts_for_alert: bool = true,
+    };
 
     pub fn addEntry(self: *CombatWindow, hit: Hit) void {
+        if (!hit.is_incoming) {
+            if (self.shooting_since.isZero()) self.shooting_since = hit.timestamp;
+            self.last_shot = hit.timestamp;
+            // In the ring, a miss would start or prolong the streak the DPS is averaged over.
+            if (hit.amount == 0) return;
+        }
         self.ring.push(.{ .timestamp = hit.timestamp, .amount = hit.amount, .is_incoming = hit.is_incoming });
         if (hit.is_incoming and hit.counts_for_alert and hit.timestamp.ms > self.last_incoming_hit.ms) self.last_incoming_hit = hit.timestamp;
     }
@@ -96,6 +115,20 @@ pub const CombatWindow = struct {
         if (self.last_incoming_hit.ms <= self.last_damage_alert.ms) return false;
         self.last_damage_alert = self.last_incoming_hit;
         return true;
+    }
+
+    /// True once when sustained fire has been followed by no shot for `stopped_window_ms`; only sustained fire re-arms it.
+    pub fn checkStoppedAlert(self: *CombatWindow, now: Ticks, stopped_window_ms: u64) bool {
+        if (self.shooting_since.isZero()) return false;
+        if (now.elapsedSince(self.last_shot) < stopped_window_ms) return false;
+        const was_sustained = self.last_shot.elapsedSince(self.shooting_since) >= SUSTAINED_FIRE_MS;
+        self.forgetShots();
+        return was_sustained;
+    }
+
+    /// Ends the run of shots without an alert, as after undocking or changing system.
+    pub fn forgetShots(self: *CombatWindow) void {
+        self.shooting_since = .{};
     }
 
     /// Per second, or null while the span is too short to trust (see WindowSum.rate); warm-up runs to now, since hits arrive irregularly.
@@ -390,9 +423,16 @@ const testing = std.testing;
 const MINING_CYCLE_MS: u64 = 12_000;
 const EIGHT_CYCLES_MS = 8 * MINING_CYCLE_MS;
 const IDLE_MS: u64 = 30_000;
+const STOPPED_MS: u64 = 45_000;
 
 fn ticksAt(ms: u64) Ticks {
     return .{ .ms = ms };
+}
+
+/// A shot every five seconds from `start_ms` to `end_ms`, each dealing `amount`.
+fn shootFor(window: *CombatWindow, start_ms: u64, end_ms: u64, amount: u32) void {
+    var now_ms = start_ms;
+    while (now_ms <= end_ms) : (now_ms += 5_000) window.addEntry(.{ .amount = amount, .timestamp = ticksAt(now_ms), .is_incoming = false });
 }
 
 /// Eight cycles from `start_ms`, `laser_count` lasers yielding in step, the idle alert checked each second; returns how often it fired.
@@ -487,6 +527,53 @@ test "CombatWindow alerts once per burst of incoming damage" {
 
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(3_000), .is_incoming = true });
     try testing.expect(window.checkDamageAlert());
+}
+
+test "CombatWindow stopped alert fires once after sustained fire, and again after more" {
+    var window: CombatWindow = .init(10);
+    shootFor(&window, 1_000, 16_000, 100);
+    try testing.expect(!window.checkStoppedAlert(ticksAt(60_999), STOPPED_MS));
+    try testing.expect(window.checkStoppedAlert(ticksAt(61_000), STOPPED_MS));
+    try testing.expect(!window.checkStoppedAlert(ticksAt(62_000), STOPPED_MS));
+
+    shootFor(&window, 100_000, 115_000, 100);
+    try testing.expect(window.checkStoppedAlert(ticksAt(160_000), STOPPED_MS));
+}
+
+test "CombatWindow stopped alert ignores fire that never lasted, however many stray shots there are" {
+    var window: CombatWindow = .init(10);
+    shootFor(&window, 1_000, 11_000, 100);
+    try testing.expect(!window.checkStoppedAlert(ticksAt(56_000), STOPPED_MS));
+    shootFor(&window, 60_000, 60_000, 100);
+    try testing.expect(!window.checkStoppedAlert(ticksAt(105_000), STOPPED_MS));
+}
+
+test "CombatWindow counts a miss as a shot, without it touching the DPS" {
+    var window: CombatWindow = .init(10);
+    shootFor(&window, 1_000, 16_000, 100);
+    shootFor(&window, 21_000, 56_000, 0);
+    try testing.expectEqual(4, window.ring.entry_count);
+    try testing.expectEqual(16_000, window.ring.last_hit.ms);
+    try testing.expect(!window.checkStoppedAlert(ticksAt(61_000), STOPPED_MS));
+    try testing.expect(window.checkStoppedAlert(ticksAt(101_000), STOPPED_MS));
+}
+
+test "CombatWindow stopped alert neither starts nor waits on incoming damage" {
+    var window: CombatWindow = .init(10);
+    for (0..30) |second| window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000 + @as(u64, second) * 1_000), .is_incoming = true });
+    try testing.expect(!window.checkStoppedAlert(ticksAt(90_000), STOPPED_MS));
+
+    shootFor(&window, 100_000, 115_000, 100);
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(159_000), .is_incoming = true });
+    try testing.expect(window.checkStoppedAlert(ticksAt(160_000), STOPPED_MS));
+}
+
+test "CombatWindow stopped alert never fires for a character that hasn't shot, or once its shots are forgotten" {
+    var window: CombatWindow = .init(10);
+    try testing.expect(!window.checkStoppedAlert(ticksAt(1_000_000), STOPPED_MS));
+    shootFor(&window, 1_000_000, 1_015_000, 100);
+    window.forgetShots();
+    try testing.expect(!window.checkStoppedAlert(ticksAt(1_060_000), STOPPED_MS));
 }
 
 test "MiningWindow warms up on the yields after the first, to the newest" {

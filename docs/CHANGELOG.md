@@ -22,6 +22,7 @@
 - Hide From Screen Capture, keeping the app's windows out of screenshots, recordings and streams (Windows)
 - Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
 - EVE-X import: display names, character name colors and Close All exceptions
+- Stopped Shooting alert, off by default: a character that was shooting hasn't fired for 45 seconds (adjustable)
 
 ### Changed
 - Web requests and updates use https only, redirects included
@@ -42,6 +43,7 @@
 - Turning off Auto-Register Protocol Handler removes the handler
 
 ### Fixed
+- Taking Damage alert works without a DPS display on
 - Thumbnails, their borders and drag ghost outlines are the right size on monitors with different display scaling
 - Thumbnails and panels on a monitor that's unplugged move to the nearest one, and back once it's reconnected
 - An alert sound every client triggers at once, such as a fleet warp, plays once instead of once per client

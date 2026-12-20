@@ -181,6 +181,8 @@ fn trigger(window: *Window, context: *ui.Frame, notification_type: notification.
         try miningIdleTrigger(window, context);
     } else if (notification_type == .mining_stopped) {
         try miningStoppedTrigger(window, context);
+    } else if (notification_type == .stopped_shooting) {
+        try stoppedShootingTrigger(window, context);
     }
 }
 
@@ -221,6 +223,14 @@ fn miningStoppedTrigger(window: *Window, context: *ui.Frame) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.events.mining_stopped"), "Detection", "");
     try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long without mining before the alert.");
+    try group.close(context);
+}
+
+fn stoppedShootingTrigger(window: *Window, context: *ui.Frame) !void {
+    const ref = window.session.profile().child("combat");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.stopped_shooting"), "Detection", "");
+    try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long without a shot before the alert, once shooting has lasted 15 seconds. Misses and drones count as shots.");
     try group.close(context);
 }
 
@@ -272,6 +282,7 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .profile_switch => "Profile Switch",
         .saved_position_move => "Moved to Saved Position",
         .self_destruct => "Self-Destruct",
+        .stopped_shooting => "Stopped Shooting",
         .system_change => "System Change",
         .taking_damage => "Taking Damage",
         .travel_left_behind => "Left Behind",
@@ -317,6 +328,7 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .profile_switch => "Profile Switch",
         .saved_position_move => "Saved Position",
         .self_destruct => "Self-Destruct",
+        .stopped_shooting => "Stopped Shooting",
         .system_change => "System Change",
         .taking_damage => "Taking Damage",
         .travel_left_behind => "Left Behind",

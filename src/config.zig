@@ -451,8 +451,14 @@ pub const Config = struct {
         };
     }
 
-    /// The thumbnails' overlay or the shown client list wants damage, so its tracker runs.
+    /// Its DPS is shown, or Taking Damage or Stopped Shooting would fire.
     pub fn tracksCombat(self: *const Config) bool {
+        const notifications = &self.notifications;
+        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.taking_damage).enabled or notifications.alertFor(.stopped_shooting).enabled);
+        return has_alerts or self.showsDps();
+    }
+
+    pub fn showsDps(self: *const Config) bool {
         const list_view = &self.list_view;
         return self.thumbnail.combat_text.shown or (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
     }
@@ -656,6 +662,24 @@ test "the mining tracker runs for Laser Idle or Mining Stopped with no rate show
     try testing.expect(config.tracksMining());
     config.notifications.type_configs.map.getPtr(.mining_idle).enabled = false;
     try testing.expect(!config.tracksMining());
+}
+
+test "the combat tracker runs for Taking Damage or Stopped Shooting with no DPS shown" {
+    var config = try testConfig(
+        \\{"formatVersion": 9, "notifications": {"typeConfigs": {"TakingDamage": {"enabled": false}}}}
+    );
+    defer config.deinit();
+
+    config.thumbnail.combat_text.shown = false;
+    try testing.expect(!config.tracksCombat());
+    config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = true;
+    try testing.expect(config.tracksCombat());
+    try testing.expect(!config.showsDps());
+    config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = false;
+    config.notifications.type_configs.map.getPtr(.taking_damage).enabled = true;
+    try testing.expect(config.tracksCombat());
+    config.notifications.enabled = false;
+    try testing.expect(!config.tracksCombat());
 }
 
 test "an alert type given in part keeps its own defaults for the fields left out" {

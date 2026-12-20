@@ -281,7 +281,7 @@ A key left out takes that type's own default.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `enabled` | bool | `true`; `false` for `MiningCompression` and `Docking` | | |
+| `enabled` | bool | `true`; `false` for `MiningCompression`, `StoppedShooting` and `Docking` | | |
 | `showText` | bool | `true` | | Show the text on thumbnails and the client list. Off keeps the border, sound, speech and history entry. |
 | `durationMs` | int | `10000`; `3000` for user-action types | 0–60000 | |
 | `throttleMs` | int | `10000`; `60000` for `TakingDamage`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
@@ -316,6 +316,7 @@ A key left out takes that type's own default.
 | `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
+| `StoppedShooting` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
 | `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
@@ -643,15 +644,18 @@ Per-character opt-out: `characters[].excludeFromCloseAll`.
 
 ### combat
 
-Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker and its alerts run while either shows the rate. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Repairs, boosts, transfers and outgoing misses are ignored.
+Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Your own misses count only as shots for `StoppedShooting`, not toward DPS. Repairs, boosts and transfers are ignored.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `windowSeconds` | int | `60` | 5–600 | **0 = default.** DPS = damage in window ÷ window. Early in a fight, damage after the first second ÷ elapsed; hidden for the first 3 s. |
 | `updateIntervalMs` | int | `1000` | 1000–10000 | Display refresh. Alerts check every second. |
 | `damageAlertExcludedWeapons` | string | `""` | | Comma-separated, case-insensitive weapon-name substrings that count toward DPS but don't raise `TakingDamage`. |
+| `stoppedAlertWindowSeconds` | int | `45` | 30–3600 | **0 = default.** How long without a shot before `StoppedShooting` fires. |
 
 `TakingDamage` fires on incoming hits, at most once per its `throttleMs`, and stops when the hits stop.
+
+`StoppedShooting` fires once when a character whose shots spanned at least 15 s hasn't fired for `stoppedAlertWindowSeconds`; another 15 s of shooting rearms it. Hits and misses both count as shots, and so do drones', so a character whose drones still fire counts as shooting. The log records a missile only when it hits, so reloads and flight time count as silence. Undocking or changing system cancels a pending alert; docking doesn't, as EVE doesn't log it.
 
 ### mining
 

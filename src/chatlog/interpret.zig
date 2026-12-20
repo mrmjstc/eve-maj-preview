@@ -140,7 +140,7 @@ pub const Interpreter = struct {
         const parsed = lines.parseGameLine(line);
         if (parsed.system) |change| {
             // Undocking may be in another ship, with other lasers, even in the same system.
-            if (change.source == .undock) self.forgetLasers(file);
+            if (change.source == .undock) self.forgetLasersAndShots(file);
             self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
         }
         if (parsed.activity) |activity| switch (activity) {
@@ -276,17 +276,17 @@ pub const Interpreter = struct {
     /// `system` is borrowed and copied into the queued events.
     fn handleSystemChange(self: *Interpreter, file: *LogFile, system: []const u8, source: lines.SystemSource, event_timestamp: u64) void {
         const report = routing.systemReport(&file.last_system_hash, system, source) orelse return;
-        // Mining somewhere else starts afresh.
-        self.forgetLasers(file);
+        // Mining or shooting somewhere else starts afresh.
+        self.forgetLasersAndShots(file);
         if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .system_change, .target = system });
         // Timestamped, since a quiet chatlog can be read after a newer gamelog jump.
         self.queueSystemUpdate(file.character_name, system, event_timestamp, report.is_jump);
         slog.info("System change ({s}): {s} -> {s}", .{ @tagName(source), file.character_name, system });
     }
 
-    fn forgetLasers(self: *const Interpreter, file: *const LogFile) void {
-        const tracker = self.mining_tracker orelse return;
-        tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
+    fn forgetLasersAndShots(self: *const Interpreter, file: *const LogFile) void {
+        if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
+        if (self.combat_tracker) |tracker| tracker.query(file.character_name, tracker_mod.CombatWindow.forgetShots, .{}, {});
     }
 
     fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
@@ -567,6 +567,30 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
     try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);
+}
+
+test "your own misses keep a run of shots going, and a jump or undocking ends it" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    defer combat.deinit();
+    fixture.interpreter.setTrackers(&combat, null, null);
+    var file = gamelog("Alpha");
+    const miss = "[ 2026.09.17 19:28:06 ] (combat) Your Berserker II misses Gist Seraphim completely - Berserker II";
+    const moves = [_][]const u8{
+        "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ",
+        "[ 2026.09.05 01:17:08 ] (None) Undocking from Some Station to 8-WYQZ solar system.",
+    };
+
+    for (moves) |move| {
+        fixture.interpreter.interpret(&file, miss, NOW);
+        const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+        try testing.expectEqual(NOW.ms, window.shooting_since.ms);
+        try testing.expectEqual(0, window.ring.entry_count);
+        fixture.interpreter.interpret(&file, move, NOW);
+        try testing.expect(window.shooting_since.isZero());
+    }
 }
 
 test "a bounty payout feeds the bounty tracker" {

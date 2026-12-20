@@ -25,7 +25,7 @@ const ENTITIES = [_]Entity{
 
 const Entity = struct { name: []const u8, char: u8 };
 
-/// An incoming miss is a zero-amount hit, for Taking Damage.
+/// A miss is a zero-amount hit: an incoming one for Taking Damage, an outgoing one for Stopped Shooting.
 pub const CombatHit = struct {
     amount: u32,
     is_incoming: bool,
@@ -49,7 +49,7 @@ pub const ParsedMiningEvent = struct {
     }
 };
 
-/// `color` is the line's `amountColor`, read when its words aren't English; an outgoing miss is null.
+/// `color` is the line's `amountColor`, read when its words aren't English.
 pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit {
     const combat_prefix = "(combat)";
     const combat_index = std.mem.find(u8, stripped_line, combat_prefix) orelse return null;
@@ -69,14 +69,11 @@ pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit
         return .{ .amount = 0, .is_incoming = true, .weapon = std.mem.trim(u8, stripped[weapon_dash + DASH.len ..], " \t") };
     }
 
-    const leading = parseLeadingAmount(stripped) orelse {
-        // Only a line that doesn't start with an amount can be a miss, so damage lines skip the patterns.
-        if (log_template.matchAny(&log_strings.COMBAT_MISSES, stripped)) |miss| {
-            const weapon = miss.target orelse if (std.mem.findLast(u8, stripped, DASH)) |dash| std.mem.trim(u8, stripped[dash + DASH.len ..], " \t") else "";
-            return .{ .amount = 0, .is_incoming = true, .weapon = weapon };
-        }
-        return null;
-    };
+    if (std.mem.startsWith(u8, stripped, "Your ") and std.mem.find(u8, stripped, " misses ") != null and std.mem.find(u8, stripped, " completely") != null) {
+        return .{ .amount = 0, .is_incoming = false, .weapon = trailingWeapon(stripped) };
+    }
+
+    const leading = parseLeadingAmount(stripped) orelse return localizedMiss(stripped);
 
     const rest = stripped[leading.end..];
     const is_incoming = if (std.mem.find(u8, rest, " from ") != null)
@@ -86,7 +83,8 @@ pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit
     else switch (color) {
         .incoming_damage => true,
         .outgoing_damage => false,
-        .other, .none => return null,
+        // Some languages start a miss with the weapon, whose name can start with a number ("720mm Howitzer Artillery II").
+        .other, .none => return localizedMiss(stripped),
     };
 
     // The weapon is the segment before the hit quality, found from the end since target names can contain " - " too.
@@ -218,6 +216,22 @@ pub fn stripHtml(html: []const u8, out_buffer: []u8) []const u8 {
     return out_buffer[0..out_length];
 }
 
+/// A miss in another client language, either way.
+fn localizedMiss(stripped: []const u8) ?CombatHit {
+    // Outgoing first, as a target's name can make one read like a miss against you.
+    if (log_template.matchAny(&log_strings.OUTGOING_MISSES, stripped)) |miss| {
+        return .{ .amount = 0, .is_incoming = false, .weapon = miss.source orelse trailingWeapon(stripped) };
+    }
+    const miss = log_template.matchAny(&log_strings.COMBAT_MISSES, stripped) orelse return null;
+    return .{ .amount = 0, .is_incoming = true, .weapon = miss.target orelse trailingWeapon(stripped) };
+}
+
+/// The weapon a miss line ends with, or empty.
+fn trailingWeapon(stripped: []const u8) []const u8 {
+    const dash = std.mem.findLast(u8, stripped, DASH) orelse return "";
+    return std.mem.trim(u8, stripped[dash + DASH.len ..], " \t");
+}
+
 /// A mining line in another client language, whose ore is in English when the line marks its translation.
 fn localizedMiningEvent(stripped: []const u8) ?ParsedMiningEvent {
     if (log_template.matchAny(&log_strings.MINING_RESIDUES, stripped) != null) return null;
@@ -334,8 +348,14 @@ test "parseCombatLine counts a miss against you as incoming with no damage" {
     try testing.expectEqualStrings("", npc_miss.weapon);
 }
 
-test "parseCombatLine drops an outgoing miss on a target whose name starts with you" {
-    try testing.expect(parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Your group of 650mm Artillery Cannon II misses youngling completely - 650mm Artillery Cannon II", .none) == null);
+test "parseCombatLine counts your own miss as outgoing with no damage, even on a target whose name starts with you" {
+    const grouped = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Your group of 650mm Artillery Cannon II misses youngling completely - 650mm Artillery Cannon II", .none).?;
+    try testing.expectEqual(0, grouped.amount);
+    try testing.expect(!grouped.is_incoming);
+    try testing.expectEqualStrings("650mm Artillery Cannon II", grouped.weapon);
+
+    const drone = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Your Berserker II misses Gist Seraphim completely - Berserker II", .none).?;
+    try testing.expect(!drone.is_incoming);
 }
 
 test "parseCombatLine ignores repairs, transfers and malformed lines" {
@@ -427,6 +447,36 @@ test "parseCombatLine reads a miss in another language" {
 
     const named = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) Gist Seraphim的Heavy Missile完全没有击中你", .other).?;
     try testing.expectEqualStrings("Heavy Missile", named.weapon);
+}
+
+test "parseCombatLine reads your own miss in every other client language" {
+    const misses = [_][]const u8{
+        "Ihre 720mm Howitzer Artillery II-Gruppe hat Gist Seraphim völlig verfehlt",
+        "Ihr 720mm Howitzer Artillery II hat Gist Seraphim völlig verfehlt",
+        "Tu 720mm Howitzer Artillery II no acierta en Gist Seraphim por mucho.",
+        "Votre groupe de 720mm Howitzer Artillery II a complètement manqué Gist Seraphim",
+        "あなたの720mm Howitzer Artillery IIの攻撃はGist Seraphimを完全に外した",
+        "720mm Howitzer Artillery II이(가) Gist Seraphim을(를) 완전히 빗나감",
+        "720mm Howitzer Artillery II 그룹이 Gist Seraphim을(를) 완전히 빗나감",
+        "Ваше орудие 720mm Howitzer Artillery II промахнулось мимо Gist Seraphim",
+        "你的720mm Howitzer Artillery II完全没有打中你好",
+        "你的一组720mm Howitzer Artillery II完全没有打中Gist Seraphim",
+    };
+    for (misses) |text| {
+        var line_buffer: [256]u8 = undefined;
+        const line = try std.mem.print(&line_buffer, "[ 2026.09.17 19:28:06 ] (combat) {s}", .{text});
+        const miss = parseCombatLine(line, .none) orelse return error.TestExpectedMiss;
+        try testing.expectEqual(0, miss.amount);
+        try testing.expect(!miss.is_incoming);
+        try testing.expectEqualStrings("720mm Howitzer Artillery II", miss.weapon);
+    }
+}
+
+test "parseCombatLine reads a miss against you that starts with a weapon's number" {
+    const miss = parseCombatLine("[ 2026.09.17 19:28:06 ] (combat) 720mm Howitzer Artillery II von Some Pilot hat Sie völlig verfehlt", .none).?;
+    try testing.expectEqual(0, miss.amount);
+    try testing.expect(miss.is_incoming);
+    try testing.expectEqualStrings("720mm Howitzer Artillery II", miss.weapon);
 }
 
 test "parseBountyLine reads ISK after words and with full-stop separators" {

@@ -127,9 +127,11 @@ pub const Trackers = struct {
     /// `now` is the tick's start, so the schedule holds however long the work takes.
     pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
         const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
-        if (self.combat) |t| pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
+        // The combat and mining trackers are also kept for their alerts alone, when a pushed rate would only redraw thumbnails.
+        if (self.combat) |t| {
+            if (config.showsDps()) pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
+        }
         if (self.mining) |t| {
-            // Also kept for the mining alerts alone, when a pushed rate would only redraw thumbnails.
             if (config.showsMiningRate()) pushThrottled(tracker_mod.MiningTracker, pushMining, t, context, &self.last_mining_update, config.mining.update_interval_ms);
         }
         if (self.bounty) |t| pushThrottled(tracker_mod.BountyTracker, pushBounty, t, context, &self.last_bounty_update, config.bounty.update_interval_ms);
@@ -161,16 +163,20 @@ pub const Trackers = struct {
 
     fn checkAlerts(self: *const Trackers, notifier: *const Notifier, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks) void {
         const idle_ms: u64 = @as(u64, config.mining.idle_alert_window_seconds) * std.time.ms_per_s;
-        const stopped_window_ms: u64 = @as(u64, config.mining.stopped_alert_window_seconds) * std.time.ms_per_s;
+        const mining_stopped_ms: u64 = @as(u64, config.mining.stopped_alert_window_seconds) * std.time.ms_per_s;
+        const shooting_stopped_ms: u64 = @as(u64, config.combat.stopped_alert_window_seconds) * std.time.ms_per_s;
         for (windows) |eve_window| {
             if (self.combat) |combat| {
                 if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.window, .{ .notification_type = .taking_damage });
+                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkStoppedAlert, .{ now, shooting_stopped_ms }, false)) {
+                    notifier.notify(eve_window.window, .{ .notification_type = .stopped_shooting });
+                }
             }
             if (self.mining) |mining| {
                 if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkIdleAlert, .{ now, idle_ms }, false)) {
                     notifier.notify(eve_window.window, .{ .notification_type = .mining_idle });
                 }
-                if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkStoppedAlert, .{ now, stopped_window_ms }, false)) {
+                if (mining.query(eve_window.character_name, tracker_mod.MiningWindow.checkStoppedAlert, .{ now, mining_stopped_ms }, false)) {
                     notifier.notify(eve_window.window, .{ .notification_type = .mining_stopped });
                 }
             }
