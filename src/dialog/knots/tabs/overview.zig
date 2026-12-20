@@ -1,4 +1,4 @@
-//! The configuration window's Overview tab: what's left to set up, what needs attention, the hotkey groups and which features are on; main thread only.
+//! The configuration window's Overview tab: what's left to set up, what needs attention, the hotkey groups and which features are on, fewer of each in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -62,6 +62,14 @@ const Feature = enum {
         };
     }
 
+    /// Offered in Simple Mode too, which turns the rest off.
+    fn isSimple(self: Feature) bool {
+        return switch (self) {
+            .thumbnails, .client_list => true,
+            .log_monitoring, .map, .intel, .alerts, .auto_minimize, .cpu_priority => false,
+        };
+    }
+
     fn home(self: Feature) tab.Tab {
         return switch (self) {
             .thumbnails, .client_list => .appearance,
@@ -75,10 +83,12 @@ const Feature = enum {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try gettingStarted(window, context);
-    try needsAttention(window, context);
+    const is_simple_mode = window.session.global().get("simple_mode");
+    // Setup turns on Log Monitoring and its overlays, which Simple Mode ignores.
+    if (!is_simple_mode) try gettingStarted(window, context);
+    try needsAttention(window, context, is_simple_mode);
     try yourGroups(window, context);
-    try whatsOn(window, context);
+    try whatsOn(window, context, is_simple_mode);
 }
 
 /// Left out once every step is done.
@@ -120,12 +130,12 @@ fn gettingStarted(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Left out while nothing does.
-fn needsAttention(window: *Window, context: *ui.Frame) !void {
+fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
     const arena = context.arena();
     const global = window.session.global().target;
     const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
-    const is_alerts_without_logs = profile.notifications.enabled and !global.chatlog.enabled;
+    const is_alerts_without_logs = !is_simple_mode and profile.notifications.enabled and !global.chatlog.enabled;
     if (conflicts.len == 0 and !is_alerts_without_logs) return;
 
     const section = try window.widgets.openSection(context, "Needs Attention", "", &style.section);
@@ -203,10 +213,17 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     return row.is_clicked;
 }
 
-fn whatsOn(window: *Window, context: *ui.Frame) !void {
+fn whatsOn(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
     const section = try window.widgets.openSection(context, "What's On", "Turn a feature on or off here; its settings are on its own tab.", &style.section);
+    const mode_key: ui.Key = .str("knots.overview.mode");
+    const mode = try window.widgets.openBinding(context, mode_key, "Settings Mode");
+    if (try window.widgets.segmented(context, mode_key.indexed(2), &tab.MODE_LABELS, @intFromBool(!is_simple_mode))) |picked| {
+        window.session.global().set("simple_mode", picked == 0);
+    }
+    try mode.close(context);
     for (std.enums.values(Feature)) |feature| {
         if (feature == .cpu_priority and !performance.HAS_CPU_PRIORITY) continue;
+        if (is_simple_mode and !feature.isSimple()) continue;
         var is_on = isOn(window, feature);
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
         const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().label())});

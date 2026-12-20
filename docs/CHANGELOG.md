@@ -8,7 +8,7 @@
 - Linux version, with a per-user install script or a one-line curl install that asks where to put it
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
-- Simple settings mode, switched at the sidebar's foot: just the basics of display, characters and hotkey groups, with other features off
+- Simple settings mode, switched at the sidebar's foot or on the Overview: just the basics of display, characters, hotkey groups and general preferences, with other features off
 - Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
 - Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
 - Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation

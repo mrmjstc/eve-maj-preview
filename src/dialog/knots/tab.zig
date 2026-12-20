@@ -1,6 +1,9 @@
-//! The configuration window's sidebar tabs and the categories heading them.
+//! The configuration window's sidebar tabs, the categories heading them and the Simple | Standard modes picking them.
 const std = @import("std");
 const glyphs = @import("glyphs.zig");
+
+/// Simple first, as the mode controls read them.
+pub const MODE_LABELS = [_][]const u8{ "Simple", "Standard" };
 
 /// A heading in the sidebar over the tabs that belong to it.
 pub const Category = enum {
@@ -105,8 +108,8 @@ pub const Tab = enum {
     /// Offered in Simple Mode too.
     pub fn isSimple(self: Tab) bool {
         return switch (self) {
-            .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
-            .overview, .general, .client_windows, .performance, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
+            .overview, .general, .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
+            .client_windows, .performance, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
         };
     }
 

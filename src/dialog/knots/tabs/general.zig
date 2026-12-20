@@ -1,4 +1,4 @@
-//! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; main thread only.
+//! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; Simple Mode keeps preferences, startup and updates; main thread only.
 const ui = @import("ui");
 const run_on_startup = @import("../../../platform/run_on_startup.zig");
 const shell = @import("../../../platform/shell.zig");
@@ -13,22 +13,27 @@ const slog = log.Scoped("dialog_knots");
 const PROTOCOL_DOCS_URL = "https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CONFIGURATION.md#command-line-and-protocol";
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
+    const is_simple_mode = window.session.global().get("simple_mode");
     // First, so the "Go to Log Monitoring" notices land on it.
-    try chatlog.show(window, context);
-    try preferences(window, context);
+    if (!is_simple_mode) try chatlog.show(window, context);
+    try preferences(window, context, is_simple_mode);
     try startup(window, context);
     try updates(window, context);
+    if (is_simple_mode) return;
     try protocolLinks(window, context);
     if (window.session.global().get("advanced_mode")) try logging(window, context);
 }
 
-fn preferences(window: *Window, context: *ui.Frame) !void {
+fn preferences(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
     const section = try window.widgets.openSharedSection(context, "Preferences", "Settings for the app itself.", &style.section);
     const global = window.session.global();
     try window.bind.choice(context, global, "language", "Language");
     try window.widgets.hintText(context, .src(@src()), "Also used for the app's on-screen messages.");
-    try window.bind.toggle(context, global, "advanced_mode", "Advanced Mode");
-    try window.widgets.hintText(context, .src(@src()), "Shows extra, rarely changed settings and tabs.");
+    // Simple Mode overrides Advanced Mode.
+    if (!is_simple_mode) {
+        try window.bind.toggle(context, global, "advanced_mode", "Advanced Mode");
+        try window.widgets.hintText(context, .src(@src()), "Shows extra, rarely changed settings and tabs.");
+    }
     const was_on_top = global.get("always_on_top");
     try window.bind.toggle(context, global, "always_on_top", "Always on Top");
     try window.widgets.hintText(context, .src(@src()), "Keeps this window above other windows.");

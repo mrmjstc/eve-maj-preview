@@ -41,8 +41,6 @@ const Window = window_mod.Window;
 const Category = tab_mod.Category;
 const Tab = tab_mod.Tab;
 
-/// Simple first, as modeSwitch reads it.
-const MODE_LABELS = [_][]const u8{ "Simple", "Standard" };
 const MODE_KEY: ui.Key = .str("knots.simple_mode");
 
 /// Which tabs the sidebar offers this frame.
@@ -54,12 +52,6 @@ const Offered = struct {
     fn has(self: Offered, tab: Tab) bool {
         if (self.is_simple) return tab.isSimple();
         return self.is_advanced or !tab.isAdvanced();
-    }
-
-    /// Where the window opens, and where it goes when the open tab is no longer offered.
-    fn home(self: Offered) Tab {
-        // Display Mode is the first choice to make.
-        return if (self.is_simple) .appearance else .overview;
     }
 };
 
@@ -101,7 +93,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         });
     }
     // Changing Simple or Advanced Mode can hide the open tab.
-    if (!offered.has(window.kept.form.tab)) selectTab(window, context, offered.home());
+    if (!offered.has(window.kept.form.tab)) selectTab(window, context, .overview);
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
     const root_style = try context.arena().create(ui.Style);
@@ -267,7 +259,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     }
     // The mode control's padding matches the tabs', so they share one inset.
     comptime std.debug.assert(style.sidebar_mode.padding.?.left() == tabs_padding.left());
-    widest = @max(widest, try widgets.fillingSegmentedWidth(context, &MODE_LABELS));
+    widest = @max(widest, try widgets.fillingSegmentedWidth(context, &tab_mod.MODE_LABELS));
     const width = std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
     const sized = try context.arena().create(ui.Style);
     sized.* = style.sidebar.with(.{ .width = .fixed(width) });
@@ -305,7 +297,7 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
 fn modeSwitch(window: *Window, context: *ui.Frame, offered: Offered) !void {
     const strip = Rect{ .key = .src(@src()), .style = &style.sidebar_mode };
     _ = try strip.open(context);
-    if (try window.widgets.fillingSegmented(context, MODE_KEY, &MODE_LABELS, @intFromBool(!offered.is_simple))) |picked| {
+    if (try window.widgets.fillingSegmented(context, MODE_KEY, &tab_mod.MODE_LABELS, @intFromBool(!offered.is_simple))) |picked| {
         window.session.global().set("simple_mode", picked == 0);
     }
     try strip.close(context);
