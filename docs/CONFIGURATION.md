@@ -295,7 +295,7 @@ A key left out takes that type's own default.
 | `chipColor` | colour? | `null` | | Behind the text on the Client List row. `null` = `listView.notificationChipColor`. |
 | `colorSystemName` | bool | `false` | | Chat intel only: draw the system in its usual name colour when the text starts with it. |
 | `ttsEnabled` | bool | `false` | | Speak it. No global switch. |
-| `soundEnabled` | bool | `false` | | Play `soundPath`. No global switch. |
+| `soundEnabled` | bool | `false` | | Play `soundPath`. No global switch. The same file queued again within 2 s is skipped, so an event every client logs plays once. |
 | `soundPath` | string? | `null` | | Absolute path to `.wav` or `.mp3`. Bundled sounds are in `sounds\` next to the exe. |
 | `soundVolume` | int | `100` | 0–100 | |
 | `customText` | string? | `null` | | Replaces built-in text (shown and spoken). Supports placeholders and `\n` (max 3 lines; one line in lists). Falls back to built-in if a used placeholder has no value. |

@@ -41,6 +41,7 @@
 - Turning off Auto-Register Protocol Handler removes the handler
 
 ### Fixed
+- An alert sound every client triggers at once, such as a fleet warp, plays once instead of once per client
 - Uninstalling on Windows leaves no protocol handler or startup entry behind
 - Settings dropdowns opening upwards no longer hide their first options under the title bar
 - Thumbnails no longer flash black when Show Live Preview is switched on or off

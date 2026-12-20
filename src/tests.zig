@@ -115,6 +115,7 @@ test {
     _ = @import("notifications/notification.zig");
     _ = @import("notifications/notified_queue.zig");
     _ = @import("notifications/rules.zig");
+    _ = @import("notifications/sound.zig");
     _ = @import("notifications/stack.zig");
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
