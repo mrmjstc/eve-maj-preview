@@ -423,6 +423,7 @@ pub const App = struct {
         self.updateThumbnails(&scout_result, tick_start);
         if (should_force_scan) {
             if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.followScreens();
+            self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
         }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);

@@ -223,7 +223,8 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
-21. ThumbnailSet.followScreens      on full-scan ticks only: place every thumbnail again once monitors come or go
+21. ThumbnailSet / Panels.followScreens
+                                    on full-scan ticks only: place every thumbnail again once monitors come or go, and keep the panels on a connected one
 22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
@@ -346,6 +347,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse (`double_click.zig`, shared with the map's title bar), snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
+  - `panel_place.zig`: shows a panel whose place is off every monitor on the nearest one, without changing what's saved.
   - `panel_section.zig`: their shared settings (keep on top, lock, opacity, folding, position), changed through `ProfileStore.updateSection`.
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
   - `history_rows.zig`: draws those rows, for `HistoryPanel`, `IntelPanel` (`panels/intel_panel.zig`) and the Map Panel's Intel card.

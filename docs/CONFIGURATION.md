@@ -372,7 +372,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
-| `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. |
+| `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. One that leaves less than a 50 px square of the panel on every monitor is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. |
 | `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Also set from the header's ⋯ menu. |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the active client and any alerts. |
 | `groupBySystem` | bool | `false` | | Rows under a heading per system, systems in the order of their first row. Also set from the header's ⋯ menu. |
@@ -414,7 +414,7 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `show` | bool | `false` | | |
-| `x`, `y` | int | `10`, `250` | screen | |
+| `x`, `y` | int | `10`, `250` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `300` | 100–3840 | |
 | `height` | int | `400` | 60–2160 | |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the newest row. |
@@ -442,7 +442,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, hides it until shown again or the app restarts, leaving this on. |
-| `x`, `y` | int | `330`, `60` | screen | |
+| `x`, `y` | int | `330`, `60` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
 | `alwaysOnTop` | bool | `true` | | Keep the window above others, game clients included. |
@@ -488,7 +488,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 |---|---|---|---|---|
 | `show` | bool | `false` | | Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
 | `attached` | bool | `true` | | Draw it as a card over the map, below its search, showing 2 to 6 reports as they fit, with a Kills tab beside it while `mapPanel.showKills` is on; the settings below marked *detached* don't apply. Turned off, the panel stays up with no character logged in, like the tray toggle. |
-| `x`, `y` | int | `1100`, `60` | screen | *Detached.* |
+| `x`, `y` | int | `1100`, `60` | screen | *Detached.* A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `340` | 160–3840 | *Detached.* |
 | `height` | int | `400` | 120–2160 | *Detached.* |
 | `collapsed` | bool | `false` | | *Detached.* Folded to its header, which then shows the newest report in range. |

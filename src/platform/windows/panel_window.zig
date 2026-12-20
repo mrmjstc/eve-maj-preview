@@ -132,7 +132,6 @@ pub const PanelWindow = struct {
     }
 
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
-        if (self.placed.x == x and self.placed.y == y) return;
         self.placed = .{ .x = x, .y = y };
         const z_order = self.zOrderOnMove();
         _ = win32.SetWindowPos(self.hwnd, z_order.insert_after, x, y, 0, 0, z_order.flags | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
@@ -141,6 +140,11 @@ pub const PanelWindow = struct {
 
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
+        self.moveTo(x, y);
+    }
+
+    /// Keeps `placed`, so followPosition doesn't see a change of settings.
+    pub fn moveTo(self: *const PanelWindow, x: i32, y: i32) void {
         _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, x, y, 0, 0, win32.SWP_NOZORDER | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
     }
 

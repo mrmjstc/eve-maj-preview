@@ -38,15 +38,21 @@ pub const PanelWindow = struct {
     small_font: text.CachedFont = .{},
     /// The frame present last showed, for isUnchanged; null before the first.
     last_signature: ?u64 = null,
+    /// Where the settings or the user last put it, which showAt doesn't change.
+    home: Point,
+    /// Where showAt put it; null while it's at home.
+    shown_at: ?Point = null,
+    /// Its home is new, or the monitors changed, and panels/panel_place.zig hasn't checked one against the other since.
+    is_place_unchecked: bool = true,
 
     /// A borderless overlay at `rect`, hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .init(instance, class_name, title, rect, is_topmost), .allocator = allocator };
+        return .{ .impl = try .init(instance, class_name, title, rect, is_topmost), .allocator = allocator, .home = rect.topLeft() };
     }
 
     /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws.
     pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .initNative(instance, class_name, title, client_rect, is_topmost), .allocator = allocator };
+        return .{ .impl = try .initNative(instance, class_name, title, client_rect, is_topmost), .allocator = allocator, .home = client_rect.topLeft() };
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -100,12 +106,35 @@ pub const PanelWindow = struct {
 
     /// Moves the panel when its configured position changes.
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
+        if (self.impl.placed.x == x and self.impl.placed.y == y) return;
         self.impl.followPosition(x, y);
+        self.home = .{ .x = x, .y = y };
+        self.shown_at = null;
+        self.is_place_unchecked = true;
     }
 
     /// Moves the panel under the user's drag, keeping its place in the stacking order; followPosition then sees the saved position as reached.
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.impl.dragTo(x, y);
+        _ = self.noteMoved(.{ .x = x, .y = y });
+    }
+
+    /// After a move or resize the OS ran itself, which dragTo doesn't see; false if the panel is still where showAt put it.
+    pub fn noteMoved(self: *PanelWindow, top_left: Point) bool {
+        if (self.shown_at) |shown| {
+            if (shown.x == top_left.x and shown.y == top_left.y) return false;
+        }
+        self.home = top_left;
+        self.shown_at = null;
+        // Left where the user put it, even past a monitor's edge.
+        self.is_place_unchecked = false;
+        return true;
+    }
+
+    /// Moves the panel without changing its home, while that's off every monitor, or back home.
+    pub fn showAt(self: *PanelWindow, place: Point) void {
+        self.impl.moveTo(place.x, place.y);
+        self.shown_at = if (place.x == self.home.x and place.y == self.home.y) null else place;
     }
 
     /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.

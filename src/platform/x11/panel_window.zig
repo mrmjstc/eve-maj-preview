@@ -213,12 +213,16 @@ pub const PanelWindow = struct {
     }
 
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
-        if (self.placed.x == x and self.placed.y == y) return;
         self.dragTo(x, y);
     }
 
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
+        self.moveTo(x, y);
+    }
+
+    /// Keeps `placed`, so followPosition doesn't see a change of settings.
+    pub fn moveTo(self: *const PanelWindow, x: i32, y: i32) void {
         const connection = connection_mod.current() orelse return;
         _ = xlib.XMoveWindow(connection.display, self.window.window, x, y);
     }

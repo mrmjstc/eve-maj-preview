@@ -178,13 +178,15 @@ pub const MapPanelWindow = struct {
     }
 
     /// A maximized window keeps the size it restores to.
-    fn saveWindowPlacement(self: *const MapPanelWindow) void {
+    fn saveWindowPlacement(self: *MapPanelWindow) void {
         const map_settings = &self.config.map_panel;
         if (self.panel.isMaximized()) return;
         const client_size = self.panel.clientSize();
         self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
-        if (!map_settings.remember_position) return;
         const top_left = self.panel.topLeft() orelse return;
+        // Only resized where it stands in for its saved place, which stays saved.
+        if (!self.panel.noteMoved(top_left)) return;
+        if (!map_settings.remember_position) return;
         self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
     }
 
