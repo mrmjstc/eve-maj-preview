@@ -104,7 +104,7 @@ fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) 
     defer if (owned_fallback) |fallback| ghost_groups.freeGroups(thumbnail_set.allocator, fallback);
 
     const groups: []const GhostGroup = thumbnail_set.dragGhostGroups() orelse blk: {
-        const fresh = ghost_groups.collect(thumbnail_set.allocator, thumbnail_set.config, character_name) catch |err| {
+        const fresh = ghost_groups.collect(thumbnail_set.allocator, thumbnail_set.config, character_name, monitors.scaleAt) catch |err| {
             slog.warn("Failed to collect ghost positions to snap to: {}", .{err});
             return drag.position();
         };

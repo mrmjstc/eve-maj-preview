@@ -120,7 +120,9 @@ pub const Pair = struct {
         const height = if (size) |s| s.height else 0;
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         _ = win32.SetWindowPos(self.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE);
+        // Read back, since moving the picture onto a monitor with another DPI has already resized it.
+        const placed: geometry.Rect = self.screenRect() orelse .fromSized(.{ .left = x, .top = y, .width = width, .height = height });
+        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, placed.left, placed.top, placed.width(), placed.height(), size_flag | win32.SWP_NOACTIVATE);
         topmost.restoreFront();
     }
 

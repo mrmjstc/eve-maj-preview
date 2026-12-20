@@ -14,7 +14,12 @@ const ThumbnailWindow = window.ThumbnailWindow;
 const Size = geometry.Size;
 const slog = log.Scoped("arrange");
 
-pub const Place = struct { position: config_mod.Position, size: Size };
+pub const Place = struct {
+    position: config_mod.Position,
+    size: Size,
+    /// A space's cell keeps its size on any monitor.
+    is_space_cell: bool,
+};
 
 /// At the end of its space until the next reflow ranks it; outside a space, its hand-placed spot.
 pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, monitor_bounds: ?geometry.Rect, scale: f32) !Place {
@@ -25,13 +30,14 @@ pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, 
         var counts = layout.spaceCounts();
         counts[space_index] += 1;
         if (layout.spaceCells(&counts)[space_index]) |cell| {
-            return .{ .position = cell.position(counts[space_index] - 1), .size = cellSize(cell) };
+            return .{ .position = cell.position(counts[space_index] - 1), .size = cellSize(cell), .is_space_cell = true };
         }
     }
     const size = handPlacedSize(thumbnail_set, character_name, scale);
     return .{
         .position = layout.calculateThumbnailPosition(character_name, size.width, size.height, names.len, monitor_bounds, scale),
         .size = size,
+        .is_space_cell = false,
     };
 }
 
@@ -174,6 +180,11 @@ pub fn reassertTopmost(thumbnail_set: *ThumbnailSet) void {
     batch.end();
 }
 
+pub fn handPlacedSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, scale: f32) Size {
+    const size = thumbnail_set.config.handPlacedSize(character_name);
+    return .{ .width = geometry.scalePixels(size.width, scale), .height = geometry.scalePixels(size.height, scale) };
+}
+
 fn spaceCells(thumbnail_set: *const ThumbnailSet) !placement.SpaceCells {
     const names = try characterNames(thumbnail_set);
     defer thumbnail_set.allocator.free(names);
@@ -201,11 +212,6 @@ fn targetSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, ce
 
 fn cellSize(cell: placement.SpaceCell) Size {
     return .{ .width = cell.grid.cell_width, .height = cell.grid.cell_height };
-}
-
-fn handPlacedSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, scale: f32) Size {
-    const size = thumbnail_set.config.handPlacedSize(character_name);
-    return .{ .width = geometry.scalePixels(size.width, scale), .height = geometry.scalePixels(size.height, scale) };
 }
 
 fn windowScale(thumbnail: *const ThumbnailWindow) f32 {

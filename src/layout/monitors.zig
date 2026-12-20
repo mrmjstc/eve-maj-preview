@@ -26,6 +26,11 @@ pub fn dpiForMonitor(monitor: ?MonitorId) u32 {
     return if (monitor) |known| known.dpi() else MonitorId.systemDpi();
 }
 
+/// The DPI scale of the monitor nearest `point`.
+pub fn scaleAt(point: geometry.Point) f32 {
+    return geometry.dpiToScale(dpiForMonitor(.nearestTo(point)));
+}
+
 /// Every monitor's full bounds, up to `buffer.len` of them, primary first; borrows from `buffer`.
 pub fn monitorRects(buffer: []geometry.Rect) []geometry.Rect {
     var found: [monitor_id.MAX_COUNT]MonitorId = undefined;

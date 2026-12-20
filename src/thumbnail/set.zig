@@ -631,18 +631,20 @@ pub const ThumbnailSet = struct {
         const scale = geometry.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
         const place = try arrange.newPlace(self, name, monitor_bounds, scale);
         const position = place.position;
-        const size = place.size;
 
         var windows: thumbnail_windows.Pair = try .create(self.allocator, .{
             .title = name,
             .x = position.x,
             .y = position.y,
-            .size = size,
+            .size = place.size,
             .opacity = self.config.characterOpacity(name),
             .is_click_through = self.config.interaction.click_through,
             .source = eve_window.window,
         });
         errdefer windows.destroy();
+        // Its monitor's DPI may not be the one it was placed for, and Windows reports that only when a window moves.
+        const size = if (place.is_space_cell) place.size else arrange.handPlacedSize(self, name, geometry.dpiToScale(windows.dpi()));
+        if (!std.meta.eql(size, place.size)) windows.resize(size);
 
         var thumbnail = try self.newThumbnailRecord(eve_window, initial_system_name, windows);
         errdefer self.freeThumbnailData(thumbnail);

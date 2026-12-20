@@ -91,7 +91,7 @@ const GhostOverlay = struct {
     /// Once per drag, since the ghosts don't change during it.
     fn show(self: *GhostOverlay, font_cache: *FontCache, dpi: u32, config: *const Config, exclude_character: []const u8) void {
         self.clearGroups();
-        const groups = ghost_groups.collect(self.allocator, config, exclude_character) catch |err| {
+        const groups = ghost_groups.collect(self.allocator, config, exclude_character, monitors.scaleAt) catch |err| {
             slog.err("Failed to collect ghost positions: {}", .{err});
             return;
         };
