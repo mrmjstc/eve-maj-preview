@@ -652,9 +652,12 @@ def check_idioms(s):
         if "HWND_TOP" in code and "HWND_TOPMOST" not in code:
             s.add(i, "hwnd-top", "HWND_TOP doesn't compile against HWND; use HWND_NOTOPMOST with SWP_NOZORDER")
         # `try` passes the result type through, and a generic's arguments are part of its name; `catch` and `orelse` don't, so they're left out below.
-        m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init|empty|initCapacity)\b", code)
+        m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
         if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
             s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
+        m = re.search(r"\.\* = (?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
+        if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
+            s.add(i, "decl-literal", f"the pointer gives the type: write `.* = .{m.group(2)}...`, not {m.group(1)}.{m.group(2)} (§6)")
         if re.search(r"\bfn deinit\(self: \*const ", code):
             s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):

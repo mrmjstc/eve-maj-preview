@@ -344,7 +344,7 @@ fn Tracker(comptime Window: type) type {
                 self.windows.removeByPtr(slot.key_ptr);
                 return err;
             };
-            slot.value_ptr.* = Window.init(self.window_seconds);
+            slot.value_ptr.* = .init(self.window_seconds);
             return slot.value_ptr;
         }
     };

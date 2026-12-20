@@ -48,7 +48,7 @@ pub const Alert = struct {
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
     pub const DEFAULTS_BY_TYPE = blk: {
-        var map = std.enums.EnumArray(notification.Kind, Alert).initFill(.{});
+        var map: std.enums.EnumArray(notification.Kind, Alert) = .initFill(.{});
         for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, defaultFor(notification_type));
         break :blk map;
     };
@@ -103,7 +103,7 @@ pub const Alerts = struct {
 
         const DEFAULT_WIRE_MAP = blk: {
             @setEvalBranchQuota(10_000_000);
-            var map = std.enums.EnumArray(notification.Kind, Alert.Wire).initFill(.{});
+            var map: std.enums.EnumArray(notification.Kind, Alert.Wire) = .initFill(.{});
             for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, wire.encode(Alert, Alert.DEFAULTS_BY_TYPE.get(notification_type)));
             break :blk map;
         };
@@ -281,7 +281,7 @@ test "unknown alert types are skipped and a non-object leaves every default" {
 test "toWire then fromWire keeps every type's settings" {
     var original: Alerts = .{};
     original.set(.cargo_full, .{ .enabled = false, .duration_ms = 4500, .border_color = 0xFF112233 });
-    var copy = try Alerts.fromWire(original.toWire(), testing.allocator);
+    var copy: Alerts = try .fromWire(original.toWire(), testing.allocator);
     defer copy.deinit(testing.allocator);
     const cargo = copy.get(.cargo_full);
     try testing.expect(!cargo.enabled);

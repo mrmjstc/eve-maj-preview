@@ -3,7 +3,7 @@ const std = @import("std");
 const wire = @import("../../config/wire.zig");
 
 /// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<saved tag>".
-const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
+const OVERRIDES: std.StaticStringMap([]const u8) = .initComptime(.{
     // The fill direction as arrows: the way along a row (or column), then the way to the next.
     .{ "RegionFitDirection.RowFirst_LTR_TTB", "Rows \u{2192} \u{2193}" },
     .{ "RegionFitDirection.RowFirst_RTL_TTB", "Rows \u{2190} \u{2193}" },
@@ -29,7 +29,7 @@ const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
 });
 
 /// The Hotkeys tab's row label for each fixed binding, keyed by setting name; a back/forward pair's halves share their row's.
-const HOTKEY_LABELS = std.StaticStringMap(HotkeyLabel).initComptime(.{
+const HOTKEY_LABELS: std.StaticStringMap(HotkeyLabel) = .initComptime(.{
     .{ "hotkey_close_all", HotkeyLabel{ .text = "Close All Clients" } },
     .{ "hotkey_close_active", HotkeyLabel{ .text = "Close Focused Client" } },
     .{ "hotkey_minimize_all", HotkeyLabel{ .text = "Minimize All Clients" } },

@@ -645,7 +645,7 @@ pub const App = struct {
     fn createThumbnailSet(self: *App) !*ThumbnailSet {
         const new_set = try self.allocator.create(ThumbnailSet);
         errdefer self.allocator.destroy(new_set);
-        new_set.* = try ThumbnailSet.init(self.allocator, .{
+        new_set.* = try .init(self.allocator, .{
             .store = &self.store,
             .exclusions = &self.persistent.exclusions,
             .check_marks = &self.persistent.check_marks,
