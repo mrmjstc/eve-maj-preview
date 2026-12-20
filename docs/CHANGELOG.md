@@ -21,6 +21,7 @@
 - Previous Client hotkey, switching back to the client you were in before
 - Hide From Screen Capture, keeping the app's windows out of screenshots, recordings and streams (Windows)
 - Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
+- EVE-X import: display names, character name colors and Close All exceptions
 
 ### Changed
 - Web requests and updates use https only, redirects included

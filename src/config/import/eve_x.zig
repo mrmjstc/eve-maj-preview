@@ -65,6 +65,37 @@ const Source = struct {
     fn customColors(self: Source) ?Value {
         return values.objectAt(values.objectAt(self.profile, "Custom Colors"), "cColors");
     }
+
+    fn displayNames(self: Source) NamePairs {
+        return .init(values.objectAt(self.visuals, "CustomThumbnailNames"));
+    }
+};
+
+/// A character and what EVE-X shows for it; both borrow from the parsed file.
+const NamePair = struct { character: []const u8, shown: []const u8 };
+
+/// EVE-X's custom thumbnail names: a list of characters and one of names, a line each, paired by line.
+const NamePairs = struct {
+    characters: std.mem.SplitIterator(u8, .scalar),
+    names: std.mem.SplitIterator(u8, .scalar),
+
+    fn init(custom_names: ?Value) NamePairs {
+        return .{
+            .characters = std.mem.splitScalar(u8, values.stringAt(custom_names, "Characters") orelse "", '\n'),
+            .names = std.mem.splitScalar(u8, values.stringAt(custom_names, "Names") orelse "", '\n'),
+        };
+    }
+
+    /// Skips a placeholder character and a blank name, which EVE-X treats as keeping the character's own.
+    fn next(self: *NamePairs) ?NamePair {
+        while (self.characters.next()) |raw_character| {
+            const raw_name = self.names.next() orelse return null;
+            const character = values.characterName(std.mem.trimEnd(u8, raw_character, "\r")) orelse continue;
+            const shown = std.mem.trim(u8, raw_name, " \t\r");
+            if (shown.len > 0) return .{ .character = character, .shown = shown };
+        }
+        return null;
+    }
 };
 
 pub fn isFile(root: Value) bool {
@@ -91,12 +122,14 @@ pub fn sections(draft: *Draft, root: Value, profile_name: []const u8) ![]const S
     const position_count = countPositions(values.objectAt(source.profile, "Thumbnail Positions"));
     const color_count = if (source.areColorsActive()) countNames(values.arrayAt(source.customColors(), "CharNames")) else 0;
     const hotkey_count = countHotkeys(source.characterHotkeys());
+    const display_name_count = countDisplayNames(source.displayNames());
     const group_count = values.count(values.objectAt(source.profile, "Hotkey Groups"));
 
     const has_appearance = values.count(source.visuals) > 0 or source.startLocation() != null or
         values.has(source.global, "ShowSystemName") or values.has(source.global, "HideActiveThumbnail");
     const has_auto_minimize = values.has(source.client, "MinimizeInactiveClients") or
         countNames(values.arrayAt(source.client, "Dont_Minimize_Clients")) > 0 or
+        countNames(values.arrayAt(source.client, "DontCloseClients")) > 0 or values.has(source.client, "DontCloseOnLoginScreen") or
         values.jsonNumber(values.get(source.global, "Minimize_Delay")) != null;
     const has_snapping = source.first(&.{ .{ source.global, "ThumbnailSnap" }, .{ source.behavior, "ThumbnailSnap" }, .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } }) != null or
         hasText(suspendHotkey(source));
@@ -107,6 +140,7 @@ pub fn sections(draft: *Draft, root: Value, profile_name: []const u8) ![]const S
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border colors/thickness, text overlay, opacity" }, .available = has_appearance },
         .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
         .{ .id = "characterColorsHotkeys", .title = "Character Colors & Hotkeys", .hint = try colorsHint(draft, color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
+        .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .available = display_name_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
         .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .available = has_auto_minimize },
         .{ .id = "snapping", .title = "Snapping & Suspend Hotkey", .hint = .{ .key = "Thumbnail snapping + global suspend-hotkeys key" }, .available = has_snapping },
@@ -132,6 +166,7 @@ pub fn build(draft: *Draft, root: Value, profile_name: []const u8, chosen: []con
     if (draft_mod.isChosen(chosen, "thumbnailAppearance")) try appearance(draft, source);
     if (draft_mod.isChosen(chosen, "characterPositions")) try characterPositions(draft, source);
     if (draft_mod.isChosen(chosen, "characterColorsHotkeys")) try colorsAndHotkeys(draft, source);
+    if (draft_mod.isChosen(chosen, "displayNames")) try displayNames(draft, source);
     if (draft_mod.isChosen(chosen, "hotkeyGroups")) try hotkeyGroups(draft, source);
     if (draft_mod.isChosen(chosen, "autoMinimize")) try autoMinimize(draft, source);
     if (draft_mod.isChosen(chosen, "snapping")) try snapping(draft, source);
@@ -169,6 +204,13 @@ fn countHotkeys(entries: []const Value) usize {
         }
     }
     return hotkey_count;
+}
+
+fn countDisplayNames(pairs: NamePairs) usize {
+    var remaining = pairs;
+    var name_count: usize = 0;
+    while (remaining.next()) |_| name_count += 1;
+    return name_count;
 }
 
 fn countPositions(all: ?Value) usize {
@@ -240,6 +282,7 @@ fn colorsAndHotkeys(draft: *Draft, source: Source) !void {
         const names = values.arrayAt(colors, "CharNames");
         const active = values.arrayAt(colors, "Bordercolor");
         const inactive = values.arrayAt(colors, "IABordercolor");
+        const text = values.arrayAt(colors, "TextColor");
         for (names, 0..) |raw, i| {
             if (raw != .string) continue;
             const name = values.characterName(raw.string) orelse continue;
@@ -250,8 +293,10 @@ fn colorsAndHotkeys(draft: *Draft, source: Source) !void {
             if (i < inactive.len and inactive[i] == .string) {
                 if (values.rgbColor(inactive[i].string)) |c| try draft.put(character, "borderColors.inactiveBorderColor", try values.colorValue(draft.arena, c));
             }
+            if (i < text.len and text[i] == .string) {
+                if (values.rgbColor(text[i].string)) |c| try draft.put(character, "nameColor", try values.colorValue(draft.arena, c));
+            }
         }
-        if (values.arrayAt(colors, "TextColor").len > 0) try draft.note("Per-character text color is not supported in EVE-Maj Preview and was not imported.", &.{});
     }
 
     const entries = source.characterHotkeys();
@@ -269,6 +314,11 @@ fn colorsAndHotkeys(draft: *Draft, source: Source) !void {
             }
         }
     }
+}
+
+fn displayNames(draft: *Draft, source: Source) !void {
+    var pairs = source.displayNames();
+    while (pairs.next()) |pair| try draft.put(try draft.character(pair.character), "displayName", .{ .string = pair.shown });
 }
 
 fn hotkeyGroups(draft: *Draft, source: Source) !void {
@@ -309,6 +359,12 @@ fn autoMinimize(draft: *Draft, source: Source) !void {
         const name = values.characterName(raw.string) orelse continue;
         try draft.put(try draft.character(name), "excludeFromMinimize", .{ .bool = true });
     }
+    for (values.arrayAt(source.client, "DontCloseClients")) |raw| {
+        if (raw != .string) continue;
+        const name = values.characterName(raw.string) orelse continue;
+        try draft.put(try draft.character(name), "excludeFromCloseAll", .{ .bool = true });
+    }
+    if (values.get(source.client, "DontCloseOnLoginScreen")) |v| try draft.setBool("closeAll.excludeLoginScreenClients", values.truthy(v));
 }
 
 fn snapping(draft: *Draft, source: Source) !void {
@@ -406,4 +462,22 @@ test "hasText is false for null and whitespace" {
     try testing.expect(hasText("F1"));
     try testing.expect(!hasText(" \t"));
     try testing.expect(!hasText(null));
+}
+
+test "display names pair each character with the name on its line, skipping blanks and placeholders" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const custom_names = try parseTestObject(arena,
+        \\{"Characters": "EVE - Alpha\r\nExample Name\nBravo\nCharlie", "Names": "Main\r\nIgnored\n \nScout"}
+    );
+    var pairs: NamePairs = .init(custom_names);
+    const first = pairs.next().?;
+    try testing.expectEqualStrings("Alpha", first.character);
+    try testing.expectEqualStrings("Main", first.shown);
+    const second = pairs.next().?;
+    try testing.expectEqualStrings("Charlie", second.character);
+    try testing.expectEqualStrings("Scout", second.shown);
+    try testing.expect(pairs.next() == null);
+    try testing.expectEqual(2, countDisplayNames(.init(custom_names)));
 }
