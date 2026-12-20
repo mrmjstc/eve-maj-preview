@@ -2,9 +2,11 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const lasers_mod = @import("lasers.zig");
+const fixed_text = @import("../util/fixed_text.zig");
 const log = @import("../log.zig");
 
 const Ticks = clock.Ticks;
+const FixedText = fixed_text.FixedText;
 const slog = log.Scoped("activity_tracker");
 
 /// Ring-buffer capacity per character; a window holding more events is rated over the time the newest 512 span.
@@ -80,6 +82,11 @@ pub const CombatWindow = struct {
     last_incoming_hit: Ticks = .{},
     /// Zero = never fired.
     last_damage_alert: Ticks = .{},
+    last_player_hit: Ticks = .{},
+    /// Zero = never fired.
+    last_player_alert: Ticks = .{},
+    /// Who landed last_player_hit.
+    player_attacker: FixedText = .{},
     /// The first of the current run of shots, or zero between runs.
     shooting_since: Ticks = .{},
     /// The current run's latest shot, hit or miss; meaningless between runs.
@@ -94,8 +101,10 @@ pub const CombatWindow = struct {
         amount: u32,
         timestamp: Ticks,
         is_incoming: bool,
-        /// Only gates checkDamageAlert; the hit always counts toward DPS.
+        /// Only gates checkDamageAlert and checkPlayerAlert; the hit always counts toward DPS.
         counts_for_alert: bool = true,
+        /// The player who dealt an incoming hit, copied; null for an NPC or a miss.
+        player_attacker: ?[]const u8 = null,
     };
 
     pub fn addEntry(self: *CombatWindow, hit: Hit) void {
@@ -106,7 +115,12 @@ pub const CombatWindow = struct {
             if (hit.amount == 0) return;
         }
         self.ring.push(.{ .timestamp = hit.timestamp, .amount = hit.amount, .is_incoming = hit.is_incoming });
-        if (hit.is_incoming and hit.counts_for_alert and hit.timestamp.ms > self.last_incoming_hit.ms) self.last_incoming_hit = hit.timestamp;
+        if (!hit.is_incoming or !hit.counts_for_alert) return;
+        if (hit.timestamp.ms > self.last_incoming_hit.ms) self.last_incoming_hit = hit.timestamp;
+        const attacker = hit.player_attacker orelse return;
+        if (hit.timestamp.ms < self.last_player_hit.ms) return;
+        self.last_player_hit = hit.timestamp;
+        self.player_attacker = .print("{s}", .{attacker});
     }
 
     /// Fires once per burst of incoming damage and stays silent once combat stops; how often it repeats is its Cooldown on the Game Events tab.
@@ -115,6 +129,13 @@ pub const CombatWindow = struct {
         if (self.last_incoming_hit.ms <= self.last_damage_alert.ms) return false;
         self.last_damage_alert = self.last_incoming_hit;
         return true;
+    }
+
+    /// Like checkDamageAlert, but only for players' hits; returns who landed the newest.
+    pub fn checkPlayerAlert(self: *CombatWindow) ?FixedText {
+        if (self.last_player_hit.ms <= self.last_player_alert.ms) return null;
+        self.last_player_alert = self.last_player_hit;
+        return self.player_attacker;
     }
 
     /// True once when sustained fire has been followed by no shot for `stopped_window_ms`; only sustained fire re-arms it.
@@ -526,6 +547,20 @@ test "CombatWindow alerts once per burst of incoming damage" {
     try testing.expect(!window.checkDamageAlert());
 
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(3_000), .is_incoming = true });
+    try testing.expect(window.checkDamageAlert());
+}
+
+test "CombatWindow player alert names the newest player to hit, while an NPC's or excluded hit raises none" {
+    var window: CombatWindow = .init(10);
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(2_000), .is_incoming = true, .counts_for_alert = false, .player_attacker = "Some Pilot" });
+    try testing.expectEqual(null, window.checkPlayerAlert());
+
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(3_000), .is_incoming = true, .player_attacker = "Some Pilot" });
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(3_000), .is_incoming = true, .player_attacker = "Other Pilot" });
+    const attacker = window.checkPlayerAlert() orelse return error.TestExpectedAlert;
+    try testing.expectEqualStrings("Other Pilot", attacker.slice());
+    try testing.expectEqual(null, window.checkPlayerAlert());
     try testing.expect(window.checkDamageAlert());
 }
 

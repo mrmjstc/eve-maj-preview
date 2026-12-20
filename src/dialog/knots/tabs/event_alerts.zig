@@ -250,6 +250,7 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Can't Jump",
         .asteroid_depleted => "Asteroid Depleted",
+        .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize Toggle",
         .autopilot_approaching => "Autopilot Approaching",
         .autopilot_reached => "Autopilot Reached",
@@ -266,6 +267,7 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .decloak => "Decloak",
         .docking => "Docking",
         .ecm_jammed => "ECM Jammed",
+        .energy_neutralized => "Energy Neutralized",
         .fleet_disband => "Fleet Disband",
         .fleet_follow => "Fleet Follow into Warp",
         .fleet_invite => "Fleet Invite",
@@ -296,6 +298,7 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Timer",
         .asteroid_depleted => "Asteroid Empty",
+        .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize",
         .autopilot_approaching => "AP Approaching",
         .autopilot_reached => "Waypoint Reached",
@@ -312,6 +315,7 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .decloak => "Decloak",
         .docking => "Docking",
         .ecm_jammed => "ECM Jammed",
+        .energy_neutralized => "Energy Neutralized",
         .fleet_disband => "Fleet Disband",
         .fleet_follow => "Fleet Follow",
         .fleet_invite => "Fleet Invite",

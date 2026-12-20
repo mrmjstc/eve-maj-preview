@@ -23,6 +23,8 @@
 - Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
 - EVE-X import: display names, character name colors and Close All exceptions
 - Stopped Shooting alert, off by default: a character that was shooting hasn't fired for 45 seconds (adjustable)
+- Attacked by Player alert, off by default: a player's hit, never an NPC's
+- Energy Neutralized alert, off by default: a neut or nosferatu used on your character
 
 ### Changed
 - Web requests and updates use https only, redirects included

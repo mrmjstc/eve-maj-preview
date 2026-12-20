@@ -10,9 +10,16 @@ pub const MAX_STRIPPED_LENGTH = 512;
 const DASH = " - ";
 
 const THOUSANDS_SEPARATORS = [_][]const u8{ ",", ".", " ", "\u{00A0}", "\u{202F}" };
-/// How a combat line colours an amount of damage taken, and dealt.
+/// Starts an amount of damage taken.
 const INCOMING_DAMAGE_COLOR = "<color=0xffcc0000>";
+/// Starts an amount of damage dealt.
 const OUTGOING_DAMAGE_COLOR = "<color=0xff00ffff>";
+/// Only neuts and nosferatus used on you; energy you gain or take from others is 0xff7fffff.
+const LOST_ENERGY_COLOR = "<color=0xffe57f7f>";
+/// Starts the other side's name in a combat line.
+const NAME_COLOR = "<color=0xffffffff>";
+/// Starts the plain words around that name.
+const FAINT_COLOR = "<color=0x77ffffff>";
 
 const ENTITIES = [_]Entity{
     .{ .name = "&lt;", .char = '<' },
@@ -34,7 +41,7 @@ pub const CombatHit = struct {
 };
 
 /// What the colour of a combat line's amount says it is, which reads the same in every client language.
-pub const AmountColor = enum { incoming_damage, outgoing_damage, other, none };
+pub const AmountColor = enum { incoming_damage, outgoing_damage, lost_energy, other, none };
 
 /// Holds the name by value, since parseMiningLine's buffer is stack-local.
 pub const ParsedMiningEvent = struct {
@@ -51,6 +58,7 @@ pub const ParsedMiningEvent = struct {
 
 /// `color` is the line's `amountColor`, read when its words aren't English.
 pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit {
+    if (color == .lost_energy) return null;
     const combat_prefix = "(combat)";
     const combat_index = std.mem.find(u8, stripped_line, combat_prefix) orelse return null;
     const stripped = std.mem.trimStart(u8, stripped_line[combat_index + combat_prefix.len ..], " \t");
@@ -84,7 +92,7 @@ pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit
         .incoming_damage => true,
         .outgoing_damage => false,
         // Some languages start a miss with the weapon, whose name can start with a number ("720mm Howitzer Artillery II").
-        .other, .none => return localizedMiss(stripped),
+        .lost_energy, .other, .none => return localizedMiss(stripped),
     };
 
     // The weapon is the segment before the hit quality, found from the end since target names can contain " - " too.
@@ -106,8 +114,29 @@ pub fn amountColor(line: []const u8) AmountColor {
     const payload = std.mem.trimStart(u8, line[combat_index + combat_prefix.len ..], " \t");
     if (std.mem.startsWith(u8, payload, INCOMING_DAMAGE_COLOR)) return .incoming_damage;
     if (std.mem.startsWith(u8, payload, OUTGOING_DAMAGE_COLOR)) return .outgoing_damage;
+    if (std.mem.startsWith(u8, payload, LOST_ENERGY_COLOR)) return .lost_energy;
     if (std.mem.startsWith(u8, payload, "<color=")) return .other;
     return .none;
+}
+
+/// Who damage or lost energy came from, as the game words it, from the unstripped line; points into `out_buffer`.
+pub fn attackerName(line: []const u8, out_buffer: []u8) ?[]const u8 {
+    const name_start = (std.mem.find(u8, line, NAME_COLOR) orelse return null) + NAME_COLOR.len;
+    const name_end = std.mem.findPos(u8, line, name_start, FAINT_COLOR) orelse return null;
+    // The game puts a dash after a player who took energy, besides the one before the module.
+    const name = std.mem.trim(u8, stripHtml(line[name_start..name_end], out_buffer), " -");
+    return if (name.len == 0) null else name;
+}
+
+/// The player who dealt an incoming hit, from the unstripped line, or null for an NPC; points into `out_buffer`.
+pub fn playerAttacker(line: []const u8, out_buffer: []u8) ?[]const u8 {
+    const attacker = attackerName(line, out_buffer) orelse return null;
+    // Only players have a "[TICKER](Ship)" after their name, though an NPC's name can start with a bracket.
+    if (!std.mem.endsWith(u8, attacker, ")")) return null;
+    const ticker_end = std.mem.findLast(u8, attacker, "](") orelse return null;
+    const ticker_start = std.mem.findScalarLast(u8, attacker[0..ticker_end], '[') orelse return null;
+    const name = std.mem.trim(u8, attacker[0..ticker_start], " ");
+    return if (name.len == 0) null else name;
 }
 
 /// Empty entries are skipped, so stray commas don't match everything.
@@ -134,19 +163,19 @@ pub fn parseBountyLine(line: []const u8) ?f32 {
     // u64, as a single payout can pass u32's 4.3 billion.
     var amount: u64 = 0;
     var has_digit = false;
-    var i: usize = 0;
-    while (i < stripped.len) {
-        const byte = stripped[i];
+    var index: usize = 0;
+    while (index < stripped.len) {
+        const byte = stripped[index];
         if (std.ascii.isDigit(byte)) {
             amount = appendDigit(u64, amount, byte) orelse return null;
             has_digit = true;
-            i += 1;
+            index += 1;
         } else if (has_digit) {
-            const separator_length = thousandsSeparatorLength(stripped[i..]);
+            const separator_length = thousandsSeparatorLength(stripped[index..]);
             if (separator_length == 0) break;
-            i += separator_length;
+            index += separator_length;
         } else {
-            i += 1;
+            index += 1;
         }
     }
     if (!has_digit or amount == 0) return null;
@@ -188,15 +217,15 @@ pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
 pub fn stripHtml(html: []const u8, out_buffer: []u8) []const u8 {
     var out_length: usize = 0;
     var is_in_tag = false;
-    var i: usize = 0;
-    while (i < html.len and out_length < out_buffer.len) : (i += 1) {
-        const byte = html[i];
+    var index: usize = 0;
+    while (index < html.len and out_length < out_buffer.len) : (index += 1) {
+        const byte = html[index];
         switch (byte) {
-            '<' => if (localizedHint(html[i..])) |localized| {
+            '<' => if (localizedHint(html[index..])) |localized| {
                 const length = @min(localized.hint.len, out_buffer.len - out_length);
                 @memcpy(out_buffer[out_length..][0..length], localized.hint[0..length]);
                 out_length += length;
-                i += localized.length - 1;
+                index += localized.length - 1;
             } else {
                 is_in_tag = true;
             },
@@ -204,9 +233,9 @@ pub fn stripHtml(html: []const u8, out_buffer: []u8) []const u8 {
             else => if (!is_in_tag) {
                 out_buffer[out_length] = byte;
                 if (byte == '&') {
-                    if (decodeEntity(html[i..])) |entity| {
+                    if (decodeEntity(html[index..])) |entity| {
                         out_buffer[out_length] = entity.char;
-                        i += entity.length - 1;
+                        index += entity.length - 1;
                     }
                 }
                 out_length += 1;
@@ -431,6 +460,44 @@ test "parseCombatLine reads another language's damage by its colour and the weap
     try testing.expectEqual(484, incoming.amount);
     try testing.expect(incoming.is_incoming);
     try testing.expectEqualStrings("Heavy Missile", incoming.weapon);
+}
+
+test "playerAttacker names a player by the ticker and ship after the name, in any language" {
+    const cases = [_]struct { line: []const u8, name: ?[]const u8 }{
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Some Pilot[TICKR](Rifter)</b><font size=10><color=0x77ffffff> - 200mm AutoCannon II - Hits", .name = "Some Pilot" },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Some Pilot[.T.K.](Rifter)</b><font size=10><color=0x77ffffff> - 200mm AutoCannon II - Hits", .name = "Some Pilot" },
+        .{ .line = "[ 2026.07.13 02:06:45 ] (combat) <color=0xffcc0000><b>2</b> <color=0x77ffffff><font size=10>来自</font> <b><color=0xffffffff>示例角色B[示例军团](<localized hint=\"Devoter\">奉献级*)</b><font size=10><color=0x77ffffff> - <localized hint=\"Civilian Gatling Railgun\">民用加特林磁轨炮*</localized> - 命中", .name = "示例角色B" },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Gist Seraphim</b><font size=10><color=0x77ffffff> - Penetrates", .name = null },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>[AIR] Some Rat</b><font size=10><color=0x77ffffff> - Heavy Missile - Hits", .name = null },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) Some Pilot misses you completely - 200mm AutoCannon II", .name = null },
+    };
+    for (cases) |case| {
+        var buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
+        const name = playerAttacker(case.line, &buffer);
+        if (case.name) |expected| {
+            try testing.expectEqualStrings(expected, name orelse return error.TestExpectedPlayer);
+        } else {
+            try testing.expectEqual(null, name);
+        }
+    }
+}
+
+test "energy taken from you names who took it and isn't damage, and energy you gain isn't lost" {
+    const losses = [_]struct { line: []const u8, attacker: []const u8 }{
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffe57f7f><b>120 GJ</b><color=0x77ffffff><font size=10> energy neutralized </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Infesting Corruptor</font>", .attacker = "Some Rat" },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffe57f7f><b>120 GJ</b><color=0x77ffffff><font size=10> energy neutralized </font><b><color=0xffffffff><font size=12><color=0xFFFFB300> <u><b>Rifter</b></u></color></font><font size=12><color=0xFFFFFF66> [<b>ALLY</b>]</color></font> [<b>.T.K.</b>] [Some Pilot]<color=0xFFFFFFFF><b> -</b><color=0x77ffffff><font size=10> - Small Energy Neutralizer II</font>", .attacker = "Rifter [ALLY] [.T.K.] [Some Pilot]" },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffe57f7f><b>-0 GJ</b><color=0x77ffffff><font size=10> energy drained to </font><b><color=0xffffffff><font size=12><color=0xFFFFB300> <u><b>Rifter</b></u></color></font> [<b>TICKR</b>] [Some Pilot]<color=0xFFFFFFFF><b> -</b><color=0x77ffffff><font size=10> - Small Energy Nosferatu II</font>", .attacker = "Rifter [TICKR] [Some Pilot]" },
+        .{ .line = "[ 2026.09.17 19:28:06 ] (combat) <color=0xffe57f7f><b>120 ГДж</b><color=0x77ffffff><font size=10> энергии нейтрализовано </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Infesting Corruptor</font>", .attacker = "Some Rat" },
+    };
+    var buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
+    for (losses) |loss| {
+        try testing.expectEqual(AmountColor.lost_energy, amountColor(loss.line));
+        try testing.expectEqual(null, parsedCombat(loss.line, &buffer));
+        try testing.expectEqualStrings(loss.attacker, attackerName(loss.line, &buffer) orelse return error.TestExpectedAttacker);
+    }
+    const gained = "[ 2026.09.17 19:28:06 ] (combat) <color=0xff7fffff><b>+12 GJ</b><color=0x77ffffff><font size=10> energy drained from </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Small Energy Nosferatu II</font>";
+    try testing.expectEqual(AmountColor.other, amountColor(gained));
+    try testing.expectEqual(null, parsedCombat(gained, &buffer));
 }
 
 test "parseCombatLine skips another language's repairs by their colour" {

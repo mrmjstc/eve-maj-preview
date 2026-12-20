@@ -105,7 +105,7 @@ pub const CHIPS = [_]Chip{
                 .field = "damage_alert_excluded_weapons",
                 .label = "Exclude Weapons",
                 .placeholder = "e.g. Smartbomb, Warp Scrambler",
-                .hint = "Weapon names to ignore, separated by commas. Stops only the Taking Damage alert; the damage still counts.",
+                .hint = "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.",
                 .tracks = true,
             } },
         } ++ STYLE_ROWS),

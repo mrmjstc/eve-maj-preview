@@ -293,16 +293,19 @@ pub const Interpreter = struct {
         // Stripped once for both uses; this is the highest-volume line type.
         var stripped_buffer: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
         const stripped_text = activity_lines.stripHtml(event_text, &stripped_buffer);
+        const amount_color = activity_lines.amountColor(event_text);
+        var attacker_buffer: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
 
         if (self.combat_tracker) |tracker| {
-            if (activity_lines.parseCombatLine(stripped_text, activity_lines.amountColor(event_text))) |parsed| {
-                // Filtered weapons still count toward DPS but mustn't retrigger Taking Damage.
+            if (activity_lines.parseCombatLine(stripped_text, amount_color)) |parsed| {
+                // Filtered weapons still count toward DPS but mustn't retrigger the damage alerts.
                 const counts_for_alert = !activity_lines.isWeaponExcluded(parsed.weapon, self.damage_alert_excluded_weapons);
                 const hit: tracker_mod.CombatWindow.Hit = .{
                     .amount = parsed.amount,
                     .timestamp = now,
                     .is_incoming = parsed.is_incoming,
                     .counts_for_alert = counts_for_alert,
+                    .player_attacker = if (amount_color == .incoming_damage) activity_lines.playerAttacker(event_text, &attacker_buffer) else null,
                 };
                 tracker.addEntry(file.character_name, .{hit}) catch |err| {
                     slog.warn("Failed to record combat entry for '{s}': {}", .{ file.character_name, err });
@@ -310,7 +313,10 @@ pub const Interpreter = struct {
             }
         }
 
-        const notification = gamelog_events.classify(stripped_text) orelse return;
+        const notification: notification_mod.Notification = if (amount_color == .lost_energy)
+            .{ .notification_type = .energy_neutralized, .source = activity_lines.attackerName(event_text, &attacker_buffer) }
+        else
+            gamelog_events.classify(stripped_text) orelse return;
         const notification_type = notification.notification_type;
         const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
         if (stops_laser) {
@@ -567,6 +573,43 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
     try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);
+}
+
+test "only a player's hit arms the player alert, though an NPC's and a miss arm Taking Damage" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    defer combat.deinit();
+    fixture.interpreter.setTrackers(&combat, null, null);
+    var file = gamelog("Alpha");
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Gist Seraphim</b><font size=10><color=0x77ffffff> - Penetrates", NOW);
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) Some Pilot misses you completely - 200mm AutoCannon II", NOW);
+    const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+    try testing.expectEqual(NOW.ms, window.last_incoming_hit.ms);
+    try testing.expectEqual(null, window.checkPlayerAlert());
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Some Pilot[TICKR](Rifter)</b><font size=10><color=0x77ffffff> - 200mm AutoCannon II - Hits", NOW);
+    const attacker = window.checkPlayerAlert() orelse return error.TestExpectedAlert;
+    try testing.expectEqualStrings("Some Pilot", attacker.slice());
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+}
+
+test "energy taken from a character alerts without a combat tracker, but energy it gains doesn't" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var file = gamelog("Alpha");
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <color=0xff7fffff><b>+12 GJ</b><color=0x77ffffff><font size=10> energy drained from </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Small Energy Nosferatu II</font>", NOW);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <color=0xffe57f7f><b>120 GJ</b><color=0x77ffffff><font size=10> energy neutralized </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Infesting Corruptor</font>", NOW);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
+    const alert = fixture.queuedNotifications()[0].notification;
+    try testing.expectEqual(notification_mod.Kind.energy_neutralized, alert.notification_type);
+    try testing.expectEqualStrings("Some Rat", alert.source.?);
 }
 
 test "your own misses keep a run of shots going, and a jump or undocking ends it" {

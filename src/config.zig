@@ -451,10 +451,10 @@ pub const Config = struct {
         };
     }
 
-    /// Its DPS is shown, or Taking Damage or Stopped Shooting would fire.
+    /// Its DPS is shown, or Taking Damage, Attacked by Player or Stopped Shooting would fire.
     pub fn tracksCombat(self: *const Config) bool {
         const notifications = &self.notifications;
-        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.taking_damage).enabled or notifications.alertFor(.stopped_shooting).enabled);
+        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.taking_damage).enabled or notifications.alertFor(.attacked_by_player).enabled or notifications.alertFor(.stopped_shooting).enabled);
         return has_alerts or self.showsDps();
     }
 
@@ -664,7 +664,7 @@ test "the mining tracker runs for Laser Idle or Mining Stopped with no rate show
     try testing.expect(!config.tracksMining());
 }
 
-test "the combat tracker runs for Taking Damage or Stopped Shooting with no DPS shown" {
+test "the combat tracker runs for Taking Damage, Attacked by Player or Stopped Shooting with no DPS shown" {
     var config = try testConfig(
         \\{"formatVersion": 9, "notifications": {"typeConfigs": {"TakingDamage": {"enabled": false}}}}
     );
@@ -676,6 +676,9 @@ test "the combat tracker runs for Taking Damage or Stopped Shooting with no DPS 
     try testing.expect(config.tracksCombat());
     try testing.expect(!config.showsDps());
     config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = false;
+    config.notifications.type_configs.map.getPtr(.attacked_by_player).enabled = true;
+    try testing.expect(config.tracksCombat());
+    config.notifications.type_configs.map.getPtr(.attacked_by_player).enabled = false;
     config.notifications.type_configs.map.getPtr(.taking_damage).enabled = true;
     try testing.expect(config.tracksCombat());
     config.notifications.enabled = false;

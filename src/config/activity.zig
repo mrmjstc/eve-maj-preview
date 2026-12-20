@@ -10,11 +10,11 @@ pub const OUTGOING_COLOR: u32 = 0xFF68CA6B;
 pub const MINING_COLOR: u32 = 0xFF7E98E7;
 pub const BOUNTY_COLOR: u32 = 0xFFE1C747;
 
-/// The tracker runs while its DPS is shown or the Taking Damage or Stopped Shooting alert is on; see Config.tracksCombat.
+/// The tracker runs while its DPS is shown or the Taking Damage, Attacked by Player or Stopped Shooting alert is on; see Config.tracksCombat.
 pub const Combat = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
-    /// Comma-separated, case-insensitive weapon-name substrings whose hits count toward DPS but don't trigger the Taking Damage alert.
+    /// Comma-separated, case-insensitive weapon-name substrings whose hits count toward DPS but don't trigger the Taking Damage or Attacked by Player alert.
     damage_alert_excluded_weapons: []const u8 = "",
     /// Long enough for most launchers to reload, cycle and land their next missile.
     stopped_alert_window_seconds: u32 = 45,

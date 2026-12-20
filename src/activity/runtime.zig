@@ -168,6 +168,9 @@ pub const Trackers = struct {
         for (windows) |eve_window| {
             if (self.combat) |combat| {
                 if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkDamageAlert, .{}, false)) notifier.notify(eve_window.window, .{ .notification_type = .taking_damage });
+                if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkPlayerAlert, .{}, null)) |attacker| {
+                    notifier.notify(eve_window.window, .{ .notification_type = .attacked_by_player, .source = attacker.slice() });
+                }
                 if (combat.query(eve_window.character_name, tracker_mod.CombatWindow.checkStoppedAlert, .{ now, shooting_stopped_ms }, false)) {
                     notifier.notify(eve_window.window, .{ .notification_type = .stopped_shooting });
                 }

@@ -58,6 +58,7 @@ const NAME_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
 const SYSTEM_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
     if (sample.is_system_part) break index;
 } else unreachable;
+const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = widgets.sectionKey(SECTION_TITLE) };
 
 /// What a click on the preview selects: the panel itself, then one per text, as on the thumbnail preview.
 const Part = enum {
@@ -171,8 +172,6 @@ const StatRows = struct {
     /// Mining's only.
     lasers_field: ?[]const u8 = null,
 };
-
-const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = widgets.sectionKey(SECTION_TITLE) };
 
 /// One window's, reset as each opens.
 pub const State = struct {
@@ -782,6 +781,6 @@ fn sharedSettings(window: *Window, context: *ui.Frame, list_index: usize, compti
     }
     if (rows.has_excluded_weapons) {
         try window.bind.text(context, tracker, "damage_alert_excluded_weapons", "Exclude Weapons", "e.g. Smartbomb, Warp Scrambler");
-        try window.widgets.hintText(context, .str(key ++ ":weapons"), "Weapon names to ignore, separated by commas. Stops only the Taking Damage alert; the damage still counts.");
+        try window.widgets.hintText(context, .str(key ++ ":weapons"), "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.");
     }
 }

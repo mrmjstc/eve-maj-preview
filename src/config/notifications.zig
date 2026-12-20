@@ -5,7 +5,7 @@ const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
 /// Combat runs on for minutes, so a reminder a minute is enough.
-const TAKING_DAMAGE_THROTTLE_MS: u32 = 60_000;
+const COMBAT_THROTTLE_MS: u32 = 60_000;
 
 pub const Alert = struct {
     enabled: bool = true,
@@ -41,7 +41,8 @@ pub const Alert = struct {
     /// Chat alerts have no throttle: it would drop a different message, and each rule has a cooldown instead.
     fn defaultFor(notification_type: notification.Kind) Alert {
         if (notification.isUserAction(notification_type)) return .{ .duration_ms = 3000, .throttle_ms = 0 };
-        if (notification_type == .taking_damage) return .{ .throttle_ms = TAKING_DAMAGE_THROTTLE_MS };
+        if (notification_type == .taking_damage) return .{ .throttle_ms = COMBAT_THROTTLE_MS };
+        if (notification_type == .attacked_by_player or notification_type == .energy_neutralized) return .{ .enabled = false, .throttle_ms = COMBAT_THROTTLE_MS };
         if (notification_type == .mining_compression or notification_type == .docking or notification_type == .stopped_shooting) return .{ .enabled = false };
         return if (notification.notificationCategory(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
     }
@@ -233,7 +234,7 @@ test "a type's left-out fields take that type's defaults, not the general ones" 
     try testing.expectEqual(3000, profile_switch.duration_ms);
     try testing.expectEqual(0, profile_switch.throttle_ms);
     try testing.expect(configs.get(.taking_damage).tts_enabled);
-    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
+    try testing.expectEqual(COMBAT_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
     try testing.expectEqual(0, configs.get(.chat_keyword).throttle_ms);
     try testing.expectEqual(10000, configs.get(.fleet_invite).throttle_ms);
 }
@@ -246,7 +247,7 @@ test "a type the file leaves out keeps its own defaults" {
     try testing.expect(!configs.get(.fleet_invite).enabled);
     try testing.expect(configs.get(.decloak).enabled);
     try testing.expectEqual(3000, configs.get(.hotkey_suspend).duration_ms);
-    try testing.expectEqual(TAKING_DAMAGE_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
+    try testing.expectEqual(COMBAT_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
 }
 
 test "saved strings survive the per-type parse's arena" {
@@ -276,6 +277,8 @@ test "unknown alert types are skipped and a non-object leaves every default" {
     try testing.expect(not_object.get(.decloak).enabled);
     try testing.expect(!not_object.get(.docking).enabled);
     try testing.expect(!not_object.get(.stopped_shooting).enabled);
+    try testing.expect(!not_object.get(.attacked_by_player).enabled);
+    try testing.expect(!not_object.get(.energy_neutralized).enabled);
 }
 
 test "toWire then fromWire keeps every type's settings" {

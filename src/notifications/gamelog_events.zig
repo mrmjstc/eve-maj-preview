@@ -250,7 +250,7 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
     return localizedEvent(&LOCALIZED_NOTIFICATIONS, trimmed);
 }
 
-/// Only scrambles, disruptions and jams pop up; damage lines feed the DPS tracker instead, and `message` must already be HTML-stripped.
+/// `message` must already be HTML-stripped; the interpreter handles damage and lost energy, which it tells by colour.
 fn parseCombatEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
