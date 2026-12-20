@@ -106,7 +106,12 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.warn("Failed to update global settings: {}", .{err});
         },
         .rescan_windows => restart.eve_windows = rescanWindows(app),
-        .refresh_roster_config => app.persistent.roster.refreshConfig(&app.store.live, &app.persistent.auto_colors, .all),
+        .refresh_roster_config => {
+            const is_hiding_changed = syncNameHiding(app);
+            app.persistent.roster.refreshConfig(&app.store.live, &app.persistent.auto_colors, .all);
+            // A Save doesn't restyle the thumbnails, and their names are cached.
+            if (is_hiding_changed) app.restyleThumbnails(.none);
+        },
         .build_thumbnail_set => {
             app.buildThumbnailSet(restart.eve_windows) catch |err| {
                 slog.err("Failed to create thumbnail set: {}", .{err});
@@ -165,6 +170,21 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             slog.debug("Updated timer interval to {} ms", .{new_interval});
         },
     }
+}
+
+/// Points the profile at the roster's stand-ins while Hide Character Names is on, hiding names already shown as it turns on; true if it turned.
+fn syncNameHiding(app: *App) bool {
+    const roster = &app.persistent.roster;
+    const is_hiding = app.global_settings.hide_character_names;
+    app.store.setNameBook(if (is_hiding) &roster.names else null);
+    if (is_hiding == roster.is_hiding_names) return false;
+    roster.is_hiding_names = is_hiding;
+    slog.info("Hide Character Names turned {s}", .{if (is_hiding) "on" else "off"});
+    if (!is_hiding) return true;
+    roster.clearAlerts();
+    app.persistent.notifications.history.hideNames(&app.store.live);
+    app.persistent.intel.history.hideNames(&app.store.live);
+    return true;
 }
 
 /// Copies Simple Mode into the running profile; turning it on drops the cycle exclusions and check marks it can neither show nor undo.

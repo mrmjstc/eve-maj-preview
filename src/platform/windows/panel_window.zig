@@ -4,6 +4,7 @@ const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const screen_capture = @import("screen_capture.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const topmost = @import("topmost.zig");
 const window_event = @import("../window_event.zig");
@@ -71,6 +72,7 @@ pub const PanelWindow = struct {
         ) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
+        screen_capture.follow(hwnd);
         return .{ .hwnd = hwnd, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
@@ -82,6 +84,7 @@ pub const PanelWindow = struct {
         const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
+        screen_capture.follow(hwnd);
         // A layered window doesn't show until this is called.
         if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, 255, win32.LWA_ALPHA))) return error.SetOpacityFailed;
 
@@ -252,7 +255,11 @@ pub const PanelWindow = struct {
 
     pub fn paint(self: *const PanelWindow) void {
         var paint_info: win32.PAINTSTRUCT = undefined;
-        const dc = win32.BeginPaint(self.hwnd, &paint_info) orelse return;
+        const dc = win32.BeginPaint(self.hwnd, &paint_info) orelse {
+            // Debug only, as it's per paint; the next one tries again.
+            slog.debug("Failed to begin painting a panel: error {d}", .{win32.GetLastError()});
+            return;
+        };
         defer _ = win32.EndPaint(self.hwnd, &paint_info);
         const bitmap = if (self.bitmap) |*shown| &shown.impl else return;
         _ = win32.BitBlt(dc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.mem_dc, 0, 0, win32.SRCCOPY);

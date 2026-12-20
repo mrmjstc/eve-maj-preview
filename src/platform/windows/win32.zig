@@ -476,6 +476,10 @@ pub extern "user32" fn GetTopWindow(hWnd: ?HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetWindow(hWnd: HWND, uCmd: UINT) callconv(.c) ?HWND;
 pub const GW_HWNDNEXT = 2;
 pub extern "user32" fn EnumThreadWindows(dwThreadId: DWORD, lpfn: WNDENUMPROC, lParam: LPARAM) callconv(.c) BOOL;
+pub extern "user32" fn SetWindowDisplayAffinity(hWnd: HWND, dwAffinity: DWORD) callconv(.c) BOOL;
+pub const WDA_NONE: DWORD = 0x00;
+/// Windows 10 version 2004 and later; earlier, SetWindowDisplayAffinity refuses it.
+pub const WDA_EXCLUDEFROMCAPTURE: DWORD = 0x11;
 pub extern "user32" fn GetClientRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
 pub extern "user32" fn GetWindowRect(hWnd: HWND, lpRect: *RECT) callconv(.c) BOOL;
 pub extern "user32" fn AdjustWindowRectExForDpi(lpRect: *RECT, dwStyle: DWORD, bMenu: BOOL, dwExStyle: DWORD, dpi: UINT) callconv(.c) BOOL;

@@ -5,9 +5,11 @@ const profiles = @import("profiles.zig");
 const wire = @import("wire.zig");
 const patch_mod = @import("patch.zig");
 const strings = @import("../util/strings.zig");
+const name_book = @import("../clients/name_book.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
+const NameBook = name_book.NameBook;
 const slog = log.Scoped("config");
 
 /// The Map Panel's lists of systems by CCP's ID, named for their fields.
@@ -88,10 +90,18 @@ pub const ProfileStore = struct {
         self.saved.is_simple_mode = is_simple_mode;
     }
 
+    /// Into both copies, which commit and discard keep; null shows the characters' names.
+    pub fn setNameBook(self: *ProfileStore, book: ?*const NameBook) void {
+        self.live.name_book = book;
+        self.saved.name_book = book;
+    }
+
     /// Leaves `saved` as it was if the write fails, so the edits stay unsaved.
     pub fn commit(self: *ProfileStore) !void {
         var fresh = try self.live.clone(self.live.allocator);
         errdefer fresh.deinit();
+        // A clone leaves out pointers, the book among them.
+        fresh.name_book = self.live.name_book;
         try self.saveConfig(&fresh);
         self.saved.deinit();
         self.saved = fresh;
@@ -100,6 +110,7 @@ pub const ProfileStore = struct {
     /// Makes `live` what was last saved, dropping unsaved dialog edits; callers refresh whatever borrowed from the old `live`.
     pub fn discard(self: *ProfileStore) !void {
         var fresh = try self.saved.clone(self.saved.allocator);
+        fresh.name_book = self.live.name_book;
         patch_mod.assignIds(Config, &fresh, &self.ids);
         self.live.deinit();
         self.live = fresh;
@@ -424,4 +435,15 @@ test "a new store isn't dirty, a live edit makes it dirty, and discard undoes it
     try store.discard();
     try testing.expect(!store.isDirty());
     try testing.expectEqual(start_x, store.live.display.start_x);
+}
+
+test "discard keeps the characters' stand-ins" {
+    var store = try testStore("{}");
+    defer store.deinit();
+    var book: NameBook = .{};
+    defer book.deinit(testing.allocator);
+    store.setNameBook(&book);
+
+    try store.discard();
+    try testing.expectEqual(&book, store.live.name_book.?);
 }

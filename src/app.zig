@@ -508,12 +508,23 @@ pub const App = struct {
     /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         self.persistent.panels.update(self.allocator, self.io, &self.store.live, self.panelPresence());
+        self.numberEveStarsCharacters();
 
         self.trackers.tick(&self.store.live, windows, tick_start, self.tick_interval_ms, &self.notifier());
         // The trackers' pushed stats mark thumbnails dirty.
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
 
         self.persistent.left_behind.checkIfDue(&self.notifier(), &self.persistent.exclusions, tick_start, self.tick_interval_ms);
+    }
+
+    /// The Map Panel lists the Eve Stars account's characters, which needn't be running or in the profile.
+    fn numberEveStarsCharacters(self: *App) void {
+        const destinations = &self.persistent.panels.map.destinations;
+        if (!destinations.has_unnumbered_targets) return;
+        destinations.has_unnumbered_targets = false;
+        for (destinations.targets.slice()) |*target| {
+            if (target.kind == .character) self.persistent.roster.numberName(target.name.slice());
+        }
     }
 
     pub fn syncPanels(self: *App) void {

@@ -76,7 +76,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
    - Start the hotkey hook thread (`hotkeys/windows/hook_thread.zig`).
-   - Load `config.Global` and apply it through `control/external_settings.zig`'s `apply`: log level, debug console, startup entry and protocol handler. The same call runs again after each Save.
+   - Load `config.Global` and apply it through `control/external_settings.zig`'s `apply`: log level, debug console, startup entry, protocol handler and whether screen capture shows the app's windows. The same call runs again after each Save.
    - Create the hidden timer window, whose messages are the main loop's `Mailbox`; `App.init` takes that mailbox, and the profile and `CharacterIds` as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
 7. **Startup update** (`update/startup.zig`, shared with `main_linux.zig`, which each hands its own wait):
@@ -294,7 +294,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
     - Alerts: the ones on screen and their throttle.
     - `last_sync`: whether the last sync saw it join or log in.
     - `revision`: bumped on every change a view displays, so views can tell when to redraw.
-  - **Roster-wide:** `active`, the foreground EVE window, written only by `setActive`.
+  - **Roster-wide:** `active`, the foreground EVE window, written only by `setActive`; and `names` (`clients/name_book.zig`), every character the clients and profiles named this run, numbered as Hide Character Names shows them. While that's on, `control/restart.zig` points the profile at it (`Config.name_book`), and every name drawn or spoken goes through `Config.displayName`, `shownName` or `withHiddenNames`.
   - **Read by:** `Notifier`, Travel Mode, `AutoMinimizer`, `focus.Tracker`, the membership hotkeys, the client list, the Map Panel's marks (`panel_host.Host.roster`), the Intel Panel's nearest client, and each thumbnail at render (`readingsOf`).
   - **Survives rebuilds:** The roster lives on `App`, so a `ThumbnailSet` rebuild or profile switch loses no client state and needs nothing copied over. Each thumbnail copies its client's system name from the roster when the `revision` changes and the text differs.
   - **Exclusions and check marks:** Neither is copied onto it. The overlay asks `App.exclusions` and `check_marks` by name, and the list asks `exclusions`. A toggle bumps the matching clients' revisions (`Roster.bumpByName`).

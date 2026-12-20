@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const screen_capture = @import("screen_capture.zig");
 const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const thumbnail_windows = @import("../thumbnail_windows.zig");
@@ -182,7 +183,10 @@ pub const Batch = struct {
     pub fn begin(pair_count: usize) ?Batch {
         if (pair_count == 0) return null;
         // Room for the hover zoom's pair too.
-        const hdwp = win32.BeginDeferWindowPos(@intCast((pair_count + 1) * 2)) orelse return null;
+        const hdwp = win32.BeginDeferWindowPos(@intCast((pair_count + 1) * 2)) orelse {
+            slog.warn("Failed to start moving the thumbnails together: error {d}", .{win32.GetLastError()});
+            return null;
+        };
         return .{ .hdwp = hdwp };
     }
 
@@ -307,7 +311,7 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {
     // On both windows, since the topmost overlay is the one that gets mouse messages.
     const click_through_style: win32.DWORD = if (options.is_click_through) win32.WS_EX_TRANSPARENT else 0;
-    return win32.CreateWindowExA(
+    const hwnd = win32.CreateWindowExA(
         win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | click_through_style,
         class_name,
         title.ptr,
@@ -320,5 +324,7 @@ fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:
         null,
         instance,
         null,
-    ) orelse error.CreateWindowFailed;
+    ) orelse return error.CreateWindowFailed;
+    screen_capture.follow(hwnd);
+    return hwnd;
 }

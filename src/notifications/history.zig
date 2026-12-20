@@ -102,6 +102,24 @@ pub const NotificationHistory = struct {
         self.revision +%= 1;
     }
 
+    /// Swaps the user's characters' names for their stand-ins in every entry, as entries pushed while names are hidden already have them.
+    pub fn hideNames(self: *NotificationHistory, shown: *const config.Config) void {
+        // Filled from the start and never emptied but by clear, so the first entry_count are the live ones.
+        for (self.entries[0..self.entry_count]) |*entry| {
+            const name = shown.shownName(entry.characterName());
+            const name_length = @min(name.len, entry.character_name_buffer.len);
+            @memmove(entry.character_name_buffer[0..name_length], name[0..name_length]);
+            entry.character_name_length = @intCast(name_length);
+
+            var text_buffer: @FieldType(Entry, "text_buffer") = undefined;
+            const text = shown.withHiddenNames(entry.text(), &text_buffer);
+            @memmove(entry.text_buffer[0..text.len], text);
+            entry.text_length = @intCast(text.len);
+            if (entry.lead) |*lead| lead.length = @min(lead.length, entry.text_length);
+        }
+        self.revision +%= 1;
+    }
+
     pub fn clear(self: *NotificationHistory) void {
         self.head = 0;
         self.entry_count = 0;
@@ -126,6 +144,7 @@ pub const NotificationHistory = struct {
 };
 
 const testing = std.testing;
+const name_book = @import("../clients/name_book.zig");
 
 fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) void {
     history.push(.{
@@ -215,4 +234,23 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
     try testing.expect(std.mem.startsWith(u8, entry.text(), "line one line two "));
     try testing.expectEqual(96, entry.lead.?.length);
     try testing.expectEqual(0xFF00FF00, entry.lead.?.color);
+}
+
+test "hideNames swaps the user's characters for their stand-ins in each entry's name and text" {
+    var book: name_book.NameBook = .{};
+    defer book.deinit(testing.allocator);
+    try book.add(testing.allocator, "Alpha");
+    try book.add(testing.allocator, "Bravo");
+    var shown = try config.Config.buildConfigFromJson(testing.allocator, "{}", "Test");
+    defer shown.deinit();
+    shown.name_book = &book;
+    var history: NotificationHistory = .{};
+    pushText(&history, "Fleet invite from Bravo", 1);
+    const revision = history.revision;
+
+    history.hideNames(&shown);
+    const entry = history.entryFromNewest(0).?;
+    try testing.expectEqualStrings("Pilot 1", entry.characterName());
+    try testing.expectEqualStrings("Fleet invite from Pilot 2", entry.text());
+    try testing.expect(history.revision != revision);
 }

@@ -23,6 +23,7 @@ const intel_mod = @import("config/intel.zig");
 const behavior = @import("config/behavior.zig");
 const profiles = @import("config/profiles.zig");
 const store = @import("config/store.zig");
+const name_book_mod = @import("clients/name_book.zig");
 const log = @import("log.zig");
 
 const slog = log.Scoped("config");
@@ -173,8 +174,10 @@ pub const Config = struct {
     hotkeys: Hotkeys = .{},
     /// Global.simple_mode, copied in by the app; features read it only through the methods below.
     is_simple_mode: bool = false,
+    /// While Global.hide_character_names is on, the roster's stand-ins, set by the app; null shows names.
+    name_book: ?*const name_book_mod.NameBook = null,
 
-    pub const runtime_fields = .{ "allocator", "profile_name", "is_simple_mode" };
+    pub const runtime_fields = .{ "allocator", "profile_name", "is_simple_mode", "name_book" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
@@ -389,8 +392,24 @@ pub const Config = struct {
         return self.characterSetting(character_name, "blank_thumbnail_color", null) orelse self.thumbnail.blankFill(active_border_color);
     }
 
+    /// The stand-in while names are hidden, which wins over the profile's display name.
     pub fn displayName(self: *const Config, character_name: []const u8) []const u8 {
+        if (self.name_book) |book| {
+            if (book.labelFor(character_name)) |label| return label;
+        }
         return self.characterSetting(character_name, "display_name", null) orelse character_name;
+    }
+
+    /// The character's name, or its stand-in while names are hidden.
+    pub fn shownName(self: *const Config, character_name: []const u8) []const u8 {
+        const book = self.name_book orelse return character_name;
+        return book.labelFor(character_name) orelse character_name;
+    }
+
+    /// `text`, with the user's characters' names swapped for their stand-ins while names are hidden; see NameBook.redact.
+    pub fn withHiddenNames(self: *const Config, text: []const u8, buffer: []u8) []const u8 {
+        const book = self.name_book orelse return text;
+        return book.redact(text, buffer);
     }
 
     pub fn listActiveColor(self: *const Config) u32 {
@@ -476,8 +495,8 @@ pub const Config = struct {
         self.allocator.free(self.profile_name);
     }
 
-    /// Its characters may not be running, so the scout hasn't hidden them yet.
-    pub fn hideCharacterNames(self: *const Config) void {
+    /// For Hide Names in Logs: its characters may not be running, so the scout hasn't hidden them yet.
+    pub fn hideCharacterNamesInLog(self: *const Config) void {
         for (self.characters.items) |character| log.hideName(.character, character.name);
         for (self.hotkey_groups.items) |group| {
             for (group.characters.items) |name| log.hideName(.character, name);
@@ -703,4 +722,23 @@ test "clone copies every setting into memory of its own" {
     defer testing.allocator.free(copy_json);
     try testing.expectEqualStrings(original_json, copy_json);
     try testing.expect(config.characters.items[0].name.ptr != copy.characters.items[0].name.ptr);
+}
+
+test "while names are hidden, a character shows its stand-in over its display name, in its labels and in text" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "displayName": "Main"}]}
+    );
+    defer config.deinit();
+    var book: name_book_mod.NameBook = .{};
+    defer book.deinit(testing.allocator);
+    try book.add(testing.allocator, "Alpha");
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Main", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Invite from Alpha", config.withHiddenNames("Invite from Alpha", &buffer));
+
+    config.name_book = &book;
+    try testing.expectEqualStrings("Pilot 1", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Pilot 1", config.shownName("Alpha"));
+    try testing.expectEqualStrings("Bravo", config.shownName("Bravo"));
+    try testing.expectEqualStrings("Invite from Pilot 1", config.withHiddenNames("Invite from Alpha", &buffer));
 }

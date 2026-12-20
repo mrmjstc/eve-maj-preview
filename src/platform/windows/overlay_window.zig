@@ -1,6 +1,7 @@
 //! Windows' overlay window: a layered, topmost popup that lets clicks through.
 const win32 = @import("win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const screen_capture = @import("screen_capture.zig");
 const topmost = @import("topmost.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -44,7 +45,7 @@ pub const OverlayWindow = struct {
             slog.err("Failed to register the overlay window class: {}", .{err});
             return null;
         };
-        self.hwnd = win32.CreateWindowExA(
+        const hwnd = win32.CreateWindowExA(
             win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | win32.WS_EX_TRANSPARENT,
             WINDOW_CLASS_NAME,
             "",
@@ -61,7 +62,9 @@ pub const OverlayWindow = struct {
             slog.err("Failed to create an overlay window", .{});
             return null;
         };
-        return self.hwnd;
+        screen_capture.follow(hwnd);
+        self.hwnd = hwnd;
+        return hwnd;
     }
 };
 

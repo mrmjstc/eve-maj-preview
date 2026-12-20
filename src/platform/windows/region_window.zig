@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const screen_capture = @import("screen_capture.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -62,6 +63,7 @@ pub const RegionWindow = struct {
             null,
         ) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(created);
+        screen_capture.follow(created);
         // A previous 0 and a failure look alike but for the last error.
         win32.SetLastError(0);
         if (win32.SetWindowLongPtrA(created, win32.GWLP_USERDATA, @bitCast(@intFromPtr(self))) == 0 and win32.GetLastError() != 0) return error.SetWindowLongPtrFailed;

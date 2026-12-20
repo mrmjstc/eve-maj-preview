@@ -5,6 +5,7 @@ const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("auto_colors.zig");
 const scout = @import("scout.zig");
+const name_book = @import("name_book.zig");
 const stragglers = @import("../travel/stragglers.zig");
 const stack = @import("../notifications/stack.zig");
 const stats_mod = @import("../activity/stats.zig");
@@ -13,6 +14,7 @@ const log = @import("../log.zig");
 const Config = config_mod.Config;
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const EveWindow = scout.EveWindow;
+const NameBook = name_book.NameBook;
 const NotificationStack = stack.NotificationStack;
 const ActivityStats = stats_mod.ActivityStats;
 const WindowId = window_id.WindowId;
@@ -70,7 +72,7 @@ pub const Client = struct {
     inactive_since: clock.Ticks,
     /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
     minimize_requested_at: ?clock.Ticks = null,
-    /// Owned; the profile's display name for the character, else a copy of character_name.
+    /// Owned; the character's stand-in while names are hidden, else the profile's display name, else a copy of character_name.
     display_name: []const u8 = "",
     /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
     character_color: ?u32 = null,
@@ -89,6 +91,10 @@ pub const Roster = struct {
     clients: std.ArrayList(Client),
     /// The foreground window, a client's or not, as App last saw it; only setActive writes it.
     active: ?WindowId = null,
+    /// Every character the clients and profiles named this run, numbered even while names show, so hiding them renumbers nothing.
+    names: NameBook = .{},
+    /// Whether the running profile shows `names`' stand-ins; kept by control/restart.zig, which points each new profile at them.
+    is_hiding_names: bool = false,
 
     pub fn init(allocator: std.mem.Allocator) Roster {
         return .{ .allocator = allocator, .clients = .empty };
@@ -97,6 +103,7 @@ pub const Roster = struct {
     pub fn deinit(self: *Roster) void {
         for (self.clients.items) |*client| self.freeClient(client);
         self.clients.deinit(self.allocator);
+        self.names.deinit(self.allocator);
     }
 
     /// Mirrors `windows`, adding, renaming and dropping clients; the only place clients come or go, so don't hold a *Client across it.
@@ -114,6 +121,9 @@ pub const Roster = struct {
                 client.logged_in_at = window.logged_in_at;
                 client.revision +%= 1;
             }
+        }
+        for (windows) |window| {
+            if (window.is_eve_client and !scout.isGenericCharacterName(window.character_name)) self.numberName(window.character_name);
         }
     }
 
@@ -172,6 +182,13 @@ pub const Roster = struct {
 
     /// A client whose display name can't be copied stays stale, for the next refresh to retry.
     pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *AutoColorStore, refresh: Refresh) void {
+        // Characters that may not be running, which drag outlines name.
+        if (refresh == .all) {
+            for (config.characters.items) |character| self.numberName(character.name);
+            for (config.hotkey_groups.items) |group| {
+                for (group.characters.items) |name| self.numberName(name);
+            }
+        }
         for (self.clients.items) |*client| {
             if (refresh == .stale and !client.is_config_stale) continue;
             self.refreshClientConfig(client, config, auto_colors);
@@ -235,7 +252,7 @@ pub const Roster = struct {
         return false;
     }
 
-    /// On a profile switch, since alerts carry the old profile's colours and durations; their throttle goes too.
+    /// On a profile switch, since alerts carry the old profile's colours and durations, or as names start to be hidden; their throttle goes too.
     pub fn clearAlerts(self: *Roster) void {
         for (self.clients.items) |*client| {
             client.notifications.deinit(self.allocator);
@@ -252,6 +269,13 @@ pub const Roster = struct {
             if (client.notifications.dismissLogDriven(self.allocator)) client.revision +%= 1;
             if (client.stats.clearLogReadings()) client.revision +%= 1;
         }
+    }
+
+    /// Also for a character met outside the clients and profiles, as on the Eve Stars account; failing is an error, as the name then shows while hidden.
+    pub fn numberName(self: *Roster, name: []const u8) void {
+        self.names.add(self.allocator, name) catch |err| {
+            slog.err("Failed to number '{s}' for Hide Character Names: {}", .{ name, err });
+        };
     }
 
     fn indexOf(self: *const Roster, window: WindowId) ?usize {
@@ -580,4 +604,15 @@ test "clearing log readings empties every system and keeps travel" {
     try testing.expectEqualStrings("", roster.clients.items[0].system_name);
     try testing.expectEqual(4_000, roster.clients.items[0].travel.last_jump_ms);
     try testing.expectEqual(0, roster.clients.items[1].revision);
+}
+
+test "a sync numbers the clients' characters in the order it meets them, but not a login screen" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "EVE", 0) });
+    roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "Beta", 600) });
+
+    try testing.expectEqualStrings("Pilot 1", roster.names.labelFor("Alpha").?);
+    try testing.expectEqualStrings("Pilot 2", roster.names.labelFor("Beta").?);
+    try testing.expectEqual(null, roster.names.labelFor("EVE"));
 }

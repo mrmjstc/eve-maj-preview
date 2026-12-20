@@ -1,6 +1,7 @@
-//! The configuration window's General tab: log monitoring, app-wide preferences, startup, updates and protocol links, then, in Advanced Mode, logging; Simple Mode keeps preferences, startup and updates; main thread only.
+//! The configuration window's General tab: log monitoring, app-wide preferences, streaming, startup, updates and protocol links, then, in Advanced Mode, logging; Simple Mode keeps preferences, streaming, startup and updates; main thread only.
 const ui = @import("ui");
 const run_on_startup = @import("../../../platform/run_on_startup.zig");
+const screen_capture = @import("../../../platform/screen_capture.zig");
 const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
 const chatlog = @import("chatlog.zig");
@@ -17,6 +18,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     // First, so the "Go to Log Monitoring" notices land on it.
     if (!is_simple_mode) try chatlog.show(window, context);
     try preferences(window, context, is_simple_mode);
+    try streaming(window, context);
     try startup(window, context);
     try updates(window, context);
     if (is_simple_mode) return;
@@ -40,6 +42,18 @@ fn preferences(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void 
     if (global.get("always_on_top") != was_on_top) window.host.setAlwaysOnTop(!was_on_top);
     try window.bind.toggle(context, global, "show_portraits", "Show Character Portraits");
     try window.widgets.hintText(context, .src(@src()), "Loads your characters' pictures from EVE's image server.");
+    try section.close(context);
+}
+
+fn streaming(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSharedSection(context, "Streaming", "Keeping your characters off a stream or recording.", &style.section);
+    const global = window.session.global();
+    try window.bind.toggle(context, global, "hide_character_names", "Hide Character Names");
+    try window.widgets.hintText(context, .src(@src()), "Shows your characters as Pilot 1, Pilot 2 and so on everywhere but this window, alerts and speech included.");
+    if (screen_capture.IS_SUPPORTED) {
+        try window.bind.toggle(context, global, "hide_from_screen_capture", "Hide From Screen Capture");
+        try window.widgets.hintText(context, .src(@src()), "Screenshots, recordings and streams leave out EVE-Maj Preview's windows, this one included.");
+    }
     try section.close(context);
 }
 

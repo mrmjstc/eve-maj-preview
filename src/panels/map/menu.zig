@@ -14,8 +14,10 @@ const constellation_split = @import("../../map/constellation_split.zig");
 const system_links = @import("../../map/system_links.zig");
 const security = @import("../../map/security.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
+const name_book_mod = @import("../../clients/name_book.zig");
 
 const FixedText = fixed_text.FixedText;
+const NameBook = name_book_mod.NameBook;
 const PopupRow = popup_look.PopupRow;
 const RegionIndex = universe.RegionIndex;
 const RoutePreference = types.RoutePreference;
@@ -75,6 +77,8 @@ pub const Context = struct {
     /// Nearest the capital first.
     avoids_zone: [evestars.ANSIBLEX_ZONE_COUNT]bool = @splat(false),
     sets_every_waypoint: bool = false,
+    /// While names are hidden, the account's characters show as their stand-ins.
+    name_book: ?*const NameBook = null,
 };
 
 /// What pressing a row asks for.
@@ -242,7 +246,7 @@ pub const Menu = struct {
             .main => self.mainRow(context, index),
             .branch => |branch| branchRow(context, self.system, branch, index),
             .nested => |nested| switch (nested) {
-                .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index]),
+                .characters => targetRow(&context.targets.slice()[context.targets.groupCount() + index], context.name_book),
                 .zones => .{ .text = .print("Zone {d}", .{index + 1}), .value = .print("{s}", .{ZONE_DISTANCES[index]}), .is_checked = context.avoids_zone[index] },
             },
         };
@@ -439,7 +443,7 @@ fn branchRow(context: Context, system: SystemIndex, branch: Branch, index: usize
     if (targets.len == 0) return statusRow(context.is_loading);
     if (index == ALL_ROW) return allRow(context.targets);
     if (index == individualRow(context.targets)) return .{ .text = .print("Individual", .{}), .glyph = .person, .has_submenu = true };
-    return targetRow(&targets[index - ALL_ROW - 1]);
+    return targetRow(&targets[index - ALL_ROW - 1], context.name_book);
 }
 
 /// The constellation and its size over "All" and the groups; "All" is a status line while there are no targets.
@@ -456,7 +460,7 @@ fn spreadRow(context: Context, system: SystemIndex, index: usize) PopupRow {
     const targets = context.targets.slice();
     if (targets.len == 0) return statusRow(context.is_loading);
     if (index == SPREAD_ALL_ROW) return allRow(context.targets);
-    return targetRow(&targets[index - SPREAD_ALL_ROW - 1]);
+    return targetRow(&targets[index - SPREAD_ALL_ROW - 1], context.name_book);
 }
 
 /// Stands in for the targets while there are none.
@@ -521,8 +525,8 @@ fn sectionRow(comptime label: []const u8) PopupRow {
 }
 
 /// A group's size, or why a character may not get the route, as the value.
-fn targetRow(target: *const evestars.Target) PopupRow {
-    const name = target.name.slice();
+fn targetRow(target: *const evestars.Target, hidden: ?*const NameBook) PopupRow {
+    const name = shownTargetName(target, hidden);
     const color = if (target.can_send) list_look.NAME else list_look.MUTED;
     return switch (target.kind) {
         .group => .{ .text = .print("{s}", .{name}), .value = .print("{d}", .{target.character_count}), .color = color, .glyph = .group },
@@ -532,6 +536,15 @@ fn targetRow(target: *const evestars.Target) PopupRow {
             .color = color,
             .glyph = .person,
         },
+    };
+}
+
+/// A character App hasn't numbered yet while names are hidden, as just after the targets arrive, shows as plain "Pilot".
+fn shownTargetName(target: *const evestars.Target, hidden: ?*const NameBook) []const u8 {
+    const book = hidden orelse return target.name.slice();
+    return switch (target.kind) {
+        .group => target.name.slice(),
+        .character => book.labelFor(target.name.slice()) orelse "Pilot",
     };
 }
 
@@ -763,13 +776,13 @@ test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex ga
 
 test "a target's row says why it may not get the route, and a group's gives its size" {
     var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
-    try testing.expectEqualStrings("Alpha", targetRow(&target).text.slice());
-    try testing.expectEqualStrings("", targetRow(&target).value.slice());
+    try testing.expectEqualStrings("Alpha", targetRow(&target, null).text.slice());
+    try testing.expectEqualStrings("", targetRow(&target, null).value.slice());
     target.can_send = false;
-    try testing.expectEqualStrings("can't send", targetRow(&target).value.slice());
+    try testing.expectEqualStrings("can't send", targetRow(&target, null).value.slice());
     target.kind = .group;
     target.character_count = 4;
-    try testing.expectEqualStrings("4", targetRow(&target).value.slice());
+    try testing.expectEqualStrings("4", targetRow(&target, null).value.slice());
 }
 
 test "the route preference comes back round to where it started, its row naming the others in order" {
@@ -857,4 +870,16 @@ test "the spread submenu's heading names the constellation and its size" {
     try testing.expectEqualStrings("No characters", rows[SPREAD_ALL_ROW].text.slice());
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, SPREAD_ALL_ROW));
     try testing.expectEqual(null, menu.litSubmenuRow(&targets, .spread, SPREAD_ALL_ROW));
+}
+
+test "while names are hidden, a character target shows its stand-in, or Pilot until it's numbered, and a group keeps its name" {
+    var book: NameBook = .{};
+    defer book.deinit(testing.allocator);
+    try book.add(testing.allocator, "Alpha");
+    var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
+    try testing.expectEqualStrings("Pilot 1", targetRow(&target, &book).text.slice());
+    target.name = .print("Bravo", .{});
+    try testing.expectEqualStrings("Pilot", targetRow(&target, &book).text.slice());
+    target.kind = .group;
+    try testing.expectEqualStrings("Bravo", targetRow(&target, &book).text.slice());
 }

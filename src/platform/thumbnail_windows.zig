@@ -179,7 +179,7 @@ pub const Pair = struct {
 pub const Batch = struct {
     impl: impl.Batch,
 
-    /// Null if it couldn't start.
+    /// Null with no pairs, or if it couldn't start, which it logs.
     pub fn begin(pair_count: usize) ?Batch {
         return .{ .impl = impl.Batch.begin(pair_count) orelse return null };
     }

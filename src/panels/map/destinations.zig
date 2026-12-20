@@ -77,6 +77,8 @@ const Spread = struct {
 pub const Destinations = struct {
     feed: evestars_feed.EveStarsFeed = .{},
     targets: evestars.Targets = .{},
+    /// Set as `targets` arrive, until App numbers their characters for Hide Character Names.
+    has_unnumbered_targets: bool = false,
     /// Null until the first ask, and kept on a failure so a failing call isn't repeated at once; in ms since boot.
     targets_asked_ms: ?u64 = null,
     /// Null while there's nothing to report.
@@ -115,7 +117,10 @@ pub const Destinations = struct {
     pub fn poll(self: *Destinations, now_ms: u64) void {
         if (self.feed.characters.take()) |reply| {
             switch (reply) {
-                .answer => |targets| self.targets = targets,
+                .answer => |targets| {
+                    self.targets = targets;
+                    self.has_unnumbered_targets = true;
+                },
                 .failure => |failure| self.showFailure(failure, now_ms),
             }
             self.revision +%= 1;
@@ -638,4 +643,12 @@ test "a send isn't refused while no spread is under way" {
     defer destinations.deinit();
     try testing.expect(!destinations.refusesWhileSpreading(0));
     try testing.expect(destinations.notice == null);
+}
+
+test "characters arriving are left for App to number" {
+    var destinations: Destinations = .{};
+    defer destinations.deinit();
+    try deliver(&destinations.feed.characters, .{ .answer = evestars.Targets{} });
+    destinations.poll(0);
+    try testing.expect(destinations.has_unnumbered_targets);
 }

@@ -509,6 +509,7 @@ pub const MapPanelWindow = struct {
             .uses_ansiblex = map_settings.route_ansiblex,
             .avoids_zone = map_settings.avoidedZones(),
             .sets_every_waypoint = map_settings.route_every_waypoint,
+            .name_book = self.config.name_book,
         };
     }
 
@@ -521,6 +522,7 @@ pub const MapPanelWindow = struct {
                 .system = system,
                 .source_window = client.window,
                 .character_name = client.character_name,
+                .label = self.config.shownName(client.character_name),
                 .color = client.character_color orelse list_look.NAME,
                 .is_active = client.window == scene.active_source,
             });

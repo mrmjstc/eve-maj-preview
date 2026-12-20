@@ -160,7 +160,7 @@ pub const Painter = struct {
         shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
         const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .menu = self.menu };
         shown_popups.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
-        tooltips.drawNotice(bitmap, writer, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
+        tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
     }
 
     /// Where the legends' card will go, so names can keep clear of it; null without one.
@@ -476,7 +476,7 @@ pub const Painter = struct {
             if (!self.state.marks.leadsSystem(mark_index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
             const node = layout.nodes[node_index.toInt()];
-            const label = text_mod.clientTagText(mark.character_name, self.state.marks.countAt(mark.system) - 1);
+            const label = text_mod.clientTagText(mark.label, self.state.marks.countAt(mark.system) - 1);
             const box_width = writer.width(label.slice());
             const reach = self.markReach(paint, mark.system);
             const offset = look.clientTagOffset(reach);

@@ -58,7 +58,10 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     const settings = &context.config.notifications;
     const type_config = alertFor(context.config, notification);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.text(notification, type_config.customText(), client.character_name, &text_buffer);
+    const named_text = notification_mod.text(notification, type_config.customText(), context.config.shownName(client.character_name), &text_buffer);
+    // A game line can name another of the user's characters, as a fleet invite from their main does.
+    var hidden_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    const text = context.config.withHiddenNames(named_text, &hidden_buffer);
     const lead = if (type_config.color_system_name) systemLead(context, notification, text, .assign) else null;
     const now = clock.Ticks.now();
     const hold = holdFor(context, client, notification.notification_type, type_config, now);
@@ -74,7 +77,7 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     if (notification.notification_type == .chat_intel and context.config.intel_panel.mute_sounds) return;
 
     const spoken_name: ?[]const u8 = if (settings.tts_speak_character_name and client.character_name.len > 0)
-        (if (settings.tts_use_display_name) client.display_name else client.character_name)
+        (if (settings.tts_use_display_name) client.display_name else context.config.shownName(client.character_name))
     else
         null;
     context.alert_effects.play(settings, type_config, text, spoken_name, notification_mod.notificationCategory(notification.notification_type) == .chat);
@@ -107,10 +110,11 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
         .jumps = jumps,
     };
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.defaultText(notification, &text_buffer);
+    var hidden_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
+    const text = context.config.withHiddenNames(notification_mod.defaultText(notification, &text_buffer), &hidden_buffer);
     intel_history.push(.{
         .source_window = client.window,
-        .character_name = client.character_name,
+        .character_name = context.config.shownName(client.character_name),
         .text = text,
         .notification_type = .chat_intel,
         .timestamp = clock.Ticks.now(),
@@ -155,7 +159,7 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
 
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
-        const character_name: ?[]const u8 = if (client.character_name.len > 0) client.character_name else notification_mod.SAMPLE_CHARACTER;
+        const character_name: ?[]const u8 = if (client.character_name.len > 0) context.config.shownName(client.character_name) else notification_mod.SAMPLE_CHARACTER;
         const text = notification_mod.text(example, type_config.customText(), character_name, &text_buffer);
         if (spoken == null) {
             @memcpy(spoken_buffer[0..text.len], text);
@@ -229,7 +233,7 @@ fn record(context: Context, client: *const Client, notification: notification_mo
     const text_color = if (notification.chat_rule_index != null) type_config.text_color else null;
     context.records.history.push(.{
         .source_window = client.window,
-        .character_name = client.character_name,
+        .character_name = context.config.shownName(client.character_name),
         .text = text,
         .notification_type = notification.notification_type,
         .timestamp = now,
@@ -258,6 +262,7 @@ fn push(allocator: std.mem.Allocator, client: *Client, entry: stack.ActiveNotifi
 }
 
 const testing = std.testing;
+const name_book = @import("../clients/name_book.zig");
 
 /// What notify reads and records, for one test: a profile built in memory, with every alert silent.
 const TestRecords = struct {
@@ -412,4 +417,24 @@ test "a test of a permanent alert still clears, and shows hidden thumbnails" {
     try testing.expectEqual(TEST_PERMANENT_FALLBACK_MS, shown[0].duration_ms);
     try testing.expect(shown[0].reveals_thumbnail);
     try testing.expectEqual(0, records.history.entry_count);
+}
+
+test "while names are hidden, an alert shows and lists the user's characters as their stand-ins" {
+    var records: TestRecords = try .init(
+        \\{"formatVersion": 11, "notifications": {"typeConfigs": {"FleetInvite": {"customText": "{character} invited by {pilot}"}}}}
+    );
+    defer records.deinit();
+    var book: name_book.NameBook = .{};
+    defer book.deinit(testing.allocator);
+    try book.add(testing.allocator, "Alpha");
+    try book.add(testing.allocator, "Bravo");
+    records.profile.name_book = &book;
+    var client = testClient(1, "Alpha");
+    defer client.notifications.deinit(testing.allocator);
+
+    notify(records.context(), &client, .{ .notification_type = .fleet_invite, .source = "Bravo" });
+    const entry = records.history.entryFromNewest(0).?;
+    try testing.expectEqualStrings("Pilot 1", entry.characterName());
+    try testing.expectEqualStrings("Pilot 1 invited by Pilot 2", entry.text());
+    try testing.expectEqualStrings("Pilot 1 invited by Pilot 2", client.notifications.items()[0].text);
 }

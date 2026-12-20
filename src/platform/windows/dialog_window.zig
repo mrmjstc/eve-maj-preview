@@ -5,6 +5,7 @@ const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const screen_capture = @import("screen_capture.zig");
 const key_capture = @import("../key_capture.zig");
 const topmost = @import("topmost.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -59,6 +60,7 @@ pub const DialogWindow = struct {
         const hwnd: win32.HWND = @ptrFromInt(raw_window);
         g_window = self;
         self.hwnd = hwnd;
+        screen_capture.follow(hwnd);
         self.knots_proc = win32.SetWindowLongPtrW(hwnd, win32.GWLP_WNDPROC, @bitCast(@intFromPtr(&windowProc)));
         if (self.knots_proc == 0) slog.err("Failed to subclass the configuration window, so it won't ask about unsaved changes on close or remember its position: error {d}", .{win32.GetLastError()});
         setIcon(hwnd);

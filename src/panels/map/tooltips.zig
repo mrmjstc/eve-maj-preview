@@ -2,6 +2,7 @@
 const std = @import("std");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const geometry = @import("../../util/geometry.zig");
+const fixed_text = @import("../../util/fixed_text.zig");
 const config_mod = @import("../../config.zig");
 const list_look = @import("../list_look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
@@ -97,8 +98,8 @@ pub const Tooltips = struct {
             .now_seconds = scene.now_seconds,
             .peering = self.peeringOf(system),
         };
-        var names: [marks.MAX_MARKS][]const u8 = undefined;
-        facts.characters = self.state.marks.namesAt(system, &names);
+        var labels: [marks.MAX_MARKS][]const u8 = undefined;
+        facts.characters = self.state.marks.labelsAt(system, &labels);
         if (scene.pins.find(system, self.config.intel.shrinkMs(), now_ms)) |pin| {
             facts.intel_message = pin.message();
             facts.intel_age_ms = now_ms -| pin.seen_ms;
@@ -140,10 +141,14 @@ pub const Tooltips = struct {
     }
 };
 
-/// Centred above `toggle_bar`.
-pub fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, destinations: *const Destinations, areas: look.Areas, toggle_bar: Rect, fonts: Fonts) void {
-    const notice = if (destinations.notice) |*shown| shown else return;
-    const tooltip = text_mod.noticeTooltip(notice);
+/// Centred above `toggle_bar`; `config` hides the characters a notice names while names are hidden.
+pub fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, config: *const config_mod.Config, destinations: *const Destinations, areas: look.Areas, toggle_bar: Rect, fonts: Fonts) void {
+    var notice = destinations.notice orelse return;
+    for (notice.lines[0..notice.line_count]) |*line| {
+        var hidden_buffer: [fixed_text.MAX_LENGTH]u8 = undefined;
+        line.* = .print("{s}", .{config.withHiddenNames(line.slice(), &hidden_buffer)});
+    }
+    const tooltip = text_mod.noticeTooltip(&notice);
     if (tooltip.line_count == 0) return;
     const shape = tooltipShape(writer, &tooltip, fonts);
     const size = shape.size;

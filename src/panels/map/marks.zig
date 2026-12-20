@@ -15,6 +15,8 @@ pub const Mark = struct {
     source_window: window_id.WindowId,
     /// Borrows from the roster, so it's only good until the next tick; rebuilt each render.
     character_name: []const u8,
+    /// What the map shows for it: character_name, or its stand-in while names are hidden; borrows like character_name.
+    label: []const u8,
     color: u32,
     is_active: bool,
 };
@@ -72,15 +74,15 @@ pub const Marks = struct {
         return true;
     }
 
-    /// The names of those in `system`, into `buffer`.
-    pub fn namesAt(self: *const Marks, system: SystemIndex, buffer: *[MAX_MARKS][]const u8) []const []const u8 {
-        var name_count: usize = 0;
+    /// The labels of those in `system`, into `buffer`.
+    pub fn labelsAt(self: *const Marks, system: SystemIndex, buffer: *[MAX_MARKS][]const u8) []const []const u8 {
+        var label_count: usize = 0;
         for (self.slice()) |mark| {
             if (mark.system != system) continue;
-            buffer[name_count] = mark.character_name;
-            name_count += 1;
+            buffer[label_count] = mark.label;
+            label_count += 1;
         }
-        return buffer[0..name_count];
+        return buffer[0..label_count];
     }
 
     pub fn hash(self: *const Marks, hasher: *std.hash.Wyhash) void {
@@ -88,7 +90,7 @@ pub const Marks = struct {
             hasher.update(std.mem.asBytes(&mark.system));
             hasher.update(std.mem.asBytes(&mark.color));
             hasher.update(std.mem.asBytes(&mark.is_active));
-            hasher.update(mark.character_name);
+            hasher.update(mark.label);
         }
     }
 };
@@ -100,6 +102,7 @@ fn testMark(system_name: []const u8, character_name: []const u8, is_active: bool
         .system = universe.findSystem(system_name).?,
         .source_window = .fromInt(0x1000),
         .character_name = character_name,
+        .label = character_name,
         .color = 0,
         .is_active = is_active,
     };
@@ -139,10 +142,10 @@ test "clients are counted and named by the system they're in" {
     try testing.expectEqual(2, marks.countAt(universe.findSystem("Jita").?));
     try testing.expectEqual(1, marks.countAt(universe.findSystem("Perimeter").?));
     var buffer: [MAX_MARKS][]const u8 = undefined;
-    const names = marks.namesAt(universe.findSystem("Jita").?, &buffer);
-    try testing.expectEqual(2, names.len);
-    try testing.expectEqualStrings("Alpha", names[0]);
-    try testing.expectEqualStrings("Gamma", names[1]);
+    const labels = marks.labelsAt(universe.findSystem("Jita").?, &buffer);
+    try testing.expectEqual(2, labels.len);
+    try testing.expectEqualStrings("Alpha", labels[0]);
+    try testing.expectEqualStrings("Gamma", labels[1]);
 }
 
 test "clients in the same region are counted together" {

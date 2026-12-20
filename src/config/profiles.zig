@@ -157,7 +157,11 @@ pub fn parseBackupName(file_name: []const u8) BackupName {
         if (!std.ascii.isDigit(char)) return .{ .name = stem, .saved_at_seconds = null };
     }
     // A prefix too long for a timestamp gets no time rather than a wrong one.
-    return .{ .name = stem[underscore_index + 1 ..], .saved_at_seconds = std.fmt.parseInt(u64, prefix, 10) catch null };
+    const saved_at_seconds = std.fmt.parseInt(u64, prefix, 10) catch |err| blk: {
+        slog.debug("Failed to read the time of profile backup '{s}', listing it without one: {}", .{ file_name, err });
+        break :blk null;
+    };
+    return .{ .name = stem[underscore_index + 1 ..], .saved_at_seconds = saved_at_seconds };
 }
 
 /// Backed-up profile file names, newest first; caller owns the list and its strings.
@@ -363,7 +367,7 @@ fn loadFile(allocator: std.mem.Allocator, io: std.Io, profile_path: []const u8, 
         try backUpUnreadable(allocator, io, profile_path, name);
         return Config.defaultsWithProfile(allocator, name);
     };
-    config.hideCharacterNames();
+    config.hideCharacterNamesInLog();
     return config;
 }
 

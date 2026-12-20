@@ -113,6 +113,8 @@ pub const Global = struct {
     last_used_profile: []const u8 = files.DEFAULT_PROFILE,
     log_level: log.Level = .err,
     hide_names_in_logs: bool = true,
+    hide_from_screen_capture: bool = false,
+    hide_character_names: bool = false,
     /// Hex key for hidden names' codes in the log, kept so a name's code lasts across starts; never logged.
     log_name_key: []const u8 = "",
     language: types.Language = .en,
@@ -193,7 +195,10 @@ pub const Global = struct {
     pub fn logNameKey(self: *const Global) ?log.NameKey {
         var key: log.NameKey = undefined;
         if (self.log_name_key.len != key.len * 2) return null;
-        _ = std.fmt.hexToBytes(&key, self.log_name_key) catch return null;
+        _ = std.fmt.hexToBytes(&key, self.log_name_key) catch |err| {
+            slog.warn("Failed to read the saved log name key, so a new one is made: {}", .{err});
+            return null;
+        };
         return key;
     }
 
