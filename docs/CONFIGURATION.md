@@ -760,7 +760,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `name` | string | `""` | |
-| `position` | `{x, y}`? | `null` | Thumbnail position. |
+| `position` | `{x, y}`? | `null` | Thumbnail position. One that leaves less than a 50 px square of the thumbnail on every monitor, as after unplugging one, is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. Checked whenever monitors come or go. |
 | `windowPosition` | `{x, y}`? | `null` | Client window top-left, including Windows' invisible border (a left-snapped window is about `x: -7`). Pulled onto a monitor if off-screen. |
 | `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`; dialog preview only. |
 | `thumbnailSize` | `{width?, height?}`? | `null` | 50–3840 × 50–2160. Ignored inside a space. |

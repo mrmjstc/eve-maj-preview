@@ -151,6 +151,18 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     }
 }
 
+/// Once a second: when monitors came or went since the last call, places every thumbnail again, onto them or back where it was saved.
+pub fn followScreens(thumbnail_set: *ThumbnailSet) void {
+    const screens: placement.Screens = .current();
+    // An empty list is a lookup that failed, not a desktop with no monitors.
+    if (screens.count == 0 or screens.eql(&thumbnail_set.followed_screens)) return;
+    // The dragged thumbnail would jump out from under the cursor; the next call tries again.
+    if (thumbnail_set.draggedSource() != null) return;
+    thumbnail_set.followed_screens = screens;
+    slog.info("Monitors changed, {d} now, so the thumbnails are placed again", .{screens.count});
+    repositionAll(thumbnail_set);
+}
+
 /// After another app's topmost window took the z-order band.
 pub fn reassertTopmost(thumbnail_set: *ThumbnailSet) void {
     // Batched so DWM doesn't composite each step and flash thumbnails.
@@ -178,7 +190,7 @@ fn characterNames(thumbnail_set: *const ThumbnailSet) ![]const []const u8 {
 
 /// Borrows `names`, which must be in thumbnail order.
 fn layoutOf(thumbnail_set: *const ThumbnailSet, names: []const []const u8) placement.Layout {
-    return .{ .config = thumbnail_set.config, .names = names, .desktop = monitors.desktopRect() };
+    return .{ .config = thumbnail_set.config, .names = names, .desktop = monitors.desktopRect(), .screens = .current() };
 }
 
 /// A space's cell is already physical pixels; only a hand-placed thumbnail's configured size is DPI-scaled.

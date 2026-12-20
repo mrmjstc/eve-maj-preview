@@ -421,6 +421,9 @@ pub const App = struct {
         if (has_client_changes) self.last_wake = tick_start;
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
+        if (should_force_scan) {
+            if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.followScreens();
+        }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
         self.persistent.ore_prices.fetchIfStale(self.io, self.mailbox(), &self.global_settings, .{

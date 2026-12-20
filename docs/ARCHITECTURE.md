@@ -223,17 +223,18 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
-21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+21. ThumbnailSet.followScreens      on full-scan ticks only: place every thumbnail again once monitors come or go
+22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-24. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
-25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 21 as `ingestLogs` and 22–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -319,9 +320,9 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - **Layout (`layout/`, mostly pure):**
   - `spaces.zig`: which thumbnail space a character goes to, and its cell.
   - `region_grid.zig`: grid math inside a space.
-  - `placement.zig`: per-space cells and hand-placed positions.
+  - `placement.zig`: per-space cells and hand-placed positions, pulling a saved one that's off every monitor onto the nearest without changing what's saved.
   - `monitors.zig`: monitor bounds and DPI.
-  - `thumbnail/arrange.zig`: applies the layout to windows.
+  - `thumbnail/arrange.zig`: applies the layout to windows, again whenever the monitors change (`followScreens`).
 
 ### Panels and shared chrome
 

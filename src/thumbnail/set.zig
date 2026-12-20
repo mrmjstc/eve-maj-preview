@@ -13,6 +13,7 @@ const roster_mod = @import("../clients/roster.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
 const drag_overlays_mod = @import("../drag/overlays.zig");
 const spaces = @import("../layout/spaces.zig");
+const placement = @import("../layout/placement.zig");
 const monitors = @import("../layout/monitors.zig");
 const state = @import("state.zig");
 const window = @import("window.zig");
@@ -65,12 +66,15 @@ pub const ThumbnailSet = struct {
     view_mode: types.ViewMode,
     /// Set-wide, so it holds with no thumbnails; each thumbnail follows it, bar those the region tool hides itself.
     visibility: state.VisibilityState = .visible,
+    /// The monitors the thumbnails were last placed on; only followScreens changes it after init.
+    followed_screens: placement.Screens,
 
     pub const refreshAllThumbnailConfigCaches = arrange.refreshConfigCaches;
     pub const refreshAllThumbnailVisuals = arrange.refreshVisuals;
     pub const repositionAllThumbnails = arrange.repositionAll;
     pub const resizeThumbnailIfNeeded = arrange.resizeIfNeeded;
     pub const reflowIfSpacesActive = arrange.reflowIfSpacesActive;
+    pub const followScreens = arrange.followScreens;
 
     /// What App lends the set; each must outlive it.
     pub const Borrowed = struct {
@@ -106,6 +110,7 @@ pub const ThumbnailSet = struct {
             .exclusions = borrowed.exclusions,
             .check_marks = borrowed.check_marks,
             .view_mode = config.display.view_mode,
+            .followed_screens = .current(),
         };
         thumbnail_set.resetVisibility();
 
@@ -518,9 +523,20 @@ pub const ThumbnailSet = struct {
             slog.debug("No saved thumbnail position for {s}, keeping current location", .{name});
             return;
         };
-        thumbnail.moveTo(saved_position.x, saved_position.y, null);
+        // Sized first, so the check against the monitors uses the size it will have.
         self.resizeThumbnailIfNeeded(thumbnail, null);
-        slog.info("Moved {s} thumbnail to saved position: ({}, {})", .{ name, saved_position.x, saved_position.y });
+        var position = saved_position;
+        if (thumbnail.windows.clientSize()) |size| {
+            const saved: geometry.Rect = .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height });
+            if (placement.pulledOnScreen(saved, self.followed_screens.slice())) |shown| {
+                slog.info("Saved position of '{s}' ({}, {}) is off every monitor, showing it at ({}, {})", .{ name, position.x, position.y, shown.x, shown.y });
+                position = shown;
+            }
+        } else {
+            slog.warn("Failed to read the size of '{s}' to check it lands on a monitor", .{name});
+        }
+        thumbnail.moveTo(position.x, position.y, null);
+        slog.info("Moved {s} thumbnail to saved position: ({}, {})", .{ name, position.x, position.y });
     }
 
     /// Redraws each thumbnail whose client changed, copying its system only when it differs, since replaceText drops the measured text sizes.
