@@ -219,7 +219,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
 15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
 16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
-17. ThumbnailSet.checkHoverZoom     enlarged preview under the cursor
+17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
 18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
@@ -310,6 +310,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - In `client_list` and `nothing` modes the set holds no thumbnails.
   - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
+  - Hover isn't a render state: `is_hovered`, which only `ThumbnailSet.setHovered` writes, swaps in the hover border alone, redrawing just that thumbnail.
 - Two `ThumbnailWindow` fields belong to other modules, which alone write them: `render_cache` to `thumbnail/overlay.zig`, and `is_dragged` to `drag/thumbnail.zig`, which also alone writes `ThumbnailSet.drag_grab`.
 - **Rendering:**
   - `thumbnail/renderer.zig`: owns `FontCache` and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.

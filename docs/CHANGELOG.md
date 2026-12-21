@@ -29,6 +29,7 @@
 - Ansiblex Low Capacitor alert: an Ansiblex gate too low on capacitor to jump you
 - Fuel Missing alert: too little fuel for a module or a jump, like an Industrial Core without Heavy Water
 - Bubble in Warp Path alert: a warp refused as a bubble lies across its path
+- Hover Border, off by default: its own width, style and color on the thumbnail under the mouse
 
 ### Changed
 - Web requests and updates use https only, redirects included

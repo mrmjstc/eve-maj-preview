@@ -156,9 +156,20 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// Hides the hover zoom once the cursor has left its thumbnail.
-    pub fn checkHoverZoom(self: *ThumbnailSet) void {
+    /// Redraws `thumbnail` alone, and only when its hover changes.
+    pub fn setHovered(self: *ThumbnailSet, thumbnail: *ThumbnailWindow, is_hovered: bool) void {
+        if (thumbnail.is_hovered == is_hovered) return;
+        thumbnail.is_hovered = is_hovered;
+        self.renderThumbnailLogged(thumbnail, "hover");
+    }
+
+    /// Clears hovers the cursor has left and hides the zoom; also per tick, as a hidden or moved thumbnail sends no pointer leave.
+    pub fn checkHover(self: *ThumbnailSet) void {
+        // The zoom first, so clearing the hover doesn't redraw a zoom about to hide.
         self.renderer.hover_zoom.check(self.config, self.thumbnails.items);
+        for (self.thumbnails.items) |*thumbnail| {
+            if (thumbnail.is_hovered and !thumbnail.isUnderCursor()) self.setHovered(thumbnail, false);
+        }
     }
 
     pub fn isHoverZoomShown(self: *const ThumbnailSet) bool {

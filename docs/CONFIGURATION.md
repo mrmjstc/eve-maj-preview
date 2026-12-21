@@ -111,6 +111,10 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `inactiveBorderWidth` | int | `2` | 1–50 |
 | `inactiveBorderColor` | colour | `0xFF606060` | |
 | `inactiveBorderStyle` | enum | `Solid` | as `borderStyle` |
+| `showBorderWhenHovered` | bool | `false` | Replaces the inactive border on the thumbnail under the mouse, and the focused one only while `showBorderWhenFocused` is off; not a drag's or an alert's own colour or flash, nor while click-through. |
+| `hoverBorderWidth` | int | `2` | 1–50 |
+| `hoverBorderColor` | colour | `0xFFFFFFFF` | |
+| `hoverBorderStyle` | enum | `Solid` | as `borderStyle` |
 | `useUniqueCharacterBorderColors` | bool | `false` | Generated per-character focused border colour. `characters[].borderColors.activeBorderColor` wins. |
 
 **Exclusion overlay**: drawn on characters excluded from cycling.

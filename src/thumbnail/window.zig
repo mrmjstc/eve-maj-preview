@@ -1,5 +1,6 @@
 //! The two windows that show one client: its live preview or a blank fill, and the layered text and border overlay over it.
 const std = @import("std");
+const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -39,6 +40,8 @@ pub const ThumbnailWindow = struct {
     needs_render: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
     is_dragged: bool = false,
+    /// Only ThumbnailSet.setHovered writes it.
+    is_hovered: bool = false,
 
     render_cache: overlay.RenderCache = .{},
 
@@ -136,6 +139,11 @@ pub const ThumbnailWindow = struct {
         if (!self.windows.isShown()) return false;
         const rect = self.windows.screenRect() orelse return false;
         return rect.containsPoint(screen);
+    }
+
+    pub fn isUnderCursor(self: *const ThumbnailWindow) bool {
+        const cursor = input_state.cursorPosition() orelse return false;
+        return self.containsPoint(cursor);
     }
 
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {

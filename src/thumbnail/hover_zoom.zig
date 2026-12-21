@@ -1,6 +1,5 @@
 //! The enlarged copy of a thumbnail shown while the cursor rests on it.
 const std = @import("std");
-const input_state = @import("../platform/input_state.zig");
 const live_preview_mod = @import("../platform/live_preview.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -143,7 +142,5 @@ pub const HoverZoom = struct {
 };
 
 fn isHovered(thumbnail: *const ThumbnailWindow) bool {
-    if (thumbnail.is_dragged) return false;
-    const cursor = input_state.cursorPosition() orelse return false;
-    return thumbnail.containsPoint(cursor);
+    return !thumbnail.is_dragged and thumbnail.isUnderCursor();
 }

@@ -212,6 +212,14 @@ fn borders(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
         .style_field = "inactive_border_style",
         .color_field = "inactive_border_color",
     }, false);
+    try borderRow(window, context, thumbnail, .{
+        .label = "Hover Border",
+        .hint = "The border on the thumbnail under the mouse; the focused border and alert colors or flashes keep theirs.",
+        .show_field = "show_border_when_hovered",
+        .width_field = "hover_border_width",
+        .style_field = "hover_border_style",
+        .color_field = "hover_border_color",
+    }, false);
     const unique_group = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("show_border_when_focused"));
     try window.bind.toggle(context, thumbnail, "use_unique_character_border_colors", "Unique Character Focused Border Colors");
     try window.widgets.hintText(context, .src(@src()), "Each character gets its own color, in place of the Focused Border color.");

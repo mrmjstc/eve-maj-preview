@@ -475,7 +475,7 @@ pub const App = struct {
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
             thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
-            thumbnail_set.checkHoverZoom();
+            thumbnail_set.checkHover();
         }
         if (self.dialog) |dialog| dialog.follow_tick(scout_result);
         self.renderListWindow();

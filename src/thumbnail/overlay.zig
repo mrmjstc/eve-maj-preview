@@ -383,6 +383,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
         .state = thumbnail.effectiveRenderState(active_source, readings.alerts),
         .is_shown = thumbnail.isShown(readings.alerts),
         .is_focused = thumbnail.isFocused(active_source),
+        .is_hovered = thumbnail.is_hovered,
         .marks = marks,
         .is_hidden_for_character = thumbnail.cached_is_thumbnail_hidden,
         .display_name = thumbnail.cached_display_name,

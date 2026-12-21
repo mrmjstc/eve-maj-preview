@@ -219,6 +219,11 @@ pub const Thumbnail = struct {
     inactive_border_width: u8 = 2,
     inactive_border_color: u32 = 0xFF606060,
     inactive_border_style: types.BorderStyle = .solid,
+    /// Replaces the inactive border under the cursor, and the focused one while that's off; never a drag's, or an alert's own colour or flash.
+    show_border_when_hovered: bool = false,
+    hover_border_width: u8 = 2,
+    hover_border_color: u32 = 0xFFFFFFFF,
+    hover_border_style: types.BorderStyle = .solid,
     /// Every overlay text's master switch.
     show_text: bool = true,
     use_unique_character_border_colors: bool = false,
@@ -273,6 +278,7 @@ pub const Thumbnail = struct {
         .height = HEIGHT,
         .border_width = BORDER_WIDTH,
         .inactive_border_width = BORDER_WIDTH,
+        .hover_border_width = BORDER_WIDTH,
         .thumbnail_opacity = ranges_mod.OPACITY,
         .hide_debounce_ms = .{ 0, 5000 },
     };

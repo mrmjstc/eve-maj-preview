@@ -1,4 +1,4 @@
-//! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor and hover zoom; the client list's rows share its clicks and cursor.
+//! Mouse input on a thumbnail and its text overlay: clicks, drags, the hover cursor, border and zoom; the client list's rows share its clicks and cursor.
 const input_state = @import("../platform/input_state.zig");
 const cursor = @import("../platform/cursor.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
@@ -170,11 +170,14 @@ fn handlePointerMove(own: OwnWindow) void {
     thumbnail_drag.move(thumbnail_set, own);
 
     const thumbnail = thumbnail_set.thumbnailByWindow(own) orelse return;
-    if (!thumbnail_set.config.interaction.hover_zoom_enabled or thumbnail.is_dragged) return;
+    const shows_zoom = thumbnail_set.config.interaction.hover_zoom_enabled;
+    if (thumbnail.is_dragged or (!shows_zoom and !thumbnail_set.config.thumbnail.show_border_when_hovered)) return;
 
     // Re-armed on every move, since the cursor crosses between the thumbnail and its text overlay.
     if (!own.trackPointerLeave()) slog.debug("Failed to track mouse leave for '{s}'", .{thumbnail.character_name});
-    thumbnail_set.showHoverZoom(thumbnail);
+    // First, so the zoom copies the hover border from the thumbnail's settings.
+    thumbnail_set.setHovered(thumbnail, true);
+    if (shows_zoom) thumbnail_set.showHoverZoom(thumbnail);
 }
 
 /// The input a thumbnail's two windows handle identically; false for an event left to the OS.
@@ -186,7 +189,7 @@ fn handle(own: OwnWindow, event: WindowEvent) bool {
         // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one releasing the capture sends.
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
         .pointer_move => handlePointerMove(own),
-        .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHoverZoom(),
+        .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHover(),
         .set_cursor => return applyHoverCursor(own.windowId()),
         .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested, .timer, .move_ended, .caption_double_click => return false,
     }
