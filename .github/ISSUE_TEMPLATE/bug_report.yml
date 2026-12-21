@@ -13,13 +13,20 @@ body:
   - type: dropdown
     id: os
     attributes:
-      label: Windows version
+      label: Operating system
       options:
         - Windows 11
         - Windows 10
+        - Linux
         - Other
     validations:
       required: true
+  - type: input
+    id: linux-setup
+    attributes:
+      label: Linux setup
+      description: On Linux, your distro, desktop or compositor, X11 or Wayland, and how you run EVE.
+      placeholder: "CachyOS, KDE Plasma on Wayland, Steam with Proton"
   - type: textarea
     id: what-happened
     attributes:
@@ -38,5 +45,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: Attach eve-maj.log from the logs folder next to the app, or paste the relevant lines. It contains character names, so check it first.
+      description: Attach eve-maj.log from the logs folder, next to the app on Windows and in ~/.config/eve-maj-preview on Linux, or paste the relevant lines. It contains character names, so check it first.
       render: text
