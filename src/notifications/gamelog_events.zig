@@ -27,7 +27,7 @@ const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .decloak, .patterns = &log_strings.PROXIMITY_DECLOAKS },
     .{ .kind = .cloak_failed, .patterns = &log_strings.CLOAK_FAILURES },
     .{ .kind = .crystal_broke, .patterns = &log_strings.CRYSTALS_BROKEN },
-    .{ .kind = .bomb_launcher_empty, .patterns = &log_strings.LAUNCHERS_EMPTY, .source_contains = "Bomb Launcher" },
+    .{ .kind = .out_of_charges, .patterns = &log_strings.MODULES_OUT_OF_CHARGES },
     .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCTS, .state = .started },
     .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCT_ABORTS, .state = .aborted },
     .{ .kind = .docking, .patterns = &log_strings.DOCKING_REFUSALS },
@@ -55,8 +55,6 @@ const LocalizedEvent = struct {
     kind: notification.Kind,
     patterns: []const Pattern,
     state: ?notification.State = null,
-    /// The source must name this, which it does in English when the line marks its translation.
-    source_contains: ?[]const u8 = null,
 };
 
 /// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
@@ -198,9 +196,9 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
         };
     }
 
-    // "Bomb Launcher II has run out of charges"
-    if (std.mem.find(u8, trimmed, "Bomb Launcher") != null and std.mem.find(u8, trimmed, "has run out of charges") != null) {
-        return .{ .notification_type = .bomb_launcher_empty, .source = textBefore(trimmed, " has run out of charges") };
+    // "Torpedo Launcher II has run out of charges", from any module that takes charges, cap boosters included.
+    if (std.mem.find(u8, trimmed, " has run out of charges") != null) {
+        return .{ .notification_type = .out_of_charges, .source = textBefore(trimmed, " has run out of charges") };
     }
 
     // Checks for "Your" to avoid triggering on other players' self-destructs.
@@ -300,10 +298,6 @@ fn parseNoneEvent(message: []const u8) ?Notification {
 fn localizedEvent(events: []const LocalizedEvent, message: []const u8) ?Notification {
     for (events) |event| {
         const captures = log_template.matchAny(event.patterns, message) orelse continue;
-        if (event.source_contains) |required| {
-            const source = captures.source orelse continue;
-            if (std.mem.find(u8, source, required) == null) continue;
-        }
         return .{ .notification_type = event.kind, .state = event.state, .source = captures.source, .target = captures.target };
     }
     return null;
@@ -328,7 +322,7 @@ test "classify maps each notify wording to its type" {
         .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to proximity to a nearby Stargate (Caldari System).", .decloak },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloaking systems are unable to activate due to your ship being within 2000 meters", .cloak_failed },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Veldspar Mining Crystal", .crystal_broke },
-        .{ "[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges", .bomb_launcher_empty },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges", .out_of_charges },
         .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot do that while docking", .docking },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot disabled - Waypoint reached", .autopilot_reached },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot approaching target", .autopilot_approaching },
@@ -411,7 +405,17 @@ test "classify reads the module, dropping a leading Your" {
     try testing.expectEqualStrings("Miner II", classify("[ 2026.09.06 16:13:00 ] (notify) Your Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.").?.source.?);
     try testing.expectEqualStrings("Miner II", classify("[ 2026.09.06 16:13:00 ] (notify) Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.").?.source.?);
     try testing.expectEqualStrings("Miner II", classify("[ 2026.09.06 16:13:00 ] (notify) Your Miner II has completed operations. Ship's cargo hold is full.").?.source.?);
-    try testing.expectEqualStrings("Bomb Launcher II", classify("[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges").?.source.?);
+}
+
+test "classify reads any module running out of charges" {
+    const modules = [_][]const u8{ "Torpedo Launcher II", "Small Capacitor Booster II", "Capital F-RX Compact Capacitor Booster", "Expanded Probe Launcher I" };
+    var buffer: [128]u8 = undefined;
+    for (modules) |module| {
+        const line = try std.mem.print(&buffer, "[ 2026.12.18 21:04:11 ] (notify) {s} has run out of charges", .{module});
+        const empty = classify(line).?;
+        try testing.expectEqual(notification.Kind.out_of_charges, empty.notification_type);
+        try testing.expectEqualStrings(module, empty.source.?);
+    }
 }
 
 test "classify reads the module and crystal when a crystal breaks" {
@@ -479,9 +483,10 @@ test "classify reads who and what from another language's alert" {
     try testing.expectEqual(notification.State.started, started.state.?);
 }
 
-test "classify only takes another language's empty launcher for a bomb launcher" {
-    try testing.expectEqual(notification.Kind.bomb_launcher_empty, classifiedType("[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II ist die Munition ausgegangen").?);
-    try testing.expect(classify("[ 2026.09.06 16:13:00 ] (notify) Heavy Missile Launcher II ist die Munition ausgegangen") == null);
+test "classify reads another language's module out of charges" {
+    const empty = classify("[ 2026.09.06 16:13:00 ] (notify) Heavy Missile Launcher II ist die Munition ausgegangen").?;
+    try testing.expectEqual(notification.Kind.out_of_charges, empty.notification_type);
+    try testing.expectEqualStrings("Heavy Missile Launcher II", empty.source.?);
 }
 
 test "classify leaves another language's damage and unknown lines alone" {

@@ -325,7 +325,7 @@ A key left out takes that type's own default.
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |
-| `BombLauncherEmpty` | Combat | Bomb launcher out of charges | `{module}` | |
+| `OutOfCharges` | Combat | A module out of charges: launchers, cap boosters, probe launchers | `{module}` | |
 | `SelfDestruct` | Combat | Self-destruct started | | aborted |
 | `WarpBubble` | Combat | Caught in a warp disruption field | `{object}` | |
 | `Docking` | Navigation | Action blocked while docking | | |

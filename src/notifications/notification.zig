@@ -71,7 +71,7 @@ pub const Kind = enum {
     observatory_decloak,
     cloak_failed,
     crystal_broke,
-    bomb_launcher_empty,
+    out_of_charges,
     self_destruct,
     docking,
     autopilot_reached,
@@ -136,7 +136,7 @@ pub fn notificationCategory(notification_type: Kind) Category {
     return switch (notification_type) {
         .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband => .fleet,
         .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .crystal_broke => .mining,
-        .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .bomb_launcher_empty, .self_destruct, .warp_bubble => .combat,
+        .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .out_of_charges, .self_destruct, .warp_bubble => .combat,
         .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind => .navigation,
         .chat_intel, .chat_keyword => .chat,
         .conversation_invite, .group_membership, .cycle_exclusion, .hotkey_suspend, .profile_switch, .auto_minimize_toggle, .saved_position_move, .generic => .general,
@@ -154,7 +154,7 @@ pub fn systemLeadLength(notification: Notification, shown_text: []const u8) ?usi
 pub fn isUserAction(notification_type: Kind) bool {
     return switch (notification_type) {
         .group_membership, .cycle_exclusion, .hotkey_suspend, .profile_switch, .auto_minimize_toggle, .saved_position_move => true,
-        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .bomb_launcher_empty, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .generic => false,
+        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .generic => false,
     };
 }
 
@@ -164,7 +164,7 @@ pub fn placeholders(notification_type: Kind) []const Placeholder {
         .fleet_invite, .conversation_invite => &PILOT,
         .fleet_follow, .fleet_regroup => &LEADER,
         .mining_compression => &COMPRESSION,
-        .asteroid_depleted, .cargo_full, .bomb_launcher_empty => &MODULE,
+        .asteroid_depleted, .cargo_full, .out_of_charges => &MODULE,
         .crystal_broke => &CRYSTAL,
         .attacked_by_player, .energy_neutralized, .warp_scrambled, .warp_disrupted => &ATTACKER,
         .ecm_jammed => &JAMMER,
@@ -189,7 +189,7 @@ pub fn altState(notification_type: Kind) ?State {
         .auto_minimize_toggle => .off,
         .group_membership => .removed,
         .cycle_exclusion => .included,
-        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .bomb_launcher_empty, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .profile_switch, .saved_position_move, .generic => null,
+        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .profile_switch, .saved_position_move, .generic => null,
     };
 }
 
@@ -224,7 +224,7 @@ pub fn sample(notification_type: Kind) Notification {
         .fleet_follow, .fleet_regroup => .{ .notification_type = notification_type, .source = "Fleet Commander" },
         .mining_compression => .{ .notification_type = notification_type, .source = "Veldspar", .target = "10 Compressed Veldspar" },
         .asteroid_depleted, .cargo_full => .{ .notification_type = notification_type, .source = "Miner II" },
-        .bomb_launcher_empty => .{ .notification_type = notification_type, .source = "Bomb Launcher II" },
+        .out_of_charges => .{ .notification_type = notification_type, .source = "Torpedo Launcher II" },
         .crystal_broke => .{ .notification_type = notification_type, .source = "Modulated Strip Miner II", .target = "Veldspar Mining Crystal II" },
         .attacked_by_player, .energy_neutralized, .warp_scrambled, .warp_disrupted => .{ .notification_type = notification_type, .source = "Hostile Pilot" },
         .ecm_jammed => .{ .notification_type = notification_type, .source = "Hostile Pilot", .target = "Magnetometric ECM II" },
@@ -283,7 +283,7 @@ pub fn defaultText(notification: Notification, buffer: []u8) []const u8 {
         .observatory_decloak => "Observatory Decloak",
         .cloak_failed => "Can't cloak",
         .crystal_broke => "Crystal broke",
-        .bomb_launcher_empty => "Bomb Launcher Empty",
+        .out_of_charges => withField(buffer, "{s} empty", notification.source, "Out of charges"),
         .self_destruct => if (notification.state == .aborted) "Self-Destruct Aborted" else "Self-Destruct",
         .docking => "Docking",
         .autopilot_reached => "Waypoint reached",

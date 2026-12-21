@@ -245,8 +245,8 @@ pub const CRYSTALS_BROKEN = [_]Pattern{
     .{ .literals = &.{ "", "自动关闭，因为它所装配到的", "被摧毁。" }, .slots = &.{ .source, .target } },
 };
 
-/// A launcher out of charges; source is the launcher.
-pub const LAUNCHERS_EMPTY = [_]Pattern{
+/// A module out of charges; source is the module.
+pub const MODULES_OUT_OF_CHARGES = [_]Pattern{
     .{ .literals = &.{ "", " ist die Munition ausgegangen" }, .slots = &.{.source} },
     .{ .literals = &.{ "", " se ha quedado sin cargas." }, .slots = &.{.source} },
     .{ .literals = &.{ "", " est à court de charges" }, .slots = &.{.source} },

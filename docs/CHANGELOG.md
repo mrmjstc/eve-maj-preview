@@ -43,6 +43,7 @@
 - Check for Updates off by default
 - Character portraits off by default, with a Show Character Portraits switch in General
 - Turning off Auto-Register Protocol Handler removes the handler
+- Bomb Launcher Empty alert is now Out of Charges, for any module that runs out: torpedoes, cap boosters, probes
 
 ### Fixed
 - Taking Damage alert works without a DPS display on

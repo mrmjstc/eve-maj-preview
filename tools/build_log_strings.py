@@ -48,7 +48,7 @@ PATTERNS = [
     ("PROXIMITY_DECLOAKS", "A cloak dropped by something nearby; source is what.", [581396, 581419], {"proximityTypeID.name": "source"}),
     ("CLOAK_FAILURES", "A cloak that can't activate this close to something.", [260140], {}),
     ("CRYSTALS_BROKEN", "A module stopping as its crystal breaks; source is the module, target the crystal.", [259420, 259684], {"module.name": "source", "type.name": "target"}),
-    ("LAUNCHERS_EMPTY", "A launcher out of charges; source is the launcher.", [259200], {"launcher": "source"}),
+    ("MODULES_OUT_OF_CHARGES", "A module out of charges; source is the module.", [259200], {"launcher": "source"}),
     ("SELF_DESTRUCTS", "Your own ship's self-destruct starting.", [257708], {}),
     ("SELF_DESTRUCT_ABORTS", "Your own ship's self-destruct aborted.", [258024], {}),
     ("DOCKING_REFUSALS", "An action refused while docking.", [258735], {}),
