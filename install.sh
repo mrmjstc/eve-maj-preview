@@ -23,15 +23,42 @@ fail() {
     exit 1
 }
 
+show_banner() {
+    cat <<'EOF'
+          =+++++++++++++++=
+       ==+=+++++++++++++++=+==
+      =+%@@@@@@@@@@@@@@@@@@@%+=
+   --==================#@@@@@==
+ -==#@@@@@@@@@@@@@@@@@#==%@@@==
+ -=@@@@@@@@@@@@@@@@@@@@@=-@@@==
+ -=@@#===#@@@@@@@#===*@@==@@@==
+ -=@@*=====@@@@@=====*@@==@@@==
+ -=@@*=======@=======*@@==@@@==
+ -=@@*===@-=====-@===*@@==@@@==
+ -=@@*===@@@===@@@===*@@==@@@==
+ -=@@*===@@@@@@@@@===*@@==@@@+=
+ -=@@*===@@@@@@@@@===*@@==@#+=+
+ -=@@@===@@@@@@@@@===@@@=====
+ -=%@@@@@@@@@@@@@@@@@@@%=-
+  -=====================-
+     ================-
+EOF
+    say ""
+    say "$APP_NAME"
+    say ""
+}
+
 usage() {
     cat <<EOF
 Installs $APP_NAME for the current user, asking where and what to add.
 Options, given after "sh -s --" when piping this to sh:
-  --yes          don't ask; use the defaults and any options given here
-  --dir FOLDER   install into FOLDER (default: an existing install, else $data_home/$APP_ID)
-  --no-menu      don't add $APP_NAME to the application menu
-  --no-command   don't link the $APP_ID command into $bin_dir
-  --launch       open $APP_NAME once it's installed (asked about unless --yes)
+  --yes             don't ask; use the defaults and any options given here
+  --dir FOLDER      install into FOLDER (default: an existing install, else $data_home/$APP_ID)
+  --no-menu         don't add $APP_NAME to the application menu
+  --no-command      don't link the $APP_ID command into $bin_dir
+  --launch          open $APP_NAME once it's installed (asked about unless --yes)
+  --check-updates   check for updates at startup (asked on a fresh install unless --yes)
+  --auto-update     install updates automatically, which also checks for them
 EOF
 }
 
@@ -145,6 +172,8 @@ main() {
     adds_menu_entry=true
     adds_command=true
     launches=ask
+    checks_updates=false
+    auto_updates=false
     while [ $# -gt 0 ]; do
         case $1 in
             --yes | -y) assumes_yes=true; shift ;;
@@ -159,10 +188,15 @@ main() {
             --no-menu) adds_menu_entry=false; shift ;;
             --no-command) adds_command=false; shift ;;
             --launch) launches=yes; shift ;;
+            --check-updates) checks_updates=true; shift ;;
+            --auto-update) auto_updates=true; shift ;;
             -h | --help) usage; exit 0 ;;
             *) usage >&2; fail "Unknown option '$1'." ;;
         esac
     done
+    if [ -t 1 ]; then
+        show_banner
+    fi
 
     if [ "$(id -u)" -eq 0 ]; then
         fail "Run this as yourself, without sudo: $APP_NAME installs for one user and needs no root."
@@ -270,12 +304,21 @@ main() {
     if [ -z "$installer" ]; then
         fail "The download has no install.sh, so nothing was installed."
     fi
-    set -- --dir "$install_dir"
+    set -- --dir "$install_dir" --no-banner
     if [ "$adds_menu_entry" = false ]; then
         set -- "$@" --no-menu
     fi
     if [ "$adds_command" = false ]; then
         set -- "$@" --no-command
+    fi
+    if [ "$assumes_yes" = true ]; then
+        set -- "$@" --yes
+    fi
+    if [ "$checks_updates" = true ]; then
+        set -- "$@" --check-updates
+    fi
+    if [ "$auto_updates" = true ]; then
+        set -- "$@" --auto-update
     fi
     sh "$installer" "$@"
 
