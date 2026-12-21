@@ -56,10 +56,10 @@ pub const Kept = struct {
     last_text_field: std.EnumArray(notification.Kind, TextField) = .initFill(.custom_text),
 };
 
-/// A notification type's own settings, by its index in notification.Kind.
-pub fn typeRef(window: *Window, index: usize) TypeRef {
+/// A notification type's own settings; its `index`, for keys and the sound picker, is the type's tag.
+pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
     const configs = &window.session.profile().target.notifications.type_configs;
-    return .{ .session = window.session, .doc = .profile, .target = &configs.map.values[index], .layout = .none, .index = index };
+    return .{ .session = window.session, .doc = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
@@ -134,7 +134,7 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
     const response = try widgets.openRosterRow(context, row);
     const shown = typeShortLabel(notification_type);
     try context.ui().setAccessibilityName(response.id, shown);
-    const ref = typeRef(window, index);
+    const ref = typeRef(window, notification_type);
     try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (ref.get("enabled")) &style.event_dot_on else &style.event_dot_off });
     try context.e(Text{
         .selectable = false,
@@ -149,7 +149,7 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
 }
 
 fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notification.Kind) !void {
-    const ref = typeRef(window, @backingInt(notification_type));
+    const ref = typeRef(window, notification_type);
     const stack = try window.widgets.openScrollPane(context, .str("knots.events.detail"), style.subsection_scroll);
     const event = try window.widgets.openSubsection(context, .str("knots.events.event"), englishLabel(notification_type), "");
     var is_enabled: bool = ref.get("enabled");

@@ -139,7 +139,7 @@ fn parseQuestionEvent(message: []const u8) ?Notification {
     const trimmed = std.mem.trim(u8, message, " \t\r\n");
 
     // "<a href...>NAME</a> wants you to join their fleet, do you accept?"
-    if (std.mem.find(u8, trimmed, "wants you to join their fleet")) |_| {
+    if (std.mem.find(u8, trimmed, "wants you to join their fleet") != null) {
         return .{ .notification_type = .fleet_invite, .source = textBefore(trimmed, " wants you to join their fleet") };
     }
 
