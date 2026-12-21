@@ -84,9 +84,9 @@ pub const PanelWindow = struct {
         const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return error.CreateWindowFailed;
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
-        screen_capture.follow(hwnd);
         // A layered window doesn't show until this is called.
         if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, 255, win32.LWA_ALPHA))) return error.SetOpacityFailed;
+        screen_capture.follow(hwnd);
 
         const dark_mode: win32.DWORD = 1;
         _ = win32.DwmSetWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, @sizeOf(win32.DWORD));

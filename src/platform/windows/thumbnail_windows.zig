@@ -43,9 +43,11 @@ pub const Pair = struct {
         const picture = try createLayered(instance, WINDOW_CLASS_NAME, title, options);
         errdefer _ = win32.DestroyWindow(picture);
         if (!win32.toBool(win32.SetLayeredWindowAttributes(picture, 0, options.opacity, win32.LWA_ALPHA))) return error.SetLayeredWindowAttributesFailed;
+        screen_capture.follow(picture);
         // Its own error name, since the error is the log's only clue to which window failed.
         const overlay = createLayered(instance, TEXT_WINDOW_CLASS_NAME, title, options) catch return error.CreateTextWindowFailed;
         errdefer _ = win32.DestroyWindow(overlay);
+        screen_capture.follow(overlay);
 
         if (options.source) |source| {
             if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, handles.hwndOf(source)))) return error.SetPropFailed;
@@ -313,7 +315,7 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {
     // On both windows, since the topmost overlay is the one that gets mouse messages.
     const click_through_style: win32.DWORD = if (options.is_click_through) win32.WS_EX_TRANSPARENT else 0;
-    const hwnd = win32.CreateWindowExA(
+    return win32.CreateWindowExA(
         win32.WS_EX_LAYERED | win32.WS_EX_TOPMOST | win32.WS_EX_TOOLWINDOW | win32.WS_EX_NOACTIVATE | click_through_style,
         class_name,
         title.ptr,
@@ -326,7 +328,5 @@ fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:
         null,
         instance,
         null,
-    ) orelse return error.CreateWindowFailed;
-    screen_capture.follow(hwnd);
-    return hwnd;
+    ) orelse error.CreateWindowFailed;
 }

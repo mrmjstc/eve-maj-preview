@@ -31,7 +31,19 @@ fn applyToWindow(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL
 
 fn apply(hwnd: win32.HWND) void {
     const affinity = if (g_is_hidden) win32.WDA_EXCLUDEFROMCAPTURE else win32.WDA_NONE;
-    if (win32.SetWindowDisplayAffinity(hwnd, affinity) != 0 or g_has_warned) return;
+    if (win32.SetWindowDisplayAffinity(hwnd, affinity) != 0) return;
+    const error_code = win32.GetLastError();
+    if (applyUnlayered(hwnd, affinity) or g_has_warned) return;
     g_has_warned = true;
-    slog.warn("Failed to hide a window from screen capture, which needs Windows 10 version 2004 or later: error {d}", .{win32.GetLastError()});
+    slog.warn("Failed to hide a window from screen capture, which needs Windows 10 version 2004 or later: error {d}", .{error_code});
+}
+
+/// For a window drawn by UpdateLayeredWindow, which Windows 10 refuses until its layered style drops for a moment.
+fn applyUnlayered(hwnd: win32.HWND, affinity: win32.DWORD) bool {
+    const ex_style = win32.GetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE);
+    if (ex_style & win32.WS_EX_LAYERED == 0) return false;
+    _ = win32.SetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE, ex_style & ~@as(isize, win32.WS_EX_LAYERED));
+    const is_applied = win32.SetWindowDisplayAffinity(hwnd, affinity) != 0;
+    _ = win32.SetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE, ex_style);
+    return is_applied;
 }
