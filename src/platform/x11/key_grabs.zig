@@ -129,6 +129,23 @@ pub const KeyGrabs = struct {
         return .{ .vk_code = vk_code, .modifiers = modifiersOf(event.xkey.state), .is_repeat = self.held[keycode], .is_modifier = false };
     }
 
+    pub fn isAnyHeld(self: *const KeyGrabs) bool {
+        return std.mem.findScalar(bool, &self.held, true) != null;
+    }
+
+    /// Forgets the held keys the X server says are up, as XWayland sends a key's release to the window its press focused; whether any is still held.
+    pub fn forgetReleased(self: *KeyGrabs, connection: *const Connection) bool {
+        var keymap: [32]u8 = undefined;
+        _ = xlib.XQueryKeymap(connection.display, &keymap);
+        var is_any_held = false;
+        for (&self.held, 0..) |*is_held, keycode| {
+            if (!is_held.*) continue;
+            is_held.* = keymap[keycode / 8] & (@as(u8, 1) << @intCast(keycode % 8)) != 0;
+            is_any_held = is_any_held or is_held.*;
+        }
+        return is_any_held;
+    }
+
     fn holds(self: *const KeyGrabs, input: Input) bool {
         for (self.grabs.items) |entry| {
             if (std.meta.eql(entry.input, input)) return true;

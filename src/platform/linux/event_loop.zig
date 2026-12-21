@@ -6,7 +6,7 @@ const mailbox_mod = @import("../mailbox.zig");
 const Delivery = mailbox_mod.Delivery;
 
 /// Enough for the app's own timers.
-pub const MAX_TIMERS = 8;
+pub const MAX_TIMERS = 16;
 /// The X server's connection, the session bus and the configuration window's two.
 const MAX_WATCHED = 4;
 /// Posts read from the pipe at once.

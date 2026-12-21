@@ -51,6 +51,7 @@
 - ECM Jammed alert also fires when a burst jammer breaks your locks
 
 ### Fixed
+- Linux on Wayland: a hotkey switches on every press, not every second one
 - Taking Damage alert works without a DPS display on
 - Live thumbnails come back on their own after Windows restarts DWM, as a graphics driver reset does, instead of staying black
 - Thumbnails, their borders and drag ghost outlines are the right size on monitors with different display scaling

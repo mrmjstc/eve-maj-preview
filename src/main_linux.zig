@@ -314,6 +314,7 @@ fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
 
 fn deliver(app: *App, delivery: Delivery) void {
     if (delivery == .posted) app.wake();
+    if (hotkeys_x11.handleTimer(delivery)) return;
     if (panel_window.handleTimer(delivery)) return;
     if (dialog_window.handleTimer(delivery)) return;
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);

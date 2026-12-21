@@ -11,9 +11,15 @@ const press_rules = @import("press_rules.zig");
 const events = @import("../events.zig");
 const log = @import("../log.zig");
 
+const Delivery = mailbox_mod.Delivery;
 const Mailbox = mailbox_mod.Mailbox;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
+
+/// Above events.Timer's IDs and below the panels', so the main loop can tell it apart.
+const RELEASE_CHECK_TIMER_ID: usize = 1 << 16;
+/// Far shorter than the gap between a key's release and its next press.
+const RELEASE_CHECK_INTERVAL_MS = 10;
 
 // The grabs are withdrawn while hotkeys need EVE in front and it isn't, as nothing filters an X grab's presses before they're taken.
 pub const FocusSync = struct {
@@ -36,6 +42,8 @@ const Grabber = struct {
     is_withdrawn: bool = false,
     /// The binding still grabbed while withdrawn, so suspend can be undone outside EVE.
     exempt_id: ?c_int = null,
+    /// Whether RELEASE_CHECK_TIMER_ID runs, which it does while a grabbed key is held.
+    is_checking_releases: bool = false,
 
     fn register(self: *Grabber, mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
         const allocator = self.allocator orelse return error.MissingAllocator;
@@ -87,9 +95,27 @@ const Grabber = struct {
         if (press.is_modifier) {
             if (connection_mod.current()) |connection| key_grabs.passOnKeyboard(connection);
         }
-        const id = press_rules.bindingFor(&self.bindings, press.vk_code, press.modifiers, self.requires_exact_modifiers) orelse return;
         const mailbox = self.mailbox orelse return;
+        if (!self.is_checking_releases and self.grabs.isAnyHeld()) self.startReleaseCheck(mailbox);
+        const id = press_rules.bindingFor(&self.bindings, press.vk_code, press.modifiers, self.requires_exact_modifiers) orelse return;
         events.AppEvent.post(.{ .hotkey = .{ .id = id, .is_repeat = press.is_repeat } }, mailbox) catch |err| slog.warn("Failed to post hotkey {d}: {}", .{ id, err });
+    }
+
+    // A release that never arrives would leave the key held, so its next press would read as a repeat.
+    fn startReleaseCheck(self: *Grabber, mailbox: Mailbox) void {
+        mailbox.startTimer(RELEASE_CHECK_TIMER_ID, RELEASE_CHECK_INTERVAL_MS) catch |err| {
+            slog.warn("Failed to start checking for a hotkey's release, so its next press may be ignored as a repeat: {}", .{err});
+            return;
+        };
+        self.is_checking_releases = true;
+    }
+
+    fn checkReleases(self: *Grabber) void {
+        if (connection_mod.current()) |connection| {
+            if (self.grabs.forgetReleased(connection)) return;
+        }
+        if (self.mailbox) |mailbox| mailbox.stopTimer(RELEASE_CHECK_TIMER_ID);
+        self.is_checking_releases = false;
     }
 
     /// While `is_withdrawn`, every binding but `exempt_id`'s is let go, so its keys reach the app in front.
@@ -177,6 +203,16 @@ pub fn lastPassedPressMs() u32 {
 /// Posts a grabbed key's or button's press as its hotkey; the main loop hands it every X event.
 pub fn handleEvent(event: *const xlib.XEvent) void {
     g_grabber.handleEvent(event);
+}
+
+/// Whether `delivery` was the grabs' own timer.
+pub fn handleTimer(delivery: Delivery) bool {
+    switch (delivery) {
+        .timer => |id| if (id != RELEASE_CHECK_TIMER_ID) return false,
+        .posted => return false,
+    }
+    g_grabber.checkReleases();
+    return true;
 }
 
 /// Whether the window in front is one of `windows`.
