@@ -2,7 +2,7 @@
 
 EVE-Maj Preview collects no personal data. It has no telemetry, no analytics, no accounts and no ads.
 
-Your settings, profiles and logs stay on your PC, in the app's folder. The app reads EVE's game and chat logs on your PC and never sends them anywhere.
+Your settings, profiles and logs stay on your PC: in the app's folder on Windows, and in ~/.config/eve-maj-preview on Linux. The app reads EVE's game and chat logs on your PC and never sends them anywhere.
 
 The app goes online only for the features below. Every request carries your IP address, as any web request does, and the name "EVE-Maj-Preview".
 

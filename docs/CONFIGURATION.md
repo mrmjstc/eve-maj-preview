@@ -24,7 +24,7 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
 | `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
-| `data\installer_settings.json` | The Windows installer's Check for Updates and Auto-Update choices, written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
+| `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
 | `logs\eve-maj.log`, `eve-maj.log.old` | Log, and the previous one. |
 | `logs\eve-maj-crash.dmp` | Minidump from the last crash. |

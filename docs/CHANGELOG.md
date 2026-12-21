@@ -5,7 +5,7 @@
 ### Added
 - Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
 - Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
-- Linux version, with a per-user install script or a one-line curl install that asks where to put it
+- Linux version, with a per-user install script or a one-line curl install that asks where to put it, and names any packages still needed
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
 - Hotkey groups: Same System First Cycling, cycling one system's characters before the next
 - Simple settings mode, switched at the sidebar's foot or on the Overview: just the basics of display, characters, hotkey groups and general preferences, with other features off
@@ -14,8 +14,8 @@
 - Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
 - Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
 - Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
-- Privacy policy, shown by the Windows installer and included with the app
-- Windows installer: Check for Updates and Auto-Update choices on a fresh install
+- Privacy policy, shown by the installers and included with the app
+- Installers: Check for Updates and Auto-Update choices on a fresh install
 - Map Panel: Show Past Borders, up to 5 jumps of neighboring regions' systems beside their gates, under their region's name
 - Map Panel: Shift+click a gate out of the map to show 5 jumps past that border, remembered per gate
 - Previous Client hotkey, switching back to the client you were in before
