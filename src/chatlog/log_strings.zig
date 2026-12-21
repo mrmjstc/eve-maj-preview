@@ -256,6 +256,67 @@ pub const MODULES_OUT_OF_CHARGES = [_]Pattern{
     .{ .literals = &.{ "", "已没有弹药可用" }, .slots = &.{.source} },
 };
 
+/// Too little capacitor for a module or a jump; source is the module.
+pub const CAPACITOR_SHORTFALLS = [_]Pattern{
+    .{ .literals = &.{ "", " benötigt ", " Ladeeinheiten. Der Energiespeicher hat aber nur ", " Einheiten." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "Esto (", ") requiere ", " unidades de carga. El condensador solo tiene ", " unidades." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", " nécessite ", " unités de charges. Le capaciteur ne dispose que de ", " unités." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", " には ", " ユニットのチャージが必要です。キャパシタ許容は ", " ユニットしかありません。" }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", "은(는) 캐패시터 사용량 ", " 유닛을 필요로 합니다. 현재 캐패시터 용량은 ", " 유닛입니다." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "Для ", " требуется ", " ", " заряда. Текущий заряд конденсатора составляет всего ", " ", "." }, .slots = &.{ .source, .other, .other, .other, .other } },
+    .{ .literals = &.{ "", "需要", "单位电荷。电容器只有", "单位。" }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "Der Sprung benötigt ", " Energieeinheiten. Der Energiespeicher hat aber nur ", " Einheiten" }, .slots = &.{ .other, .other } },
+    .{ .literals = &.{ "Para saltar, hacen falta ", " unidades de carga. El condensador solo tiene ", " unidades." }, .slots = &.{ .other, .other } },
+    .{ .literals = &.{ "Un saut nécessite ", " unités de charges. Le capaciteur ne dispose que de ", " unités." }, .slots = &.{ .other, .other } },
+    .{ .literals = &.{ "ジャンプには ", " ユニットのチャージが必要です。キャパシタ許容は ", " ユニットしかありません。" }, .slots = &.{ .other, .other } },
+    .{ .literals = &.{ "점프는 캐패시터 용량 ", " 유닛을 필요로 합니다. 캐패시터는 현재 ", " 유닛만 가지고 있습니다." }, .slots = &.{ .other, .other } },
+    .{ .literals = &.{ "Для прыжка требуется ", " ", " заряда. Текущий заряд конденсатора составляет всего ", " ", "." }, .slots = &.{ .other, .other, .other, .other } },
+    .{ .literals = &.{ "跳跃需要", "单位电荷，而电容器只有", "单位。" }, .slots = &.{ .other, .other } },
+};
+
+/// An Ansiblex gate with too little capacitor of its own to jump you.
+pub const ANSIBLEX_SHORTFALLS = [_]Pattern{
+    .{ .literals = &.{ "Dieses Ansiblex-Tor verfügt nicht über genügend verbleibende Energiespeicherladung (", " GJ) für einen Sprung. Sie können es erneut versuchen, sobald es ausreichend aufgeladen ist." }, .slots = &.{.other} },
+    .{ .literals = &.{ "A este portal Ansiblex no le queda suficiente carga de condensador (", " GJ) para que puedas saltar." }, .slots = &.{.other} },
+    .{ .literals = &.{ "Ce portail Ansiblex n'a plus assez de charge de capaciteur (", " GJ) pour vous permettre de sauter. Vous pourrez réessayer une fois qu'il se sera suffisamment rechargé." }, .slots = &.{.other} },
+    .{ .literals = &.{ "このアンシブレックスゲートには、ジャンプに必要なキャパシタチャージが不足しています（必要：", " GJ）。" }, .slots = &.{.other} },
+    .{ .literals = &.{ "이 안시블렉스 게이트는 점프하는 데 필요한 캐패시터 충전량(", " GJ)이 부족합니다." }, .slots = &.{.other} },
+    .{ .literals = &.{ "У этого гипермоста «Ансиблекс» недостаточно заряда накопителя (", " ГДж) для вашего прыжка. Повторите попытку, когда мост достаточно зарядятся." }, .slots = &.{.other} },
+    .{ .literals = &.{ "这个安塞波星门的剩余电容电量不足（", " GJ），你无法进行跳跃。请等待其充分充能后再重试。" }, .slots = &.{.other} },
+};
+
+/// Too little fuel for a module or a jump; source is the module, target the fuel.
+pub const FUEL_SHORTAGES = [_]Pattern{
+    .{ .literals = &.{ "", " erfordert, dass Ihr Schiff mit ", " beladen ist, um diese Funktion auszuführen. Eine gründliche Untersuchung Ihres Schiffes hat bedauerlicherweise ergeben, dass sich nicht genügend Treibstoff in einem einzigen Stapel an Bord befindet." }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", " necesita tu nave para repostar ", " y realizar esta función. Por desgracia, una búsqueda exhaustiva de tu nave no ha podido localizar suficiente combustible en una sola pila." }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", " nécessite que votre vaisseau soit chargé de ", " pour réaliser cette fonction. Malheureusement, une recherche approfondie de votre vaisseau n'a pas permis de trouver assez de ce carburant disposé en une seule pile." }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", " でこの機能を実行するには、船に ", " がロードされている必要があります。船体を徹底的に調べましたが、残念ながら1つのスタックの燃料が十分にありません。" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", "의 기능 수행을 위해서는 함선이 ", "을(를) 가지고 있어야 합니다. 불행히도, 함선 내 필요한 연료량이 단일 스택으로 존재하지 않습니다." }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Для использования функции ", " в ваш корабль необходимо загрузить ", ". К сожалению, после тщательного поиска на вашем корабле не было обнаружено достаточно топлива в единой стопке." }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", "要求货柜舱内必须有", "才能进行此操作，可惜货柜舱内目前并没有足够的此类(成堆的)燃料。" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Dieses Sprungziel benötigt ", " ", " ", ", aber Sie haben nur ", " in Ihrem Frachtraum." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Este destino de salto requiere ", " ", " de ", ", pero solo hay ", " en la bodega." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Cette destination de saut nécessite ", " ", " de l'élément suivant : ", ", mais vous n'en avez que ", " dans votre soute de chargement." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "このジャンプ目的地には ", " ユニットの ", " が必要ですが、船のカーゴホールドには ", " しかありません。" }, .slots = &.{ .other, .target, .other } },
+    .{ .literals = &.{ "해당 점프 목적지는 ", " ", " 유닛을 필요로 하지만, 당신의 화물실에는 ", " 유닛밖에 없습니다." }, .slots = &.{ .target, .other, .other } },
+    .{ .literals = &.{ "Для этого прыжка требуется ", " ", " ", ", а в грузовом отсеке вашего корабля есть всего лишь ", " ед." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "此跳跃目的地要求", "个", "的", "，但是你的货柜舱中只有", "。" }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Dieses Sprungziel benötigt ", " ", " von ", ", aber das Wartungsschiff hat nur ", " in seinem Frachtraum." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Este destino de salto requiere ", " ", " de ", ", pero la nave en servicio solo tiene ", " en la bodega." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Cette destination de saut nécessite ", " ", " de l'élément suivant : ", ", mais le vaisseau de ravitaillement n'en a que ", " dans sa soute de chargement." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "このジャンプ目的地には ", " ユニットの ", " が必要ですが、サービス船のカーゴホールドには ", " しかありません。" }, .slots = &.{ .other, .target, .other } },
+    .{ .literals = &.{ "해당 점프 목적지는 ", " ", " 유닛을 필요로 하지만, 함선의 화물실에는 ", " 유닛밖에 없습니다." }, .slots = &.{ .target, .other, .other } },
+    .{ .literals = &.{ "Для этого прыжка требуется ", " ", " ", ", а в грузовом отсеке исходного корабля есть всего лишь ", " ед." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "此跳跃目的地要求", "个", "的", "，但是服务飞船货柜舱中只有", "。" }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Dieses Sprungziel benötigt ", " ", " von ", ", aber die Sprungbrücke hat nur ", " in ihrem Frachtraum." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Este destino de salto requiere ", " ", " de ", ", pero el puente de salto solo tiene ", " en la bodega." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "Cette destination de saut nécessite ", " ", " de l'élément suivant : ", ", mais le pont hyperspatial n'en a que ", " dans sa soute de chargement." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "このジャンプ先へは ", " が ", " 個必要ですが、ジャンプブリッジのカーゴホールドには、", " 個しかありません。" }, .slots = &.{ .target, .other, .other } },
+    .{ .literals = &.{ "해당 점프 목적지는 ", " ", " 유닛을 필요로 하지만, 점프 브릿지의 화물실에는 ", " 유닛밖에 없습니다." }, .slots = &.{ .target, .other, .other } },
+    .{ .literals = &.{ "Для этого прыжка требуется ", " ", " ", ", а в грузовом отсеке гипермоста есть всего лишь ", " ед." }, .slots = &.{ .other, .other, .target, .other } },
+    .{ .literals = &.{ "此跳跃目的地要求", "的", "，但是跳跃桥接的货柜舱里只有", "。" }, .slots = &.{ .other, .target, .other } },
+};
+
 /// Your own ship's self-destruct starting.
 pub const SELF_DESTRUCTS = [_]Pattern{
     .{ .literals = &.{ "", " wird sich in ", " selbst zerstören" }, .slots = &.{ .other, .other } },
@@ -322,6 +383,17 @@ pub const JUMP_RANGES = [_]Pattern{
     .{ .literals = &.{ "점프하려면 스타게이트로부터 ", "미터 안까지 들어와주십시오." }, .slots = &.{.other} },
     .{ .literals = &.{ "Для прыжка через звездные врата вы должны находиться от них в пределах ", " м." }, .slots = &.{.other} },
     .{ .literals = &.{ "请到达距星门", "米范围内以便跳跃。" }, .slots = &.{.other} },
+};
+
+/// A warp refused as something lies across its path; source is what.
+pub const WARP_PATH_BUBBLES = [_]Pattern{
+    .{ .literals = &.{ "Sie können nicht in den Warpmodus eintreten, da sich ", " auf Ihrer Warproute befindet." }, .slots = &.{.source} },
+    .{ .literals = &.{ "No puedes warpear porque ", " se cruza con la ruta de warp." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Vous ne pouvez pas passer en warp. En effet, le trajet de votre warp est coupé par cet objet : ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "ワープ経路上に ", " があるため、ワープできません。" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "이(가) 워프 경로와 교차하고 있기 때문에 워프할 수 없습니다." }, .slots = &.{.source} },
+    .{ .literals = &.{ "Вы не можете перевести корабль в варп-режим, так как на расчетной траектории располагается ", "." }, .slots = &.{.source} },
+    .{ .literals = &.{ "由于", "正在截断你的跃迁路径，你无法进入跃迁。" }, .slots = &.{.source} },
 };
 
 /// Held in a warp disruption zone; source is what holds you.
@@ -395,6 +467,28 @@ pub const JAMS = [_]Pattern{
     .{ .literals = &.{ "재밍당함  -  ", " - ", "" }, .slots = &.{ .source, .target } },
     .{ .literals = &.{ "Вы под действием помех сопровождению целей от ", " - ", "" }, .slots = &.{ .source, .target } },
     .{ .literals = &.{ "", "的", "正在干扰你" }, .slots = &.{ .source, .target } },
+};
+
+/// A burst jammer breaking your locks; source is who, target the module.
+pub const TARGET_LOCKS_BROKEN = [_]Pattern{
+    .{ .literals = &.{ "Your Zielaufschaltung unterbrochen von ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Tu fijación de objetivos se ha roto debido a ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Vos cibles verrouillées sont cassées by ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "あなたの ターゲットロックが解かれました 発信源: ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", "에 의해      당신의 타겟팅이 해제됨 - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Ваше сопровождение целей прервано ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", "的", "令你的目标锁定丢失" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Your Zielaufschaltung unterbrochen by ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Tu fijación de objetivos se ha roto debido a ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Vos cibles verrouillées sont cassées by ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "あなたの ターゲットロックが解かれました 対象: ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "", "에 의해 당신의 타겟팅이 해제됨" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Ваше сопровождение целей прервано ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "你的 目标锁定丢失 于 ", "" }, .slots = &.{.source} },
+    .{ .literals = &.{ "Ihre Zielaufschaltung wurde unterbrochen von ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "Le verrouillage de vos cibles a été enrayé par un ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "あなたの ターゲットロックが解かれました 対象: ", " - ", "" }, .slots = &.{ .source, .target } },
+    .{ .literals = &.{ "", "에 의해 당신의 타겟팅이 해제됨  - ", "" }, .slots = &.{ .source, .target } },
 };
 
 /// An invite to a conversation; source is who sent it.

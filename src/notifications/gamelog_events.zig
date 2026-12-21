@@ -35,6 +35,7 @@ const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .autopilot_approaching, .patterns = &log_strings.AUTOPILOT_APPROACHES },
     .{ .kind = .jump_range, .patterns = &log_strings.JUMP_RANGES },
     .{ .kind = .warp_bubble, .patterns = &log_strings.WARP_BUBBLES },
+    .{ .kind = .warp_path_bubble, .patterns = &log_strings.WARP_PATH_BUBBLES },
     .{ .kind = .aggression_cant_jump, .patterns = &log_strings.AGGRESSION_JUMPS },
     .{ .kind = .cloaked_cant_warp, .patterns = &log_strings.CLOAKED_WARPS },
 };
@@ -44,6 +45,14 @@ const LOCALIZED_COMBAT = [_]LocalizedEvent{
     .{ .kind = .warp_scrambled, .patterns = &log_strings.WARP_SCRAMBLES },
     .{ .kind = .warp_disrupted, .patterns = &log_strings.WARP_DISRUPTIONS },
     .{ .kind = .ecm_jammed, .patterns = &log_strings.JAMS },
+    .{ .kind = .ecm_jammed, .patterns = &log_strings.TARGET_LOCKS_BROKEN },
+};
+
+/// Too little capacitor or fuel, read from notify and info lines alike.
+const LOCALIZED_SHORTAGES = [_]LocalizedEvent{
+    .{ .kind = .capacitor_empty, .patterns = &log_strings.CAPACITOR_SHORTFALLS },
+    .{ .kind = .ansiblex_low_capacitor, .patterns = &log_strings.ANSIBLEX_SHORTFALLS },
+    .{ .kind = .fuel_missing, .patterns = &log_strings.FUEL_SHORTAGES },
 };
 
 /// The same for untyped lines.
@@ -75,6 +84,8 @@ pub fn classify(event_text: []const u8) ?Notification {
         return parseNoneEvent(remaining["(None)".len..]);
     } else if (std.mem.startsWith(u8, remaining, "(combat)")) {
         return parseCombatEvent(remaining["(combat)".len..]);
+    } else if (std.mem.startsWith(u8, remaining, "(info)")) {
+        return shortageEvent(std.mem.trim(u8, remaining["(info)".len..], " \t\r\n"));
     } else if (std.mem.startsWith(u8, remaining, "(hint)")) {
         return null;
     }
@@ -89,6 +100,11 @@ fn textBefore(text: []const u8, suffix: []const u8) ?[]const u8 {
 
 fn textAfter(text: []const u8, prefix: []const u8) ?[]const u8 {
     const start = std.mem.find(u8, text, prefix) orelse return null;
+    return nonEmpty(text[start + prefix.len ..]);
+}
+
+fn textAfterLast(text: []const u8, prefix: []const u8) ?[]const u8 {
+    const start = std.mem.findLast(u8, text, prefix) orelse return null;
     return nonEmpty(text[start + prefix.len ..]);
 }
 
@@ -231,6 +247,11 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .warp_bubble, .source = textBetween(trimmed, "meters from ", " to warp") };
     }
 
+    // "You cannot enter warp because Warp Disrupt Probe is intersecting your warp path."
+    if (std.mem.find(u8, trimmed, " is intersecting your warp path") != null) {
+        return .{ .notification_type = .warp_path_bubble, .source = textBetween(trimmed, "because ", " is intersecting") };
+    }
+
     // "The stargate denies you permission to jump for the moment due to your recent acts of aggression."
     if (std.mem.find(u8, trimmed, "recent acts of aggression") != null) {
         return .{ .notification_type = .aggression_cant_jump };
@@ -245,7 +266,38 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
         return .{ .notification_type = .conduit_jump };
     }
 
-    return localizedEvent(&LOCALIZED_NOTIFICATIONS, trimmed);
+    return shortageEvent(trimmed) orelse localizedEvent(&LOCALIZED_NOTIFICATIONS, trimmed);
+}
+
+/// Too little capacitor or fuel, which the game logs as a notify line, or as an info line when the message has a title.
+fn shortageEvent(message: []const u8) ?Notification {
+    // "Large Shield Booster II requires 120.0 units of charge. The capacitor has only 40.0 units."
+    if (std.mem.find(u8, message, " units of charge. The capacitor has only ") != null) {
+        // A jump drive's wording names no module: "Jumping requires 2000.0 units of charge..."
+        const module = if (std.mem.startsWith(u8, message, "Jumping ")) null else textBefore(message, " requires ");
+        return .{ .notification_type = .capacitor_empty, .source = module };
+    }
+
+    // "This Ansiblex gate does not have enough capacitor charge remaining (1500 GJ) for you to jump."
+    if (std.mem.find(u8, message, "Ansiblex gate does not have enough capacitor charge remaining") != null) {
+        return .{ .notification_type = .ansiblex_low_capacitor };
+    }
+
+    // "Capital Industrial Core II requires your ship to be loaded with Heavy Water in order to perform this function..."
+    if (std.mem.find(u8, message, " requires your ship to be loaded with ") != null) {
+        return .{
+            .notification_type = .fuel_missing,
+            .source = textBefore(message, " requires your ship"),
+            .target = textBetween(message, "loaded with ", " in order to"),
+        };
+    }
+
+    // "This jump destination requires 500 units of Helium Isotopes, but you only have 20 in your cargo hold."
+    if (std.mem.startsWith(u8, message, "This jump destination requires ")) {
+        return .{ .notification_type = .fuel_missing, .target = textBetween(message, " of ", ", but ") };
+    }
+
+    return localizedEvent(&LOCALIZED_SHORTAGES, message);
 }
 
 /// `message` must already be HTML-stripped; the interpreter handles damage and lost energy, which it tells by colour.
@@ -272,6 +324,15 @@ fn parseCombatEvent(message: []const u8) ?Notification {
             .notification_type = .ecm_jammed,
             .source = textBetween(trimmed, "jammed by ", " - ") orelse textAfter(trimmed, "jammed by "),
             .target = textAfter(trimmed, " - "),
+        };
+    }
+
+    // "Your target locks broken by Widow [CONDI] [CLGF] [Some Pilot] - - Burst Jammer II": a player's name ends in its own dash.
+    if (std.mem.startsWith(u8, trimmed, "Your target locks broken by ")) {
+        return .{
+            .notification_type = .ecm_jammed,
+            .source = textBetween(trimmed, "broken by ", " - ") orelse textAfter(trimmed, "broken by "),
+            .target = textAfterLast(trimmed, " - "),
         };
     }
 
@@ -356,6 +417,25 @@ test "classify reads who jammed you and with what, but not your own jams" {
     try testing.expect(classify("[ 2026.11.27 06:01:52 ] (combat) You jammed Some Rat - Magnetometric ECM II") == null);
 }
 
+test "classify reads who broke your locks with a burst jammer, and with what" {
+    var buffer: [1024]u8 = undefined;
+    const line = activity_lines.stripHtml("[ 2026.12.15 01:27:03 ] (combat) <color=0x77ffffff><font size=10>Your</font> <color=0xffffffff><b>target locks broken</b> <color=0x77ffffff><font size=10>by</font> <color=0xffffffff><b><font size=12><color=0xFFFFB300> <u><b>Widow</b></u></color></font><font size=12><color=0xFFFFFF66> [<b>CONDI</b>]</color></font> [<b>CLGF</b>]  [Some Pilot]<color=0xFFFFFFFF><b> -</b><color=0x77ffffff><font size=10> - Burst Jammer II</font>", &buffer);
+    const jammed = classify(line).?;
+    try testing.expectEqual(notification.Kind.ecm_jammed, jammed.notification_type);
+    try testing.expectEqualStrings("Widow [CONDI] [CLGF]  [Some Pilot]", jammed.source.?);
+    try testing.expectEqualStrings("Burst Jammer II", jammed.target.?);
+}
+
+test "classify reads what lies across a refused warp's path" {
+    const blocked = classify("[ 2026.12.19 20:11:42 ] (notify) You cannot enter warp because Warp Disrupt Probe is intersecting your warp path.").?;
+    try testing.expectEqual(notification.Kind.warp_path_bubble, blocked.notification_type);
+    try testing.expectEqualStrings("Warp Disrupt Probe", blocked.source.?);
+
+    const german = classify("[ 2026.12.19 20:11:42 ] (notify) Sie können nicht in den Warpmodus eintreten, da sich Warp Disrupt Probe auf Ihrer Warproute befindet.").?;
+    try testing.expectEqual(notification.Kind.warp_path_bubble, german.notification_type);
+    try testing.expectEqualStrings("Warp Disrupt Probe", german.source.?);
+}
+
 test "classify reads self-destruct start and abort, but not another player's" {
     const started = classify("[ 2026.09.06 16:13:00 ] (notify) Your ship will self-destruct in 120 seconds.").?;
     try testing.expectEqual(notification.Kind.self_destruct, started.notification_type);
@@ -416,6 +496,48 @@ test "classify reads any module running out of charges" {
         try testing.expectEqual(notification.Kind.out_of_charges, empty.notification_type);
         try testing.expectEqualStrings(module, empty.source.?);
     }
+}
+
+test "classify reads which module lacks capacitor" {
+    const booster = classify("[ 2026.11.04 18:33:57 ] (notify) Large Murky Compact Remote Shield Booster requires 355.5 units of charge. The capacitor has only 239.8 units.").?;
+    try testing.expectEqual(notification.Kind.capacitor_empty, booster.notification_type);
+    try testing.expectEqualStrings("Large Murky Compact Remote Shield Booster", booster.source.?);
+    try testing.expectEqualStrings("50MN Microwarpdrive II", classify("[ 2026.12.02 16:44:06 ] (notify) 50MN Microwarpdrive II requires 128.0 units of charge. The capacitor has only 15.7 units.").?.source.?);
+
+    const jump = classify("[ 2026.12.04 17:55:35 ] (info) Jumping requires 2000.0 units of charge. The capacitor has only 900.0 units.").?;
+    try testing.expectEqual(notification.Kind.capacitor_empty, jump.notification_type);
+    try testing.expect(jump.source == null);
+}
+
+test "classify tells an Ansiblex gate low on capacitor from your own ship" {
+    try testing.expectEqual(notification.Kind.ansiblex_low_capacitor, classifiedType("[ 2026.11.04 19:16:15 ] (notify) This Ansiblex gate does not have enough capacitor charge remaining (150000.0 GJ) for you to jump.").?);
+    try testing.expectEqual(notification.Kind.ansiblex_low_capacitor, classifiedType("[ 2026.11.04 19:16:15 ] (notify) Ce portail Ansiblex n'a plus assez de charge de capaciteur (150000,0\u{00A0}GJ) pour vous permettre de sauter. Vous pourrez réessayer une fois qu'il se sera suffisamment rechargé.").?);
+}
+
+test "classify reads the module and fuel a shortage names" {
+    const core = classify("[ 2026.12.04 17:55:35 ] (notify) Capital Industrial Core II requires your ship to be loaded with Heavy Water in order to perform this function. Unfortunately, a thorough search of your vessel failed to locate enough of the necessary fuel in a single stack.").?;
+    try testing.expectEqual(notification.Kind.fuel_missing, core.notification_type);
+    try testing.expectEqualStrings("Capital Industrial Core II", core.source.?);
+    try testing.expectEqualStrings("Heavy Water", core.target.?);
+
+    const jump = classify("[ 2026.12.04 17:55:35 ] (info) This jump destination requires 1,500 units of Helium Isotopes, but you only have 20 in your cargo hold.").?;
+    try testing.expectEqual(notification.Kind.fuel_missing, jump.notification_type);
+    try testing.expectEqualStrings("Helium Isotopes", jump.target.?);
+}
+
+test "classify raises no alert for other info lines" {
+    try testing.expect(classify("[ 2026.11.22 18:37:21 ] (info) Your wallet contains only 11,907,787.01 ISK, but you require 32,500,000.00 ISK to complete this operation.") == null);
+}
+
+test "classify reads another language's capacitor and fuel shortages" {
+    const booster = classify("[ 2026.11.04 18:33:57 ] (notify) Large Shield Booster II benötigt 120,0 Ladeeinheiten. Der Energiespeicher hat aber nur 40,0 Einheiten.").?;
+    try testing.expectEqual(notification.Kind.capacitor_empty, booster.notification_type);
+    try testing.expectEqualStrings("Large Shield Booster II", booster.source.?);
+
+    const core = classify("[ 2026.12.04 17:55:35 ] (notify) Для использования функции Capital Industrial Core II в ваш корабль необходимо загрузить Heavy Water. К сожалению, после тщательного поиска на вашем корабле не было обнаружено достаточно топлива в единой стопке.").?;
+    try testing.expectEqual(notification.Kind.fuel_missing, core.notification_type);
+    try testing.expectEqualStrings("Capital Industrial Core II", core.source.?);
+    try testing.expectEqualStrings("Heavy Water", core.target.?);
 }
 
 test "classify reads the module and crystal when a crystal breaks" {

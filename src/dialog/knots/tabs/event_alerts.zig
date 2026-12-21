@@ -249,11 +249,13 @@ fn categoryHeading(category: notification.Category) []const u8 {
 fn englishLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Can't Jump",
+        .ansiblex_low_capacitor => "Ansiblex Low Capacitor",
         .asteroid_depleted => "Asteroid Depleted",
         .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize Toggle",
         .autopilot_approaching => "Autopilot Approaching",
         .autopilot_reached => "Autopilot Reached",
+        .capacitor_empty => "Capacitor Empty",
         .cargo_full => "Cargo Full",
         .chat_intel => "Chat Intel",
         .chat_keyword => "Chat Keyword",
@@ -271,6 +273,7 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .fleet_follow => "Fleet Follow into Warp",
         .fleet_invite => "Fleet Invite",
         .fleet_regroup => "Fleet Regrouped",
+        .fuel_missing => "Fuel Missing",
         .generic => "Generic",
         .group_membership => "Group Membership",
         .hotkey_suspend => "Hotkeys Suspended/Resumed",
@@ -290,6 +293,7 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .travel_left_behind => "Left Behind",
         .warp_bubble => "Warp Disrupted Bubble",
         .warp_disrupted => "Warp Disrupted",
+        .warp_path_bubble => "Bubble in Warp Path",
         .warp_scrambled => "Warp Scrambled",
     };
 }
@@ -297,11 +301,13 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
 fn englishShortLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Timer",
+        .ansiblex_low_capacitor => "Ansiblex Low Cap",
         .asteroid_depleted => "Asteroid Empty",
         .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize",
         .autopilot_approaching => "AP Approaching",
         .autopilot_reached => "Waypoint Reached",
+        .capacitor_empty => "Cap Empty",
         .cargo_full => "Cargo Full",
         .chat_intel => "Chat Intel",
         .chat_keyword => "Chat Keyword",
@@ -319,6 +325,7 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .fleet_follow => "Fleet Follow",
         .fleet_invite => "Fleet Invite",
         .fleet_regroup => "Fleet Regrouped",
+        .fuel_missing => "Fuel Missing",
         .generic => "Generic",
         .group_membership => "Group Membership",
         .hotkey_suspend => "Hotkey Suspend",
@@ -338,6 +345,7 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .travel_left_behind => "Left Behind",
         .warp_bubble => "Warp Bubble",
         .warp_disrupted => "Warp Disrupted",
+        .warp_path_bubble => "Bubble in Path",
         .warp_scrambled => "Warp Scrambled",
     };
 }

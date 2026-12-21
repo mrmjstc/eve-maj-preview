@@ -25,6 +25,10 @@
 - Stopped Shooting alert, off by default: a character that was shooting hasn't fired for 45 seconds (adjustable)
 - Attacked by Player alert, off by default: a player's hit, never an NPC's
 - Energy Neutralized alert, off by default: a neut or nosferatu used on your character
+- Capacitor Empty alert: too little capacitor for a module or a jump drive
+- Ansiblex Low Capacitor alert: an Ansiblex gate too low on capacitor to jump you
+- Fuel Missing alert: too little fuel for a module or a jump, like an Industrial Core without Heavy Water
+- Bubble in Warp Path alert: a warp refused as a bubble lies across its path
 
 ### Changed
 - Web requests and updates use https only, redirects included
@@ -44,6 +48,7 @@
 - Character portraits off by default, with a Show Character Portraits switch in General
 - Turning off Auto-Register Protocol Handler removes the handler
 - Bomb Launcher Empty alert is now Out of Charges, for any module that runs out: torpedoes, cap boosters, probes
+- ECM Jammed alert also fires when a burst jammer breaks your locks
 
 ### Fixed
 - Taking Damage alert works without a DPS display on

@@ -321,19 +321,23 @@ A key left out takes that type's own default.
 | `StoppedShooting` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
-| `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
+| `EcmJammed` | Combat | ECM jammed you, or a burst jammer broke your locks | `{attacker}`, `{module}` | |
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |
 | `OutOfCharges` | Combat | A module out of charges: launchers, cap boosters, probe launchers | `{module}` | |
+| `CapacitorEmpty` | Combat | Too little capacitor for a module or a jump drive | `{module}` | |
+| `FuelMissing` | Combat | Too little fuel for a module, like an Industrial Core's Heavy Water, or for a jump | `{module}`, `{fuel}` | |
 | `SelfDestruct` | Combat | Self-destruct started | | aborted |
 | `WarpBubble` | Combat | Caught in a warp disruption field | `{object}` | |
+| `WarpPathBubble` | Combat | Warp refused as a bubble lies across its path | `{object}` | |
 | `Docking` | Navigation | Action blocked while docking | | |
 | `AutopilotReached` | Navigation | Waypoint reached | | |
 | `AutopilotApproaching` | Navigation | Autopilot approaching | | |
 | `JumpRange` | Navigation | Too far from gate | | |
 | `AggressionCantJump` | Navigation | Gate refuses jump (aggression) | | |
 | `CloakedCantWarp` | Navigation | Warp refused while cloaked | | |
+| `AnsiblexLowCapacitor` | Navigation | An Ansiblex gate too low on its own capacitor to jump you | | |
 | `ConduitJump` | Navigation | Conduit Field jump | `{system}` | |
 | `JumpCloning` | Navigation | Clone jump | | |
 | `SystemChange` | Navigation | New solar system | `{system}` | |

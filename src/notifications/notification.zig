@@ -17,6 +17,7 @@ const PILOT = [_]Placeholder{ .{ .name = "pilot", .field = .source }, CHARACTER 
 const LEADER = [_]Placeholder{ .{ .name = "leader", .field = .source }, CHARACTER };
 const COMPRESSION = [_]Placeholder{ .{ .name = "ore", .field = .source }, .{ .name = "result", .field = .target }, CHARACTER };
 const MODULE = [_]Placeholder{ .{ .name = "module", .field = .source }, CHARACTER };
+const FUEL = [_]Placeholder{ .{ .name = "module", .field = .source }, .{ .name = "fuel", .field = .target }, CHARACTER };
 const CRYSTAL = [_]Placeholder{ .{ .name = "module", .field = .source }, .{ .name = "crystal", .field = .target }, CHARACTER };
 const ATTACKER = [_]Placeholder{ .{ .name = "attacker", .field = .source }, CHARACTER };
 const JAMMER = [_]Placeholder{ .{ .name = "attacker", .field = .source }, .{ .name = "module", .field = .target }, CHARACTER };
@@ -72,6 +73,9 @@ pub const Kind = enum {
     cloak_failed,
     crystal_broke,
     out_of_charges,
+    capacitor_empty,
+    fuel_missing,
+    ansiblex_low_capacitor,
     self_destruct,
     docking,
     autopilot_reached,
@@ -80,6 +84,7 @@ pub const Kind = enum {
     aggression_cant_jump,
     cloaked_cant_warp,
     warp_bubble,
+    warp_path_bubble,
     conduit_jump,
     jump_cloning,
     system_change,
@@ -136,8 +141,8 @@ pub fn notificationCategory(notification_type: Kind) Category {
     return switch (notification_type) {
         .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband => .fleet,
         .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .crystal_broke => .mining,
-        .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .out_of_charges, .self_destruct, .warp_bubble => .combat,
-        .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind => .navigation,
+        .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .out_of_charges, .capacitor_empty, .fuel_missing, .self_destruct, .warp_bubble, .warp_path_bubble => .combat,
+        .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .ansiblex_low_capacitor, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind => .navigation,
         .chat_intel, .chat_keyword => .chat,
         .conversation_invite, .group_membership, .cycle_exclusion, .hotkey_suspend, .profile_switch, .auto_minimize_toggle, .saved_position_move, .generic => .general,
     };
@@ -154,7 +159,7 @@ pub fn systemLeadLength(notification: Notification, shown_text: []const u8) ?usi
 pub fn isUserAction(notification_type: Kind) bool {
     return switch (notification_type) {
         .group_membership, .cycle_exclusion, .hotkey_suspend, .profile_switch, .auto_minimize_toggle, .saved_position_move => true,
-        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .generic => false,
+        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .capacitor_empty, .fuel_missing, .ansiblex_low_capacitor, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .warp_path_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .generic => false,
     };
 }
 
@@ -164,11 +169,12 @@ pub fn placeholders(notification_type: Kind) []const Placeholder {
         .fleet_invite, .conversation_invite => &PILOT,
         .fleet_follow, .fleet_regroup => &LEADER,
         .mining_compression => &COMPRESSION,
-        .asteroid_depleted, .cargo_full, .out_of_charges => &MODULE,
+        .asteroid_depleted, .cargo_full, .out_of_charges, .capacitor_empty => &MODULE,
+        .fuel_missing => &FUEL,
         .crystal_broke => &CRYSTAL,
         .attacked_by_player, .energy_neutralized, .warp_scrambled, .warp_disrupted => &ATTACKER,
         .ecm_jammed => &JAMMER,
-        .decloak, .warp_bubble => &OBJECT,
+        .decloak, .warp_bubble, .warp_path_bubble => &OBJECT,
         .system_change, .conduit_jump => &DESTINATION,
         .travel_left_behind => &LEFT_BEHIND,
         .chat_intel => &CHAT_INTEL,
@@ -177,7 +183,7 @@ pub fn placeholders(notification_type: Kind) []const Placeholder {
         .profile_switch => &PROFILE,
         .generic => &MESSAGE,
         .hotkey_suspend, .auto_minimize_toggle => &.{},
-        .fleet_disband, .mining_idle, .mining_stopped, .taking_damage, .stopped_shooting, .observatory_decloak, .cloak_failed, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .jump_cloning, .cycle_exclusion, .saved_position_move => &CHARACTER_ONLY,
+        .fleet_disband, .mining_idle, .mining_stopped, .taking_damage, .stopped_shooting, .observatory_decloak, .cloak_failed, .self_destruct, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .ansiblex_low_capacitor, .jump_cloning, .cycle_exclusion, .saved_position_move => &CHARACTER_ONLY,
     };
 }
 
@@ -189,7 +195,7 @@ pub fn altState(notification_type: Kind) ?State {
         .auto_minimize_toggle => .off,
         .group_membership => .removed,
         .cycle_exclusion => .included,
-        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .profile_switch, .saved_position_move, .generic => null,
+        .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband, .conversation_invite, .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .taking_damage, .attacked_by_player, .energy_neutralized, .stopped_shooting, .warp_scrambled, .warp_disrupted, .ecm_jammed, .decloak, .observatory_decloak, .cloak_failed, .crystal_broke, .out_of_charges, .capacitor_empty, .fuel_missing, .ansiblex_low_capacitor, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .warp_bubble, .warp_path_bubble, .conduit_jump, .jump_cloning, .system_change, .travel_left_behind, .chat_intel, .chat_keyword, .profile_switch, .saved_position_move, .generic => null,
     };
 }
 
@@ -225,12 +231,14 @@ pub fn sample(notification_type: Kind) Notification {
         .mining_compression => .{ .notification_type = notification_type, .source = "Veldspar", .target = "10 Compressed Veldspar" },
         .asteroid_depleted, .cargo_full => .{ .notification_type = notification_type, .source = "Miner II" },
         .out_of_charges => .{ .notification_type = notification_type, .source = "Torpedo Launcher II" },
+        .capacitor_empty => .{ .notification_type = notification_type, .source = "Large Shield Booster II" },
+        .fuel_missing => .{ .notification_type = notification_type, .source = "Capital Industrial Core II", .target = "Heavy Water" },
         .crystal_broke => .{ .notification_type = notification_type, .source = "Modulated Strip Miner II", .target = "Veldspar Mining Crystal II" },
         .attacked_by_player, .energy_neutralized, .warp_scrambled, .warp_disrupted => .{ .notification_type = notification_type, .source = "Hostile Pilot" },
         .ecm_jammed => .{ .notification_type = notification_type, .source = "Hostile Pilot", .target = "Magnetometric ECM II" },
         .decloak => .{ .notification_type = notification_type, .source = "Guristas Pith Ship" },
-        .warp_bubble => .{ .notification_type = notification_type, .source = "Warp Disrupt Probe" },
-        .fleet_disband, .mining_idle, .mining_stopped, .taking_damage, .stopped_shooting, .observatory_decloak, .cloak_failed, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .jump_cloning, .saved_position_move => .{ .notification_type = notification_type },
+        .warp_bubble, .warp_path_bubble => .{ .notification_type = notification_type, .source = "Warp Disrupt Probe" },
+        .fleet_disband, .mining_idle, .mining_stopped, .taking_damage, .stopped_shooting, .observatory_decloak, .cloak_failed, .docking, .autopilot_reached, .autopilot_approaching, .jump_range, .aggression_cant_jump, .cloaked_cant_warp, .ansiblex_low_capacitor, .jump_cloning, .saved_position_move => .{ .notification_type = notification_type },
     };
 }
 
@@ -278,12 +286,15 @@ pub fn defaultText(notification: Notification, buffer: []u8) []const u8 {
         .stopped_shooting => "Stopped shooting",
         .warp_scrambled => "Warp Scrambled",
         .warp_disrupted, .warp_bubble => "Warp Disrupted",
+        .warp_path_bubble => withField(buffer, "{s} in warp path", notification.source, "Bubble in warp path"),
         .ecm_jammed => "ECM Jammed",
         .decloak => "Decloaked",
         .observatory_decloak => "Observatory Decloak",
         .cloak_failed => "Can't cloak",
         .crystal_broke => "Crystal broke",
         .out_of_charges => withField(buffer, "{s} empty", notification.source, "Out of charges"),
+        .capacitor_empty => withField(buffer, "Cap empty: {s}", notification.source, "Capacitor empty"),
+        .fuel_missing => withField(buffer, "Out of {s}", notification.target, "Fuel missing"),
         .self_destruct => if (notification.state == .aborted) "Self-Destruct Aborted" else "Self-Destruct",
         .docking => "Docking",
         .autopilot_reached => "Waypoint reached",
@@ -291,6 +302,7 @@ pub fn defaultText(notification: Notification, buffer: []u8) []const u8 {
         .jump_range => "Can't Jump: Range",
         .aggression_cant_jump => "Can't Jump: Aggression",
         .cloaked_cant_warp => "Can't Warp: Cloaked",
+        .ansiblex_low_capacitor => "Ansiblex low on cap",
         .conduit_jump => withField(buffer, "Taking Conduit to {s}", notification.target, "Conduit Jump"),
         .system_change => withField(buffer, "Jumped to {s}", notification.target, "Jumped"),
         .travel_left_behind => withField(buffer, "Left behind in {s}", notification.source, "Left behind"),
@@ -389,6 +401,15 @@ test "defaultText inserts the target, or falls back without one" {
         .target = "Jita",
     }, &buffer));
     try testing.expectEqualStrings("Profile switched", defaultText(.{ .notification_type = .profile_switch }, &buffer));
+}
+
+test "defaultText names what ran out, or falls back without it" {
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Torpedo Launcher II empty", defaultText(.{ .notification_type = .out_of_charges, .source = "Torpedo Launcher II" }, &buffer));
+    try testing.expectEqualStrings("Cap empty: Large Shield Booster II", defaultText(.{ .notification_type = .capacitor_empty, .source = "Large Shield Booster II" }, &buffer));
+    try testing.expectEqualStrings("Capacitor empty", defaultText(.{ .notification_type = .capacitor_empty }, &buffer));
+    try testing.expectEqualStrings("Out of Heavy Water", defaultText(.{ .notification_type = .fuel_missing, .source = "Capital Industrial Core II", .target = "Heavy Water" }, &buffer));
+    try testing.expectEqualStrings("Fuel missing", defaultText(.{ .notification_type = .fuel_missing }, &buffer));
 }
 
 test "defaultText falls back when the text doesn't fit the buffer" {

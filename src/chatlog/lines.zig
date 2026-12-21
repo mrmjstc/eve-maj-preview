@@ -159,7 +159,8 @@ pub fn parseGameLine(line: []const u8) GameLine {
         const conduit: ?SystemChange = if (conduitDestination(message[tag.len..])) |system| .{ .system = system, .source = .conduit } else null;
         return .{ .system = conduit, .activity = .event };
     }
-    if (std.mem.eql(u8, tag, "(question)") or std.mem.eql(u8, tag, "(combat)")) return .{ .activity = .event };
+    // Info lines are the game's titled messages, a few of which alert.
+    if (std.mem.eql(u8, tag, "(question)") or std.mem.eql(u8, tag, "(combat)") or std.mem.eql(u8, tag, "(info)")) return .{ .activity = .event };
     if (std.mem.eql(u8, tag, "(mining)")) return .{ .activity = .mining };
     if (std.mem.eql(u8, tag, "(bounty)")) return .{ .activity = .bounty };
     return .{};
@@ -464,6 +465,7 @@ test "parseGameLine routes activity lines by type" {
     try testing.expectEqual(Activity.bounty, parseGameLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").activity.?);
     try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.17 19:28:06 ] (combat) <b>484</b> from Gist Seraphim - Heavy Missile - Hits").activity.?);
     try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.06 16:13:00 ] (question) Someone wants you to join their fleet, do you accept?").activity.?);
+    try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.06 16:13:00 ] (info) Jumping requires 2000.0 units of charge. The capacitor has only 900.0 units.").activity.?);
     const hint = parseGameLine("[ 2026.09.06 23:07:39 ] (hint) Attempting to join a channel");
     try testing.expect(hint.activity == null and hint.system == null);
 }
