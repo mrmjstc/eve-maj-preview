@@ -66,6 +66,8 @@ pub const NotificationStack = struct {
     revision: u32 = 0,
     /// Suppressed attempts don't update this, so throttle_ms anchors to the last one actually displayed.
     last_shown_by_type: std.enums.EnumArray(notification.Kind, clock.Ticks) = .initFill(.{}),
+    /// Only followFlash writes it.
+    was_flashing: bool = false,
 
     pub fn items(self: *const NotificationStack) []const ActiveNotification {
         return self.entries[0..self.entry_count];
@@ -148,6 +150,13 @@ pub const NotificationStack = struct {
             if (entry.duration_ms > 0 and now.elapsedSince(entry.start_time) + window_ms >= entry.duration_ms) return true;
         }
         return false;
+    }
+
+    /// Per tick: true while the newest entry flashes and once more as it stops, since a flash can end on an off phase.
+    pub fn followFlash(self: *NotificationStack, now: clock.Ticks) bool {
+        const is_flashing = if (self.newest()) |entry| entry.isFlashing(now) else false;
+        defer self.was_flashing = is_flashing;
+        return is_flashing or self.was_flashing;
     }
 
     /// Returns whether anything expired; duration_ms == 0 means permanent.
@@ -246,6 +255,18 @@ test "a timed entry changes the stack once it's about to expire, a permanent one
     notifications.push(testing.allocator, try testEntry(.fleet_follow, false, 5000));
     try testing.expect(!notifications.changesWithin(.{ .ms = 4999 }, 1000));
     try testing.expect(notifications.changesWithin(.{ .ms = 5000 }, 1000));
+}
+
+test "a flash asks for one more draw on the tick it stops" {
+    var notifications: NotificationStack = .{};
+    defer notifications.deinit(testing.allocator);
+    var entry = try testEntry(.fleet_invite, false, 0);
+    entry.flashes_border = true;
+    notifications.push(testing.allocator, entry);
+    const flash_end_ms = 1000 + FLASH_TOTAL_MS;
+    try testing.expect(notifications.followFlash(.{ .ms = flash_end_ms - 1 }));
+    try testing.expect(notifications.followFlash(.{ .ms = flash_end_ms }));
+    try testing.expect(!notifications.followFlash(.{ .ms = flash_end_ms + 100 }));
 }
 
 test "dismissing log-driven entries keeps the user's own actions" {

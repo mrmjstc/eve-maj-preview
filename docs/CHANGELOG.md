@@ -73,6 +73,7 @@
 - Updates refuse an older signed build posing as a newer release
 - Next and Previous Client no longer start over from the first client after a Save or profile switch
 - Unique focused border colors stay on during an alert, instead of switching to the default color
+- A flashing alert's border no longer stays hidden after the flash ends
 
 ## [1.0.10] - 2026-12-09
 

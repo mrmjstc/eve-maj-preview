@@ -235,12 +235,12 @@ pub const Roster = struct {
         if (client.notifications.dismissClickSuppressed(self.allocator)) client.revision +%= 1;
     }
 
-    /// Per tick; a flashing alert bumps the revision every tick, so both its phases get drawn.
+    /// Per tick; a flashing alert bumps the revision every tick, so both its phases and its steady end get drawn.
     pub fn expireAlerts(self: *Roster, now: clock.Ticks) void {
         for (self.clients.items) |*client| {
             const expired = client.notifications.expire(self.allocator, now);
-            const is_flashing = if (client.notifications.newest()) |newest| newest.isFlashing(now) else false;
-            if (expired or is_flashing) client.revision +%= 1;
+            const flash_changed = client.notifications.followFlash(now);
+            if (expired or flash_changed) client.revision +%= 1;
         }
     }
 

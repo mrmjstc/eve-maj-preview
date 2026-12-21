@@ -215,7 +215,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
 11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
 12. focus.afterActiveRefresh        record focus, resync cycle cursors
-13. Roster.expireAlerts             drop expired alerts; flashing ones redraw
+13. Roster.expireAlerts             drop expired alerts; flashing ones redraw, and once more as the flash ends
 14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
 15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
 16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
