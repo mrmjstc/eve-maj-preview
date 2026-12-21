@@ -69,6 +69,7 @@
 - No crash when Windows briefly gives focus to no window
 - Apply Opacity to Overlay Texts no longer makes text backgrounds opaque at 100% opacity
 - Updates refuse an older signed build posing as a newer release
+- Next and Previous Client no longer start over from the first client after a Save or profile switch
 
 ## [1.0.10] - 2026-12-09
 

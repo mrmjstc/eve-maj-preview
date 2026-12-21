@@ -9,6 +9,7 @@ const hooks = @import("../hotkeys/hooks.zig");
 const chatlog = @import("../chatlog.zig");
 const exclusions = @import("../clients/exclusions.zig");
 const restart_plan = @import("restart_plan.zig");
+const focus = @import("focus.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
@@ -227,6 +228,8 @@ fn createHotkeyManager(app: *App, main_mailbox: Mailbox, is_recording_hotkey: bo
         slog.warn("Failed to register hotkeys, continuing without hotkey support: {}", .{err});
     };
     manager.syncFocusFilter(app.scout.eveWindows());
+    // No focus event follows a reload while the same client stays in front.
+    focus.resyncCycles(app);
 }
 
 fn addChatlogCharacters(monitor: *chatlog.Monitor, windows: []const scout.EveWindow) void {

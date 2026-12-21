@@ -116,6 +116,12 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
     if (was_renamed) syncCycles(app, active);
 }
 
+/// After a reload reset every cycle position: they continue from the client in front.
+pub fn resyncCycles(app: *App) void {
+    const window = app.focus.synced orelse return;
+    syncCycles(app, window);
+}
+
 /// The hide debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
 pub fn onHideTimer(app: *App) void {
     app.focus.cancelHideTimer(app.mailbox());
