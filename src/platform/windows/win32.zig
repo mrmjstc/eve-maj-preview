@@ -1063,6 +1063,7 @@ pub extern "dwmapi" fn DwmUpdateThumbnailProperties(
     hThumbnailId: HTHUMBNAIL,
     ptnProperties: *const DWM_THUMBNAIL_PROPERTIES,
 ) callconv(.c) LONG;
+pub extern "dwmapi" fn DwmQueryThumbnailSourceSize(hThumbnail: HTHUMBNAIL, pSize: *SIZE) callconv(.c) LONG;
 pub extern "dwmapi" fn DwmSetWindowAttribute(
     hwnd: HWND,
     dwAttribute: DWORD,

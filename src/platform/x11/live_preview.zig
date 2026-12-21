@@ -70,6 +70,12 @@ pub const LivePreview = struct {
         released.freeSourcePixmap(connection);
     }
 
+    /// The redirect is the app's own, so a compositor restarting doesn't drop it.
+    pub fn isLost(self: *const LivePreview) bool {
+        _ = self;
+        return false;
+    }
+
     /// Follows the source being restored, too, which gives it a new pixmap, as a resize does.
     pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         const connection = connection_mod.current() orelse return;

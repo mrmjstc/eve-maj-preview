@@ -68,6 +68,8 @@ pub const ThumbnailSet = struct {
     visibility: state.VisibilityState = .visible,
     /// The monitors the thumbnails were last placed on; only followScreens changes it after init.
     followed_screens: placement.Screens,
+    /// The thumbnail repairLivePreviews last checked; only it writes it.
+    probed_index: usize = 0,
 
     pub const refreshAllThumbnailConfigCaches = arrange.refreshConfigCaches;
     pub const refreshAllThumbnailVisuals = arrange.refreshVisuals;
@@ -141,6 +143,17 @@ pub const ThumbnailSet = struct {
         const thumbnail = self.thumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
         // The picture's live preview redraws itself.
         if (own != thumbnail.windows.picture()) thumbnail.presentOverlay();
+    }
+
+    /// For the once-a-second forced scan: checks one thumbnail in turn, and repairs every one once that one is broken, since a DWM restart drops them all.
+    pub fn repairLivePreviews(self: *ThumbnailSet) void {
+        const thumbnails = self.thumbnails.items;
+        if (thumbnails.len == 0) return;
+        self.probed_index = (self.probed_index + 1) % thumbnails.len;
+        if (!thumbnails[self.probed_index].needsLivePreviewRepair()) return;
+        for (thumbnails) |*thumbnail| {
+            if (thumbnail.needsLivePreviewRepair()) thumbnail.repairLivePreview();
+        }
     }
 
     /// Hides the hover zoom once the cursor has left its thumbnail.

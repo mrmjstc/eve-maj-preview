@@ -33,6 +33,11 @@ pub const LivePreview = struct {
         self.impl.stop();
     }
 
+    /// True once the OS has dropped it, as Windows drops every DWM thumbnail when DWM restarts; the caller still stops it.
+    pub fn isLost(self: *const LivePreview) bool {
+        return self.impl.isLost();
+    }
+
     /// Redraws on damage or exposure, and follows the source's resizes.
     pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         self.impl.handleNativeEvent(event);

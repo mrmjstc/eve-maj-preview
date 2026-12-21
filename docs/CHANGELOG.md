@@ -52,6 +52,7 @@
 
 ### Fixed
 - Taking Damage alert works without a DPS display on
+- Live thumbnails come back on their own after Windows restarts DWM, as a graphics driver reset does, instead of staying black
 - Thumbnails, their borders and drag ghost outlines are the right size on monitors with different display scaling
 - Thumbnails and panels on a monitor that's unplugged move to the nearest one, and back once it's reconnected
 - An alert sound every client triggers at once, such as a fleet warp, plays once instead of once per client

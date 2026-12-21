@@ -24,7 +24,7 @@ pub const OwnedText = enum { character_name, system_name, group_badge_label };
 
 pub const ThumbnailWindow = struct {
     windows: thumbnail_windows.Pair,
-    /// Null while the thumbnail is blank; only applyLivePreview and dropLivePreview set it.
+    /// Null while the thumbnail is blank, or its preview waits to start again; only applyLivePreview and dropLivePreview set it.
     live_preview: ?LivePreview = null,
     /// The roster client it shows.
     source_window: window_id.WindowId,
@@ -176,6 +176,26 @@ pub const ThumbnailWindow = struct {
         self.windows.repaint(self.cached_blank_color);
         preview.stop();
         self.live_preview = null;
+    }
+
+    /// Whether the live preview should show but doesn't: the OS dropped it, or an earlier start failed.
+    pub fn needsLivePreviewRepair(self: *const ThumbnailWindow) bool {
+        if (!self.cached_shows_live_preview) return false;
+        const preview = self.live_preview orelse return true;
+        return preview.isLost();
+    }
+
+    /// Starts the live preview afresh, once needsLivePreviewRepair says it should.
+    pub fn repairLivePreview(self: *ThumbnailWindow) void {
+        if (self.live_preview != null) {
+            slog.warn("Failed to keep the live preview of '{s}': the OS dropped it", .{self.character_name});
+            self.dropLivePreview();
+        }
+        self.applyLivePreview() catch |err| {
+            slog.debug("Failed to start the live preview of '{s}' again, retrying on the next forced scan: {}", .{ self.character_name, err });
+            return;
+        };
+        slog.info("Started the live preview of '{s}' again", .{self.character_name});
     }
 
     /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.

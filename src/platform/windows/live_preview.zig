@@ -31,6 +31,12 @@ pub const LivePreview = struct {
         _ = win32.DwmUnregisterThumbnail(self.id);
     }
 
+    /// Only a failed query counts: a minimized source still answers, with whatever size it reports.
+    pub fn isLost(self: *const LivePreview) bool {
+        var size: Size = undefined;
+        return win32.DwmQueryThumbnailSourceSize(self.id, &size) != 0;
+    }
+
     pub fn handleNativeEvent(self: *const LivePreview, event: NativeEvent) void {
         _ = self;
         _ = event;
