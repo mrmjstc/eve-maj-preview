@@ -3,77 +3,51 @@
 ## [Unreleased]
 
 ### Added
-- Overview tab: a setup checklist, problems to fix, your hotkey groups and feature switches; settings open on it
-- Guided setup from the Overview: import, Log Monitoring and overlays, a first hotkey group
+- Overview tab, opened first: a setup checklist with guided setup (import, Log Monitoring and overlays, a first hotkey group), problems to fix, hotkey groups and feature switches
 - Linux version, with a per-user install script or a one-line curl install that asks where to put it, and names any packages still needed
 - Map Panel: Above Thumbnails and Panels keeps an on-top map over the other overlays (Windows)
-- Hotkey groups: Same System First Cycling, cycling one system's characters before the next
+- Hotkeys: Previous Client, switching back to the client you were in before, and Same System First Cycling for hotkey groups
 - Simple settings mode, switched at the sidebar's foot or on the Overview: just the basics of display, characters, hotkey groups and general preferences, with other features off
 - Non-English EVE clients: system tracking, alerts, mining, bounties and combat in every game language
-- Map Panel: a striped zone over each sov timer's constellation, brighter while its timer is hovered
-- Map Panel: Spread Over Constellation on a sov timer's system, setting characters' destinations across its constellation
-- Uninstallers ask whether to delete your profiles, settings and logs; Linux's also takes --delete-settings or --keep-settings
+- Map Panel sov timers: a striped zone over the constellation, brighter on hover, and Spread Over Constellation to set characters' destinations across it
+- Installers show the privacy policy (also included with the app) and offer Check for Updates and Auto-Update; uninstallers ask whether to delete profiles, settings and logs, or take --delete-settings or --keep-settings on Linux
 - Hide Names in Logs, on by default: characters and profiles written as codes like Pilot-3FA9C1 and folders left out, so a log is safe to share
-- Privacy policy, shown by the installers and included with the app
-- Installers: Check for Updates and Auto-Update choices on a fresh install
-- Map Panel: Show Past Borders, up to 5 jumps of neighboring regions' systems beside their gates, under their region's name
-- Map Panel: Shift+click a gate out of the map to show 5 jumps past that border, remembered per gate
-- Previous Client hotkey, switching back to the client you were in before
-- Hide From Screen Capture, keeping the app's windows out of screenshots, recordings and streams (Windows)
-- Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
+- Map Panel: Show Past Borders, up to 5 jumps of neighboring regions' systems beside their gates, or Shift+click a gate to show just that border, remembered per gate
+- Hide From Screen Capture (Windows) and Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
 - EVE-X import: display names, character name colors and Close All exceptions
-- Stopped Shooting alert, off by default: a character that was shooting hasn't fired for 45 seconds (adjustable)
-- Attacked by Player alert, off by default: a player's hit, never an NPC's
-- Energy Neutralized alert, off by default: a neut or nosferatu used on your character
-- Capacitor Empty alert: too little capacitor for a module or a jump drive
-- Ansiblex Low Capacitor alert: an Ansiblex gate too low on capacitor to jump you
-- Fuel Missing alert: too little fuel for a module or a jump, like an Industrial Core without Heavy Water
-- Bubble in Warp Path alert: a warp refused as a bubble lies across its path
+- Alerts: Capacitor Empty, Ansiblex Low Capacitor, Fuel Missing, Bubble in Warp Path and, off by default, Stopped Shooting, Attacked by Player and Energy Neutralized
 - Hover Border, off by default: its own width, style and color on the thumbnail under the mouse
 
 ### Changed
-- Web requests and updates use https only, redirects included
-- Overlay texts start a few pixels in from the thumbnail's edges
-- Overlay text backgrounds default to 80% opacity
+- Web requests and updates use https only, redirects included, and URL hotkeys no longer upload the clipboard to aDashboard
+- Overlay texts start a few pixels in from the thumbnail's edges, with backgrounds at 80% opacity by default
 - Windows downloads named -windows-x64-setup.exe and -windows-x64-portable.zip
 - Drag ghost outlines label characters like their thumbnails do
 - Overlay and panel text drawn with FreeType: smoother edges on see-through backgrounds, same look on Windows and Linux
-- Map Panel system names bold by default
+- Map Panel system names bold by default, and its and the settings window's title bars shorter
 - Clicking a text or part on the Appearance previews scrolls to its settings
 - Blank thumbnails use the dimmed border color by default
-- Map Panel and settings window title bars shorter
 - Closing a client clears its character's exclusion and check mark, like logging out
-- Auto-Register Protocol Handler off by default
-- URL hotkeys no longer upload the clipboard to aDashboard
-- Check for Updates off by default
-- Character portraits off by default, with a Show Character Portraits switch in General
-- Turning off Auto-Register Protocol Handler removes the handler
-- Bomb Launcher Empty alert is now Out of Charges, for any module that runs out: torpedoes, cap boosters, probes
-- ECM Jammed alert also fires when a burst jammer breaks your locks
+- Off by default: Check for Updates, character portraits (Show Character Portraits in General) and Auto-Register Protocol Handler, which now removes the handler when turned off
+- Bomb Launcher Empty alert is now Out of Charges, for any module that runs out; ECM Jammed also fires when a burst jammer breaks your locks
 
 ### Fixed
 - Linux on Wayland: a hotkey switches on every press, not every second one
 - Taking Damage alert works without a DPS display on
 - Live thumbnails come back on their own after Windows restarts DWM, as a graphics driver reset does, instead of staying black
-- Thumbnails, their borders and drag ghost outlines are the right size on monitors with different display scaling
-- Thumbnails and panels on a monitor that's unplugged move to the nearest one, and back once it's reconnected
+- Thumbnails, borders and drag ghost outlines sized right under mixed display scaling; thumbnails and panels on an unplugged monitor move to the nearest one, then back
 - An alert sound every client triggers at once, such as a fleet warp, plays once instead of once per client
 - Uninstalling on Windows leaves no protocol handler or startup entry behind
-- Settings dropdowns opening upwards no longer hide their first options under the title bar
-- Thumbnails no longer flash black when Show Live Preview is switched on or off
-- Map Panel kills no longer keep zKillboard's block going by retrying every 30 s
-- Map Panel kill ripples animate, rather than freezing as a ring
-- Settings window stays above thumbnails and panels with Always on Top on
+- Settings window stays above thumbnails and panels with Always on Top on, and its upward dropdowns no longer hide options under the title bar
+- Thumbnails no longer flash black when Show Live Preview or unique character colors are toggled, and blank ones take a character's unique color at login
+- Map Panel kills no longer keep zKillboard's block going by retrying every 30 s, and their ripples animate instead of freezing
 - Client List grouped by system no longer reorders systems when a character jumps
 - Recording a hotkey stops when the settings window loses focus, rather than keeping hotkeys, Win and Alt+Tab off
-- Blank thumbnails take up a character's unique colour when it logs in
-- Blank thumbnails no longer flash black when unique character colours are toggled
 - No crash when Windows briefly gives focus to no window
 - Apply Opacity to Overlay Texts no longer makes text backgrounds opaque at 100% opacity
 - Updates refuse an older signed build posing as a newer release
 - Next and Previous Client no longer start over from the first client after a Save or profile switch
-- Unique focused border colors stay on during an alert, instead of switching to the default color
-- A flashing alert's border no longer stays hidden after the flash ends
+- Alert borders keep unique focused colors and no longer stay hidden after a flash
 
 ## [1.0.10] - 2026-12-09
 
