@@ -116,6 +116,11 @@ pub fn showError(message: [*:0]const u8) void {
     impl.showError(message);
 }
 
+/// Like showError, for a window that couldn't start: what to install or update, as knots' `err` suggests.
+pub fn showStartError(err: anyerror) void {
+    impl.showStartError(err);
+}
+
 /// X11 only: knots' event filter, whose `context` is the DialogWindow; whether the route took `event`, an XEvent of knots' connection.
 pub fn filterEvent(context: *anyopaque, event: *const anyopaque) bool {
     const window: *DialogWindow = @ptrCast(@alignCast(context));

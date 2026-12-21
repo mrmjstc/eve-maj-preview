@@ -6,6 +6,8 @@ const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const window_manager = @import("window_manager.zig");
+const desktop_notification = @import("../linux/desktop_notification.zig");
+const vulkan_packages = @import("../linux/vulkan_packages.zig");
 const dialog_window = @import("../dialog_window.zig");
 const key_capture = @import("../key_capture.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -21,6 +23,8 @@ const Route = dialog_window.Route;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
+/// The notification's summary, over each message.
+const APP_NAME = "EVE-Maj Preview";
 /// The window's timer IDs sit here in the main loop, above the app's and the panels' own.
 const TIMER_ID_BASE: usize = 1 << 24;
 /// The panels' palette.WINDOW_RADIUS, in logical pixels.
@@ -231,9 +235,14 @@ var g_window: ?*DialogWindow = null;
 /// Null until setLoopWait, which leaves knots polling its own fds alone.
 var g_loop_wait: ?LoopWait = null;
 
-/// Logged, as an X11 desktop has no message box the app can rely on.
+/// A desktop notification, as an X11 desktop has no message box the app can rely on; logged too.
 pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
+    desktop_notification.show(APP_NAME, message);
+}
+
+pub fn showStartError(err: anyerror) void {
+    showError(startErrorText(err, vulkan_packages.currentFamily()));
 }
 
 /// Runs the main loop's turn once setLoopWait has given it; until then, polls knots' own fds.
@@ -261,6 +270,27 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     const window = g_window orelse return true;
     _ = window.route.handle(window.route.context, .{ .event = .{ .timer = id - TIMER_ID_BASE } });
     return true;
+}
+
+/// What to install or update, as a Linux desktop often has no Vulkan driver until one is; `family`'s own command where it's known.
+fn startErrorText(err: anyerror, family: ?vulkan_packages.Family) [*:0]const u8 {
+    return switch (err) {
+        error.VulkanUnavailable => if (family) |known| switch (known) {
+            inline else => |comptime_family| comptime installText("no Vulkan loader is installed. Install it and Mesa's Vulkan drivers with", comptime_family, .{ .includes_loader = true }),
+        } else "The settings window couldn't start, as no Vulkan loader is installed. Install your distribution's Vulkan loader and Mesa's Vulkan drivers.",
+        error.IncompatibleDriver, error.NoVulkanDevices => if (family) |known| switch (known) {
+            inline else => |comptime_family| comptime installText("no Vulkan driver is installed. Install Mesa's with", comptime_family, .{ .includes_loader = false }),
+        } else "The settings window couldn't start, as no Vulkan driver is installed. Install your distribution's Mesa Vulkan drivers.",
+        error.NoSuitableDevice, error.UnsupportedVulkanVersion => "The settings window couldn't start, as the graphics driver doesn't support Vulkan 1.3. Update it, or install Mesa's Vulkan drivers.",
+        else => "The settings window couldn't start. The log has the details.",
+    };
+}
+
+/// `problem` ends where the command follows.
+fn installText(comptime problem: []const u8, comptime family: vulkan_packages.Family, comptime options: struct { includes_loader: bool }) [:0]const u8 {
+    const found = vulkan_packages.packages(family);
+    const names = if (options.includes_loader) found.loader ++ " " ++ found.driver else found.driver;
+    return std.fmt.comptimePrint("The settings window couldn't start, as {s}: {s} {s}", .{ problem, found.command, names });
 }
 
 /// What a hotkey field records, as Windows reports it: keys by their US-layout code, the middle and side buttons on release, and the wheel.

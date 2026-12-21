@@ -407,7 +407,7 @@ pub const Host = struct {
             }) catch |err| {
                 self.native.endPlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
-                dialog_window.showError("The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.");
+                dialog_window.showStartError(err);
                 return;
             },
         };

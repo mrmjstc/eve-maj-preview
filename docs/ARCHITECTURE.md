@@ -585,6 +585,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - `platform/dialog_window.zig` (`DialogWindow`): the OS's side of the window. It routes input to the host first: the close, move end, focus loss and timers as `WindowEvent`s, and a hotkey field's recording as `key_capture.CaptureInput`s, which keep the key details recording needs (Windows' fake Shift before Shift+Numpad).
   - On Windows it subclasses knots' window.
   - On X11 it's knots' `Config.event_filter`, and the window's timers run on the main loop. Its place is saved as it closes, as X11 says nothing when a move ends.
+  - A window that can't start says why through `showStartError`: a message box on Windows, and on X11 a desktop notification naming the distribution's Vulkan packages for knots' error.
 - State has three owners, and no dialog file keeps globals but `g_host`:
   - `Host` (`host.zig`), for the app's run: the session, the picker and portrait threads' results, the region overlay, and `Kept`. `g_host` is static rather than allocated, since a picked path or a portrait can arrive after the window has closed.
   - `Kept` (`window.zig`): what the window remembers from one opening to the next, such as the open tab and each roster's selection.
@@ -779,6 +780,8 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
+- `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
+- `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
 
 ### FreeType (`platform/freetype/`)
 

@@ -155,6 +155,11 @@ pub fn showError(message: [*:0]const u8) void {
     _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
 }
 
+/// One message whatever the error, since a graphics driver update is Windows' fix for each.
+pub fn showStartError(_: anyerror) void {
+    showError("The settings window couldn't start. It needs a graphics driver with Vulkan 1.3 support; updating the graphics driver usually fixes this.");
+}
+
 /// Places the first top-level window created while installed, which is knots' own, then stands aside.
 fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const window = g_window orelse return win32.CallNextHookEx(null, nCode, wParam, lParam);

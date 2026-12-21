@@ -151,6 +151,7 @@ test {
     _ = @import("platform/linux/process_usage.zig");
     _ = @import("platform/linux/settings_folder.zig");
     _ = @import("platform/linux/tcp_connections.zig");
+    _ = @import("platform/linux/vulkan_packages.zig");
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/virtual_keys.zig");
