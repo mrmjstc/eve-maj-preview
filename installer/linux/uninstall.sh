@@ -20,6 +20,23 @@ Usage: uninstall.sh [--delete-settings | --keep-settings]
 EOF
 }
 
+# The installed copy's folder, found through the command link or menu entry install.sh made, or nothing.
+installed_copy() {
+    link=$(readlink "$bin_dir/$APP_ID" 2>/dev/null || true)
+    if [ -n "$link" ] && [ -f "$(dirname "$link")/uninstall.sh" ]; then
+        dirname "$link"
+        return
+    fi
+    folder=$(sed -n 's/^Path=//p' "$data_home/applications/$APP_ID.desktop" 2>/dev/null | head -n 1)
+    if [ -n "$folder" ] && [ -f "$folder/uninstall.sh" ]; then
+        printf '%s\n' "$folder"
+        return
+    fi
+    if [ -f "$data_home/$APP_ID/uninstall.sh" ]; then
+        printf '%s\n' "$data_home/$APP_ID"
+    fi
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
         --delete-settings) deletes_settings=true; shift ;;
@@ -28,6 +45,16 @@ while [ $# -gt 0 ]; do
         *) echo "Unknown option '$1'." >&2; usage >&2; exit 1 ;;
     esac
 done
+
+# install.sh is only ever beside this in the downloaded archive. Run from there while install.sh's copy is
+# elsewhere, this would remove the archive's files and that copy's menu entry, and leave the copy.
+if [ -f "$install_dir/install.sh" ]; then
+    installed=$(installed_copy)
+    if [ -n "$installed" ] && [ "$(cd "$installed" && pwd)" != "$install_dir" ]; then
+        echo "This is the downloaded archive, not the install, so nothing was removed. To uninstall $APP_NAME, run $installed/uninstall.sh" >&2
+        exit 1
+    fi
+fi
 
 if command -v pgrep >/dev/null 2>&1 && pgrep -x "$APP_ID" >/dev/null 2>&1; then
     echo "$APP_NAME is running. Quit it from its tray menu, then run this again." >&2
