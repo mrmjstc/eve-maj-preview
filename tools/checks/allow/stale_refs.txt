@@ -29,6 +29,7 @@ PulseAudio  # the Linux sound server whose paplay plays alert sounds
 PipeWire  # the newer Linux sound server, which provides PulseAudio's paplay too
 # X11 terms the Linux code explains against.
 WM_CLASS  # the ICCCM property Xlib names XA_WM_CLASS
+QueryClientIds  # the X-Resource extension's request for a client's process
 # Zig and std.
 zig  # the `zig build test` command
 breakpoint  # Zig's @breakpoint builtin

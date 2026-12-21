@@ -1,4 +1,4 @@
-//! X11's side of finding client windows: the window manager's client list, each window's process from _NET_WM_PID and /proc, and its rename, minimize and close events.
+//! X11's side of finding client windows: the window manager's client list, each window's process from the X server or _NET_WM_PID, then /proc, and its rename, minimize and close events.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -105,9 +105,10 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
     return null;
 }
 
-/// 0 if the window doesn't say.
+/// The X server's answer first, as _NET_WM_PID is the ID inside a Flatpak's own process namespace, which /proc doesn't know; 0 if neither says.
 pub fn processId(window: WindowId) u32 {
     const connection = connection_mod.current() orelse return 0;
+    if (connection.clientProcessId(window.toInt())) |process_id| return process_id;
     const property = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
     defer property.free();
     return std.math.cast(u32, property.longs()[0]) orelse 0;

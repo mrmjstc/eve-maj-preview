@@ -1,8 +1,10 @@
 //! The app's one connection to the X server, the atoms it asks about, and reading window properties.
 const std = @import("std");
 const xlib = @import("xlib.zig");
+const client_process = @import("client_process.zig");
 const log = @import("../../log.zig");
 
+const ProcessQuery = client_process.ProcessQuery;
 const slog = log.Scoped("x11");
 
 /// What the app always hears about the root; the ceiling adds its children moving while it needs that.
@@ -105,6 +107,8 @@ pub const Connection = struct {
     atoms: Atoms,
     /// Damage's first event code; null without the Composite and Damage extensions, which live previews need.
     damage_event_base: ?c_int,
+    /// Null without X-Resource, or once its connection breaks.
+    process_query: ?ProcessQuery,
 
     /// Opens the display DISPLAY names.
     pub fn open() !Connection {
@@ -116,10 +120,11 @@ pub const Connection = struct {
         _ = xlib.XSelectInput(display, root, ROOT_EVENT_MASK);
         // A held hotkey then repeats as presses alone, rather than release-press pairs that look like new presses.
         if (xlib.XkbSetDetectableAutoRepeat(display, 1, null) == 0) slog.warn("Failed to make key repeats detectable, so a held hotkey fires as fresh presses", .{});
-        return .{ .display = display, .root = root, .atoms = .init(display), .damage_event_base = damageEventBase(display) };
+        return .{ .display = display, .root = root, .atoms = .init(display), .damage_event_base = damageEventBase(display), .process_query = .open() };
     }
 
     pub fn close(self: *Connection) void {
+        if (self.process_query) |query| query.close();
         _ = xlib.XCloseDisplay(self.display);
     }
 
@@ -160,6 +165,18 @@ pub const Connection = struct {
         var border_width: c_uint = 0;
         var depth: c_uint = 0;
         return xlib.XGetGeometry(self.display, window, &root, &x, &y, &width, &height, &border_width, &depth) != 0;
+    }
+
+    /// The process the X server says owns `window`'s client; null if it can't tell.
+    pub fn clientProcessId(self: *Connection, window: xlib.Window) ?u32 {
+        const query = self.process_query orelse return null;
+        const xid = std.math.cast(u32, window) orelse return null;
+        return query.processId(xid) catch |err| {
+            slog.warn("Failed to ask the X server which process owns a window, so clients started from a Flatpak may not be found: {}", .{err});
+            query.close();
+            self.process_query = null;
+            return null;
+        };
     }
 
     pub fn setAppClass(self: *const Connection, window: xlib.Window) void {

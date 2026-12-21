@@ -24,19 +24,19 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
 # §2: abbreviations that only read as one at a name's end: `z` alone is an axis, `w` alone a width.
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
-HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
+HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
-SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
+SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
 BACKEND_NAMES = {"windows", "x11", "linux", "freetype"}
 # §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
@@ -461,7 +461,7 @@ def check_names(s):
         if m and not is_schema_file and m.group(1) not in WIN32_PARAM_NAMES:
             s.add(i, "local-case", f"'{m.group(1)}' is snake_case")
         m = re.match(r"^\s*(?:pub\s+)?const\s+([a-z]\w*)\s*=\s*(?:packed\s+|extern\s+)?(struct|enum|union|opaque)\b", code)
-        if m and path != "dialog/knots/style.zig":
+        if m and path != "dialog/knots/style.zig" and not is_schema_file:
             s.add(i, "type-case", f"type '{m.group(1)}' is TitleCase")
         for name in re.findall(r"\berror\.([a-z]\w*)", code):
             s.add(i, "error-case", f"error.{name} is TitleCase")

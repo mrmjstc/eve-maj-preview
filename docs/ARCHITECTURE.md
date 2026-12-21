@@ -760,7 +760,8 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 ### X11 backend (`platform/x11/`)
 
 - `xlib.zig` declares the Xlib calls the app links. `connection.zig` holds the one display connection, its atoms and property reads, and the WM_CLASS that marks the app's own windows.
-- `window_scan.zig` finds clients through `_NET_CLIENT_LIST` (front to back by `_NET_CLIENT_LIST_STACKING` where the window manager keeps it), `_NET_WM_PID` and `/proc`, and turns watched windows' events into the scout's reports.
+- `window_scan.zig` finds clients through `_NET_CLIENT_LIST` (front to back by `_NET_CLIENT_LIST_STACKING` where the window manager keeps it), each window's process, and `/proc`, and turns watched windows' events into the scout's reports.
+  - A window's process comes from the X server first (`client_process.zig`, X-Resource's QueryClientIds over a libxcb connection of its own, declared in `xcb.zig`), then `_NET_WM_PID`, which inside a Flatpak, such as Flatpak Steam's, is an ID in the sandbox's own process namespace that the host's `/proc` doesn't know.
 - `window_states.zig` keeps those windows' minimized and destroyed states from the same events, so `WindowId.isMinimized` and `exists` don't ask the server each tick.
 - `window_manager.zig` talks to the window manager (EWMH):
   - It asks which window is active (kept until the root reports `_NET_ACTIVE_WINDOW` changed), whether one is minimized or maximized, and whether it's the desktop or a panel.

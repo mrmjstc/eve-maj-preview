@@ -161,6 +161,7 @@ test {
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/windows/win32.zig");
+    _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
