@@ -27,7 +27,7 @@ pub const Process = struct {
 
     /// Doesn't log; read lastErrorCode for the OS's reason.
     pub fn open(process_id: u32) !Process {
-        return .{ .impl = try impl.Process.open(process_id) };
+        return .{ .impl = try .open(process_id) };
     }
 
     pub fn close(self: *const Process) void {

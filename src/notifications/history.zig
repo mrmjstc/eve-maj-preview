@@ -11,6 +11,9 @@ const WindowId = window_id.WindowId;
 
 /// Both panels list from this many; the History Panel's max_rows can't ask for more.
 pub const CAPACITY = 30;
+/// Longer names and texts are cut to fit.
+const CHARACTER_NAME_MAX = 64;
+const TEXT_MAX = 96;
 
 comptime {
     if (config.HistoryPanel.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
@@ -28,9 +31,9 @@ pub const IntelFacts = struct {
 pub const Entry = struct {
     source_window: WindowId,
     notification_type: notification.Kind,
-    character_name_buffer: [64]u8 = undefined,
+    character_name_buffer: [CHARACTER_NAME_MAX]u8 = undefined,
     character_name_length: u8 = 0,
-    text_buffer: [96]u8 = undefined,
+    text_buffer: [TEXT_MAX]u8 = undefined,
     text_length: u8 = 0,
     timestamp: clock.Ticks = .{},
     /// Fixed at push time, so the panel doesn't re-resolve it every render.
@@ -217,8 +220,8 @@ test "clear empties the history and bumps its revision" {
 
 test "push cuts a long name and text to fit, flattens line breaks, and keeps the lead within the text" {
     var history: NotificationHistory = .{};
-    const long_name: [70]u8 = @splat('N');
-    const long_text = "line one\nline two " ++ @as([100]u8, @splat('x'));
+    const long_name: [CHARACTER_NAME_MAX + 6]u8 = @splat('N');
+    const long_text = "line one\nline two " ++ @as([TEXT_MAX]u8, @splat('x'));
     history.push(.{
         .source_window = .fromInt(1),
         .character_name = &long_name,
@@ -229,10 +232,10 @@ test "push cuts a long name and text to fit, flattens line breaks, and keeps the
     });
 
     const entry = history.entryFromNewest(0).?;
-    try testing.expectEqualStrings(long_name[0..64], entry.characterName());
-    try testing.expectEqual(96, entry.text().len);
+    try testing.expectEqualStrings(long_name[0..CHARACTER_NAME_MAX], entry.characterName());
+    try testing.expectEqual(TEXT_MAX, entry.text().len);
     try testing.expect(std.mem.startsWith(u8, entry.text(), "line one line two "));
-    try testing.expectEqual(96, entry.lead.?.length);
+    try testing.expectEqual(TEXT_MAX, entry.lead.?.length);
     try testing.expectEqual(0xFF00FF00, entry.lead.?.color);
 }
 
@@ -241,7 +244,7 @@ test "hideNames swaps the user's characters for their stand-ins in each entry's 
     defer book.deinit(testing.allocator);
     try book.add(testing.allocator, "Alpha");
     try book.add(testing.allocator, "Bravo");
-    var shown = try config.Config.buildConfigFromJson(testing.allocator, "{}", "Test");
+    var shown: config.Config = try .buildConfigFromJson(testing.allocator, "{}", "Test");
     defer shown.deinit();
     shown.name_book = &book;
     var history: NotificationHistory = .{};

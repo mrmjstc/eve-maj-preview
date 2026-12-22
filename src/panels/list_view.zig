@@ -469,7 +469,7 @@ pub const ListWindow = struct {
         try self.small_bold_font.ensure(self.panel.panelAllocator(), "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
 
         const clients = roster.clients.items;
-        const focus: Focus = .{ .active = roster.active, .dragged = view.dragged, .now = clock.Ticks.now() };
+        const focus: Focus = .{ .active = roster.active, .dragged = view.dragged, .now = .now() };
         const known_count = self.look_keys.items.len;
         try self.looks.resize(self.panel.panelAllocator(), clients.len);
         try self.look_keys.resize(self.panel.panelAllocator(), clients.len);

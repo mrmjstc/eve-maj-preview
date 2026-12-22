@@ -209,7 +209,7 @@ pub const Overlay = struct {
 
         try self.window.open(virtual_screen, .{ .context = self, .handle = handleWindowEvent });
         self.ensureBitmap(virtual_screen.width(), virtual_screen.height());
-        self.session.last_redraw = clock.Ticks.now();
+        self.session.last_redraw = .now();
         self.redraw();
         self.window.reveal();
     }
@@ -768,7 +768,7 @@ pub const Overlay = struct {
     }
 
     fn maybeRedrawThrottled(self: *Overlay) void {
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         if (now.elapsedSince(self.session.last_redraw) < REDRAW_THROTTLE_MS) return;
         self.session.last_redraw = now;
         self.redraw();

@@ -305,7 +305,7 @@ const Content = struct {
             return;
         }
 
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         for (window.rows[0..window.row_count], 0..) |row, index| {
             if (y + row_height > bottom) return;
             drawRow(window, bitmap, writer, text, entries, row, index, .{ .left = 0, .top = y, .right = panel_width, .bottom = y + row_height }, now);

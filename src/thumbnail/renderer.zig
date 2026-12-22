@@ -33,19 +33,19 @@ pub const Renderer = struct {
         if (thumbnail.render_cache.settings) |cached| {
             if (look.renderSettingsEqual(cached, settings)) return;
             if (look.renderSettingsOnlyVisibilityChanged(cached, settings)) {
-                thumbnail.show(settings.show_thumbnail);
+                thumbnail.show(settings.shows_thumbnail);
                 thumbnail.render_cache.settings = settings;
                 return;
             }
         }
 
-        thumbnail.show(settings.show_thumbnail);
-        if (settings.show_thumbnail) {
+        thumbnail.show(settings.shows_thumbnail);
+        if (settings.shows_thumbnail) {
             try overlay.renderThumbnailOverlay(&self.font_cache, thumbnail, settings, config);
             self.hover_zoom.renderOverlay(&self.font_cache, thumbnail, settings, config);
         }
 
         // Only settings the bitmap was drawn with, or showing it again would skip the redraw and show stale content.
-        thumbnail.render_cache.settings = if (settings.show_thumbnail) settings else null;
+        thumbnail.render_cache.settings = if (settings.shows_thumbnail) settings else null;
     }
 };

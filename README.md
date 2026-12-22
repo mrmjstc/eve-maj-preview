@@ -154,8 +154,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of how the source mod
 
 ## Code Signing Policy
 
-Windows code signing is being set up with free code signing by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
 Only the Windows executable and installer built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, on GitHub's own build machines. Nothing built anywhere else is signed.
 
 Committer, reviewer and approver: [mrmjstc](https://github.com/mrmjstc)

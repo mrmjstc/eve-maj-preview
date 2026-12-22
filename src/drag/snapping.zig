@@ -1,5 +1,4 @@
 //! Snapping a dragged window to screen edges, other thumbnails, panels and saved (ghost) positions.
-const monitor_id = @import("../platform/monitor_id.zig");
 const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const geometry = @import("../util/geometry.zig");
@@ -70,7 +69,7 @@ fn snapToEdges(thumbnail_set: *const ThumbnailSet, settings: anytype, drag: Drag
 /// The bounds of the monitor nearest the centre of where the dragged window would land.
 fn monitorBoundsOf(drag: Drag) geometry.Rect {
     const center: geometry.Point = .{ .x = drag.x + @divTrunc(drag.width, 2), .y = drag.y + @divTrunc(drag.height, 2) };
-    return monitors.monitorBounds(monitor_id.MonitorId.nearestTo(center)).bounds;
+    return monitors.monitorBounds(.nearestTo(center)).bounds;
 }
 
 fn applyThumbnailEdgeSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag, threshold: i32) geometry.Point {

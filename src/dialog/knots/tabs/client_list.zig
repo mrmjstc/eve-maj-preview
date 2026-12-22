@@ -182,7 +182,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const list_view = window.session.profile().child("list_view");
     const profile = window.session.profile().target;
     const section = try window.widgets.openSection(context, SECTION_TITLE, "A compact panel of client names. Click a part to edit it.", &style.bench_section);
-    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
@@ -219,7 +219,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
     const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
     _ = try card.open(context);
-    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
+    var bench: panel_preview.Bench = try .open(context, PINNED_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
     try bench.openStage(context, look.scale, &window.client_list.picker.shows_off);
     try preview(window, context, profile, &look);

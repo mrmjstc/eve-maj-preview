@@ -159,40 +159,40 @@ test "a modified binding never fires for its bare key" {
 test "the focus filter lets everything through unless EVE focus is required" {
     const filter: FocusFilter = .{};
     try testing.expect(filter.allows(7, null));
-    try testing.expect(filter.allows(7, WindowId.fromInt(99)));
+    try testing.expect(filter.allows(7, .fromInt(99)));
 }
 
 test "with EVE focus required, only a tracked foreground window passes" {
     var filter: FocusFilter = .{ .is_required = true };
-    try testing.expect(filter.add(WindowId.fromInt(10)));
-    try testing.expect(filter.allows(7, WindowId.fromInt(10)));
-    try testing.expect(!filter.allows(7, WindowId.fromInt(11)));
+    try testing.expect(filter.add(.fromInt(10)));
+    try testing.expect(filter.allows(7, .fromInt(10)));
+    try testing.expect(!filter.allows(7, .fromInt(11)));
     try testing.expect(!filter.allows(7, null));
 }
 
 test "the exempt hotkey passes outside EVE, so suspend can still resume" {
     const filter: FocusFilter = .{ .is_required = true, .exempt_id = SUSPEND_ID };
-    try testing.expect(filter.allows(SUSPEND_ID, WindowId.fromInt(11)));
+    try testing.expect(filter.allows(SUSPEND_ID, .fromInt(11)));
     try testing.expect(filter.allows(SUSPEND_ID, null));
-    try testing.expect(!filter.allows(7, WindowId.fromInt(11)));
+    try testing.expect(!filter.allows(7, .fromInt(11)));
 }
 
 test "the focus filter refuses windows past its capacity" {
     var filter: FocusFilter = .{};
-    for (0..MAX_FOCUS_WINDOWS) |i| try testing.expect(filter.add(WindowId.fromInt(i + 1)));
-    try testing.expect(!filter.add(WindowId.fromInt(MAX_FOCUS_WINDOWS + 1)));
+    for (0..MAX_FOCUS_WINDOWS) |i| try testing.expect(filter.add(.fromInt(i + 1)));
+    try testing.expect(!filter.add(.fromInt(MAX_FOCUS_WINDOWS + 1)));
 }
 
 test "focus filters compare by setting and tracked windows only" {
     var first: FocusFilter = .{ .is_required = true };
     var second: FocusFilter = .{ .is_required = true };
-    _ = first.add(WindowId.fromInt(10));
-    _ = second.add(WindowId.fromInt(10));
+    _ = first.add(.fromInt(10));
+    _ = second.add(.fromInt(10));
     try testing.expect(first.eql(&second));
-    _ = second.add(WindowId.fromInt(11));
+    _ = second.add(.fromInt(11));
     try testing.expect(!first.eql(&second));
     second = .{ .is_required = true, .exempt_id = SUSPEND_ID };
-    _ = second.add(WindowId.fromInt(10));
+    _ = second.add(.fromInt(10));
     try testing.expect(!first.eql(&second));
 }
 

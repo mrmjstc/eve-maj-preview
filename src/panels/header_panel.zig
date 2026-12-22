@@ -81,7 +81,7 @@ pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) ty
                             open.toggleCollapsed();
                             return true;
                         }
-                        header_input.dragging = drag.PointerDrag.begin(&open.panel);
+                        header_input.dragging = .begin(&open.panel);
                         if (header_input.dragging != null) open.panel.capturePointer();
                         return true;
                     }

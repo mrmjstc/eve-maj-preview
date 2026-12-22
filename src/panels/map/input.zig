@@ -6,7 +6,6 @@ const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
-const window_id = @import("../../platform/window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
@@ -663,7 +662,7 @@ fn openSearch(window: *MapPanelWindow, context: Context) void {
     window.state.layers_menu = null;
     window.state.popup.clear();
     window.state.search = .{};
-    window.search_return = window_id.WindowId.foreground();
+    window.search_return = .foreground();
     context.host.run(.suspend_hotkeys);
     window.panel.takeKeyboard() catch |err| slog.warn("Failed to take the keyboard for the map's search: {}", .{err});
 }

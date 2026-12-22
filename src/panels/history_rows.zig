@@ -83,7 +83,7 @@ pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.Notific
 
 /// What the rows' pixels depend on, for a panel's render signature.
 pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, notifications: *const notifications_mod.Notifications, shows_timestamp: bool) void {
-    const now = clock.Ticks.now();
+    const now: clock.Ticks = .now();
     for (entries) |*entry| {
         hasher.update(entry.characterName());
         hasher.update(entry.text());

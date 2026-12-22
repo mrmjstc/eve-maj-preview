@@ -87,7 +87,7 @@ fn groupName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const groups = profile.target.hotkey_groups.items;
     const list = try window.widgets.openCardRoster(context, .str("knots.groups.roster"), true);
-    var order = widgets.ReorderList.begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
+    var order: widgets.ReorderList = .begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
     for (groups, 0..) |*group, index| {
         try window.widgets.reorderRow(context, GROUP_ROW_KEY, index);
         if (try order.next(context, index)) try groupRow(window, context, group, index, null);
@@ -170,7 +170,7 @@ fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
 fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGroup, index: usize, lifted_style: ?*const ui.Style) !void {
-    const row = try roster_mod.Row.open(&window.widgets, context, GROUP_ROW_KEY.indexed(index), index == window.kept.hotkey_groups.selected.index, lifted_style);
+    const row: roster_mod.Row = try .open(&window.widgets, context, GROUP_ROW_KEY.indexed(index), index == window.kept.hotkey_groups.selected.index, lifted_style);
     if (row.is_picked) window.kept.hotkey_groups.selected.index = index;
     const badge = if (group.temporary_membership) lang.text("Temporary") else try context.arena().print("{d}", .{group.characters.items.len});
     try row.close(context, try groupName(window, context, index), 0, .{ .text = badge });
@@ -202,7 +202,7 @@ fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     if (names.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with Add Open Clients.");
     }
-    var order = widgets.ReorderList.begin(&window.widgets, context, MEMBER_ROW_KEY, names.len, 0);
+    var order: widgets.ReorderList = .begin(&window.widgets, context, MEMBER_ROW_KEY, names.len, 0);
     var removed_index: ?usize = null;
     for (0..names.len) |member_index| {
         try window.widgets.reorderRowByHandle(context, MEMBER_ROW_KEY, member_index, memberHandleKey(member_index));

@@ -68,6 +68,12 @@ ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
 # §6: read from the installed std by main; see std_deprecations.
 STD_DEPRECATIONS = {}
+# §6: read from src/ by main; see constructors.
+CONSTRUCTORS = {}
+# §6: which arguments, by position, these calls take as anytype, where a decl literal has no type to take.
+ANYTYPE_ARGUMENTS = {"expectEqual": {0, 1}, "expectEqualDeep": {0, 1}, "expectError": {1}, "eql": {0}}
+# §6: what can stand before a `(` that isn't a call's.
+KEYWORDS = {"if", "while", "for", "switch", "return", "try", "catch", "orelse", "and", "or", "fn"}
 # A tag list's parts are a few words each; a longer one is a clause.
 MAX_TAG_WORDS = 4
 # §6: field calls that don't change the field, so a method making only these reads self.
@@ -656,13 +662,18 @@ def check_idioms(s):
         if "HWND_TOP" in code and "HWND_TOPMOST" not in code:
             s.add(i, "hwnd-top", "HWND_TOP doesn't compile against HWND; use HWND_NOTOPMOST with SWP_NOZORDER")
         # `try` passes the result type through, and a generic's arguments are part of its name; `catch` and `orelse` don't, so they're left out below.
-        m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
+        m = re.search(r"^\s*(?:pub\s+)?(?:var|const) (\w+) = (?:try\s+)?((?:std\.)?(?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(\w+)\b", code)
+        m = m if m and is_constructor(m.group(2), m.group(3)) and is_whole_value(code, m.end(3)) else None
         if m and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
-            s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {m.group(2)} = .{m.group(3)}...` (§6)")
+            optional = CONSTRUCTORS.get(constructed_type(m.group(2)), {}).get(m.group(3), "")
+            s.add(i, "decl-literal", f"'{m.group(1)}': write `{m.group(1)}: {optional}{m.group(2)} = .{m.group(3)}...` (§6)")
         # A typed declaration, a field, a pointer's target or a variable already has its type.
-        m = m or re.search(r"(?:^\s*(?:pub\s+)?(?:var|const) \w+: [^=]+|^\s*[\w.\[\]]+(?:\.\*)?|[{,]\s*\.\w+) = (?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(init\w*|empty|fromWire)\b", code)
-        if m and m.lastindex == 2 and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
-            s.add(i, "decl-literal", f"the left side gives the type: write `= .{m.group(2)}...`, not {m.group(1)}.{m.group(2)} (§6)")
+        typed = None if m else re.search(r"(?:^\s*(?:pub\s+)?(?:var|const) \w+: [^=]+|^\s*[\w.\[\]]+(?:\.\*)?|[{,]\s*\.\w+) = (?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(\w+)\b", code)
+        if typed and is_constructor(typed.group(1), typed.group(2)) and is_whole_value(code, typed.end(2)) and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
+            s.add(i, "decl-literal", f"the left side gives the type: write `= .{typed.group(2)}...`, not {typed.group(1)}.{typed.group(2)} (§6)")
+        for argument in re.finditer(r"[(,]\s*(?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(\w+)\(", code):
+            if is_constructor(argument.group(1), argument.group(2)) and ends_argument(code, argument.end(2)) and is_typed_argument(code, argument.start()):
+                s.add(i, "decl-literal", f"the parameter gives the type: write `.{argument.group(2)}(...)`, not {argument.group(1)}.{argument.group(2)} (§6)")
         if re.search(r"\bfn deinit\(self: \*const ", code):
             s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
@@ -713,6 +724,9 @@ def check_idioms(s):
         fallback_literal = re.search(r"^\s*(?:var|const) (\w+) = .*\b(orelse|catch)\s+(?:\|\w+\|\s*)?((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code)
         if fallback_literal and needs_left_type(fallback_literal.group(3), is_ui_file):
             s.add(i, "struct-literal", f"'{fallback_literal.group(1)}': write `{fallback_literal.group(1)}: {fallback_literal.group(3)} = ... {fallback_literal.group(2)} .{{...}}` (§6)")
+        for field_literal in re.finditer(r"[{,]\s*\.(\w+)\s*=\s*((?:[a-z_]\w*\.)*[A-Z]\w*)\{", code):
+            if needs_left_type(field_literal.group(2), is_ui_file):
+                s.add(i, "struct-literal", f"'.{field_literal.group(1)}' already has its type: write `.{field_literal.group(1)} = .{{...}}`, not {field_literal.group(2)}{{...}} (§6)")
 
     for name, start, end, signature in s.functions:
         sig = code_only(signature)
@@ -721,8 +735,8 @@ def check_idioms(s):
             if len(params) >= 2:
                 s.add(start, "bool-params", f"{name} takes {len(params)} bool parameters; use an options struct or enum")
         for i in range(start, end + 1):
-            m = re.search(r"\breturn (?:try\s+)?((?:\w+\.)*([A-Z]\w*))\.(init\w*|empty|fromWire)\b", codes[i])
-            if m and re.search(r"\)\s*[!?]*(?:\w+\.)*" + m.group(2) + r"\s*\{", sig) and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
+            m = re.search(r"\breturn (?:try\s+)?((?:\w+\.)*([A-Z]\w*))\.(\w+)\b", codes[i])
+            if m and is_constructor(m.group(1), m.group(3)) and is_whole_value(codes[i], m.end(3)) and re.search(r"\)\s*[!?]*(?:\w+\.)*" + m.group(2) + r"\s*\{", sig) and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
                 s.add(i, "decl-literal", f"the return type gives the type: write `return .{m.group(3)}...`, not {m.group(1)}.{m.group(3)} (§6)")
         # unreachable states what rules the case out, on its function or the line above.
         has_doc = start > 0 and lines[start - 1].strip().startswith("///")
@@ -775,6 +789,98 @@ def std_deprecations():
                     found[f"{prefix}.{m.group(1)}"] = re.search(r"[^.]*deprecated.*", text, re.I).group(0).strip()
                 doc = []
     return found
+
+
+def constructors():
+    """Each type declared in src/, as {"Config": {"init": "", "defaultsWithProfile": "", ...}}, with its functions that
+    return the type itself, an error union of it or an optional ("?"), which a decl literal can call; generic types aren't read."""
+    found = {}
+    for directory, _, names in os.walk(SRC):
+        for file_name in names:
+            if not file_name.endswith(".zig"):
+                continue
+            # (type name, the brace depth of its body) for each type enclosing the line.
+            enclosing = []
+            depth = 0
+            for line in read_text(os.path.join(directory, file_name)).split("\n"):
+                code = code_only(line)
+                fn = re.match(r"^\s*(?:pub\s+)?fn (\w+)\(.*\)\s*(?:[\w.]*!)?(\??)([A-Z]\w*)\s*\{", code)
+                if fn and enclosing and enclosing[-1] == (fn.group(3), depth):
+                    found.setdefault(fn.group(3), {})[fn.group(1)] = fn.group(2)
+                declared = re.match(r"^\s*(?:pub\s+)?const ([A-Z]\w*) = (?:extern |packed )?(?:struct|union|enum)\b[^{]*\{", code)
+                if declared:
+                    enclosing.append((declared.group(1), depth + 1))
+                depth += code.count("{") - code.count("}")
+                while enclosing and depth < enclosing[-1][1]:
+                    enclosing.pop()
+    return found
+
+
+def is_whole_value(code, end):
+    """Whether the declaration or call ending at `end` in `code` is the whole value, not something read off it (`.now().ms`)."""
+    rest = code[end:]
+    if rest.startswith("("):
+        depth = 0
+        for index, char in enumerate(rest):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if depth == 0:
+                rest = rest[index + 1:]
+                break
+        else:
+            # The arguments run onto later lines, and what follows them there isn't read.
+            return True
+    return not re.match(r"\s*[.\[]", rest)
+
+
+def ends_argument(code, end):
+    """Whether the call ending at `end` in `code` is a whole argument: its arguments close on this line, then the argument does."""
+    rest = code[end:]
+    depth = 0
+    for index, char in enumerate(rest):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if depth == 0:
+            return bool(re.match(r"\s*[,)]", rest[index + 1:]))
+    return False
+
+
+def is_typed_argument(code, position):
+    """Whether the argument after `code[position]`, a `(` or `,`, goes to a parameter with a type: a call's, not a tuple's,
+    a grouping paren's, a builtin's or ANYTYPE_ARGUMENTS'; false when its call opens on an earlier line."""
+    opener, commas, depth = None, 0, 0
+    if code[position] == "(":
+        opener = position
+    else:
+        commas = 1
+        for index in range(position - 1, -1, -1):
+            char = code[index]
+            if char in ")]}":
+                depth += 1
+            elif char in "([{":
+                if depth == 0:
+                    opener = index
+                    break
+                depth -= 1
+            elif char == "," and depth == 0:
+                commas += 1
+    if opener is None or code[opener] != "(":
+        return False
+    callee = re.search(r"(@?[\w.]+)\s*$", code[:opener])
+    if not callee or callee.group(1).startswith("@"):
+        return False
+    name = callee.group(1).split(".")[-1]
+    return name not in KEYWORDS and commas not in ANYTYPE_ARGUMENTS.get(name, ())
+
+
+def is_constructor(type_text, name):
+    """Whether `name`, called on the type `type_text` names (`config_mod.Config`, `Tracker(Window)`), returns that type."""
+    if re.fullmatch(r"init\w*|empty|fromWire", name):
+        return True
+    return name in CONSTRUCTORS.get(constructed_type(type_text), {})
+
+
+def constructed_type(type_text):
+    """The type `type_text` names, without its namespace or a generic's arguments: `Tracker(Window)` is Tracker."""
+    return re.search(r"([A-Z]\w*)(?:\([^()]*\))?$", type_text).group(1)
 
 
 def check_receivers(s):
@@ -1108,8 +1214,9 @@ def main():
     allowed = [tuple(entry.split(" ", 2)) for entry in allowlist("style_check")]
     allowed = [entry for entry in allowed if len(entry) == 3]
 
-    global STD_DEPRECATIONS
+    global STD_DEPRECATIONS, CONSTRUCTORS
     STD_DEPRECATIONS = std_deprecations()
+    CONSTRUCTORS = constructors()
     findings, used = [], set()
     for target in sorted(targets):
         findings += check_file(src_path(target), read_text(target), tests_imports, allowed, used)

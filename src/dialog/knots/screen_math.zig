@@ -57,25 +57,25 @@ const testing = std.testing;
 const TWO_SIDE_BY_SIDE: Rect = .{ .left = -1920, .top = 0, .right = 1920, .bottom = 1080 };
 
 test "a wide desktop is held to the maximum width" {
-    const frame = Frame.fit(TWO_SIDE_BY_SIDE, 560, 400);
+    const frame: Frame = .fit(TWO_SIDE_BY_SIDE, 560, 400);
     try testing.expectEqual(560, frame.width);
     try testing.expectEqual(158, frame.height);
 }
 
 test "a single monitor is held to the maximum height" {
-    const frame = Frame.fit(.{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 }, 560, 120);
+    const frame: Frame = .fit(.{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 }, 560, 120);
     try testing.expectEqual(213, frame.width);
     try testing.expectEqual(120, frame.height);
 }
 
 test "a monitor left of the primary lands at the preview's left edge" {
-    const frame = Frame.fit(TWO_SIDE_BY_SIDE, 384, 1000);
+    const frame: Frame = .fit(TWO_SIDE_BY_SIDE, 384, 1000);
     try testing.expectEqual(Box{ 0, 0, 192, 108 }, frame.box(.{ .left = -1920, .top = 0, .right = 0, .bottom = 1080 }));
     try testing.expectEqual(Box{ 192, 0, 192, 108 }, frame.box(.{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 }));
 }
 
 test "a rect off the desktop has no visible box" {
-    const frame = Frame.fit(TWO_SIDE_BY_SIDE, 384, 1000);
+    const frame: Frame = .fit(TWO_SIDE_BY_SIDE, 384, 1000);
     try testing.expectEqual(null, frame.visibleBox(.{ .left = 5000, .top = 0, .right = 6000, .bottom = 100 }));
 }
 

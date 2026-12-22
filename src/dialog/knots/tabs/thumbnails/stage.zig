@@ -65,7 +65,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const ui_state = context.ui();
     const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
     _ = try card.open(context);
-    var bench = try panel_preview.Bench.open(context, PINNED_KEY);
+    var bench: panel_preview.Bench = try .open(context, PINNED_KEY);
     const room = bench.available_width;
     const width_scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
     const scale = @min(width_scale, MAX_STAGE_HEIGHT / height);
@@ -106,7 +106,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
 
 /// The parts list beside the selected text's settings, for the Text Overlays section under its switch.
 pub fn showDesk(window: *Window, context: *ui.Frame) !void {
-    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
     try bench.openInspector(context);

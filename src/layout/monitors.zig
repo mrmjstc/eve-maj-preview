@@ -34,7 +34,7 @@ pub fn scaleAt(point: geometry.Point) f32 {
 /// Every monitor's full bounds, up to `buffer.len` of them, primary first; borrows from `buffer`.
 pub fn monitorRects(buffer: []geometry.Rect) []geometry.Rect {
     var found: [monitor_id.MAX_COUNT]MonitorId = undefined;
-    const primary = MonitorId.primary();
+    const primary: ?MonitorId = .primary();
     var count: usize = 0;
     for (MonitorId.list(&found)) |monitor| {
         if (count == buffer.len) break;

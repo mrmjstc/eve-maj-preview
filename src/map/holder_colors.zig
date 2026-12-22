@@ -194,10 +194,13 @@ fn shownColor(hue_degrees: f32, chroma: f32) u32 {
 
 const testing = std.testing;
 
-/// An 8×8 logo, its pixels `first_count` of `first` and the rest `rest`.
-fn testLogo(first: [4]u8, first_count: usize, rest: [4]u8) [8 * 8 * 4]u8 {
-    var pixels: [8 * 8 * 4]u8 = undefined;
-    for (0..64) |pixel| @memcpy(pixels[pixel * 4 ..][0..4], if (pixel < first_count) &first else &rest);
+/// The test logos are 8×8.
+const TEST_PIXEL_COUNT = 8 * 8;
+
+/// A test logo, its pixels `first_count` of `first` and the rest `rest`.
+fn testLogo(first: [4]u8, first_count: usize, rest: [4]u8) [TEST_PIXEL_COUNT * 4]u8 {
+    var pixels: [TEST_PIXEL_COUNT * 4]u8 = undefined;
+    for (0..TEST_PIXEL_COUNT) |pixel| @memcpy(pixels[pixel * 4 ..][0..4], if (pixel < first_count) &first else &rest);
     return pixels;
 }
 
@@ -220,7 +223,7 @@ test "the hue covering most of a logo wins over a smaller one" {
 test "a grey or see-through logo has no colour to pick" {
     const grey = testLogo(.{ 128, 128, 128, 255 }, 32, .{ 255, 255, 255, 255 });
     try testing.expect(logoColor(&grey) == null);
-    const clear = testLogo(.{ 255, 0, 0, 0 }, 64, .{ 255, 0, 0, 0 });
+    const clear = testLogo(.{ 255, 0, 0, 0 }, TEST_PIXEL_COUNT, .{ 255, 0, 0, 0 });
     try testing.expect(logoColor(&clear) == null);
 }
 
@@ -239,7 +242,7 @@ test "logo colours read back as written, a missing colour included" {
     colors.put(99003581, NO_COLOR);
     const json_text = try colors.toJson(testing.allocator);
     defer testing.allocator.free(json_text);
-    const read = LogoColors.parse(testing.allocator, json_text);
+    const read: LogoColors = .parse(testing.allocator, json_text);
     try testing.expectEqual(2, read.count);
     try testing.expectEqual(0xFFE8C547, read.get(1354830081));
     try testing.expectEqual(NO_COLOR, read.get(99003581));
@@ -249,7 +252,7 @@ test "logo colours read back as written, a missing colour included" {
 test "a cache from another version, or that doesn't parse, is ignored" {
     try testing.expectEqual(0, LogoColors.parse(testing.allocator, "{\"version\":0,\"alliances\":[{\"id\":99,\"color\":\"0xFFFF0000\"}]}").count);
     try testing.expectEqual(0, LogoColors.parse(testing.allocator, "{not json").count);
-    const read = LogoColors.parse(testing.allocator, "{\"version\":1,\"alliances\":[{\"id\":99,\"color\":\"0xFF00FF00\"}]}");
+    const read: LogoColors = .parse(testing.allocator, "{\"version\":1,\"alliances\":[{\"id\":99,\"color\":\"0xFF00FF00\"}]}");
     try testing.expectEqual(0xFF00FF00, read.get(99));
 }
 
