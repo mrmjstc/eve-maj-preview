@@ -14,7 +14,6 @@ const notification = @import("../../notifications/notification.zig");
 const scout = @import("../../clients/scout.zig");
 const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
-const detached = @import("../../util/detached.zig");
 const panel_host = @import("../../panels/panel_host.zig");
 const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
@@ -455,7 +454,7 @@ pub const Host = struct {
             return;
         };
         const includes_dev_builds = self.session.global().get("update_channel") == .dev;
-        detached.spawn(checkThenRedraw, .{ self.allocator, self.io, mailbox, includes_dev_builds }) catch |err| {
+        update.spawnCheck(checkThenRedraw, .{ self.allocator, self.io, mailbox, includes_dev_builds }) catch |err| {
             slog.warn("Failed to start update check thread: {}", .{err});
         };
     }

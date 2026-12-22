@@ -153,8 +153,7 @@ thread-spawn chatlog.zig threads.spawn(workerMain  # the chatlog worker, joined 
 thread-spawn hotkeys/windows/hook_thread.zig threads.spawn(threadMain  # the hook thread, joined at exit after the hooks come off
 thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, joined by Worker.stop
 thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
-thread-spawn update/startup.zig detached.spawn(update.checkForUpdatesBackground  # writes only the global update.Status
-thread-spawn dialog/knots/host.zig detached.spawn(checkThenRedraw  # writes only the global update.Status, then posts to the mailbox
+thread-spawn update.zig detached.spawn(function  # the update check, writing only the global update.Status (and, from the settings window, posting to the mailbox)
 
 # §8: native types a facade passes through untouched, which §8 lets it re-export.
 facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loop's native event

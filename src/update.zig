@@ -3,6 +3,7 @@ const std = @import("std");
 const build_options = @import("build_options");
 const http_client = @import("platform/http_client.zig");
 const release = @import("update/release.zig");
+const detached = @import("util/detached.zig");
 const log = @import("log.zig");
 
 const Found = release.Found;
@@ -15,6 +16,8 @@ pub const Status = struct {
     arena: ?std.heap.ArenaAllocator = null,
     /// The newest release past this version; guarded by mutex.
     found: ?Found = null,
+    /// Counted up by spawnCheck before each check's thread starts.
+    checks_started: std.atomic.Value(u32) = .init(0),
     /// Counted up as each check ends, whatever it found.
     checks_finished: std.atomic.Value(u32) = .init(0),
 
@@ -35,6 +38,10 @@ pub const Status = struct {
         if (self.arena) |*arena| arena.deinit();
         self.arena = null;
         self.found = null;
+    }
+
+    pub fn isChecking(self: *const Status) bool {
+        return self.checks_started.load(.acquire) != self.checks_finished.load(.acquire);
     }
 
     pub fn deinit(self: *Status, io: std.Io) void {
@@ -72,7 +79,14 @@ pub const Status = struct {
 
 pub var g_update_status: Status = .{};
 
-/// The update check thread's entry point; stores what it finds in g_update_status. `includes_dev_builds` offers prereleases too.
+/// Counts the check as started before its thread runs; `function` calls checkForUpdatesBackground, which counts it finished.
+pub fn spawnCheck(comptime function: anytype, args: anytype) !void {
+    _ = g_update_status.checks_started.fetchAdd(1, .release);
+    errdefer _ = g_update_status.checks_finished.fetchAdd(1, .release);
+    try detached.spawn(function, args);
+}
+
+/// Stores what it finds in g_update_status; spawnCheck's thread runs it. `includes_dev_builds` offers prereleases too.
 pub fn checkForUpdatesBackground(allocator: std.mem.Allocator, io: std.Io, includes_dev_builds: bool) void {
     defer _ = g_update_status.checks_finished.fetchAdd(1, .release);
     var arena: std.heap.ArenaAllocator = .init(allocator);
