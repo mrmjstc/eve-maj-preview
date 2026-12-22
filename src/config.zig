@@ -134,6 +134,13 @@ pub const ShownColors = struct {
 /// Hidden after `delay_ms` without EVE focus, while enabled.
 pub const AutoHide = struct { is_enabled: bool, delay_ms: u32 };
 
+/// Where a move to a saved position puts a character's window, measured by its frame.
+pub const SavedWindow = struct {
+    position: Position,
+    /// Null unless restores_size is on and a size was saved with the position.
+    size: ?WindowSize,
+};
+
 pub const Config = struct {
     allocator: std.mem.Allocator,
     /// Owned; freed in deinit.
@@ -292,8 +299,10 @@ pub const Config = struct {
         return self.characterSetting(character_name, "position", null);
     }
 
-    pub fn characterWindowPosition(self: *const Config, character_name: []const u8) ?Position {
-        return self.characterSetting(character_name, "window_position", null);
+    pub fn savedWindow(self: *const Config, character_name: []const u8) ?SavedWindow {
+        const character = self.findCharacterConst(character_name) orelse return null;
+        const position = character.window_position orelse return null;
+        return .{ .position = position, .size = if (self.auto_move_position.restores_size) character.window_size else null };
     }
 
     pub fn characterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
@@ -568,6 +577,21 @@ test "a character's own settings override the profile's, which apply to unknown 
     const default_size = config.handPlacedSize("Bravo");
     try testing.expectEqual(config.thumbnail.width, default_size.width);
     try testing.expectEqual(config.thumbnail.height, default_size.height);
+}
+
+test "a saved window carries its size only while restoresSize is on" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "windowPosition": {"x": -7, "y": 0}, "windowSize": {"width": 1294, "height": 727}},
+        \\ {"name": "Bravo", "windowPosition": {"x": 100, "y": 50}}, {"name": "Charlie", "windowSize": {"width": 800, "height": 600}}]}
+    );
+    defer config.deinit();
+
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = -7, .y = 0 }, .size = null }, config.savedWindow("Alpha"));
+    config.auto_move_position.restores_size = true;
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = -7, .y = 0 }, .size = .{ .width = 1294, .height = 727 } }, config.savedWindow("Alpha"));
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = 100, .y = 50 }, .size = null }, config.savedWindow("Bravo"));
+    try testing.expectEqual(null, config.savedWindow("Charlie"));
+    try testing.expectEqual(null, config.savedWindow("Delta"));
 }
 
 test "a character's preview choice overrides the profile's, and Default follows it" {

@@ -13,6 +13,8 @@ const slog = log.Scoped("window_manager");
 const SOURCE_PAGER = 2;
 /// _NET_MOVERESIZE_WINDOW's flags: the frame's top-left corner as the reference point, with x and y given, from a pager.
 const MOVE_FLAGS = NORTH_WEST_GRAVITY | (1 << 8) | (1 << 9) | (SOURCE_PAGER << 12);
+/// MOVE_FLAGS with the width and height given too.
+const MOVE_RESIZE_FLAGS = MOVE_FLAGS | (1 << 10) | (1 << 11);
 const NORTH_WEST_GRAVITY = 1;
 /// _NET_WM_STATE's action to take a state off.
 const STATE_REMOVE = 0;
@@ -25,6 +27,9 @@ pub const ResizeEdge = enum(c_long) { top_left = 0, top = 1, top_right = 2, righ
 
 /// _NET_ACTIVE_WINDOW as last read, which may name no window.
 const Active = struct { window: ?xlib.Window };
+
+/// How far the window manager's frame reaches past the client on each side.
+const Extents = struct { left: i32 = 0, right: i32 = 0, top: i32 = 0, bottom: i32 = 0 };
 
 /// A minimized window activate restored, to focus once the window manager shows it; main thread only.
 var g_restoring: ?xlib.Window = null;
@@ -108,15 +113,20 @@ pub fn moveTo(connection: *const Connection, window: xlib.Window, x: i32, y: i32
     try sendToWindowManager(connection, window, connection.atoms.net_moveresize_window, .{ MOVE_FLAGS, x, y, 0, 0 });
 }
 
+/// moveTo, and sizes the frame to `frame_size`; the request sizes the client, so the frame's extents are taken off it.
+pub fn moveResize(connection: *const Connection, window: xlib.Window, x: i32, y: i32, frame_size: geometry.Size) !void {
+    const extents = frameExtents(connection, window);
+    const width = frame_size.width - extents.left - extents.right;
+    const height = frame_size.height - extents.top - extents.bottom;
+    if (width < 1 or height < 1) return error.InvalidSize;
+    try sendToWindowManager(connection, window, connection.atoms.net_moveresize_window, .{ MOVE_RESIZE_FLAGS, x, y, width, height });
+}
+
 /// The window manager's frame around the client, or the client alone without _NET_FRAME_EXTENTS; null if it's gone.
 pub fn frameRect(connection: *const Connection, window: xlib.Window) ?geometry.Rect {
     const client = displays.windowRect(window) orelse return null;
-    const extents = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return client;
-    defer extents.free();
-    const sides = extents.longs();
-    if (sides.len < 4) return client;
-    // Left, right, top and bottom, in that order.
-    return .{ .left = client.left - @as(i32, @intCast(sides[0])), .right = client.right + @as(i32, @intCast(sides[1])), .top = client.top - @as(i32, @intCast(sides[2])), .bottom = client.bottom + @as(i32, @intCast(sides[3])) };
+    const extents = frameExtents(connection, window);
+    return .{ .left = client.left - extents.left, .right = client.right + extents.right, .top = client.top - extents.top, .bottom = client.bottom + extents.bottom };
 }
 
 /// Raises and focuses `window`, restoring it if it's minimized; a restored window is focused through handleEvent.
@@ -140,6 +150,18 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
 /// Asks the window's app to close it, as its close button would; the app may still refuse.
 pub fn requestClose(connection: *const Connection, window: xlib.Window) !void {
     try sendToWindowManager(connection, window, connection.atoms.net_close_window, .{ xlib.CurrentTime, SOURCE_PAGER, 0, 0, 0 });
+}
+
+/// All zero without _NET_FRAME_EXTENTS.
+fn frameExtents(connection: *const Connection, window: xlib.Window) Extents {
+    const property = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return .{};
+    defer property.free();
+    const sides = property.longs();
+    if (sides.len < 4) return .{};
+    var widths: [4]i32 = undefined;
+    for (sides[0..4], &widths) |side, *width| width.* = std.math.cast(i32, side) orelse return .{};
+    // Left, right, top and bottom, in that order.
+    return .{ .left = widths[0], .right = widths[1], .top = widths[2], .bottom = widths[3] };
 }
 
 fn requestActive(connection: *const Connection, window: xlib.Window) !void {

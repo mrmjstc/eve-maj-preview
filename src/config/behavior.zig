@@ -104,6 +104,8 @@ pub const AutoMinimize = struct {
 pub const AutoMovePosition = struct {
     enabled: bool = false,
     move_on_startup: bool = false,
+    /// Every move to a saved position also gives the window its saved size, where one was saved.
+    restores_size: bool = false,
     verify_interval_ms: u32 = 2000,
     verify_count: u8 = 6,
 

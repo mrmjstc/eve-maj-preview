@@ -99,6 +99,8 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "Also moves clients already logged in when the app starts.");
     try window.bind.toggle(context, window.session.global(), "move_on_profile_switch", "Restore Saved Position on Profile Reload");
     try window.widgets.hintText(context, .src(@src()), "Moves clients to the new profile's saved positions when you switch profile; applies to every profile.");
+    try window.bind.toggle(context, ref, "restores_size", "Restore Window Size");
+    try window.widgets.hintText(context, .src(@src()), "Each move also gives the window the size it had when its position was saved.");
     try window.bind.number(context, ref, "verify_count", "Recheck Count", .{ .unit = "times", .singular_unit = "time" });
     try window.widgets.hintText(context, .src(@src()), "How many times to check again; 0 turns this off.");
     const rechecks = try window.widgets.openGroup(context, .src(@src()), ref.get("verify_count") > 0);

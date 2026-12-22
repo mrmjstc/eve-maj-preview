@@ -768,6 +768,8 @@
   "Also moves clients already logged in when the app starts.": "Também move clientes já conectados ao iniciar o app.",
   "Restore Saved Position on Profile Reload": "Restaurar Posição Salva ao Trocar de Perfil",
   "Moves clients to the new profile's saved positions when you switch profile; applies to every profile.": "Move os clientes para as posições salvas do novo perfil ao trocar de perfil; vale para todos os perfis.",
+  "Restore Window Size": "Restaurar Tamanho da Janela",
+  "Each move also gives the window the size it had when its position was saved.": "Cada movimento também devolve à janela o tamanho que ela tinha quando sua posição foi salva.",
   "Recheck Interval": "Intervalo de Rechecagem",
   "EVE can shift its window while loading, so it's checked again this often.": "O EVE pode mover a janela ao carregar, então ela é verificada com esta frequência.",
   "Recheck Count": "Contagem de Rechecagens",

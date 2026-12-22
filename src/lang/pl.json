@@ -768,6 +768,8 @@
   "Also moves clients already logged in when the app starts.": "Przenosi też już zalogowanych klientów przy starcie aplikacji.",
   "Restore Saved Position on Profile Reload": "Przywróć zapisaną pozycję przy zmianie profilu",
   "Moves clients to the new profile's saved positions when you switch profile; applies to every profile.": "Przenosi klientów na zapisane pozycje nowego profilu przy jego zmianie; dotyczy wszystkich profili.",
+  "Restore Window Size": "Przywróć rozmiar okna",
+  "Each move also gives the window the size it had when its position was saved.": "Każde przeniesienie przywraca też oknu rozmiar, jaki miało przy zapisywaniu jego pozycji.",
   "Recheck Interval": "Interwał ponownego sprawdzania",
   "EVE can shift its window while loading, so it's checked again this often.": "EVE może przesunąć okno podczas ładowania, więc jest sprawdzane tak często.",
   "Recheck Count": "Liczba ponownych sprawdzeń",

@@ -1,4 +1,4 @@
-//! Moving clients to their saved window positions, then correcting them if EVE moves its window while it loads.
+//! Moving clients to their saved window positions, then correcting them if EVE moves or resizes its window while it loads.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -17,10 +17,11 @@ pub const Occasion = enum { startup, profile_switch };
 
 const PendingAutoMove = struct {
     window: WindowId,
-    target: config_mod.Position,
+    /// Its position already clamped onto a screen.
+    target: config_mod.SavedWindow,
     last_move: clock.Ticks,
     remaining_check_count: u8,
-    last_seen_position: ?geometry.Point = null,
+    last_seen: ?geometry.Rect = null,
 };
 
 pub const Verifier = struct {
@@ -69,17 +70,17 @@ pub const Verifier = struct {
     /// Callers gate on their own setting; only the per-character exclusion is checked here.
     fn moveToSavedPosition(self: *Verifier, config: *const config_mod.Config, window: WindowId, character_name: []const u8) void {
         if (config.isExcludedFromAutoMove(character_name)) return;
-        const position = config.characterWindowPosition(character_name) orelse return;
-        actions.moveClientToPosition(config, window, position);
-        self.queue(config, window, position);
-        slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, position.x, position.y });
+        const saved = config.savedWindow(character_name) orelse return;
+        actions.moveClientToPosition(config, window, saved);
+        self.queue(config, window, saved);
+        slog.info("Moved {s} client window to saved position: ({}, {})", .{ character_name, saved.position.x, saved.position.y });
     }
 
-    fn queue(self: *Verifier, config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
+    fn queue(self: *Verifier, config: *const config_mod.Config, window: WindowId, saved: config_mod.SavedWindow) void {
         if (config.auto_move_position.verify_count == 0) return;
         const entry: PendingAutoMove = .{
             .window = window,
-            .target = actions.clampOntoScreen(position),
+            .target = .{ .position = actions.clampOntoScreen(saved.position), .size = saved.size },
             .last_move = clock.Ticks.now(),
             .remaining_check_count = config.auto_move_position.verify_count,
         };
@@ -121,22 +122,29 @@ pub const Verifier = struct {
                 continue;
             };
 
-            if (rect.left == entry.target.x and rect.top == entry.target.y) {
+            if (isAt(rect, entry.target)) {
                 _ = self.pending.swapRemove(i);
                 continue;
             }
 
             entry.remaining_check_count -= 1;
-            const has_settled = if (entry.last_seen_position) |seen| seen.x == rect.left and seen.y == rect.top else false;
+            const has_settled = if (entry.last_seen) |seen| std.meta.eql(seen, rect) else false;
             if (has_settled or entry.remaining_check_count == 0) {
-                slog.info("Client drifted to ({}, {}) after auto-move, re-applying ({}, {})", .{ rect.left, rect.top, entry.target.x, entry.target.y });
+                slog.info("Client drifted to ({}, {}) at {}x{} after auto-move, re-applying ({}, {})", .{ rect.left, rect.top, rect.width(), rect.height(), entry.target.position.x, entry.target.position.y });
                 actions.moveClientToPosition(config, entry.window, entry.target);
                 _ = self.pending.swapRemove(i);
                 continue;
             }
 
-            entry.last_seen_position = rect.topLeft();
+            entry.last_seen = rect;
             i += 1;
         }
     }
 };
+
+/// The frame sits at the target's position, and has its size when the target gives one.
+fn isAt(rect: geometry.Rect, target: config_mod.SavedWindow) bool {
+    if (!std.meta.eql(rect.topLeft(), target.position)) return false;
+    const size = target.size orelse return true;
+    return std.meta.eql(rect.size(), size);
+}

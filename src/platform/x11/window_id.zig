@@ -48,8 +48,9 @@ pub fn restore(window: WindowId, _: window_id.Transition) !void {
     try window_manager.restore(connection, window.toInt());
 }
 
-pub fn moveTo(window: WindowId, top_left: geometry.Point) !void {
+pub fn moveTo(window: WindowId, top_left: geometry.Point, frame_size: ?geometry.Size) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
+    if (frame_size) |size| return window_manager.moveResize(connection, window.toInt(), top_left.x, top_left.y, size);
     try window_manager.moveTo(connection, window.toInt(), top_left.x, top_left.y);
 }
 

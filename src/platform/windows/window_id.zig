@@ -51,9 +51,11 @@ pub fn restore(window: WindowId, transition: Transition) !void {
     if (is_minimized and placement.flags & win32.WPF_RESTORETOMAXIMIZED != 0) show(hwnd, win32.SW_RESTORE, transition);
 }
 
-pub fn moveTo(window: WindowId, top_left: geometry.Point) !void {
-    const flags = win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
-    if (!win32.toBool(win32.SetWindowPos(handles.hwndOf(window), win32.HWND_NOTOPMOST, top_left.x, top_left.y, 0, 0, flags))) return error.MoveFailed;
+pub fn moveTo(window: WindowId, top_left: geometry.Point, frame_size: ?geometry.Size) !void {
+    const size: geometry.Size = frame_size orelse .{ .width = 0, .height = 0 };
+    const sizing: win32.UINT = if (frame_size == null) win32.SWP_NOSIZE else 0;
+    const flags = sizing | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
+    if (!win32.toBool(win32.SetWindowPos(handles.hwndOf(window), win32.HWND_NOTOPMOST, top_left.x, top_left.y, size.width, size.height, flags))) return error.MoveFailed;
 }
 
 pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {

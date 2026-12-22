@@ -17,6 +17,7 @@
 - EVE-X import: display names, character name colors and Close All exceptions
 - Alerts: Capacitor Empty, Ansiblex Low Capacitor, Fuel Missing, Bubble in Warp Path and, off by default, Stopped Shooting, Attacked by Player and Energy Neutralized
 - Hover Border, off by default: its own width, style and color on the thumbnail under the mouse, with a color per character
+- Restore Window Size, off by default: a client moved to its saved position also gets its saved window size
 
 ### Changed
 - Web requests and updates use https only, redirects included, and URL hotkeys no longer upload the clipboard to aDashboard

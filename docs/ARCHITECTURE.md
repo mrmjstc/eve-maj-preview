@@ -474,7 +474,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
   - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
   - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with.
-  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves while it loads.
+  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after the setting changes or Explorer restarts.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 
@@ -766,7 +766,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - `window_states.zig` keeps those windows' minimized and destroyed states from the same events, so `WindowId.isMinimized` and `exists` don't ask the server each tick.
 - `window_manager.zig` talks to the window manager (EWMH):
   - It asks which window is active (kept until the root reports `_NET_ACTIVE_WINDOW` changed), whether one is minimized or maximized, and whether it's the desktop or a panel.
-  - It activates, minimizes (the ICCCM iconify request), restores, maximizes, moves (`_NET_MOVERESIZE_WINDOW`, placing the frame as Windows places a window), resizes (`startResize`) or closes a window.
+  - It activates, minimizes (the ICCCM iconify request), restores, maximizes, moves or moves and sizes (`_NET_MOVERESIZE_WINDOW`, placing and sizing the frame as Windows does, less `_NET_FRAME_EXTENTS` for the client's size), resizes (`startResize`) or closes a window.
   - It asks for a restored window's focus a second time, as Xfwm4 restores without focusing.
   - `frameRect` adds `_NET_FRAME_EXTENTS` to the client's place, so auto-move's check compares frames on both OSes.
 - `keysyms.zig` *(pure)* maps the Windows key codes hotkeys are saved as to keysyms and buttons and back.

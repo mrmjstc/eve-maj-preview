@@ -638,8 +638,9 @@ Moves client windows to `characters[].windowPosition`.
 |---|---|---|---|---|
 | `enabled` | bool | `false` | | On login. |
 | `moveOnStartup` | bool | `false` | | Clients already running at startup. Independent of `enabled`. |
+| `restoresSize` | bool | `false` | | Every move to a saved position, the Move to Saved Positions hotkey's included, also applies `characters[].windowSize`. |
 | `verifyIntervalMs` | int | `2000` | 250–10000 | Recheck interval after a move. |
-| `verifyCount` | int | `6` | 0–30 | Rechecks; reapplied if EVE moved the window. `0` = none. |
+| `verifyCount` | int | `6` | 0–30 | Rechecks; reapplied if EVE moved or resized the window. `0` = none. |
 
 Per-character opt-out: `characters[].excludeFromAutoMove`.
 
@@ -778,7 +779,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `name` | string | `""` | |
 | `position` | `{x, y}`? | `null` | Thumbnail position. One that leaves less than a 50 px square of the thumbnail on every monitor, as after unplugging one, is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. Checked whenever monitors come or go. |
 | `windowPosition` | `{x, y}`? | `null` | Client window top-left, including Windows' invisible border (a left-snapped window is about `x: -7`). Pulled onto a monitor if off-screen. |
-| `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`; dialog preview only. |
+| `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`, frame included; applied only with `autoMovePosition.restoresSize`. |
 | `thumbnailSize` | `{width?, height?}`? | `null` | 50–3840 × 50–2160. Ignored inside a space. |
 | `borderColors` | `{activeBorderColor?, inactiveBorderColor?, hoverBorderColor?}`? | `null` | Colours. |
 | `nameColor` | colour? | `null` | |

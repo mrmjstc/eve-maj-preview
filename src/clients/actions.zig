@@ -65,11 +65,10 @@ pub fn minimizeJoined(config: *const config_mod.Config, clients: []const roster.
 }
 
 /// Restores a minimized or maximized window first.
-pub fn moveClientToPosition(config: *const config_mod.Config, window: WindowId, position: config_mod.Position) void {
+pub fn moveClientToPosition(config: *const config_mod.Config, window: WindowId, saved: config_mod.SavedWindow) void {
     if (!window.exists()) return;
     window.restore(animation.transitionOf(config)) catch |err| slog.warn("Failed to restore window {x}, moving it as is: {}", .{ window.toInt(), err });
-    const clamped = clampOntoScreen(position);
-    window.moveTo(.{ .x = clamped.x, .y = clamped.y }) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
+    window.moveTo(clampOntoScreen(saved.position), saved.size) catch |err| slog.warn("Failed to move window {x}: {}", .{ window.toInt(), err });
 }
 
 /// Tells `notifier` about each client moved.
@@ -79,11 +78,11 @@ pub fn moveAllClientsToSavedPositions(eve_windows: []const scout.EveWindow, conf
     var moved_count: usize = 0;
     for (eve_windows) |eve_window| {
         if (!eve_window.is_eve_client or config.isExcludedFromAutoMove(eve_window.character_name)) continue;
-        const position = config.characterWindowPosition(eve_window.character_name) orelse continue;
-        moveClientToPosition(config, eve_window.window, position);
+        const saved = config.savedWindow(eve_window.character_name) orelse continue;
+        moveClientToPosition(config, eve_window.window, saved);
         notifier.notify(eve_window.window, .{ .notification_type = .saved_position_move });
         moved_count += 1;
-        slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, position.x, position.y });
+        slog.debug("Moved {s} to saved position ({}, {})", .{ eve_window.character_name, saved.position.x, saved.position.y });
     }
 
     if (moved_count > 0) {

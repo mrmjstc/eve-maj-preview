@@ -72,9 +72,9 @@ pub const WindowId = enum(usize) {
         return impl.restore(self, transition);
     }
 
-    /// Moves the frame's top-left without resizing, activating or restacking it.
-    pub fn moveTo(self: WindowId, top_left: geometry.Point) !void {
-        return impl.moveTo(self, top_left);
+    /// Moves the frame's top-left, and gives the frame `frame_size` unless that's null, without activating or restacking it.
+    pub fn moveTo(self: WindowId, top_left: geometry.Point, frame_size: ?geometry.Size) !void {
+        return impl.moveTo(self, top_left, frame_size);
     }
 
     /// Brings another app's window forward with the keyboard, unminimized; a maximized one stays maximized.
