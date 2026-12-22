@@ -1,4 +1,4 @@
-//! The configuration window's About tab: wordmark, version and links, credits and licences; main thread only.
+//! The configuration window's About tab: logo, version and links, credits and licences; main thread only.
 const ui = @import("ui");
 const build_options = @import("build_options");
 const shell = @import("../../../platform/shell.zig");
@@ -44,10 +44,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 fn brand(window: *Window, context: *ui.Frame) !void {
     const section = Rect{ .key = .src(@src()), .style = &style.section };
     _ = try section.open(context);
-    if (window.images.image(.wordmark, .src(@src()), &style.wordmark)) |wordmark| {
+    if (window.images.image(.logo, .src(@src()), &style.logo)) |logo| {
         const centre = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .justify = .center, .padding = .init(0, 0, 4, 0) } };
         _ = try centre.open(context);
-        try context.e(wordmark);
+        try context.e(logo);
         try centre.close(context);
     }
     try window.widgets.paragraph(context, .str("knots.about.description"), "A modern, lightweight window preview tool for EVE Online, built with Zig.");

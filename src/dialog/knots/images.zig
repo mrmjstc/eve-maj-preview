@@ -65,7 +65,7 @@ const PackedImage = struct {
 };
 
 pub const Bundled = enum {
-    wordmark,
+    logo,
     /// The thumbnail preview's backdrop, from assets/layout_preview.jpg.
     layout_preview,
     app_mark,
@@ -77,12 +77,7 @@ pub const Bundled = enum {
 pub const Images = struct {
     allocator: std.mem.Allocator,
     packed_images: std.EnumArray(Bundled, PackedImage) = .init(.{
-        .wordmark = .{
-            .name = "wordmark",
-            .packed_rgba = @embedFile("../../assets/wordmark_539x192.rgba.zlib"),
-            .width = 539,
-            .height = 192,
-        },
+        .logo = .{ .name = "logo", .packed_rgba = @embedFile("../../assets/icon_192x192.rgba.zlib"), .width = 192, .height = 192 },
         .layout_preview = .{
             .name = "layout preview",
             .packed_rgba = @embedFile("../../assets/layout_preview_540x304.rgba.zlib"),

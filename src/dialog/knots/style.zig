@@ -647,8 +647,8 @@ pub const footer: Style = .{
     .border_color = .{ .color = DIVIDER },
 };
 
-/// wordmark.svg at 96px high.
-pub const wordmark: Style = .{ .width = .fixed(269), .height = .fixed(96) };
+/// Half the bundled bitmap's size, so it stays sharp at 200% scaling.
+pub const logo: Style = .{ .width = .fixed(96), .height = .fixed(96) };
 
 /// A bold lead-in inside a hint, e.g. "Version:".
 pub const fact_label: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
