@@ -19,7 +19,7 @@ pub const LivePreview = struct {
     source: xlib.Window,
     source_format: *const xlib.XRenderPictFormat,
     source_size: Size,
-    /// None while the source is unmapped (minimized), which has no pixmap to name.
+    /// None if the source was unmapped (minimized) when last named; kept through a later unmap, holding its last frame.
     source_pixmap: xlib.Pixmap = xlib.None,
     /// None alongside source_pixmap.
     source_picture: xlib.Picture = xlib.None,
@@ -98,6 +98,9 @@ pub const LivePreview = struct {
                 const damage_event_base = connection.damage_event_base orelse return;
                 if (event.type != damage_event_base + xlib.XDamageNotify or event.xdamage.damage != self.damage) return;
                 xlib.XDamageSubtract(connection.display, self.damage, xlib.None, xlib.None);
+                // Xwayland may have swapped the window's pixmap; a damaged source is mapped, so naming it needs no round trip.
+                self.freeSourcePixmap(connection);
+                self.takeSourcePixmap(connection, xlib.XCompositeNameWindowPixmap(connection.display, self.source));
                 self.draw(connection);
             },
         }
@@ -116,6 +119,11 @@ pub const LivePreview = struct {
         self.freeSourcePixmap(connection);
         const pixmap = xlib.XCompositeNameWindowPixmap(connection.display, self.source);
         if (connection.syncErrorCode() != null) return;
+        self.takeSourcePixmap(connection, pixmap);
+    }
+
+    /// After freeSourcePixmap.
+    fn takeSourcePixmap(self: *LivePreview, connection: *const Connection, pixmap: xlib.Pixmap) void {
         self.source_pixmap = pixmap;
         self.source_picture = xlib.XRenderCreatePicture(connection.display, pixmap, self.source_format, 0, null);
         xlib.XRenderSetPictureFilter(connection.display, self.source_picture, "bilinear", null, 0);

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Linux: live previews black after a client is restored from minimized
+
 ## [1.0.11] - 2026-12-22
 
 ### Added
