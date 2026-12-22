@@ -29,7 +29,7 @@ util/, log.zig, log/      shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
-- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
 

@@ -1,7 +1,7 @@
 //! Another process's CPU priority and efficiency mode: Windows' priority classes and power throttling; the Linux build has neither.
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/process_priority.zig"),
     .linux => @import("linux/process_priority.zig"),
     else => @compileError("Unsupported OS"),

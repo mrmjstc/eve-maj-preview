@@ -19,7 +19,7 @@ const WindowId = window_id.WindowId;
 
 pub const NativeEvent = live_preview.NativeEvent;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/thumbnail_windows.zig"),
     .linux => @import("x11/thumbnail_windows.zig"),
     else => @compileError("Unsupported OS"),

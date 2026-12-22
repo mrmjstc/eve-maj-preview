@@ -6,7 +6,7 @@ const scout = @import("../clients/scout.zig");
 
 const Mailbox = mailbox_mod.Mailbox;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("x11.zig"),
     else => @compileError("Unsupported OS"),

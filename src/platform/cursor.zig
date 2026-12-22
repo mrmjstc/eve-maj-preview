@@ -4,7 +4,7 @@ const window_id = @import("window_id.zig");
 
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/cursor.zig"),
     .linux => @import("x11/cursor.zig"),
     else => @compileError("Unsupported OS"),

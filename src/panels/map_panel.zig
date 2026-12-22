@@ -48,7 +48,7 @@ const RIPPLE_FRAME_MS: u32 = 16;
 /// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("map_panel/windows.zig"),
     .linux => @import("map_panel/x11.zig"),
     else => @compileError("Unsupported OS"),

@@ -3,7 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const release = @import("release.zig");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("linux.zig"),
     else => @compileError("Unsupported OS"),

@@ -15,7 +15,7 @@ const Size = geometry.Size;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/panel_window.zig"),
     .linux => @import("x11/panel_window.zig"),
     else => @compileError("Unsupported OS"),

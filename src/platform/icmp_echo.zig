@@ -5,7 +5,7 @@ const tcp_connections = @import("tcp_connections.zig");
 
 const Ipv4Address = tcp_connections.Ipv4Address;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/icmp_echo.zig"),
     .linux => @import("linux/icmp_echo.zig"),
     else => @compileError("Unsupported OS"),

@@ -41,7 +41,7 @@ SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform
 BACKEND_NAMES = {"windows", "x11", "linux", "freetype"}
 # §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
 OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "tests.zig"}
-OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.os\.tag\) \{$")
+OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.target\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
@@ -50,9 +50,10 @@ TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|
 DOC_ITEM = re.compile(r"^///\s*`[^`]+`[^:`]{0,20}:\s")
 # §3: where a one-sentence comment has started doing a paragraph's work.
 MAX_COMMENT_LENGTH = 150
-# §6: deprecated std methods, which std_deprecations can't find by path, and what replaces each.
+# §6: deprecated std methods and builtin declarations, which std_deprecations can't find by path, and what replaces each.
 DEPRECATED_STD = {
     r"\.getLastOrNull\(\)": ".last()",
+    r"builtin\.(?:os|cpu|abi|object_format)\b": "builtin.target's field of the same name",
 }
 # §6: what an `@as` wraps that has no type without it.
 NEEDS_RESULT_TYPE = ("@intCast", "@floatFromInt", "@intFromFloat", "@truncate", "@floatCast", "@enumFromInt", "@fromBackingInt",
@@ -962,11 +963,11 @@ def check_platform(s):
                 if target.startswith("platform/") and is_backend(target.removeprefix("platform/")):
                     s.add(i, "backend-import", f"reach {target} through its platform/ facade")
     for i, code in enumerate(s.codes):
-        if "builtin.os.tag" not in code:
+        if "builtin.target.os.tag" not in code:
             continue
         if not OS_SELECTOR.match(s.lines[i].strip()):
             if not is_os_root:
-                s.add(i, "os-branch", "test the OS only in a `const impl = switch (builtin.os.tag)` selector; elsewhere call the facade or read its capability constant")
+                s.add(i, "os-branch", "test the OS only in a `const impl = switch (builtin.target.os.tag)` selector; elsewhere call the facade or read its capability constant")
             continue
         arms = []
         for line in s.codes[i + 1:]:

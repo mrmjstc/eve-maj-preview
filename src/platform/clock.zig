@@ -1,7 +1,7 @@
 //! The local wall-clock time and the monotonic clocks, on Windows and on Linux.
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/clock.zig"),
     .linux => @import("linux/clock.zig"),
     else => @compileError("Unsupported OS"),

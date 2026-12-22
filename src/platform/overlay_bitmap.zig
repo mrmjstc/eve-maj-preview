@@ -8,7 +8,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 const Canvas = pixel_buffer.Canvas;
 const ShownRows = dirty_rows.ShownRows;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/gdi_overlay.zig"),
     .linux => @import("x11/overlay_bitmap.zig"),
     else => @compileError("Unsupported OS"),
