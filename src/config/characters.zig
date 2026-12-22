@@ -17,6 +17,7 @@ pub const WindowSize = geometry.Size;
 pub const CharacterBorderColors = struct {
     active_border_color: ?u32 = null,
     inactive_border_color: ?u32 = null,
+    hover_border_color: ?u32 = null,
 
     pub const Wire = wire.Wire(CharacterBorderColors);
 };

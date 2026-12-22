@@ -298,7 +298,13 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
             .set => |argb| argb,
         };
     }
-    if (!std.meta.eql(next, borders)) character.set("border_colors", if (next.active_border_color == null and next.inactive_border_color == null) null else next);
+    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.hover").indexed(character.index), "Hover Border Color", borders.hover_border_color, inherited.hover_border_color)) |change| {
+        next.hover_border_color = switch (change) {
+            .cleared => null,
+            .set => |argb| argb,
+        };
+    }
+    if (!std.meta.eql(next, borders)) character.set("border_colors", if (std.meta.eql(next, config.CharacterBorderColors{})) null else next);
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("name_color"), inherited.character_name_text.color | OPAQUE)) |change| {
         character.set("name_color", switch (change) {
             .cleared => null,

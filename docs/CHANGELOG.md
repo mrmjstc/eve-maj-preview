@@ -16,7 +16,7 @@
 - Hide From Screen Capture (Windows) and Hide Character Names, showing your characters as Pilot 1, Pilot 2 and so on, alerts and speech included
 - EVE-X import: display names, character name colors and Close All exceptions
 - Alerts: Capacitor Empty, Ansiblex Low Capacitor, Fuel Missing, Bubble in Warp Path and, off by default, Stopped Shooting, Attacked by Player and Energy Neutralized
-- Hover Border, off by default: its own width, style and color on the thumbnail under the mouse
+- Hover Border, off by default: its own width, style and color on the thumbnail under the mouse, with a color per character
 
 ### Changed
 - Web requests and updates use https only, redirects included, and URL hotkeys no longer upload the clipboard to aDashboard

@@ -780,7 +780,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `windowPosition` | `{x, y}`? | `null` | Client window top-left, including Windows' invisible border (a left-snapped window is about `x: -7`). Pulled onto a monitor if off-screen. |
 | `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`; dialog preview only. |
 | `thumbnailSize` | `{width?, height?}`? | `null` | 50–3840 × 50–2160. Ignored inside a space. |
-| `borderColors` | `{activeBorderColor?, inactiveBorderColor?}`? | `null` | Colours. |
+| `borderColors` | `{activeBorderColor?, inactiveBorderColor?, hoverBorderColor?}`? | `null` | Colours. |
 | `nameColor` | colour? | `null` | |
 | `displayName` | string? | `null` | Shown instead of `name` on thumbnails and the Client List. |
 | `opacity` | int? | `null` | opacity; `null` = `thumbnail.thumbnailOpacity`. |

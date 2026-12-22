@@ -363,6 +363,7 @@
   "Colors": "Couleurs",
   "Active Border Color": "Couleur de bordure active",
   "Inactive Border Color": "Couleur de bordure inactive",
+  "Hover Border Color": "Couleur de bordure au survol",
   "Character Name Color": "Couleur du nom du personnage",
   "Overrides unique name colors. Reset uses the normal color.": "Prime sur les couleurs de nom uniques. Réinitialiser reprend la couleur normale.",
   "Window Position": "Position de la fenêtre",

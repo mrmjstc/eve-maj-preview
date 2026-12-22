@@ -363,6 +363,7 @@
   "Colors": "Kolory",
   "Active Border Color": "Kolor aktywnej ramki",
   "Inactive Border Color": "Kolor nieaktywnej ramki",
+  "Hover Border Color": "Kolor ramki po najechaniu",
   "Character Name Color": "Kolor nazwy postaci",
   "Overrides unique name colors. Reset uses the normal color.": "Ma pierwszeństwo przed unikalnymi kolorami nazw. Reset przywraca zwykły kolor.",
   "Window Position": "Pozycja okna",

@@ -386,7 +386,7 @@ fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, stat
     if (shows_hover and !is_hover_outranked) return .{
         .is_shown = !hides_all,
         .width = thumbnail_config.hover_border_width,
-        .color = thumbnail_config.hover_border_color,
+        .color = (if (subject.border_colors) |character_colors| character_colors.hover_border_color else null) orelse thumbnail_config.hover_border_color,
         .style = thumbnail_config.hover_border_style,
     };
     // A focused character keeps its active border through an alert without one, but flashes with one.
@@ -610,6 +610,19 @@ test "a hovered thumbnail takes the hover border over the inactive and character
     try testing.expectEqual(5, settings.border_width);
     config.thumbnail.show_border_when_hovered = false;
     try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+}
+
+test "a hovered thumbnail takes the character's own hover border colour" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    var subject = testSubject(.inactive);
+    subject.border_colors = .{ .hover_border_color = 0xFF00FF00 };
+    subject.is_hovered = true;
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+    subject.is_hovered = false;
+    try testing.expectEqual(config.thumbnail.inactive_border_color, renderSettings(&config, &subject).border_color);
 }
 
 test "a hovered focused thumbnail keeps the focused border unless that's off" {

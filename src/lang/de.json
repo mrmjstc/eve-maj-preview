@@ -363,6 +363,7 @@
   "Colors": "Farben",
   "Active Border Color": "Aktive Rahmenfarbe",
   "Inactive Border Color": "Inaktive Rahmenfarbe",
+  "Hover Border Color": "Hover-Rahmenfarbe",
   "Character Name Color": "Namensfarbe",
   "Overrides unique name colors. Reset uses the normal color.": "Hat Vorrang vor eindeutigen Namensfarben. Zurücksetzen nutzt die normale Farbe.",
   "Window Position": "Fensterposition",

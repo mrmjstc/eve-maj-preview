@@ -81,7 +81,7 @@ pub const AutoColorStore = struct {
         return self.nameColor(config, character_name, config.list_view.use_unique_character_name_colors);
     }
 
-    /// The character's own active border colour, else the unique colour if enabled; the inactive one is left as set.
+    /// The character's own active border colour, else the unique colour if enabled; the others are left as set.
     pub fn characterBorderColors(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColors {
         const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
         if (!config.shownColors().uses_unique_border_colors) return configured;

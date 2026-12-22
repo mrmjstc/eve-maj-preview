@@ -363,6 +363,7 @@
   "Colors": "Colors",
   "Active Border Color": "Active Border Color",
   "Inactive Border Color": "Inactive Border Color",
+  "Hover Border Color": "Hover Border Color",
   "Character Name Color": "Character Name Color",
   "Overrides unique name colors. Reset uses the normal color.": "Overrides unique name colors. Reset uses the normal color.",
   "Window Position": "Window Position",

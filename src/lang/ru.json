@@ -363,6 +363,7 @@
   "Colors": "Цвета",
   "Active Border Color": "Цвет активной рамки",
   "Inactive Border Color": "Цвет неактивной рамки",
+  "Hover Border Color": "Цвет рамки при наведении",
   "Character Name Color": "Цвет имени персонажа",
   "Overrides unique name colors. Reset uses the normal color.": "Важнее уникальных цветов имён. Сброс возвращает обычный цвет.",
   "Window Position": "Позиция окна",
