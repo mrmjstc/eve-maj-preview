@@ -214,7 +214,7 @@ fn createTimerWindow() !win32.HWND {
 
 /// startup.WaitUntil: keeps the splash and the timer window answering while main waits on another thread; a WM_QUIT ends it, taken from the queue.
 fn pumpMessagesUntil(io: std.Io, condition: startup.Condition, timeout_ms: ?u64) startup.WaitEnd {
-    const started = clock.Ticks.now();
+    const started: clock.Ticks = .now();
     var msg: win32.MSG = undefined;
     while (true) {
         while (win32.toBool(win32.PeekMessageA(&msg, null, 0, 0, win32.PM_REMOVE))) {

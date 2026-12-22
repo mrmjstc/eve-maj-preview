@@ -131,7 +131,7 @@ pub const DialogWindow = struct {
         const dpi = win32.GetDpiForWindow(hwnd);
         const scale = geometry.dpiToScale(if (dpi == 0) geometry.DEFAULT_DPI else dpi);
         const width = rect.width() + geometry.scalePixels(change, scale);
-        const monitor = monitor_id.MonitorId.forWindow(handles.windowIdOf(hwnd));
+        const monitor: ?monitor_id.MonitorId = .forWindow(handles.windowIdOf(hwnd));
         const bounds = (if (monitor) |found| found.rect() else null) orelse rect;
         const x = @max(bounds.left, @min(rect.left, bounds.right - width));
         _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, rect.height(), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);

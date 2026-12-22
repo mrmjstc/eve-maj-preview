@@ -110,7 +110,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try intro.close(context);
     const is_shown = are_alerts_on and ref.get("show");
     const shown = try window.widgets.openGroup(context, .src(@src()), is_shown);
-    var bench = try panel_preview.Bench.open(context, BENCH_KEY);
+    var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
     const look = lookOf(context.arena(), profile, &bench);
     try bench.openStage(context, look.scale, &window.notification_history.picker.shows_off);
     try panel(window, context, profile, look);

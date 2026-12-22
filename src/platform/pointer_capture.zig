@@ -6,7 +6,7 @@ const log = @import("../log.zig");
 const OwnWindow = window_id.OwnWindow;
 const slog = log.Scoped("pointer_capture");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/pointer_capture.zig"),
     .linux => @import("x11/pointer.zig"),
     else => @compileError("Unsupported OS"),

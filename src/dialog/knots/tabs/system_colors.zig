@@ -53,7 +53,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const list = try window.widgets.openRoster(context, .str("knots.system_color.roster"), &style.roster_fixed, true);
     const arena = context.arena();
     for (entries, 0..) |entry, index| {
-        const row = try roster_mod.Row.open(&window.widgets, context, ui.Key.str("knots.system_color.row").indexed(index), index == window.kept.system_colors.selected.index, null);
+        const row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.system_color.row").indexed(index), index == window.kept.system_colors.selected.index, null);
         if (row.is_picked) window.kept.system_colors.selected.index = index;
         const dot_style = try arena.create(ui.Style);
         dot_style.* = style.space_dot.with(.{ .background = color_convert.solid(entry.color) });

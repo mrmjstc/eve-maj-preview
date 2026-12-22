@@ -93,7 +93,7 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
     // So an unreadable setting keeps the profile's current value instead of taking the default.
     _ = readable.dropUnreadable(Config.Wire, draft.arena, &readable_root, &skipped);
 
-    const config = try Config.buildConfigFromJson(draft.arena, text, "import");
+    const config: Config = try .buildConfigFromJson(draft.arena, text, "import");
     inline for (comptime wire.savedFields(Config)) |f| {
         const key = comptime wire.jsonName(f.name);
         if (comptime isStamp(key)) continue;

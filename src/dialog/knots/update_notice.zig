@@ -18,18 +18,15 @@ const Button = ui.component.Button;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-/// The update check runs in the background, so a window opened at startup looks once more after this.
-const RETRY_DELAY_MS = 4000;
 const BYTES_PER_MB = 1024.0 * 1024.0;
 const MODAL_KEY: ui.Key = .str("knots.update");
 const ACTIONS_KEY: ui.Key = .str("knots.update.actions");
 
-const Check = enum { pending, retrying, done };
+const Check = enum { pending, done };
 
 /// One window's, reset as each opens.
 pub const State = struct {
     check: Check = .pending,
-    retry_at_ms: i64 = 0,
     is_open: bool = false,
     /// Holds found's strings; null until a release is shown.
     arena: ?std.heap.ArenaAllocator = null,
@@ -147,25 +144,15 @@ fn megabytes(arena: std.mem.Allocator, bytes: u64) ![]const u8 {
     return arena.print("{d:.1}", .{@as(f64, @floatFromInt(bytes)) / BYTES_PER_MB});
 }
 
-/// Once when the window opens, and once more if the check hadn't finished yet.
+/// Each frame until a release is found or no check is still running; the check the window starts redraws it as it ends.
 fn check(window: *Window, context: *ui.Frame) void {
-    const now_ms = context.ui().input.now_ms;
-    switch (window.update_notice.check) {
-        .done => return,
-        .retrying => if (now_ms < window.update_notice.retry_at_ms) return,
-        .pending => {},
-    }
+    if (window.update_notice.check == .done) return;
     if (window.session.global().get("disable_update_checks")) {
         window.update_notice.check = .done;
         return;
     }
     if (!openWithRelease(window, window.session.appContext().io)) {
-        if (window.update_notice.check == .pending) {
-            window.update_notice.check = .retrying;
-            window.update_notice.retry_at_ms = now_ms + RETRY_DELAY_MS;
-        } else {
-            window.update_notice.check = .done;
-        }
+        if (!update.g_update_status.isChecking()) window.update_notice.check = .done;
         return;
     }
     window.update_notice.check = .done;

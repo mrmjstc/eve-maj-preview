@@ -4,7 +4,7 @@ const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 const Canvas = pixel_buffer.Canvas;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/splash.zig"),
     .linux => @import("x11/splash.zig"),
     else => @compileError("Unsupported OS"),

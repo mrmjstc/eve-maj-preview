@@ -1,5 +1,4 @@
 //! Bringing an EVE client to the foreground, where every thumbnail click and cycle hotkey ends up.
-const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const app_mod = @import("../app.zig");
 const animation = @import("../clients/animation.zig");
@@ -23,7 +22,7 @@ pub fn activate(app: *App, source: window_id.WindowId) void {
     _ = focus.onClientFocused(app, source);
 
     // After focus is reconciled above, since that decides which notifications a click dismisses.
-    app.persistent.roster.recordClick(source, clock.Ticks.now());
+    app.persistent.roster.recordClick(source, .now());
 
     // Rendering now avoids hotkey lag; past a few, the rest wait for the timer so a rare bulk update can't block.
     const max_immediate_renders: usize = 4;

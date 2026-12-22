@@ -536,7 +536,7 @@ test "an avoid change's answer replaces the list shown" {
 test "a failed avoid change says why and reads the list again" {
     var destinations: Destinations = .{ .avoid_asked_ms = 500 };
     defer destinations.deinit();
-    try deliver(&destinations.feed.avoid_change, .{ .failure = evestars.Failure.unreachedService() });
+    try deliver(&destinations.feed.avoid_change, .{ .failure = .unreachedService() });
     destinations.poll(1000);
     try testing.expect(destinations.avoid_asked_ms == null);
     const notice = destinations.notice orelse return error.TestExpectedNotice;
@@ -547,7 +547,7 @@ test "a failed avoid change says why and reads the list again" {
 test "gates Eve Stars hasn't loaded yet are asked for again soon" {
     var destinations: Destinations = .{};
     defer destinations.deinit();
-    try deliver(&destinations.feed.bridges, .{ .answer = evestars.Bridges{ .is_ready = false } });
+    try deliver(&destinations.feed.bridges, .{ .answer = .{ .is_ready = false } });
     destinations.poll(1000);
     try testing.expectEqual(1000 + BRIDGES_RETRY_MS, destinations.bridges_due_ms);
 }
@@ -555,7 +555,7 @@ test "gates Eve Stars hasn't loaded yet are asked for again soon" {
 test "loaded gates leave the next ask where refreshBridges set it" {
     var destinations: Destinations = .{ .bridges_due_ms = 1000 + BRIDGES_STALE_MS };
     defer destinations.deinit();
-    try deliver(&destinations.feed.bridges, .{ .answer = evestars.Bridges{ .is_ready = true } });
+    try deliver(&destinations.feed.bridges, .{ .answer = .{ .is_ready = true } });
     destinations.poll(1000);
     try testing.expectEqual(1000 + BRIDGES_STALE_MS, destinations.bridges_due_ms);
     try testing.expect(destinations.bridges.is_ready);
@@ -564,7 +564,7 @@ test "loaded gates leave the next ask where refreshBridges set it" {
 test "a failed gates call is retried soon and keeps the gates shown" {
     var destinations: Destinations = .{ .bridges = .{ .is_ready = true } };
     defer destinations.deinit();
-    try deliver(&destinations.feed.bridges, .{ .failure = evestars.Failure.unreachedService() });
+    try deliver(&destinations.feed.bridges, .{ .failure = .unreachedService() });
     destinations.poll(1000);
     try testing.expectEqual(1000 + BRIDGES_RETRY_MS, destinations.bridges_due_ms);
     try testing.expect(destinations.bridges.is_ready);
@@ -576,7 +576,7 @@ test "a plan with no routes clears the routes shown and says so" {
     const amarr = universe.findSystem("Amarr").?;
     var destinations: Destinations = .{ .routes = .{ .from = jita, .to = amarr, .count = 1 } };
     defer destinations.deinit();
-    try deliver(&destinations.feed.plan, .{ .answer = evestars.Routes{ .from = jita, .to = amarr } });
+    try deliver(&destinations.feed.plan, .{ .answer = .{ .from = jita, .to = amarr } });
     destinations.poll(0);
     try testing.expect(destinations.routes == null);
     const notice = destinations.notice orelse return error.TestExpectedNotice;
@@ -622,7 +622,7 @@ test "a spread's last leg sums up every leg in one notice" {
 test "a failed leg stops the spread and says how far it got" {
     var destinations: Destinations = .{ .spread = testSpread() };
     defer destinations.deinit();
-    try deliver(&destinations.feed.send, .{ .failure = evestars.Failure.unreachedService() });
+    try deliver(&destinations.feed.send, .{ .failure = .unreachedService() });
     destinations.poll(0);
     try testing.expect(destinations.spread == null);
     const notice = destinations.notice orelse return error.TestExpectedNotice;
@@ -648,7 +648,7 @@ test "a send isn't refused while no spread is under way" {
 test "characters arriving are left for App to number" {
     var destinations: Destinations = .{};
     defer destinations.deinit();
-    try deliver(&destinations.feed.characters, .{ .answer = evestars.Targets{} });
+    try deliver(&destinations.feed.characters, .{ .answer = .{} });
     destinations.poll(0);
     try testing.expect(destinations.has_unnumbered_targets);
 }

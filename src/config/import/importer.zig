@@ -105,7 +105,7 @@ fn detect(arena: std.mem.Allocator, raw_text: []const u8) !?Source {
         if (eve_o.isFile(root)) return .{ .eveo = root };
         return null;
     } else |_| {}
-    const ini = try eve_apm.Ini.parse(arena, text);
+    const ini: eve_apm.Ini = try .parse(arena, text);
     if (ini.sections.count() == 0) return null;
     return .{ .apm = ini };
 }

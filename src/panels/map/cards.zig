@@ -75,7 +75,7 @@ pub const Cards = struct {
             _ = writer.drawFitted(history_rows.INTEL_EMPTY_TEXT, left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
             return;
         }
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         const intel_settings = &self.config.intel_panel;
         for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
             history_rows.drawStacked(writer, text, entries, row, &self.config.notifications, .{

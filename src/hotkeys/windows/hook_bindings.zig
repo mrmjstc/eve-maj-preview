@@ -2,14 +2,12 @@
 const std = @import("std");
 const win32 = @import("../../platform/windows/win32.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
-const window_id = @import("../../platform/window_id.zig");
 const hook_thread = @import("hook_thread.zig");
 const press_rules = @import("../press_rules.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
 const Mailbox = mailbox_mod.Mailbox;
-const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
 /// Built by windows.zig's FocusSync and handed over through setFocusFilter.
@@ -119,7 +117,7 @@ pub const HookBindings = struct {
     /// Hook thread only; whether a binding matched (see press_rules.bindingFor) and the focus filter let it through.
     pub fn dispatch(self: *const HookBindings, base_vk: u32, modifiers: u32, is_repeat: bool) bool {
         const id = press_rules.bindingFor(&self.map, base_vk, modifiers, self.requires_exact_modifiers) orelse return false;
-        if (!g_focus_filter.allows(id, WindowId.foreground())) return false;
+        if (!g_focus_filter.allows(id, .foreground())) return false;
 
         if (self.mailbox) |mailbox| {
             events.AppEvent.post(.{ .hotkey = .{ .id = id, .is_repeat = is_repeat } }, mailbox) catch countFailedPost();

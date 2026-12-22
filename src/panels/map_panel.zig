@@ -48,7 +48,7 @@ const RIPPLE_FRAME_MS: u32 = 16;
 /// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("map_panel/windows.zig"),
     .linux => @import("map_panel/x11.zig"),
     else => @compileError("Unsupported OS"),
@@ -176,7 +176,7 @@ pub const MapPanel = struct {
             self.hideWindow(window);
             return;
         }
-        if (config.map_panel.live_stats) self.feed.poll(allocator, clock.Ticks.now());
+        if (config.map_panel.live_stats) self.feed.poll(allocator, .now());
         if (config.map_panel.show_kills) self.kill_feed.poll(allocator, clock.Ticks.now().ms);
         if (self.stats) |snapshot| {
             if (config.map_panel.live_stats and config.map_panel.show_sov_timers and window.listsRunningTimer(&snapshot.campaigns, clock.unixSecondsNow())) self.campaign_feed.poll(allocator, clock.Ticks.now().ms);
@@ -350,7 +350,7 @@ pub const MapPanel = struct {
     /// Unless the map's position is locked; on X11, where the title bar's presses reach the panel.
     fn startTitleDrag(self: *MapPanel, window: *MapPanelWindow) void {
         if (window.config.map_panel.lock_position) return;
-        self.title_drag = drag.PointerDrag.begin(&window.panel);
+        self.title_drag = .begin(&window.panel);
         if (self.title_drag != null) window.panel.capturePointer();
     }
 

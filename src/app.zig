@@ -407,7 +407,7 @@ pub const App = struct {
 
     pub fn tick(self: *App) void {
         log.flushConsole();
-        const tick_start = clock.Ticks.now();
+        const tick_start: clock.Ticks = .now();
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
         if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
@@ -455,7 +455,7 @@ pub const App = struct {
     fn discoverWindows(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.syncRoster(scout_result.windows);
         const cpu_priority = self.global_settings.cpuPriorityInEffect();
-        self.persistent.cpu_priority.update(&cpu_priority, &self.store.live, scout_result.windows, clock.Ticks.now());
+        self.persistent.cpu_priority.update(&cpu_priority, &self.store.live, scout_result.windows, .now());
         const clients = self.persistent.roster.clients.items;
         self.persistent.auto_move.followSync(&self.store.live, clients);
         actions.minimizeJoined(&self.store.live, clients);
@@ -469,7 +469,7 @@ pub const App = struct {
 
     /// After discoverWindows; the thumbnails, the open dialog, the client list and auto-minimize.
     fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
-        self.persistent.roster.expireAlerts(clock.Ticks.now());
+        self.persistent.roster.expireAlerts(.now());
         const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
         self.persistent.roster.refreshMinimized(dragged);
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
@@ -582,7 +582,7 @@ pub const App = struct {
     }
 
     pub fn tickIntervalFor(self: *const App, window_count: usize) u32 {
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         return tick_pace.intervalFor(.{
             .has_windows = window_count > 0,
             .is_busy = self.isBusy(now),
@@ -592,7 +592,7 @@ pub const App = struct {
 
     /// After input, a hotkey or a client event, which the next ticks follow up on; cheap, since every mouse move calls it.
     pub fn wake(self: *App) void {
-        self.last_wake = clock.Ticks.now();
+        self.last_wake = .now();
         // With no clients, waking alone doesn't keep the tick fast, so the next tick would only undo it.
         if (self.persistent.roster.clients.items.len == 0) return;
         const fast_ms = self.store.saved.timer.scan_interval_ms;
@@ -636,7 +636,7 @@ pub const App = struct {
     pub fn syncRoster(self: *App, windows: []const scout_mod.EveWindow) void {
         self.persistent.roster.sync(windows);
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .stale);
-        self.persistent.roster.setActive(window_id.WindowId.foreground());
+        self.persistent.roster.setActive(.foreground());
     }
 
     /// Replaces the running timer in place.

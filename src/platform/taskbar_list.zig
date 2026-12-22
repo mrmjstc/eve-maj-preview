@@ -4,7 +4,7 @@ const window_id = @import("window_id.zig");
 
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/taskbar_list.zig"),
     .linux => @import("linux/taskbar_list.zig"),
     else => @compileError("Unsupported OS"),

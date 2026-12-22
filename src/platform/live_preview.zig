@@ -7,7 +7,7 @@ const OwnWindow = window_id.OwnWindow;
 const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/live_preview.zig"),
     .linux => @import("x11/live_preview.zig"),
     else => @compileError("Unsupported OS"),

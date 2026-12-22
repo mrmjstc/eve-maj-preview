@@ -208,7 +208,7 @@ pub fn Picker(comptime Kind: type) type {
 
         /// As Part.open, keyed for `part`; a click picks it.
         pub fn openPart(self: *Self, window: *Window, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
-            const open = try Part.open(context, self.keyOf(part), base, inset, self.stateOf(part, is_shown));
+            const open: Part = try .open(context, self.keyOf(part), base, inset, self.stateOf(part, is_shown));
             if (open.is_clicked) try self.pick(window, context, part);
             return open;
         }

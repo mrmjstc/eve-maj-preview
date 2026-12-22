@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.12] - 2026-12-22
+
+### Fixed
+- Linux: live previews black after a client is restored from minimized
+- Update prompt not showing until the mouse moved, when the settings window opened during the update check
+
 ## [1.0.11] - 2026-12-22
 
 ### Added

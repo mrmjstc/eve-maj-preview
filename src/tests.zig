@@ -195,14 +195,14 @@ test {
 
 // Modules only Windows builds use, such as the low-level input hooks.
 test {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         _ = @import("hotkeys/windows/hook_bindings.zig");
     }
 }
 
 // Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
 test {
-    if (builtin.os.tag != .windows) {
+    if (builtin.target.os.tag != .windows) {
         _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/proc.zig");

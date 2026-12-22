@@ -253,7 +253,7 @@ const Content = struct {
             return;
         }
 
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         const names_width = panel_width - 2 * history_look.PADDING_X - history_look.TILE_SIZE - history_look.TILE_GAP;
         var follows_new = false;
         for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count], 0..) |row, key, index| {

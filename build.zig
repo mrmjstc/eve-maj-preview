@@ -34,7 +34,9 @@ pub fn build(b: *std.Build) void {
     b.dependOnFileContents(b.path("VERSION"));
     // A build without its version would always look out of date to Auto-Update.
     const version = blk: {
-        const version_path = b.root.joinString(b.allocator, "VERSION") catch @panic("OOM");
+        // Zig 0.18 turns Build's root field into a method.
+        const build_root = if (@hasField(std.Build, "root")) b.root else b.root();
+        const version_path = build_root.joinString(b.allocator, "VERSION") catch @panic("OOM");
         const version_file = std.Io.Dir.cwd().readFileAlloc(
             b.graph.io,
             version_path,

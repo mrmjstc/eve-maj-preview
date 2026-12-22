@@ -81,7 +81,7 @@ pub const Verifier = struct {
         const entry: PendingAutoMove = .{
             .window = window,
             .target = .{ .position = actions.clampOntoScreen(saved.position), .size = saved.size },
-            .last_move = clock.Ticks.now(),
+            .last_move = .now(),
             .remaining_check_count = config.auto_move_position.verify_count,
         };
         for (self.pending.items) |*existing| {
@@ -97,7 +97,7 @@ pub const Verifier = struct {
 
     /// Corrects a window once it stops moving between two polls; correcting mid-move would re-grab focus each time and make clients jump.
     fn verify(self: *Verifier, config: *const config_mod.Config) void {
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         var i: usize = 0;
         while (i < self.pending.items.len) {
             const entry = &self.pending.items[i];

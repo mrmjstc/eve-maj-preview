@@ -6,7 +6,7 @@ const geometry = @import("../util/geometry.zig");
 
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/region_window.zig"),
     .linux => @import("x11/region_window.zig"),
     else => @compileError("Unsupported OS"),

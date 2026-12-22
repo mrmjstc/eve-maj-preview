@@ -2,10 +2,8 @@
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const foreground_watch = @import("../foreground_watch.zig");
-const window_id = @import("../window_id.zig");
 
 const Handler = foreground_watch.Handler;
-const WindowId = window_id.WindowId;
 
 pub const ForegroundWatch = struct {
     pub fn open(handler: Handler) !ForegroundWatch {
@@ -27,5 +25,5 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
     const handler = g_handler orelse return;
     const connection = connection_mod.current() orelse return;
     if (event.xproperty.window != connection.root or event.xproperty.atom != connection.atoms.net_active_window) return;
-    handler(WindowId.foreground());
+    handler(.foreground());
 }

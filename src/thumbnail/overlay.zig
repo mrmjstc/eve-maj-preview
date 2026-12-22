@@ -296,10 +296,10 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     if (is_first) slog.debug("Allocated overlay bitmap {}x{} for {s}", .{ settings.overlay_width, settings.overlay_height, thumbnail.character_name });
     overlay.clear();
 
-    if (settings.show_exclusion_overlay) {
+    if (settings.shows_exclusion_overlay) {
         draw.drawExclusionOverlay(overlay.canvas(), settings.exclusion_overlay_color, settings.exclusion_overlay_style);
     }
-    if (settings.show_check_mark_overlay) {
+    if (settings.shows_check_mark_overlay) {
         draw.drawCheckMarkOverlay(overlay.canvas(), settings.check_mark_overlay_color, settings.check_mark_overlay_style);
     }
 
@@ -314,7 +314,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     try addSystemName(&layout, fonts, cache, settings);
     try addGroupBadge(&layout, fonts, cache, settings);
     try addSessionTimer(&layout, fonts, settings);
-    if (settings.show_text) {
+    if (settings.shows_text) {
         const stats = &settings.stats;
         try addCombat(&layout, fonts, config, stats, settings);
         try addMining(&layout, fonts, config, stats, settings);
@@ -338,7 +338,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
     }
 
-    if (settings.show_border) {
+    if (settings.shows_border) {
         draw.drawBorder(overlay.canvas(), @intCast(settings.border_width), settings.border_color, settings.border_style);
     }
 
@@ -378,7 +378,7 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
     // Read live, so fonts and size track the monitor this window is on now.
     const dpi_scale = geometry.dpiToScale(thumbnail.windows.dpi());
     const size = overlaySize(config, thumbnail, dpi_scale);
-    const now = clock.Ticks.now();
+    const now: clock.Ticks = .now();
     return look.renderSettings(config, &.{
         .state = thumbnail.effectiveRenderState(active_source, readings.alerts),
         .is_shown = thumbnail.isShown(readings.alerts),
@@ -405,22 +405,22 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
 }
 
 fn addCharacterName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
-    if (!settings.show_character_name) return;
+    if (!settings.shows_character_name) return;
     try addStyledText(layout, fonts, .main, settings.display_name, settings.character_name_style, &cache.character_name);
 }
 
 fn addSystemName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
-    if (!settings.show_system_name or settings.connections.count > 0) return;
+    if (!settings.shows_system_name or settings.connections.count > 0) return;
     try addStyledText(layout, fonts, .system_name, settings.system_name, settings.system_name_style, &cache.system_name);
 }
 
 fn addGroupBadge(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
-    if (!settings.show_group_badge) return;
+    if (!settings.shows_group_badge) return;
     try addStyledText(layout, fonts, .group_badge, settings.group_badge_text, settings.group_badge_style, &cache.group_badge);
 }
 
 fn addSessionTimer(layout: *Layout, fonts: Fonts, settings: RenderSettings) !void {
-    if (!settings.show_session_timer) return;
+    if (!settings.shows_session_timer) return;
     try addStyledText(layout, fonts, .session_timer, format.formatSessionDuration(layout.nextTextBuffer(), settings.session_minutes), settings.session_timer_style, null);
 }
 
@@ -573,7 +573,7 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
 /// Fills `map` and returns its labels' font; null while the plain system name shows instead.
 fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, labels: *ConnectionLabels, settings: RenderSettings) !?Font {
     const connections = settings.connections.slice();
-    if (!settings.show_system_name or connections.len == 0) return null;
+    if (!settings.shows_system_name or connections.len == 0) return null;
     const text_style = settings.system_name_style;
     const font = try fonts.get(.system_name, text_style.font_name, text_style.font_size, text_style.font_weight);
 
@@ -673,7 +673,7 @@ fn renderConnectionLabels(pen: *const Pen, font: Font, map: *const layout_mod.La
 
 /// Not size-cached: the stack changes too often for a cache to hit.
 fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) !?NotificationBlock {
-    if (!settings.show_notifications or settings.notification_line_count == 0) return null;
+    if (!settings.shows_notifications or settings.notification_line_count == 0) return null;
     const font = try fonts.get(.notification, settings.notifications_font_name, settings.notifications_font_size, settings.notifications_font_weight);
     var block: NotificationBlock = .{ .font = font, .origin = undefined, .dimensions = .{ .width = 0, .height = 0 }, .line_heights = undefined };
     for (settings.notification_lines[0..settings.notification_line_count], 0..) |line, i| {

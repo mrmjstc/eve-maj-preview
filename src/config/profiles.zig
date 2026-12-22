@@ -286,7 +286,7 @@ pub fn save(config: *const Config, allocator: std.mem.Allocator, io: std.Io, fil
 }
 
 pub fn writeDefault(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
-    var config = try Config.defaultsWithProfile(allocator, name);
+    var config: Config = try .defaultsWithProfile(allocator, name);
     defer config.deinit();
     if (accent_color) |c| config.accent_color = c;
 
@@ -365,7 +365,7 @@ fn loadFile(allocator: std.mem.Allocator, io: std.Io, profile_path: []const u8, 
     const config = Config.buildConfigFromJson(allocator, content, name) catch |err| {
         slog.err("Failed to parse config file '{s}': {}", .{ profile_path, err });
         try backUpUnreadable(allocator, io, profile_path, name);
-        return Config.defaultsWithProfile(allocator, name);
+        return .defaultsWithProfile(allocator, name);
     };
     config.hideCharacterNamesInLog();
     return config;

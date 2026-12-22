@@ -1,7 +1,7 @@
 //! Hands the main thread a small event from any thread, through the main loop's own queue, and runs the main loop's timers.
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/mailbox.zig"),
     .linux => @import("linux/event_loop.zig"),
     else => @compileError("Unsupported OS"),

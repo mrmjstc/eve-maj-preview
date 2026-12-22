@@ -100,7 +100,7 @@ pub const Icon = struct {
 
     /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
     fn show(self: *Icon) void {
-        self.last_show_attempt = clock.Ticks.now();
+        self.last_show_attempt = .now();
         self.is_shown = win32.toBool(win32.Shell_NotifyIconA(win32.NIM_ADD, &self.icon_data)) or
             win32.toBool(win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.icon_data));
     }

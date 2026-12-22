@@ -229,7 +229,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
     const fixed_count = fixedCount(items);
     // Fixed rows don't join the drag, so nothing can be dropped above them.
-    var order = widgets.ReorderList.begin(&window.widgets, context, SPACE_ROW_KEY, items.len, fixed_count);
+    var order: widgets.ReorderList = .begin(&window.widgets, context, SPACE_ROW_KEY, items.len, fixed_count);
     for (0..items.len) |index| {
         if (index >= fixed_count) try window.widgets.reorderRow(context, SPACE_ROW_KEY, index);
         if (try order.next(context, index)) try spaceRow(window, context, items, index, null);
@@ -266,7 +266,7 @@ fn shownName(space: *const config.ThumbnailSpace) []const u8 {
 fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
     const space = &items[index];
-    const row = try roster_mod.Row.open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
+    const row: roster_mod.Row = try .open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
     if (row.is_picked) window.kept.placement.selected_id = space.id;
     const dot_style = try arena.create(ui.Style);
     dot_style.* = style.space_dot.with(.{
@@ -559,7 +559,7 @@ fn savedPositions(context: *ui.Frame, map: *ScreenMap, profile: ProfileRef) !voi
         if (spaces.spaceFor(profile.target, character.name) != null) continue;
         const size = profile.target.handPlacedSize(character.name);
         // Scaled for the monitor the thumbnail sits on, as thumbnail/arrange.zig does.
-        const monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y });
+        const monitor: ?monitor_id.MonitorId = .nearestTo(.{ .x = position.x, .y = position.y });
         const scale = geometry.dpiToScale(if (monitor) |found| found.dpi() else geometry.DEFAULT_DPI);
         const rect: geometry.Rect = .fromSized(.{
             .left = position.x,

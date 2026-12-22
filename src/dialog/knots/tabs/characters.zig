@@ -92,7 +92,7 @@ fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 /// `lifted_style` while it's being dragged, otherwise the roster's own; `logged_in_names` borrows from positions.openClients.
 fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Character, index: usize, logged_in_names: []const []const u8, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
-    const row = try roster_mod.Row.open(&window.widgets, context, ROW_KEY.indexed(index), index == window.kept.characters.selected.index, lifted_style);
+    const row: roster_mod.Row = try .open(&window.widgets, context, ROW_KEY.indexed(index), index == window.kept.characters.selected.index, lifted_style);
     if (row.is_picked) window.kept.characters.selected.index = index;
     const portrait_box = Rect{ .key = ui.Key.str("knots.roster.portrait_box").indexed(index), .style = &style.roster_portrait_box };
     _ = try portrait_box.open(context);
@@ -121,7 +121,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const characters = profile.target.characters.items;
     const list = try window.widgets.openCardRoster(context, .str("knots.characters.roster"), true);
     const logged_in_names = try positions.openClients(window.session, context.arena());
-    var order = widgets.ReorderList.begin(&window.widgets, context, ROW_KEY, characters.len, 0);
+    var order: widgets.ReorderList = .begin(&window.widgets, context, ROW_KEY, characters.len, 0);
     for (characters, 0..) |*character, index| {
         try window.widgets.reorderRow(context, ROW_KEY, index);
         if (try order.next(context, index)) try characterRow(window, context, character, index, logged_in_names, null);

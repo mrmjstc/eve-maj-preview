@@ -1,7 +1,7 @@
 //! What keys type on the user's keyboard layout, for naming keys and reading typed ones: read from Win32 on Windows; X11 names keys by the US layout.
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/keyboard_layout.zig"),
     .linux => @import("x11/keyboard_layout.zig"),
     else => @compileError("Unsupported OS"),

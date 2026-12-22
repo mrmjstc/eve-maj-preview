@@ -2,7 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/run_on_startup.zig"),
     .linux => @import("linux/run_on_startup.zig"),
     else => @compileError("Unsupported OS"),

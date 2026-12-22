@@ -280,13 +280,13 @@ pub const ThumbnailSet = struct {
 
         self.reconcileThumbnailStates();
 
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.is_dragged) continue;
 
             if (thumbnail.render_cache.settings) |cached| {
                 const session_minutes = self.roster.readingsOf(thumbnail.source_window).sessionMinutes(now);
-                if (cached.show_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
+                if (cached.shows_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
             }
         }
     }
@@ -677,7 +677,7 @@ pub const ThumbnailSet = struct {
         // Before rendering, which can fail after creating the overlay bitmap.
         errdefer thumbnail.render_cache.deinit();
         try self.renderThumbnail(&thumbnail);
-        const is_shown = if (thumbnail.render_cache.settings) |settings| settings.show_thumbnail else false;
+        const is_shown = if (thumbnail.render_cache.settings) |settings| settings.shows_thumbnail else false;
         if (is_shown) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
 
         try self.addThumbnail(thumbnail);

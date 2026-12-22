@@ -63,7 +63,7 @@ pub const Tracker = struct {
 pub fn onClientFocused(app: *App, window: WindowId) bool {
     app.focus.cancelHideTimer(app.mailbox());
 
-    const current_foreground = WindowId.foreground();
+    const current_foreground: ?WindowId = .foreground();
     if (current_foreground != window) {
         slog.debug("Ignoring stale focus change (target={x}, current foreground={?x})", .{ window.toInt(), if (current_foreground) |foreground| foreground.toInt() else null });
         return false;
@@ -71,7 +71,7 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
 
     app.persistent.roster.setActive(window);
     const cpu_priority = app.global_settings.cpuPriorityInEffect();
-    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, .now());
     if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.reconcileThumbnailStates();
     if (app.persistent.roster.isEveClient(window)) {
         app.persistent.auto_minimizer.recordFocus(window);
@@ -83,7 +83,7 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
 
 /// For the previous-client hotkey: the open EVE client focused most recently, other than the focused window.
 pub fn previousClient(app: *const App) ?WindowId {
-    const foreground = WindowId.foreground();
+    const foreground: ?WindowId = .foreground();
     for (app.focus.client_history.recent()) |window| {
         if (window != foreground and app.persistent.roster.isEveClient(window)) return window;
     }
@@ -93,7 +93,7 @@ pub fn previousClient(app: *const App) ?WindowId {
 /// Before `window` is brought forward, so a slowed client draws its first frame at full speed.
 pub fn beforeActivate(app: *App, window: WindowId) void {
     const cpu_priority = app.global_settings.cpuPriorityInEffect();
-    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, clock.Ticks.now());
+    app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, .now());
 }
 
 /// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
@@ -195,6 +195,6 @@ fn logForegroundEvent(window: WindowId) void {
     // The low-level hook stamps presses with the same 32-bit tick count.
     const now_ms: u32 = @truncate(clock.Ticks.now().ms);
     const since_press_ms: ?u32 = if (last_press_ms == 0) null else now_ms -% last_press_ms;
-    const now_foreground = WindowId.foreground();
+    const now_foreground: ?WindowId = .foreground();
     slog.debug("Foreground event for {x} (foreground now {?x}), last key press to a window {?d} ms ago", .{ window.toInt(), if (now_foreground) |current| current.toInt() else null, since_press_ms });
 }

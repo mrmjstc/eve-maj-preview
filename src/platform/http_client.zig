@@ -14,7 +14,7 @@ pub const MAX_BODY_BYTES = 16 * 1024 * 1024;
 /// Enough for a JSON error, short of a captive portal's HTML page.
 const MAX_LOGGED_BODY_BYTES = 200;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/http_client.zig"),
     .linux => @import("linux/http_client.zig"),
     else => @compileError("Unsupported OS"),

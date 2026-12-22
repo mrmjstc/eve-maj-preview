@@ -3,7 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const fonts = @import("fonts.zig");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/system_fonts.zig"),
     .linux => @import("linux/system_fonts.zig"),
     else => @compileError("Unsupported OS"),

@@ -3,7 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const strings = @import("../util/strings.zig");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/shell.zig"),
     .linux => @import("linux/shell.zig"),
     else => @compileError("Unsupported OS"),

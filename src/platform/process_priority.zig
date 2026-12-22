@@ -1,7 +1,7 @@
 //! Another process's CPU priority and efficiency mode: Windows' priority classes and power throttling; the Linux build has neither.
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/process_priority.zig"),
     .linux => @import("linux/process_priority.zig"),
     else => @compileError("Unsupported OS"),
@@ -27,7 +27,7 @@ pub const Process = struct {
 
     /// Doesn't log; read lastErrorCode for the OS's reason.
     pub fn open(process_id: u32) !Process {
-        return .{ .impl = try impl.Process.open(process_id) };
+        return .{ .impl = try .open(process_id) };
     }
 
     pub fn close(self: *const Process) void {

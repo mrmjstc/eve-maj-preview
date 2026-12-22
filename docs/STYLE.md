@@ -191,7 +191,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 Shared code reaches the OS through a facade: a top-level `platform/` file that picks one backend for the OS it's built for.
 
 ```zig
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/folder_watch.zig"),
     .linux => @import("linux/folder_watch.zig"),
     else => @compileError("Unsupported OS"),
@@ -212,7 +212,7 @@ pub const FolderWatch = struct {
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
 - Only `platform/`, the entry points (`main_windows.zig`, `main_linux.zig`) and `tests.zig` import a backend.
-- Nothing outside a selector and the entry points tests `builtin.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
+- Nothing outside a selector and the entry points tests `builtin.target.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
 - A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
 - Use std where it already covers both OSes; a facade is for what std doesn't.
 

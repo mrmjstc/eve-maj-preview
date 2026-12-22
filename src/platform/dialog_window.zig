@@ -10,7 +10,7 @@ const geometry = @import("../util/geometry.zig");
 const Mailbox = mailbox_mod.Mailbox;
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/dialog_window.zig"),
     .linux => @import("x11/dialog_window.zig"),
     else => @compileError("Unsupported OS"),

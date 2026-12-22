@@ -5,7 +5,7 @@ const geometry = @import("../util/geometry.zig");
 
 const WindowId = window_id.WindowId;
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/monitor_id.zig"),
     .linux => @import("x11/monitor_id.zig"),
     else => @compileError("Unsupported OS"),

@@ -221,7 +221,7 @@ pub const Bind = struct {
     /// textBox with its own box style, e.g. a fixed width in an aligned row.
     pub fn styledTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
         const F = FieldOf(@TypeOf(ref), field);
-        const edit = try Edit.begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
         if (edit.left_holding) |left| {
             if (F == ?[]const u8) {
                 ref.set(field, if (left.len == 0) null else left);
@@ -246,7 +246,7 @@ pub const Bind = struct {
 
     /// For a string that isn't one setting; returns the text once the box loses focus with it changed, borrowed from the frame's arena.
     pub fn stringBox(self: *Bind, context: *ui.Frame, key: ui.Key, current: []const u8, placeholder: []const u8, box_style: *const ui.Style) !?[]const u8 {
-        const edit = try Edit.begin(self, context, key);
+        const edit: Edit = try .begin(self, context, key);
         var committed: ?[]const u8 = null;
         if (edit.left_holding) |left| {
             if (!std.mem.eql(u8, left, current)) committed = try context.arena().dupe(u8, left);
@@ -268,7 +268,7 @@ pub const Bind = struct {
 
     /// For a number that isn't one setting, e.g. an ore price; returns what was typed once the box loses focus.
     pub fn valueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, box_style: *const ui.Style) !?f64 {
-        const edit = try Edit.begin(self, context, key);
+        const edit: Edit = try .begin(self, context, key);
         var committed: ?f64 = null;
         if (edit.left_holding) |left| {
             const trimmed = std.mem.trim(u8, left, " ");
@@ -285,7 +285,7 @@ pub const Bind = struct {
 
     /// A string list typed as comma-separated text; empty entries are dropped.
     pub fn csvBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
-        const edit = try Edit.begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
         const arena = context.arena();
         if (edit.left_holding) |left| {
             var values: std.ArrayList([]const u8) = .empty;
@@ -470,7 +470,7 @@ pub const Bind = struct {
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.
     fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, box_style: *const ui.Style) !Typed {
-        const edit = try Edit.begin(self, context, key);
+        const edit: Edit = try .begin(self, context, key);
         var typed: Typed = .unchanged;
         if (edit.left_holding) |left| {
             const trimmed = std.mem.trim(u8, left, " ");
@@ -497,7 +497,7 @@ pub const Bind = struct {
         const is_optional = @typeInfo(F) == .optional;
         const N = if (is_optional) @typeInfo(F).optional.child else F;
         const scale: f64 = if (options.shows_seconds) 1000 else 1;
-        const edit = try Edit.begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
         if (edit.left_holding) |left| {
             const trimmed = std.mem.trim(u8, left, " ");
             if (comptime is_optional) {

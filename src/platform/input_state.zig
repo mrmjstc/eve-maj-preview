@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const vk = @import("virtual_keys.zig");
 const geometry = @import("../util/geometry.zig");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/input_state.zig"),
     .linux => @import("x11/input_state.zig"),
     else => @compileError("Unsupported OS"),

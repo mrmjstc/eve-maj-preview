@@ -104,7 +104,7 @@ pub const AutoMinimizer = struct {
 
     /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged`'s client is never minimized or timed.
     pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source: ?WindowId, dragged: ?WindowId) void {
-        const now = clock.Ticks.now();
+        const now: clock.Ticks = .now();
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
             if (client.window == dragged) continue;

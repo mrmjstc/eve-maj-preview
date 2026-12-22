@@ -556,7 +556,7 @@ const TestApp = struct {
     /// In place, since the session borrows the rest; `json_text` is the profile.
     fn init(self: *TestApp, json_text: []const u8, app_host: dialog_host.Host) !void {
         self.* = .{
-            .store = try .init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io),
+            .store = try .init(try .buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io),
             .global_settings = try .fromWire(.{}, testing.allocator),
             .scout = .init(testing.allocator),
             .character_ids = .{ .allocator = testing.allocator, .io = testing.io },

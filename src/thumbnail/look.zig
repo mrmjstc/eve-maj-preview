@@ -46,11 +46,11 @@ pub const TextStyle = struct {
 /// All an overlay depends on except the stat config, which every config edit's cache clear covers.
 pub const RenderSettings = struct {
     /// Every overlay text; the per-element flags below are already false without it.
-    show_text: bool = true,
-    show_character_name: bool = true,
+    shows_text: bool = true,
+    shows_character_name: bool = true,
     /// Borrows from the thumbnail's cached_display_name.
     display_name: []const u8 = "",
-    show_system_name: bool = false,
+    shows_system_name: bool = false,
     /// Borrows from the thumbnail.
     system_name: []const u8 = "",
     /// Shown in place of system_name unless empty.
@@ -62,7 +62,7 @@ pub const RenderSettings = struct {
     connection_color: u32 = 0xFFFFFF,
     connection_map_width: i32 = 0,
     connection_map_height: i32 = 0,
-    show_notifications: bool = false,
+    shows_notifications: bool = false,
     /// Borrows the notification stack's text, freed as entries expire, so compare by notification_revision.
     notification_lines: [MAX_NOTIFICATION_LINES]NotificationLine = @splat(.{}),
     notification_line_count: usize = 0,
@@ -77,25 +77,25 @@ pub const RenderSettings = struct {
     notifications_bg_color: u32 = 0x80000000,
     notifications_bg_corner_radius: i32 = 0,
 
-    show_border: bool = true,
+    shows_border: bool = true,
     border_width: u8 = 2,
     border_color: u32 = 0xFF606060,
     border_style: BorderStyle = .solid,
 
-    show_exclusion_overlay: bool = false,
+    shows_exclusion_overlay: bool = false,
     exclusion_overlay_style: types.ExclusionOverlayStyle = .x,
     exclusion_overlay_color: u32 = 0x33A62222,
 
-    show_check_mark_overlay: bool = false,
+    shows_check_mark_overlay: bool = false,
     check_mark_overlay_style: types.CheckMarkOverlayStyle = .check,
     check_mark_overlay_color: u32 = 0x332EB84D,
 
-    show_group_badge: bool = false,
+    shows_group_badge: bool = false,
     /// Borrows from the thumbnail.
     group_badge_text: []const u8 = "",
     group_badge_style: TextStyle = .{ .position = .right_center, .color = 0xFF44FF44 },
 
-    show_session_timer: bool = false,
+    shows_session_timer: bool = false,
     /// 0 while not shown.
     session_minutes: u64 = 0,
     session_timer_style: TextStyle = .{ .position = .right_center, .offset_y = -24 },
@@ -107,7 +107,7 @@ pub const RenderSettings = struct {
     resources_bg_color: u32 = 0x80000000,
     ping_bg_color: u32 = 0x80000000,
 
-    show_thumbnail: bool = true,
+    shows_thumbnail: bool = true,
     overlay_alpha: u8 = OVERLAY_ALPHA,
 
     overlay_width: c_int,
@@ -189,19 +189,19 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     const is_active_hidden = subject.state == .active and thumbnail_config.active_thumbnail_hidden;
     // A hidden thumbnail shows no border or text either.
     const hides_all = !is_shown or subject.is_hidden_for_character or is_active_hidden;
-    const show_text = !hides_all and thumbnail_config.show_text;
+    const shows_text = !hides_all and thumbnail_config.show_text;
     const forces_opaque_backgrounds = forcesOpaqueBackgrounds(thumbnail_config, subject.opacity);
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
     const stats = subject.stats;
-    const session_minutes = if (show_text and thumbnail_config.session_timer_text.shown) subject.session_minutes else null;
+    const session_minutes = if (shows_text and thumbnail_config.session_timer_text.shown) subject.session_minutes else null;
     const shows_lasers = thumbnail_config.mining_text.shown and thumbnail_config.mining_text.show_lasers;
 
     var settings: RenderSettings = .{
-        .show_text = show_text,
-        .show_character_name = show_text and thumbnail_config.character_name_text.shown,
+        .shows_text = shows_text,
+        .shows_character_name = shows_text and thumbnail_config.character_name_text.shown,
         .display_name = subject.display_name,
-        .show_system_name = show_text and thumbnail_config.system_name_text.shown and subject.system_name.len > 0,
+        .shows_system_name = shows_text and thumbnail_config.system_name_text.shown and subject.system_name.len > 0,
         .system_name = subject.system_name,
         .connections = subject.connections.*,
         .connection_color = thumbnail_config.system_name_text.color,
@@ -216,7 +216,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .bounty_bg_color = resolveTextBgColor(state_config, config.thumbnail.bounty_text.style.bg_color, forces_opaque_backgrounds),
         .resources_bg_color = resolveTextBgColor(state_config, config.thumbnail.resources_text.style.bg_color, forces_opaque_backgrounds),
         .ping_bg_color = resolveTextBgColor(state_config, config.thumbnail.ping_text.style.bg_color, forces_opaque_backgrounds),
-        .show_notifications = show_text and config.notifications.enabled,
+        .shows_notifications = shows_text and config.notifications.enabled,
         .notifications_position = thumbnail_config.alert_text.style.position,
         .notifications_offset_x = thumbnail_config.alert_text.style.offset_x,
         .notifications_offset_y = thumbnail_config.alert_text.style.offset_y,
@@ -224,24 +224,24 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .notifications_font_size = scalePixels(thumbnail_config.alert_text.style.font_size, dpi_scale),
         .notifications_font_weight = thumbnail_config.alert_text.style.font_weight,
         .notifications_bg_corner_radius = scalePixels(thumbnail_config.alert_text.style.bg_corner_radius, dpi_scale),
-        .show_border = border.is_shown,
+        .shows_border = border.is_shown,
         .border_width = border.width,
         .border_color = border.color,
         .border_style = border.style,
-        .show_exclusion_overlay = subject.marks.is_excluded_from_cycle and is_shown,
+        .shows_exclusion_overlay = subject.marks.is_excluded_from_cycle and is_shown,
         .exclusion_overlay_style = thumbnail_config.exclusion_overlay_style,
         .exclusion_overlay_color = thumbnail_config.exclusion_overlay_color,
-        .show_check_mark_overlay = subject.marks.is_checked and is_shown,
+        .shows_check_mark_overlay = subject.marks.is_checked and is_shown,
         .check_mark_overlay_style = thumbnail_config.check_mark_overlay_style,
         .check_mark_overlay_color = thumbnail_config.check_mark_overlay_color,
-        .show_group_badge = show_text and thumbnail_config.quick_group_badge_text.shown and subject.group_badge_label.len > 0,
+        .shows_group_badge = shows_text and thumbnail_config.quick_group_badge_text.shown and subject.group_badge_label.len > 0,
         .group_badge_text = subject.group_badge_label,
         .group_badge_style = resolveStyle(&thumbnail_config.quick_group_badge_text.style, thumbnail_config.quick_group_badge_text.color, state_config, forces_opaque_backgrounds, dpi_scale),
-        .show_session_timer = session_minutes != null,
+        .shows_session_timer = session_minutes != null,
         .session_minutes = session_minutes orelse 0,
         .session_timer_style = resolveStyle(&thumbnail_config.session_timer_text.style, thumbnail_config.session_timer_text.color, state_config, forces_opaque_backgrounds, dpi_scale),
         // Visibility and the character's own hide_thumbnail win over the state's show_thumbnail.
-        .show_thumbnail = if (!is_shown or subject.is_hidden_for_character) false else state_config.show_thumbnail orelse !is_active_hidden,
+        .shows_thumbnail = if (!is_shown or subject.is_hidden_for_character) false else state_config.show_thumbnail orelse !is_active_hidden,
         .overlay_alpha = if (forces_opaque_backgrounds) subject.opacity else OVERLAY_ALPHA,
         .overlay_width = subject.overlay_width,
         .overlay_height = subject.overlay_height,
@@ -264,7 +264,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .has_ping_data = config.thumbnail.ping_text.shown and stats.has_ping,
         .stats = stats.*,
     };
-    if (settings.show_notifications) {
+    if (settings.shows_notifications) {
         settings.notification_line_count = notificationLines(&settings.notification_lines, subject.notifications, subject.is_focused, config.notifications.color);
         settings.notification_revision = subject.notifications.revision;
     }
@@ -280,11 +280,11 @@ pub fn characterNameStyle(thumbnail_config: *const config_mod.Thumbnail, state: 
 }
 
 pub fn renderSettingsEqual(first: RenderSettings, second: RenderSettings) bool {
-    return first.show_thumbnail == second.show_thumbnail and visualEqual(first, second);
+    return first.shows_thumbnail == second.shows_thumbnail and visualEqual(first, second);
 }
 
 pub fn renderSettingsOnlyVisibilityChanged(first: RenderSettings, second: RenderSettings) bool {
-    return first.show_thumbnail != second.show_thumbnail and visualEqual(first, second);
+    return first.shows_thumbnail != second.shows_thumbnail and visualEqual(first, second);
 }
 
 /// Unchanged config and notification slices keep their pointer and length, so those are checked first.
@@ -304,11 +304,11 @@ pub fn groupBadgeLabel(allocator: std.mem.Allocator, config: *const config_mod.C
     return label.toOwnedSlice();
 }
 
-/// All fields but show_thumbnail, walked at comptime so new fields are always compared.
+/// All fields but shows_thumbnail, walked at comptime so new fields are always compared.
 fn visualEqual(first: RenderSettings, second: RenderSettings) bool {
     const info = @typeInfo(RenderSettings).@"struct";
     inline for (info.field_names, info.field_types) |name, F| {
-        if (comptime std.mem.eql(u8, name, "show_thumbnail")) continue;
+        if (comptime std.mem.eql(u8, name, "shows_thumbnail")) continue;
         if (!valuesEqual(F, @field(first, name), @field(second, name))) return false;
     }
     return true;
@@ -456,7 +456,7 @@ const NO_NOTIFICATIONS: stack.NotificationStack = .{};
 const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
+    return .defaultsWithProfile(testing.allocator, "Test");
 }
 
 // Shown, at 96 DPI, focused only when Active, with nothing to report.
@@ -510,7 +510,7 @@ test "an unfocused thumbnail hides its border by default" {
     defer config.deinit();
     const subject = testSubject(.inactive);
     const settings = renderSettings(&config, &subject);
-    try testing.expect(!settings.show_border);
+    try testing.expect(!settings.shows_border);
     try testing.expectEqual(config.thumbnail.inactive_border_color, settings.border_color);
 }
 
@@ -519,7 +519,7 @@ test "the focused thumbnail shows the focused border" {
     defer config.deinit();
     const subject = testSubject(.active);
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(config.focusedBorderColor(), settings.border_color);
     try testing.expectEqual(config.thumbnail.border_width, settings.border_width);
 }
@@ -541,7 +541,7 @@ test "an unfocused character's alert takes its type's border colour" {
     var subject = testSubject(.alert);
     subject.notifications = &notifications;
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(0xFFFF0000, settings.border_color);
 }
 
@@ -591,7 +591,7 @@ test "the character's inactive border colour applies to a minimized thumbnail" {
     var subject = testSubject(.minimized);
     subject.border_colors = .{ .inactive_border_color = 0xFF0000FF };
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(0xFF0000FF, settings.border_color);
 }
 
@@ -605,7 +605,7 @@ test "a hovered thumbnail takes the hover border over the inactive and character
     subject.border_colors = .{ .inactive_border_color = 0xFF00FF00 };
     subject.is_hovered = true;
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(0xFF123456, settings.border_color);
     try testing.expectEqual(5, settings.border_width);
     config.thumbnail.show_border_when_hovered = false;
@@ -635,7 +635,7 @@ test "a hovered focused thumbnail keeps the focused border unless that's off" {
     try testing.expectEqual(config.focusedBorderColor(), renderSettings(&config, &subject).border_color);
     config.thumbnail.show_border_when_focused = false;
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(0xFF123456, settings.border_color);
 }
 
@@ -646,7 +646,7 @@ test "a hovered thumbnail shows the hover border even with inactive borders off"
     var subject = testSubject(.inactive);
     subject.is_hovered = true;
     const settings = renderSettings(&config, &subject);
-    try testing.expect(settings.show_border);
+    try testing.expect(settings.shows_border);
     try testing.expectEqual(config.thumbnail.hover_border_color, settings.border_color);
 }
 
@@ -657,7 +657,7 @@ test "a click-through thumbnail shows no hover border" {
     config.interaction.click_through = true;
     var subject = testSubject(.inactive);
     subject.is_hovered = true;
-    try testing.expect(!renderSettings(&config, &subject).show_border);
+    try testing.expect(!renderSettings(&config, &subject).shows_border);
 }
 
 test "a dragged thumbnail keeps the dragging border while hovered" {
@@ -723,9 +723,9 @@ test "a flashing alert hides the border in its off phase, on the focused charact
     subject.notifications = &notifications;
     subject.now = .{ .ms = TEST_START.ms + 150 };
     try testing.expect(entry.isFlashOff(subject.now));
-    try testing.expect(!renderSettings(&config, &subject).show_border);
+    try testing.expect(!renderSettings(&config, &subject).shows_border);
     subject.is_focused = true;
-    try testing.expect(!renderSettings(&config, &subject).show_border);
+    try testing.expect(!renderSettings(&config, &subject).shows_border);
 }
 
 test "a focused character's suppressed alert doesn't flash its border" {
@@ -739,7 +739,7 @@ test "a focused character's suppressed alert doesn't flash its border" {
     subject.is_focused = true;
     subject.notifications = &notifications;
     subject.now = .{ .ms = TEST_START.ms + 150 };
-    try testing.expect(renderSettings(&config, &subject).show_border);
+    try testing.expect(renderSettings(&config, &subject).shows_border);
 }
 
 test "a hidden thumbnail shows no border, text, picture, exclusion or check mark" {
@@ -749,12 +749,12 @@ test "a hidden thumbnail shows no border, text, picture, exclusion or check mark
     subject.is_shown = false;
     subject.marks = .{ .is_excluded_from_cycle = true, .is_checked = true };
     const settings = renderSettings(&config, &subject);
-    try testing.expect(!settings.show_border);
-    try testing.expect(!settings.show_text);
-    try testing.expect(!settings.show_character_name);
-    try testing.expect(!settings.show_thumbnail);
-    try testing.expect(!settings.show_exclusion_overlay);
-    try testing.expect(!settings.show_check_mark_overlay);
+    try testing.expect(!settings.shows_border);
+    try testing.expect(!settings.shows_text);
+    try testing.expect(!settings.shows_character_name);
+    try testing.expect(!settings.shows_thumbnail);
+    try testing.expect(!settings.shows_exclusion_overlay);
+    try testing.expect(!settings.shows_check_mark_overlay);
 }
 
 test "a character's own hideThumbnail hides its picture and text" {
@@ -763,8 +763,8 @@ test "a character's own hideThumbnail hides its picture and text" {
     var subject = testSubject(.inactive);
     subject.is_hidden_for_character = true;
     const settings = renderSettings(&config, &subject);
-    try testing.expect(!settings.show_thumbnail);
-    try testing.expect(!settings.show_text);
+    try testing.expect(!settings.shows_thumbnail);
+    try testing.expect(!settings.shows_text);
 }
 
 test "activeThumbnailHidden hides the focused picture unless the Active state overrides it" {
@@ -772,9 +772,9 @@ test "activeThumbnailHidden hides the focused picture unless the Active state ov
     defer config.deinit();
     config.thumbnail.active_thumbnail_hidden = true;
     const subject = testSubject(.active);
-    try testing.expect(!renderSettings(&config, &subject).show_thumbnail);
+    try testing.expect(!renderSettings(&config, &subject).shows_thumbnail);
     config.thumbnail.active.show_thumbnail = true;
-    try testing.expect(renderSettings(&config, &subject).show_thumbnail);
+    try testing.expect(renderSettings(&config, &subject).shows_thumbnail);
 }
 
 test "opacity on texts makes their backgrounds opaque and moves the alpha to the window" {
@@ -807,9 +807,9 @@ test "the system name shows only once one is known" {
     defer config.deinit();
     config.thumbnail.system_name_text.shown = true;
     var subject = testSubject(.inactive);
-    try testing.expect(!renderSettings(&config, &subject).show_system_name);
+    try testing.expect(!renderSettings(&config, &subject).shows_system_name);
     subject.system_name = "Jita";
-    try testing.expect(renderSettings(&config, &subject).show_system_name);
+    try testing.expect(renderSettings(&config, &subject).shows_system_name);
 }
 
 test "the session timer shows only for a logged-in character with the timer on" {
@@ -818,13 +818,13 @@ test "the session timer shows only for a logged-in character with the timer on" 
     var subject = testSubject(.inactive);
     subject.session_minutes = 42;
     config.thumbnail.session_timer_text.shown = false;
-    try testing.expect(!renderSettings(&config, &subject).show_session_timer);
+    try testing.expect(!renderSettings(&config, &subject).shows_session_timer);
     config.thumbnail.session_timer_text.shown = true;
     const shown = renderSettings(&config, &subject);
-    try testing.expect(shown.show_session_timer);
+    try testing.expect(shown.shows_session_timer);
     try testing.expectEqual(42, shown.session_minutes);
     subject.session_minutes = null;
-    try testing.expect(!renderSettings(&config, &subject).show_session_timer);
+    try testing.expect(!renderSettings(&config, &subject).shows_session_timer);
 }
 
 test "a rate still being calculated is sent as -1, and one from a disabled tracker as 0" {
@@ -894,13 +894,13 @@ test "equal names in different buffers don't force a redraw" {
     try testing.expect(renderSettingsEqual(renderSettings(&config, &first_subject), renderSettings(&config, &second_subject)));
 }
 
-test "a change to show_thumbnail alone is a visibility change, not a redraw" {
+test "a change to shows_thumbnail alone is a visibility change, not a redraw" {
     var config = try testConfig();
     defer config.deinit();
     const subject = testSubject(.inactive);
     const first = renderSettings(&config, &subject);
     var second = first;
-    second.show_thumbnail = !first.show_thumbnail;
+    second.shows_thumbnail = !first.shows_thumbnail;
     try testing.expect(!renderSettingsEqual(first, second));
     try testing.expect(renderSettingsOnlyVisibilityChanged(first, second));
     second.border_color +%= 1;
@@ -916,7 +916,7 @@ test "groupBadgeLabel names badge groups, numbering unnamed ones from 1" {
         \\  {"name": "Scouts", "characters": ["Bravo"], "showBadge": true}
         \\]}
     ;
-    var config = try config_mod.Config.buildConfigFromJson(testing.allocator, json_text, "Test");
+    var config: config_mod.Config = try .buildConfigFromJson(testing.allocator, json_text, "Test");
     defer config.deinit();
 
     const label = try groupBadgeLabel(testing.allocator, &config, "Alpha");

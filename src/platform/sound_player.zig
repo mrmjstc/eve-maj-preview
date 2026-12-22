@@ -2,7 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/sound_player.zig"),
     .linux => @import("linux/sound_player.zig"),
     else => @compileError("Unsupported OS"),

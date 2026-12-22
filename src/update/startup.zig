@@ -5,7 +5,6 @@ const config = @import("../config.zig");
 const update = @import("../update.zig");
 const install = @import("install.zig");
 const progress_splash = @import("progress_splash.zig");
-const detached = @import("../util/detached.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("update");
@@ -43,7 +42,7 @@ pub fn installBeforeStart(allocator: std.mem.Allocator, io: std.Io, update_insta
         slog.info("Update checks are disabled", .{});
         return false;
     }
-    detached.spawn(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
+    update.spawnCheck(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
         slog.warn("Failed to start update check thread: {}", .{err});
         return false;
     };

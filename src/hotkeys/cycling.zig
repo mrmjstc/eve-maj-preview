@@ -1,6 +1,5 @@
 //! The cycle hotkeys: through a group, a shared per-character key, and the excluded, notified, all and not-logged-in clients; each returns the client to bring to the front, or null.
 const std = @import("std");
-const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const strings = @import("../util/strings.zig");
@@ -132,7 +131,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
         .last_cycled_group = commands.cycle.last_cycled_group,
         .not_logged_in_windows = not_logged_in_windows.items,
         .last_not_logged_in = commands.cycle.last_not_logged_in,
-        .foreground = WindowId.foreground(),
+        .foreground = .foreground(),
         .focused_name = if (commands.foregroundEveWindow()) |eve_window| eve_window.character_name else null,
         .is_forward = is_forward,
     }, clients);
@@ -195,7 +194,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
     slog.info("Cycle notified character hotkey pressed ({s})", .{directionName(is_forward)});
     const retention_ms: u64 = @as(u64, commands.live().notifications.notified_cycle_retention_seconds) * std.time.ms_per_s;
 
-    var names = commands.notified_queue.namesWithin(commands.allocator, retention_ms, clock.Ticks.now()) catch |err| {
+    var names = commands.notified_queue.namesWithin(commands.allocator, retention_ms, .now()) catch |err| {
         slog.err("Failed to build notified-character list: {}", .{err});
         return null;
     };
@@ -282,7 +281,7 @@ pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
     }
 
     // Prefers the real foreground window over the remembered cursor, since logging out while already focused fires no OS focus event to update it.
-    var found_index = cycle_order.indexOfWindow(windows.items, WindowId.foreground());
+    var found_index = cycle_order.indexOfWindow(windows.items, .foreground());
     if (found_index == null) found_index = cycle_order.indexOfWindow(windows.items, commands.cycle.last_not_logged_in);
 
     var it: CycleOrder = .init(found_index, window_count, .{ .is_forward = is_forward });

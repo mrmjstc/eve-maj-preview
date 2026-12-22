@@ -174,7 +174,7 @@ pub const Layout = struct {
     /// In physical pixels, scaled for the space's own monitor rather than the app's; null unless `should_limit`.
     fn thumbnailSizeCap(self: Layout, region: geometry.Rect, should_limit: bool) ?RegionFitCap {
         if (!should_limit) return null;
-        const scale = dpiToScale(monitors.dpiForMonitor(monitor_id.MonitorId.nearestTo(region.center())));
+        const scale = dpiToScale(monitors.dpiForMonitor(.nearestTo(region.center())));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };
     }
 };
@@ -240,7 +240,7 @@ const TEST_WIDTH = 200;
 const TEST_HEIGHT = 100;
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
+    return .defaultsWithProfile(testing.allocator, "Test");
 }
 
 fn savePosition(config: *config_mod.Config, character_name: []const u8, x: i32, y: i32) !void {

@@ -2,7 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/tcp_connections.zig"),
     .linux => @import("linux/tcp_connections.zig"),
     else => @compileError("Unsupported OS"),

@@ -534,7 +534,7 @@ pub const Config = struct {
 const testing = std.testing;
 
 fn testConfig(json_text: []const u8) !Config {
-    return Config.buildConfigFromJson(testing.allocator, json_text, "Test");
+    return .buildConfigFromJson(testing.allocator, json_text, "Test");
 }
 
 test "findSystemColor prefers an exact name over an earlier pattern" {

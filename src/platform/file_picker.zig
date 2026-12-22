@@ -3,7 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 
-const impl = switch (builtin.os.tag) {
+const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/file_picker.zig"),
     .linux => @import("linux/file_picker.zig"),
     else => @compileError("Unsupported OS"),

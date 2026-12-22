@@ -5,7 +5,6 @@ const connection_mod = @import("../platform/x11/connection.zig");
 const session_bus = @import("../platform/linux/session_bus.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
 const clock = @import("../platform/clock.zig");
-const monitor_id = @import("../platform/monitor_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const ceiling = @import("../platform/x11/ceiling.zig");
 const text = @import("../platform/text.zig");
@@ -149,7 +148,7 @@ pub const Icon = struct {
     }
 
     fn dock(self: *Icon, connection: *const Connection) void {
-        self.last_dock_attempt = clock.Ticks.now();
+        self.last_dock_attempt = .now();
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         self.docked_tray = tray;
         if (tray == xlib.None) return;
@@ -229,7 +228,7 @@ const Menu = struct {
 
     fn open(icon: *Icon, app: *App, point: geometry.Point) !Menu {
         try panel_window.PanelClass(Menu, MENU_CLASS, handle).register({});
-        const area = monitors.monitorBounds(monitor_id.MonitorId.nearestTo(point)).bounds;
+        const area = monitors.monitorBounds(.nearestTo(point)).bounds;
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
         errdefer panel.deinit();
         // Opens over the settings window too, as Windows' own tray menu does.

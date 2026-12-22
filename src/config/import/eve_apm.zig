@@ -558,7 +558,7 @@ const testing = std.testing;
 test "Ini.parse keeps keys under their section and skips comments and keys before any section" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
-    const ini = try Ini.parse(arena_state.allocator(), "orphan=1\r\n; comment\r\n[ui]\r\nhighlightColor = #FF0000\r\n# also a comment\r\n[window]\r\nminimizeDelay=100\r\n[ui]\r\nhighlightBorderWidth=3\r\n");
+    const ini: Ini = try .parse(arena_state.allocator(), "orphan=1\r\n; comment\r\n[ui]\r\nhighlightColor = #FF0000\r\n# also a comment\r\n[window]\r\nminimizeDelay=100\r\n[ui]\r\nhighlightBorderWidth=3\r\n");
     try testing.expectEqual(2, ini.sections.count());
     try testing.expectEqualStrings("#FF0000", ini.get("ui", "highlightColor").?);
     try testing.expectEqualStrings("3", ini.get("ui", "highlightBorderWidth").?);
@@ -570,7 +570,7 @@ test "Ini.parse keeps keys under their section and skips comments and keys befor
 test "Ini.parse of text with no sections has none" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
-    const ini = try Ini.parse(arena_state.allocator(), "not an ini file\nkey=value\n");
+    const ini: Ini = try .parse(arena_state.allocator(), "not an ini file\nkey=value\n");
     try testing.expectEqual(0, ini.sections.count());
 }
 

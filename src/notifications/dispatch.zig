@@ -63,7 +63,7 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
     var hidden_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = context.config.withHiddenNames(named_text, &hidden_buffer);
     const lead = if (type_config.color_system_name) systemLead(context, notification, text, .assign) else null;
-    const now = clock.Ticks.now();
+    const now: clock.Ticks = .now();
     const hold = holdFor(context, client, notification.notification_type, type_config, now);
 
     if (rules.isRecordedInHistory(hold)) record(context, client, notification, text, type_config, lead, now);
@@ -117,7 +117,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
         .character_name = context.config.shownName(client.character_name),
         .text = text,
         .notification_type = .chat_intel,
-        .timestamp = clock.Ticks.now(),
+        .timestamp = .now(),
         .character_color = client.character_color,
         .lead = systemLead(context, notification, text, .known_only),
         .system = system,
@@ -133,7 +133,7 @@ pub fn notifyAll(context: Context, clients: []Client, notification: notification
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = notification_mod.text(notification, type_config.customText(), null, &text_buffer);
 
-    const now = clock.Ticks.now();
+    const now: clock.Ticks = .now();
     var has_shown_any = false;
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
@@ -153,7 +153,7 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken: ?[]const u8 = null;
-    const now = clock.Ticks.now();
+    const now: clock.Ticks = .now();
     // A permanent (0) duration would never clear a test.
     const duration_ms = if (type_config.duration_ms == 0) TEST_PERMANENT_FALLBACK_MS else type_config.duration_ms;
 
@@ -277,7 +277,7 @@ const TestRecords = struct {
     /// `json_text` is the profile.
     fn init(json_text: []const u8) !TestRecords {
         return .{
-            .profile = try config_mod.Config.buildConfigFromJson(testing.allocator, json_text, "Test"),
+            .profile = try .buildConfigFromJson(testing.allocator, json_text, "Test"),
             .auto_colors = .init(testing.allocator, testing.io),
         };
     }
