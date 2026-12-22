@@ -1,4 +1,24 @@
+//! Builds the app, its tests and the release signing tool for Windows and Linux.
 const std = @import("std");
+
+/// The units deps/freetype/modules.h names, and the base they share.
+const FREETYPE_SOURCES = [_][]const u8{
+    "src/base/ftbase.c",
+    "src/base/ftbitmap.c",
+    "src/base/ftdebug.c",
+    "src/base/ftinit.c",
+    "src/base/ftmm.c",
+    "src/base/ftsynth.c",
+    "src/base/ftsystem.c",
+    "src/autofit/autofit.c",
+    "src/cff/cff.c",
+    "src/psaux/psaux.c",
+    "src/pshinter/pshinter.c",
+    "src/psnames/psnames.c",
+    "src/sfnt/sfnt.c",
+    "src/smooth/smooth.c",
+    "src/truetype/truetype.c",
+};
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{
@@ -161,27 +181,8 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
     test_step.dependOn(&b.addRunArtifact(tests).step);
 }
 
-/// The units deps/freetype/modules.h names, and the base they share.
-const FREETYPE_SOURCES = [_][]const u8{
-    "src/base/ftbase.c",
-    "src/base/ftbitmap.c",
-    "src/base/ftdebug.c",
-    "src/base/ftinit.c",
-    "src/base/ftmm.c",
-    "src/base/ftsynth.c",
-    "src/base/ftsystem.c",
-    "src/autofit/autofit.c",
-    "src/cff/cff.c",
-    "src/psaux/psaux.c",
-    "src/pshinter/pshinter.c",
-    "src/psnames/psnames.c",
-    "src/sfnt/sfnt.c",
-    "src/smooth/smooth.c",
-    "src/truetype/truetype.c",
-};
-
 /// Null until the lazy dependency is fetched, which the build runner does and then reruns the build.
-fn addFreetype(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?*std.Build.Step.Compile {
+fn addFreetype(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) ?*std.Build.Step.Compile {
     const source = b.lazyDependency("freetype", .{}) orelse return null;
     const module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
     module.addIncludePath(b.path("deps/freetype"));
@@ -194,7 +195,7 @@ fn addFreetype(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
 }
 
 /// Built on Linux alone, as it links the system's X11 libraries.
-fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, version: []const u8, sanitize_thread: bool) void {
+fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, version: []const u8, sanitize_thread: bool) void {
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11 });
     const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version, sanitize_thread) });
     for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "xcb", "freetype", "curl", "dbus-1" }) |library| exe.root_module.linkSystemLibrary(library, .{});
@@ -212,7 +213,7 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     b.step("check", "Type-check the Linux app without building it").dependOn(&exe_check.step);
 }
 
-fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, knots: *std.Build.Dependency, version: []const u8, sanitize_thread: bool) *std.Build.Module {
+fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, knots: *std.Build.Dependency, version: []const u8, sanitize_thread: bool) *std.Build.Module {
     const module = b.createModule(.{
         .root_source_file = b.path("src/main_linux.zig"),
         .target = target,
