@@ -198,6 +198,8 @@ fn addLinuxApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize, .linux_window = .x11 });
     const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = linuxAppModule(b, target, optimize, knots, version, sanitize_thread) });
     for ([_][]const u8{ "X11", "Xcomposite", "Xrender", "Xdamage", "Xfixes", "Xrandr", "xcb", "freetype", "curl", "dbus-1" }) |library| exe.root_module.linkSystemLibrary(library, .{});
+    // A release pins an older glibc than the build machine's libraries need; users load their own at runtime.
+    exe.linker_allow_shlib_undefined = true;
     const install = b.addInstallArtifact(exe, .{});
     const linux_step = b.step("linux", "Build the Linux app");
     linux_step.dependOn(&install.step);
