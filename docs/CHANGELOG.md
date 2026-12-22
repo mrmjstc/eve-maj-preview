@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.11] - 2026-12-22
 
 ### Added
 - Overview tab, opened first: a setup checklist with guided setup (import, Log Monitoring and overlays, a first hotkey group), problems to fix, hotkey groups and feature switches
