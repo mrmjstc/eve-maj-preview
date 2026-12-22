@@ -25,72 +25,11 @@ import os
 import re
 import sys
 
-import dead_code
-from shared import SRC, Finding, allowlist, read_text, report, stale_allowlist, zig_files
+from shared import SRC, Finding, Source, allowlist, matching, read_text, report, stale_allowlist, tokenize, zig_files
 
 LANG = os.path.join(SRC, "lang")
 UI_FOLDERS = ("dialog/", "drag/")
 SINKS = {"text": 0, "format": 1, "write": 1}  # lang.<fn> -> the argument holding the English text
-
-TOKEN = re.compile(r"""
-    (?P<comment>//[^\n]*)
-  | (?P<multiline>(?:[ \t]*\\\\[^\n]*\n?)+)
-  | (?P<string>"(?:\\.|[^"\\\n])*")
-  | (?P<char>'(?:\\.|[^'\\\n])+')
-  | (?P<ident>@?[A-Za-z_]\w*)
-  | (?P<number>\d[\w.]*)
-  | (?P<op>\+\+|=>|==|!=|<=|>=|\.\.|.)
-""", re.VERBOSE | re.DOTALL)
-
-
-class Token:
-    __slots__ = ("kind", "text", "line")
-
-    def __init__(self, kind, text, line):
-        self.kind, self.text, self.line = kind, text, line
-
-
-def unescape(literal):
-    """A Zig string literal's value."""
-    body = literal[1:-1]
-    escapes = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\"}
-
-    def one(m):
-        code = m.group(1)
-        if code[0] == "x":
-            return chr(int(code[1:], 16))
-        if code[0] == "u":
-            return chr(int(code[2:-1], 16))
-        return escapes.get(code, "\\" + code)
-
-    return re.sub(r"\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)", one, body)
-
-
-def tokenize(text):
-    tokens, line = [], 1
-    for m in TOKEN.finditer(text):
-        kind = m.lastgroup
-        value = m.group(kind)
-        if kind == "string":
-            tokens.append(Token("string", unescape(value), line))
-        elif kind not in ("comment", "multiline") and not value.isspace():
-            tokens.append(Token(kind if kind != "op" else value, value, line))
-        line += value.count("\n")
-    return tokens
-
-
-def matching(tokens, start):
-    """Index of the bracket closing tokens[start]."""
-    pairs = {"(": ")", "[": "]", "{": "}"}
-    depth = 0
-    for k in range(start, len(tokens)):
-        if tokens[k].kind in pairs:
-            depth += 1
-        elif tokens[k].kind in pairs.values():
-            depth -= 1
-            if depth == 0:
-                return k
-    return len(tokens) - 1
 
 
 def split_top(tokens, start, end):
@@ -367,7 +306,7 @@ def main():
     files, sources = {}, {}
     for path, text in zig_files().items():
         files[path] = File(path, text)
-        sources[path] = dead_code.Source(path, text)
+        sources[path] = Source(path, text)
 
     english = json.loads(read_text(os.path.join(LANG, "en.json")))
     entries = [(entry, *entry.partition(" ")[::2]) for entry in allowlist("lang_keys")]

@@ -26,8 +26,7 @@ import os
 import re
 import sys
 
-from lang_keys import matching, tokenize
-from shared import REPO, SRC, Finding, allowlist, read_text, report, stale_allowlist
+from shared import REPO, SRC, Finding, allowlist, matching, read_text, report, stale_allowlist, tokenize
 
 DOC = os.path.join(REPO, "docs", "CONFIGURATION.md")
 
