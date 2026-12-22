@@ -1,4 +1,33 @@
-// Windows resource file for application icon
+// Windows resources: the icon, and the version details Explorer and code signing read.
+#include "version.h"
+
 #define IDI_ICON1 101
+#define VOS_NT_WINDOWS32 0x40004
+#define VFT_APP 0x1
 
 IDI_ICON1 ICON "src/assets/icon.ico"
+
+1 VERSIONINFO
+FILEVERSION APP_VERSION_NUMBERS
+PRODUCTVERSION APP_VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "mrmjstc"
+            VALUE "FileDescription", "EVE-Maj Preview"
+            VALUE "FileVersion", APP_VERSION_TEXT
+            VALUE "InternalName", "eve-maj-preview"
+            VALUE "OriginalFilename", "eve-maj-preview.exe"
+            VALUE "ProductName", "EVE-Maj Preview"
+            VALUE "ProductVersion", APP_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,5 +1,5 @@
 //! What the Map Panel shows besides its own settings, and which of its layers the settings let through.
-const win32 = @import("../../platform/win32.zig");
+const window_id = @import("../../platform/window_id.zig");
 const config_mod = @import("../../config.zig");
 const destinations_mod = @import("destinations.zig");
 const traffic_mod = @import("traffic.zig");
@@ -31,7 +31,7 @@ const Traffic = traffic_mod.Traffic;
 pub const Scene = struct {
     /// Borrowed for one render.
     clients: []const Client = &.{},
-    active_source_hwnd: ?win32.HWND = null,
+    active_source: ?window_id.WindowId = null,
     /// Borrowed for one render.
     stats: ?*const Snapshot,
     /// Borrowed for one render; null until the first arrive.

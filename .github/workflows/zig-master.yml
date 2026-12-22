@@ -20,7 +20,7 @@ jobs:
       - name: Show the Zig version
         run: zig version
 
-      - name: Type-check the app and the simulator
+      - name: Type-check the app
         run: zig build check
 
       - name: Run the unit tests

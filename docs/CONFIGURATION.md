@@ -13,7 +13,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 
 ## Files
 
-Paths are relative to the executable's folder.
+Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux.
 
 | Path | Contents |
 |---|---|
@@ -23,7 +23,8 @@ Paths are relative to the executable's folder.
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
-| `data\portraits\<id>.jpg` | Character portraits, downloaded once. Delete one to refetch it. |
+| `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
+| `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
 | `logs\eve-maj.log`, `eve-maj.log.old` | Log, and the previous one. |
 | `logs\eve-maj-crash.dmp` | Minidump from the last crash. |
@@ -61,7 +62,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **font size** | 6–72 |
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
-| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset, default `0`), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xE6000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
+| **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset; by default 5 px in from each edge the position touches, plus any offset its table gives), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xCC000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
 | **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
@@ -90,9 +91,9 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `height` | int | `158` | 50–2160 | |
 | `showLivePreview` | bool | `true` | | Off skips the DWM preview: a plain fill (`blankThumbnailColor`, or `blankDimsBorder`'s) under the overlay, and no hover zoom. Overridden per character by `characters[].preview`. |
 | `blankThumbnailColor` | colour | `0xFF000000` | | Fill of a thumbnail without a live preview; alpha ignored. |
-| `blankDimsBorder` | bool | `false` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
+| `blankDimsBorder` | bool | `true` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
 | `thumbnailOpacity` | int | `255` | opacity | Overridden per character by `characters[].opacity`. |
-| `applyOpacityToOverlayTexts` | bool | `true` | | Opacity also applies to texts, text backgrounds and borders. |
+| `applyOpacityToOverlayTexts` | bool | `true` | | Below 100% opacity, opacity also applies to texts, text backgrounds and borders. |
 | `activeThumbnailHidden` | bool | `false` | | Hide the focused client's thumbnail. |
 | `hideWhenNoEveFocus` | bool | `false` | | Hide all thumbnails while no EVE client has focus. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
@@ -110,6 +111,10 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `inactiveBorderWidth` | int | `2` | 1–50 |
 | `inactiveBorderColor` | colour | `0xFF606060` | |
 | `inactiveBorderStyle` | enum | `Solid` | as `borderStyle` |
+| `showBorderWhenHovered` | bool | `false` | Replaces the inactive border on the thumbnail under the mouse, and the focused one only while `showBorderWhenFocused` is off; not a drag's or an alert's own colour or flash, nor while click-through. |
+| `hoverBorderWidth` | int | `2` | 1–50 |
+| `hoverBorderColor` | colour | `0xFFFFFFFF` | |
+| `hoverBorderStyle` | enum | `Solid` | as `borderStyle` |
 | `useUniqueCharacterBorderColors` | bool | `false` | Generated per-character focused border colour. `characters[].borderColors.activeBorderColor` wins. |
 
 **Exclusion overlay**: drawn on characters excluded from cycling.
@@ -280,10 +285,10 @@ A key left out takes that type's own default.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `enabled` | bool | `true`; `false` for `MiningCompression` and `Docking` | | |
+| `enabled` | bool | `true`; `false` for `MiningCompression`, `AttackedByPlayer`, `EnergyNeutralized`, `StoppedShooting` and `Docking` | | |
 | `showText` | bool | `true` | | Show the text on thumbnails and the client list. Off keeps the border, sound, speech and history entry. |
 | `durationMs` | int | `10000`; `3000` for user-action types | 0–60000 | |
-| `throttleMs` | int | `10000`; `60000` for `TakingDamage`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
+| `throttleMs` | int | `10000`; `60000` for `TakingDamage`, `AttackedByPlayer` and `EnergyNeutralized`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
 | `suppressWhenFocused` | bool | `false` | | Skip while that client has focus. Still listed in Alert History. |
 | `suppressWhenClicked` | bool | `false` | | Skip for `suppressClickDurationMs` after clicking the thumbnail. Still listed in Alert History. |
 | `showHiddenThumbnail` | bool | `false` | | Show a thumbnail hidden by focus auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
@@ -294,7 +299,7 @@ A key left out takes that type's own default.
 | `chipColor` | colour? | `null` | | Behind the text on the Client List row. `null` = `listView.notificationChipColor`. |
 | `colorSystemName` | bool | `false` | | Chat intel only: draw the system in its usual name colour when the text starts with it. |
 | `ttsEnabled` | bool | `false` | | Speak it. No global switch. |
-| `soundEnabled` | bool | `false` | | Play `soundPath`. No global switch. |
+| `soundEnabled` | bool | `false` | | Play `soundPath`. No global switch. The same file queued again within 2 s is skipped, so an event every client logs plays once. |
 | `soundPath` | string? | `null` | | Absolute path to `.wav` or `.mp3`. Bundled sounds are in `sounds\` next to the exe. |
 | `soundVolume` | int | `100` | 0–100 | |
 | `customText` | string? | `null` | | Replaces built-in text (shown and spoken). Supports placeholders and `\n` (max 3 lines; one line in lists). Falls back to built-in if a used placeholder has no value. |
@@ -315,21 +320,28 @@ A key left out takes that type's own default.
 | `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
+| `AttackedByPlayer` | Combat | See [combat](#combat) | `{attacker}` | |
+| `EnergyNeutralized` | Combat | A neut or nosferatu used on you, by a player or an NPC, even one that drained 0 GJ | `{attacker}` | |
+| `StoppedShooting` | Combat | See [combat](#combat) | | |
 | `WarpScrambled` | Combat | Scram landed on you | `{attacker}` | |
 | `WarpDisrupted` | Combat | Point landed on you | `{attacker}` | |
-| `EcmJammed` | Combat | ECM jammed you | `{attacker}`, `{module}` | |
+| `EcmJammed` | Combat | ECM jammed you, or a burst jammer broke your locks | `{attacker}`, `{module}` | |
 | `Decloak` | Combat | Decloaked by proximity | `{object}` | |
 | `ObservatoryDecloak` | Combat | Decloaked by Mobile Observatory | | |
 | `CloakFailed` | Combat | Cloak failed (too close) | | |
-| `BombLauncherEmpty` | Combat | Bomb launcher out of charges | `{module}` | |
+| `OutOfCharges` | Combat | A module out of charges: launchers, cap boosters, probe launchers | `{module}` | |
+| `CapacitorEmpty` | Combat | Too little capacitor for a module or a jump drive | `{module}` | |
+| `FuelMissing` | Combat | Too little fuel for a module, like an Industrial Core's Heavy Water, or for a jump | `{module}`, `{fuel}` | |
 | `SelfDestruct` | Combat | Self-destruct started | | aborted |
 | `WarpBubble` | Combat | Caught in a warp disruption field | `{object}` | |
+| `WarpPathBubble` | Combat | Warp refused as a bubble lies across its path | `{object}` | |
 | `Docking` | Navigation | Action blocked while docking | | |
 | `AutopilotReached` | Navigation | Waypoint reached | | |
 | `AutopilotApproaching` | Navigation | Autopilot approaching | | |
 | `JumpRange` | Navigation | Too far from gate | | |
 | `AggressionCantJump` | Navigation | Gate refuses jump (aggression) | | |
 | `CloakedCantWarp` | Navigation | Warp refused while cloaked | | |
+| `AnsiblexLowCapacitor` | Navigation | An Ansiblex gate too low on its own capacitor to jump you | | |
 | `ConduitJump` | Navigation | Conduit Field jump | `{system}` | |
 | `JumpCloning` | Navigation | Clone jump | | |
 | `SystemChange` | Navigation | New solar system | `{system}` | |
@@ -371,10 +383,10 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
-| `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. |
+| `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. One that leaves less than a 50 px square of the panel on every monitor is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. |
 | `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Also set from the header's ⋯ menu. |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the active client and any alerts. |
-| `groupBySystem` | bool | `false` | | Rows under a heading per system, the biggest first. Also set from the header's ⋯ menu. |
+| `groupBySystem` | bool | `false` | | Rows under a heading per system, systems in the order of their first row. Also set from the header's ⋯ menu. |
 | `lockPosition` | bool | `false` | | The header no longer drags the list. Also set from the header's ⋯ menu. |
 | `rememberPosition` | bool | `true` | | |
 | `alwaysOnTop` | bool | `true` | | Keep the list above other windows, game clients included. Also the header's pin. |
@@ -413,7 +425,7 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `show` | bool | `false` | | |
-| `x`, `y` | int | `10`, `250` | screen | |
+| `x`, `y` | int | `10`, `250` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `300` | 100–3840 | |
 | `height` | int | `400` | 60–2160 | |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the newest row. |
@@ -441,10 +453,11 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, hides it until shown again or the app restarts, leaving this on. |
-| `x`, `y` | int | `330`, `60` | screen | |
+| `x`, `y` | int | `330`, `60` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
 | `alwaysOnTop` | bool | `true` | | Keep the window above others, game clients included. |
+| `aboveOverlays` | bool | `true` | | With `alwaysOnTop`, keep the window over the thumbnails and other panels too. Windows only. |
 | `lockPosition` | bool | `false` | | Its title bar no longer drags the window. |
 | `rememberPosition` | bool | `true` | | Save position on drag. |
 | `hideWhenNoCharacters` | bool | `false` | | |
@@ -453,9 +466,10 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `opacity` | int | `255` | opacity | |
 | `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips use the configuration window's font, Geist, and its colours. |
 | `fontSize` | int | `12` | font size | Names on the map only. |
-| `fontWeight` | enum | `Regular` | weight | Names on the map only. |
+| `fontWeight` | enum | `Bold` | weight | Names on the map only. |
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
 | `extraRegionId1` … `3` | int | `0` | | Further regions shown beside it, by CCP's ID; `0` for none. Set by Ctrl+clicking a region or an exit. |
+| `borderJumps` | int | `0` | 0–5 | Also show the systems this many jumps into neighboring regions, beside the gates leading there and named for their region. `0` for none. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
 | `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
@@ -475,6 +489,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
 | `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
+| `peeredSystemIds` | int[] | `[]` | up to 32 | Systems just past a region, by CCP's ID, each showing up to 5 jumps past the region through it alone whenever a region it borders shows. Set by Shift+clicking a gate leading out of the map or a system just past it; a 33rd drops the earliest. |
 
 ### intelPanel
 
@@ -484,7 +499,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 |---|---|---|---|---|
 | `show` | bool | `false` | | Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
 | `attached` | bool | `true` | | Draw it as a card over the map, below its search, showing 2 to 6 reports as they fit, with a Kills tab beside it while `mapPanel.showKills` is on; the settings below marked *detached* don't apply. Turned off, the panel stays up with no character logged in, like the tray toggle. |
-| `x`, `y` | int | `1100`, `60` | screen | *Detached.* |
+| `x`, `y` | int | `1100`, `60` | screen | *Detached.* A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `340` | 160–3840 | *Detached.* |
 | `height` | int | `400` | 120–2160 | *Detached.* |
 | `collapsed` | bool | `false` | | *Detached.* Folded to its header, which then shows the newest report in range. |
@@ -576,7 +591,7 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 |---|---|---|---|---|
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
 | `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` disables Windows' minimize/restore animation around the app's own minimize/restore calls, then restores the setting. |
-| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. |
+| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it on Linux. |
 | `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |
 | `clickTrigger` | enum | `MouseDown` | `MouseDown` `MouseUp` | When left-click activates. |
 | `clickThrough` | bool | `false` | | Thumbnails and Client List ignore the mouse. Disables clicking, exclusion, dragging and hover zoom. |
@@ -593,7 +608,7 @@ Excluded characters are skipped by group cycling and [travel](#travel), and by a
 |---|---|---|---|
 | `enableShiftClickExclude` | bool | `true` | `false`: Shift+click activates like a plain click. |
 | `autoMinimizeExcluded` | bool | `false` | Minimize a client when it's excluded. |
-| `logoutClearsExclusion` | bool | `true` | Logging out to the login screen re-includes the character. |
+| `logoutClearsExclusion` | bool | `true` | Logging out to the login screen, or closing the client, re-includes the character. |
 
 ### checkMark
 
@@ -602,7 +617,7 @@ A check mark is a visual marker only, toggled by Ctrl+left-click. Runtime-only, 
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `enableCtrlClickCheck` | bool | `false` | `false`: Ctrl+click activates like a plain click. Shift+Ctrl+click excludes. |
-| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen removes the check mark. |
+| `logoutClearsCheckMark` | bool | `true` | Logging out to the login screen, or closing the client, removes the check mark. |
 
 ### autoMinimize
 
@@ -623,8 +638,9 @@ Moves client windows to `characters[].windowPosition`.
 |---|---|---|---|---|
 | `enabled` | bool | `false` | | On login. |
 | `moveOnStartup` | bool | `false` | | Clients already running at startup. Independent of `enabled`. |
+| `restoresSize` | bool | `false` | | Every move to a saved position, the Move to Saved Positions hotkey's included, also applies `characters[].windowSize`. |
 | `verifyIntervalMs` | int | `2000` | 250–10000 | Recheck interval after a move. |
-| `verifyCount` | int | `6` | 0–30 | Rechecks; reapplied if EVE moved the window. `0` = none. |
+| `verifyCount` | int | `6` | 0–30 | Rechecks; reapplied if EVE moved or resized the window. `0` = none. |
 
 Per-character opt-out: `characters[].excludeFromAutoMove`.
 
@@ -639,15 +655,20 @@ Per-character opt-out: `characters[].excludeFromCloseAll`.
 
 ### combat
 
-Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker and its alerts run while either shows the rate. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Repairs, boosts, transfers and outgoing misses are ignored.
+Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Your own misses count only as shots for `StoppedShooting`, not toward DPS. Repairs, boosts and transfers are ignored.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `windowSeconds` | int | `60` | 5–600 | **0 = default.** DPS = damage in window ÷ window. Early in a fight, damage after the first second ÷ elapsed; hidden for the first 3 s. |
 | `updateIntervalMs` | int | `1000` | 1000–10000 | Display refresh. Alerts check every second. |
-| `damageAlertExcludedWeapons` | string | `""` | | Comma-separated, case-insensitive weapon-name substrings that count toward DPS but don't raise `TakingDamage`. |
+| `damageAlertExcludedWeapons` | string | `""` | | Comma-separated, case-insensitive weapon-name substrings that count toward DPS but don't raise `TakingDamage` or `AttackedByPlayer`. |
+| `stoppedAlertWindowSeconds` | int | `45` | 30–3600 | **0 = default.** How long without a shot before `StoppedShooting` fires. |
 
 `TakingDamage` fires on incoming hits, at most once per its `throttleMs`, and stops when the hits stop.
+
+`AttackedByPlayer` does the same for players' hits alone, told by the `[TICKER](Ship)` EVE logs after a player's name in every language. `TakingDamage` still fires for them too. Misses don't count, as EVE logs no ticker with them.
+
+`StoppedShooting` fires once when a character whose shots spanned at least 15 s hasn't fired for `stoppedAlertWindowSeconds`; another 15 s of shooting rearms it. Hits and misses both count as shots, and so do drones', so a character whose drones still fire counts as shooting. The log records a missile only when it hits, so reloads and flight time count as silence. Undocking or changing system cancels a pending alert; docking doesn't, as EVE doesn't log it.
 
 ### mining
 
@@ -715,7 +736,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `hotkeyMinimizeAll` | keys | | Minimize all clients. |
 | `hotkeyCloseAll` | keys | | Close all clients, per [closeAll](#closeall). |
 | `hotkeyCloseActive` | keys | | Close the focused client, ignoring Close All exclusions. |
-| `hotkeyToggleVisibility` | keys | | Show/hide all thumbnails. |
+| `hotkeyToggleVisibility` | keys | | Show/hide all thumbnails and the client list. |
 | `hotkeyToggleAutoMinimize` | keys | | Toggle `autoMinimize.enabled`. |
 | `hotkeyToggleAlertMute` | keys | | Mute TTS and sounds for this session. |
 | `hotkeyToggleExclusion` | keys | | Toggle the focused client's exclusion. |
@@ -745,8 +766,9 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `showBadge` | bool | `false` | Show the group on members' [group badge](#thumbnail). |
 | `includeNotLoggedIn` | bool | `false` | Append login-screen clients, oldest logout first. |
 | `stopAtEnds` | bool | `false` | Stop at the first/last member instead of wrapping; pressing again refocuses it. |
+| `sameSystemFirst` | bool | `false` | Cycle each system's members together, systems in the order of their first member. Needs log monitoring. |
 
-Groups sharing a `forwardKey` (or `backwardKey`) cycle as one list in group order. Login-screen clients are appended if any shares `includeNotLoggedIn`; ends stop only if all set `stopAtEnds`. One group's forward key can't be another's backward key.
+Groups sharing a `forwardKey` (or `backwardKey`) cycle as one list in group order. Login-screen clients are appended if any shares `includeNotLoggedIn`; ends stop only if all set `stopAtEnds`; the whole list is ordered by system if any sets `sameSystemFirst`. One group's forward key can't be another's backward key.
 
 ### characters
 
@@ -755,11 +777,11 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `name` | string | `""` | |
-| `position` | `{x, y}`? | `null` | Thumbnail position. |
+| `position` | `{x, y}`? | `null` | Thumbnail position. One that leaves less than a 50 px square of the thumbnail on every monitor, as after unplugging one, is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. Checked whenever monitors come or go. |
 | `windowPosition` | `{x, y}`? | `null` | Client window top-left, including Windows' invisible border (a left-snapped window is about `x: -7`). Pulled onto a monitor if off-screen. |
-| `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`; dialog preview only. |
+| `windowSize` | `{width, height}`? | `null` | Saved with `windowPosition`, frame included; applied only with `autoMovePosition.restoresSize`. |
 | `thumbnailSize` | `{width?, height?}`? | `null` | 50–3840 × 50–2160. Ignored inside a space. |
-| `borderColors` | `{activeBorderColor?, inactiveBorderColor?}`? | `null` | Colours. |
+| `borderColors` | `{activeBorderColor?, inactiveBorderColor?, hoverBorderColor?}`? | `null` | Colours. |
 | `nameColor` | colour? | `null` | |
 | `displayName` | string? | `null` | Shown instead of `name` on thumbnails and the Client List. |
 | `opacity` | int? | `null` | opacity; `null` = `thumbnail.thumbnailOpacity`. |
@@ -832,43 +854,49 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `lastUsedProfile` | string | `"default.json"` | Set by the app. |
 | `chatlog` | object | | Log monitoring; see [chatlog](#chatlog). |
 | `logLevel` | enum | `err` | `debug` `info` `warn` `err` |
+| `hideNamesInLogs` | bool | `true` | Write characters, character IDs and profiles (all but `default`) as codes like `Pilot-3FA9C1`, the home and Documents folders as `%USERPROFILE%`, `~` or `%DOCUMENTS%`, and game text only as its length, so a log is safe to post. |
+| `logNameKey` | string | `""` | Random key, in hex, that makes those codes, so a name keeps its code across starts. Made at the first start; left out of the log. Set by the app. |
+| `hideFromScreenCapture` | bool | `false` | Keep every window of the app, the configuration window included, out of screenshots, recordings and streams. Windows 10 version 2004 or later; the settings window hides it on Linux. |
+| `hideCharacterNames` | bool | `false` | Show your characters as `Pilot 1`, `Pilot 2` and on, numbered in the order the app first meets them this run, everywhere but the configuration window: thumbnails, the Client List, drag outlines, the Map Panel, alerts, Alert History and the Intel Panel, and speech. Their names in game text, such as a fleet invite from your main, are swapped too. Turning it on hides the names already in the histories; turning it off leaves them hidden there. |
 | `language` | enum | `en` | `en` `de` `es` `fr` `pl` `pt` `ru`. Dialog and on-screen hints. |
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
+| `simpleMode` | bool | `false` | Offer only the basics in the config dialog: the Overview without Get Started, its What's On only for thumbnails and the Client List, Display Mode with a few thumbnail settings in the same sections, borders included (Lock Thumbnail Positions among them, the inverse of `interaction.enableDragging`; flipping Show Live Preview there turns `thumbnail.blankDimsBorder` on) and Client List settings, characters' names, hotkeys, appearance and colors, a few hotkeys (cycling every client, Minimize All, visibility and Suspend), hotkey groups' cycle keys and members, General's Language, Always on Top, Show Character Portraits, Run on Startup and update settings, and About. Overrides `advancedMode`. While on, the app also ignores what it hides, without changing those settings: cycle exclusions, check marks and per-character exclusions, the Map, Intel and Alert History panels, alerts for game events (feedback for the user's own actions, such as Profile Switch, still shows), Travel Mode, Auto-Minimize, auto-moving windows, `cpuPriority`, Thumbnail Spaces, the game logs (`chatlog.enabled`) and Group by System, and every hotkey its pages don't show; the tray menu leaves out their items. |
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
+| `showPortraits` | bool | `false` | Show characters' portraits in the configuration window, fetched from EVE's image server by character ID. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
 | `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
-| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry, re-applied each launch, and removed while off. |
-| `autoRegisterProtocol` | bool | `true` | Register `evemajpreview://` at startup if missing. |
+| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux; re-applied each launch, and removed while off. |
+| `autoRegisterProtocol` | bool | `false` | Register `evemajpreview://` at startup if missing. While off, a handler pointing at this executable is removed. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
 | `protocolLinks.allowCloseAll` | bool | `false` | Let `hotkey/close_all` URLs run. Off, they're refused and logged, since any web page can open a link. |
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
 | `protocolLinks.allowCloseGroup` | bool | `false` | As above, `group/close/<group>`. |
 | `protocolLinks.allowExitApp` | bool | `false` | As above, `hotkey/exit_app`. |
-| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. A client running as administrator needs the app to as well. |
+| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. Windows only: the settings window hides it on Linux. A client running as administrator needs the app to as well. |
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |
-| `disableUpdateChecks` | bool | `false` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
+| `disableUpdateChecks` | bool | `true` | Stops checking for a new version at startup and when the configuration window opens, so no update notice, Update Now or Auto-Update. |
 | `autoUpdate` | bool | `false` | Installs a new version the startup check finds before the app starts, then restarts. |
 | `updateChannel` | enum | `Stable` | `Stable`, `Dev`. `Dev` also offers prereleases (`vX.Y.Z-dev.N`), and installs them with Update Now. |
 | `hotkeyNextProfile`, `hotkeyPreviousProfile` | keys | | Cycle profiles in directory order, wrapping. |
 | `profileSwitchHotkeys` | `[{hotkey, targetProfile}]` | `[]` | `targetProfile` is a file name, e.g. `"pvp.json"`. |
 | `hotkeyCycleAllClientsForward`, `hotkeyCycleAllClientsBackward` | keys | | All logged-in clients, in `characters` order, then the rest. |
 | `cycleAllClientsRespectExclusions` | bool | `false` | Skip excluded characters in the above. |
+| `hotkeyPreviousClient` | keys | | Switch to the open EVE client focused most recently before the focused window, so pressing it again flips back. |
 | `hotkeyCycleNotLoggedInForward`, `hotkeyCycleNotLoggedInBackward` | keys | | Login-screen clients, oldest logout first. |
 | `hotkeyReturnToLastApp` | keys | | Focus the last non-EVE window. |
 | `appHotkeys` | `[{hotkey, executableName}]` | `[]` | Focus the frontmost window of that executable; nothing if not running. |
 | `hotkeyCycleAppsForward`, `hotkeyCycleAppsBackward` | keys | | Step through running `appHotkeys` apps in list order. |
-| `urlHotkeys` | `[{hotkey, url, uploadClipboard}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
-| `urlHotkeys[].uploadClipboard` | bool | `false` | POST clipboard text to `url` as form field `Paste anything`, put the result URL on the clipboard and open it; falls back to opening `url`. For `adashboard.info`. |
+| `urlHotkeys` | `[{hotkey, url}]` | `[]` | Open `url` in the default browser; only `http://` and `https://` links open. |
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
 | `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
 | `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |
 | `evestarsEnabled` | bool | `true` | Off, the map drops its right-click destinations and Avoid System, whatever `evestarsToken` holds. |
-| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
+| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Spread Over Constellation, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
 | `evestarsTokenProtected` | string | `""` | `evestarsToken` encrypted with Windows DPAPI, in base64. Only the Windows account that saved it can decrypt it, so after moving this file to another account or PC, enter the token again. |
 
 ### chatlog
@@ -878,7 +906,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `chatlog.enabled` | bool | `false` | | |
-| `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). `%VAR%` expanded; unknown variables kept literally. `/` is read as `\`. |
+| `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). On Linux, Documents is in the first Wine or Proton prefix that has EVE's logs: `WINEPREFIX`, then EVE's Proton prefix in each Steam library, then each Lutris (`~/Games`) or Bottles prefix, then `~/.wine`. While a folder is missing, a running client's own prefix replaces it and is saved. `%VAR%` expanded; unknown variables kept literally. On Windows, `/` is read as `\`. |
 | `chatlog.gamelogDir` | string | `""` | | As above, `Gamelogs`. |
 | `chatlog.pollIntervalMs` | int | `250` | 100–5000 | Polling pauses while no clients are running. |
 | `chatlog.idlePollThreshold` | int | `600` | 1–1000 | Idle polls before a file's poll interval doubles. |
@@ -892,7 +920,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `--config` | Open the config dialog. Any second launch forwards this to the running instance. |
 | `--protocol <url>` | Forward a protocol URL to the running instance and exit. |
 
-`evemajpreview://` URLs are forwarded to the running instance and dropped if none is running. Registered under `HKCU\Software\Classes\evemajpreview` (no admin) with the current executable's path; re-registered at startup if the exe has moved. Names are percent-encoded (`%20` for a space); `+` is kept as written. URLs that close clients or exit the app run only with their [`protocolLinks`](#global-settings) setting on.
+`evemajpreview://` URLs are forwarded to the running instance and dropped if none is running. While `autoRegisterProtocol` is on, registered under `HKCU\Software\Classes\evemajpreview` (no admin) with the current executable's path; re-registered at startup if the exe has moved. Turning it off, or uninstalling, removes the handler if it points at this copy. Names are percent-encoded (`%20` for a space); `+` is kept as written. URLs that close clients or exit the app run only with their [`protocolLinks`](#global-settings) setting on.
 
 | URL | Effect |
 |---|---|
@@ -925,6 +953,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `exit_app` | `hotkeyExitApp` |
 | `next_profile`, `previous_profile` | `hotkeyNextProfile`, `hotkeyPreviousProfile` |
 | `next_all_clients`, `previous_all_clients` | `hotkeyCycleAllClientsForward`, `…Backward` |
+| `previous_client` | `hotkeyPreviousClient` |
 | `next_not_logged_in`, `previous_not_logged_in` | `hotkeyCycleNotLoggedInForward`, `…Backward` |
 | `return_to_last_app` | `hotkeyReturnToLastApp` |
 | `next_app`, `previous_app` | `hotkeyCycleAppsForward`, `…Backward` |

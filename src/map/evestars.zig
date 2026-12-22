@@ -204,8 +204,13 @@ pub const Target = struct {
     can_send: bool = true,
     /// Why it can't be sent to.
     why: Text = .{},
+    /// A character's system; null for a group, or a character Eve Stars gives no location for.
+    location: ?SystemIndex = null,
+    /// A group's characters, by index into Targets.items.
+    members: Members = .empty,
 
     pub const Kind = enum { group, character };
+    pub const Members = std.bit_set.Static(MAX_TARGETS);
 
     /// Counted one by one for "All", since a group's members can be in other groups too.
     pub fn isSendableCharacter(self: *const Target) bool {
@@ -263,8 +268,27 @@ pub const Notice = struct {
     }
 };
 
+/// How one send turned out.
+pub const SendOutcome = struct {
+    /// The destination's name.
+    to_name: Text,
+    /// Those set, counting any already there.
+    set_count: usize,
+    sent_count: usize,
+    /// Eve Stars hadn't loaded the Ansiblex gates, so the route went without them.
+    is_missing_ansiblex: bool = false,
+
+    /// Only nobody set counts as failing.
+    pub fn notice(self: *const SendOutcome) Notice {
+        var result: Notice = .{ .is_failure = self.set_count == 0 };
+        result.add(.print("{s}: set for {d} of {d}", .{ self.to_name.slice(), self.set_count, self.sent_count }));
+        if (self.is_missing_ansiblex) result.add(missingAnsiblexText());
+        return result;
+    }
+};
+
 const Place = struct { id: u64 = 0, name: []const u8 = "" };
-const CharacterRow = struct { id: u64, name: []const u8 = "", online: ?bool = null, canSend: bool = false, why: ?[]const u8 = null };
+const CharacterRow = struct { id: u64, name: []const u8 = "", online: ?bool = null, canSend: bool = false, why: ?[]const u8 = null, location: ?Place = null };
 const GroupRow = struct { id: u64, name: []const u8 = "", characters: []const u64 = &.{} };
 const CharactersAnswer = struct { characters: []const CharacterRow = &.{}, groups: []const GroupRow = &.{} };
 const SentRow = struct { character: Place = .{}, set: bool = false, said: []const u8 = "", code: []const u8 = "" };
@@ -400,6 +424,7 @@ pub fn parseTargets(arena: std.mem.Allocator, body: []const u8) !Targets {
             .why = .print(NO_ONE_ONLINE, .{}),
         });
     }
+    const group_count = targets.count;
     for (answer.characters) |row| {
         if (isOffline(row)) continue;
         targets.add(.{
@@ -408,7 +433,13 @@ pub fn parseTargets(arena: std.mem.Allocator, body: []const u8) !Targets {
             .kind = .character,
             .can_send = row.canSend,
             .why = .print("{s}", .{row.why orelse ""}),
+            .location = if (row.location) |location| systemOf(location) else null,
         });
+    }
+    for (targets.items[0..group_count], answer.groups[0..group_count]) |*group, row| {
+        for (targets.items[group_count..targets.count], group_count..) |*character, index| {
+            if (std.mem.findScalar(u64, row.characters, character.id) != null) group.members.set(index);
+        }
     }
     return targets;
 }
@@ -430,8 +461,12 @@ pub fn parseBridges(arena: std.mem.Allocator, body: []const u8) !Bridges {
     return parsed;
 }
 
+pub fn missingAnsiblexText() Text {
+    return .print(ANSIBLEX_NOT_READY, .{});
+}
+
 /// `body` is POST /route's answer, whose status says nothing of how each character fared; `arena` is scratch.
-pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !Notice {
+pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !SendOutcome {
     const answer = try parseAnswer(SendAnswer, arena, body);
     var set_count: usize = 0;
     for (answer.sent) |row| {
@@ -443,12 +478,12 @@ pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !Notice {
         }
     }
 
-    var notice: Notice = .{ .is_failure = set_count == 0 };
-    notice.add(.print("{s}: set for {d} of {d}", .{ answer.to.name, set_count, answer.sent.len }));
-    if (answer.ansiblex) |ansiblex| {
-        if (!ansiblex.ready) notice.add(.print(ANSIBLEX_NOT_READY, .{}));
-    }
-    return notice;
+    return .{
+        .to_name = .print("{s}", .{answer.to.name}),
+        .set_count = set_count,
+        .sent_count = answer.sent.len,
+        .is_missing_ansiblex = if (answer.ansiblex) |ansiblex| !ansiblex.ready else false,
+    };
 }
 
 /// A reply other than 200, in words; a status's meaning is promised, but `error`'s wording isn't, so it's only passed on.
@@ -728,6 +763,24 @@ test "parseTargets lists groups first, drops offline characters and carries why 
     try testing.expectEqual(2, targets.groupCount());
 }
 
+test "parseTargets keeps each character's system and each group's online members" {
+    var arena = testArena();
+    defer arena.deinit();
+    const body =
+        \\{"characters":[
+        \\{"id":1,"name":"Alpha","online":true,"location":{"id":30000142,"name":"Jita"},"canSend":true},
+        \\{"id":2,"name":"Bravo","online":false,"location":null,"canSend":true},
+        \\{"id":3,"name":"Charlie","online":null,"location":{"id":31000005},"canSend":true}],
+        \\"groups":[{"id":9,"name":"Haulers","characters":[1,2,3]}]}
+    ;
+    const targets = try parseTargets(arena.allocator(), body);
+    const items = targets.slice();
+    try testing.expectEqual(universe.findSystem("Jita"), items[1].location);
+    try testing.expectEqual(null, items[2].location);
+    try testing.expectEqual(2, items[0].members.count());
+    try testing.expect(items[0].members.isSet(1) and items[0].members.isSet(2));
+}
+
 test "parseSend sums up a partial send in one line, and only nobody set counts as failing" {
     var arena = testArena();
     defer arena.deinit();
@@ -736,19 +789,19 @@ test "parseSend sums up a partial send in one line, and only nobody set counts a
         \\{"character":{"id":1,"name":"Alpha"},"from":null,"route":null,"set":true,"waypointsSet":1,"said":"The waypoint is set."},
         \\{"character":{"id":2,"name":"Bravo"},"from":null,"route":null,"set":false,"waypointsSet":0,"said":"Not logged in."}]}
     ;
-    const notice = try parseSend(arena.allocator(), body);
+    const notice = (try parseSend(arena.allocator(), body)).notice();
     try testing.expect(!notice.is_failure);
     try testing.expectEqualStrings("Amarr: set for 1 of 2", notice.line(0));
     try testing.expectEqual(1, notice.line_count);
 
-    const nobody = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Bravo\"},\"set\":false,\"said\":\"Not logged in.\"}]}");
+    const nobody = (try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Bravo\"},\"set\":false,\"said\":\"Not logged in.\"}]}")).notice();
     try testing.expect(nobody.is_failure);
 }
 
 test "parseSend counts a character already at the destination as done" {
     var arena = testArena();
     defer arena.deinit();
-    const notice = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Alpha\"},\"set\":false,\"code\":\"already_there\",\"said\":\"Already in Amarr: there is nothing to set.\"}]}");
+    const notice = (try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Alpha\"},\"set\":false,\"code\":\"already_there\",\"said\":\"Already in Amarr: there is nothing to set.\"}]}")).notice();
     try testing.expect(!notice.is_failure);
     try testing.expectEqualStrings("Amarr: set for 1 of 1", notice.line(0));
 }
@@ -757,11 +810,11 @@ test "parseSend says when Eve Stars had no Ansiblex gates to plot with" {
     var arena = testArena();
     defer arena.deinit();
     const body = "{\"to\":{\"name\":\"Amarr\"},\"ansiblex\":{\"ready\":false,\"count\":0,\"barred\":0},\"sent\":[{\"character\":{\"name\":\"Alpha\"},\"set\":true,\"said\":\"The waypoint is set.\"}]}";
-    const notice = try parseSend(arena.allocator(), body);
+    const notice = (try parseSend(arena.allocator(), body)).notice();
     try testing.expect(!notice.is_failure);
     try testing.expectEqualStrings(ANSIBLEX_NOT_READY, notice.line(1));
 
-    const without = try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"ansiblex\":null,\"sent\":[]}");
+    const without = (try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"ansiblex\":null,\"sent\":[]}")).notice();
     try testing.expectEqual(1, without.line_count);
 }
 

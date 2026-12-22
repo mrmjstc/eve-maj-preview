@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild src/map/universe.bin from CCP's static data, after a game update changes the map.
+"""Rebuild src/map/universe.bin and system_names.bin from CCP's static data, after a game update changes the map.
 
 Usage: python tools/build_universe.py [sde.zip]
 
@@ -17,6 +17,14 @@ The layout is read by src/map/universe.zig; every number is a little-endian u16 
   region IDs                  u32 each, CCP's, which profiles save
   systems                     one 26-byte record each, in system index order
   names                       UTF-8 bytes, no separators: systems sorted ignoring case, then regions, then constellations
+
+It also writes src/map/system_names.bin, read by src/map/system_names.zig, so a log from a client in another
+language can be read: every system's name in a language that differs from its English one, wormholes included.
+
+  "EVEN"                      4 bytes
+  entry count                 u32
+  entry offsets               u32 each, count + 1, into the entries
+  entries                     the translated name, a zero byte, the English name; sorted by the translated name's bytes
 
 A system record is:
 
@@ -39,6 +47,7 @@ import zipfile
 
 LATEST = "https://developers.eveonline.com/static-data/eve-online-static-data-latest-jsonl.zip"
 OUTPUT = pathlib.Path(__file__).resolve().parents[1] / "src" / "map" / "universe.bin"
+NAMES_OUTPUT = OUTPUT.with_name("system_names.bin")
 # Fine enough for the map's lattice, which is about 20 of these, and keeps New Eden inside an i16.
 MAP_UNIT = 1e14
 LIGHT_YEAR_METRES = 9.46e15
@@ -125,6 +134,32 @@ def build(archive):
     return data, count, len(link_indices), len(regions), len(constellations)
 
 
+def build_names(archive):
+    english_for = {}
+    ambiguous = set()
+    for row in rows(archive, "mapSolarSystems.jsonl"):
+        names = row["name"]
+        english = names["en"]
+        for language, translated in names.items():
+            if language == "en" or translated == english:
+                continue
+            known = english_for.setdefault(translated, english)
+            if known != english:
+                ambiguous.add(translated)
+    for translated in ambiguous:
+        del english_for[translated]
+
+    entries = [translated.encode("utf-8") + b"\0" + english_for[translated].encode("utf-8") for translated in english_for]
+    entries.sort(key=lambda entry: entry.split(b"\0", 1)[0])
+    offsets, position = [], 0
+    for entry in entries:
+        offsets.append(position)
+        position += len(entry)
+    offsets.append(position)
+    data = b"EVEN" + struct.pack(f"<I{len(offsets)}I", len(entries), *offsets) + b"".join(entries)
+    return data, len(entries), len(ambiguous)
+
+
 def main():
     if len(sys.argv) > 1:
         source = pathlib.Path(sys.argv[1])
@@ -135,9 +170,12 @@ def main():
 
     with zipfile.ZipFile(source) as archive:
         data, system_count, link_count, region_count, constellation_count = build(archive)
+        names_data, name_count, ambiguous_count = build_names(archive)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_bytes(data)
     print(f"Wrote {OUTPUT}: {system_count} systems, {link_count} links, {region_count} regions, {constellation_count} constellations, {len(data)} bytes")
+    NAMES_OUTPUT.write_bytes(names_data)
+    print(f"Wrote {NAMES_OUTPUT}: {name_count} translated names ({ambiguous_count} left out as ambiguous), {len(names_data)} bytes")
 
 
 if __name__ == "__main__":

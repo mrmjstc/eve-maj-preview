@@ -94,12 +94,15 @@ pub const CONTROL_HEIGHT = 28;
 const RADIUS = 6;
 /// A tag's, swatch's or small mark's corners.
 const SMALL_RADIUS = 3;
+/// The window's own corners, where it draws its frame.
+pub const WINDOW_RADIUS = 8;
 
 // The GDI panels' palette restates these in its own types, so they're checked rather than shared.
 comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
     std.debug.assert(SMALL_RADIUS == palette.SMALL_RADIUS);
+    std.debug.assert(WINDOW_RADIUS == palette.WINDOW_RADIUS);
     std.debug.assert(HEADER_HEIGHT == palette.TITLE_BAR_HEIGHT);
     std.debug.assert(CAPTION_BUTTON_WIDTH == palette.CAPTION_BUTTON_WIDTH);
 }
@@ -158,6 +161,14 @@ pub const sidebar_tabs: Style = .{
     // Short at the top, so the first group label's capitals line up with the first section heading's.
     .padding = .init(1, 6, 6, 6),
     .overflow = .scroll_y,
+};
+/// The settings mode control, over sidebar_foot rather than in it, so the foot stays as tall as the footer beside it.
+pub const sidebar_mode: Style = .{
+    .width = .grow(),
+    .direction = .row,
+    .padding = .all(6),
+    .border_width = .edges(1, 0, 0, 0),
+    .border_color = .{ .color = DIVIDER },
 };
 /// The profile button, padded like the footer beside it so their top borders run as one line.
 pub const sidebar_foot: Style = .{
@@ -290,6 +301,26 @@ pub const empty_state: Style = .{ .width = .grow(), .height = .grow(), .directio
 pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding = .init(8, 0, 0, 0) };
 pub const roster_empty: Style = .{ .width = .grow(), .padding = .xy(8, 6) };
 pub const roster_empty_text: Style = .{ .width = .grow(), .wrap = true, .font_size = .xs, .foreground = .{ .color = MUTED } };
+
+/// The Overview's Get Started marks: a check once a step is done, else an empty ring.
+pub const OVERVIEW_STEP_SIZE = 16;
+pub const overview_step_box: Style = .{ .width = .fixed(OVERVIEW_STEP_SIZE), .height = .fixed(OVERVIEW_STEP_SIZE), .justify = .center, .@"align" = .center };
+pub const overview_step_ring: Style = .{
+    .width = .fixed(OVERVIEW_STEP_SIZE - 2),
+    .height = .fixed(OVERVIEW_STEP_SIZE - 2),
+    .radius = .{ .fixed = (OVERVIEW_STEP_SIZE - 2) / 2 },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+};
+pub const overview_step_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_step_detail: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
+pub const overview_empty_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
+/// A group's name over its logged-in count, wide enough that the faces line up down the list.
+pub const overview_group_names: Style = .{ .width = .fixed(150), .direction = .column, .gap = 1 };
+pub const overview_group_name: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_faces: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 3 };
+const OVERVIEW_FACE_SIZE = 20;
+pub const overview_face: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height = .fixed(OVERVIEW_FACE_SIZE), .radius = .sm };
 
 pub const ROSTER_PORTRAIT_SIZE = 16;
 pub const roster_portrait: Style = .{ .width = .fixed(ROSTER_PORTRAIT_SIZE), .height = .fixed(ROSTER_PORTRAIT_SIZE), .radius = .sm };
@@ -520,6 +551,10 @@ pub const segment_label: Style = .{
     .hover = &.{ .foreground = .{ .color = TEXT } },
 };
 pub const segment_label_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = INK_DARK } };
+pub const segmented_filling: Style = segmented.with(.{ .width = .grow() });
+/// Padded less than segment, since a narrow column is where these go.
+pub const segment_filling: Style = segment.with(.{ .width = .grow(), .padding = .xy(4, 0) });
+pub const segment_filling_selected: Style = segment_selected.with(.{ .width = .grow(), .padding = segment_filling.padding });
 
 /// Shared by number boxes with and without a unit inside, so their left edges line up; a unit box widens past it for a long unit.
 pub const NUMBER_WIDTH = 64;
@@ -612,8 +647,8 @@ pub const footer: Style = .{
     .border_color = .{ .color = DIVIDER },
 };
 
-/// wordmark.svg at 96px high.
-pub const wordmark: Style = .{ .width = .fixed(269), .height = .fixed(96) };
+/// Half the bundled bitmap's size, so it stays sharp at 200% scaling.
+pub const logo: Style = .{ .width = .fixed(96), .height = .fixed(96) };
 
 /// A bold lead-in inside a hint, e.g. "Version:".
 pub const fact_label: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
@@ -632,8 +667,8 @@ pub const link: Style = .{
 /// One of three equal columns, as the credits list them.
 pub const thanks_name: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
 
-/// Prompts keep clear of it, since it draws over them.
-const HEADER_HEIGHT = 44;
+/// Prompts and popups keep clear of it, since it draws over them.
+pub const HEADER_HEIGHT = 36;
 /// The window's title bar: the brand, then the window's buttons flush with its top and right edges.
 pub const header: Style = .{
     .width = .grow(),
@@ -1389,6 +1424,9 @@ const modal_scroll_pane: Style = .{ .width = .grow(), .direction = .column, .ove
 
 /// Modal text that sits on a line with something after it, e.g. a link.
 pub const modal_text_inline: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
+pub const setup_buttons: Style = .{ .direction = .row, .gap = 8 };
+pub const setup_status: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
+pub const setup_member_name: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT } };
 
 /// The styles a hotkey's combos are drawn with, in one size.
 pub const Keycaps = struct {

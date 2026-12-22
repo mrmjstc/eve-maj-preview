@@ -1,4 +1,4 @@
-//! The configuration window's Characters tab: a reorderable roster beside the selected character's details; main thread only.
+//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, down to its name, hotkey, appearance and colors in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -13,6 +13,7 @@ const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const performance = @import("performance.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -43,8 +44,9 @@ const POSITION_FLAGS = [_]Flag{
 const EXCLUSION_FLAGS = [_]Flag{
     .{ .field = "exclude_from_minimize", .label = "Exclude from Auto-Minimize", .hint = "This client is never minimized automatically." },
     .{ .field = "exclude_from_close_all", .label = "Exclude from Close All", .hint = "The Close All hotkey leaves this client open." },
+} ++ if (performance.HAS_CPU_PRIORITY) [_]Flag{
     .{ .field = "exclude_from_cpu_priority", .label = "Exclude from CPU Priority", .hint = "CPU Priority never lowers this client or puts it in efficiency mode." },
-};
+} else [_]Flag{};
 const ALERT_FLAGS = [_]Flag{
     .{ .field = "notifications_muted", .label = "Mute Alerts", .hint = "No alerts for this character at all." },
     .{ .field = "exclude_from_chat_alerts", .label = "Exclude from Chat Alerts", .hint = "This client never receives chat alerts." },
@@ -59,7 +61,7 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const character_count = profile.ptr.characters.items.len;
+    const character_count = profile.target.characters.items.len;
     const section = try window.widgets.openSection(
         context,
         "Character List",
@@ -116,7 +118,7 @@ fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const characters = profile.ptr.characters.items;
+    const characters = profile.target.characters.items;
     const list = try window.widgets.openCardRoster(context, .str("knots.characters.roster"), true);
     const logged_in_names = try positions.openClients(window.session, context.arena());
     var order = widgets.ReorderList.begin(&window.widgets, context, ROW_KEY, characters.len, 0);
@@ -159,7 +161,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const identity = try window.widgets.openSubsection(context, .str("knots.character.identity"), "", "");
     const removed = try window.bind.textWithRemove(context, character, "name", "Character Name", "Character Name");
     const name_box = bind.boxKey(character, "name");
-    const taken = try characterNames(context.arena(), profile.ptr.characters.items);
+    const taken = try characterNames(context.arena(), profile.target.characters.items);
     if (try window.suggest.openClients(window.session, context, name_box, window.bind.typedText(name_box), taken)) |picked| character.set("name", picked);
     try window.bind.text(context, character, "display_name", "Display Name", "Same as character name");
     try window.widgets.hintText(context, .str("knots.character.display.hint"), "Shown on the thumbnail and spoken aloud. Clients are still matched by Character Name.");
@@ -168,10 +170,20 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try hotkey_row.close(context);
     try window.widgets.hintText(context, .str("knots.character.hotkey.hint"), "Brings this character's client to the front.");
     try identity.close(context);
+    try overrides(window, context, character, window.session.global().get("simple_mode"));
+    try stack.close(context);
 
+    if (removed) {
+        profile.remove("characters", index);
+        window.kept.characters.selected.afterRemove(index, profile.target.characters.items.len);
+    }
+}
+
+/// Simple Mode stops after the colors, since it turns the rest off.
+fn overrides(window: *Window, context: *ui.Frame, character: CharacterRef, is_simple_mode: bool) !void {
     const appearance = try window.widgets.openSubsection(context, .str("knots.character.appearance"), "Appearance", "Overrides the Appearance tab for this character.");
     try thumbnailSize(window, context, character);
-    try window.widgets.hintText(context, .str("knots.character.size.hint"), "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
+    try window.widgets.hintText(context, .str("knots.character.size.hint"), if (is_simple_mode) "Leave blank to use the Appearance tab's size." else "Leave blank to use the Appearance tab's size. Ignored inside a thumbnail space.");
     try opacity(window, context, character);
     try window.widgets.hintText(context, .str("knots.character.opacity.hint"), "Grayed while it follows the Appearance tab; moving the slider gives this character its own.");
     try preview(window, context, character);
@@ -179,6 +191,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try appearance.close(context);
 
     try colors(window, context, character);
+    if (is_simple_mode) return;
     try windowPosition(window, context, character);
 
     const exclusions = try window.widgets.openSubsection(context, .str("knots.character.exclusions"), "Exclusions", "Leave this client out of actions that apply to every client.");
@@ -188,12 +201,6 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const alerts = try window.widgets.openSubsection(context, .str("knots.character.alerts"), "Alerts", "Silence this character's alerts.");
     try toggles(window, context, character, &ALERT_FLAGS);
     try alerts.close(context);
-    try stack.close(context);
-
-    if (removed) {
-        profile.remove("characters", index);
-        window.kept.characters.selected.afterRemove(index, profile.ptr.characters.items.len);
-    }
 }
 
 fn toggles(window: *Window, context: *ui.Frame, character: CharacterRef, comptime flags: []const Flag) !void {
@@ -205,11 +212,11 @@ fn toggles(window: *Window, context: *ui.Frame, character: CharacterRef, comptim
 
 /// Unset follows the Appearance tab's size, shown greyed in the empty box; either box alone overrides that half.
 fn thumbnailSize(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
-    const inherited = &window.session.profile().ptr.thumbnail;
+    const inherited = &window.session.profile().target.thumbnail;
     const arena = context.arena();
     const row = try window.widgets.openBinding(context, .str("knots.character.size"), "Thumbnail Size");
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    const size = character.get("thumbnail_size") orelse config.CharacterThumbnailSize{};
+    const size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
     var next = size;
     switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), toFloat(size.width), try arena.print("{d}", .{inherited.width}), "px")) {
         .unchanged => {},
@@ -232,7 +239,7 @@ fn toFloat(value: ?i32) ?f64 {
 
 /// Unset follows the Appearance tab's opacity; moving the slider gives the character its own.
 fn opacity(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
-    const inherited = window.session.profile().ptr.thumbnail.thumbnail_opacity;
+    const inherited = window.session.profile().target.thumbnail.thumbnail_opacity;
     const key = ui.Key.str("knots.character.opacity").indexed(character.index);
     const row = try window.widgets.openBinding(context, key, "Opacity");
     const range: widgets.SliderRange = .{ .min = ranges.OPACITY[0], .max = ranges.OPACITY[1] };
@@ -246,7 +253,7 @@ fn opacity(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
 
 /// The blank colour's swatch sits after the choice, dimmed unless the character ends up blank.
 fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
-    const inherited = &window.session.profile().ptr.thumbnail;
+    const inherited = &window.session.profile().target.thumbnail;
     const choice = character.get("preview");
     const is_blank = !choice.showsLive(inherited.show_live_preview);
     const choices = comptime std.enums.values(@TypeOf(choice));
@@ -269,17 +276,17 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
 
 /// What an unset blank colour follows, from the configured border colour since unique ones aren't known here.
 fn blankFallback(window: *Window, character: CharacterRef) u32 {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const own_border = if (character.get("border_colors")) |borders| borders.active_border_color else null;
     return profile.thumbnail.blankFill(own_border orelse profile.focusedBorderColor());
 }
 
 fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.character.colors"), "Colors", "Reset a color to go back to the Appearance tab's.");
-    const inherited = &window.session.profile().ptr.thumbnail;
-    const borders = character.get("border_colors") orelse config.CharacterBorderColors{};
+    const inherited = &window.session.profile().target.thumbnail;
+    const borders: config.CharacterBorderColors = character.get("border_colors") orelse .{};
     var next = borders;
-    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.active").indexed(character.index), "Active Border Color", borders.active_border_color, window.session.profile().ptr.focusedBorderColor())) |change| {
+    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.active").indexed(character.index), "Active Border Color", borders.active_border_color, window.session.profile().target.focusedBorderColor())) |change| {
         next.active_border_color = switch (change) {
             .cleared => null,
             .set => |argb| argb,
@@ -291,7 +298,13 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
             .set => |argb| argb,
         };
     }
-    if (!std.meta.eql(next, borders)) character.set("border_colors", if (next.active_border_color == null and next.inactive_border_color == null) null else next);
+    if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.hover").indexed(character.index), "Hover Border Color", borders.hover_border_color, inherited.hover_border_color)) |change| {
+        next.hover_border_color = switch (change) {
+            .cleared => null,
+            .set => |argb| argb,
+        };
+    }
+    if (!std.meta.eql(next, borders)) character.set("border_colors", if (std.meta.eql(next, config.CharacterBorderColors{})) null else next);
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("name_color"), inherited.character_name_text.color | OPAQUE)) |change| {
         character.set("name_color", switch (change) {
             .cleared => null,
@@ -342,7 +355,7 @@ fn positionMap(context: *ui.Frame, character: CharacterRef) !void {
         const size = character.get("window_size");
         const width = if (size) |saved| saved.width else 0;
         const height = if (size) |saved| saved.height else 0;
-        const window_box = map.frame.box(.{ .left = position.x, .top = position.y, .right = position.x + width, .bottom = position.y + height });
+        const window_box = map.frame.box(.fromSized(.{ .left = position.x, .top = position.y, .width = width, .height = height }));
         const box: screen_math.Box = if (window_box[2] >= 1 and window_box[3] >= 1) window_box else .{ window_box[0], window_box[1], POSITION_MARKER_SIZE, POSITION_MARKER_SIZE };
         try map.addSavedPosition(context, box);
     }
@@ -351,7 +364,7 @@ fn positionMap(context: *ui.Frame, character: CharacterRef) !void {
 
 /// Adds every logged-in client that isn't listed yet.
 fn populateFromClients(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), try characterNames(context.arena(), profile.ptr.characters.items)) orelse return;
+    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), try characterNames(context.arena(), profile.target.characters.items)) orelse return;
     var added_count: usize = 0;
     for (names) |name| {
         const added = profile.append("characters", .{}) orelse break;

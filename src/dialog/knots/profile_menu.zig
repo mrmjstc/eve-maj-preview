@@ -2,7 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../config.zig");
-const profile_files = @import("../../config/profiles.zig");
+const config_profiles = @import("../../config/profiles.zig");
 const profiles = @import("profiles.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
@@ -27,7 +27,7 @@ const slog = log.Scoped("dialog_knots");
 
 const COPY_NAME = "{name} - Copy";
 /// Room for a translation's longer wording around the name.
-const SUGGESTION_LENGTH = profile_files.MAX_NAME_LENGTH + 64;
+const SUGGESTION_LENGTH = config_profiles.MAX_NAME_LENGTH + 64;
 const PROFILE_BUTTON_KEY: ui.Key = .str("knots.profile_menu.button");
 const MENU_KEY: ui.Key = .str("knots.profile_menu.menu");
 const NAME_INPUT_KEY: ui.Key = .str("knots.profile_menu.name");
@@ -139,7 +139,7 @@ pub fn profileButton(window: *Window, context: *ui.Frame) !void {
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, PROFILE_BUTTON_KEY.hash());
     const profile_button = Button{ .key = PROFILE_BUTTON_KEY, .style = if (window.profile_menu.is_menu_open) &style.profile_button_open else &style.profile_button };
     const response = try profile_button.openResponse(context);
-    const running = window.session.profile().ptr;
+    const running = window.session.profile().target;
     const running_name = profiles.displayName(running.profile_name);
     try ui_state.setAccessibilityName(response.id, running_name);
     try swatch(context, widgets.partKey(PROFILE_BUTTON_KEY, .swatch), running.accent_color);
@@ -155,7 +155,7 @@ pub fn profileButton(window: *Window, context: *ui.Frame) !void {
 fn profileMenu(window: *Window, context: *ui.Frame) !void {
     if (!window.profile_menu.is_menu_open) return;
     const arena = context.arena();
-    const running = window.session.profile().ptr;
+    const running = window.session.profile().target;
     const name = profiles.displayName(running.profile_name);
     const caption_text = lang.text("PROFILES");
     const labels: MenuLabels = .init(.{
@@ -313,20 +313,20 @@ fn glyph(context: *ui.Frame, key: ui.Key, which: glyphs.Glyph, tint: Color) !voi
 
 fn openNewPrompt(window: *Window, start_from: StartFrom) void {
     window.profile_menu.start_from = start_from;
-    var buf: [SUGGESTION_LENGTH]u8 = undefined;
-    openNamePrompt(window, .new, suggestedName(window, &buf, start_from), switch (start_from) {
+    var buffer: [SUGGESTION_LENGTH]u8 = undefined;
+    openNamePrompt(window, .new, suggestedName(window, &buffer, start_from), switch (start_from) {
         .defaults => profiles.DEFAULT_ACCENT,
-        .copy => window.session.profile().ptr.accent_color,
+        .copy => window.session.profile().target.accent_color,
     });
 }
 
-/// None from defaults, "Main - Copy" for a copy of Main; borrows from `buf` or the running profile.
-fn suggestedName(window: *Window, buf: *[SUGGESTION_LENGTH]u8, start_from: StartFrom) []const u8 {
-    const name = profiles.displayName(window.session.profile().ptr.profile_name);
+/// None from defaults, "Main - Copy" for a copy of Main; borrows from `buffer` or the running profile.
+fn suggestedName(window: *Window, buffer: *[SUGGESTION_LENGTH]u8, start_from: StartFrom) []const u8 {
+    const name = profiles.displayName(window.session.profile().target.profile_name);
     return switch (start_from) {
         .defaults => "",
         .copy => blk: {
-            var writer: std.Io.Writer = .fixed(buf);
+            var writer: std.Io.Writer = .fixed(buffer);
             lang.write(&writer, COPY_NAME, .{ .name = name }) catch |err| {
                 slog.warn("Failed to suggest a name for the copy of '{s}': {}", .{ name, err });
                 break :blk name;
@@ -338,9 +338,9 @@ fn suggestedName(window: *Window, buf: *[SUGGESTION_LENGTH]u8, start_from: Start
 
 /// Keeps a typed name, but swaps the suggestion for the new source's.
 fn changeStartFrom(window: *Window, start_from: StartFrom) void {
-    var old_buf: [SUGGESTION_LENGTH]u8 = undefined;
-    var new_buf: [SUGGESTION_LENGTH]u8 = undefined;
-    if (std.mem.eql(u8, window.profile_menu.name_text.items, suggestedName(window, &old_buf, window.profile_menu.start_from))) _ = setName(window, suggestedName(window, &new_buf, start_from));
+    var old_buffer: [SUGGESTION_LENGTH]u8 = undefined;
+    var new_buffer: [SUGGESTION_LENGTH]u8 = undefined;
+    if (std.mem.eql(u8, window.profile_menu.name_text.items, suggestedName(window, &old_buffer, window.profile_menu.start_from))) _ = setName(window, suggestedName(window, &new_buffer, start_from));
     window.profile_menu.start_from = start_from;
 }
 
@@ -356,7 +356,7 @@ fn openNamePrompt(window: *Window, prompt: NamePrompt, initial: []const u8, acce
 /// Returns false once it has logged a failure.
 fn setName(window: *Window, name: []const u8) bool {
     window.profile_menu.name_text.clearRetainingCapacity();
-    window.profile_menu.name_text.appendSlice(window.allocator, strings.utf8Prefix(name, profile_files.MAX_NAME_LENGTH)) catch |err| {
+    window.profile_menu.name_text.appendSlice(window.allocator, strings.utf8Prefix(name, config_profiles.MAX_NAME_LENGTH)) catch |err| {
         slog.err("Failed to fill in the profile name: {}", .{err});
         return false;
     };
@@ -388,7 +388,7 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
     const typed = std.mem.trim(u8, window.profile_menu.name_text.items, " ");
     // A restore may go over an existing profile, which is backed up first.
     const replaced = if (prompt == .restore) profiles.existingProfile(window, arena, typed) else null;
-    const running_name = window.session.profile().ptr.profile_name;
+    const running_name = window.session.profile().target.profile_name;
     // A rename may change only the case, which still names the profile being renamed.
     const is_own_name = prompt == .rename and std.ascii.eqlIgnoreCase(profiles.existingProfile(window, arena, typed) orelse "", running_name);
     const problem = if (replaced != null or is_own_name) null else profiles.nameProblem(window, arena, typed);
@@ -401,7 +401,7 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
     switch (prompt) {
         .new => {
             const start_row = try window.widgets.openModalRow(context, .src(@src()), "Start from");
-            const copy_label = try lang.format(arena, "Copy of '{name}'", .{ .name = profiles.displayName(window.session.profile().ptr.profile_name) });
+            const copy_label = try lang.format(arena, "Copy of '{name}'", .{ .name = profiles.displayName(window.session.profile().target.profile_name) });
             if (try window.widgets.segmented(context, .src(@src()), &.{ "Defaults", copy_label }, @backingInt(window.profile_menu.start_from))) |index| {
                 changeStartFrom(window, std.enums.values(StartFrom)[index]);
                 context.requestRedraw();
@@ -476,7 +476,7 @@ fn confirmPrompt(window: *Window, context: *ui.Frame) !void {
         window.profile_menu.confirm = null;
         return;
     }
-    const name = window.session.profile().ptr.profile_name;
+    const name = window.session.profile().target.profile_name;
     const dialog = try widgets.openModal(context, .src(@src()), &window.profile_menu.is_confirm_open, &style.modal, lang.text(switch (confirm) {
         .delete => "Delete Profile?",
         .reset => "Reset Profile?",

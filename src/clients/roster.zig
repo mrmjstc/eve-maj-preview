@@ -1,9 +1,11 @@
 //! Each tracked client's record, kept in step with Scout's windows and outliving any thumbnail set; main thread only.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
+const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
 const auto_colors_mod = @import("auto_colors.zig");
 const scout = @import("scout.zig");
+const name_book = @import("name_book.zig");
 const stragglers = @import("../travel/stragglers.zig");
 const stack = @import("../notifications/stack.zig");
 const stats_mod = @import("../activity/stats.zig");
@@ -12,8 +14,10 @@ const log = @import("../log.zig");
 const Config = config_mod.Config;
 const AutoColorStore = auto_colors_mod.AutoColorStore;
 const EveWindow = scout.EveWindow;
+const NameBook = name_book.NameBook;
 const NotificationStack = stack.NotificationStack;
 const ActivityStats = stats_mod.ActivityStats;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("roster");
 
 const NO_ALERTS: NotificationStack = .{};
@@ -24,10 +28,10 @@ pub const Readings = struct {
     alerts: *const NotificationStack = &NO_ALERTS,
     stats: *const ActivityStats = &NO_STATS,
     /// Zero at the login screen.
-    logged_in_at: win32.Ticks = .{},
+    logged_in_at: clock.Ticks = .{},
 
     /// Null at the login screen.
-    pub fn sessionMinutes(self: Readings, now: win32.Ticks) ?u64 {
+    pub fn sessionMinutes(self: Readings, now: clock.Ticks) ?u64 {
         if (self.logged_in_at.isZero()) return null;
         return now.elapsedSince(self.logged_in_at) / std.time.ms_per_min;
     }
@@ -45,12 +49,12 @@ pub const Refresh = enum {
 };
 
 pub const Client = struct {
-    hwnd: win32.HWND,
+    window: WindowId,
     is_eve_client: bool,
     /// Owned; Roster frees it on rename and removal.
     character_name: []const u8,
     /// Mirrors EveWindow.logged_in_at, which Scout alone writes; zero at the login screen.
-    logged_in_at: win32.Ticks,
+    logged_in_at: clock.Ticks,
     /// Owned, or empty while unknown; only Roster writes it.
     system_name: []const u8 = "",
     /// YYYYMMDD*1000000+HHMMSS of the event that set system_name; 0 if unreadable, which always applies.
@@ -59,16 +63,16 @@ pub const Client = struct {
     /// The alerts on screen, and each type's throttle; written by notifications/dispatch and Roster.
     notifications: NotificationStack = .{},
     /// When control/activation.zig last brought it forward; "suppress when clicked" counts from it.
-    last_click_time: win32.Ticks = .{},
+    last_click_time: clock.Ticks = .{},
     /// What the activity trackers last pushed; only Roster writes it.
     stats: ActivityStats = .{},
     /// Catches a minimize or restore with no focus change; refreshMinimized keeps it current.
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
-    inactive_since: win32.Ticks,
+    inactive_since: clock.Ticks,
     /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
-    minimize_requested_at: ?win32.Ticks = null,
-    /// Owned; the profile's display name for the character, else a copy of character_name.
+    minimize_requested_at: ?clock.Ticks = null,
+    /// Owned; the character's stand-in while names are hidden, else the profile's display name, else a copy of character_name.
     display_name: []const u8 = "",
     /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
     character_color: ?u32 = null,
@@ -86,15 +90,20 @@ pub const Roster = struct {
     /// Searched linearly: there are only ever a few dozen.
     clients: std.ArrayList(Client),
     /// The foreground window, a client's or not, as App last saw it; only setActive writes it.
-    active_hwnd: ?win32.HWND = null,
+    active: ?WindowId = null,
+    /// Every character the clients and profiles named this run, numbered even while names show, so hiding them renumbers nothing.
+    names: NameBook = .{},
+    /// Whether the running profile shows `names`' stand-ins; kept by control/restart.zig, which points each new profile at them.
+    is_hiding_names: bool = false,
 
     pub fn init(allocator: std.mem.Allocator) Roster {
         return .{ .allocator = allocator, .clients = .empty };
     }
 
     pub fn deinit(self: *Roster) void {
-        for (self.clients.items) |client| self.freeClient(client);
+        for (self.clients.items) |*client| self.freeClient(client);
         self.clients.deinit(self.allocator);
+        self.names.deinit(self.allocator);
     }
 
     /// Mirrors `windows`, adding, renaming and dropping clients; the only place clients come or go, so don't hold a *Client across it.
@@ -102,7 +111,7 @@ pub const Roster = struct {
         for (self.clients.items) |*client| client.last_sync = .none;
         self.dropMissing(windows);
         for (windows) |*window| {
-            const index = self.indexOf(window.hwnd) orelse {
+            const index = self.indexOf(window.window) orelse {
                 self.add(window);
                 continue;
             };
@@ -113,19 +122,22 @@ pub const Roster = struct {
                 client.revision +%= 1;
             }
         }
+        for (windows) |window| {
+            if (window.is_eve_client and !scout.isGenericCharacterName(window.character_name)) self.numberName(window.character_name);
+        }
     }
 
-    pub fn byHwnd(self: *const Roster, hwnd: win32.HWND) ?*const Client {
-        return &self.clients.items[self.indexOf(hwnd) orelse return null];
+    pub fn byWindow(self: *const Roster, window: WindowId) ?*const Client {
+        return &self.clients.items[self.indexOf(window) orelse return null];
     }
 
     /// For notifications/dispatch, which shows alerts on the client; don't hold it across a sync.
-    pub fn mutableByHwnd(self: *Roster, hwnd: win32.HWND) ?*Client {
-        return &self.clients.items[self.indexOf(hwnd) orelse return null];
+    pub fn mutableByWindow(self: *Roster, window: WindowId) ?*Client {
+        return &self.clients.items[self.indexOf(window) orelse return null];
     }
 
-    pub fn readingsOf(self: *const Roster, hwnd: win32.HWND) Readings {
-        const client = self.byHwnd(hwnd) orelse return .{};
+    pub fn readingsOf(self: *const Roster, window: WindowId) Readings {
+        const client = self.byWindow(window) orelse return .{};
         return .{ .alerts = &client.notifications, .stats = &client.stats, .logged_in_at = client.logged_in_at };
     }
 
@@ -137,20 +149,20 @@ pub const Roster = struct {
         return null;
     }
 
-    pub fn contains(self: *const Roster, hwnd: win32.HWND) bool {
-        return self.indexOf(hwnd) != null;
+    pub fn contains(self: *const Roster, window: WindowId) bool {
+        return self.indexOf(window) != null;
     }
 
-    /// Whether `hwnd` is a tracked EVE client, not a window filter's window.
-    pub fn isEveClient(self: *const Roster, hwnd: win32.HWND) bool {
-        const index = self.indexOf(hwnd) orelse return false;
+    /// Whether `window` is a tracked EVE client, not a window filter's window.
+    pub fn isEveClient(self: *const Roster, window: WindowId) bool {
+        const index = self.indexOf(window) orelse return false;
         return self.clients.items[index].is_eve_client;
     }
 
     /// `jumped_at_ms` is null unless the client jumped; an update older than the one shown is skipped.
-    pub fn updateSystem(self: *Roster, hwnd: win32.HWND, system_name: []const u8, event_timestamp: u64, jumped_at_ms: ?u64) !void {
-        const index = self.indexOf(hwnd) orelse {
-            slog.debug("No client for window 0x{x} to put in {s}", .{ @intFromPtr(hwnd), system_name });
+    pub fn updateSystem(self: *Roster, window: WindowId, system_name: []const u8, event_timestamp: u64, jumped_at_ms: ?u64) !void {
+        const index = self.indexOf(window) orelse {
+            slog.debug("No client for window 0x{x} to put in {s}", .{ window.toInt(), system_name });
             return;
         };
         const client = &self.clients.items[index];
@@ -170,6 +182,13 @@ pub const Roster = struct {
 
     /// A client whose display name can't be copied stays stale, for the next refresh to retry.
     pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *AutoColorStore, refresh: Refresh) void {
+        // Characters that may not be running, which drag outlines name.
+        if (refresh == .all) {
+            for (config.characters.items) |character| self.numberName(character.name);
+            for (config.hotkey_groups.items) |group| {
+                for (group.characters.items) |name| self.numberName(name);
+            }
+        }
         for (self.clients.items) |*client| {
             if (refresh == .stale and !client.is_config_stale) continue;
             self.refreshClientConfig(client, config, auto_colors);
@@ -177,16 +196,16 @@ pub const Roster = struct {
     }
 
     /// `setter` is an ActivityStats setter, which says whether anything shown changed.
-    pub fn updateStats(self: *Roster, hwnd: win32.HWND, comptime setter: anytype, args: anytype) void {
-        const client = self.mutableByHwnd(hwnd) orelse return;
+    pub fn updateStats(self: *Roster, window: WindowId, comptime setter: anytype, args: anytype) void {
+        const client = self.mutableByWindow(window) orelse return;
         if (@call(.auto, setter, .{&client.stats} ++ args)) client.revision +%= 1;
     }
 
-    /// Per tick; skips `dragged_hwnd`, whose thumbnail is being dragged, as its window's state is in flux.
-    pub fn refreshMinimized(self: *Roster, dragged_hwnd: ?win32.HWND) void {
+    /// Per tick; skips `dragged`, whose thumbnail is being dragged, as its window's state is in flux.
+    pub fn refreshMinimized(self: *Roster, dragged: ?WindowId) void {
         for (self.clients.items) |*client| {
-            if (client.hwnd == dragged_hwnd) continue;
-            const is_minimized = win32.isWindowIconic(client.hwnd);
+            if (client.window == dragged) continue;
+            const is_minimized = client.window.isMinimized();
             if (is_minimized == client.was_minimized) continue;
             client.was_minimized = is_minimized;
             client.revision +%= 1;
@@ -194,7 +213,7 @@ pub const Roster = struct {
     }
 
     /// On a profile switch, so the new profile's delay starts from now, as AutoMinimizer.reset expects.
-    pub fn restartMinimizeDelays(self: *Roster, now: win32.Ticks) void {
+    pub fn restartMinimizeDelays(self: *Roster, now: clock.Ticks) void {
         for (self.clients.items) |*client| client.inactive_since = now;
     }
 
@@ -205,35 +224,35 @@ pub const Roster = struct {
         }
     }
 
-    pub fn setActive(self: *Roster, hwnd: ?win32.HWND) void {
-        self.active_hwnd = hwnd;
+    pub fn setActive(self: *Roster, window: ?WindowId) void {
+        self.active = window;
     }
 
-    /// After control/activation.zig brings `hwnd` forward: dismisses the alerts a click clears.
-    pub fn recordClick(self: *Roster, hwnd: win32.HWND, now: win32.Ticks) void {
-        const client = self.mutableByHwnd(hwnd) orelse return;
+    /// After control/activation.zig brings `window` forward: dismisses the alerts a click clears.
+    pub fn recordClick(self: *Roster, window: WindowId, now: clock.Ticks) void {
+        const client = self.mutableByWindow(window) orelse return;
         client.last_click_time = now;
         if (client.notifications.dismissClickSuppressed(self.allocator)) client.revision +%= 1;
     }
 
-    /// Per tick; a flashing alert bumps the revision every tick, so both its phases get drawn.
-    pub fn expireAlerts(self: *Roster, now: win32.Ticks) void {
+    /// Per tick; a flashing alert bumps the revision every tick, so both its phases and its steady end get drawn.
+    pub fn expireAlerts(self: *Roster, now: clock.Ticks) void {
         for (self.clients.items) |*client| {
             const expired = client.notifications.expire(self.allocator, now);
-            const is_flashing = if (client.notifications.newest()) |newest| newest.isFlashing(now) else false;
-            if (expired or is_flashing) client.revision +%= 1;
+            const flash_changed = client.notifications.followFlash(now);
+            if (expired or flash_changed) client.revision +%= 1;
         }
     }
 
     /// Whether an alert flashes or expires within `window_ms`, which only a tick draws.
-    pub fn hasAlertChangeWithin(self: *const Roster, now: win32.Ticks, window_ms: u64) bool {
+    pub fn hasAlertChangeWithin(self: *const Roster, now: clock.Ticks, window_ms: u64) bool {
         for (self.clients.items) |*client| {
             if (client.notifications.changesWithin(now, window_ms)) return true;
         }
         return false;
     }
 
-    /// On a profile switch, since alerts carry the old profile's colours and durations; their throttle goes too.
+    /// On a profile switch, since alerts carry the old profile's colours and durations, or as names start to be hidden; their throttle goes too.
     pub fn clearAlerts(self: *Roster) void {
         for (self.clients.items) |*client| {
             client.notifications.deinit(self.allocator);
@@ -252,15 +271,22 @@ pub const Roster = struct {
         }
     }
 
-    fn indexOf(self: *const Roster, hwnd: win32.HWND) ?usize {
+    /// Also for a character met outside the clients and profiles, as on the Eve Stars account; failing is an error, as the name then shows while hidden.
+    pub fn numberName(self: *Roster, name: []const u8) void {
+        self.names.add(self.allocator, name) catch |err| {
+            slog.err("Failed to number '{s}' for Hide Character Names: {}", .{ name, err });
+        };
+    }
+
+    fn indexOf(self: *const Roster, window: WindowId) ?usize {
         for (self.clients.items, 0..) |client, index| {
-            if (client.hwnd == hwnd) return index;
+            if (client.window == window) return index;
         }
         return null;
     }
 
     fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *AutoColorStore) void {
-        const display_name = config.getDisplayName(client.character_name);
+        const display_name = config.displayName(client.character_name);
         const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, client.character_name);
         const is_name_changed = !std.mem.eql(u8, display_name, client.display_name);
         const is_shown_changed = is_name_changed or !std.meta.eql(character_color, client.character_color);
@@ -286,7 +312,7 @@ pub const Roster = struct {
         client.revision +%= 1;
     }
 
-    fn freeClient(self: *const Roster, client: Client) void {
+    fn freeClient(self: *const Roster, client: *Client) void {
         self.allocator.free(client.character_name);
         self.allocator.free(client.system_name);
         self.allocator.free(client.display_name);
@@ -297,8 +323,8 @@ pub const Roster = struct {
         var index = self.clients.items.len;
         while (index > 0) {
             index -= 1;
-            const client = self.clients.items[index];
-            if (isListed(windows, client.hwnd)) continue;
+            const client = &self.clients.items[index];
+            if (isListed(windows, client.window)) continue;
             slog.debug("Dropped '{s}' from the roster", .{client.character_name});
             self.freeClient(client);
             _ = self.clients.orderedRemove(index);
@@ -312,11 +338,11 @@ pub const Roster = struct {
             return;
         };
         self.clients.append(self.allocator, .{
-            .hwnd = window.hwnd,
+            .window = window.window,
             .is_eve_client = window.is_eve_client,
             .character_name = name,
             .logged_in_at = window.logged_in_at,
-            .inactive_since = win32.Ticks.now(),
+            .inactive_since = clock.Ticks.now(),
             .last_sync = .joined,
         }) catch |err| {
             slog.err("Failed to add '{s}' to the roster: {}", .{ window.character_name, err });
@@ -347,9 +373,9 @@ pub const Roster = struct {
     }
 };
 
-fn isListed(windows: []const EveWindow, hwnd: win32.HWND) bool {
+fn isListed(windows: []const EveWindow, target: WindowId) bool {
     for (windows) |window| {
-        if (window.hwnd == hwnd) return true;
+        if (window.window == target) return true;
     }
     return false;
 }
@@ -367,10 +393,10 @@ fn testAlert(notification_type: @FieldType(stack.ActiveNotification, "notificati
     };
 }
 
-fn testWindow(hwnd_value: usize, character_name: []const u8, logged_in_ms: u64) EveWindow {
+fn testWindow(window_value: usize, character_name: []const u8, logged_in_ms: u64) EveWindow {
     // Never passed to Win32; only compared.
     return .{
-        .hwnd = @ptrFromInt(hwnd_value),
+        .window = .fromInt(window_value),
         .character_name = character_name,
         .process_id = 0,
         .is_eve_client = true,
@@ -383,10 +409,10 @@ test "a new window joins the roster with its name and login time" {
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 500)});
 
-    const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqualStrings("Alpha", client.character_name);
     try testing.expectEqual(500, client.logged_in_at.ms);
-    try testing.expect(roster.isEveClient(@ptrFromInt(1)));
+    try testing.expect(roster.isEveClient(.fromInt(1)));
 }
 
 test "a window logging in keeps its place, takes the new name and bumps its revision" {
@@ -405,10 +431,10 @@ test "logging out renames the client to the login screen's name and clears its l
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
-    try roster.updateSystem(@ptrFromInt(1), "Jita", 0, null);
+    try roster.updateSystem(.fromInt(1), "Jita", 0, null);
     roster.sync(&.{testWindow(1, "EVE", 0)});
 
-    const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expect(scout.isGenericCharacterName(client.character_name));
     try testing.expect(client.logged_in_at.isZero());
     try testing.expectEqualStrings("", client.system_name);
@@ -444,22 +470,22 @@ test "logging out drops the client's alerts" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
-    const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.mutableByWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
     roster.sync(&.{testWindow(1, "EVE", 0)});
 
-    try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
+    try testing.expect(roster.readingsOf(.fromInt(1)).alerts.isEmpty());
 }
 
 test "a click dismisses click-suppressed alerts and bumps the revision" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
-    const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.mutableByWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     client.notifications.push(testing.allocator, try testAlert(.taking_damage, 0));
-    roster.recordClick(@ptrFromInt(1), .{ .ms = 2000 });
+    roster.recordClick(.fromInt(1), .{ .ms = 2000 });
 
-    try testing.expect(roster.readingsOf(@ptrFromInt(1)).alerts.isEmpty());
+    try testing.expect(roster.readingsOf(.fromInt(1)).alerts.isEmpty());
     try testing.expectEqual(2000, client.last_click_time.ms);
     try testing.expectEqual(1, client.revision);
 }
@@ -468,7 +494,7 @@ test "an alert past its duration expires; a profile switch clears the rest, thro
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 900)});
-    const client = roster.mutableByHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.mutableByWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     client.notifications.push(testing.allocator, try testAlert(.taking_damage, 500));
     client.notifications.push(testing.allocator, try testAlert(.mining_idle, 0));
     client.notifications.markShown(.mining_idle, .{ .ms = 1000 });
@@ -484,11 +510,11 @@ test "a window gone from Scout's list leaves the roster" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "Beta", 600) });
-    try roster.updateSystem(@ptrFromInt(1), "Jita", 0, null);
+    try roster.updateSystem(.fromInt(1), "Jita", 0, null);
     roster.sync(&.{testWindow(2, "Beta", 600)});
 
-    try testing.expect(!roster.contains(@ptrFromInt(1)));
-    try testing.expect(roster.contains(@ptrFromInt(2)));
+    try testing.expect(!roster.contains(.fromInt(1)));
+    try testing.expect(roster.contains(.fromInt(2)));
     try testing.expectEqual(1, roster.clients.items.len);
 }
 
@@ -499,7 +525,7 @@ test "two windows both named EVE stay two clients, and a name finds the first" {
 
     try testing.expectEqual(2, roster.clients.items.len);
     const first = roster.byName("EVE") orelse return error.TestExpectedClient;
-    try testing.expectEqual(@as(win32.HWND, @ptrFromInt(1)), first.hwnd);
+    try testing.expectEqual(WindowId.fromInt(1), first.window);
 }
 
 test "a sync with nothing changed leaves every revision alone" {
@@ -516,10 +542,10 @@ test "a system update sets the system and bumps the revision; a jump records its
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 500)});
-    try roster.updateSystem(@ptrFromInt(1), "Jita", 20260101120000, null);
-    try roster.updateSystem(@ptrFromInt(1), "Perimeter", 20260101120100, 4_000);
+    try roster.updateSystem(.fromInt(1), "Jita", 20260101120000, null);
+    try roster.updateSystem(.fromInt(1), "Perimeter", 20260101120100, 4_000);
 
-    const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqualStrings("Perimeter", client.system_name);
     try testing.expectEqual(2, client.revision);
     try testing.expectEqual(4_000, client.travel.last_jump_ms);
@@ -529,12 +555,12 @@ test "a system update older than the one shown is skipped, and an undated one al
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 500)});
-    try roster.updateSystem(@ptrFromInt(1), "Perimeter", 20260101120100, null);
-    try roster.updateSystem(@ptrFromInt(1), "Jita", 20260101120000, null);
-    const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    try roster.updateSystem(.fromInt(1), "Perimeter", 20260101120100, null);
+    try roster.updateSystem(.fromInt(1), "Jita", 20260101120000, null);
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqualStrings("Perimeter", client.system_name);
 
-    try roster.updateSystem(@ptrFromInt(1), "Amarr", 0, null);
+    try roster.updateSystem(.fromInt(1), "Amarr", 0, null);
     try testing.expectEqualStrings("Amarr", client.system_name);
 }
 
@@ -542,10 +568,10 @@ test "a stats push that changes a reading bumps the revision, and clearing log r
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 500)});
-    roster.updateStats(@ptrFromInt(1), ActivityStats.setDps, .{ 120.0, 80.0 });
-    const client = roster.byHwnd(@ptrFromInt(1)) orelse return error.TestExpectedClient;
+    roster.updateStats(.fromInt(1), ActivityStats.setDps, .{ 120.0, 80.0 });
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqual(1, client.revision);
-    try testing.expectEqual(120.0, roster.readingsOf(@ptrFromInt(1)).stats.incoming_dps);
+    try testing.expectEqual(120.0, roster.readingsOf(.fromInt(1)).stats.incoming_dps);
 
     roster.clearLogReadings();
     try testing.expect(!client.stats.has_dps);
@@ -555,7 +581,7 @@ test "a stats push that changes a reading bumps the revision, and clearing log r
 test "a window the roster doesn't track reads as no alerts, no readings and no session" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
-    const readings = roster.readingsOf(@ptrFromInt(7));
+    const readings = roster.readingsOf(.fromInt(7));
     try testing.expect(readings.alerts.isEmpty());
     try testing.expect(!readings.stats.has_dps);
     try testing.expectEqual(null, readings.sessionMinutes(.{ .ms = 60_000 }));
@@ -565,17 +591,28 @@ test "the session counts whole minutes from the client's login" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 1_000)});
-    try testing.expectEqual(2, roster.readingsOf(@ptrFromInt(1)).sessionMinutes(.{ .ms = 1_000 + 150_000 }));
+    try testing.expectEqual(2, roster.readingsOf(.fromInt(1)).sessionMinutes(.{ .ms = 1_000 + 150_000 }));
 }
 
 test "clearing log readings empties every system and keeps travel" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "Beta", 600) });
-    try roster.updateSystem(@ptrFromInt(1), "Jita", 0, 4_000);
+    try roster.updateSystem(.fromInt(1), "Jita", 0, 4_000);
     roster.clearLogReadings();
 
     try testing.expectEqualStrings("", roster.clients.items[0].system_name);
     try testing.expectEqual(4_000, roster.clients.items[0].travel.last_jump_ms);
     try testing.expectEqual(0, roster.clients.items[1].revision);
+}
+
+test "a sync numbers the clients' characters in the order it meets them, but not a login screen" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "EVE", 0) });
+    roster.sync(&.{ testWindow(1, "Alpha", 500), testWindow(2, "Beta", 600) });
+
+    try testing.expectEqualStrings("Pilot 1", roster.names.labelFor("Alpha").?);
+    try testing.expectEqualStrings("Pilot 2", roster.names.labelFor("Beta").?);
+    try testing.expectEqual(null, roster.names.labelFor("EVE"));
 }

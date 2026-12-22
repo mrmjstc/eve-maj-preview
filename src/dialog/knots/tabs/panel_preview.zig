@@ -23,6 +23,8 @@ const HEADER_PADDING_X: i32 = 9;
 const HEADER_GAP: i32 = 6;
 /// How much a part's outline pads what it holds, in real pixels.
 pub const PART_PADDING: i32 = 3;
+/// A part's outline, in real pixels.
+pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
 /// style.bench_stage's padding either side of the preview.
 const STAGE_PADDING_X: f32 = 12;
@@ -148,7 +150,7 @@ pub const Part = struct {
         part_style.* = base.with(.{
             // A Button centres its content, which pushes a row with a growing name off its right edge.
             .justify = .start,
-            .border_width = .all(1),
+            .border_width = .all(PART_BORDER),
             .border_color = if (state.is_selected or state.is_lit) .accent else .transparent,
             .radius = .{ .fixed = PART_RADIUS },
             .opacity = if (is_hidden) 0 else 1,
@@ -181,6 +183,8 @@ pub fn Picker(comptime Kind: type) type {
     return struct {
         part_key: ui.Key,
         selected: Kind,
+        /// The section holding the parts list, scrolled to when a part is clicked on the preview; null when the preview sits in it.
+        settings_section: ?ui.Key = null,
         /// The stage's Show Off: off parts are drawn as ghosts.
         shows_off: bool = false,
         /// The part whose row was lit last frame, lit on the preview too.
@@ -202,21 +206,21 @@ pub fn Picker(comptime Kind: type) type {
             starts_group: bool = false,
         };
 
-        /// As Part.open, keyed for `part`; a click selects it.
-        pub fn openPart(self: *Self, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
+        /// As Part.open, keyed for `part`; a click picks it.
+        pub fn openPart(self: *Self, window: *Window, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
             const open = try Part.open(context, self.keyOf(part), base, inset, self.stateOf(part, is_shown));
-            if (open.is_clicked) self.select(context, part);
+            if (open.is_clicked) try self.pick(window, context, part);
             return open;
         }
 
-        /// A panel's header bar, clicked to select `part`: its chevron, `title` and muted `count` in the configuration window's font, as the panels draw it.
-        pub fn header(self: *Self, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
+        /// A panel's header bar, clicked to pick `part`: its chevron, `title` and muted `count` in the configuration window's font, as the panels draw it.
+        pub fn header(self: *Self, window: *Window, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
             if (response.hovered) context.ui().requestCursor(.pointer);
             try headerBar(context, key, title, count, scale);
             try button.close(context);
-            if (response.clicked) self.select(context, part);
+            if (response.clicked) try self.pick(window, context, part);
             if (response.hovered != self.is_header_hovered) {
                 self.is_header_hovered = response.hovered;
                 context.requestRedraw();
@@ -245,6 +249,13 @@ pub fn Picker(comptime Kind: type) type {
             if (self.selected == part) return;
             self.selected = part;
             context.requestRedraw();
+        }
+
+        /// Selects a part clicked on the preview, and scrolls to settings_section even when it was already selected.
+        pub fn pick(self: *Self, window: *Window, context: *ui.Frame, part: Kind) !void {
+            self.select(context, part);
+            const section = self.settings_section orelse return;
+            try window.widgets.scrollTabToSection(context, section.hash());
         }
 
         /// One row per part: its dot and name, which select it, then the switch `draw_switch` draws for it, named after the part.
@@ -333,11 +344,12 @@ pub fn laserGlyphs(context: *ui.Frame, key: ui.Key, lasers: laser_glyphs.Lasers,
     const arena = context.arena();
     const size: laser_glyphs.Size = .forFont(@floatFromInt(font_size));
     const row_style = try arena.create(ui.Style);
-    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap), .opacity = opacity };
+    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap) };
     const row = Rect{ .key = key, .style = row_style };
     _ = try row.open(context);
     const diameter = scaled(scale, size.diameter);
-    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } };
+    // Each circle carries the opacity, since a parent's doesn't reach its children.
+    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 }, .opacity = opacity };
     const filled = try arena.create(ui.Style);
     filled.* = circle.with(.{ .background = color });
     const ring = try arena.create(ui.Style);

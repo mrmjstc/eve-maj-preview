@@ -1,7 +1,7 @@
-//! The configuration window's About tab: wordmark, version and links, credits and licences; main thread only.
+//! The configuration window's About tab: logo, version and links, credits and licences; main thread only.
 const ui = @import("ui");
 const build_options = @import("build_options");
-const win32 = @import("../../../platform/win32.zig");
+const shell = @import("../../../platform/shell.zig");
 const update = @import("../../../update.zig");
 const update_notice = @import("../update_notice.zig");
 const style = @import("../style.zig");
@@ -44,10 +44,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 fn brand(window: *Window, context: *ui.Frame) !void {
     const section = Rect{ .key = .src(@src()), .style = &style.section };
     _ = try section.open(context);
-    if (window.images.image(.wordmark, .src(@src()), &style.wordmark)) |wordmark| {
+    if (window.images.image(.logo, .src(@src()), &style.logo)) |logo| {
         const centre = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .justify = .center, .padding = .init(0, 0, 4, 0) } };
         _ = try centre.open(context);
-        try context.e(wordmark);
+        try context.e(logo);
         try centre.close(context);
     }
     try window.widgets.paragraph(context, .str("knots.about.description"), "A modern, lightweight window preview tool for EVE Online, built with Zig.");
@@ -71,7 +71,7 @@ fn links(context: *ui.Frame, comptime label: []const u8, entries: []const Link, 
             try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.about.fact.separator:" ++ label).indexed(index), .content = "·", .style = &style.hint_plain });
         }
         if (try widgets.link(context, ui.Key.str("knots.about.fact.link:" ++ label).indexed(index), entry.label)) {
-            if (!win32.shellOpenUrl(entry.url)) slog.warn("Failed to open '{s}' in the browser", .{entry.url});
+            shell.openUrl(entry.url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ entry.url, err });
         }
     }
     if (note) |content| {
@@ -87,8 +87,8 @@ fn versionFact(window: *Window, context: *ui.Frame) !void {
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Version:"), .style = &style.fact_label });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = build_options.version, .style = &style.hint_plain });
-    var buf: [VERSION_TEXT_MAX]u8 = undefined;
-    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buf)) |version| {
+    var buffer: [VERSION_TEXT_MAX]u8 = undefined;
+    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buffer)) |version| {
         const label = try lang.format(context.arena(), "{version} available", .{ .version = version });
         if (try widgets.link(context, .src(@src()), label)) {
             update_notice.openIfAvailable(window);
@@ -123,6 +123,6 @@ fn thanks(window: *Window, context: *ui.Frame) !void {
 fn license(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "License", "", &style.section);
     try window.widgets.paragraph(context, .str("knots.about.license"), "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.");
-    try window.widgets.paragraph(context, .str("knots.about.third_party"), "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1) and knots (MIT License). Their license texts are included with the application.");
+    try window.widgets.paragraph(context, .str("knots.about.third_party"), "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.");
     try section.close(context);
 }

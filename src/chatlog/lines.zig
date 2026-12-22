@@ -1,14 +1,15 @@
 //! What EVE's log lines and file names say, with no I/O.
 const std = @import("std");
 const time_mod = @import("../util/time.zig");
+const log_template = @import("log_template.zig");
+const log_strings = @import("log_strings.zig");
 
 /// Longer lines are dropped; combat lines with colour tags run to 2-3KB.
 pub const MAX_LINE_LENGTH = 4000;
-/// The channel of `Local_...` logs, which every character follows for its system.
+/// The channel of `Local_...` logs, which every character follows for its system, in every client language.
 pub const LOCAL_CHANNEL = "Local";
-const LOCAL_CHANGE = "EVE System > Channel changed to Local";
-/// EVE's own lines, such as a channel's MOTD on joining, which are never someone talking.
-const SYSTEM_SPEAKER = "EVE System";
+/// A full-width colon, which Chinese and Japanese text uses.
+const WIDE_COLON = "\u{FF1A}";
 /// "YYYYMMDD" in a log's name.
 const STAMP_DATE_LENGTH = 8;
 /// "YYYYMMDD_HHMMSS" in a log's name.
@@ -17,14 +18,12 @@ const STAMP_LENGTH = 15;
 const FILE_STAMP_LENGTH = STAMP_LENGTH + 2;
 /// Puts YYYYMMDD above HHMMSS in one timestamp number.
 const DATE_SHIFT = 1000000;
-const JUMP = "Jumping from ";
-const UNDOCK = "Undocking from ";
 /// EVE's tag on jump and undock lines.
 const NONE_TAG = "(None) ";
 
 pub const SystemSource = enum { chatlog, jump, undock, conduit };
 
-/// `system` borrows from the parsed line.
+/// `system` borrows from the parsed line or the static name table.
 pub const SystemChange = struct { system: []const u8, source: SystemSource };
 
 pub const Activity = enum { event, mining, bounty };
@@ -41,6 +40,13 @@ pub const ChatMessage = struct {
     body: []const u8,
 };
 
+const SpokenLine = struct {
+    /// Borrows from the line.
+    speaker: []const u8,
+    /// Borrows from the line.
+    text: []const u8,
+};
+
 pub const ChannelFile = struct {
     /// Borrows from the file name.
     channel: []const u8,
@@ -50,7 +56,7 @@ pub const ChannelFile = struct {
 
 /// With its line's timestamp, so chatlog and gamelog finds can be compared for recency.
 pub const SystemMatch = struct {
-    /// Borrows from the scanned text.
+    /// Borrows from the scanned text or the static name table.
     system: []const u8,
     /// See lineTimestamp; 0 if it couldn't be read.
     event_timestamp: u64,
@@ -102,29 +108,22 @@ pub const LineAssembler = struct {
     }
 };
 
-/// "[ time ] EVE System > Channel changed to Local : Jita" gives "Jita"; a player typing the same text doesn't match.
+/// "[ time ] EVE System > Channel changed to Local : Jita" gives "Jita", in any client language; a player typing the same text doesn't match.
 pub fn parseChatLine(line: []const u8) ?[]const u8 {
-    const stamped = std.mem.trimStart(u8, line, "\u{FEFF}");
-    if (!std.mem.startsWith(u8, stamped, "[ ")) return null;
-    const close = std.mem.find(u8, stamped, " ] ") orelse return null;
-    const message = stamped[close + " ] ".len ..];
-    if (!std.mem.startsWith(u8, message, LOCAL_CHANGE)) return null;
-    return localSystem(message);
+    const said = spokenLine(line) orelse return null;
+    if (!isSystemSpeaker(said.speaker)) return null;
+    const channel = log_template.captureAny(&log_strings.LOCAL_CHANGES, untilLineEnd(said.text)) orelse return null;
+    const system = afterLastColon(channel) orelse return null;
+    return log_template.resolveSystemName(system);
 }
 
 /// "[ time ] Some Pilot > text"; null for EVE's own lines, or an empty message.
 pub fn parseChatMessage(line: []const u8) ?ChatMessage {
-    const stamped = std.mem.trimStart(u8, line, "\u{FEFF}");
-    if (!std.mem.startsWith(u8, stamped, "[ ")) return null;
-    const close = std.mem.find(u8, stamped, " ] ") orelse return null;
-    const rest = stamped[close + " ] ".len ..];
-    // The first arrow: pilot names can't hold one, but a message can.
-    const arrow = std.mem.find(u8, rest, " > ") orelse return null;
-    const speaker = rest[0..arrow];
-    if (std.mem.eql(u8, speaker, SYSTEM_SPEAKER)) return null;
-    const body = std.mem.trim(u8, rest[arrow + " > ".len ..], " \t");
-    if (speaker.len == 0 or body.len == 0) return null;
-    return .{ .speaker = speaker, .body = body };
+    const said = spokenLine(line) orelse return null;
+    if (isSystemSpeaker(said.speaker)) return null;
+    const body = std.mem.trim(u8, said.text, " \t");
+    if (said.speaker.len == 0 or body.len == 0) return null;
+    return .{ .speaker = said.speaker, .body = body };
 }
 
 /// EVE pads linked items with two spaces; cut to `out`'s length, and the result points into it.
@@ -145,68 +144,60 @@ pub fn parseGameLine(line: []const u8) GameLine {
     const message = line[close + "] ".len ..];
     if (message.len < 2) return .{};
 
-    // EVE tags jumps and undocks "(None)"; untagged ones are accepted too.
-    const untagged = if (std.mem.startsWith(u8, message, NONE_TAG)) message[NONE_TAG.len..] else message;
-    if (std.mem.startsWith(u8, untagged, JUMP)) {
-        const system = jumpDestination(untagged) orelse return .{};
-        return .{ .system = .{ .system = system, .source = .jump } };
-    }
-    if (std.mem.startsWith(u8, untagged, UNDOCK)) {
-        const system = undockDestination(untagged) orelse return .{ .activity = .event };
+    if (message[0] != '(' or std.mem.startsWith(u8, message, NONE_TAG)) {
+        // EVE tags jumps and undocks "(None)"; untagged ones are accepted too.
+        const untagged = untilLineEnd(if (std.mem.startsWith(u8, message, NONE_TAG)) message[NONE_TAG.len..] else message);
+        if (jumpDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .jump } };
         // Still an event too, since undocks raised a generic notification before they were parsed.
-        return .{ .system = .{ .system = system, .source = .undock }, .activity = .event };
+        if (undockDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .undock }, .activity = .event };
+        return if (message[0] == '(') .{ .activity = .event } else .{};
     }
 
-    if (message[0] != '(') return .{};
     const tag = message[0 .. (std.mem.findScalar(u8, message, ')') orelse return .{}) + 1];
     if (std.mem.eql(u8, tag, "(notify)")) {
         // A conduit jump moves the character as well as showing a notification.
-        const conduit: ?SystemChange = if (conduitDestination(line)) |system| .{ .system = system, .source = .conduit } else null;
+        const conduit: ?SystemChange = if (conduitDestination(message[tag.len..])) |system| .{ .system = system, .source = .conduit } else null;
         return .{ .system = conduit, .activity = .event };
     }
-    if (std.mem.eql(u8, tag, "(question)") or std.mem.eql(u8, tag, "(combat)") or std.mem.eql(u8, tag, "(None)")) return .{ .activity = .event };
+    // Info lines are the game's titled messages, a few of which alert.
+    if (std.mem.eql(u8, tag, "(question)") or std.mem.eql(u8, tag, "(combat)") or std.mem.eql(u8, tag, "(info)")) return .{ .activity = .event };
     if (std.mem.eql(u8, tag, "(mining)")) return .{ .activity = .mining };
     if (std.mem.eql(u8, tag, "(bounty)")) return .{ .activity = .bounty };
     return .{};
 }
 
-/// "A Conduit Field activated by X jumps you to [System]."; the activator's own line continues ", bringing along N passengers.", so a comma ends the name too.
+/// A stargate jump's destination, in any client language; `text` is the message after its tag.
+pub fn jumpDestination(text: []const u8) ?[]const u8 {
+    const system = log_template.captureAny(&log_strings.JUMPS, text) orelse return null;
+    return log_template.resolveSystemName(system);
+}
+
+/// A conduit jump's destination, in any client language; `text` is the message after its tag.
 pub fn conduitDestination(text: []const u8) ?[]const u8 {
-    if (std.mem.find(u8, text, "Conduit Field") == null) return null;
-    const needle = "jumps you to ";
-    const match_index = std.mem.find(u8, text, needle) orelse return null;
-    const after = text[match_index + needle.len ..];
-    const end = std.mem.findAny(u8, after, "\r\n.,") orelse after.len;
-    const system = std.mem.trim(u8, after[0..end], " \t");
-    return if (system.len == 0) null else system;
+    const message = untilLineEnd(text);
+    if (looseConduitDestination(message)) |system| return system;
+    const system = log_template.captureAny(&log_strings.CONDUITS, message) orelse return null;
+    return log_template.resolveSystemName(system);
 }
 
 /// The latest genuine Local change, skipping any a player typed.
 pub fn lastSystemInChat(text: []const u8) ?SystemMatch {
-    var end = text.len;
-    while (std.mem.findLast(u8, text[0..end], LOCAL_CHANGE)) |match_index| {
-        const line_start = if (std.mem.findScalarLast(u8, text[0..match_index], '\n')) |newline| newline + 1 else 0;
-        if (parseChatLine(text[line_start..])) |system| return .{ .system = system, .event_timestamp = lineTimestamp(text, match_index) };
-        end = line_start;
+    var lines_backward = std.mem.splitBackwardsScalar(u8, text, '\n');
+    while (lines_backward.next()) |line| {
+        if (parseChatLine(line)) |system| return .{ .system = system, .event_timestamp = leadingTimestamp(line) };
     }
     return null;
 }
 
-/// Whichever of jump and undock is later, skipping a line cut off before its timestamp.
+/// The latest jump, undock or conduit jump, skipping a line cut off before its timestamp.
 pub fn lastSystemInGame(text: []const u8) ?SystemMatch {
-    var end = text.len;
-    while (true) {
-        const jump = std.mem.findLast(u8, text[0..end], JUMP);
-        const undock = std.mem.findLast(u8, text[0..end], UNDOCK);
-        const is_jump_later = if (jump) |j| (if (undock) |u| j > u else true) else false;
-        const match_index = (if (is_jump_later) jump else undock) orelse return null;
-        const line_start = if (std.mem.findScalarLast(u8, text[0..match_index], '\n')) |newline| newline + 1 else 0;
-        if (isTimestampPrefix(text[line_start..match_index])) {
-            const system = (if (is_jump_later) jumpDestination(text[match_index..]) else undockDestination(text[match_index..])) orelse return null;
-            return .{ .system = system, .event_timestamp = lineTimestamp(text, match_index) };
-        }
-        end = line_start;
+    var lines_backward = std.mem.splitBackwardsScalar(u8, text, '\n');
+    while (lines_backward.next()) |line| {
+        if (!std.mem.startsWith(u8, std.mem.trimStart(u8, line, "\u{FEFF}"), "[ ")) continue;
+        const change = parseGameLine(line).system orelse continue;
+        return .{ .system = change.system, .event_timestamp = leadingTimestamp(line) };
     }
+    return null;
 }
 
 /// YYYYMMDDHHMMSS from "[Local_]YYYYMMDD_HHMMSS[_<id>].txt", or 0 for any other name, such as a sync client's conflict copy.
@@ -266,10 +257,18 @@ pub fn leadingTimestamp(line: []const u8) u64 {
     return lineTimestamp(line, close);
 }
 
+/// The character a log's header names, labelled in any client language; chatlogs label it in English whatever the language.
 pub fn listenerName(header: []const u8) ?[]const u8 {
-    const needle = "Listener:";
-    const match_index = std.mem.find(u8, header, needle) orelse return null;
-    return nonEmpty(untilLineEnd(header[match_index + needle.len ..]));
+    for (log_strings.LISTENER_LABELS) |label| {
+        var search_start: usize = 0;
+        while (std.mem.findPos(u8, header, search_start, label)) |match_index| {
+            search_start = match_index + label.len;
+            const after = header[search_start..];
+            const value = if (std.mem.startsWith(u8, after, ":")) after[1..] else if (std.mem.startsWith(u8, after, WIDE_COLON)) after[WIDE_COLON.len..] else continue;
+            return nonEmpty(untilLineEnd(value));
+        }
+    }
+    return null;
 }
 
 /// YYYYMMDDHHMMSS, or 0; looks only 64 bytes back, so a chunk cut mid-line can't borrow an earlier line's bracket.
@@ -291,25 +290,46 @@ fn lineTimestamp(text: []const u8, match_index: usize) u64 {
     return (year * 10000 + month * 100 + day) * DATE_SHIFT + (hour * 10000 + minute * 100 + second);
 }
 
-/// `text` starts at "EVE System > Channel changed to Local"; the system follows the colon.
-fn localSystem(text: []const u8) ?[]const u8 {
-    const colon = std.mem.findScalar(u8, text, ':') orelse return null;
-    return nonEmpty(untilLineEnd(text[colon + 1 ..]));
+/// "[ time ] speaker > text", split at the first arrow: pilot names can't hold one, but a message can.
+fn spokenLine(line: []const u8) ?SpokenLine {
+    const stamped = std.mem.trimStart(u8, line, "\u{FEFF}");
+    if (!std.mem.startsWith(u8, stamped, "[ ")) return null;
+    const close = std.mem.find(u8, stamped, " ] ") orelse return null;
+    const rest = stamped[close + " ] ".len ..];
+    const arrow = std.mem.find(u8, rest, " > ") orelse return null;
+    return .{ .speaker = rest[0..arrow], .text = rest[arrow + " > ".len ..] };
 }
 
-/// `text` starts at "Jumping from A to B".
-fn jumpDestination(text: []const u8) ?[]const u8 {
-    const to = std.mem.find(u8, text, " to ") orelse return null;
-    return nonEmpty(untilLineEnd(text[to + " to ".len ..]));
+/// EVE's own lines, such as a channel's MOTD on joining, which are never someone talking.
+fn isSystemSpeaker(speaker: []const u8) bool {
+    for (log_strings.SYSTEM_SPEAKERS) |name| {
+        if (std.mem.eql(u8, speaker, name)) return true;
+    }
+    return false;
 }
 
-/// The last " to ", since a station's name can contain one.
+/// "Local : Jita" gives "Jita"; Chinese and Japanese text uses a full-width colon.
+fn afterLastColon(text: []const u8) ?[]const u8 {
+    const narrow = if (std.mem.findScalarLast(u8, text, ':')) |index| index + 1 else 0;
+    const wide = if (std.mem.findLast(u8, text, WIDE_COLON)) |index| index + WIDE_COLON.len else 0;
+    const start = @max(narrow, wide);
+    if (start == 0) return null;
+    return nonEmpty(std.mem.trim(u8, text[start..], " \t"));
+}
+
 fn undockDestination(text: []const u8) ?[]const u8 {
-    const line = untilLineEnd(text);
-    const to = std.mem.findLast(u8, line, " to ") orelse return null;
-    var system = std.mem.trimEnd(u8, line[to + " to ".len ..], ". ");
-    if (std.mem.endsWith(u8, system, " solar system")) system = system[0 .. system.len - " solar system".len];
-    return nonEmpty(std.mem.trim(u8, system, " \t"));
+    const system = log_template.captureAny(&log_strings.UNDOCKS, text) orelse return null;
+    return log_template.resolveSystemName(system);
+}
+
+/// English wording, tried first since the game writes some that no localization table holds, e.g. "The Conduit Field jumps you to [System]."
+fn looseConduitDestination(text: []const u8) ?[]const u8 {
+    if (std.mem.find(u8, text, "Conduit Field") == null) return null;
+    const needle = "jumps you to ";
+    const match_index = std.mem.find(u8, text, needle) orelse return null;
+    const after = text[match_index + needle.len ..];
+    const end = std.mem.findAny(u8, after, "\r\n.,") orelse after.len;
+    return nonEmpty(std.mem.trim(u8, after[0..end], " \t"));
 }
 
 fn untilLineEnd(text: []const u8) []const u8 {
@@ -319,15 +339,6 @@ fn untilLineEnd(text: []const u8) []const u8 {
 
 fn nonEmpty(text: []const u8) ?[]const u8 {
     return if (text.len == 0) null else text;
-}
-
-/// "[ time ] ", optionally followed by EVE's "(None) " tag.
-fn isTimestampPrefix(prefix: []const u8) bool {
-    const stamped = std.mem.trimStart(u8, prefix, "\u{FEFF}");
-    if (!std.mem.startsWith(u8, stamped, "[ ")) return false;
-    const close = std.mem.find(u8, stamped, " ] ") orelse return false;
-    const rest = stamped[close + " ] ".len ..];
-    return rest.len == 0 or std.mem.eql(u8, rest, NONE_TAG);
 }
 
 fn withoutTxt(file_name: []const u8) []const u8 {
@@ -360,6 +371,27 @@ test "parseChatLine reads the system from a Local channel change" {
     try testing.expect(parseChatLine("[ 2026.09.21 21:10:31 ] Someone > Channel changed to Local : Jita") == null);
 }
 
+test "parseChatLine reads a Local change in every client language" {
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] EVE-System > Chatkanal geändert zu Lokal : Jita").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] Sistema EVE > El canal ha cambiado a Local : Jita.").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] EVE システム > チャンネル名が ローカル : ジタ に変更されました").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] 이브 시스템 > 지역 : 지타 채널로 변경").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] Система EVE > Канал изменен на Локальный : Jita").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.07.13 03:39:16 ] EVE系统 > 频道更换为本地：吉他").?);
+}
+
+test "parseChatLine reads a Local change written as the prefix and then the channel" {
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] EVE システム > 変更後のチャンネル名 : ローカル : ジタ").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] 이브 시스템 > 채널 이름 변경됨 지역 : 지타").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.09.21 21:10:31 ] Sistema EVE > El canal ha cambiado a Local : Jita").?);
+}
+
+test "parseChatLine reads Local changes copied from real German and Russian logs" {
+    try testing.expectEqualStrings("Jita", parseChatLine("\u{FEFF}[ 2017.04.20 13:49:01 ] EVE-System > Chatkanal geändert zu Lokal: Jita*").?);
+    try testing.expectEqualStrings("0-GZX9", parseChatLine("\u{FEFF}[ 2016.12.24 07:35:08 ] Система EVE > Канал изменен на Локальный: 0-GZX9").?);
+    try testing.expectEqualStrings("Jita", parseChatLine("[ 2026.11.20 11:33:46 ] EVE系统 > 频道更换为本地：吉他*").?);
+}
+
 test "parseChatLine ignores a Local change typed by a player" {
     try testing.expect(parseChatLine("\u{FEFF}[ 2026.09.21 21:10:31 ] Some Pilot > EVE System > Channel changed to Local : Jita") == null);
     try testing.expect(parseChatLine("\u{FEFF}[ 2026.09.21 21:10:31 ] Some Pilot > [ 2099.01.01 00:00:00 ] EVE System > Channel changed to Local : Jita") == null);
@@ -375,6 +407,7 @@ test "parseChatMessage skips EVE's own lines and anything that isn't a message" 
     try testing.expect(parseChatMessage("[ 2026.10.29 21:27:12 ] EVE System > Channel MOTD: Jita is lovely") == null);
     try testing.expect(parseChatMessage("[ 2026.10.29 21:27:13 ] Some Pilot >  ") == null);
     try testing.expect(parseChatMessage("          Channel Name:    Local") == null);
+    try testing.expect(parseChatMessage("[ 2026.07.13 03:39:16 ] EVE系统 > 频道置顶信息：★https://zkillboard.com/") == null);
 }
 
 test "collapseSpaces leaves one space between EVE's linked items" {
@@ -416,11 +449,23 @@ test "parseGameLine reads the system from EVE's undock line" {
     try testing.expectEqual(Activity.event, line.activity.?);
 }
 
+test "parseGameLine reads jumps and undocks in other client languages" {
+    try testing.expectEqualStrings("Perimeter", parseGameLine("[ 2026.09.05 01:16:08 ] (None) Springe von Jita nach Perimeter").system.?.system);
+    try testing.expectEqualStrings("Perimeter", parseGameLine("[ 2026.09.05 01:16:08 ] (None) 从<localized hint=\"Jita\">吉他*</localized>跳到<localized hint=\"Perimeter\">彼尔米特*</localized>").system.?.system);
+    try testing.expectEqualStrings("Jita", parseGameLine("[ 2026.09.05 01:16:08 ] (None) ペリミターからジタへジャンプ中").system.?.system);
+
+    const undock = parseGameLine("[ 2026.07.13 01:47:17 ] (None) 正在从 <localized hint=\"Jita IV - Moon 4 - Caldari Navy Assembly Plant\">吉他 IV - 卫星 4 - 加达里海军组装工厂* 离站进入 <localized hint=\"Jita\">吉他* 恒星系。");
+    try testing.expectEqualStrings("Jita", undock.system.?.system);
+    try testing.expectEqual(SystemSource.undock, undock.system.?.source);
+    try testing.expectEqual(Activity.event, undock.activity.?);
+}
+
 test "parseGameLine routes activity lines by type" {
     try testing.expectEqual(Activity.mining, parseGameLine("[ 2026.08.09 23:45:29 ] (mining) <color=0x77ffffff>You mined <b>1</b> units of Dark Glitter").activity.?);
     try testing.expectEqual(Activity.bounty, parseGameLine("[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout").activity.?);
     try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.17 19:28:06 ] (combat) <b>484</b> from Gist Seraphim - Heavy Missile - Hits").activity.?);
     try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.06 16:13:00 ] (question) Someone wants you to join their fleet, do you accept?").activity.?);
+    try testing.expectEqual(Activity.event, parseGameLine("[ 2026.09.06 16:13:00 ] (info) Jumping requires 2000.0 units of charge. The capacitor has only 900.0 units.").activity.?);
     const hint = parseGameLine("[ 2026.09.06 23:07:39 ] (hint) Attempting to join a channel");
     try testing.expect(hint.activity == null and hint.system == null);
 }
@@ -436,6 +481,11 @@ test "conduitDestination stops at the activator's passenger count" {
     try testing.expectEqualStrings("Ahbazon", conduitDestination("A Conduit Field activated by you jumps you to Ahbazon, bringing along 3 passengers.").?);
     try testing.expect(conduitDestination("A Conduit Field activated by you jumps you to .") == null);
     try testing.expect(conduitDestination("Something jumps you to Ahbazon.") == null);
+}
+
+test "conduitDestination reads a passenger's jump in other client languages" {
+    try testing.expectEqualStrings("Ahbazon", conduitDestination("Das von Some Pilot aktivierte Leitungsfeld bringt dich nach Ahbazon.").?);
+    try testing.expectEqualStrings("Ahbazon", conduitDestination("Some Pilot에 의해 활성화된 전송 필드로 인해 Ahbazon 항성계로 이동합니다.").?);
 }
 
 test "lineTimestamp reads the bracketed time before a position" {
@@ -524,6 +574,12 @@ test "logTimestampToUnixSeconds rejects 0 and impossible times" {
 test "listenerName reads gamelog and chatlog headers" {
     try testing.expectEqualStrings("Test Client 10", listenerName("  Gamelog\r\n  Listener: Test Client 10\r\n  Session Started: 2026.09.06").?);
     try testing.expectEqualStrings("Test Client 10", listenerName("          Channel Name:    Local\n          Listener:        Test Client 10\n").?);
+}
+
+test "listenerName reads a gamelog header's translated label" {
+    try testing.expectEqualStrings("示例角色A", listenerName("  游戏记录\r\n  收听者: 示例角色A\r\n  进程开始: 2026.07.13 01:41:42").?);
+    try testing.expectEqualStrings("Test Client", listenerName("  Spielprotokoll\r\n  Empfänger: Test Client\r\n").?);
+    try testing.expectEqualStrings("Test Client", listenerName("  ゲームログ\r\n  傍聴者\u{FF1A}Test Client\r\n").?);
 }
 
 test "LineAssembler joins a line split across reads" {

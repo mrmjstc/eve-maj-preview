@@ -12,7 +12,8 @@ code 1. A deliberate exception goes in tools/checks/allow/stale_refs.txt as
 or std name, a product). A run over all of src/ also fails on an entry that no longer matches anything.
 
 A run over all of src/ also checks ARCHITECTURE.md's backticked code: each span without spaces must name
-code as above, and a .zig, .py or .ps1 file in it must exist somewhere in the repo.
+code as above, and a .zig, .py or .ps1 file in it must exist somewhere in the repo. A numbered list in a
+fenced block, like the tick's steps, is checked too: its dotted names (`Roster.sync`) count as code there.
 
 A name that still exists but now means something else, or moved to where the comment no longer points,
 isn't caught.
@@ -32,6 +33,9 @@ PATH = re.compile(r"\b([\w./-]+\.zig)\b")
 FILE_TYPES = "jpg|png|ico|json|txt|yaml|yml|wav|mp3|dmp|log|old|exe|dll|pdb|md|py|ps1|rc|bak|tmp|ttf|otf|html|csv|ini|xml|settings"
 DOCS = ("docs/ARCHITECTURE.md",)
 DOC_FILE = re.compile(r"[\w./-]+\.(?:zig|py|ps1)")
+# A fenced block's numbered list, like the tick's steps, names code without backticks.
+NUMBERED = re.compile(r"^\s*\d+\.\s")
+DOTTED = re.compile(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\(\w*\))?")
 IGNORED = {"null", "true", "false", "undefined", "unreachable", "error", "anytype", "comptime", "orelse", "catch", "try", "self"}
 
 
@@ -74,13 +78,25 @@ def repo_files():
 
 
 def doc_findings(doc, known, allowed, used):
-    """The stale names and missing files `doc`'s backticked spans write, outside fenced blocks."""
+    """The stale names and missing files `doc`'s backticked spans write, and the names its fenced numbered lists write."""
     files = repo_files()
-    findings, is_fenced = [], False
+    findings, is_fenced, is_listing = [], False, False
     for number, line in enumerate(read_text(os.path.join(REPO, doc)).split("\n"), 1):
         if line.startswith("```"):
             is_fenced = not is_fenced
-        if is_fenced or line.startswith("```"):
+            is_listing = False
+            continue
+        if is_fenced:
+            # A list step's continuation is indented under its description.
+            is_listing = bool(NUMBERED.match(line)) or (is_listing and line.startswith(" "))
+            if is_listing:
+                for name in named(DOTTED.sub(lambda m: f"`{m.group(0)}`", line)):
+                    if name in known:
+                        continue
+                    if name in allowed:
+                        used.add(name)
+                    else:
+                        findings.append(Finding(f"{doc}:{number}", "stale-name", f"'{name}' names nothing in src/"))
             continue
         for span in BACKTICKED.findall(line):
             # Commands, flags, decorators and Windows object names aren't code in src/.

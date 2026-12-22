@@ -1,7 +1,8 @@
 //! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../../platform/win32.zig");
+const monitor_id = @import("../../../platform/monitor_id.zig");
+const geometry = @import("../../../util/geometry.zig");
 const config = @import("../../../config.zig");
 const spaces = @import("../../../layout/spaces.zig");
 const session = @import("../session.zig");
@@ -99,7 +100,7 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "Thumbnail Spaces arranges thumbnails for you in areas you draw.");
     if (shows_manual) try thumbnailPositionMap(window, context, profile);
     if (shows_spaces) {
-        const items = profile.ptr.thumbnail_spaces.items;
+        const items = profile.target.thumbnail_spaces.items;
         try regionMap(window, context, items, selectedIndex(window, items));
     }
     try section.close(context);
@@ -200,7 +201,7 @@ fn spacesMode(window: *Window, context: *ui.Frame) !void {
 }
 
 fn selectedDetail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    if (selectedIndex(window, profile.ptr.thumbnail_spaces.items)) |index| {
+    if (selectedIndex(window, profile.target.thumbnail_spaces.items)) |index| {
         try detail(window, context, profile, index);
     } else {
         const empty = try window.widgets.openSubsection(context, .str("knots.space.empty"), "", "");
@@ -220,7 +221,7 @@ fn selectedIndex(window: *Window, items: []const config.ThumbnailSpace) ?usize {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const items = profile.ptr.thumbnail_spaces.items;
+    const items = profile.target.thumbnail_spaces.items;
     // Stretched to the details beside it, Add Space at the bottom.
     const list = try window.widgets.openCardRoster(context, .str("knots.space.roster"), true);
     if (items.len == 0) {
@@ -308,11 +309,11 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     const is_login_screen = space.get("holds_login_screen");
     const is_unassigned = space.get("holds_unassigned");
     // The Login Screen and Unassigned spaces are always in the list, so they can't be renamed or removed.
-    const is_special = isBuiltIn(space.ptr);
+    const is_special = isBuiltIn(space.target);
     const identity = try window.widgets.openSubsection(context, .str("knots.space.identity"), "", "");
     if (is_special) {
         const row = try window.widgets.openBinding(context, .src(@src()), "Name");
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shownName(space.ptr), .style = &style.space_fixed_name_text });
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shownName(space.target), .style = &style.space_fixed_name_text });
         const tag = Rect{ .key = .src(@src()), .style = &style.outline_tag };
         _ = try tag.open(context);
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Built-in"), .style = &style.hint_plain });
@@ -320,7 +321,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         try row.close(context);
     } else if (try window.bind.textWithRemove(context, space, "name", "Name", "e.g., Miners")) {
         try identity.close(context);
-        const items = profile.ptr.thumbnail_spaces.items;
+        const items = profile.target.thumbnail_spaces.items;
         window.kept.placement.selected_id = if (index + 1 < items.len) items[index + 1].id else if (index > 0) items[index - 1].id else 0;
         profile.remove("thumbnail_spaces", index);
         return;
@@ -336,7 +337,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try window.widgets.hintText(context, .src(@src()), "Draw marks out an area on screen; Edit moves or resizes it.");
     try area.close(context);
 
-    const items = profile.ptr.thumbnail_spaces.items;
+    const items = profile.target.thumbnail_spaces.items;
     const held = try window.widgets.openSubsection(context, .str("knots.space.holds"), "Holds", "Whose thumbnails go in this space.");
     if (is_special) {
         try window.widgets.paragraph(context, .src(@src()), if (is_login_screen) "Clients still at the login screen." else "Characters no other active space holds.");
@@ -350,8 +351,8 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try held.close(context);
 
     // Login Screen taking unassigned characters would mix them with logins, so it's shown only to switch off.
-    const shows_unassigned = !is_unassigned and (!is_login_screen or space.get("takes_unassigned")) and showsTake(items, space.ptr, .unassigned);
-    const shows_login_screen = !is_login_screen and showsTake(items, space.ptr, .login_screen);
+    const shows_unassigned = !is_unassigned and (!is_login_screen or space.get("takes_unassigned")) and showsTake(items, space.target, .unassigned);
+    const shows_login_screen = !is_login_screen and showsTake(items, space.target, .login_screen);
     if (shows_unassigned or shows_login_screen) {
         const behavior = try window.widgets.openSubsection(context, .str("knots.space.behavior"), "Behavior", "Who else this space takes in.");
         if (shows_unassigned) {
@@ -402,7 +403,7 @@ fn destination(context: *ui.Frame, items: []const config.ThumbnailSpace, winner:
 
 /// A pill per hotkey group, filled while held; a name no group has stays until clicked off.
 fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceRef) !void {
-    const groups = profile.ptr.hotkey_groups.items;
+    const groups = profile.target.hotkey_groups.items;
     if (groups.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No hotkey groups yet: add some in the Hotkey Groups tab to put their characters in this space.");
     }
@@ -419,8 +420,8 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
         }
         try chips.append(arena, .{ .label = group.name, .name = group.name });
     }
-    for (space.ptr.groups.items) |name| {
-        if (profile.ptr.hasHotkeyGroupNamed(name)) continue;
+    for (space.target.groups.items) |name| {
+        if (profile.target.hasHotkeyGroupNamed(name)) continue;
         try chips.append(arena, .{ .label = try lang.format(arena, "{name} (no such group)", .{ .name = name }), .name = name });
     }
     if (chips.items.len == 0) return;
@@ -436,7 +437,7 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
     var toggled: ?Chip = null;
     for (chips.items, 0..) |chip, chip_index| {
         window.search.captureText(chip.label);
-        const is_held = if (chip.name) |held| space.ptr.groupIndex(held) != null else false;
+        const is_held = if (chip.name) |held| space.target.groupIndex(held) != null else false;
         const chip_style = try arena.create(ui.Style);
         const look = if (is_held) &style.group_chip_held else &style.group_chip;
         chip_style.* = look.with(.{
@@ -453,7 +454,7 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
 
     const chip = toggled orelse return;
     const name = chip.name orelse try nameUnnamedGroup(arena, profile, chip.group_index);
-    if (space.ptr.groupIndex(name)) |at| {
+    if (space.target.groupIndex(name)) |at| {
         space.remove("groups", at);
     } else {
         space.appendString("groups", name);
@@ -465,7 +466,7 @@ fn nameUnnamedGroup(arena: std.mem.Allocator, profile: ProfileRef, group_index: 
     var number = group_index + 1;
     const name = while (true) : (number += 1) {
         const candidate = try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = number });
-        if (!profile.ptr.hasHotkeyGroupNamed(candidate)) break candidate;
+        if (!profile.target.hasHotkeyGroupNamed(candidate)) break candidate;
     };
     profile.item("hotkey_groups", group_index).set("name", name);
     return name;
@@ -492,8 +493,8 @@ fn dotColor(context: *ui.Frame, space_id: u32) ui.Color {
 fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
     const current = region.rect(window.session, space_id);
     const shown = if (current) |rect| try lang.format(context.arena(), "{width} \u{00D7} {height} at {x}, {y}", .{
-        .width = rect.right - rect.left,
-        .height = rect.bottom - rect.top,
+        .width = rect.width(),
+        .height = rect.height(),
         .x = rect.left,
         .y = rect.top,
     }) else lang.text("Not drawn yet");
@@ -551,20 +552,21 @@ fn thumbnailPositionMap(window: *Window, context: *ui.Frame, profile: ProfileRef
 }
 
 fn savedPositions(context: *ui.Frame, map: *ScreenMap, profile: ProfileRef) !void {
-    for (profile.ptr.characters.items) |character| {
+    for (profile.target.characters.items) |character| {
         const position = character.position orelse continue;
-        if (profile.ptr.isThumbnailHidden(character.name)) continue;
+        if (profile.target.isThumbnailHidden(character.name)) continue;
         // A space ignores the saved position.
-        if (spaces.spaceFor(profile.ptr, character.name) != null) continue;
-        const size = profile.ptr.handPlacedSize(character.name);
+        if (spaces.spaceFor(profile.target, character.name) != null) continue;
+        const size = profile.target.handPlacedSize(character.name);
         // Scaled for the monitor the thumbnail sits on, as thumbnail/arrange.zig does.
-        const scale = win32.dpiToScale(win32.dpiForPoint(.{ .x = position.x, .y = position.y }));
-        const rect: win32.RECT = .{
+        const monitor = monitor_id.MonitorId.nearestTo(.{ .x = position.x, .y = position.y });
+        const scale = geometry.dpiToScale(if (monitor) |found| found.dpi() else geometry.DEFAULT_DPI);
+        const rect: geometry.Rect = .fromSized(.{
             .left = position.x,
             .top = position.y,
-            .right = position.x + win32.scalePixels(size.width, scale),
-            .bottom = position.y + win32.scalePixels(size.height, scale),
-        };
+            .width = geometry.scalePixels(size.width, scale),
+            .height = geometry.scalePixels(size.height, scale),
+        });
         const box = map.frame.visibleBox(rect) orelse continue;
         try map.addSavedPosition(context, box);
     }
@@ -575,14 +577,13 @@ fn unsavedThumbnails(window: *Window, context: *ui.Frame, map: *ScreenMap, profi
     const thumbnail_set = window.session.thumbnailSet() orelse return;
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
         const name = thumbnail.character_name;
-        if (profile.ptr.isThumbnailHidden(name)) continue;
-        if (spaces.spaceFor(profile.ptr, name) != null) continue;
-        if (profile.ptr.findCharacterConst(name)) |character| if (character.position != null) continue;
-        var rect: win32.RECT = undefined;
-        if (!win32.toBool(win32.GetWindowRect(thumbnail.hwnd, &rect))) {
+        if (profile.target.isThumbnailHidden(name)) continue;
+        if (spaces.spaceFor(profile.target, name) != null) continue;
+        if (profile.target.findCharacterConst(name)) |character| if (character.position != null) continue;
+        const rect = thumbnail.windows.screenRect() orelse {
             slog.debug("Failed to read the thumbnail rect of '{s}'", .{name});
             continue;
-        }
+        };
         const box = map.frame.visibleBox(rect) orelse continue;
         try map.addSavedPosition(context, box);
     }

@@ -30,6 +30,7 @@ const PINNED_KEY: ui.Key = .str("knots.client_list.pinned");
 const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
 const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
 const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
+const SECTION_TITLE = "Client List";
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -57,6 +58,7 @@ const NAME_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
 const SYSTEM_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
     if (sample.is_system_part) break index;
 } else unreachable;
+const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = widgets.sectionKey(SECTION_TITLE) };
 
 /// What a click on the preview selects: the panel itself, then one per text, as on the thumbnail preview.
 const Part = enum {
@@ -171,8 +173,6 @@ const StatRows = struct {
     lasers_field: ?[]const u8 = null,
 };
 
-const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel };
-
 /// One window's, reset as each opens.
 pub const State = struct {
     picker: panel_preview.Picker(Part) = INITIAL_PICKER,
@@ -180,8 +180,8 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const list_view = window.session.profile().child("list_view");
-    const profile = window.session.profile().ptr;
-    const section = try window.widgets.openSection(context, "Client List", "A compact panel of client names. Click a part to edit it.", &style.bench_section);
+    const profile = window.session.profile().target;
+    const section = try window.widgets.openSection(context, SECTION_TITLE, "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench = try panel_preview.Bench.open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
     try bench.openDesk(context, &style.bench_desk_flush);
@@ -198,9 +198,25 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails() });
 }
 
+/// Simple Mode's few list settings, in place of show's parts and inspector.
+pub fn showSimple(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, SECTION_TITLE, "", &style.section);
+    const list_view = window.session.profile().child("list_view");
+    // Grouping needs the game logs, which Simple Mode has no switch for.
+    try arrangement(window, context, list_view, false);
+    try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Name Colors");
+    try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
+    // Beside thumbnails, the mark takes the thumbnails' active border color instead.
+    if (!window.session.showsThumbnails()) {
+        try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Active Colors");
+        try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
+    }
+    try section.close(context);
+}
+
 /// The panel's preview, which form pins above the Appearance tab's scrolling sections.
 pub fn showPinned(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const card = Rect{ .key = PINNED_KEY.indexed(1), .style = &style.bench_section };
     _ = try card.open(context);
     var bench = try panel_preview.Bench.open(context, PINNED_KEY);
@@ -264,20 +280,27 @@ fn statChip(look: *const Look, stat: list_look.Stat) struct { bool, u32 } {
 
 /// The Panel part's settings: how the list orders and arranges its clients, and its font.
 fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
-    try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
-    try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
-    try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
-    try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
-    try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
-    try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
-    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
-    try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
+    try arrangement(window, context, list_view, true);
     try window.bind.segmented(context, list_view, "indicator_style", "Indicator", &.{ "Dot", "Square", "None" });
     try window.widgets.hintText(context, .src(@src()), "The mark beside each client that shows its state.");
     const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
     try window.bind.fontBoxes(context, list_view, "font_name", "font_size", "font_weight");
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
+}
+
+/// The list's order, grouping and columns.
+fn arrangement(window: *Window, context: *ui.Frame, list_view: ListRef, shows_grouping: bool) !void {
+    try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
+    try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
+    if (shows_grouping) {
+        try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
+        try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
+    }
+    try window.bind.number(context, list_view, "columns", "Columns", .{ .unit = "columns", .singular_unit = "column" });
+    try window.widgets.hintText(context, .src(@src()), "Splits the list into this many columns.");
+    try window.bind.number(context, list_view, "column_width", "Column Width", .{ .unit = "px" });
+    try window.widgets.hintText(context, .src(@src()), "Long names are cut short to fit.");
 }
 
 /// The panel in list_look's look, with sample clients in its order and grouping, at `look.scale`.
@@ -293,7 +316,7 @@ fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, l
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), SAMPLES.len);
-    try window.client_list.picker.header(context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
+    try window.client_list.picker.header(window, context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
 
     var names: [SAMPLES.len]list_look.RowNames = undefined;
     var rows: [SAMPLES.len]usize = undefined;
@@ -611,10 +634,12 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
     var inset = [2]f32{ 0, 0 };
     // The row's own padding already places the active row's content.
     if (part != .active) {
-        inset = .{ look.scaled(PART_PADDING), 0 };
+        // The pill's fill would cover the outline's top and bottom edges.
+        const inset_y: f32 = if (part == .notifications) panel_preview.PART_BORDER else 0;
+        inset = .{ look.scaled(PART_PADDING), inset_y };
         part_style.padding = .xy(inset[0], inset[1]);
     }
-    return window.client_list.picker.openPart(context, part_style, inset, part, is_shown);
+    return window.client_list.picker.openPart(window, context, part_style, inset, part, is_shown);
 }
 
 /// A row's dot, bigger for the active client; every dot sits in a slot that wide, so names line up.
@@ -648,7 +673,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
             const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_active_colors"));
-            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().ptr.accent_color);
+            try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().target.accent_color);
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
@@ -716,8 +741,8 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
 
 /// What else has to be on for the part's text to show, as the Text Overlays preview says.
 fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
-    const profile = window.session.profile().ptr;
-    const is_monitoring = window.session.global().ptr.chatlog.enabled;
+    const profile = window.session.profile().target;
+    const is_monitoring = window.session.global().target.chatlog.enabled;
     const needs_chatlog = switch (part) {
         .panel, .active, .names, .notifications => false,
         .systems, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .totals => true,
@@ -756,6 +781,6 @@ fn sharedSettings(window: *Window, context: *ui.Frame, list_index: usize, compti
     }
     if (rows.has_excluded_weapons) {
         try window.bind.text(context, tracker, "damage_alert_excluded_weapons", "Exclude Weapons", "e.g. Smartbomb, Warp Scrambler");
-        try window.widgets.hintText(context, .str(key ++ ":weapons"), "Weapon names to ignore, separated by commas. Stops only the Taking Damage alert; the damage still counts.");
+        try window.widgets.hintText(context, .str(key ++ ":weapons"), "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.");
     }
 }

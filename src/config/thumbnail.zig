@@ -1,4 +1,5 @@
 //! Thumbnail appearance, per-state visuals included.
+const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
@@ -9,9 +10,10 @@ const color_mod = @import("../util/color.zig");
 const BORDER_WIDTH = .{ 1, 50 };
 /// How much of the border colour a blank_dims_border fill keeps over black.
 const BLANK_BORDER_PERCENT = 25;
-const TEXT_BG_COLOR = 0xE6000000;
+const TEXT_BG_COLOR = 0xCC000000;
+const TEXT_INSET = 5;
 
-/// Where a text sits until it's moved, which differs from text to text.
+/// Where a text sits until it's moved, which differs from text to text; TextStyle adds the edge inset.
 pub const TextPlacement = struct {
     position: types.TextPosition,
     offset_x: i32 = 0,
@@ -206,7 +208,7 @@ pub const Thumbnail = struct {
     show_live_preview: bool = true,
     blank_thumbnail_color: u32 = 0xFF000000,
     /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
-    blank_dims_border: bool = false,
+    blank_dims_border: bool = true,
 
     show_border_when_focused: bool = true,
     border_width: u8 = 2,
@@ -217,6 +219,11 @@ pub const Thumbnail = struct {
     inactive_border_width: u8 = 2,
     inactive_border_color: u32 = 0xFF606060,
     inactive_border_style: types.BorderStyle = .solid,
+    /// Replaces the inactive border under the cursor, and the focused one while that's off; never a drag's, or an alert's own colour or flash.
+    show_border_when_hovered: bool = false,
+    hover_border_width: u8 = 2,
+    hover_border_color: u32 = 0xFFFFFFFF,
+    hover_border_style: types.BorderStyle = .solid,
     /// Every overlay text's master switch.
     show_text: bool = true,
     use_unique_character_border_colors: bool = false,
@@ -271,6 +278,7 @@ pub const Thumbnail = struct {
         .height = HEIGHT,
         .border_width = BORDER_WIDTH,
         .inactive_border_width = BORDER_WIDTH,
+        .hover_border_width = BORDER_WIDTH,
         .thumbnail_opacity = ranges_mod.OPACITY,
         .hide_debounce_ms = .{ 0, 5000 },
     };
@@ -284,10 +292,11 @@ pub const Thumbnail = struct {
 
 /// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.
 pub fn TextStyle(comptime placement: TextPlacement) type {
+    const default_placement = inset(placement);
     return struct {
-        position: types.TextPosition = placement.position,
-        offset_x: i32 = placement.offset_x,
-        offset_y: i32 = placement.offset_y,
+        position: types.TextPosition = default_placement.position,
+        offset_x: i32 = default_placement.offset_x,
+        offset_y: i32 = default_placement.offset_y,
         font_name: []const u8 = types.DEFAULT_FONT,
         font_size: i32 = types.DEFAULT_FONT_SIZE,
         font_weight: types.FontWeight = .regular,
@@ -328,4 +337,50 @@ pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) t
 
         pub const Wire = wire.Wire(Self);
     };
+}
+
+/// Moves placement off the edges its position touches, keeping its own offset on top.
+fn inset(placement: TextPlacement) TextPlacement {
+    const delta_x: i32 = switch (placement.position) {
+        .top_left, .left_center, .bottom_left => TEXT_INSET,
+        .top_center, .center, .bottom_center => 0,
+        .top_right, .right_center, .bottom_right => -TEXT_INSET,
+    };
+    const delta_y: i32 = switch (placement.position) {
+        .top_left, .top_center, .top_right => TEXT_INSET,
+        .left_center, .center, .right_center => 0,
+        .bottom_left, .bottom_center, .bottom_right => -TEXT_INSET,
+    };
+    return .{
+        .position = placement.position,
+        .offset_x = placement.offset_x + delta_x,
+        .offset_y = placement.offset_y + delta_y,
+    };
+}
+
+const testing = std.testing;
+
+test "a text's default placement is moved off the edges its position touches" {
+    try testing.expectEqual(TextPlacement{ .position = .top_left, .offset_x = TEXT_INSET, .offset_y = TEXT_INSET }, inset(.{ .position = .top_left }));
+    try testing.expectEqual(TextPlacement{ .position = .bottom_right, .offset_x = -TEXT_INSET, .offset_y = -TEXT_INSET }, inset(.{ .position = .bottom_right }));
+    try testing.expectEqual(TextPlacement{ .position = .center }, inset(.{ .position = .center }));
+}
+
+test "a text's own offset stays on top of the inset" {
+    try testing.expectEqual(TextPlacement{ .position = .right_center, .offset_x = -TEXT_INSET, .offset_y = 24 }, inset(.{ .position = .right_center, .offset_y = 24 }));
+}
+
+test "a blank thumbnail takes its set colour unless it dims the border colour" {
+    var thumbnail: Thumbnail = .{ .blank_thumbnail_color = 0xFF123456, .blank_dims_border = false };
+    try testing.expectEqual(0xFF123456, thumbnail.blankFill(0xFFFFFFFF));
+    thumbnail.blank_dims_border = true;
+    try testing.expectEqual(0xFF3F3F3F, thumbnail.blankFill(0xFFFFFFFF));
+}
+
+test "every thumbnail section's defaults sit inside its ranges" {
+    inline for (.{ Thumbnail, StateVisual, CharacterNameText, SystemNameText, QuickGroupBadgeText, SessionTimerText, AlertText, CombatText, MiningText, BountyText, ResourcesText, PingText }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
 }

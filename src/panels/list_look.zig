@@ -156,6 +156,10 @@ pub const Line = struct {
     row_count: usize,
     /// A system's heading over those rows, rather than the rows themselves.
     is_heading: bool = false,
+
+    pub fn height(self: Line) i32 {
+        return self.bottom - self.top;
+    }
 };
 
 pub const LineSettings = struct {
@@ -221,36 +225,27 @@ pub fn pillBorder(alert_color: u32) u32 {
     return color.mix(alert_color, PANEL, PILL_BORDER_PERCENT);
 }
 
-/// Positions into `names` grouped by system: biggest group first, ties by first seen, rows with none last; each keeps its order.
+/// Positions into `names` grouped by system, systems by first row and rows with none last; not by size, so a jump reorders nothing else.
 pub fn systemGroupOrder(allocator: std.mem.Allocator, names: []const []const u8) ![]usize {
-    const Group = struct {
-        name: []const u8,
-        count: usize,
-        first_index: usize,
-
-        fn before(_: void, first: @This(), second: @This()) bool {
-            if ((first.name.len == 0) != (second.name.len == 0)) return second.name.len == 0;
-            if (first.count != second.count) return first.count > second.count;
-            return first.first_index < second.first_index;
+    var systems: std.ArrayList([]const u8) = .empty;
+    defer systems.deinit(allocator);
+    var has_unknown = false;
+    for (names) |name| {
+        if (name.len == 0) {
+            has_unknown = true;
+            continue;
         }
-    };
-    var groups: std.ArrayList(Group) = .empty;
-    defer groups.deinit(allocator);
-    for (names, 0..) |name, index| {
-        for (groups.items) |*group| {
-            if (std.mem.eql(u8, group.name, name)) {
-                group.count += 1;
-                break;
-            }
-        } else try groups.append(allocator, .{ .name = name, .count = 1, .first_index = index });
+        for (systems.items) |system| {
+            if (std.mem.eql(u8, system, name)) break;
+        } else try systems.append(allocator, name);
     }
-    std.sort.insertion(Group, groups.items, {}, Group.before);
+    if (has_unknown) try systems.append(allocator, "");
 
     const order = try allocator.alloc(usize, names.len);
     var next: usize = 0;
-    for (groups.items) |group| {
+    for (systems.items) |system| {
         for (names, 0..) |name, index| {
-            if (!std.mem.eql(u8, name, group.name)) continue;
+            if (!std.mem.eql(u8, name, system)) continue;
             order[next] = index;
             next += 1;
         }
@@ -518,11 +513,11 @@ test "totalReadings sums the rows showing each stat, in the overlay's period" {
     try testing.expectEqual(TEST_MINING.m3_rate_unit, readings[1].unit);
 }
 
-test "systemGroupOrder puts the biggest system first and clients without one last" {
+test "systemGroupOrder orders systems by their first client, not their size, and clients without one last" {
     const names = [_][]const u8{ "Jita", "", "Dodixie", "Dodixie", "Jita", "Dodixie", "Amarr" };
     const order = try systemGroupOrder(testing.allocator, &names);
     defer testing.allocator.free(order);
-    try testing.expectEqualSlices(usize, &.{ 2, 3, 5, 0, 4, 6, 1 }, order);
+    try testing.expectEqualSlices(usize, &.{ 0, 4, 2, 3, 5, 6, 1 }, order);
 }
 
 test "alphabetical order goes by display name in natural order, then character name" {

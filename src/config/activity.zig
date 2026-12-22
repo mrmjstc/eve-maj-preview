@@ -1,4 +1,5 @@
 //! What the activity trackers measure and how often, and the travel left-behind check.
+const std = @import("std");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
@@ -9,18 +10,22 @@ pub const OUTGOING_COLOR: u32 = 0xFF68CA6B;
 pub const MINING_COLOR: u32 = 0xFF7E98E7;
 pub const BOUNTY_COLOR: u32 = 0xFFE1C747;
 
-/// The tracker runs while the thumbnails or the client list show its rates; see Config.tracksCombat.
+/// The tracker runs while its DPS is shown or the Taking Damage, Attacked by Player or Stopped Shooting alert is on; see Config.tracksCombat.
 pub const Combat = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
-    /// Comma-separated, case-insensitive weapon-name substrings whose hits count toward DPS but don't trigger the Taking Damage alert.
+    /// Comma-separated, case-insensitive weapon-name substrings whose hits count toward DPS but don't trigger the Taking Damage or Attacked by Player alert.
     damage_alert_excluded_weapons: []const u8 = "",
+    /// Long enough for most launchers to reload, cycle and land their next missile.
+    stopped_alert_window_seconds: u32 = 45,
 
     pub const ranges = .{
         .window_seconds = .{ 5, 600 },
         .update_interval_ms = UPDATE_INTERVAL_MS,
+        // Well above the slowest artillery's cycle, or each volley would look like a stop.
+        .stopped_alert_window_seconds = .{ 30, 3600 },
     };
-    pub const zero_means_default = .{"window_seconds"};
+    pub const zero_means_default = .{ "window_seconds", "stopped_alert_window_seconds" };
 
     pub fn validate(self: *Combat) void {
         ranges_mod.clamp(Combat, self);
@@ -149,3 +154,13 @@ pub const Travel = struct {
         ranges_mod.clamp(Travel, self);
     }
 };
+
+const testing = std.testing;
+
+test "every activity section's defaults sit inside its ranges" {
+    inline for (.{ Combat, Mining, Bounty, Resources, Ping, Travel }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}

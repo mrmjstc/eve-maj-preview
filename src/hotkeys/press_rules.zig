@@ -1,7 +1,9 @@
 //! Which presses the low-level hooks pass on as hotkeys and which they swallow; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const vk = @import("../platform/virtual_keys.zig");
+const window_id = @import("../platform/window_id.zig");
+
+const WindowId = window_id.WindowId;
 
 /// Far more clients and window-filter matches than anyone runs.
 const MAX_FOCUS_WINDOWS = 128;
@@ -12,13 +14,13 @@ pub const FocusFilter = struct {
     /// Matches anywhere, so the suspend hotkey still resumes outside EVE.
     exempt_id: ?c_int = null,
     /// Every tracked window, window-filter matches included, as HotkeyManager.foregroundEveWindow counts them.
-    windows: [MAX_FOCUS_WINDOWS]win32.HWND = undefined,
+    windows: [MAX_FOCUS_WINDOWS]WindowId = undefined,
     window_count: usize = 0,
 
-    /// False once full, leaving `hwnd` out.
-    pub fn add(self: *FocusFilter, hwnd: win32.HWND) bool {
+    /// False once full, leaving `window` out.
+    pub fn add(self: *FocusFilter, window: WindowId) bool {
         if (self.window_count == self.windows.len) return false;
-        self.windows[self.window_count] = hwnd;
+        self.windows[self.window_count] = window;
         self.window_count += 1;
         return true;
     }
@@ -26,16 +28,16 @@ pub const FocusFilter = struct {
     pub fn eql(self: *const FocusFilter, other: *const FocusFilter) bool {
         return self.is_required == other.is_required and
             std.meta.eql(self.exempt_id, other.exempt_id) and
-            std.mem.eql(win32.HWND, self.windows[0..self.window_count], other.windows[0..other.window_count]);
+            std.mem.eql(WindowId, self.windows[0..self.window_count], other.windows[0..other.window_count]);
     }
 
-    pub fn allows(self: *const FocusFilter, id: c_int, foreground: ?win32.HWND) bool {
+    pub fn allows(self: *const FocusFilter, id: c_int, foreground: ?WindowId) bool {
         if (!self.is_required) return true;
         if (self.exempt_id) |exempt_id| {
             if (id == exempt_id) return true;
         }
         const window = foreground orelse return false;
-        return std.mem.findScalar(win32.HWND, self.windows[0..self.window_count], window) != null;
+        return std.mem.findScalar(WindowId, self.windows[0..self.window_count], window) != null;
     }
 };
 
@@ -129,10 +131,6 @@ fn bindingMap(entries: []const struct { u32, c_int }) !std.AutoHashMapUnmanaged(
     return map;
 }
 
-fn fakeHwnd(value: usize) win32.HWND {
-    return @ptrFromInt(value);
-}
-
 fn keyPress(vk_code: u8, timestamp_ms: u32) KeyEvent {
     return .{ .vk_code = vk_code, .is_key_up = false, .is_extended = false, .timestamp_ms = timestamp_ms };
 }
@@ -161,40 +159,40 @@ test "a modified binding never fires for its bare key" {
 test "the focus filter lets everything through unless EVE focus is required" {
     const filter: FocusFilter = .{};
     try testing.expect(filter.allows(7, null));
-    try testing.expect(filter.allows(7, fakeHwnd(99)));
+    try testing.expect(filter.allows(7, WindowId.fromInt(99)));
 }
 
 test "with EVE focus required, only a tracked foreground window passes" {
     var filter: FocusFilter = .{ .is_required = true };
-    try testing.expect(filter.add(fakeHwnd(10)));
-    try testing.expect(filter.allows(7, fakeHwnd(10)));
-    try testing.expect(!filter.allows(7, fakeHwnd(11)));
+    try testing.expect(filter.add(WindowId.fromInt(10)));
+    try testing.expect(filter.allows(7, WindowId.fromInt(10)));
+    try testing.expect(!filter.allows(7, WindowId.fromInt(11)));
     try testing.expect(!filter.allows(7, null));
 }
 
 test "the exempt hotkey passes outside EVE, so suspend can still resume" {
     const filter: FocusFilter = .{ .is_required = true, .exempt_id = SUSPEND_ID };
-    try testing.expect(filter.allows(SUSPEND_ID, fakeHwnd(11)));
+    try testing.expect(filter.allows(SUSPEND_ID, WindowId.fromInt(11)));
     try testing.expect(filter.allows(SUSPEND_ID, null));
-    try testing.expect(!filter.allows(7, fakeHwnd(11)));
+    try testing.expect(!filter.allows(7, WindowId.fromInt(11)));
 }
 
 test "the focus filter refuses windows past its capacity" {
     var filter: FocusFilter = .{};
-    for (0..MAX_FOCUS_WINDOWS) |i| try testing.expect(filter.add(fakeHwnd(i + 1)));
-    try testing.expect(!filter.add(fakeHwnd(MAX_FOCUS_WINDOWS + 1)));
+    for (0..MAX_FOCUS_WINDOWS) |i| try testing.expect(filter.add(WindowId.fromInt(i + 1)));
+    try testing.expect(!filter.add(WindowId.fromInt(MAX_FOCUS_WINDOWS + 1)));
 }
 
 test "focus filters compare by setting and tracked windows only" {
     var first: FocusFilter = .{ .is_required = true };
     var second: FocusFilter = .{ .is_required = true };
-    _ = first.add(fakeHwnd(10));
-    _ = second.add(fakeHwnd(10));
+    _ = first.add(WindowId.fromInt(10));
+    _ = second.add(WindowId.fromInt(10));
     try testing.expect(first.eql(&second));
-    _ = second.add(fakeHwnd(11));
+    _ = second.add(WindowId.fromInt(11));
     try testing.expect(!first.eql(&second));
     second = .{ .is_required = true, .exempt_id = SUSPEND_ID };
-    _ = second.add(fakeHwnd(10));
+    _ = second.add(WindowId.fromInt(10));
     try testing.expect(!first.eql(&second));
 }
 

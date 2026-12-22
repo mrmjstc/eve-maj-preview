@@ -11,11 +11,13 @@ $script:DistDir = Join-Path $script:Root "dist"
 $script:PackageItems = @(
     @{ Name = "eve-maj-preview.exe"; Source = "zig-out\bin" },
     @{ Name = "CascadiaCode-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
+    @{ Name = "FreeType-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "Geist-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "knots-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "eve-maj-preview-LICENSE.txt"; Source = "licenses"; Dest = "licenses" },
     @{ Name = "sounds"; Source = "." },
-    @{ Name = "README.md"; Source = "." }
+    @{ Name = "README.md"; Source = "." },
+    @{ Name = "PRIVACY.md"; Source = "." }
 )
 
 function Get-RepoRoot { return $script:Root }
@@ -76,7 +78,7 @@ function Invoke-ReleaseBuild([string]$Version) {
 function New-PortableZip([string]$Version) {
     $packageName = "eve-maj-preview-v$Version"
     $stagingDir = Join-Path $script:DistDir $packageName
-    $zipPath = Join-Path $script:DistDir "$packageName-portable.zip"
+    $zipPath = Join-Path $script:DistDir "$packageName-windows-x64-portable.zip"
     Write-Host "Packaging EVE-Maj Preview v$Version..." -ForegroundColor Green
 
     # Start clean so stale files never end up in the archive.
@@ -115,7 +117,7 @@ function New-Installer([string]$Version, [switch]$Required) {
     }
     Write-Host "Building installer with Inno Setup..." -ForegroundColor Cyan
     Invoke-Checked "Inno Setup" { & $compiler "/Q" "/DMyAppVersion=$Version" (Join-Path $script:Root "installer\eve-maj-preview.iss") }
-    return Join-Path $script:DistDir "eve-maj-preview-v$Version-setup.exe"
+    return Join-Path $script:DistDir "eve-maj-preview-v$Version-windows-x64-setup.exe"
 }
 
 # SHA256SUMS.txt beside the assets, in sha256sum's format; its path.

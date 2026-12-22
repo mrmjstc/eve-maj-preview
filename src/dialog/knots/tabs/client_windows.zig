@@ -1,6 +1,7 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the Windows taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const taskbar_list = @import("../../../platform/taskbar_list.zig");
 const positions = @import("../positions.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -39,7 +40,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try animation(window, context);
     try autoMinimize(window, context);
     try windowPosition(window, context);
-    try taskbar(window, context);
+    if (taskbar_list.IS_SUPPORTED) try taskbar(window, context);
     try focusProtection(window, context);
     if (!window.session.global().get("advanced_mode")) return;
     try scanning(window, context);
@@ -98,6 +99,8 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     try window.widgets.hintText(context, .src(@src()), "Also moves clients already logged in when the app starts.");
     try window.bind.toggle(context, window.session.global(), "move_on_profile_switch", "Restore Saved Position on Profile Reload");
     try window.widgets.hintText(context, .src(@src()), "Moves clients to the new profile's saved positions when you switch profile; applies to every profile.");
+    try window.bind.toggle(context, ref, "restores_size", "Restore Window Size");
+    try window.widgets.hintText(context, .src(@src()), "Each move also gives the window the size it had when its position was saved.");
     try window.bind.number(context, ref, "verify_count", "Recheck Count", .{ .unit = "times", .singular_unit = "time" });
     try window.widgets.hintText(context, .src(@src()), "How many times to check again; 0 turns this off.");
     const rechecks = try window.widgets.openGroup(context, .src(@src()), ref.get("verify_count") > 0);
@@ -135,7 +138,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
 
 /// `saved_count` out of the profile's characters, e.g. "4 of 30 characters".
 fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
-    const total = window.session.profile().ptr.characters.items.len;
+    const total = window.session.profile().target.characters.items.len;
     const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
     const shown = try lang.format(context.arena(), format, .{ .saved = saved_count, .total = total });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
@@ -143,7 +146,7 @@ fn savedCount(window: *Window, context: *ui.Frame, saved_count: usize) !void {
 
 fn savedPositionCount(window: *Window) usize {
     var count: usize = 0;
-    for (window.session.profile().ptr.characters.items) |character| count += @intFromBool(character.window_position != null);
+    for (window.session.profile().target.characters.items) |character| count += @intFromBool(character.window_position != null);
     return count;
 }
 

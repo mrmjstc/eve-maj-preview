@@ -180,7 +180,7 @@ pub const LogFile = struct {
             var buffer: [READ_CHUNK_SIZE]u8 = undefined;
             const bytes_read = try file.readPositionalAll(io, &buffer, self.position);
             // A chatlog read can stop mid-character while EVE is writing; the rest is read next time.
-            const usable = if (self.is_chatlog) utf16.completeLen(buffer[0..bytes_read]) else bytes_read;
+            const usable = if (self.is_chatlog) utf16.completeLength(buffer[0..bytes_read]) else bytes_read;
             if (usable == 0) break;
 
             var data = buffer[0..usable];

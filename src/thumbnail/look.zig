@@ -1,6 +1,7 @@
 //! What a thumbnail's overlay shows (RenderSettings, compared to skip redundant redraws), decided from the thumbnail and the profile; no drawing.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
@@ -12,7 +13,7 @@ const stats_mod = @import("../activity/stats.zig");
 const ActivityStats = stats_mod.ActivityStats;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
-const scalePixels = win32.scalePixels;
+const scalePixels = geometry.scalePixels;
 
 const OVERLAY_ALPHA = 255;
 /// Custom text can split a notification over lines (see notifications/template.zig).
@@ -147,6 +148,7 @@ pub const Subject = struct {
     state: config_mod.ThumbnailState,
     is_shown: bool,
     is_focused: bool,
+    is_hovered: bool,
     marks: Marks,
     /// The character's own hide_thumbnail.
     is_hidden_for_character: bool,
@@ -174,7 +176,7 @@ pub const Subject = struct {
     /// Already at the window's DPI.
     overlay_height: c_int,
     dpi_scale: f32,
-    now: win32.Ticks,
+    now: clock.Ticks,
 };
 
 const Border = struct { is_shown: bool, width: u8, color: u32, style: BorderStyle };
@@ -188,7 +190,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     // A hidden thumbnail shows no border or text either.
     const hides_all = !is_shown or subject.is_hidden_for_character or is_active_hidden;
     const show_text = !hides_all and thumbnail_config.show_text;
-    const forces_opaque_backgrounds = thumbnail_config.apply_opacity_to_overlay_texts;
+    const forces_opaque_backgrounds = forcesOpaqueBackgrounds(thumbnail_config, subject.opacity);
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
     const stats = subject.stats;
@@ -205,8 +207,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .connection_color = thumbnail_config.system_name_text.color,
         .connection_map_width = scalePixels(thumbnail_config.system_name_text.connection_map_width, dpi_scale),
         .connection_map_height = scalePixels(thumbnail_config.system_name_text.connection_map_height, dpi_scale),
-        // Unique character colours win over the state's text colour.
-        .character_name_style = resolveStyle(&thumbnail_config.character_name_text.style, subject.character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color, state_config, forces_opaque_backgrounds, dpi_scale),
+        .character_name_style = characterNameStyle(thumbnail_config, subject.state, subject.character_color, subject.opacity, dpi_scale),
         .system_name_style = resolveStyle(&thumbnail_config.system_name_text.style, subject.system_color, state_config, forces_opaque_backgrounds, dpi_scale),
         .notifications_bg_color = resolveTextBgColor(state_config, thumbnail_config.alert_text.style.bg_color, forces_opaque_backgrounds),
         .combat_incoming_bg_color = resolveTextBgColor(state_config, config.thumbnail.combat_text.incoming.style.bg_color, forces_opaque_backgrounds),
@@ -268,6 +269,14 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         settings.notification_revision = subject.notifications.revision;
     }
     return settings;
+}
+
+/// Also for labels drawn outside a thumbnail, such as the drag's ghost outlines.
+pub fn characterNameStyle(thumbnail_config: *const config_mod.Thumbnail, state: config_mod.ThumbnailState, character_color: ?u32, opacity: u8, dpi_scale: f32) TextStyle {
+    const state_config = thumbnail_config.stateVisual(state);
+    // Unique character colours win over the state's text colour.
+    const text_color = character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color;
+    return resolveStyle(&thumbnail_config.character_name_text.style, text_color, state_config, forcesOpaqueBackgrounds(thumbnail_config, opacity), dpi_scale);
 }
 
 pub fn renderSettingsEqual(first: RenderSettings, second: RenderSettings) bool {
@@ -341,13 +350,18 @@ fn resolveStyle(style: anytype, color: u32, state_config: config_mod.StateVisual
     };
 }
 
+/// Only below full opacity, so at 100% the backgrounds keep their own alpha.
+fn forcesOpaqueBackgrounds(thumbnail_config: *const config_mod.Thumbnail, opacity: u8) bool {
+    return thumbnail_config.apply_opacity_to_overlay_texts and opacity < 255;
+}
+
 /// Forced opaque when the window's Opacity applies, so the two alphas don't compound.
 fn resolveTextBgColor(state_config: config_mod.StateVisual, base_color: u32, is_forced_opaque: bool) u32 {
     const resolved = state_config.text_bg_color orelse base_color;
     return if (is_forced_opaque) color_mod.withAlpha(resolved, 255) else resolved;
 }
 
-/// Lowest first: Active/Inactive base, state override, newest alert's type, then the character's colours.
+/// The hover border unless outranked; else, lowest first: Active/Inactive base, state override, newest alert's type, the character's colours.
 fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, state_config: config_mod.StateVisual, hides_all: bool) Border {
     const thumbnail_config = &config.thumbnail;
     const state = subject.state;
@@ -359,20 +373,40 @@ fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, stat
 
     // With suppress_when_focused, a focused character's alert borders as Active.
     const is_suppressed = if (newest) |notification| notification.suppresses_when_focused and is_focused else false;
+
+    // Click-through thumbnails can't be clicked, so they show no hover.
+    const shows_hover = subject.is_hovered and thumbnail_config.show_border_when_hovered and !config.interaction.click_through;
+    const shows_focused_border = is_focused and (state_config.show_border orelse thumbnail_config.show_border_when_focused);
+    const is_hover_outranked = switch (state) {
+        .active => shows_focused_border,
+        .inactive, .minimized => false,
+        .alert => shows_focused_border or (if (newest) |notification| !is_suppressed and hasOwnBorder(notification, subject.now) else false),
+        .dragging => true,
+    };
+    if (shows_hover and !is_hover_outranked) return .{
+        .is_shown = !hides_all,
+        .width = thumbnail_config.hover_border_width,
+        .color = (if (subject.border_colors) |character_colors| character_colors.hover_border_color else null) orelse thumbnail_config.hover_border_color,
+        .style = thumbnail_config.hover_border_style,
+    };
     // A focused character keeps its active border through an alert without one, but flashes with one.
     const notification_hides = if (newest) |notification| (!is_focused and !notification.shows_border) or (!is_suppressed and notification.isFlashOff(subject.now)) else false;
     const is_shown = !hides_all and !notification_hides and (state_config.show_border orelse (if (uses_focused_look) thumbnail_config.show_border_when_focused else thumbnail_config.show_border_when_inactive));
 
     var color = state_config.border_color orelse (if (uses_focused_look) config.focusedBorderColor() else thumbnail_config.inactive_border_color);
+    var has_alert_color = false;
     if (newest) |notification| {
         if (!is_suppressed) {
-            if (notification.border_color_override) |override| color = override;
+            if (notification.border_color_override) |override| {
+                color = override;
+                has_alert_color = true;
+            }
         }
     }
     if (subject.border_colors) |character_colors| {
         const override = switch (state) {
             .active => character_colors.active_border_color,
-            .alert => if (is_suppressed) character_colors.active_border_color else null,
+            .alert => if (has_alert_color) null else character_colors.active_border_color,
             .inactive, .minimized => character_colors.inactive_border_color,
             .dragging => null,
         };
@@ -385,6 +419,11 @@ fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, stat
         .color = color,
         .style = state_config.border_style orelse (if (uses_focused_look) thumbnail_config.border_style else thumbnail_config.inactive_border_style),
     };
+}
+
+/// Its own colour, or a flash still running; without either, its border is the focused one.
+fn hasOwnBorder(notification: stack.ActiveNotification, now: clock.Ticks) bool {
+    return notification.shows_border and (notification.border_color_override != null or notification.isFlashing(now));
 }
 
 /// Newest first; each entry filters and colours itself.
@@ -414,10 +453,10 @@ const testing = std.testing;
 const NO_STATS: ActivityStats = .{};
 const NO_CONNECTIONS: connections_mod.Connections = .{};
 const NO_NOTIFICATIONS: stack.NotificationStack = .{};
-const TEST_START: win32.Ticks = .{ .ms = 1000 };
+const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
 fn testConfig() !config_mod.Config {
-    return config_mod.Config.getDefaultsWithProfile(testing.allocator, "Test");
+    return config_mod.Config.defaultsWithProfile(testing.allocator, "Test");
 }
 
 // Shown, at 96 DPI, focused only when Active, with nothing to report.
@@ -426,6 +465,7 @@ fn testSubject(state: config_mod.ThumbnailState) Subject {
         .state = state,
         .is_shown = true,
         .is_focused = state == .active,
+        .is_hovered = false,
         .marks = .{},
         .is_hidden_for_character = false,
         .display_name = "Pilot",
@@ -520,6 +560,30 @@ test "a focused character's suppressed alert keeps its active border colour" {
     try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
 }
 
+test "an alert without a border colour keeps the character's focused colour" {
+    var config = try testConfig();
+    defer config.deinit();
+    const notifications = testStack(testEntry("Fleet invite"));
+    var subject = testSubject(.alert);
+    subject.is_focused = true;
+    subject.notifications = &notifications;
+    subject.border_colors = .{ .active_border_color = 0xFF00FF00 };
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+}
+
+test "an alert's own border colour wins over the character's" {
+    var config = try testConfig();
+    defer config.deinit();
+    var entry = testEntry("Fleet invite");
+    entry.border_color_override = 0xFFFF0000;
+    const notifications = testStack(entry);
+    var subject = testSubject(.alert);
+    subject.is_focused = true;
+    subject.notifications = &notifications;
+    subject.border_colors = .{ .active_border_color = 0xFF00FF00 };
+    try testing.expectEqual(0xFFFF0000, renderSettings(&config, &subject).border_color);
+}
+
 test "the character's inactive border colour applies to a minimized thumbnail" {
     var config = try testConfig();
     defer config.deinit();
@@ -529,6 +593,124 @@ test "the character's inactive border colour applies to a minimized thumbnail" {
     const settings = renderSettings(&config, &subject);
     try testing.expect(settings.show_border);
     try testing.expectEqual(0xFF0000FF, settings.border_color);
+}
+
+test "a hovered thumbnail takes the hover border over the inactive and character colours" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    config.thumbnail.hover_border_width = 5;
+    var subject = testSubject(.inactive);
+    subject.border_colors = .{ .inactive_border_color = 0xFF00FF00 };
+    subject.is_hovered = true;
+    const settings = renderSettings(&config, &subject);
+    try testing.expect(settings.show_border);
+    try testing.expectEqual(0xFF123456, settings.border_color);
+    try testing.expectEqual(5, settings.border_width);
+    config.thumbnail.show_border_when_hovered = false;
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+}
+
+test "a hovered thumbnail takes the character's own hover border colour" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    var subject = testSubject(.inactive);
+    subject.border_colors = .{ .hover_border_color = 0xFF00FF00 };
+    subject.is_hovered = true;
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+    subject.is_hovered = false;
+    try testing.expectEqual(config.thumbnail.inactive_border_color, renderSettings(&config, &subject).border_color);
+}
+
+test "a hovered focused thumbnail keeps the focused border unless that's off" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    var subject = testSubject(.active);
+    subject.is_hovered = true;
+    try testing.expectEqual(config.focusedBorderColor(), renderSettings(&config, &subject).border_color);
+    config.thumbnail.show_border_when_focused = false;
+    const settings = renderSettings(&config, &subject);
+    try testing.expect(settings.show_border);
+    try testing.expectEqual(0xFF123456, settings.border_color);
+}
+
+test "a hovered thumbnail shows the hover border even with inactive borders off" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    var subject = testSubject(.inactive);
+    subject.is_hovered = true;
+    const settings = renderSettings(&config, &subject);
+    try testing.expect(settings.show_border);
+    try testing.expectEqual(config.thumbnail.hover_border_color, settings.border_color);
+}
+
+test "a click-through thumbnail shows no hover border" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.interaction.click_through = true;
+    var subject = testSubject(.inactive);
+    subject.is_hovered = true;
+    try testing.expect(!renderSettings(&config, &subject).show_border);
+}
+
+test "a dragged thumbnail keeps the dragging border while hovered" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    var subject = testSubject(.dragging);
+    subject.is_hovered = true;
+    try testing.expect(renderSettings(&config, &subject).border_color != 0xFF123456);
+}
+
+test "a hovered thumbnail's alert without a border of its own shows the hover border" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    const notifications = testStack(testEntry("Fleet invite"));
+    var subject = testSubject(.alert);
+    subject.is_focused = false;
+    subject.notifications = &notifications;
+    subject.is_hovered = true;
+    try testing.expectEqual(0xFF123456, renderSettings(&config, &subject).border_color);
+    subject.is_focused = true;
+    try testing.expectEqual(config.focusedBorderColor(), renderSettings(&config, &subject).border_color);
+}
+
+test "a hovered thumbnail's flashing alert keeps flashing" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    config.thumbnail.hover_border_color = 0xFF123456;
+    var entry = testEntry("Fleet invite");
+    entry.flashes_border = true;
+    const notifications = testStack(entry);
+    var subject = testSubject(.alert);
+    subject.is_focused = false;
+    subject.notifications = &notifications;
+    subject.is_hovered = true;
+    try testing.expect(renderSettings(&config, &subject).border_color != 0xFF123456);
+}
+
+test "a hovered thumbnail's alert keeps its alert border" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.show_border_when_hovered = true;
+    var entry = testEntry("Fleet invite");
+    entry.border_color_override = 0xFFFF0000;
+    const notifications = testStack(entry);
+    var subject = testSubject(.alert);
+    subject.notifications = &notifications;
+    subject.is_hovered = true;
+    try testing.expectEqual(0xFFFF0000, renderSettings(&config, &subject).border_color);
 }
 
 test "a flashing alert hides the border in its off phase, on the focused character too" {
@@ -609,6 +791,15 @@ test "opacity on texts makes their backgrounds opaque and moves the alpha to the
     const unapplied = renderSettings(&config, &subject);
     try testing.expectEqual(0xE6000000, unapplied.character_name_style.bg_color);
     try testing.expectEqual(255, unapplied.overlay_alpha);
+}
+
+test "opacity on texts leaves their backgrounds alone at full opacity" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.thumbnail.character_name_text.style.bg_color = 0xE6000000;
+    config.thumbnail.apply_opacity_to_overlay_texts = true;
+    const subject = testSubject(.inactive);
+    try testing.expectEqual(0xE6000000, renderSettings(&config, &subject).character_name_style.bg_color);
 }
 
 test "the system name shows only once one is known" {

@@ -1,14 +1,17 @@
-//! The configuration window's sidebar tabs and the categories heading them.
+//! The configuration window's sidebar tabs, the categories heading them and the Simple | Standard modes picking them.
 const std = @import("std");
 const glyphs = @import("glyphs.zig");
 
+/// Simple first, as the mode controls read them.
+pub const MODE_LABELS = [_][]const u8{ "Simple", "Standard" };
+
 /// A heading in the sidebar over the tabs that belong to it.
 pub const Category = enum {
+    app,
     clients,
     display,
     input,
     alerts,
-    app,
 
     pub fn label(self: Category) []const u8 {
         return switch (self) {
@@ -23,6 +26,9 @@ pub const Category = enum {
 
 /// In sidebar order, each category's tabs together.
 pub const Tab = enum {
+    overview,
+    general,
+    about,
     characters,
     client_windows,
     performance,
@@ -37,11 +43,10 @@ pub const Tab = enum {
     event_alerts,
     chat_alerts,
     notification_history,
-    general,
-    about,
 
     pub fn label(self: Tab) []const u8 {
         return switch (self) {
+            .overview => "Overview",
             .characters => "Characters",
             .hotkey_groups => "Hotkey Groups",
             .client_windows => "Client Windows",
@@ -67,12 +72,13 @@ pub const Tab = enum {
             .appearance, .placement, .mining, .map_panel => .display,
             .hotkeys, .hotkey_groups, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
-            .about, .general => .app,
+            .overview, .general, .about => .app,
         };
     }
 
     pub fn glyph(self: Tab) glyphs.Glyph {
         return switch (self) {
+            .overview => .layers,
             .characters => .person,
             .hotkey_groups => .split_square,
             .client_windows => .open_window,
@@ -95,7 +101,15 @@ pub const Tab = enum {
     pub fn isAdvanced(self: Tab) bool {
         return switch (self) {
             .mining => true,
-            .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about => false,
+            .overview, .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about => false,
+        };
+    }
+
+    /// Offered in Simple Mode too.
+    pub fn isSimple(self: Tab) bool {
+        return switch (self) {
+            .overview, .general, .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
+            .client_windows, .performance, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
         };
     }
 
@@ -103,7 +117,7 @@ pub const Tab = enum {
     pub fn fills(self: Tab) bool {
         return switch (self) {
             .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about => false,
+            .overview, .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about => false,
         };
     }
 

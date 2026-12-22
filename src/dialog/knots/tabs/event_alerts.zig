@@ -56,18 +56,18 @@ pub const Kept = struct {
     last_text_field: std.EnumArray(notification.Kind, TextField) = .initFill(.custom_text),
 };
 
-/// A notification type's own settings, by its index in notification.Kind.
-pub fn typeRef(window: *Window, index: usize) TypeRef {
-    const configs = &window.session.profile().ptr.notifications.type_configs;
-    return .{ .session = window.session, .doc = .profile, .ptr = &configs.map.values[index], .layout = .none, .index = index };
+/// A notification type's own settings; its `index`, for keys and the sound picker, is the type's tag.
+pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
+    const configs = &window.session.profile().target.notifications.type_configs;
+    return .{ .session = window.session, .doc = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const is_enabled = window.session.profile().ptr.notifications.enabled;
+    const is_enabled = window.session.profile().target.notifications.enabled;
     if (!is_enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
-    } else if (!window.session.global().ptr.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .log_monitoring);
+    } else if (!window.session.global().target.chatlog.enabled) {
+        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
     }
     const section = try window.widgets.openSection(context, "Game Events", "How each game event alerts you. Pick an event on the left to edit it.", &style.card_columns);
     const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
@@ -134,7 +134,7 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
     const response = try widgets.openRosterRow(context, row);
     const shown = typeShortLabel(notification_type);
     try context.ui().setAccessibilityName(response.id, shown);
-    const ref = typeRef(window, index);
+    const ref = typeRef(window, notification_type);
     try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (ref.get("enabled")) &style.event_dot_on else &style.event_dot_off });
     try context.e(Text{
         .selectable = false,
@@ -149,13 +149,13 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
 }
 
 fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notification.Kind) !void {
-    const ref = typeRef(window, @backingInt(notification_type));
+    const ref = typeRef(window, notification_type);
     const stack = try window.widgets.openScrollPane(context, .str("knots.events.detail"), style.subsection_scroll);
     const event = try window.widgets.openSubsection(context, .str("knots.events.event"), englishLabel(notification_type), "");
     var is_enabled: bool = ref.get("enabled");
     const enabled = try window.widgets.switchRowWithButton(context, ui.Key.str("knots.events.enabled").indexed(ref.index), "Enabled", "\u{25B6} Test", is_enabled, &is_enabled);
     if (enabled.is_flipped) ref.set("enabled", is_enabled);
-    if (enabled.is_action_clicked) testAlert(window, notification_type, ref.ptr.*);
+    if (enabled.is_action_clicked) testAlert(window, notification_type, ref.target.*);
     try window.widgets.hintText(context, .src(@src()), "When off, this event never alerts.");
     try event.close(context);
 
@@ -181,6 +181,8 @@ fn trigger(window: *Window, context: *ui.Frame, notification_type: notification.
         try miningIdleTrigger(window, context);
     } else if (notification_type == .mining_stopped) {
         try miningStoppedTrigger(window, context);
+    } else if (notification_type == .stopped_shooting) {
+        try stoppedShootingTrigger(window, context);
     }
 }
 
@@ -224,6 +226,14 @@ fn miningStoppedTrigger(window: *Window, context: *ui.Frame) !void {
     try group.close(context);
 }
 
+fn stoppedShootingTrigger(window: *Window, context: *ui.Frame) !void {
+    const ref = window.session.profile().child("combat");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.stopped_shooting"), "Detection", "");
+    try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long without a shot before the alert, once shooting has lasted 15 seconds. Misses and drones count as shots.");
+    try group.close(context);
+}
+
 /// In English, capitalised like the sidebar's headings; boxedText translates it.
 fn categoryHeading(category: notification.Category) []const u8 {
     return switch (category) {
@@ -239,11 +249,13 @@ fn categoryHeading(category: notification.Category) []const u8 {
 fn englishLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Can't Jump",
+        .ansiblex_low_capacitor => "Ansiblex Low Capacitor",
         .asteroid_depleted => "Asteroid Depleted",
+        .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize Toggle",
         .autopilot_approaching => "Autopilot Approaching",
         .autopilot_reached => "Autopilot Reached",
-        .bomb_launcher_empty => "Bomb Launcher Empty",
+        .capacitor_empty => "Capacitor Empty",
         .cargo_full => "Cargo Full",
         .chat_intel => "Chat Intel",
         .chat_keyword => "Chat Keyword",
@@ -256,10 +268,12 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .decloak => "Decloak",
         .docking => "Docking",
         .ecm_jammed => "ECM Jammed",
+        .energy_neutralized => "Energy Neutralized",
         .fleet_disband => "Fleet Disband",
         .fleet_follow => "Fleet Follow into Warp",
         .fleet_invite => "Fleet Invite",
         .fleet_regroup => "Fleet Regrouped",
+        .fuel_missing => "Fuel Missing",
         .generic => "Generic",
         .group_membership => "Group Membership",
         .hotkey_suspend => "Hotkeys Suspended/Resumed",
@@ -269,14 +283,17 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .mining_idle => "Laser Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Observatory Decloak",
+        .out_of_charges => "Out of Charges",
         .profile_switch => "Profile Switch",
         .saved_position_move => "Moved to Saved Position",
         .self_destruct => "Self-Destruct",
+        .stopped_shooting => "Stopped Shooting",
         .system_change => "System Change",
         .taking_damage => "Taking Damage",
         .travel_left_behind => "Left Behind",
         .warp_bubble => "Warp Disrupted Bubble",
         .warp_disrupted => "Warp Disrupted",
+        .warp_path_bubble => "Bubble in Warp Path",
         .warp_scrambled => "Warp Scrambled",
     };
 }
@@ -284,11 +301,13 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
 fn englishShortLabel(notification_type: notification.Kind) []const u8 {
     return switch (notification_type) {
         .aggression_cant_jump => "Aggression Timer",
+        .ansiblex_low_capacitor => "Ansiblex Low Cap",
         .asteroid_depleted => "Asteroid Empty",
+        .attacked_by_player => "Attacked by Player",
         .auto_minimize_toggle => "Auto-Minimize",
         .autopilot_approaching => "AP Approaching",
         .autopilot_reached => "Waypoint Reached",
-        .bomb_launcher_empty => "Out of Bombs",
+        .capacitor_empty => "Cap Empty",
         .cargo_full => "Cargo Full",
         .chat_intel => "Chat Intel",
         .chat_keyword => "Chat Keyword",
@@ -301,10 +320,12 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .decloak => "Decloak",
         .docking => "Docking",
         .ecm_jammed => "ECM Jammed",
+        .energy_neutralized => "Energy Neutralized",
         .fleet_disband => "Fleet Disband",
         .fleet_follow => "Fleet Follow",
         .fleet_invite => "Fleet Invite",
         .fleet_regroup => "Fleet Regrouped",
+        .fuel_missing => "Fuel Missing",
         .generic => "Generic",
         .group_membership => "Group Membership",
         .hotkey_suspend => "Hotkey Suspend",
@@ -314,14 +335,17 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .mining_idle => "Laser Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Obs Decloak",
+        .out_of_charges => "Out of Charges",
         .profile_switch => "Profile Switch",
         .saved_position_move => "Saved Position",
         .self_destruct => "Self-Destruct",
+        .stopped_shooting => "Stopped Shooting",
         .system_change => "System Change",
         .taking_damage => "Taking Damage",
         .travel_left_behind => "Left Behind",
         .warp_bubble => "Warp Bubble",
         .warp_disrupted => "Warp Disrupted",
+        .warp_path_bubble => "Bubble in Path",
         .warp_scrambled => "Warp Scrambled",
     };
 }
@@ -416,10 +440,10 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     try window.bind.toggle(context, ref, "show_text", "Show Text");
     try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
     const shown_text = try window.widgets.openGroup(context, .src(@src()), ref.get("show_text"));
-    try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().ptr.notifications.color);
+    try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().target.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
     if (window.session.showsClientList()) {
-        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().ptr.list_view.notification_chip_color));
+        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().target.list_view.notification_chip_color));
         try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
     }
     if (notification_type == .chat_intel) {

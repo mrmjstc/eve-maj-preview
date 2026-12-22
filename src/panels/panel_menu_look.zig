@@ -1,13 +1,13 @@
 //! The panels' ⋯ menu: which rows a panel's menu has, where they sit and what's under the cursor; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const ranges = @import("../config/ranges.zig");
 const palette = @import("../palette.zig");
 const popup_look = @import("popup_look.zig");
 const segmented = @import("segmented.zig");
-const box = @import("../util/box.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const ListViewOrder = types.ListViewOrder;
 
 /// Leaves the order's segmented control room beside its label.
@@ -94,24 +94,24 @@ pub const Hit = union(enum) {
 
 /// Where the menu's rows sit, from its own top-left corner.
 pub const Layout = struct {
-    boxes: [MAX_ROWS]Box = undefined,
+    boxes: [MAX_ROWS]Rect = undefined,
     row_count: usize = 0,
     height: i32 = 0,
     /// The order's segmented control; only while the menu has an order row.
-    order_bar: Box = undefined,
-    segments: [ORDER_COUNT]Box = undefined,
+    order_bar: Rect = undefined,
+    segments: [ORDER_COUNT]Rect = undefined,
     /// The opacity row's track; only while it has one.
-    track: Box = undefined,
+    track: Rect = undefined,
 
     pub fn hitAt(self: *const Layout, menu_rows: []const Row, x: i32, y: i32) ?Hit {
         for (self.boxes[0..self.row_count], menu_rows, 0..) |row_box, row, index| {
-            if (!row_box.containsPoint(x, y)) continue;
+            if (!row_box.containsPoint(.{ .x = x, .y = y })) continue;
             switch (row) {
                 .toggle, .command => return .{ .row = index },
                 .rule => return null,
                 .order => {
                     for (self.segments, ORDER_OPTIONS) |segment, order| {
-                        if (segment.containsPoint(x, y)) return .{ .order = order };
+                        if (segment.containsPoint(.{ .x = x, .y = y })) return .{ .order = order };
                     }
                     return null;
                 },
@@ -182,18 +182,18 @@ pub fn layOut(menu_rows: []const Row, segment_widths: [ORDER_COUNT]i32) Layout {
 }
 
 /// The value the slider takes at `x` across `track`.
-pub fn opacityAt(track: Box, x: i32) u8 {
-    const width = @max(1, track.right - track.left);
+pub fn opacityAt(track: Rect, x: i32) u8 {
+    const width = @max(1, track.width());
     const across = std.math.clamp(x - track.left, 0, width);
     const span: i32 = MAX_OPACITY - MIN_OPACITY;
     return @intCast(MIN_OPACITY + @divTrunc(across * span + @divTrunc(width, 2), width));
 }
 
 /// Where the knob sits for `opacity`.
-pub fn knobX(track: Box, opacity: u8) i32 {
+pub fn knobX(track: Rect, opacity: u8) i32 {
     const clamped: i32 = std.math.clamp(opacity, MIN_OPACITY, MAX_OPACITY);
     const span: i32 = MAX_OPACITY - MIN_OPACITY;
-    return track.left + @divTrunc((clamped - MIN_OPACITY) * (track.right - track.left), span);
+    return track.left + @divTrunc((clamped - MIN_OPACITY) * track.width(), span);
 }
 
 /// E.g. "80%".
@@ -274,7 +274,7 @@ test "hitAt finds rows, segments and the slider, but not rules" {
 }
 
 test "opacityAt runs from the minimum at the track's left to opaque at its right" {
-    const track: Box = .{ .left = 100, .top = 0, .right = 200, .bottom = 4 };
+    const track: Rect = .{ .left = 100, .top = 0, .right = 200, .bottom = 4 };
     try testing.expectEqual(MIN_OPACITY, opacityAt(track, 50));
     try testing.expectEqual(MAX_OPACITY, opacityAt(track, 250));
     try testing.expectEqual(200, knobX(track, 255));

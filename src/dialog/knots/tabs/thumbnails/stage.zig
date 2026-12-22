@@ -24,6 +24,8 @@ const measuredBox = widgets.measuredBox;
 const Window = window_mod.Window;
 const Corners = pixel_buffer.Corners;
 
+/// The section holding the parts list, which text_overlays.zig opens.
+pub const SECTION_TITLE = "Text Overlays";
 const BENCH_KEY: ui.Key = .str("knots.stage.bench");
 const PINNED_KEY: ui.Key = .str("knots.stage.pinned");
 /// The pinned preview's tallest, so a big thumbnail shrinks rather than crowding out the settings under it.
@@ -51,12 +53,12 @@ pub const State = struct {
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
-    picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name },
+    picker: panel_preview.Picker(chips.Part) = .{ .part_key = .str("knots.stage.chip"), .selected = .character_name, .settings_section = widgets.sectionKey(SECTION_TITLE) },
 };
 
 /// At the thumbnail's size, shrunk to fit the strip and MAX_STAGE_HEIGHT; pinned above the Appearance tab's scrolling sections.
 pub fn showPinned(window: *Window, context: *ui.Frame) !void {
-    const thumbnail = &window.session.profile().ptr.thumbnail;
+    const thumbnail = &window.session.profile().target.thumbnail;
     const width: f32 = @floatFromInt(@max(thumbnail.width, 1));
     const height: f32 = @floatFromInt(@max(thumbnail.height, 1));
     const arena = context.arena();
@@ -78,7 +80,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     const stage_box = measuredBox(ui_state, stage_key);
     const opacity = @as(f32, @floatFromInt(thumbnail.thumbnail_opacity)) / 255.0;
     // Opaque, since the real fill ignores alpha.
-    const background = if (thumbnail.show_live_preview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().ptr.focusedBorderColor()) | 0xFF000000;
+    const background = if (thumbnail.show_live_preview) CLIENT_BACKGROUND else thumbnail.blankFill(window.session.profile().target.focusedBorderColor()) | 0xFF000000;
     const stage_style = try arena.create(ui.Style);
     stage_style.* = .{
         .width = .fixed(stage_size[0]),
@@ -93,7 +95,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     inline for (chips.CHIPS, 0..) |chip, index| {
         try showChip(window, context, chip, index, stage_box, stage_size, scale);
     }
-    try focusedBorder(context, window.session.profile().ptr, stage_size);
+    try focusedBorder(context, window.session.profile().target, stage_size);
 
     try stage.close(context);
     try frame.close(context);
@@ -170,12 +172,15 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
             if (drag.has_moved) drag.position = dragTarget(mouse, drag.grab, stage_box, chip_size, stage_size, scale, range);
             position = drag.position;
         } else {
+            // A drag only moves the chip, so it selects without scrolling the settings into view.
             if (drag.has_moved) {
                 const drop = dropResult(drag.position, chip_size, stage_size, scale, range);
                 chips.place(window, chip, drop.anchor, drop.offset[0], drop.offset[1]);
                 position = drag.position;
+                window.kept.stage.picker.select(context, part);
+            } else {
+                try window.kept.stage.picker.pick(window, context, part);
             }
-            window.kept.stage.picker.select(context, part);
             window.stage.drag = null;
             context.requestRedraw();
         }

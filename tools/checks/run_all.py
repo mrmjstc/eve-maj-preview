@@ -3,25 +3,34 @@
 Usage, from anywhere in the repo:
     python tools/checks/run_all.py
 
-duplicates.py gates only on stale allowlist entries: its matches are for review. The exit code is 1 if any checker failed.
+duplicates.py gates only on stale allowlist entries: its matches are for review. The Linux app is type-checked too, as nothing else built on Windows compiles it; --no-build skips that, for CI, whose Linux job builds the app. The exit code is 1 if any checker failed.
 """
+import argparse
 import os
 import subprocess
 import sys
 
-from shared import CHECKS
+from shared import CHECKS, REPO
 
 # Each checker with the arguments it gates with.
 GATES = (("style_check",), ("config_docs",), ("dead_code",), ("import_cycles",), ("lang_keys",), ("stale_refs",), ("knots_patches",), ("duplicates", "--stale"))
+LINUX_CHECK = ("zig", "build", "check", "-Dtarget=x86_64-linux-gnu")
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--no-build", action="store_true", help="skip type-checking the Linux app")
+    options = parser.parse_args()
     sys.stdout.reconfigure(errors="replace")
     # Piped, a child would write in the console's code page; findings quote source text, which can be any Unicode.
     environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    gates = [(name, [sys.executable, os.path.join(CHECKS, name + ".py"), *arguments], environment) for name, *arguments in GATES]
+    if not options.no_build:
+        # The check still asks pkg-config about libraries it never links: a missing pkg-config is skipped quietly, a broken one (Strawberry Perl's) prints errors.
+        gates.append(("linux_check", LINUX_CHECK, {**environment, "PKG_CONFIG": "pkg-config-absent"}))
     failed = []
-    for name, *arguments in GATES:
-        result = subprocess.run([sys.executable, os.path.join(CHECKS, name + ".py"), *arguments], capture_output=True, encoding="utf-8", errors="replace", env=environment)
+    for name, command, gate_environment in gates:
+        result = subprocess.run(command, cwd=REPO, capture_output=True, encoding="utf-8", errors="replace", env=gate_environment)
         if result.returncode == 0:
             print(f"{name}: ok")
             continue

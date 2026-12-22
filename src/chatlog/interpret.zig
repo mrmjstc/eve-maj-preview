@@ -1,6 +1,6 @@
 //! What the followed logs' lines mean: system changes, chat alerts, intel, game events and the activity trackers' entries.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const clock = @import("../platform/clock.zig");
 const notification_mod = @import("../notifications/notification.zig");
 const gamelog_events = @import("../notifications/gamelog_events.zig");
 const tracker_mod = @import("../activity/tracker.zig");
@@ -122,7 +122,7 @@ pub const Interpreter = struct {
         }
     }
 
-    pub fn interpret(self: *Interpreter, file: *LogFile, line: []const u8, now: win32.Ticks) void {
+    pub fn interpret(self: *Interpreter, file: *LogFile, line: []const u8, now: clock.Ticks) void {
         if (line.len < MIN_LINE_LENGTH) return;
         if (line.len > lines.MAX_LINE_LENGTH) {
             warnLongLine(file, line.len);
@@ -140,7 +140,7 @@ pub const Interpreter = struct {
         const parsed = lines.parseGameLine(line);
         if (parsed.system) |change| {
             // Undocking may be in another ship, with other lasers, even in the same system.
-            if (change.source == .undock) self.forgetLasers(file);
+            if (change.source == .undock) self.forgetLasersAndShots(file);
             self.handleSystemChange(file, change.system, change.source, lines.leadingTimestamp(line));
         }
         if (parsed.activity) |activity| switch (activity) {
@@ -209,29 +209,29 @@ pub const Interpreter = struct {
         if (notification.jumps) |jumps| event.notification.jumps = try self.allocator.dupe(u8, jumps);
     }
 
-    fn handleChatMessage(self: *Interpreter, file: *const LogFile, line: []const u8, now: win32.Ticks) void {
+    fn handleChatMessage(self: *Interpreter, file: *const LogFile, line: []const u8, now: clock.Ticks) void {
         const alert_rules = if (self.alert_rules) |*alert_rules| alert_rules else return;
         if (!alert_rules.followsChannel(file.channel_name)) return;
         var message = lines.parseChatMessage(line) orelse return;
-        var body_buf: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        message.body = lines.collapseSpaces(message.body, &body_buf);
+        var body_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
+        message.body = lines.collapseSpaces(message.body, &body_buffer);
         self.queueIntelSightings(alert_rules, file.channel_name, message, now);
 
-        var client_buf: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
-        const clients = self.client_systems.alertable(alert_rules, &client_buf);
-        var recipient_buf: [alert_rules_mod.MAX_CLIENTS][]const u8 = undefined;
+        var client_buffer: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
+        const clients = self.client_systems.alertable(alert_rules, &client_buffer);
+        var recipient_buffer: [alert_rules_mod.MAX_CLIENTS][]const u8 = undefined;
         const heard: routing.Heard = .{
             .channel = file.channel_name,
             .listener = file.character_name,
             .message = message,
             .is_own_character = self.own_characters.contains(message.speaker),
         };
-        const alert = routing.route(alert_rules, &self.recent_hits, heard, clients, now.ms, &recipient_buf) orelse return;
+        const alert = routing.route(alert_rules, &self.recent_hits, heard, clients, now.ms, &recipient_buffer) orelse return;
         const hit = alert.hit;
 
-        var jumps_buf: [3]u8 = undefined;
+        var jumps_buffer: [3]u8 = undefined;
         // A u8 is at most three digits.
-        const jumps: ?[]const u8 = if (hit.jumps) |count| std.mem.print(&jumps_buf, "{d}", .{count}) catch unreachable else null;
+        const jumps: ?[]const u8 = if (hit.jumps) |count| std.mem.print(&jumps_buffer, "{d}", .{count}) catch unreachable else null;
         const notification: notification_mod.Notification = .{
             .notification_type = hit.notification_type,
             .source = message.speaker,
@@ -248,12 +248,12 @@ pub const Interpreter = struct {
     }
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
-    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: win32.Ticks) void {
+    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: clock.Ticks) void {
         const message_key = alert_rules_mod.messageKey(message);
         // Before reading the systems, as every client's log repeats the message.
         if (self.recent_sightings.contains(message_key, now.ms)) return;
-        var mention_buf: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
-        const report = alert_rules.intelReport(channel, message, &mention_buf);
+        var mention_buffer: [alert_rules_mod.MAX_MENTIONS]universe.SystemIndex = undefined;
+        const report = alert_rules.intelReport(channel, message, &mention_buffer);
         if (report.systems.len == 0) return;
         if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
         for (report.systems, 0..) |system, index| {
@@ -276,33 +276,36 @@ pub const Interpreter = struct {
     /// `system` is borrowed and copied into the queued events.
     fn handleSystemChange(self: *Interpreter, file: *LogFile, system: []const u8, source: lines.SystemSource, event_timestamp: u64) void {
         const report = routing.systemReport(&file.last_system_hash, system, source) orelse return;
-        // Mining somewhere else starts afresh.
-        self.forgetLasers(file);
+        // Mining or shooting somewhere else starts afresh.
+        self.forgetLasersAndShots(file);
         if (report.notifies) self.queueNotification(file.character_name, .{ .notification_type = .system_change, .target = system });
         // Timestamped, since a quiet chatlog can be read after a newer gamelog jump.
         self.queueSystemUpdate(file.character_name, system, event_timestamp, report.is_jump);
         slog.info("System change ({s}): {s} -> {s}", .{ @tagName(source), file.character_name, system });
     }
 
-    fn forgetLasers(self: *const Interpreter, file: *const LogFile) void {
-        const tracker = self.mining_tracker orelse return;
-        tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
+    fn forgetLasersAndShots(self: *const Interpreter, file: *const LogFile) void {
+        if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.resetLasers, .{}, {});
+        if (self.combat_tracker) |tracker| tracker.query(file.character_name, tracker_mod.CombatWindow.forgetShots, .{}, {});
     }
 
-    fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleGamelogEvent(self: *Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         // Stripped once for both uses; this is the highest-volume line type.
-        var stripped_buf: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
-        const stripped_text = activity_lines.stripHtml(event_text, &stripped_buf);
+        var stripped_buffer: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
+        const stripped_text = activity_lines.stripHtml(event_text, &stripped_buffer);
+        const amount_color = activity_lines.amountColor(event_text);
+        var attacker_buffer: [activity_lines.MAX_STRIPPED_LENGTH]u8 = undefined;
 
         if (self.combat_tracker) |tracker| {
-            if (activity_lines.parseCombatLine(stripped_text)) |parsed| {
-                // Filtered weapons still count toward DPS but mustn't retrigger Taking Damage.
+            if (activity_lines.parseCombatLine(stripped_text, amount_color)) |parsed| {
+                // Filtered weapons still count toward DPS but mustn't retrigger the damage alerts.
                 const counts_for_alert = !activity_lines.isWeaponExcluded(parsed.weapon, self.damage_alert_excluded_weapons);
                 const hit: tracker_mod.CombatWindow.Hit = .{
                     .amount = parsed.amount,
                     .timestamp = now,
                     .is_incoming = parsed.is_incoming,
                     .counts_for_alert = counts_for_alert,
+                    .player_attacker = if (amount_color == .incoming_damage) activity_lines.playerAttacker(event_text, &attacker_buffer) else null,
                 };
                 tracker.addEntry(file.character_name, .{hit}) catch |err| {
                     slog.warn("Failed to record combat entry for '{s}': {}", .{ file.character_name, err });
@@ -310,7 +313,10 @@ pub const Interpreter = struct {
             }
         }
 
-        const notification = gamelog_events.classify(stripped_text) orelse return;
+        const notification: notification_mod.Notification = if (amount_color == .lost_energy)
+            .{ .notification_type = .energy_neutralized, .source = activity_lines.attackerName(event_text, &attacker_buffer) }
+        else
+            gamelog_events.classify(stripped_text) orelse return;
         const notification_type = notification.notification_type;
         const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
         if (stops_laser) {
@@ -322,11 +328,11 @@ pub const Interpreter = struct {
             file.is_hold_full = true;
         }
         self.queueNotification(file.character_name, notification);
-        slog.debug("Gamelog event: {s} -> {s}", .{ file.character_name, event_text });
+        slog.debug("Gamelog event: {s} -> {f}", .{ file.character_name, log.gameText(event_text) });
     }
 
     /// A missing price counts as 0 ISK; only a missing volume drops the yield, since m3 can't be computed without it.
-    fn handleMiningEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleMiningEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         const tracker = self.mining_tracker orelse return;
         const parsed = activity_lines.parseMiningLine(event_text) orelse return;
         const global_settings = self.global_settings orelse return;
@@ -344,7 +350,7 @@ pub const Interpreter = struct {
         };
     }
 
-    fn handleBountyEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: win32.Ticks) void {
+    fn handleBountyEvent(self: *const Interpreter, file: *LogFile, event_text: []const u8, now: clock.Ticks) void {
         const tracker = self.bounty_tracker orelse return;
         const isk = activity_lines.parseBountyLine(event_text) orelse return;
         tracker.addEntry(file.character_name, .{ isk, now }) catch |err| {
@@ -354,7 +360,7 @@ pub const Interpreter = struct {
 };
 
 const testing = std.testing;
-const NOW: win32.Ticks = .{ .ms = 1_000_000 };
+const NOW: clock.Ticks = .{ .ms = 1_000_000 };
 const FLEET_INTEL_LINE = "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi hostile gang";
 
 /// An Interpreter and the queues and set it borrows.
@@ -520,9 +526,9 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
     const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
 
     fixture.interpreter.interpret(&file, cargo_full, later);
@@ -541,7 +547,7 @@ test "a jump forgets the lasers mined with before it" {
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, win32.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
     fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
@@ -563,10 +569,71 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
     try testing.expectEqual(1, window.ring.entry_count);
     try testing.expect(window.last_incoming_hit.isZero());
 
-    const later: win32.Ticks = .{ .ms = NOW.ms + 1_000 };
+    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
     fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <b>120</b> from Gist Seraphim - Light Missile - Hits", later);
     try testing.expectEqual(2, window.ring.entry_count);
     try testing.expectEqual(later.ms, window.last_incoming_hit.ms);
+}
+
+test "only a player's hit arms the player alert, though an NPC's and a miss arm Taking Damage" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    defer combat.deinit();
+    fixture.interpreter.setTrackers(&combat, null, null);
+    var file = gamelog("Alpha");
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Gist Seraphim</b><font size=10><color=0x77ffffff> - Penetrates", NOW);
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) Some Pilot misses you completely - 200mm AutoCannon II", NOW);
+    const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+    try testing.expectEqual(NOW.ms, window.last_incoming_hit.ms);
+    try testing.expectEqual(null, window.checkPlayerAlert());
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <color=0xffcc0000><b>484</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Some Pilot[TICKR](Rifter)</b><font size=10><color=0x77ffffff> - 200mm AutoCannon II - Hits", NOW);
+    const attacker = window.checkPlayerAlert() orelse return error.TestExpectedAlert;
+    try testing.expectEqualStrings("Some Pilot", attacker.slice());
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+}
+
+test "energy taken from a character alerts without a combat tracker, but energy it gains doesn't" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var file = gamelog("Alpha");
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:06 ] (combat) <color=0xff7fffff><b>+12 GJ</b><color=0x77ffffff><font size=10> energy drained from </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Small Energy Nosferatu II</font>", NOW);
+    try testing.expectEqual(0, fixture.queuedNotifications().len);
+
+    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (combat) <color=0xffe57f7f><b>120 GJ</b><color=0x77ffffff><font size=10> energy neutralized </font><b><color=0xffffffff>Some Rat</b><color=0x77ffffff><font size=10> - Infesting Corruptor</font>", NOW);
+    try testing.expectEqual(1, fixture.queuedNotifications().len);
+    const alert = fixture.queuedNotifications()[0].notification;
+    try testing.expectEqual(notification_mod.Kind.energy_neutralized, alert.notification_type);
+    try testing.expectEqualStrings("Some Rat", alert.source.?);
+}
+
+test "your own misses keep a run of shots going, and a jump or undocking ends it" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    defer combat.deinit();
+    fixture.interpreter.setTrackers(&combat, null, null);
+    var file = gamelog("Alpha");
+    const miss = "[ 2026.09.17 19:28:06 ] (combat) Your Berserker II misses Gist Seraphim completely - Berserker II";
+    const moves = [_][]const u8{
+        "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ",
+        "[ 2026.09.05 01:17:08 ] (None) Undocking from Some Station to 8-WYQZ solar system.",
+    };
+
+    for (moves) |move| {
+        fixture.interpreter.interpret(&file, miss, NOW);
+        const window = combat.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+        try testing.expectEqual(NOW.ms, window.shooting_since.ms);
+        try testing.expectEqual(0, window.ring.entry_count);
+        fixture.interpreter.interpret(&file, move, NOW);
+        try testing.expect(window.shooting_since.isZero());
+    }
 }
 
 test "a bounty payout feeds the bounty tracker" {

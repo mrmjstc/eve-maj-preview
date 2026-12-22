@@ -1,8 +1,9 @@
-//! The configuration window's Hotkeys tab: how hotkeys behave, then cycling and every other fixed binding by what it does, profile switching, and app and URL hotkeys; main thread only.
+//! The configuration window's Hotkeys tab: how hotkeys behave, then cycling and every other fixed binding by what it does, profile switching, and app and URL hotkeys, or a few basics in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const global_mod = @import("../../../config/global.zig");
 const key_list = @import("../../../config/key_list.zig");
+const bindings = @import("../../../hotkeys/bindings.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const labels = @import("../labels.zig");
@@ -20,8 +21,11 @@ const Window = window_mod.Window;
 const DOTLAN_URL = "https://evemaps.dotlan.net/";
 const ADASHBOARD_URL = "https://adashboard.info/intel";
 
-const CLIENT_CYCLING_ROWS = [_]Row{
+const SIMPLE_CLIENT_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_cycle_all_clients_backward", .next = "hotkey_cycle_all_clients_forward", .hint = "Every logged-in client, in Characters tab order." } },
+};
+const CLIENT_CYCLING_ROWS = SIMPLE_CLIENT_CYCLING_ROWS ++ [_]Row{
+    .{ .binding = .{ .field = "hotkey_previous_client", .hint = "Switches back to the client you were in before this one." } },
     .{ .pair = .{ .previous = "hotkey_cycle_not_logged_in_backward", .next = "hotkey_cycle_not_logged_in_forward", .hint = "Clients at the login screen, oldest logout first." } },
 };
 const SPECIAL_CYCLING_ROWS = [_]Row{
@@ -33,10 +37,13 @@ const SPECIAL_CYCLING_ROWS = [_]Row{
 const CLOSE_ALL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_close_all", .hint = "Closes every EVE client, except those set below." } },
 };
+const SIMPLE_WINDOW_ACTION_ROWS = [_]Row{
+    .{ .binding = .{ .field = "hotkey_minimize_all", .hint = "Minimizes every EVE client at once." } },
+    .{ .binding = .{ .field = "hotkey_toggle_visibility", .hint = "Hides or shows all thumbnails and the client list." } },
+};
 const WINDOW_ACTION_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_close_active", .hint = "Closes the EVE client you're in." } },
-    .{ .binding = .{ .field = "hotkey_minimize_all", .hint = "Minimizes every EVE client at once." } },
-    .{ .binding = .{ .field = "hotkey_toggle_visibility", .hint = "Hides or shows all thumbnails." } },
+} ++ SIMPLE_WINDOW_ACTION_ROWS ++ [_]Row{
     .{ .binding = .{ .field = "hotkey_toggle_auto_minimize", .hint = "Lasts until restart; it isn't saved." } },
     .{ .binding = .{ .field = "hotkey_move_to_saved_positions", .hint = "Uses the window positions saved on the Characters tab." } },
 };
@@ -50,8 +57,10 @@ const PANEL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_toggle_map_panel", .hint = "Shows or hides the map." } },
     .{ .binding = .{ .field = "hotkey_toggle_intel_panel", .hint = "Shows or hides the intel panel." } },
 };
-const SUSPEND_ROWS = [_]Row{
+const SIMPLE_SUSPEND_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_suspend", .hint = "This hotkey keeps working while the others are off." } },
+};
+const SUSPEND_ROWS = SIMPLE_SUSPEND_ROWS ++ [_]Row{
     .{ .binding = .{ .field = "hotkey_toggle_alert_mute", .hint = "Mutes spoken and sound alerts until restart. Also in the tray menu." } },
     .{ .binding = .{ .field = "hotkey_exit_app", .hint = "Closes EVE-Maj Preview; your EVE clients stay open." } },
 };
@@ -62,6 +71,25 @@ const OUTSIDE_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_cycle_apps_backward", .next = "hotkey_cycle_apps_forward", .hint = "Steps through the running apps below, in order." } },
     .{ .binding = .{ .field = "hotkey_return_to_last_app", .hint = "Jumps back to the app you used before EVE." } },
 };
+
+// Simple Mode's page offers exactly the hotkeys that stay registered in it.
+comptime {
+    var shown_count = 0;
+    for (SIMPLE_CLIENT_CYCLING_ROWS ++ SIMPLE_WINDOW_ACTION_ROWS ++ SIMPLE_SUSPEND_ROWS) |row| switch (row) {
+        .binding => |entry| {
+            assertSimple(entry.field);
+            shown_count += 1;
+        },
+        .pair => |entry| {
+            assertSimple(entry.previous);
+            assertSimple(entry.next);
+            shown_count += 2;
+        },
+    };
+    var simple_count = 0;
+    for (bindings.GLOBAL_BINDINGS) |global_binding| simple_count += @intFromBool(global_binding.is_simple);
+    std.debug.assert(shown_count == simple_count);
+}
 
 /// A fixed hotkey setting's row, or a backward and forward pair's two, with the hint each shows.
 const Row = union(enum) {
@@ -115,7 +143,7 @@ const ProfileSwitch = struct {
     }
 
     fn find(self: ProfileSwitch) ?usize {
-        for (self.window.session.global().ptr.profile_switch_hotkeys.items, 0..) |entry, index| {
+        for (self.window.session.global().target.profile_switch_hotkeys.items, 0..) |entry, index| {
             if (std.mem.eql(u8, entry.target_profile, self.target)) return index;
         }
         return null;
@@ -174,6 +202,7 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile_hotkeys = window.session.profile().child("hotkeys");
     const global = window.session.global();
+    if (global.get("simple_mode")) return showSimple(window, context);
     const counts: BoundCounts = .{
         .client_cycling = boundCount(global, &CLIENT_CYCLING_ROWS),
         .special_cycling = boundCount(profile_hotkeys, &SPECIAL_CYCLING_ROWS),
@@ -183,8 +212,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         .suspend_exit = boundCount(profile_hotkeys, &SUSPEND_ROWS),
         .profile_switching = boundCount(global, &PROFILE_ROWS) + boundProfileSwitches(window),
         .outside = boundCount(global, &OUTSIDE_ROWS),
-        .apps = boundEntries(global.ptr.app_hotkeys.items),
-        .urls = boundEntries(global.ptr.url_hotkeys.items),
+        .apps = boundEntries(global.target.app_hotkeys.items),
+        .urls = boundEntries(global.target.url_hotkeys.items),
     };
     const is_bound_only = window.hotkeys.is_bound_only;
     const filter_options = [_][]const u8{ "All", try lang.format(context.arena(), "Bound ({n})", .{ .n = counts.total() }) };
@@ -270,6 +299,30 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         }
         try outside.close(context);
     }
+}
+
+fn assertSimple(comptime field: []const u8) void {
+    for (bindings.GLOBAL_BINDINGS) |global_binding| {
+        if (!std.mem.eql(u8, global_binding.field, field)) continue;
+        if (!global_binding.is_simple) @compileError(field ++ " is on Simple Mode's page but isn't registered there");
+        return;
+    }
+    @compileError(field ++ " isn't a global binding");
+}
+
+/// Simple Mode's few hotkeys, in Standard's sections and without the filter.
+fn showSimple(window: *Window, context: *ui.Frame) !void {
+    const profile_hotkeys = window.session.profile().child("hotkeys");
+    var filter: ?widgets.HeadingPicker = null;
+    const clients = try openSection(window, context, &filter, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", .all_profiles);
+    try rows(window, context, window.session.global(), &SIMPLE_CLIENT_CYCLING_ROWS);
+    try clients.close(context);
+    const actions = try openSection(window, context, &filter, "Window Actions", "", .profile);
+    try rows(window, context, profile_hotkeys, &SIMPLE_WINDOW_ACTION_ROWS);
+    try actions.close(context);
+    const suspend_section = try openSection(window, context, &filter, "Suspend Hotkeys", "", .profile);
+    try rows(window, context, profile_hotkeys, &SIMPLE_SUSPEND_ROWS);
+    try suspend_section.close(context);
 }
 
 /// Puts `filter` on this section's heading and clears it, so only the first section shown carries it.
@@ -387,7 +440,7 @@ fn profileSwitchRows(window: *Window, context: *ui.Frame) !void {
 fn appHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;
-    while (index < global.ptr.app_hotkeys.items.len) : (index += 1) {
+    while (index < global.target.app_hotkeys.items.len) : (index += 1) {
         const entry = global.item("app_hotkeys", index);
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.app").indexed(index), .style = &style.list_row };
@@ -403,7 +456,7 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
             break;
         }
     }
-    if (!window.hotkeys.is_bound_only) try draftAppRow(window, context, global.ptr.app_hotkeys.items.len);
+    if (!window.hotkeys.is_bound_only) try draftAppRow(window, context, global.target.app_hotkeys.items.len);
 }
 
 /// Keeps the list from looking empty; typing, binding or picking into it adds the entry.
@@ -438,7 +491,7 @@ fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.App
 fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;
-    while (index < global.ptr.url_hotkeys.items.len) : (index += 1) {
+    while (index < global.target.url_hotkeys.items.len) : (index += 1) {
         const entry = global.item("url_hotkeys", index);
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.url").indexed(index), .style = &style.list_row };
@@ -446,13 +499,6 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
         try window.bind.textBox(context, entry, "url", "https://example.com");
         try window.hotkey.field(context, entry, "hotkey");
         try row.close(context);
-        // Only aDashboard takes a clipboard upload, so the option is cleared for any other URL.
-        if (isAdashboard(entry.get("url"))) {
-            try window.bind.toggle(context, entry, "upload_clipboard", "Upload Clipboard Content (dscan/local)");
-            try window.widgets.hintText(context, ui.Key.str("knots.hotkeys.url.upload.hint").indexed(index), "Sends the clipboard to aDashboard and opens the result.");
-        } else if (entry.get("upload_clipboard")) {
-            entry.set("upload_clipboard", false);
-        }
         // A just-added row starts blank, so it stays until its box has had focus.
         if (window.hotkeys.fresh_url_index == index and context.ui().focused(bind.boxKey(entry, "url").hash())) window.hotkeys.fresh_url_index = null;
         if (window.hotkeys.fresh_url_index != index and isBlank(context, entry, "url")) {
@@ -462,7 +508,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     }
     if (window.hotkeys.is_bound_only) return;
     // The presets wait, filled in, until they're bound, so they're offered without being saved.
-    const count = global.ptr.url_hotkeys.items.len;
+    const count = global.target.url_hotkeys.items.len;
     if (!hasUrlHotkey(window, isDotlan)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.dotlan"), count, DOTLAN_URL);
     if (!hasUrlHotkey(window, isAdashboard)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.adashboard"), count + 1, ADASHBOARD_URL);
     const add = Rect{ .key = .src(@src()), .style = &style.button_row_end };
@@ -474,7 +520,7 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
 }
 
 fn hasUrlHotkey(window: *Window, comptime matches: fn ([]const u8) bool) bool {
-    for (window.session.global().ptr.url_hotkeys.items) |entry| {
+    for (window.session.global().target.url_hotkeys.items) |entry| {
         if (matches(entry.url)) return true;
     }
     return false;

@@ -1,8 +1,9 @@
 //! The window the History and Intel panels share: a header panel listing a notification history, set by its own settings section.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
-const gdi_overlay = @import("../platform/gdi_overlay.zig");
 const panel_window = @import("../platform/panel_window.zig");
+const text = @import("../platform/text.zig");
+const window_event = @import("../platform/window_event.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const history_mod = @import("../notifications/history.zig");
 const header_panel = @import("header_panel.zig");
@@ -16,10 +17,10 @@ const panel_lifecycle = @import("panel_lifecycle.zig");
 const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
-const box = @import("../util/box.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
+const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("history_window");
 
 /// What a render hands its panel's `Content.draw`.
@@ -56,7 +57,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         /// Borrowed; outlives the window.
         config: *const config_mod.Config,
         host: panel_host.Host,
-        instance: win32.HINSTANCE,
+        instance: panel_window.Instance,
         /// Borrowed; outlives the window.
         history: Content.History,
         rows: [history_mod.CAPACITY]history_look.Row = undefined,
@@ -67,7 +68,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         drawn_count: usize = 0,
         hovered_row: ?usize = null,
         /// The configured font in bold, for what leads each row.
-        bold_font: gdi_overlay.CachedFont = .{},
+        bold_font: text.CachedFont = .{},
         header_fonts: panel_chrome.HeaderFonts = .{},
         header_input: header_panel.HeaderInput = .{},
         menu: panel_menu.PanelMenu = .{},
@@ -104,9 +105,9 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn deinit(self: *Self) void {
-            self.menu.deinit(self.panel.allocator);
-            self.header_fonts.deinit(self.panel.allocator);
-            self.bold_font.deinit(self.panel.allocator);
+            self.menu.deinit(self.panel.panelAllocator());
+            self.header_fonts.deinit(self.panel.panelAllocator());
+            self.bold_font.deinit(self.panel.panelAllocator());
             self.panel.deinit();
         }
 
@@ -131,7 +132,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         pub fn runHeaderAction(self: *Self, action: panel_header.Action) void {
             switch (action) {
                 .pin => panel_section.toggleOnTop(self.store, Content.SECTION),
-                .menu => self.menu.toggle(self.panel.allocator, self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
+                .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
                 .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.SECTION, .{ .mute_sounds = !self.section().mute_sounds }),
                 .clear => if (comptime @hasDecl(Content, "clear")) Content.clear(self),
             }
@@ -140,7 +141,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         /// The ⋯ button in screen pixels.
-        fn menuButton(self: *const Self) ?box.Box {
+        fn menuButton(self: *const Self) ?geometry.Rect {
             const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
             return panel_menu.screenBox(&self.panel, button);
         }
@@ -179,21 +180,15 @@ pub fn HistoryWindow(comptime Content: type) type {
             };
         }
 
-        pub fn onLeftClick(self: *Self, x: i32, y: i32) void {
-            if (self.section().collapsed) return;
-            Content.onLeftClick(self, x, y);
-        }
-
-        /// Null for a message left to Windows.
-        pub fn handleMessage(self: *Self, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) ?win32.LRESULT {
-            _ = hwnd;
-            _ = wParam;
-            switch (msg) {
-                win32.WM_MOUSEMOVE => Content.onMouseMove(self, win32.lparamX(lParam), win32.lparamY(lParam)),
-                win32.WM_MOUSELEAVE => Content.onMouseLeave(self),
-                else => {},
+        /// False for an event left to the OS.
+        pub fn handleEvent(self: *Self, event: WindowEvent) bool {
+            switch (event) {
+                .pointer_move => |point| Content.onMouseMove(self, point.x, point.y),
+                .pointer_leave => Content.onMouseLeave(self),
+                .left_press => |point| if (!self.section().collapsed) Content.onLeftClick(self, point.x, point.y),
+                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
             }
-            return null;
+            return true;
         }
 
         /// From the last render.
@@ -240,21 +235,20 @@ pub fn HistoryWindow(comptime Content: type) type {
             const settings = self.section();
             self.panel.followTopmost(settings.always_on_top);
             try panel_chrome.ensureFonts(&self.panel, settings.font_name, settings.font_size, settings.font_weight);
-            try self.bold_font.ensure(self.panel.allocator, Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
-            try self.header_fonts.ensure(self.panel.allocator);
+            try self.bold_font.ensure(self.panel.panelAllocator(), Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
+            try self.header_fonts.ensure(self.panel.panelAllocator());
 
-            var entry_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const all_entries = self.history.snapshot(&entry_buf);
-            var shown_buf: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const entries = Content.buildRows(self, all_entries, &shown_buf);
+            var entry_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const all_entries = self.history.snapshot(&entry_buffer);
+            var shown_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
+            const entries = Content.buildRows(self, all_entries, &shown_buffer);
             const panel_header_state = self.header();
             const signature = self.computeRenderSignature(entries, all_entries.len, &panel_header_state);
             if (self.panel.isUnchanged(signature)) return;
 
             const panel_width: i32 = @max(1, settings.width);
             const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
-            const frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
-            defer frame.end();
+            var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
             self.drawn_count = 0;
             Content.draw(self, &frame, .{
                 .entries = entries,

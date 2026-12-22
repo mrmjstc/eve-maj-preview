@@ -39,7 +39,7 @@ const SystemIndex = universe.SystemIndex;
 const TrafficSpan = types.TrafficSpan;
 
 /// The most lines a tooltip holds, for a system with everything to report, two overlapping storms included.
-pub const TOOLTIP_MAX_LINES = 14;
+pub const TOOLTIP_MAX_LINES = 15;
 /// Fits a line's longest text, cut to size past that.
 pub const TOOLTIP_LINE_MAX = 128;
 /// Below a legend's title and scale.
@@ -54,6 +54,8 @@ const SYSTEMS_FORMAT = "{d} systems";
 pub const TIMER_TEXT_SAMPLES = [_][]const u8{ "23h 59m", "99d 23h", "def 100%" };
 /// What a legend sums up past the ones it names.
 const OTHERS_TEXT = "Others";
+/// Takes layout.MAX_BORDER_JUMPS; on an exit and on a system just past the regions.
+const PEER_HINT = "Shift+click to show {d} jumps past this border";
 
 /// What the map's colours mean, drawn in its bottom left.
 pub const Legend = struct {
@@ -80,6 +82,9 @@ pub const Legend = struct {
         self.row_count += 1;
     }
 };
+
+/// Whether Shift+clicking a system peers past it.
+pub const Peering = enum { unavailable, available, peered };
 
 /// What a system's tooltip reports.
 pub const SystemFacts = struct {
@@ -110,6 +115,7 @@ pub const SystemFacts = struct {
     bridges: ?*const Bridges = null,
     /// Seconds since 1970, UTC, for a sov timer's countdown.
     now_seconds: i64 = 0,
+    peering: Peering = .unavailable,
 };
 
 /// What a region's tooltip shows.
@@ -272,6 +278,11 @@ pub fn systemTooltip(facts: SystemFacts) Tooltip {
     if (facts.intel_message) |message| {
         var age_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         tooltip.addColoredRow("Intel", markers.intelColor(facts.is_intel_clear), "{s}: {s}", .{ panel_look.relativeTime(&age_buffer, facts.intel_age_ms), message });
+    }
+    switch (facts.peering) {
+        .unavailable => {},
+        .available => tooltip.addColoredRow("", list_look.MUTED, PEER_HINT, .{layout.MAX_BORDER_JUMPS}),
+        .peered => tooltip.addColoredRow("", list_look.MUTED, "Shift+click to hide the systems past this border", .{}),
     }
     return tooltip;
 }
@@ -485,6 +496,7 @@ pub fn exitTooltip(from: SystemIndex, destination: SystemIndex) Tooltip {
     tooltip.add("{s}", .{universe.regionName(universe.systemInfo(destination).region)});
     tooltip.addRow("Gate", "{s} to {s}", .{ universe.systemName(from), universe.systemName(destination) });
     tooltip.addColoredRow("", list_look.MUTED, "Ctrl+click to show it alongside", .{});
+    tooltip.addColoredRow("", list_look.MUTED, PEER_HINT, .{layout.MAX_BORDER_JUMPS});
     return tooltip;
 }
 
@@ -545,6 +557,13 @@ pub fn hubName(hub: wormholes_mod.Hub) []const u8 {
     return switch (hub) {
         .thera => "Thera",
         .turnur => "Turnur",
+    };
+}
+
+pub fn cardTabName(tab: look.CardTab) []const u8 {
+    return switch (tab) {
+        .intel => "Intel",
+        .kills => "zKillboard",
     };
 }
 
@@ -1049,6 +1068,13 @@ test "the warfare legend lists the occupiers on the map, most systems first" {
     try testing.expectEqual(2, legend.row_count);
     try testing.expectEqualStrings("Caldari State", legend.rows[0].text.slice());
     try testing.expectEqualStrings("2", legend.rows[0].value.slice());
+}
+
+test "a system just past the regions offers to peer through it, or to stop" {
+    const jita = universe.findSystem("Jita").?;
+    try testing.expectEqualStrings("Shift+click to show 5 jumps past this border", systemTooltip(.{ .system = jita, .peering = .available }).line(3));
+    try testing.expectEqualStrings("Shift+click to hide the systems past this border", systemTooltip(.{ .system = jita, .peering = .peered }).line(3));
+    try testing.expectEqual(3, systemTooltip(.{ .system = jita }).line_count);
 }
 
 test "a long intel line is cut to its buffer" {

@@ -1,5 +1,6 @@
 //! Changes to cycle exclusions, check marks and hotkey-group membership.
-const win32 = @import("../platform/win32.zig");
+const std = @import("std");
+const window_id = @import("../platform/window_id.zig");
 const animation = @import("../clients/animation.zig");
 const scout = @import("../clients/scout.zig");
 const config = @import("../config.zig");
@@ -9,10 +10,22 @@ const log = @import("../log.zig");
 
 const Commands = commands_mod.Commands;
 const ThumbnailSet = set.ThumbnailSet;
+const WindowId = window_id.WindowId;
 const slog = log.Scoped("hotkeys");
 
-pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+const Clearing = struct {
+    clears_exclusion: bool,
+    clears_check_mark: bool,
+};
+
+const Departure = enum { logout, close };
+
+pub fn toggleExclusion(commands: *const Commands, source: WindowId) void {
+    if (!commands.live().allowsClientMarks()) {
+        slog.debug("Ignoring exclusion toggle in Simple Mode", .{});
+        return;
+    }
+    const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
     // Exclusions are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
@@ -30,10 +43,10 @@ pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void 
     commands.roster.bumpByName(character_name);
 
     if (is_excluded and commands.live().exclusion.auto_minimize_excluded) {
-        animation.showClient(commands.live(), source_hwnd, win32.SW_FORCEMINIMIZE);
+        animation.minimizeClient(commands.live(), source);
     }
 
-    commands.notifier.notify(source_hwnd, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
+    commands.notifier.notify(source, .{ .notification_type = .cycle_exclusion, .state = if (is_excluded) .excluded else .included });
 
     slog.info("Toggled cycle exclusion for {s}: {s}", .{
         character_name,
@@ -41,14 +54,30 @@ pub fn toggleExclusion(commands: *const Commands, source_hwnd: win32.HWND) void 
     });
 }
 
-pub fn clearLoggedOutExclusion(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.exclusions.remove(character_name)) return;
-    commands.cycle.excluded_index = null;
-    slog.info("Cleared cycle exclusion for {s} on logout", .{character_name});
+/// After the roster's sync: each character who logged out or closed their client loses their cycle exclusion and check mark, if the profile asks.
+pub fn clearDeparted(commands: *const Commands, scout_result: *const scout.UpdateResult) void {
+    const clearing: Clearing = .{
+        .clears_exclusion = commands.live().exclusion.logout_clears_exclusion,
+        .clears_check_mark = commands.live().check_mark.logout_clears_check_mark,
+    };
+    if (!clearing.clears_exclusion and !clearing.clears_check_mark) return;
+    for (scout_result.name_changes.items) |change| {
+        if (!scout.isGenericCharacterName(change.new_name) or scout.isGenericCharacterName(change.old_name)) continue;
+        clearMarks(commands, clearing, change.old_name, .logout);
+    }
+    for (scout_result.closed_windows.items) |closed| {
+        // A filter's windows all share its name, so its marks stay while any of them is open.
+        if (isOpen(scout_result.windows, closed.character_name)) continue;
+        clearMarks(commands, clearing, closed.character_name, .close);
+    }
 }
 
-pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void {
-    const client = commands.roster.byHwnd(source_hwnd) orelse return;
+pub fn toggleCheckMark(commands: *const Commands, source: WindowId) void {
+    if (!commands.live().allowsClientMarks()) {
+        slog.debug("Ignoring check mark toggle in Simple Mode", .{});
+        return;
+    }
+    const client = commands.roster.byWindow(source) orelse return;
     const character_name = client.character_name;
 
     // Check marks are by name, and every login-screen window shares "EVE", so one toggle would hit them all.
@@ -63,11 +92,6 @@ pub fn toggleCheckMark(commands: *const Commands, source_hwnd: win32.HWND) void 
     };
     commands.roster.bumpByName(character_name);
     slog.info("Toggled check mark for {s}: {s}", .{ character_name, if (is_checked) "Checked" else "Unchecked" });
-}
-
-pub fn clearLoggedOutCheckMark(commands: *const Commands, character_name: []const u8) void {
-    if (!commands.check_marks.remove(character_name)) return;
-    slog.info("Cleared check mark for {s} on logout", .{character_name});
 }
 
 /// No-op if nothing's hovered.
@@ -106,11 +130,28 @@ pub fn assignHoveredToGroup(commands: *const Commands, thumbnail_set: *Thumbnail
         slog.err("Failed to render thumbnail after group assignment: {}", .{err});
     };
 
-    var group_label_buf: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
-    const group_label = group.displayName(&group_label_buf, group_index);
-    commands.notifier.notify(thumbnail.source_hwnd, .{
+    var group_label_buffer: [config.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
+    const group_label = group.displayName(&group_label_buffer, group_index);
+    commands.notifier.notify(thumbnail.source_window, .{
         .notification_type = .group_membership,
         .state = if (added) .added else .removed,
         .target = group_label,
     });
+}
+
+fn clearMarks(commands: *const Commands, clearing: Clearing, character_name: []const u8, departure: Departure) void {
+    if (clearing.clears_exclusion and commands.exclusions.remove(character_name)) {
+        commands.cycle.excluded_index = null;
+        slog.info("Cleared cycle exclusion for {s} on {t}", .{ character_name, departure });
+    }
+    if (clearing.clears_check_mark and commands.check_marks.remove(character_name)) {
+        slog.info("Cleared check mark for {s} on {t}", .{ character_name, departure });
+    }
+}
+
+fn isOpen(windows: []const scout.EveWindow, character_name: []const u8) bool {
+    for (windows) |window| {
+        if (std.mem.eql(u8, window.character_name, character_name)) return true;
+    }
+    return false;
 }

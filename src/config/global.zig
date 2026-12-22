@@ -1,6 +1,7 @@
 //! Settings shared by every profile (`profiles/global.settings.json`).
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const secrets = @import("../platform/secrets.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
 const files = @import("files.zig");
@@ -10,7 +11,6 @@ const migrate = @import("migrate.zig");
 const types = @import("types.zig");
 const chatlog_mod = @import("chatlog.zig");
 const ores = @import("../activity/ores.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;
@@ -55,11 +55,9 @@ pub const AppHotkey = struct {
     pub const Wire = wire.Wire(AppHotkey);
 };
 
-/// With upload_clipboard, the clipboard is POSTed as a paste first (see paste_upload.zig).
 pub const UrlHotkey = struct {
     hotkey: KeyList = .empty,
     url: []const u8 = "",
-    upload_clipboard: bool = false,
 
     pub const Wire = wire.Wire(UrlHotkey);
 };
@@ -102,12 +100,23 @@ const LoadReport = struct {
     token_error: ?anyerror = null,
     /// The file held the token unencrypted, so finishLoading saves to encrypt it.
     has_plain_token: bool = false,
+    /// The file had no log name key, so load made one, which finishLoading saves.
+    has_new_log_name_key: bool = false,
+    /// There was no settings file, so the installer's choices were loaded instead.
+    has_installer_settings: bool = false,
+    /// Why the installer's choices couldn't be read or parsed.
+    installer_settings_error: ?anyerror = null,
 };
 
 pub const Global = struct {
     allocator: std.mem.Allocator,
     last_used_profile: []const u8 = files.DEFAULT_PROFILE,
     log_level: log.Level = .err,
+    hide_names_in_logs: bool = true,
+    hide_from_screen_capture: bool = false,
+    hide_character_names: bool = false,
+    /// Hex key for hidden names' codes in the log, kept so a name's code lasts across starts; never logged.
+    log_name_key: []const u8 = "",
     language: types.Language = .en,
     chatlog: chatlog_mod.Chatlog = .{},
     hotkey_next_profile: KeyList = .empty,
@@ -115,6 +124,7 @@ pub const Global = struct {
     hotkey_cycle_all_clients_forward: KeyList = .empty,
     hotkey_cycle_all_clients_backward: KeyList = .empty,
     cycle_all_clients_respect_exclusions: bool = false,
+    hotkey_previous_client: KeyList = .empty,
     hotkey_cycle_not_logged_in_forward: KeyList = .empty,
     hotkey_cycle_not_logged_in_backward: KeyList = .empty,
     hotkey_return_to_last_app: KeyList = .empty,
@@ -123,25 +133,29 @@ pub const Global = struct {
     profile_switch_hotkeys: std.ArrayList(ProfileSwitchHotkey) = .empty,
     app_hotkeys: std.ArrayList(AppHotkey) = .empty,
     url_hotkeys: std.ArrayList(UrlHotkey) = .empty,
-    disable_update_checks: bool = false,
+    /// Set by default, so the app goes online for updates only once asked to.
+    disable_update_checks: bool = true,
     /// Installs what the startup check finds before the app starts; does nothing while disable_update_checks is set.
     auto_update: bool = false,
     update_channel: types.UpdateChannel = .stable,
     run_on_startup: bool = false,
-    auto_register_protocol: bool = true,
+    auto_register_protocol: bool = false,
     protocol_links: ProtocolLinks = .{},
     cpu_priority: CpuPriority = .{},
     always_on_top: bool = true,
+    /// Off by default, since it sends character IDs to EVE's image server.
+    show_portraits: bool = false,
     advanced_mode: bool = false,
+    simple_mode: bool = false,
     move_on_profile_switch: bool = false,
     ore_table: std.ArrayList(OrePrice) = .empty,
     ore_price_refresh: types.OrePriceRefresh = .never,
     /// Unix seconds of the last successful price fetch, or 0 if never.
     ore_prices_fetched_at_seconds: i64 = 0,
     evestars_enabled: bool = true,
-    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected.
+    /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected where secrets.IS_ENCRYPTED.
     evestars_token: []const u8 = "",
-    /// On disk only: evestars_token encrypted to the Windows account (DPAPI), in base64; empty in memory.
+    /// On disk only: evestars_token as secrets.protect encrypts it, in base64; empty in memory.
     evestars_token_protected: []const u8 = "",
     dialog_x: ?i32 = null,
     dialog_y: ?i32 = null,
@@ -156,7 +170,7 @@ pub const Global = struct {
     pub const runtime_fields = .{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "last_used_profile", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
+    pub const running_fields = .{ "last_used_profile", "log_name_key", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
 
     pub fn validate(self: *Global) void {
         ranges_mod.clamp(Global, self);
@@ -167,10 +181,30 @@ pub const Global = struct {
         wire.deinit(Global, self, self.allocator);
     }
 
-    /// Falls back to defaults on a missing, unreadable or malformed file; logs nothing until finishLoading, since the log level isn't set yet.
+    /// Falls back to defaults on a missing, unreadable or malformed file, which finishLoading logs once the log level is set.
     pub fn load(allocator: std.mem.Allocator, io: std.Io) !Global {
+        var settings = try read(allocator, io);
+        errdefer settings.deinit();
+        if (settings.logNameKey() == null) try settings.makeLogNameKey(io);
+        // Profiles hide their names as they load, which is after finishLoading logs this one.
+        files.hideProfileName(settings.last_used_profile);
+        return settings;
+    }
+
+    /// The key for log.setNameKey; null if the file had none, or a damaged one.
+    pub fn logNameKey(self: *const Global) ?log.NameKey {
+        var key: log.NameKey = undefined;
+        if (self.log_name_key.len != key.len * 2) return null;
+        _ = std.fmt.hexToBytes(&key, self.log_name_key) catch |err| {
+            slog.warn("Failed to read the saved log name key, so a new one is made: {}", .{err});
+            return null;
+        };
+        return key;
+    }
+
+    fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
         const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
-            if (err == error.FileNotFound) return defaults(allocator, .{ .outcome = .missing, .needs_profile_chatlog = true });
+            if (err == error.FileNotFound) return firstRunSettings(allocator, io);
             return defaults(allocator, keepUnreadable(io, .unreadable, err));
         };
         defer allocator.free(content);
@@ -184,6 +218,16 @@ pub const Global = struct {
         };
         settings.load_report.needs_profile_chatlog = !has_chatlog;
         return settings;
+    }
+
+    /// All off in Simple Mode, which hides it, though cpu_priority stays saved.
+    pub fn cpuPriorityInEffect(self: *const Global) CpuPriority {
+        return if (self.simple_mode) .{} else self.cpu_priority;
+    }
+
+    /// Simple Mode hides the game logs, so it doesn't read them either.
+    pub fn readsGameLogs(self: *const Global) bool {
+        return self.chatlog.enabled and !self.simple_mode;
     }
 
     /// No global settings file was found, so this is the app's first start here.
@@ -212,6 +256,8 @@ pub const Global = struct {
                 }
             },
         }
+        if (report.has_installer_settings) slog.info("Started from the installer's settings in '{s}'", .{files.INSTALLER_SETTINGS_FILE});
+        if (report.installer_settings_error) |err| slog.warn("Failed to read the installer's settings in '{s}', using defaults: {}", .{ files.INSTALLER_SETTINGS_FILE, err });
         if (report.chatlog_check_error) |err| slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
         if (report.needs_profile_chatlog) self.adoptProfileChatlog(io);
         if (report.token_error) |err| slog.warn("Failed to decrypt the Eve Stars token, which only the Windows account that saved it can read, so it needs entering again: {}", .{err});
@@ -221,15 +267,31 @@ pub const Global = struct {
             } else |err| {
                 slog.warn("Failed to encrypt the Eve Stars token in the global settings, which still hold it unencrypted: {}", .{err});
             }
+        } else if (report.has_new_log_name_key) {
+            // Saving the token above has written the key already.
+            self.save(io) catch |err| {
+                slog.warn("Failed to save the new log name key, so names get other codes next start: {}", .{err});
+            };
         }
         self.chatlog.warnUnreachableDirs(io);
+    }
+
+    /// finishLoading saves it only into a file that loaded, so a first run doesn't create the settings file early.
+    fn makeLogNameKey(self: *Global, io: std.Io) !void {
+        var key: log.NameKey = undefined;
+        io.random(&key);
+        const hex = std.fmt.bytesToHex(key, .upper);
+        const owned = try self.allocator.dupe(u8, &hex);
+        self.allocator.free(self.log_name_key);
+        self.log_name_key = owned;
+        self.load_report.has_new_log_name_key = self.load_report.outcome == .loaded;
     }
 
     /// Decrypts evestars_token_protected into evestars_token and empties it; a token the file holds unencrypted wins, as it was typed in by hand.
     fn readProtectedToken(self: *Global) void {
         const protected = self.evestars_token_protected;
         if (protected.len == 0) {
-            self.load_report.has_plain_token = self.evestars_token.len > 0;
+            self.load_report.has_plain_token = secrets.IS_ENCRYPTED and self.evestars_token.len > 0;
             return;
         }
         defer {
@@ -237,7 +299,11 @@ pub const Global = struct {
             self.evestars_token_protected = "";
         }
         if (self.evestars_token.len > 0) {
-            self.load_report.has_plain_token = true;
+            self.load_report.has_plain_token = secrets.IS_ENCRYPTED;
+            return;
+        }
+        if (!secrets.IS_ENCRYPTED) {
+            self.load_report.token_error = error.MissingEncryption;
             return;
         }
         self.evestars_token = unprotectToken(self.allocator, protected) catch |err| {
@@ -246,8 +312,25 @@ pub const Global = struct {
         };
     }
 
+    /// The installer's choices if it left any, else the defaults; the settings file stays missing, so this is still a first run.
+    fn firstRunSettings(allocator: std.mem.Allocator, io: std.Io) !Global {
+        var report: LoadReport = .{ .outcome = .missing, .needs_profile_chatlog = true };
+        const content = files.readSettingsFile(allocator, io, files.INSTALLER_SETTINGS_FILE) catch |err| {
+            if (err != error.FileNotFound) report.installer_settings_error = err;
+            return defaults(allocator, report);
+        };
+        defer allocator.free(content);
+        var settings = loadFromJson(allocator, content) catch |err| {
+            report.installer_settings_error = err;
+            return defaults(allocator, report);
+        };
+        report.has_installer_settings = true;
+        settings.load_report = report;
+        return settings;
+    }
+
     fn defaults(allocator: std.mem.Allocator, report: LoadReport) !Global {
-        var settings = try Global.fromWire(.{}, allocator);
+        var settings: Global = try .fromWire(.{}, allocator);
         settings.load_report = report;
         return settings;
     }
@@ -312,7 +395,7 @@ pub const Global = struct {
     fn loadFromJson(allocator: std.mem.Allocator, json_text: []const u8) !Global {
         const parsed = try wire.parse(Global.Wire, allocator, json_text);
         defer parsed.deinit();
-        return Global.fromWire(parsed.value, allocator);
+        return .fromWire(parsed.value, allocator);
     }
 
     /// Caller owns the returned slice.
@@ -338,6 +421,7 @@ pub const Global = struct {
     pub fn logSettings(self: *const Global) void {
         var shown = self.*;
         shown.evestars_token = "";
+        shown.log_name_key = "";
         wire.logJson(self.allocator, &shown);
     }
 
@@ -418,16 +502,20 @@ pub const Global = struct {
         }
     }
 
-    /// Saves the token encrypted, and leaves chatlog out while a profile's is still to be taken, so a move that failed is tried again next start.
+    /// Encrypts the token where secrets.IS_ENCRYPTED; leaves chatlog out until a profile's is taken, so a failed move is retried.
     fn savedJson(self: *const Global, arena: std.mem.Allocator) ![]const u8 {
         var stored = self.*;
-        stored.evestars_token = "";
-        stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
+        if (secrets.IS_ENCRYPTED) {
+            stored.evestars_token = "";
+            stored.evestars_token_protected = try protectToken(arena, self.evestars_token);
+        }
         if (self.load_report.needs_profile_chatlog) return wire.toJsonAllocWithout(arena, &stored, &.{"chatlog"});
         return stored.toJsonString(arena);
     }
 
     fn isRunningField(comptime name: []const u8) bool {
+        // Comparing every field's name with every running field's, byte by byte, runs past the default.
+        @setEvalBranchQuota(10_000);
         inline for (running_fields) |running| {
             if (!@hasField(Global, running)) @compileError("running_fields names '" ++ running ++ "', which isn't a field");
             if (comptime std.mem.eql(u8, name, running)) return true;
@@ -465,10 +553,10 @@ fn hasChatlog(allocator: std.mem.Allocator, content: []const u8) !bool {
     return migrate.hasSharedChatlog(parsed.value);
 }
 
-/// Base64 of the DPAPI blob, in `arena`; empty for no token.
+/// Base64 of secrets.protect's blob, in `arena`; empty for no token.
 fn protectToken(arena: std.mem.Allocator, token: []const u8) ![]const u8 {
     if (token.len == 0) return "";
-    const blob = try win32.protectData(arena, token, TOKEN_ENTROPY);
+    const blob = try secrets.protect(arena, token, TOKEN_ENTROPY);
     const encoder = std.base64.standard.Encoder;
     return encoder.encode(try arena.alloc(u8, encoder.calcSize(blob.len)), blob);
 }
@@ -479,7 +567,7 @@ fn unprotectToken(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
     const blob = try allocator.alloc(u8, try decoder.calcSizeForSlice(text));
     defer allocator.free(blob);
     try decoder.decode(blob, text);
-    return win32.unprotectData(allocator, blob, TOKEN_ENTROPY);
+    return secrets.unprotect(allocator, blob, TOKEN_ENTROPY);
 }
 
 /// `<file>.<seconds>.bak` in `buffer`.
@@ -508,7 +596,7 @@ fn profileChatlog(arena: std.mem.Allocator, content: []const u8) !?chatlog_mod.C
 const testing = std.testing;
 
 test "updateLastUsed keeps the new name when the save fails" {
-    var settings = try Global.defaults(testing.allocator, .{ .move_error = error.AccessDenied });
+    var settings: Global = try .defaults(testing.allocator, .{ .move_error = error.AccessDenied });
     defer settings.deinit();
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "first"));
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));
@@ -516,14 +604,23 @@ test "updateLastUsed keeps the new name when the save fails" {
 }
 
 test "saved global settings keep their lowercase log level and language" {
-    var settings = try Global.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"language\": \"de\"}");
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"language\": \"de\"}");
     defer settings.deinit();
     try testing.expectEqual(log.Level.info, settings.log_level);
     try testing.expectEqual(types.Language.de, settings.language);
 }
 
+test "the installer's settings file sets its two update choices and leaves the rest at their defaults" {
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"disableUpdateChecks\": false, \"autoUpdate\": true}");
+    defer settings.deinit();
+    try testing.expect(!settings.disable_update_checks);
+    try testing.expect(settings.auto_update);
+    try testing.expect(!settings.show_portraits);
+    try testing.expectEqual(types.UpdateChannel.stable, settings.update_channel);
+}
+
 test "saved JSON without some fields is the saved JSON less those fields" {
-    var settings = try Global.loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"dialogX\": 40}");
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"logLevel\": \"info\", \"dialogX\": 40}");
     defer settings.deinit();
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

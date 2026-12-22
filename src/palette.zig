@@ -1,4 +1,4 @@
-//! The app's colours, sizes and fonts, shared by the GDI panels, the map's markers and the configuration window, whose dialog/knots/style.zig builds on them.
+//! The app's colours, sizes and fonts, shared by the panels, the map's markers and the configuration window, whose dialog/knots/style.zig builds on them.
 const std = @import("std");
 const fonts = @import("platform/fonts.zig");
 const types = @import("config/types.zig");
@@ -14,7 +14,7 @@ pub const WINDOW_RADIUS: usize = 8;
 /// From a panel's sides to its rows' text, as the dialog's sections inset theirs.
 pub const PADDING_X: i32 = 12;
 /// The configuration window's and the Map Panel's title bar.
-pub const TITLE_BAR_HEIGHT: i32 = 44;
+pub const TITLE_BAR_HEIGHT: i32 = 36;
 /// A title bar's minimize, maximize and close, as wide as Windows' own.
 pub const CAPTION_BUTTON_WIDTH: i32 = 46;
 /// A menu's width, and the room inside its border round its rows.
@@ -50,6 +50,8 @@ pub const TEXT: u32 = 0xFFE8E6E1;
 pub const TEXT_SECONDARY: u32 = 0xFFC4C0B6;
 pub const MUTED: u32 = 0xFF96948F;
 pub const HINT_TEXT: u32 = 0xFFBAB8B2;
+/// Translucent black behind the hints and labels drawn over the desktop.
+pub const HINT_BACKGROUND: u32 = 0xC8000000;
 pub const ERROR: u32 = 0xFFE05A4E;
 /// Actions that remove something, and a hovered close button.
 pub const DESTRUCTIVE: u32 = 0xFFD3673F;

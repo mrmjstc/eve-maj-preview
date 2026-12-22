@@ -20,6 +20,7 @@ const CaptionButton = enum { minimize, maximize, close };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const ui_state = context.ui();
+    ui_state.popup_top_inset = style.HEADER_HEIGHT;
     const bar = Rect{ .key = BAR_KEY, .interactive = true, .style = &style.header };
     const bar_id = try bar.open(context);
     // Windows drags by any of it that isn't a control, and chrome keeps it usable while a prompt is open.

@@ -5,10 +5,15 @@ const profiles = @import("profiles.zig");
 const wire = @import("wire.zig");
 const patch_mod = @import("patch.zig");
 const strings = @import("../util/strings.zig");
+const name_book = @import("../clients/name_book.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
+const NameBook = name_book.NameBook;
 const slog = log.Scoped("config");
+
+/// The Map Panel's lists of systems by CCP's ID, named for their fields.
+pub const MapSystemList = enum { pinned_system_ids, peered_system_ids };
 
 pub const ProfileStore = struct {
     live: Config,
@@ -72,17 +77,31 @@ pub const ProfileStore = struct {
         return toggle.is_member;
     }
 
-    /// Pins `system_id` to the Map Panel's Pinned card, or unpins it; returns whether it's now pinned.
-    pub fn togglePinnedSystem(self: *ProfileStore, system_id: u32) !bool {
-        const is_pinned = try togglePinnedSystemInBoth(&self.live, &self.saved, system_id);
+    /// Adds `system_id` to the Map Panel's `list`, or takes it out; returns whether it's now listed.
+    pub fn toggleMapSystem(self: *ProfileStore, list: MapSystemList, system_id: u32) !bool {
+        const is_listed = try toggleMapSystemInBoth(&self.live, &self.saved, list, system_id);
         self.persist();
-        return is_pinned;
+        return is_listed;
+    }
+
+    /// Into both copies, so a commit or discard keeps it.
+    pub fn setSimpleMode(self: *ProfileStore, is_simple_mode: bool) void {
+        self.live.is_simple_mode = is_simple_mode;
+        self.saved.is_simple_mode = is_simple_mode;
+    }
+
+    /// Into both copies, which commit and discard keep; null shows the characters' names.
+    pub fn setNameBook(self: *ProfileStore, book: ?*const NameBook) void {
+        self.live.name_book = book;
+        self.saved.name_book = book;
     }
 
     /// Leaves `saved` as it was if the write fails, so the edits stay unsaved.
     pub fn commit(self: *ProfileStore) !void {
         var fresh = try self.live.clone(self.live.allocator);
         errdefer fresh.deinit();
+        // A clone leaves out pointers, the book among them.
+        fresh.name_book = self.live.name_book;
         try self.saveConfig(&fresh);
         self.saved.deinit();
         self.saved = fresh;
@@ -91,6 +110,7 @@ pub const ProfileStore = struct {
     /// Makes `live` what was last saved, dropping unsaved dialog edits; callers refresh whatever borrowed from the old `live`.
     pub fn discard(self: *ProfileStore) !void {
         var fresh = try self.saved.clone(self.saved.allocator);
+        fresh.name_book = self.live.name_book;
         patch_mod.assignIds(Config, &fresh, &self.ids);
         self.live.deinit();
         self.live = fresh;
@@ -146,7 +166,7 @@ fn setCharacterPositionsInBoth(live: *Config, saved: *Config, ids: *patch_mod.Id
 }
 
 fn setPosition(config: *Config, entry: ProfileStore.CharacterPosition) !void {
-    const character = try config.getOrCreateCharacter(entry.name);
+    const character = try config.findOrCreateCharacter(entry.name);
     character.position = entry.position;
 }
 
@@ -159,7 +179,7 @@ fn setWindowPositionInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, c
 fn applyWindowPosition(config: *Config, character_name: ?[]const u8, position: ?config_mod.Position, size: ?config_mod.WindowSize) !void {
     if (character_name) |name| {
         if (position == null and config.findCharacter(name) == null) return;
-        const character = try config.getOrCreateCharacter(name);
+        const character = try config.findOrCreateCharacter(name);
         character.window_position = position;
         character.window_size = size;
     } else {
@@ -207,22 +227,29 @@ fn setMembership(config: *Config, group: *config_mod.HotkeyGroup, character_name
 }
 
 /// Decided by `live`, which the map shows.
-fn togglePinnedSystemInBoth(live: *Config, saved: *Config, system_id: u32) !bool {
-    const is_pinned = std.mem.findScalar(u32, live.map_panel.pinned_system_ids.items, system_id) == null;
-    try setPinned(saved, system_id, is_pinned);
-    try setPinned(live, system_id, is_pinned);
-    return is_pinned;
+fn toggleMapSystemInBoth(live: *Config, saved: *Config, list: MapSystemList, system_id: u32) !bool {
+    const is_listed = std.mem.findScalar(u32, mapSystems(live, list).items, system_id) == null;
+    try setListed(saved, list, system_id, is_listed);
+    try setListed(live, list, system_id, is_listed);
+    return is_listed;
 }
 
 /// Idempotent, like setMembership.
-fn setPinned(config: *Config, system_id: u32, is_pinned: bool) !void {
-    const pinned = &config.map_panel.pinned_system_ids;
-    const index = std.mem.findScalar(u32, pinned.items, system_id);
-    if (is_pinned and index == null) {
-        try pinned.append(config.allocator, system_id);
-    } else if (!is_pinned) {
-        if (index) |i| _ = pinned.orderedRemove(i);
+fn setListed(config: *Config, list: MapSystemList, system_id: u32, is_listed: bool) !void {
+    const systems = mapSystems(config, list);
+    const index = std.mem.findScalar(u32, systems.items, system_id);
+    if (is_listed and index == null) {
+        try systems.append(config.allocator, system_id);
+    } else if (!is_listed) {
+        if (index) |i| _ = systems.orderedRemove(i);
     }
+}
+
+fn mapSystems(config: *Config, list: MapSystemList) *std.ArrayList(u32) {
+    return switch (list) {
+        .pinned_system_ids => &config.map_panel.pinned_system_ids,
+        .peered_system_ids => &config.map_panel.peered_system_ids,
+    };
 }
 
 /// Leaves must hold no pointers, since both copies would then share one allocation.
@@ -243,7 +270,7 @@ const testing = std.testing;
 
 /// Built from `json_text` without touching the disk; nothing here saves.
 fn testStore(json_text: []const u8) !ProfileStore {
-    return ProfileStore.init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
+    return .init(try Config.buildConfigFromJson(testing.allocator, json_text, "Test"), testing.io);
 }
 
 fn expectMembers(group: *const config_mod.HotkeyGroup, expected: []const []const u8) !void {
@@ -317,13 +344,13 @@ test "a pin toggle adds the system to both copies in the order pinned, and a sec
     );
     defer store.deinit();
 
-    try testing.expect(try togglePinnedSystemInBoth(&store.live, &store.saved, 30002187));
+    try testing.expect(try toggleMapSystemInBoth(&store.live, &store.saved, .pinned_system_ids, 30002187));
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         try testing.expectEqualSlices(u32, &.{ 30000142, 30002187 }, config.map_panel.pinned_system_ids.items);
     }
     try testing.expect(!store.isDirty());
 
-    try testing.expect(!try togglePinnedSystemInBoth(&store.live, &store.saved, 30000142));
+    try testing.expect(!try toggleMapSystemInBoth(&store.live, &store.saved, .pinned_system_ids, 30000142));
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         try testing.expectEqualSlices(u32, &.{30002187}, config.map_panel.pinned_system_ids.items);
     }
@@ -408,4 +435,15 @@ test "a new store isn't dirty, a live edit makes it dirty, and discard undoes it
     try store.discard();
     try testing.expect(!store.isDirty());
     try testing.expectEqual(start_x, store.live.display.start_x);
+}
+
+test "discard keeps the characters' stand-ins" {
+    var store = try testStore("{}");
+    defer store.deinit();
+    var book: NameBook = .{};
+    defer book.deinit(testing.allocator);
+    store.setNameBook(&book);
+
+    try store.discard();
+    try testing.expectEqual(&book, store.live.name_book.?);
 }

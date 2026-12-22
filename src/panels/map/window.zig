@@ -1,8 +1,10 @@
 //! The Map Panel's window: its settings, the regions it shows, and drawing each frame.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
-const gdi_overlay = @import("../../platform/gdi_overlay.zig");
+const clock = @import("../../platform/clock.zig");
 const panel_window = @import("../../platform/panel_window.zig");
+const text = @import("../../platform/text.zig");
+const window_id = @import("../../platform/window_id.zig");
+const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
@@ -19,6 +21,8 @@ const pinned_list = @import("pinned_list.zig");
 const scene_mod = @import("scene.zig");
 const state_mod = @import("state.zig");
 const text_mod = @import("text.zig");
+const timer_list = @import("timer_list.zig");
+const wormhole_list = @import("wormhole_list.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
@@ -28,21 +32,19 @@ const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
-const timer_list = @import("timer_list.zig");
-const wormhole_list = @import("wormhole_list.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const log = @import("../../log.zig");
 
-const Box = layout.Box;
+const Rect = geometry.Rect;
 const Campaigns = campaigns_mod.Campaigns;
 const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
 const LabelSprites = label_sprites_mod.LabelSprites;
 const MapFonts = paint.MapFonts;
+const Writer = panel_chrome.Writer;
 const MapState = state_mod.MapState;
 const PanelWindow = panel_window.PanelWindow;
 const Regions = layout.Regions;
@@ -50,7 +52,6 @@ const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
 const SystemIndex = universe.SystemIndex;
 const TitleBar = title_bar_mod.TitleBar;
-const slog = log.Scoped("map_panel");
 
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
 const AGE_BUCKET_MS: u64 = 15_000;
@@ -58,6 +59,11 @@ const AGE_BUCKET_MS: u64 = 15_000;
 const DEFAULT_REGION_ID = 10000002;
 /// When the screen's refresh rate can't be read.
 const FALLBACK_REFRESH_HZ: u64 = 60;
+
+comptime {
+    std.debug.assert(config_mod.MapPanel.MAX_BORDER_JUMPS == layout.MAX_BORDER_JUMPS);
+    std.debug.assert(config_mod.MapPanel.MAX_PEERED_SYSTEMS == layout.MAX_PEERED);
+}
 
 /// What the cards sized to their text show this render.
 const ChromeShown = struct {
@@ -75,22 +81,22 @@ const ChromeShown = struct {
 pub const MapPanelWindow = struct {
     panel: PanelWindow,
     /// For the names on the map, smaller than the panel's own fonts so more of them fit.
-    label_font: gdi_overlay.CachedFont = .{},
+    label_font: text.CachedFont = .{},
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
-    /// The Painter's mask, made the first frame with a storm, incursion or route.
+    /// The Painter's mask, made the first frame with a storm, incursion, sov timer or route.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
-    title_font: gdi_overlay.CachedFont = .{},
+    title_font: text.CachedFont = .{},
     /// The cards' and controls' text, in the configuration window's font so they match it.
-    ui_font: gdi_overlay.CachedFont = .{},
-    ui_small_font: gdi_overlay.CachedFont = .{},
+    ui_font: text.CachedFont = .{},
+    ui_small_font: text.CachedFont = .{},
     /// A picked segment's label and the cards' headings.
-    ui_semibold_font: gdi_overlay.CachedFont = .{},
+    ui_semibold_font: text.CachedFont = .{},
     /// A menu's headings.
-    ui_small_semibold_font: gdi_overlay.CachedFont = .{},
+    ui_small_semibold_font: text.CachedFont = .{},
     /// The title card's heading.
-    ui_heading_font: gdi_overlay.CachedFont = .{},
+    ui_heading_font: text.CachedFont = .{},
     /// Borrowed; outlives the window.
     store: *config_mod.ProfileStore,
     /// Borrowed; outlives the window.
@@ -105,7 +111,7 @@ pub const MapPanelWindow = struct {
     /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
     global: ?*const config_mod.Global,
     /// What had the keyboard before the search, to hand it back.
-    search_return_hwnd: ?win32.HWND = null,
+    search_return: ?window_id.WindowId = null,
     /// The panel's pump timer is running.
     is_pumping: bool = false,
     /// The panel's ripple timer is running.
@@ -121,7 +127,8 @@ pub const MapPanelWindow = struct {
     /// `class_name` must already be registered.
     pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
-        const panel = try PanelWindow.initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
+        var panel: PanelWindow = try .initNative(context.allocator, context.instance, class_name, "EVE Map", panel_lifecycle.windowRect(map_settings), map_settings.always_on_top);
+        panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
         return .{
             .panel = panel,
             .label_sprites = .init(context.allocator),
@@ -132,25 +139,25 @@ pub const MapPanelWindow = struct {
             .settled_region_ids = savedRegionIds(map_settings),
             .intel_history = intel_history,
             .global = global,
-            .frame_interval_us = frameIntervalOf(panel.hwnd),
+            .frame_interval_us = frameIntervalOf(&panel),
         };
     }
 
     pub fn deinit(self: *MapPanelWindow) void {
         self.label_sprites.deinit();
         if (self.mask) |*mask| mask.deinit();
-        self.label_font.deinit(self.panel.allocator);
-        self.title_font.deinit(self.panel.allocator);
-        self.ui_font.deinit(self.panel.allocator);
-        self.ui_small_font.deinit(self.panel.allocator);
-        self.ui_semibold_font.deinit(self.panel.allocator);
-        self.ui_small_semibold_font.deinit(self.panel.allocator);
-        self.ui_heading_font.deinit(self.panel.allocator);
-        self.title_bar.deinit(self.panel.allocator);
+        self.label_font.deinit(self.panel.panelAllocator());
+        self.title_font.deinit(self.panel.panelAllocator());
+        self.ui_font.deinit(self.panel.panelAllocator());
+        self.ui_small_font.deinit(self.panel.panelAllocator());
+        self.ui_semibold_font.deinit(self.panel.panelAllocator());
+        self.ui_small_semibold_font.deinit(self.panel.panelAllocator());
+        self.ui_heading_font.deinit(self.panel.panelAllocator());
+        self.title_bar.deinit(self.panel.panelAllocator());
         self.panel.deinit();
     }
 
-    pub fn hide(self: *const MapPanelWindow) void {
+    pub fn hide(self: *MapPanelWindow) void {
         self.panel.hide();
     }
 
@@ -167,16 +174,19 @@ pub const MapPanelWindow = struct {
     pub fn afterSizeMove(self: *MapPanelWindow) void {
         self.saveWindowPlacement();
         // It may have moved to a screen with another refresh rate.
-        self.frame_interval_us = frameIntervalOf(self.panel.hwnd);
+        self.frame_interval_us = frameIntervalOf(&self.panel);
     }
 
     /// A maximized window keeps the size it restores to.
-    fn saveWindowPlacement(self: *const MapPanelWindow) void {
+    fn saveWindowPlacement(self: *MapPanelWindow) void {
         const map_settings = &self.config.map_panel;
-        if (win32.isWindowZoomed(self.panel.hwnd)) return;
-        self.store.update(.{ .map_panel = .{ .width = self.panel.width, .height = self.panel.height } });
-        if (!map_settings.remember_position) return;
+        if (self.panel.isMaximized()) return;
+        const client_size = self.panel.clientSize();
+        self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
         const top_left = self.panel.topLeft() orelse return;
+        // Only resized where it stands in for its saved place, which stays saved.
+        if (!self.panel.noteMoved(top_left)) return;
+        if (!map_settings.remember_position) return;
         self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
     }
 
@@ -231,14 +241,19 @@ pub const MapPanelWindow = struct {
     /// Keeps the regions shown when they hold `system`.
     fn selectSystem(self: *MapPanelWindow, system: SystemIndex) void {
         const region = universe.systemInfo(system).region;
-        if (self.state.regions.contains(region)) self.state.is_picking_region = false else self.chooseRegion(region);
+        if (self.state.regions.contains(region) or self.isOnMap(system)) self.state.is_picking_region = false else self.chooseRegion(region);
         self.state.focus_system = system;
     }
 
     /// selectSystem, then ripples it once so the eye finds it.
     pub fn pingSystem(self: *MapPanelWindow, system: SystemIndex) void {
         self.selectSystem(system);
-        self.state.ping = .{ .system = system, .started_ms = win32.Ticks.now().ms };
+        self.state.ping = .{ .system = system, .started_ms = clock.Ticks.now().ms };
+    }
+
+    /// In a region shown or among its border systems, as last laid out.
+    fn isOnMap(self: *const MapPanelWindow, system: SystemIndex) bool {
+        return self.state.layout.nodeOf(system) != null;
     }
 
     fn isIntelInside(self: *const MapPanelWindow) bool {
@@ -258,18 +273,9 @@ pub const MapPanelWindow = struct {
         return self.state.card_tab;
     }
 
-    /// Stops the window being dragged smaller than the settings allow.
-    pub fn limitSize(self: *const MapPanelWindow, limits: *win32.MINMAXINFO) void {
-        const outer = PanelWindow.outerSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT, win32.GetDpiForWindow(self.panel.hwnd));
-        limits.ptMinTrackSize = .{ .x = outer.cx, .y = outer.cy };
-    }
-
     /// Whether the size changed, and so the panel needs a redraw.
     pub fn onSize(self: *MapPanelWindow, width: i32, height: i32) bool {
-        if (width == self.panel.width and height == self.panel.height) return false;
-        self.panel.width = width;
-        self.panel.height = height;
-        return true;
+        return self.panel.setClientSize(.{ .width = width, .height = height });
     }
 
     /// Empty while the Intel Panel isn't inside the map.
@@ -278,8 +284,8 @@ pub const MapPanelWindow = struct {
         return if (self.isIntelInside()) intel_history.snapshot(buffer) else &.{};
     }
 
-    /// Fills intel_rows or kill_rows with what fits, after the chrome is measured; leaves `dc` holding the chrome's name font.
-    fn placeIntelCard(self: *MapPanelWindow, dc: win32.HDC, areas: look.Areas, fonts: MapFonts, entries: []const history.Entry, scene: Scene) ?look.IntelCard {
+    /// Fills intel_rows or kill_rows with what fits, after the chrome is measured; leaves `writer` holding the chrome's name font.
+    fn placeIntelCard(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: MapFonts, entries: []const history.Entry, scene: Scene) ?look.IntelCard {
         if (!self.hasSideCard()) return null;
         const header_height = look.intelHeaderHeight(areas.card_height);
         const row_height = look.intelRowHeight(fonts.chrome.name_height);
@@ -304,12 +310,12 @@ pub const MapPanelWindow = struct {
             .is_collapsed = self.state.is_intel_collapsed,
         });
         card.tab = tab;
-        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, paint.cardTabName, dc, fonts, card.header, tab, &card.tabs);
+        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text_mod.cardTabName, writer, fonts, card.header, tab, &card.tabs);
         return card;
     }
 
-    /// Below the Intel card or in its place, keeping the scroll inside the list; leaves `dc` holding the chrome's name font.
-    fn placeWormholeCard(self: *MapPanelWindow, dc: win32.HDC, areas: look.Areas, fonts: MapFonts, scene: Scene) ?look.ListCard {
+    /// Below the Intel card or in its place, keeping the scroll inside the list; leaves `writer` holding the chrome's name font.
+    fn placeWormholeCard(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: MapFonts, scene: Scene) ?look.ListCard {
         if (!self.showsWormholeCard()) return null;
         const hub = self.state.wormhole_hub;
         self.state.wormhole_entry_count = if (scene.shownWormholes(self.config)) |connections| wormhole_list.build(connections, hub, &self.state.wormhole_entries).len else 0;
@@ -331,7 +337,7 @@ pub const MapPanelWindow = struct {
             .row_count = shown_count,
             .is_collapsed = self.state.is_wormholes_collapsed,
         }, bottom);
-        layOutTabs(wormholes.Hub, text_mod.hubName, dc, fonts, card.header, hub, &card.tabs);
+        layOutTabs(wormholes.Hub, text_mod.hubName, writer, fonts, card.header, hub, &card.tabs);
         return card;
     }
 
@@ -433,14 +439,14 @@ pub const MapPanelWindow = struct {
         }, areas.sideBottom());
     }
 
-    /// The newest kills in the regions shown, up to `capacity`, into kill_rows; returns how many.
+    /// The newest kills on the map, up to `capacity`, into kill_rows; returns how many.
     fn listKills(self: *MapPanelWindow, scene: Scene, capacity: usize) usize {
         const kills = scene.kills orelse return 0;
         var count: usize = 0;
         for (0..kills.count) |index| {
             if (count == capacity) break;
             const kill = kills.fromNewest(index);
-            if (!self.state.regions.contains(universe.systemInfo(kill.system).region)) continue;
+            if (!self.isOnMap(kill.system)) continue;
             self.state.kill_rows[count] = kill.*;
             count += 1;
         }
@@ -448,25 +454,26 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
-        const bounds: Box = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = self.panel.width, .bottom = self.panel.height };
+        const client_size = self.panel.clientSize();
+        const bounds: Rect = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
         return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
     }
 
-    /// A new pin's or kill's ripple is playing in a shown region, or a ping's, which wants frames faster than the tick.
+    /// A new pin's or kill's ripple is playing on the map, or a ping's, which wants frames faster than the tick.
     pub fn hasRipple(self: *const MapPanelWindow, scene: Scene, now_ms: u64) bool {
         if (self.state.ping) |ping| {
             if (look.rippleAt(now_ms -| ping.started_ms) != null) return true;
         }
         for (&scene.pins.pins) |*pin| {
             if (pin.seen_ms == 0 or look.rippleAt(now_ms -| pin.seen_ms) == null) continue;
-            if (self.state.regions.contains(universe.systemInfo(pin.system).region)) return true;
+            if (self.isOnMap(pin.system)) return true;
         }
         const kills = scene.kills orelse return false;
         // Newest first, so the first too old to ripple ends the search.
         for (0..kills.count) |index| {
             const kill = kills.fromNewest(index);
             if (look.rippleAt(now_ms -| kill.seen_ms) == null) break;
-            if (self.state.regions.contains(universe.systemInfo(kill.system).region)) return true;
+            if (self.isOnMap(kill.system)) return true;
         }
         return false;
     }
@@ -494,6 +501,7 @@ pub const MapPanelWindow = struct {
         return .{
             .has_eve_stars = self.hasEveStars(),
             .targets = &destinations.targets,
+            .has_timer = self.state.showsTimerAt(system),
             .is_loading = destinations.feed.characters.isBusy(),
             .has_reach = self.state.reach != null,
             .is_pinned = pinned_list.isPinned(map_settings.pinned_system_ids.items, system),
@@ -503,6 +511,7 @@ pub const MapPanelWindow = struct {
             .uses_ansiblex = map_settings.route_ansiblex,
             .avoids_zone = map_settings.avoidedZones(),
             .sets_every_waypoint = map_settings.route_every_waypoint,
+            .name_book = self.config.name_book,
         };
     }
 
@@ -513,10 +522,11 @@ pub const MapPanelWindow = struct {
             const system = universe.findSystem(client.system_name) orelse continue;
             const is_added = self.state.marks.add(.{
                 .system = system,
-                .source_hwnd = client.hwnd,
+                .source_window = client.window,
                 .character_name = client.character_name,
+                .label = self.config.shownName(client.character_name),
                 .color = client.character_color orelse list_look.NAME,
-                .is_active = client.hwnd == scene.active_source_hwnd,
+                .is_active = client.window == scene.active_source,
             });
             if (!is_added) break;
         }
@@ -543,7 +553,7 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
-        self.title_bar.hash(&hasher, self.panel.hwnd);
+        self.title_bar.hash(&hasher, &self.panel);
         hasher.update(std.mem.asBytes(&scene.destinations.revision));
         hasher.update(std.mem.asBytes(&scene.traffic.revision));
         if (scene.stats) |stats| {
@@ -558,13 +568,21 @@ pub const MapPanelWindow = struct {
         const halo_scale = look.markerScale(self.state.layout.view.zoom);
         // By whole pixels, so a shrinking halo redraws only when it can show.
         for (&scene.pins.pins) |*pin| {
-            if (!pin.isLive(lifetime_ms, now_ms) or !self.state.regions.contains(universe.systemInfo(pin.system).region)) continue;
+            if (!pin.isLive(lifetime_ms, now_ms) or !self.isOnMap(pin.system)) continue;
             const halo_radius: i32 = @intFromFloat(paint.intelHaloRadius(&self.config.intel, pin, halo_scale, now_ms));
             hasher.update(std.mem.asBytes(&halo_radius));
             if (look.rippleAt(now_ms -| pin.seen_ms)) |ripple| hashRipple(&hasher, ripple, halo_scale);
         }
         if (self.state.ping) |ping| {
             if (look.rippleAt(now_ms -| ping.started_ms)) |ripple| hashRipple(&hasher, ripple, halo_scale);
+        }
+        if (scene.kills) |kills| {
+            // Newest first, so the first too old to ripple ends the search.
+            for (0..kills.count) |index| {
+                const kill = kills.fromNewest(index);
+                const ripple = look.rippleAt(now_ms -| kill.seen_ms) orelse break;
+                if (self.isOnMap(kill.system)) hashRipple(&hasher, ripple, halo_scale);
+            }
         }
         if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intel_panel, &self.config.notifications);
         const age_bucket = now_ms / AGE_BUCKET_MS;
@@ -576,9 +594,16 @@ pub const MapPanelWindow = struct {
     fn layoutSignature(self: *const MapPanelWindow) u64 {
         var hasher: std.hash.Wyhash = .init(1);
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
+        self.hashBorder(&hasher);
         hasher.update(std.mem.asBytes(&self.state.layout.view));
         self.hashAreaAndFonts(&hasher);
         return hasher.final();
+    }
+
+    fn hashBorder(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
+        const map_settings = &self.config.map_panel;
+        hasher.update(std.mem.asBytes(&map_settings.border_jumps));
+        hasher.update(std.mem.sliceAsBytes(map_settings.peered_system_ids.items));
     }
 
     fn hashAreaAndFonts(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
@@ -600,18 +625,19 @@ pub const MapPanelWindow = struct {
         return hasher.final();
     }
 
-    /// The label width of the node at `index` in `layout`, with its security once zoomed in enough; a sov timer goes on the line below.
-    fn labelWidthAt(self: *const MapPanelWindow, index: usize, has_timer: bool) i32 {
+    /// The label width of the node at `node_index` in `layout`, with its security once zoomed in enough; a sov timer goes on the line below.
+    fn labelWidthAt(self: *const MapPanelWindow, node_index: usize, has_timer: bool) i32 {
         const widths = &self.state.label_widths;
-        var width = widths.names[index];
-        if (look.showsSecurityLabel(self.state.layout.view.zoom)) width += look.LABEL_SUFFIX_GAP + widths.securities[index];
+        var width = widths.names[node_index];
+        if (look.showsSecurityLabel(self.state.layout.view.zoom)) width += look.LABEL_SUFFIX_GAP + widths.securities[node_index];
         return if (has_timer) @max(width, widths.timer) else width;
     }
 
-    /// Only when the regions or fonts change, as a pan or zoom keeps every label's width; with `dc` holding the label font, after `layout` is built.
-    fn measureLabels(self: *MapPanelWindow, dc: win32.HDC) void {
+    /// Only when the systems or fonts change, as a pan or zoom keeps every width; with `writer` holding the label font, after `layout` is built.
+    fn measureLabels(self: *MapPanelWindow, writer: *Writer) void {
         var hasher: std.hash.Wyhash = .init(4);
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
+        self.hashBorder(&hasher);
         self.hashFonts(&hasher);
         const signature = hasher.final();
         if (self.state.label_widths_signature == signature) return;
@@ -619,18 +645,18 @@ pub const MapPanelWindow = struct {
 
         const widths = &self.state.label_widths;
         for (self.state.layout.nodes[0..self.state.layout.node_count], 0..) |node, index| {
-            widths.names[index] = panel_chrome.textWidth(dc, universe.systemName(node.system));
+            widths.names[index] = writer.width(universe.systemName(node.system));
             var buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
-            widths.securities[index] = panel_chrome.textWidth(dc, security.securityText(&buffer, universe.systemInfo(node.system).security_tenths));
+            widths.securities[index] = writer.width(security.securityText(&buffer, universe.systemInfo(node.system).security_tenths));
         }
         for (self.state.layout.exits[0..self.state.layout.exit_count], widths.exits[0..self.state.layout.exit_count]) |exit, *width| {
-            width.* = panel_chrome.textWidth(dc, text_mod.exitLabel(exit).slice());
+            width.* = writer.width(text_mod.exitLabel(exit).slice());
         }
         widths.timer = 0;
-        for (text_mod.TIMER_TEXT_SAMPLES) |sample| widths.timer = @max(widths.timer, panel_chrome.textWidth(dc, sample));
+        for (text_mod.TIMER_TEXT_SAMPLES) |sample| widths.timer = @max(widths.timer, writer.width(sample));
     }
 
-    fn ensureOverview(self: *MapPanelWindow, dc: win32.HDC, areas: look.Areas, fonts: ?MapFonts) void {
+    fn ensureOverview(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: ?MapFonts) void {
         var hasher: std.hash.Wyhash = .init(3);
         self.hashAreaAndFonts(&hasher);
         const signature = hasher.final();
@@ -639,9 +665,9 @@ pub const MapPanelWindow = struct {
         self.state.overview.build(areas.map);
 
         const loaded = fonts orelse return;
-        _ = win32.SelectObject(dc, loaded.label_font);
+        writer.select(loaded.label_font);
         var widths: [universe.REGION_COUNT]i32 = undefined;
-        for (&widths, 0..) |*width, index| width.* = panel_chrome.textWidth(dc, universe.regionName(.fromInt(index)));
+        for (&widths, 0..) |*width, index| width.* = writer.width(universe.regionName(.fromInt(index)));
         self.state.overview.placeLabels(&widths, loaded.label_height);
     }
 
@@ -649,6 +675,7 @@ pub const MapPanelWindow = struct {
         const signature = self.layoutSignature();
         if (self.state.layout_signature == signature) return;
         self.state.layout_signature = signature;
+        self.state.layout.border = borderFromSettings(&self.config.map_panel);
         self.state.layout.build(self.state.regions, areas.map);
         self.state.labels_signature = null;
     }
@@ -689,7 +716,7 @@ pub const MapPanelWindow = struct {
     }
 
     /// After `layout` is built and the cards over it measured, as names keep clear of `covered`; timed names make room for `campaigns`.
-    fn ensureLabels(self: *MapPanelWindow, dc: win32.HDC, areas: look.Areas, fonts: ?MapFonts, covered: []const Box, campaigns: ?*const Campaigns) void {
+    fn ensureLabels(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: ?MapFonts, covered: []const Rect, campaigns: ?*const Campaigns) void {
         const loaded = fonts orelse return;
         const node_count = self.state.layout.node_count;
         var has_timer: [layout.MAX_NODES]bool = @splat(false);
@@ -704,11 +731,8 @@ pub const MapPanelWindow = struct {
         if (self.state.labels_signature == signature) return;
         self.state.labels_signature = signature;
 
-        const old_font = win32.SelectObject(dc, loaded.label_font);
-        defer if (old_font) |font| {
-            _ = win32.SelectObject(dc, font);
-        };
-        self.measureLabels(dc);
+        writer.select(loaded.label_font);
+        self.measureLabels(writer);
         var node_widths: [layout.MAX_NODES]i32 = undefined;
         for (node_widths[0..node_count], has_timer[0..node_count], 0..) |*width, is_timed, index| width.* = self.labelWidthAt(index, is_timed);
         var node_shapes: [layout.MAX_NODES]layout.LabelShape = @splat(.{});
@@ -717,7 +741,7 @@ pub const MapPanelWindow = struct {
             if (is_timed) shape.* = timer_shape;
         }
         var portal_widths: [layout.MAX_PORTALS]i32 = undefined;
-        for (self.state.layout.portals[0..self.state.layout.portal_count], portal_widths[0..self.state.layout.portal_count]) |portal, *width| width.* = panel_chrome.textWidth(dc, text_mod.portalLabel(portal.target));
+        for (self.state.layout.portals[0..self.state.layout.portal_count], portal_widths[0..self.state.layout.portal_count]) |portal, *width| width.* = writer.width(text_mod.portalLabel(portal.target));
         const sizes: layout.LabelSizes = .{
             .nodes = &node_widths,
             .node_shapes = node_shapes[0..node_count],
@@ -726,17 +750,18 @@ pub const MapPanelWindow = struct {
         };
         self.state.layout.placeLabels(areas.body, covered, sizes, loaded.label_height, look.labelClearance(self.state.layout.view.zoom));
 
-        _ = win32.SelectObject(dc, loaded.title_font);
-        var region_widths: [layout.MAX_REGIONS]i32 = undefined;
-        for (self.state.layout.regions.slice(), region_widths[0..self.state.layout.regions.count]) |region, *width| width.* = panel_chrome.textWidth(dc, universe.regionName(region));
+        writer.select(loaded.title_font);
+        var region_widths: [layout.MAX_GROUPS]i32 = undefined;
+        const groups = self.state.layout.groupRegions();
+        for (groups, region_widths[0..groups.len]) |region, *width| width.* = writer.width(universe.regionName(region));
         self.state.layout.placeRegionLabels(areas.body, covered, &region_widths, loaded.title_height);
     }
 
     /// The cards, bars and controls over the map, once this render has measured them; `buffer` holds what's returned.
-    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, dc: win32.HDC, scene: Scene, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Box) []const Box {
+    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, scene: Scene, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
         const chrome = &self.state.chrome;
         const areas = painter.areas;
-        const fixed = [_]Box{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
+        const fixed = [_]Rect{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
         // The route card, the Pinned card, the Intel card, the wormhole card, the sov timer card and the legends' card come after these.
         comptime std.debug.assert(fixed.len + 6 <= layout.MAX_COVERED);
         @memcpy(buffer[0..fixed.len], &fixed);
@@ -762,7 +787,7 @@ pub const MapPanelWindow = struct {
             count += 1;
         }
         const loaded = fonts orelse return buffer[0..count];
-        if (painter.legendCard(dc, scene, loaded.chrome)) |card| {
+        if (painter.legendCard(writer, scene, loaded.chrome)) |card| {
             buffer[count] = card;
             count += 1;
         }
@@ -770,28 +795,28 @@ pub const MapPanelWindow = struct {
     }
 
     /// Null if a font couldn't be created, which leaves the panel without text.
-    fn mapFonts(self: *const MapPanelWindow, dc: win32.HDC) ?MapFonts {
-        const name_font = self.ui_font.handle orelse return null;
-        const small_font = self.ui_small_font.handle orelse return null;
-        const semibold_font = self.ui_semibold_font.handle orelse return null;
-        const small_semibold_font = self.ui_small_semibold_font.handle orelse return null;
-        const heading_font = self.ui_heading_font.handle orelse return null;
-        const label_font = self.label_font.handle orelse return null;
-        const title_font = self.title_font.handle orelse return null;
-        _ = win32.SelectObject(dc, small_font);
-        const small_height = panel_chrome.lineHeight(dc);
-        _ = win32.SelectObject(dc, heading_font);
-        const heading_height = panel_chrome.lineHeight(dc);
-        _ = win32.SelectObject(dc, title_font);
-        const title_height = panel_chrome.lineHeight(dc);
-        _ = win32.SelectObject(dc, name_font);
+    fn mapFonts(self: *const MapPanelWindow, writer: *Writer) ?MapFonts {
+        const name_font = self.ui_font.font() orelse return null;
+        const small_font = self.ui_small_font.font() orelse return null;
+        const semibold_font = self.ui_semibold_font.font() orelse return null;
+        const small_semibold_font = self.ui_small_semibold_font.font() orelse return null;
+        const heading_font = self.ui_heading_font.font() orelse return null;
+        const label_font = self.label_font.font() orelse return null;
+        const title_font = self.title_font.font() orelse return null;
+        writer.select(small_font);
+        const small_height = writer.lineHeight();
+        writer.select(heading_font);
+        const heading_height = writer.lineHeight();
+        writer.select(title_font);
+        const title_height = writer.lineHeight();
+        writer.select(name_font);
         const chrome: panel_chrome.Text = .{
             .name_font = name_font,
             .small_font = small_font,
-            .name_height = panel_chrome.lineHeight(dc),
+            .name_height = writer.lineHeight(),
             .small_height = small_height,
         };
-        _ = win32.SelectObject(dc, label_font);
+        writer.select(label_font);
         return .{
             .chrome = chrome,
             .semibold_font = semibold_font,
@@ -799,7 +824,7 @@ pub const MapPanelWindow = struct {
             .heading_font = heading_font,
             .heading_height = heading_height,
             .label_font = label_font,
-            .label_height = panel_chrome.lineHeight(dc),
+            .label_height = writer.lineHeight(),
             .title_font = title_font,
             .title_height = title_height,
         };
@@ -810,42 +835,42 @@ pub const MapPanelWindow = struct {
         const map_settings = &self.config.map_panel;
         self.panel.followSize(map_settings.width, map_settings.height);
         self.panel.followTopmost(map_settings.always_on_top);
+        self.panel.followAboveOverlays(map_settings.above_overlays);
         const intel_settings = &self.config.intel_panel;
         try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
-        try self.label_font.ensure(self.panel.allocator, "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
-        try self.title_font.ensure(self.panel.allocator, "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
-        try self.ui_font.ensure(self.panel.allocator, "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_font.ensure(self.panel.allocator, "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_semibold_font.ensure(self.panel.allocator, "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_semibold_font.ensure(self.panel.allocator, "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_heading_font.ensure(self.panel.allocator, "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
-        try self.title_bar.ensureFont(self.panel.allocator);
+        try self.label_font.ensure(self.panel.panelAllocator(), "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
+        try self.title_font.ensure(self.panel.panelAllocator(), "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
+        try self.ui_font.ensure(self.panel.panelAllocator(), "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_font.ensure(self.panel.panelAllocator(), "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
+        try self.ui_small_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.ui_heading_font.ensure(self.panel.panelAllocator(), "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
+        try self.title_bar.ensureFont(self.panel.panelAllocator());
 
         self.updateMarks(scene);
         self.followActive();
         self.listTimers(scene);
         self.listPinned();
         self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
-        const now_ms = win32.Ticks.now().ms;
+        const now_ms = clock.Ticks.now().ms;
         var entry_buffer: [history.CAPACITY]history.Entry = undefined;
         const intel_entries = self.intelEntries(&entry_buffer);
         const signature = self.computeRenderSignature(scene, now_ms, intel_entries);
         if (self.panel.isUnchanged(signature)) return;
 
-        self.last_frame_us = win32.microsecondsNow();
-        const panel_width: i32 = @max(1, self.panel.width);
-        const panel_height: i32 = @max(1, self.panel.height);
+        self.last_frame_us = clock.microsecondsNow();
+        const client_size = self.panel.clientSize();
+        const panel_width: i32 = @max(1, client_size.width);
+        const panel_height: i32 = @max(1, client_size.height);
         const bitmap = try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
-        const dc = bitmap.mem_dc;
+        var writer: Writer = .init(bitmap);
         const areas = self.currentAreas();
 
-        const old_font = panel_chrome.selectFont(&self.panel, dc);
-        defer panel_chrome.restoreFont(dc, old_font);
-        const fonts = self.mapFonts(dc);
-        if (self.label_font.handle) |font| self.label_sprites.useFont(font, self.labelFontSignature());
+        const fonts = self.mapFonts(&writer);
+        if (self.label_font.font()) |font| self.label_sprites.useFont(font, self.labelFontSignature());
         self.ensureLayout(areas);
         self.ensurePortals(scene);
-        if (self.state.is_picking_region) self.ensureOverview(dc, areas, fonts);
+        if (self.state.is_picking_region) self.ensureOverview(&writer, areas, fonts);
         self.updateTitle(scene, now_ms);
         const painter: paint.Painter = .{
             .state = &self.state,
@@ -857,36 +882,36 @@ pub const MapPanelWindow = struct {
             .mask = &self.mask,
         };
         const title = paint.titleText(&self.state);
-        if (fonts) |loaded| self.state.chrome = measureChrome(dc, loaded, areas, .{
+        if (fonts) |loaded| self.state.chrome = measureChrome(&writer, loaded, areas, .{
             .title = title.slice(),
             .metric = map_settings.metric,
             .has_span_room = self.hasEveStars() and map_settings.live_stats,
             .shows_spans = self.showsSpans(),
-            .legend_width = painter.legendCardWidth(dc, scene, loaded.chrome),
+            .legend_width = painter.legendCardWidth(&writer, scene, loaded.chrome),
         });
         self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
         self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
-        self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(dc, areas, loaded, intel_entries, scene) else null;
-        self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(dc, areas, loaded, scene) else null;
+        self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
+        self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
-        var covered_buffer: [layout.MAX_COVERED]Box = undefined;
-        const covered = self.coveredBoxes(&painter, dc, scene, fonts, &covered_buffer);
+        var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
+        const covered = self.coveredBoxes(&painter, &writer, scene, fonts, &covered_buffer);
         if (self.revealPing(areas, covered, now_ms)) {
             self.ensureLayout(areas);
             self.ensurePortals(scene);
         }
-        self.ensureLabels(dc, areas, fonts, covered, scene.shownCampaigns(self.config));
-        panel_chrome.startRecording(self.panel.hwnd);
-        defer panel_chrome.stopRecording();
-        painter.draw(self.panel.allocator, bitmap, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
+        self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
+        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         // Last, over any name the map lets overhang its top.
-        self.title_bar.draw(bitmap, self.panel.hwnd, self.title.slice());
+        self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
+        // Rounded like the other panels where the OS draws no frame; maximized, it stays square.
+        if (!panel_window.HAS_NATIVE_FRAME and !self.panel.isMaximized()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
 
         self.panel.present(map_settings.opacity, signature);
     }
 
     /// Pans a new ping out from under the cards, restarting its ripple there; whether the view moved.
-    fn revealPing(self: *MapPanelWindow, areas: look.Areas, covered: []const Box, now_ms: u64) bool {
+    fn revealPing(self: *MapPanelWindow, areas: look.Areas, covered: []const Rect, now_ms: u64) bool {
         const ping = if (self.state.ping) |*active| active else return false;
         if (ping.is_revealed) return false;
         ping.is_revealed = true;
@@ -900,17 +925,18 @@ pub const MapPanelWindow = struct {
     fn updateTitle(self: *MapPanelWindow, scene: Scene, now_ms: u64) void {
         var age_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const regions = text_mod.regionsTitle(self.state.regions.slice());
-        const system_count = self.state.layout.node_count;
-        const text: FixedText = if (scene.stats) |stats|
+        // The regions' own, as the title names only them.
+        const system_count = self.state.layout.border_start;
+        const new_title: FixedText = if (scene.stats) |stats|
             .print("{s} - {d} systems - Stats {s}", .{ regions.slice(), system_count, panel_look.relativeTime(&age_buffer, now_ms -| stats.fetched_ms) })
         else
             .print("{s} - {d} systems", .{ regions.slice(), system_count });
-        if (std.mem.eql(u8, text.slice(), self.title.slice())) return;
-        self.title = text;
+        if (std.mem.eql(u8, new_title.slice(), self.title.slice())) return;
+        self.title = new_title;
         var title_buffer: [panel_chrome.MAX_TEXT_LENGTH:0]u8 = undefined;
-        @memcpy(title_buffer[0..text.length], text.slice());
-        title_buffer[text.length] = 0;
-        _ = win32.SetWindowTextA(self.panel.hwnd, title_buffer[0..text.length :0]);
+        @memcpy(title_buffer[0..new_title.length], new_title.slice());
+        title_buffer[new_title.length] = 0;
+        self.panel.setTitle(title_buffer[0..new_title.length :0]);
     }
 };
 
@@ -921,38 +947,38 @@ fn hashRipple(hasher: *std.hash.Wyhash, ripple: look.Ripple, scale: f32) void {
     hasher.update(std.mem.asBytes(&ripple.alpha));
 }
 
-/// Leaves `dc` holding the chrome's name font.
-fn measureChrome(dc: win32.HDC, fonts: MapFonts, areas: look.Areas, shown: ChromeShown) look.Chrome {
-    var text: look.ChromeText = undefined;
-    text.legend_width = shown.legend_width;
-    _ = win32.SelectObject(dc, fonts.heading_font);
-    text.title_width = panel_chrome.textWidth(dc, shown.title);
-    text.title_height = fonts.heading_height;
+/// Leaves `writer` holding the chrome's name font.
+fn measureChrome(writer: *Writer, fonts: MapFonts, areas: look.Areas, shown: ChromeShown) look.Chrome {
+    var measured: look.ChromeText = undefined;
+    measured.legend_width = shown.legend_width;
+    writer.select(fonts.heading_font);
+    measured.title_width = writer.width(shown.title);
+    measured.title_height = fonts.heading_height;
     // Semibold, the picked segment's font and the wider of the two, so picking a segment doesn't resize the bar.
-    _ = win32.SelectObject(dc, fonts.semibold_font);
-    for (metric_segments.SEGMENT_ORDER, &text.metric_widths) |segment, *width| width.* = panel_chrome.textWidth(dc, text_mod.metricLabel(metric_segments.shownMetric(segment, shown.metric)));
-    text.span_widths = null;
-    text.shows_spans = shown.shows_spans;
+    writer.select(fonts.semibold_font);
+    for (metric_segments.SEGMENT_ORDER, &measured.metric_widths) |segment, *width| width.* = writer.width(text_mod.metricLabel(metric_segments.shownMetric(segment, shown.metric)));
+    measured.span_widths = null;
+    measured.shows_spans = shown.shows_spans;
     if (shown.has_span_room) {
         var span_widths: [look.SPAN_ORDER.len]i32 = undefined;
-        for (look.SPAN_ORDER, &span_widths) |span, *width| width.* = panel_chrome.textWidth(dc, text_mod.spanLabel(span));
-        text.span_widths = span_widths;
+        for (look.SPAN_ORDER, &span_widths) |span, *width| width.* = writer.width(text_mod.spanLabel(span));
+        measured.span_widths = span_widths;
     }
-    _ = win32.SelectObject(dc, fonts.chrome.name_font);
-    for (look.TOGGLE_ORDER, &text.toggle_widths) |toggle, *width| width.* = panel_chrome.textWidth(dc, text_mod.toggleLabel(toggle));
-    return .init(areas, text);
+    writer.select(fonts.chrome.name_font);
+    for (look.TOGGLE_ORDER, &measured.toggle_widths) |toggle, *width| width.* = writer.width(text_mod.toggleLabel(toggle));
+    return .init(areas, measured);
 }
 
-/// Each of `Tab`'s names in a row across `header`, `selected` in semibold; leaves `dc` holding the chrome's name font.
-fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, dc: win32.HDC, fonts: MapFonts, header: Box, selected: Tab, boxes: []Box) void {
+/// Each of `Tab`'s names in a row across `header`, `selected` in semibold; leaves `writer` holding the chrome's name font.
+fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer: *Writer, fonts: MapFonts, header: Rect, selected: Tab, boxes: []Rect) void {
     var left = header.left + look.INTEL_PADDING_X;
     for (std.enums.values(Tab), boxes) |each, *box| {
-        _ = win32.SelectObject(dc, if (each == selected) fonts.semibold_font else fonts.chrome.name_font);
-        const width = panel_chrome.textWidth(dc, name_of(each));
+        writer.select(if (each == selected) fonts.semibold_font else fonts.chrome.name_font);
+        const width = writer.width(name_of(each));
         box.* = .{ .left = left, .top = header.top, .right = left + width, .bottom = header.bottom };
         left += width + look.CARD_TAB_GAP;
     }
-    _ = win32.SelectObject(dc, fonts.chrome.name_font);
+    writer.select(fonts.chrome.name_font);
 }
 
 fn regionFromSettings(region_id: u32) RegionIndex {
@@ -971,13 +997,20 @@ fn regionsFromSettings(map_settings: *const config_mod.MapPanel) Regions {
     return regions;
 }
 
+/// A peered system the map no longer has is left out.
+fn borderFromSettings(map_settings: *const config_mod.MapPanel) layout.Border {
+    var border: layout.Border = .{ .jumps = @intCast(std.math.clamp(map_settings.border_jumps, 0, layout.MAX_BORDER_JUMPS)) };
+    for (map_settings.peered_system_ids.items) |id| border.addPeered(universe.findSystemById(id) orelse continue);
+    return border;
+}
+
 fn savedRegionIds(map_settings: *const config_mod.MapPanel) [layout.MAX_REGIONS]u32 {
     comptime std.debug.assert(layout.MAX_REGIONS == 4);
     return .{ map_settings.region_id, map_settings.extra_region_id1, map_settings.extra_region_id2, map_settings.extra_region_id3 };
 }
 
 fn showDropped(destinations: *Destinations, dropped: RegionIndex) void {
-    destinations.showInfo(.print("Dropped {s}: the map shows {d} regions at most", .{ universe.regionName(dropped), layout.MAX_REGIONS }), win32.Ticks.now().ms);
+    destinations.showInfo(.print("Dropped {s}: the map shows {d} regions at most", .{ universe.regionName(dropped), layout.MAX_REGIONS }), clock.Ticks.now().ms);
 }
 
 /// Padded with 0 past the regions shown, as the settings save it.
@@ -987,15 +1020,8 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
     return ids;
 }
 
-/// One refresh of the screen `hwnd` is on.
-fn frameIntervalOf(hwnd: win32.HWND) u64 {
-    const dc = win32.GetDC(hwnd) orelse {
-        slog.warn("Failed to read the screen's refresh rate, so the map assumes {d} Hz", .{FALLBACK_REFRESH_HZ});
-        return std.time.us_per_s / FALLBACK_REFRESH_HZ;
-    };
-    defer _ = win32.ReleaseDC(hwnd, dc);
-    const rate = win32.GetDeviceCaps(dc, win32.VREFRESH);
-    // 0 and 1 stand for the hardware's default rate.
-    const refresh_hz: u64 = if (rate > 1) @intCast(rate) else FALLBACK_REFRESH_HZ;
+/// One refresh of the screen `panel` is on, or of FALLBACK_REFRESH_HZ where that can't be read.
+fn frameIntervalOf(panel: *const PanelWindow) u64 {
+    const refresh_hz: u64 = panel.refreshHz() orelse FALLBACK_REFRESH_HZ;
     return std.time.us_per_s / refresh_hz;
 }

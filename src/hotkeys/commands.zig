@@ -1,6 +1,6 @@
 //! Every user command, whether a hotkey, the tray or an evemajpreview:// link asked for it; runs with or without a hotkey manager.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
 const scout_mod = @import("../clients/scout.zig");
 const actions = @import("../clients/actions.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
@@ -24,14 +24,14 @@ const slog = log.Scoped("hotkeys");
 pub const AppCommand = enum {
     next_profile,
     previous_profile,
+    /// Needs the auto-minimizer, which only App holds.
     toggle_auto_minimize,
-    toggle_dragging,
-    toggle_travel_mode,
     toggle_notification_history,
-    clear_notification_history,
     toggle_map_panel,
     toggle_intel_panel,
     return_to_last_app,
+    /// Needs the focus history, which only App holds.
+    previous_client,
     /// Needs the hotkey manager, which App may be rebuilding.
     suspend_hotkeys,
     exit,
@@ -41,7 +41,7 @@ pub const AppCommand = enum {
 pub const Outcome = union(enum) {
     none,
     /// The client to bring to the front.
-    activate: win32.HWND,
+    activate: window_id.WindowId,
     /// Borrows from the global settings; App copies it before they can change.
     switch_profile: []const u8,
     app: AppCommand,
@@ -49,7 +49,7 @@ pub const Outcome = union(enum) {
 
 /// App.commands makes one per call; it's only pointers into App, which outlives it. Main thread only.
 pub const Commands = struct {
-    /// For the scratch lists the cycle and launch commands build; Commands itself owns nothing.
+    /// For the scratch lists the cycle commands build; Commands itself owns nothing.
     allocator: std.mem.Allocator,
     /// The saved profile: the bindings come from it, and their ids index its groups and characters; other settings read live().
     config: *const config_mod.Config,
@@ -67,7 +67,7 @@ pub const Commands = struct {
     check_marks: *exclusions_mod.Exclusions,
     /// Borrowed from App.
     notified_queue: *const notified_queue_mod.NotifiedQueue,
-    /// Shows the alerts for membership changes and saved-position moves, and holds the alert mute.
+    /// Shows the alerts for membership changes and saved-position moves, holds the alert mute, and clears the alert histories.
     notifier: notifier_mod.Notifier,
     /// Borrowed from App.
     roster: *roster_mod.Roster,
@@ -125,19 +125,19 @@ pub const Commands = struct {
             },
             .minimize_group => |minimize| {
                 slog.info("Minimize group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
                 slog.info("Close group hotkey pressed", .{});
-                actions.applyToGroup(self.scout.getWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
+                actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
                 slog.info("Minimize all hotkey pressed", .{});
-                actions.minimizeAllClients(self.scout.getWindows(), self.live());
+                actions.minimizeAllClients(self.scout.eveWindows(), self.live());
             },
             .close_all => {
                 slog.info("Close all hotkey pressed", .{});
-                actions.closeAllClients(self.scout.getWindows(), self.live(), self.exclusions);
+                actions.closeAllClients(self.scout.eveWindows(), self.live(), self.exclusions);
             },
             .toggle_visibility => {
                 slog.info("Toggle visibility hotkey pressed", .{});
@@ -163,11 +163,12 @@ pub const Commands = struct {
             .previous_notified => return activating(cycling.cycleNotified(self, false)),
             .next_all_clients => return activating(cycling.cycleAllClients(self, true)),
             .previous_all_clients => return activating(cycling.cycleAllClients(self, false)),
+            .previous_client => return .{ .app = .previous_client },
             .next_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, true)),
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
                 slog.info("Move to saved positions hotkey pressed", .{});
-                actions.moveAllClientsToSavedPositions(self.scout.getWindows(), self.live(), &self.notifier);
+                actions.moveAllClientsToSavedPositions(self.scout.eveWindows(), self.live(), &self.notifier);
             },
             .return_to_last_app => return .{ .app = .return_to_last_app },
             .next_app => launch.cycleApps(self.global_settings, true),
@@ -177,25 +178,25 @@ pub const Commands = struct {
                 return .{ .app = .exit };
             },
             .close_active => self.closeForegroundClient(),
-            .toggle_dragging => return .{ .app = .toggle_dragging },
-            .toggle_travel_mode => return .{ .app = .toggle_travel_mode },
+            .toggle_dragging => self.toggleDragging(),
+            .toggle_travel_mode => self.toggleTravelMode(),
             .toggle_notification_history => return .{ .app = .toggle_notification_history },
             .clear_notification_history => {
                 slog.info("Clear notification history hotkey pressed", .{});
-                return .{ .app = .clear_notification_history };
+                self.notifier.clearHistories();
             },
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
             .activate_app => |activate| launch.activateApp(self.global_settings, activate.app_index),
-            .open_url => |open_url| launch.openUrl(self.allocator, self.global_settings, open_url.url_index),
+            .open_url => |open_url| launch.openUrl(self.global_settings, open_url.url_index),
         }
         return .none;
     }
 
     pub fn foregroundEveWindow(self: *const Commands) ?scout_mod.EveWindow {
-        const foreground_hwnd = win32.GetForegroundWindow() orelse return null;
-        for (self.scout.getWindows()) |eve_window| {
-            if (eve_window.hwnd == foreground_hwnd) return eve_window;
+        const foreground = window_id.WindowId.foreground() orelse return null;
+        for (self.scout.eveWindows()) |eve_window| {
+            if (eve_window.window == foreground) return eve_window;
         }
         return null;
     }
@@ -217,9 +218,26 @@ pub const Commands = struct {
             return;
         };
         slog.info("Toggle exclusion hotkey pressed for: {s}", .{eve_window.character_name});
-        membership.toggleExclusion(self, eve_window.hwnd);
+        membership.toggleExclusion(self, eve_window.window);
         // Now rather than on the next tick, so the exclusion shows at once.
         if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
+    }
+
+    fn toggleDragging(self: *const Commands) void {
+        const is_enabled = !self.live().interaction.enable_dragging;
+        self.store.update(.{ .interaction = .{ .enable_dragging = is_enabled } });
+        slog.info("Thumbnail dragging toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
+    }
+
+    fn toggleTravelMode(self: *const Commands) void {
+        // It would change a setting Simple Mode hides, and ignores.
+        if (!self.live().allowsTravelMode()) {
+            slog.debug("Ignoring Travel Mode toggle in Simple Mode", .{});
+            return;
+        }
+        const is_enabled = !self.live().travel.enabled;
+        self.store.update(.{ .travel = .{ .enabled = is_enabled } });
+        slog.info("Travel Mode toggled: {s}", .{if (is_enabled) "enabled" else "disabled"});
     }
 
     fn closeForegroundClient(self: *const Commands) void {
@@ -237,6 +255,6 @@ pub const Commands = struct {
     }
 };
 
-fn activating(client: ?win32.HWND) Outcome {
-    return if (client) |hwnd| .{ .activate = hwnd } else .none;
+fn activating(client: ?window_id.WindowId) Outcome {
+    return if (client) |window| .{ .activate = window } else .none;
 }

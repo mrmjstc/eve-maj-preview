@@ -105,6 +105,8 @@ cull_depth: u32 = 0,
 culled_count: u32 = 0,
 /// EVE-Maj patch: above 0, elements opened are neither interactive nor focusable, so a disabled run of controls can't be clicked or tabbed into.
 inert_depth: u32 = 0,
+/// EVE-Maj patch: the band down from the window's top that popups and tooltips keep out of, as a title bar on the chrome layer draws over them.
+popup_top_inset: f32 = 0,
 content_scale: f32,
 scroll_line_size: FontSize.Input,
 anim_active: bool,

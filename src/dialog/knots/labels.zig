@@ -3,7 +3,7 @@ const std = @import("std");
 const wire = @import("../../config/wire.zig");
 
 /// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<saved tag>".
-const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
+const OVERRIDES: std.StaticStringMap([]const u8) = .initComptime(.{
     // The fill direction as arrows: the way along a row (or column), then the way to the next.
     .{ "RegionFitDirection.RowFirst_LTR_TTB", "Rows \u{2192} \u{2193}" },
     .{ "RegionFitDirection.RowFirst_RTL_TTB", "Rows \u{2190} \u{2193}" },
@@ -29,11 +29,11 @@ const OVERRIDES = std.StaticStringMap([]const u8).initComptime(.{
 });
 
 /// The Hotkeys tab's row label for each fixed binding, keyed by setting name; a back/forward pair's halves share their row's.
-const HOTKEY_LABELS = std.StaticStringMap(HotkeyLabel).initComptime(.{
+const HOTKEY_LABELS: std.StaticStringMap(HotkeyLabel) = .initComptime(.{
     .{ "hotkey_close_all", HotkeyLabel{ .text = "Close All Clients" } },
     .{ "hotkey_close_active", HotkeyLabel{ .text = "Close Focused Client" } },
     .{ "hotkey_minimize_all", HotkeyLabel{ .text = "Minimize All Clients" } },
-    .{ "hotkey_toggle_visibility", HotkeyLabel{ .text = "Toggle Thumbnail Visibility" } },
+    .{ "hotkey_toggle_visibility", HotkeyLabel{ .text = "Toggle Thumbnail/Client List Visibility" } },
     .{ "hotkey_toggle_auto_minimize", HotkeyLabel{ .text = "Toggle Auto-Minimize" } },
     .{ "hotkey_move_to_saved_positions", HotkeyLabel{ .text = "Move Windows to Saved Positions" } },
     .{ "hotkey_toggle_dragging", HotkeyLabel{ .text = "Toggle Thumbnail Dragging" } },
@@ -52,6 +52,7 @@ const HOTKEY_LABELS = std.StaticStringMap(HotkeyLabel).initComptime(.{
     .{ "hotkey_exit_app", HotkeyLabel{ .text = "Exit App" } },
     .{ "hotkey_cycle_all_clients_backward", HotkeyLabel{ .text = "Logged-In Clients", .half = .back } },
     .{ "hotkey_cycle_all_clients_forward", HotkeyLabel{ .text = "Logged-In Clients", .half = .forward } },
+    .{ "hotkey_previous_client", HotkeyLabel{ .text = "Previous Client" } },
     .{ "hotkey_cycle_not_logged_in_backward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .back } },
     .{ "hotkey_cycle_not_logged_in_forward", HotkeyLabel{ .text = "Logged-Out Clients", .half = .forward } },
     .{ "hotkey_previous_profile", HotkeyLabel{ .text = "Profile", .half = .back } },

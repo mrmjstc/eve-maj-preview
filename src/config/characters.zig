@@ -5,22 +5,19 @@ const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
 const ranges_mod = @import("ranges.zig");
 const thumbnail = @import("thumbnail.zig");
+const geometry = @import("../util/geometry.zig");
 
 const KeyList = key_list.KeyList;
 
-pub const Position = struct {
-    x: i32,
-    y: i32,
-};
-
-pub const WindowSize = struct {
-    width: i32,
-    height: i32,
-};
+/// Saved as {x, y}.
+pub const Position = geometry.Point;
+/// Saved as {width, height}.
+pub const WindowSize = geometry.Size;
 
 pub const CharacterBorderColors = struct {
     active_border_color: ?u32 = null,
     inactive_border_color: ?u32 = null,
+    hover_border_color: ?u32 = null,
 
     pub const Wire = wire.Wire(CharacterBorderColors);
 };

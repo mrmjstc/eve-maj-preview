@@ -53,6 +53,8 @@ pub const HotkeyGroup = struct {
     include_not_logged_in: bool = false,
     /// Cycling stops at the first/last member instead of wrapping, refocusing it if focus has moved away.
     stop_at_ends: bool = false,
+    /// Cycles each system's members together, systems in the order of their first member.
+    same_system_first: bool = false,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 

@@ -140,6 +140,8 @@ pub const MapPanel = struct {
     height: i32 = 600,
     /// Keeps the map's window above others, game clients included.
     always_on_top: bool = true,
+    /// With always_on_top, keeps the map over the thumbnails and the other panels too; Windows only.
+    above_overlays: bool = true,
     /// Its title bar no longer drags it.
     lock_position: bool = false,
     remember_position: bool = true,
@@ -150,7 +152,7 @@ pub const MapPanel = struct {
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
-    font_weight: types.FontWeight = .regular,
+    font_weight: types.FontWeight = .bold,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
     region_id: u32 = 10000002,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.
@@ -159,6 +161,8 @@ pub const MapPanel = struct {
     extra_region_id2: u32 = 0,
     /// A fourth region shown, by CCP's ID; 0 for none.
     extra_region_id3: u32 = 0,
+    /// Also shows the systems up to this many jumps past the regions shown, beside the gates leading to them; 0 for none.
+    border_jumps: i32 = 0,
     /// Opens the active client's region whenever it leaves those shown.
     follow_active: bool = true,
     /// Scrolling out past the fit opens New Eden; its title and the zoom-out button do either way.
@@ -203,9 +207,15 @@ pub const MapPanel = struct {
     route_avoid_zone5: bool = false,
     /// The Pinned card's systems, by CCP's ID, in the order pinned.
     pinned_system_ids: std.ArrayList(u32) = .empty,
+    /// Systems just past a region, by CCP's ID, each showing MAX_BORDER_JUMPS past the region through it while a region it borders shows; earliest first.
+    peered_system_ids: std.ArrayList(u32) = .empty,
 
     /// The most the Pinned card lists.
     pub const MAX_PINNED_SYSTEMS = 32;
+    /// As far as the map lays out border systems; a comptime check in its window holds the two together.
+    pub const MAX_BORDER_JUMPS = 5;
+    /// The most peered_system_ids the map lays out; a comptime check in its window holds the two together.
+    pub const MAX_PEERED_SYSTEMS = 32;
     /// Also the smallest the map's window can be dragged to; the bars along the bottom keep clear of the zoom controls.
     pub const MIN_WIDTH = 520;
     /// Also the smallest the map's window can be dragged to; the Intel card's minimum rows, under the title bar, keep clear of the map controls.
@@ -219,6 +229,7 @@ pub const MapPanel = struct {
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
         .kill_lifetime_min = .{ 1, 120 },
+        .border_jumps = .{ 0, MAX_BORDER_JUMPS },
         .hide_debounce_ms = HIDE_DEBOUNCE_MS,
     };
 
@@ -289,3 +300,13 @@ pub const IntelPanel = struct {
 
     pub const Wire = wire.Wire(IntelPanel);
 };
+
+const testing = std.testing;
+
+test "every panel section's defaults sit inside its ranges" {
+    inline for (.{ ListView, HistoryPanel, MapPanel, IntelPanel }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}

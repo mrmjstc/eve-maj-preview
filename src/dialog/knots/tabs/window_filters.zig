@@ -33,7 +33,7 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    var is_enabled = window.window_filters.are_filters_enabled orelse (profile.ptr.window_filters.items.len > 0);
+    var is_enabled = window.window_filters.are_filters_enabled orelse (profile.target.window_filters.items.len > 0);
     const section = try window.widgets.openSection(context, "Window Filters", "Tracks other apps by window class or executable. Off shows only EVE.", &style.section);
     if (try window.widgets.checkbox(context, .src(@src()), "Enable Window Filters", &is_enabled)) window.window_filters.are_filters_enabled = is_enabled;
 
@@ -49,7 +49,7 @@ fn isBuiltIn(filter: *const config.WindowFilter) bool {
 }
 
 fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const filters = profile.ptr.window_filters.items;
+    const filters = profile.target.window_filters.items;
     var first_editable: ?usize = null;
     var is_selected_editable = false;
     for (filters, 0..) |*filter, index| {
@@ -136,7 +136,7 @@ fn addCharacterIfMissing(profile: ProfileRef, name: []const u8) void {
 }
 
 fn characterIndex(profile: ProfileRef, name: []const u8) ?usize {
-    for (profile.ptr.characters.items, 0..) |character, index| {
+    for (profile.target.characters.items, 0..) |character, index| {
         if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, character.name, " "), name)) return index;
     }
     return null;
@@ -149,9 +149,9 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
         const clash = characterIndex(profile, new_name);
         if (clash == null or clash == entry) profile.item("characters", entry).set("name", new_name);
     }
-    for (0..profile.ptr.hotkey_groups.items.len) |group_index| {
+    for (0..profile.target.hotkey_groups.items.len) |group_index| {
         const group = profile.item("hotkey_groups", group_index);
-        const members = group.ptr.characters.items;
+        const members = group.target.characters.items;
         const old_index = for (members, 0..) |member, at| {
             if (std.mem.eql(u8, member, old_name)) break at;
         } else continue;
@@ -163,7 +163,7 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
 }
 
 fn removeFilter(window: *Window, profile: ProfileRef, index: usize) void {
-    const name = std.mem.trim(u8, profile.ptr.window_filters.items[index].name, " ");
+    const name = std.mem.trim(u8, profile.target.window_filters.items[index].name, " ");
     if (name.len > 0) {
         if (characterIndex(profile, name)) |entry| profile.remove("characters", entry);
     }

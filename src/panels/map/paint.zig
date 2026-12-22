@@ -1,27 +1,26 @@
 //! Draws the Map Panel's frame from what it shows; nothing here changes the map's state.
 const std = @import("std");
-const win32 = @import("../../platform/win32.zig");
-const gdi_overlay = @import("../../platform/gdi_overlay.zig");
+const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
+const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
-const history_rows = @import("../history_rows.zig");
 const list_look = @import("../list_look.zig");
-const destinations_mod = @import("destinations.zig");
 const label_sprites_mod = @import("label_sprites.zig");
+const legend_card = @import("legend_card.zig");
 const scene_mod = @import("scene.zig");
+const cards = @import("cards.zig");
 const coloring = @import("coloring.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const ownership = @import("ownership.zig");
+const popups = @import("popups.zig");
 const marks = @import("marks.zig");
-const menu_mod = @import("menu.zig");
 const search = @import("search.zig");
 const state_mod = @import("state.zig");
 const text_mod = @import("text.zig");
+const tooltips = @import("tooltips.zig");
 const panel_chrome = @import("../panel_chrome.zig");
-const panel_look = @import("../panel_look.zig");
-const popup_look = @import("../popup_look.zig");
 const segmented = @import("../segmented.zig");
 const popup_menu = @import("../popup_menu.zig");
 const universe = @import("../../map/universe.zig");
@@ -30,6 +29,7 @@ const stats_mod = @import("../../map/stats.zig");
 const activity_mod = @import("../../map/activity.zig");
 const storms_mod = @import("../../map/storms.zig");
 const incursions_mod = @import("../../map/incursions.zig");
+const campaigns_mod = @import("../../map/campaigns.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
 const evestars = @import("../../map/evestars.zig");
@@ -42,11 +42,15 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const log = @import("../../log.zig");
 
 const Activity = activity_mod.Activity;
-const Box = layout_mod.Box;
+const Font = panel_chrome.Font;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const Writer = panel_chrome.Writer;
+const Rect = geometry.Rect;
 const AvoidList = evestars.AvoidList;
 const Kills = zkill.Kills;
+const Campaigns = campaigns_mod.Campaigns;
+const ConstellationIndex = universe.ConstellationIndex;
 const LabelSprites = label_sprites_mod.LabelSprites;
-const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
 const Incursions = incursions_mod.Incursions;
 const MapMetric = types.MapMetric;
@@ -54,7 +58,6 @@ const MapPaint = coloring.MapPaint;
 const MapState = state_mod.MapState;
 const MetricSegment = metric_segments.MetricSegment;
 const NodeIndex = layout_mod.NodeIndex;
-const PopupRow = popup_look.PopupRow;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
 const Storms = storms_mod.Storms;
@@ -65,43 +68,22 @@ const slog = log.Scoped("map_panel");
 
 /// One legend each for the metric or jump range, the storms and the incursions.
 const MAX_LEGENDS = 3;
-/// Fits a wormhole row's longest ship size, its gap and a u16 of hours.
-const DETAIL_TEXT_MAX = 16;
-/// Fits a route row's jumps and kills, each a u32.
-const ROUTE_DETAIL_MAX = 40;
 const HALO_OFFSETS = [_][2]i32{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
 
 /// The configuration window's fonts for the cards and controls, and the map's own for the names on it.
 pub const MapFonts = struct {
     chrome: panel_chrome.Text,
     /// A picked segment's label and the cards' headings.
-    semibold_font: win32.HFONT,
+    semibold_font: Font,
     /// A menu's headings.
-    small_semibold_font: win32.HFONT,
+    small_semibold_font: Font,
     /// The title card's heading.
-    heading_font: win32.HFONT,
+    heading_font: Font,
     heading_height: i32,
-    label_font: win32.HFONT,
+    label_font: Font,
     label_height: i32,
-    title_font: win32.HFONT,
+    title_font: Font,
     title_height: i32,
-};
-
-/// Where a tooltip's parts go, measured once so sizing and drawing agree; offsets are from its box's corner.
-const TooltipShape = struct {
-    size: win32.POINT,
-    padding: win32.POINT,
-    rows_top: i32,
-    row_height: i32,
-    /// From a labelled line's left to its text; 0 without labels.
-    label_column: i32,
-};
-
-/// The menu, while it's open, and what its rows show.
-pub const OpenMenu = struct {
-    /// Borrowed for one render.
-    menu: *const menu_mod.Menu,
-    context: menu_mod.Context,
 };
 
 /// What a render measures for the next hit test.
@@ -119,16 +101,6 @@ const LabelSuffix = struct {
     color: u32,
 };
 
-/// A list card's line about one system.
-const PlaceRow = struct {
-    system: SystemIndex,
-    /// Muted after the system's name, cut short before `detail`; borrowed for the draw.
-    place: []const u8,
-    /// Against the line's right, or empty; borrowed for the draw.
-    detail: []const u8 = "",
-    detail_color: u32 = list_look.MUTED,
-};
-
 /// One render's drawing.
 pub const Painter = struct {
     /// Borrowed for one render.
@@ -138,15 +110,14 @@ pub const Painter = struct {
     areas: look.Areas,
     has_eve_stars: bool,
     /// Null while the menu's closed.
-    menu: ?OpenMenu,
+    menu: ?popups.OpenMenu,
     /// The window's; draws the names on the map.
     label_sprites: *LabelSprites,
-    /// The window's; shapes the storms, incursions and routes, kept between frames.
+    /// The window's; shapes the storms, incursions, sov timer zones and routes, kept between frames.
     mask: *?pixel_buffer.Mask,
 
-    /// With `bitmap` begun and the panel's font selected; `allocator` makes `mask` when it's missing or the wrong size.
-    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const gdi_overlay.OverlayBitmap, scene: Scene, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
-        const dc = bitmap.mem_dc;
+    /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
+    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
         const canvas = bitmap.canvas();
         const areas = self.areas;
 
@@ -160,43 +131,53 @@ pub const Painter = struct {
 
         const loaded = fonts orelse return;
         if (self.state.is_picking_region) {
-            self.drawOverviewLabels(dc, loaded.label_font);
+            self.drawOverviewLabels(writer, loaded.label_font);
         } else {
-            self.drawRegionLabels(dc, loaded.title_font);
-            self.drawLabels(bitmap, scene, loaded.label_font, now_ms);
-            self.drawClientTags(bitmap, loaded.chrome, &paint);
+            self.drawRegionLabels(writer, loaded.title_font);
+            self.drawLabels(bitmap, writer, scene, loaded.label_font, now_ms);
+            self.drawClientTags(bitmap, writer, loaded.chrome, &paint);
         }
-        self.drawChrome(bitmap, loaded);
-        if (self.state.intel_card) |*card| self.drawIntelCard(bitmap, loaded, card, intel_entries, scene);
-        if (self.state.wormhole_card) |*card| self.drawWormholeCard(bitmap, loaded, card, scene);
-        if (self.state.timer_card) |*card| self.drawTimerCard(bitmap, loaded, card, scene);
-        if (self.state.route_card) |*card| self.drawRouteCard(bitmap, loaded, card, scene);
-        if (self.state.pinned_card) |*card| self.drawPinnedCard(bitmap, loaded, card);
+        self.drawChrome(bitmap, writer, loaded);
+        const shown_cards: cards.Cards = .{ .state = self.state, .config = self.config, .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
+        if (self.state.intel_card) |*card| shown_cards.drawIntelCard(bitmap, writer, card, intel_entries, scene);
+        if (self.state.wormhole_card) |*card| shown_cards.drawWormholeCard(bitmap, writer, card, scene);
+        if (self.state.timer_card) |*card| shown_cards.drawTimerCard(bitmap, writer, card, scene);
+        if (self.state.route_card) |*card| shown_cards.drawRouteCard(bitmap, writer, card, scene);
+        if (self.state.pinned_card) |*card| shown_cards.drawPinnedCard(bitmap, writer, card);
         if (!self.state.is_picking_region) {
             var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-            drawLegends(bitmap, self.legends(scene, &paint, &legend_buffer), areas, loaded.chrome, self.state.chrome.bottomBars());
+            legend_card.drawLegends(bitmap, writer, self.legends(scene, &paint, &legend_buffer), areas, loaded.chrome, self.state.chrome.bottomBars());
         }
-        self.drawSearchBox(bitmap, loaded.chrome, measured.search_stops);
-        self.drawTooltip(bitmap, scene, loaded, now_ms);
-        self.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
-        drawNotice(bitmap, scene.destinations, areas, self.state.chrome.toggle_bar, loaded);
+        self.drawSearchBox(bitmap, writer, loaded.chrome, measured.search_stops);
+        const tooltip_fonts: tooltips.Fonts = .{ .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
+        const shown_tooltips: tooltips.Tooltips = .{
+            .state = self.state,
+            .config = self.config,
+            .areas = areas,
+            .has_eve_stars = self.has_eve_stars,
+            .activity = self.spannedActivity(scene, self.config.map_panel.metric),
+        };
+        shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
+        const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .menu = self.menu };
+        shown_popups.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
+        tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
     }
 
     /// Where the legends' card will go, so names can keep clear of it; null without one.
-    pub fn legendCard(self: *const Painter, dc: win32.HDC, scene: Scene, text: panel_chrome.Text) ?Box {
+    pub fn legendCard(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) ?Rect {
         if (self.state.is_picking_region) return null;
         const paint = self.mapPaint(scene);
         var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-        const card = legendBox(dc, self.legends(scene, &paint, &legend_buffer), self.areas, text, self.state.chrome.bottomBars());
-        _ = win32.SelectObject(dc, text.name_font);
+        const card = legend_card.legendBox(writer, self.legends(scene, &paint, &legend_buffer), self.areas, text, self.state.chrome.bottomBars());
+        writer.select(text.name_font);
         return card;
     }
 
     /// What a centred toggle bar keeps clear of; the region view's while picking, so the bars don't move.
-    pub fn legendCardWidth(self: *const Painter, dc: win32.HDC, scene: Scene, text: panel_chrome.Text) i32 {
+    pub fn legendCardWidth(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) i32 {
         const paint = self.mapPaint(scene);
         var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-        return cardWidth(dc, self.legends(scene, &paint, &legend_buffer), text);
+        return legend_card.cardWidth(writer, self.legends(scene, &paint, &legend_buffer), text);
     }
 
     /// The metric's legend, or the jump range's while one shows, then any for storms and incursions; `buffer` holds what's returned.
@@ -268,206 +249,30 @@ pub const Painter = struct {
         return stats.systems;
     }
 
-    /// The newest reports or kills that fit, two lines each, under its tabs.
-    fn drawIntelCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.IntelCard, entries: []const history.Entry, scene: Scene) void {
-        finishGdiDrawing();
-        look.drawIntelCard(bitmap.canvas(), card, self.state.hoveredRow(.intel_row) orelse self.state.hoveredRow(.kill_row), self.state.hover == .intel_header);
-
-        const dc = bitmap.mem_dc;
-        const text = fonts.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        const header_top = centredTop(card.header, text.name_height);
-        if (card.hasTabs()) {
-            for (std.enums.values(look.CardTab), card.tabs) |tab, box| {
-                const is_picked = tab == card.tab;
-                _ = win32.SelectObject(dc, if (is_picked) fonts.semibold_font else text.name_font);
-                const tab_color = if (is_picked or self.isHovered(.card_tab, tab)) list_look.NAME else list_look.MUTED;
-                panel_chrome.drawLine(dc, cardTabName(tab), box.left, header_top, tab_color);
-            }
-        } else {
-            _ = win32.SelectObject(dc, fonts.semibold_font);
-            panel_chrome.drawLine(dc, cardTabName(card.tab), left, header_top, list_look.NAME);
-        }
-        _ = win32.SelectObject(dc, text.name_font);
-        if (card.is_collapsed) return;
-        if (card.tab == .kills) return self.drawKillRows(dc, text, card, scene);
-        if (card.row_count == 0) {
-            _ = panel_chrome.drawFitted(dc, history_rows.INTEL_EMPTY_TEXT, left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
-            return;
-        }
-        const now = win32.Ticks.now();
-        const intel_settings = &self.config.intel_panel;
-        for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
-            history_rows.drawStacked(dc, text, entries, row, &self.config.notifications, .{
-                .left = left,
-                .top = box.top + look.INTEL_PADDING_Y,
-                .right = right,
-                .line_gap = look.TITLE_LINE_GAP,
-                .shows_timestamp = intel_settings.show_timestamp,
-                .shows_leads = intel_settings.color_system_names,
-            }, now);
-        }
-    }
-
-    /// A tab per hub, then a line per connection: its system, region, largest ship and hours left.
-    fn drawWormholeCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
-        finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.wormhole_row), self.state.hover == .wormhole_header);
-
-        const dc = bitmap.mem_dc;
-        const text = fonts.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        const header_top = centredTop(card.header, text.name_height);
-        for (std.enums.values(wormholes.Hub), card.tabs) |hub, box| {
-            const is_picked = hub == self.state.wormhole_hub;
-            _ = win32.SelectObject(dc, if (is_picked) fonts.semibold_font else text.name_font);
-            const tab_color = if (is_picked or self.isHovered(.wormhole_tab, hub)) list_look.NAME else list_look.MUTED;
-            panel_chrome.drawLine(dc, text_mod.hubName(hub), box.left, header_top, tab_color);
-        }
-        const connections = scene.shownWormholes(self.config);
-        _ = win32.SelectObject(dc, text.name_font);
-        if (card.is_collapsed) return;
-        const listed = connections orelse {
-            _ = panel_chrome.drawFitted(dc, "Waiting for EVE-Scout", left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
-            return;
-        };
-        if (card.row_count == 0) {
-            _ = panel_chrome.drawFitted(dc, "No connections reported", left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
-            return;
-        }
-        for (card.rows[0..card.row_count], 0..) |box, row_index| {
-            const item = self.state.wormholeEntryAt(row_index) orelse break;
-            const top = centredTop(box, text.name_height);
-            const connection = &listed.connections[item.index];
-            var detail_buffer: [DETAIL_TEXT_MAX]u8 = undefined;
-            const detail = std.mem.print(&detail_buffer, "{s}  {d}h", .{ text_mod.shipSizeShort(connection.ship_size), connection.remaining_hours }) catch unreachable;
-            self.drawPlaceRow(dc, left, right, top, .{
-                .system = item.system,
-                .place = universe.regionName(universe.systemInfo(item.system).region),
-                .detail = detail,
-                .detail_color = list_look.MUTED,
-            });
-        }
-    }
-
-    /// A line per sov timer: its system, constellation, and its countdown or the defender's score.
-    fn drawTimerCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
-        finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.timer_row), self.state.hover == .timer_header);
-
-        const dc = bitmap.mem_dc;
-        const text = fonts.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        _ = win32.SelectObject(dc, fonts.semibold_font);
-        panel_chrome.drawLine(dc, "Sov timers", left, centredTop(card.header, text.name_height), list_look.NAME);
-        _ = win32.SelectObject(dc, text.name_font);
-        if (card.is_collapsed) return;
-        const campaigns = scene.shownCampaigns(self.config) orelse return;
-        for (card.rows[0..card.row_count], 0..) |box, row_index| {
-            const entry = self.state.timerEntryAt(row_index) orelse break;
-            const campaign = &campaigns.slice()[entry.index];
-            const top = centredTop(box, text.name_height);
-            const timer = text_mod.timerText(campaign, scene.now_seconds);
-            self.drawPlaceRow(dc, left, right, top, .{
-                .system = campaign.system,
-                .place = universe.constellationName(universe.systemInfo(campaign.system).constellation),
-                .detail = timer.slice(),
-                .detail_color = look.SOV_TIMER,
-            });
-        }
-    }
-
-    /// A line per pinned system: its system and region.
-    fn drawPinnedCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard) void {
-        finishGdiDrawing();
-        look.drawListCard(bitmap.canvas(), card, self.state.hoveredRow(.pinned_row), self.state.hover == .pinned_header);
-
-        const dc = bitmap.mem_dc;
-        const text = fonts.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        _ = win32.SelectObject(dc, fonts.semibold_font);
-        panel_chrome.drawLine(dc, "Pinned", left, centredTop(card.header, text.name_height), list_look.NAME);
-        _ = win32.SelectObject(dc, text.name_font);
-        if (card.is_collapsed) return;
-        for (card.rows[0..card.row_count], 0..) |box, row_index| {
-            const system = self.state.pinnedEntryAt(row_index) orelse break;
-            self.drawPlaceRow(dc, left, right, centredTop(box, text.name_height), .{
-                .system = system,
-                .place = universe.regionName(universe.systemInfo(system).region),
-            });
-        }
-    }
-
-    /// The system in its security colour, or lit while selected.
-    fn drawPlaceRow(self: *const Painter, dc: win32.HDC, left: i32, right: i32, top: i32, row: PlaceRow) void {
-        const detail_width = if (row.detail.len > 0) panel_chrome.textWidth(dc, row.detail) else 0;
-        if (row.detail.len > 0) panel_chrome.drawLine(dc, row.detail, right - detail_width, top, row.detail_color);
-        const system_name = universe.systemName(row.system);
-        const is_lit = self.state.focus_system == row.system;
-        panel_chrome.drawLine(dc, system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(universe.systemInfo(row.system).security_tenths));
-        const place_left = left + panel_chrome.textWidth(dc, system_name) + look.LABEL_SUFFIX_GAP * 2;
-        _ = panel_chrome.drawFitted(dc, row.place, place_left, top, list_look.MUTED, right - detail_width - look.LEGEND_VALUE_GAP - place_left);
-    }
-
-    /// Two lines per kill: its ship and value, then its system, victim and age.
-    fn drawKillRows(self: *const Painter, dc: win32.HDC, text: panel_chrome.Text, card: *const look.IntelCard, scene: Scene) void {
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        if (card.row_count == 0) {
-            var empty_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-            const empty = std.mem.print(&empty_buffer, "No kills in the last {d}m", .{self.config.map_panel.kill_lifetime_min}) catch unreachable;
-            _ = panel_chrome.drawFitted(dc, empty, left, card.header.bottom + look.INTEL_PADDING_Y, list_look.MUTED, right - left);
-            return;
-        }
-        for (self.state.kill_rows[0..card.row_count], card.rows[0..card.row_count]) |*kill, box| {
-            const top = box.top + look.INTEL_PADDING_Y;
-            const second_top = top + text.name_height + look.TITLE_LINE_GAP;
-            const value = zkill.valueText(kill.value_isk);
-            const value_width = panel_chrome.textWidth(dc, value.slice());
-            panel_chrome.drawLine(dc, value.slice(), right - value_width, top, list_look.MUTED);
-            _ = panel_chrome.drawFitted(dc, text_mod.killShipName(scene.kill_names, kill), left, top, list_look.NAME, right - value_width - look.LEGEND_VALUE_GAP - left);
-
-            var age_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-            const age = text_mod.killAge(&age_buffer, kill, scene.now_seconds);
-            const age_width = panel_chrome.textWidth(dc, age);
-            panel_chrome.drawLine(dc, age, right - age_width, second_top, list_look.MUTED);
-            const system_name = universe.systemName(kill.system);
-            panel_chrome.drawLine(dc, system_name, left, second_top, security.securityTextColor(universe.systemInfo(kill.system).security_tenths));
-            const victim_left = left + panel_chrome.textWidth(dc, system_name) + look.LABEL_SUFFIX_GAP * 2;
-            _ = panel_chrome.drawFitted(dc, text_mod.killVictimName(scene.kill_names, kill), victim_left, second_top, list_look.MUTED, right - age_width - look.LEGEND_VALUE_GAP - victim_left);
-        }
-    }
-
     /// `stops` gets where the query's gaps were drawn.
-    fn drawSearchBox(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, text: panel_chrome.Text, stops: *search.Stops) void {
+    fn drawSearchBox(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: panel_chrome.Text, stops: *search.Stops) void {
         const box = self.areas.search_box;
-        finishGdiDrawing();
         const is_open = self.state.search != null;
         const is_lit = is_open or self.state.hover == .search_box;
         look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
 
-        const dc = bitmap.mem_dc;
-        _ = win32.SelectObject(dc, text.name_font);
-        const y = box.top + @divTrunc(box.bottom - box.top - text.name_height, 2);
+        writer.select(text.name_font);
+        const y = look.centredTop(box, text.name_height);
         const left = box.left + look.SEARCH_TEXT_INSET;
         const right = box.right - look.TOGGLE_PADDING_X;
         const open = if (self.state.search) |*shown| shown else {
-            _ = panel_chrome.drawFitted(dc, "Search systems", left, y, look.CARD_MUTED, right - left);
+            _ = writer.drawFitted("Search systems", left, y, look.CARD_MUTED, right - left);
             return;
         };
         const query = open.query();
         var widths: @FieldType(search.Stops, "x_positions") = undefined;
-        for (widths[0 .. query.len + 1], 0..) |*width, i| width.* = panel_chrome.textWidth(dc, query[0..i]);
+        for (widths[0 .. query.len + 1], 0..) |*width, i| width.* = writer.width(query[0..i]);
         // A query wider than the box scrolls to keep the one-pixel cursor in it.
         const scroll = @max(0, widths[open.cursor] - (right - left - 1));
         for (widths[0 .. query.len + 1], stops.x_positions[0 .. query.len + 1]) |width, *stop| stop.* = left + width - scroll;
         stops.count = query.len + 1;
 
-        // The selection and cursor go on the canvas first, as GDI's text lands on top.
+        // The selection and cursor go on the canvas first, as the text lands on top.
         const canvas = bitmap.canvas();
         const bottom = y + text.name_height;
         const range = open.selection();
@@ -479,12 +284,12 @@ pub const Painter = struct {
         const cursor_x = stops.x_positions[open.cursor];
         pixel_buffer.fillBox(canvas, .{ .left = cursor_x, .top = y, .right = cursor_x + 1, .bottom = bottom }, list_look.NAME);
 
-        // Only whole characters, since nothing clips GDI's text to the box.
+        // Only whole characters, since nothing clips the text to the box.
         var first: usize = 0;
         while (first < query.len and stops.x_positions[first] < left) first += 1;
         var last = first;
         while (last < query.len and stops.x_positions[last + 1] <= right) last += 1;
-        panel_chrome.drawLine(dc, query[first..last], stops.x_positions[first], y, list_look.NAME);
+        writer.draw(query[first..last], stops.x_positions[first], y, list_look.NAME);
     }
 
     /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sovereignty, or else by security.
@@ -500,8 +305,8 @@ pub const Painter = struct {
         var totals: [universe.REGION_COUNT]u32 = @splat(0);
         var peak: u32 = 0;
         if (self.shownTraffic(scene, metric)) |traffic| {
-            for (traffic, 0..) |system_stats, index| {
-                totals[universe.systemInfo(.fromInt(index)).region.toInt()] += metric_segments.metricValue(metric, system_stats);
+            for (traffic, 0..) |system_stats, system_index| {
+                totals[universe.systemInfo(.fromInt(system_index)).region.toInt()] += metric_segments.metricValue(metric, system_stats);
             }
             peak = std.mem.max(u32, &totals);
         }
@@ -518,14 +323,14 @@ pub const Painter = struct {
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => {},
             }
         }
-        for (overview.bubbles, totals, 0..) |bubble, total, index| {
-            const region: RegionIndex = .fromInt(index);
+        for (overview.bubbles, totals, 0..) |bubble, total, region_index| {
+            const region: RegionIndex = .fromInt(region_index);
             const metric_color = switch (metric) {
-                .sovereignty => ranks.colorOf(region_holders[index]),
-                .faction_warfare => if (region_occupiers[index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[index]),
+                .sovereignty => ranks.colorOf(region_holders[region_index]),
+                .faction_warfare => if (region_occupiers[region_index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region_index]),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
-            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[index]) else metric_color;
+            const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region_index]) else metric_color;
             look.drawMarker(canvas, bubble.x, bubble.y, bubble.radius, bubble_color);
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             // A picked region's ring is heavier than a hover's, so the picks stay visible while pointing elsewhere.
@@ -552,28 +357,26 @@ pub const Painter = struct {
     }
 
     /// A region with a client in it stands out, as the likely pick.
-    fn drawOverviewLabels(self: *const Painter, dc: win32.HDC, label_font: win32.HFONT) void {
-        _ = win32.SelectObject(dc, label_font);
-        for (self.state.overview.bubbles, 0..) |bubble, index| {
-            const region: RegionIndex = .fromInt(index);
+    fn drawOverviewLabels(self: *const Painter, writer: *Writer, label_font: Font) void {
+        writer.select(label_font);
+        for (self.state.overview.bubbles, 0..) |bubble, region_index| {
+            const region: RegionIndex = .fromInt(region_index);
             const label = bubble.label orelse continue;
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
             const label_color = if (self.state.marks.countIn(region) > 0) self.config.listActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) list_look.NAME else look.LABEL;
-            drawHaloText(dc, universe.regionName(region), label.left, label.top, label_color);
+            drawHaloText(writer, universe.regionName(region), label.left, label.top, label_color);
         }
     }
 
     /// The cards over the map: its title, the metric, span and toggle bars, and the map controls.
-    fn drawChrome(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts) void {
-        const dc = bitmap.mem_dc;
+    fn drawChrome(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, fonts: MapFonts) void {
         const chrome = &self.state.chrome;
         const hover = self.state.hover;
         const map_settings = &self.config.map_panel;
         const accent = self.config.accent_color;
         const title = titleText(self.state);
-        _ = win32.SelectObject(dc, fonts.heading_font);
-        const title_width = panel_chrome.textWidth(dc, title.slice());
-        finishGdiDrawing();
+        writer.select(fonts.heading_font);
+        const title_width = writer.width(title.slice());
 
         const canvas = bitmap.canvas();
         const title_box = chrome.title;
@@ -581,7 +384,7 @@ pub const Painter = struct {
         look.drawTitleCard(canvas, title_box, if (is_title_lit) accent else null);
         const title_x = title_box.left + look.TITLE_PADDING_X;
         // Centred, as the card grows when the metric bar drops below it.
-        const title_y = title_box.top + @divTrunc(title_box.bottom - title_box.top - fonts.heading_height, 2);
+        const title_y = look.centredTop(title_box, fonts.heading_height);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
         look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region);
 
@@ -590,7 +393,7 @@ pub const Painter = struct {
         for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
             if (segmented.buttonFill(self.segmentState(segment, picked_segment), accent)) |fill| segmented.fillButton(canvas, box, fill);
         }
-        if (chrome.span_bar.right > chrome.span_bar.left) {
+        if (chrome.span_bar.width() > 0) {
             segmented.drawBar(canvas, chrome.span_bar);
             for (look.SPAN_ORDER, chrome.spans) |span, box| {
                 if (segmented.buttonFill(self.spanState(span), accent)) |fill| segmented.fillButton(canvas, box, fill);
@@ -598,7 +401,7 @@ pub const Painter = struct {
         }
         segmented.drawBar(canvas, chrome.toggle_bar);
         for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
-            if (self.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
+            if (self.state.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
             look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.listActiveColor());
         }
         look.drawToggleDivider(canvas, chrome.toggle_bar, chrome.toggleDividerX());
@@ -607,80 +410,74 @@ pub const Painter = struct {
         look.drawPinButton(canvas, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
         look.drawZoomStack(canvas, self.areas, hovered_control);
 
-        _ = panel_chrome.drawFitted(dc, title.slice(), title_x, title_y, list_look.NAME, title_room);
+        _ = writer.drawFitted(title.slice(), title_x, title_y, list_look.NAME, title_room);
 
         const name_height = fonts.chrome.name_height;
         for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
             const is_picked = segment == picked_segment;
-            _ = win32.SelectObject(dc, if (is_picked) fonts.semibold_font else fonts.chrome.name_font);
+            writer.select(if (is_picked) fonts.semibold_font else fonts.chrome.name_font);
             const label = text_mod.metricLabel(metric_segments.shownMetric(segment, map_settings.metric));
             const label_color = segmented.labelColor(self.segmentState(segment, picked_segment), accent);
             // Centred, as each segment is sized for its label in semibold.
-            const label_x = box.left + @divTrunc(box.right - box.left - panel_chrome.textWidth(dc, label), 2);
-            panel_chrome.drawLine(dc, label, label_x, centredTop(box, name_height), label_color);
+            const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
+            writer.draw(label, label_x, look.centredTop(box, name_height), label_color);
         }
-        if (chrome.span_bar.right > chrome.span_bar.left) {
+        if (chrome.span_bar.width() > 0) {
             for (look.SPAN_ORDER, chrome.spans) |span, box| {
                 const state = self.spanState(span);
-                _ = win32.SelectObject(dc, if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
+                writer.select(if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
                 const label = text_mod.spanLabel(span);
-                const label_x = box.left + @divTrunc(box.right - box.left - panel_chrome.textWidth(dc, label), 2);
-                panel_chrome.drawLine(dc, label, label_x, centredTop(box, name_height), segmented.labelColor(state, accent));
+                const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
+                writer.draw(label, label_x, look.centredTop(box, name_height), segmented.labelColor(state, accent));
             }
         }
-        _ = win32.SelectObject(dc, fonts.chrome.name_font);
+        writer.select(fonts.chrome.name_font);
         for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
-            const is_lit = self.isToggleOn(toggle) or self.isHovered(.toggle, toggle);
-            panel_chrome.drawLine(dc, text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, centredTop(box, name_height), if (is_lit) list_look.NAME else look.CARD_MUTED);
+            const is_lit = self.isToggleOn(toggle) or self.state.isHovered(.toggle, toggle);
+            writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centredTop(box, name_height), if (is_lit) list_look.NAME else look.CARD_MUTED);
         }
     }
 
     fn segmentState(self: *const Painter, segment: MetricSegment, picked: MetricSegment) segmented.State {
         if (segment == picked) return .picked;
-        return if (self.isHovered(.metric, segment)) .hovered else .idle;
+        return if (self.state.isHovered(.metric, segment)) .hovered else .idle;
     }
 
     fn spanState(self: *const Painter, span: TrafficSpan) segmented.State {
         if (span == self.config.map_panel.traffic_span) return .picked;
-        return if (self.isHovered(.span, span)) .hovered else .idle;
+        return if (self.state.isHovered(.span, span)) .hovered else .idle;
     }
 
-    fn isHovered(self: *const Painter, comptime kind: state_mod.Hover.Kind, value: @FieldType(state_mod.Hover, @tagName(kind))) bool {
-        return self.state.hover == kind and @field(self.state.hover, @tagName(kind)) == value;
-    }
-
-    fn drawRegionLabels(self: *const Painter, dc: win32.HDC, title_font: win32.HFONT) void {
+    fn drawRegionLabels(self: *const Painter, writer: *Writer, title_font: Font) void {
         const layout = &self.state.layout;
-        _ = win32.SelectObject(dc, title_font);
-        for (layout.regions.slice(), layout.region_labels[0..layout.regions.count]) |region, region_label| {
+        writer.select(title_font);
+        for (layout.groupRegions(), layout.region_labels[0..layout.group_count]) |region, region_label| {
             const label = region_label orelse continue;
-            drawHaloText(dc, universe.regionName(region), label.left, label.top, look.REGION_NAME);
+            drawHaloText(writer, universe.regionName(region), label.left, label.top, look.REGION_NAME);
         }
     }
 
     /// One tag per system, naming the active client if it's there, as a stack of rings can't say who's where.
-    fn drawClientTags(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, text: panel_chrome.Text, paint: *const MapPaint) void {
+    fn drawClientTags(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: panel_chrome.Text, paint: *const MapPaint) void {
         if (!self.config.map_panel.show_character_names) return;
-        const dc = bitmap.mem_dc;
-        _ = win32.SelectObject(dc, text.small_font);
-        finishGdiDrawing();
+        writer.select(text.small_font);
         const canvas = bitmap.canvas();
         const area = self.areas.body;
         const layout = &self.state.layout;
-        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_REGIONS + marks.MAX_MARKS]Box = undefined;
+        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS + marks.MAX_MARKS]Rect = undefined;
         var claims: layout_mod.Claims = .{ .area = area, .boxes = &taken };
         // Every name on the map, a region's and an exit's too, so no tag lands on one.
         const labels = .{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] };
         inline for (labels) |placed| {
             for (placed) |item| claims.add(layout_mod.chipBox(item.label orelse continue));
         }
-        for (layout.region_labels[0..layout.regions.count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
-        for (self.state.marks.slice(), 0..) |mark, index| {
-            if (!self.state.marks.leadsSystem(index)) continue;
+        for (layout.region_labels[0..layout.group_count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
+        for (self.state.marks.slice(), 0..) |mark, mark_index| {
+            if (!self.state.marks.leadsSystem(mark_index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
             const node = layout.nodes[node_index.toInt()];
-            const label = text_mod.clientTagText(mark.character_name, self.state.marks.countAt(mark.system) - 1);
-            const box_width = panel_chrome.wideTextWidth(dc, label.slice());
+            const label = text_mod.clientTagText(mark.label, self.state.marks.countAt(mark.system) - 1);
+            const box_width = writer.width(label.slice());
             const reach = self.markReach(paint, mark.system);
             const offset = look.clientTagOffset(reach);
             // Dropped where the names leave no room, as the marker's ring still shows the client.
@@ -688,7 +485,7 @@ pub const Painter = struct {
             claims.add(box);
             const tag_color = self.markColor(mark);
             look.drawClientLead(canvas, node.x, node.y, reach, box, tag_color);
-            drawHaloWideText(dc, label.slice(), box.left, box.top, tag_color);
+            drawHaloText(writer, label.slice(), box.left, box.top, tag_color);
         }
     }
 
@@ -716,8 +513,8 @@ pub const Painter = struct {
     /// The colour of the client whose tag names the selected system, else FOCUS.
     fn focusRingColor(self: *const Painter) u32 {
         const system = self.state.focus_system orelse return markers.FOCUS;
-        for (self.state.marks.slice(), 0..) |mark, index| {
-            if (mark.system == system and self.state.marks.leadsSystem(index)) return self.markColor(mark);
+        for (self.state.marks.slice(), 0..) |mark, mark_index| {
+            if (mark.system == system and self.state.marks.leadsSystem(mark_index)) return self.markColor(mark);
         }
         return markers.FOCUS;
     }
@@ -746,6 +543,7 @@ pub const Painter = struct {
         const storms = scene.shownStorms(self.config);
         const incursions = scene.shownIncursions(self.config);
         self.drawAreas(allocator, canvas, scene, scale);
+        self.drawSovZones(allocator, canvas, scene, scale);
         self.drawRoutes(allocator, canvas, scene, scale);
         const focus_node_index: ?NodeIndex = if (self.state.focus_system) |system| layout.nodeOf(system) else null;
         for (layout.edges[0..layout.edge_count]) |edge| {
@@ -758,8 +556,8 @@ pub const Painter = struct {
             const points = layout.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
         }
-        for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
-            const is_hovered = self.isHovered(.exit, .fromInt(index));
+        for (layout.exits[0..layout.exit_count], 0..) |exit, exit_index| {
+            const is_hovered = self.state.isHovered(.exit, .fromInt(exit_index));
             markers.drawExit(canvas, layout.nodes[exit.from_index.toInt()], exit, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
         if (scene.shownBridges(self.config, self.has_eve_stars)) |bridges| {
@@ -769,19 +567,19 @@ pub const Painter = struct {
                 look.drawBridge(canvas, layout, from_index, to_index, look.ANSIBLEX);
             }
         }
-        for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
-            look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
+        for (layout.portals[0..layout.portal_count], 0..) |portal, portal_index| {
+            look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.state.isHovered(.portal, .fromInt(portal_index))) look.EDGE_HOVER else portalColor(portal.target));
         }
         if (self.state.focusNode()) |node| look.drawFocusMark(canvas, node.x, node.y, self.focusRadius(paint, node.system));
 
         const focus_ring_color = self.focusRingColor();
-        for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
             const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[node.system.toInt()]) else 0;
             const radius = look.markerRadius(value, paint.peak) * scale;
             const ring_radius = radius + markers.RING_GAP;
             const is_focus = self.state.focus_system == node.system;
             look.drawMarker(canvas, node.x, node.y, radius, if (self.state.isOutOfRange(node.system)) look.OUT_OF_RANGE else paint.markerColor(node.system, value));
-            const is_hovered = if (hovered_node) |hovered| hovered.toInt() == index else false;
+            const is_hovered = if (hovered_node) |hovered| hovered.toInt() == node_index else false;
             if (is_focus) {
                 pixel_buffer.drawRing(canvas, node.x, node.y, ring_radius, look.FOCUS_RING_THICKNESS, focus_ring_color);
             } else if (is_hovered) {
@@ -793,8 +591,8 @@ pub const Painter = struct {
         for (self.state.marks.slice()) |mark| {
             // The selected system's ring takes the client's colour instead, as a second ring there lands on its border.
             if (self.state.focus_system == mark.system) continue;
-            const index = layout.nodeOf(mark.system) orelse continue;
-            const node = layout.nodes[index.toInt()];
+            const node_index = layout.nodeOf(mark.system) orelse continue;
+            const node = layout.nodes[node_index.toInt()];
             pixel_buffer.drawRing(canvas, node.x, node.y, self.markRingRadius(), markers.RING_THICKNESS, self.markColor(mark));
         }
         if (self.state.reach) |*reach| {
@@ -802,18 +600,18 @@ pub const Painter = struct {
                 if (reach.includes(node.system)) look.drawRangeMark(canvas, node.x, node.y, scale);
             }
             // Outside a client's ring, as the origin is often where one sits.
-            if (layout.nodeOf(reach.origin)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
+            if (layout.nodeOf(reach.origin)) |node_index| pixel_buffer.drawRing(canvas, layout.nodes[node_index.toInt()].x, layout.nodes[node_index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, look.RANGE);
         }
         // Outside a client's ring and the jump range's origin, as Turnur is the hub itself.
         if (scene.shownWormholes(self.config) != null) {
             if (universe.findSystemById(wormholes.TURNUR_ID)) |turnur| {
-                if (layout.nodeOf(turnur)) |index| pixel_buffer.drawRing(canvas, layout.nodes[index.toInt()].x, layout.nodes[index.toInt()].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
+                if (layout.nodeOf(turnur)) |node_index| pixel_buffer.drawRing(canvas, layout.nodes[node_index.toInt()].x, layout.nodes[node_index.toInt()].y, resting_radius + 4 * markers.RING_GAP, markers.RING_THICKNESS, look.WORMHOLE);
             }
         }
         if (scene.shownCampaigns(self.config)) |campaigns| {
             for (campaigns.slice()) |*campaign| {
-                const index = layout.nodeOf(campaign.system) orelse continue;
-                const node = layout.nodes[index.toInt()];
+                const node_index = layout.nodeOf(campaign.system) orelse continue;
+                const node = layout.nodes[node_index.toInt()];
                 look.drawTimerMark(canvas, node.x, node.y, scale, campaign.hasStarted(scene.now_seconds));
             }
         }
@@ -826,8 +624,8 @@ pub const Painter = struct {
         const layout = &self.state.layout;
         const lifetime_seconds = self.config.map_panel.killLifetimeSeconds();
         var is_marked: [layout_mod.MAX_NODES]bool = @splat(false);
-        for (0..kills.count) |index| {
-            const kill = kills.fromNewest(index);
+        for (0..kills.count) |kill_index| {
+            const kill = kills.fromNewest(kill_index);
             const node_index = (layout.nodeOf(kill.system) orelse continue).toInt();
             const node = layout.nodes[node_index];
             if (look.rippleAt(now_ms -| kill.seen_ms)) |ripple| look.drawRipple(canvas, node.x, node.y, ripple, scale, look.KILL);
@@ -838,7 +636,7 @@ pub const Painter = struct {
         }
     }
 
-    /// Each storm and incursion as one shape following its systems and gates here, so an area that leaves the regions shown stops at their edge.
+    /// Each storm and incursion as one shape following its systems and gates here, so an area that leaves the systems shown stops at their edge.
     fn drawAreas(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
         // The legends list what reaches the map, and most regions have nothing to mask.
         if (self.stormLegend(scene) == null and self.incursionLegend(scene) == null) return;
@@ -861,12 +659,54 @@ pub const Painter = struct {
                 self.fillMaskWith(mask, &incursion.infested, radius);
                 look.drawArea(canvas, mask, look.INCURSION);
                 mask.clear();
-                const index = self.state.layout.nodeOf(incursion.staging) orelse continue;
-                const staging = self.state.layout.nodes[index.toInt()];
+                const node_index = self.state.layout.nodeOf(incursion.staging) orelse continue;
+                const staging = self.state.layout.nodes[node_index.toInt()];
                 mask.addDisc(staging.x, staging.y, radius);
                 look.drawAreaCore(canvas, mask, look.INCURSION);
             }
         }
+    }
+
+    /// A striped zone over each sov timer's constellation here, as its command nodes can spawn in any of its systems.
+    fn drawSovZones(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
+        const campaigns = scene.shownCampaigns(self.config) orelse return;
+        var contested_buffer: [campaigns_mod.MAX_CAMPAIGNS]campaigns_mod.Contested = undefined;
+        const contested = campaigns.contestedConstellations(scene.now_seconds, &contested_buffer);
+        if (contested.len == 0) return;
+        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+            slog.warn("Failed to draw sov timer zones: {}", .{err});
+            return;
+        };
+        const layout = &self.state.layout;
+        const radius = look.zoneRadius(scale);
+        const lit = self.hoveredTimerConstellation(campaigns);
+        const origin: geometry.Point = .{ .x = @intFromFloat(layout.view.pan_x), .y = @intFromFloat(layout.view.pan_y) };
+        for (contested) |zone| {
+            var systems: universe.SystemSet = .empty;
+            for (layout.nodes[0..layout.node_count]) |node| {
+                if (universe.systemInfo(node.system).constellation == zone.constellation) systems.set(node.system.toInt());
+            }
+            if (systems.count() == 0) continue;
+            self.fillMaskWith(mask, &systems, radius);
+            mask.fillHoles(allocator) catch |err| {
+                slog.warn("Failed to fill a sov timer zone: {}", .{err});
+                return;
+            };
+            look.drawZone(canvas, mask, .{ .has_started = zone.has_started, .is_lit = lit == zone.constellation }, origin);
+        }
+    }
+
+    /// The constellation of the sov timer whose row or system is under the cursor.
+    fn hoveredTimerConstellation(self: *const Painter, campaigns: *const Campaigns) ?ConstellationIndex {
+        const hover = self.state.hover;
+        const system = if (hover == .timer_row)
+            (self.state.timerEntryAt(hover.timer_row) orelse return null).system
+        else if (hover == .node)
+            self.state.layout.nodes[hover.node.toInt()].system
+        else
+            return null;
+        if (campaigns.soonestIn(system) == null) return null;
+        return universe.systemInfo(system).constellation;
     }
 
     /// Each planned route as a band along its gates here, the others faint under the one hovered in the card, or else the fastest.
@@ -878,8 +718,8 @@ pub const Painter = struct {
         };
         const radius = look.routeRadius(scale);
         const lit_index = self.state.hoveredRow(.route_row) orelse 0;
-        for (routes.slice(), 0..) |*route, index| {
-            if (index == lit_index) continue;
+        for (routes.slice(), 0..) |*route, route_index| {
+            if (route_index == lit_index) continue;
             self.fillRouteMask(mask, route, radius);
             look.drawRoute(canvas, mask, false);
         }
@@ -906,33 +746,6 @@ pub const Painter = struct {
                 const end = layout.nodes[second.toInt()];
                 mask.addBand(start.x, start.y, end.x, end.y, radius);
             }
-        }
-    }
-
-    /// The route's systems, its jumps and its kills.
-    fn drawRouteCard(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: MapFonts, card: *const look.ListCard, scene: Scene) void {
-        const routes = if (scene.destinations.routes) |*shown| shown else return;
-        finishGdiDrawing();
-        look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);
-
-        const dc = bitmap.mem_dc;
-        const text = fonts.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        var title_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-        const title = std.mem.print(&title_buffer, "Route to {s}", .{universe.systemName(routes.to)}) catch unreachable;
-        _ = win32.SelectObject(dc, fonts.semibold_font);
-        _ = panel_chrome.drawFitted(dc, title, left, centredTop(card.header, text.name_height), list_look.NAME, right - look.HEADER_GLYPH_ROOM - left);
-        _ = win32.SelectObject(dc, text.name_font);
-        for (card.rows[0..card.row_count], routes.slice()[0..card.row_count]) |box, *route| {
-            const top = centredTop(box, text.name_height);
-            var detail_buffer: [ROUTE_DETAIL_MAX]u8 = undefined;
-            const detail = std.mem.print(&detail_buffer, "{d} jumps, {d} kills", .{ route.jumps, route.kills_last_hour }) catch unreachable;
-            const detail_width = panel_chrome.textWidth(dc, detail);
-            panel_chrome.drawLine(dc, detail, right - detail_width, top, list_look.MUTED);
-            var name_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-            const name = if (route.via) |via| std.mem.print(&name_buffer, "Via {s}", .{universe.systemName(via)}) catch unreachable else "Fastest";
-            _ = panel_chrome.drawFitted(dc, name, left, top, list_look.NAME, right - detail_width - look.LEGEND_VALUE_GAP - left);
         }
     }
 
@@ -966,46 +779,44 @@ pub const Painter = struct {
         }
     }
 
-    fn drawLabels(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, scene: Scene, label_font: win32.HFONT, now_ms: u64) void {
+    fn drawLabels(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, label_font: Font, now_ms: u64) void {
         const layout = &self.state.layout;
         const storms = scene.shownStorms(self.config);
         const incursions = scene.shownIncursions(self.config);
         const campaigns = scene.shownCampaigns(self.config);
-        // Selected for the state file's record of each name's font.
-        _ = win32.SelectObject(bitmap.mem_dc, label_font);
-        finishGdiDrawing();
-        for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        // Selected for drawName's fallback through the writer.
+        writer.select(label_font);
+        for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
             const label = node.label orelse continue;
             const plain_color = if (self.state.isNoteworthy(node.system)) list_look.NAME else look.LABEL;
             const label_color = if (self.state.focus_system == node.system) look.FOCUS_NAME else if (scene.pins.find(node.system, self.config.intel.shrinkMs(), now_ms) != null) list_look.NAME else stormCenterColor(storms, node.system) orelse incursionStagingColor(incursions, node.system) orelse plain_color;
-            self.drawName(bitmap, universe.systemName(node.system), label.left, label.top, label_color);
+            self.drawName(bitmap, writer, universe.systemName(node.system), label.left, label.top, label_color);
             var suffix_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
             if (self.labelSuffix(node.system, &suffix_buffer)) |suffix| {
-                self.drawName(bitmap, suffix.text, label.left + self.state.label_widths.names[index] + look.LABEL_SUFFIX_GAP, label.top, suffix.color);
+                self.drawName(bitmap, writer, suffix.text, label.left + self.state.label_widths.names[node_index] + look.LABEL_SUFFIX_GAP, label.top, suffix.color);
             }
             const shown_campaigns = campaigns orelse continue;
             const campaign = shown_campaigns.soonestIn(node.system) orelse continue;
             // A timed name's box is two lines tall, the timer on the second.
-            self.drawName(bitmap, text_mod.timerText(campaign, scene.now_seconds).slice(), label.left, label.top + @divTrunc(label.bottom - label.top, 2), look.SOV_TIMER);
+            self.drawName(bitmap, writer, text_mod.timerText(campaign, scene.now_seconds).slice(), label.left, label.top + @divTrunc(label.height(), 2), look.SOV_TIMER);
         }
-        for (layout.exits[0..layout.exit_count], 0..) |exit, index| {
+        for (layout.exits[0..layout.exit_count], 0..) |exit, exit_index| {
             const label = exit.label orelse continue;
-            const is_hovered = self.isHovered(.exit, .fromInt(index));
-            self.drawName(bitmap, text_mod.exitLabel(exit).slice(), label.left, label.top, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
+            const is_hovered = self.state.isHovered(.exit, .fromInt(exit_index));
+            self.drawName(bitmap, writer, text_mod.exitLabel(exit).slice(), label.left, label.top, if (is_hovered) look.EDGE_HOVER else markers.EXIT);
         }
-        for (layout.portals[0..layout.portal_count], 0..) |portal, index| {
+        for (layout.portals[0..layout.portal_count], 0..) |portal, portal_index| {
             const label = portal.label orelse continue;
-            self.drawName(bitmap, text_mod.portalLabel(portal.target), label.left, label.top, if (self.isHovered(.portal, .fromInt(index))) look.EDGE_HOVER else portalColor(portal.target));
+            self.drawName(bitmap, writer, text_mod.portalLabel(portal.target), label.left, label.top, if (self.state.isHovered(.portal, .fromInt(portal_index))) look.EDGE_HOVER else portalColor(portal.target));
         }
     }
 
-    /// From the window's sprites, else with GDI once they've logged why they can't.
-    fn drawName(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, text: []const u8, x: i32, y: i32, color: u32) void {
+    /// From the window's sprites, else through the writer once they've logged why they can't.
+    fn drawName(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: []const u8, x: i32, y: i32, color: u32) void {
         self.label_sprites.draw(bitmap.canvas(), text, x, y, color) catch {
-            drawHaloText(bitmap.mem_dc, text, x, y, color);
+            drawHaloText(writer, text, x, y, color);
             return;
         };
-        panel_chrome.recordText(bitmap.mem_dc, text, x, y, color);
     }
 
     /// The security once zoomed in enough; null before that.
@@ -1014,151 +825,7 @@ pub const Painter = struct {
         const security_tenths = universe.systemInfo(system).security_tenths;
         return .{ .text = security.securityText(buffer, security_tenths), .color = security.securityTextColor(security_tenths) };
     }
-
-    fn tooltipFor(self: *const Painter, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
-        const system: SystemIndex = switch (self.state.hover) {
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
-            .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
-            .region => |region| {
-                return text_mod.regionTooltip(.{
-                    .region = region,
-                    .system_count = self.state.overview.bubbles[region.toInt()].system_count,
-                    .client_count = self.state.marks.countIn(region),
-                    .reach = if (self.state.reach) |*reach| reach else null,
-                    .storms = scene.shownStorms(self.config),
-                    .incursions = scene.shownIncursions(self.config),
-                    .campaigns = scene.shownCampaigns(self.config),
-                });
-            },
-            .exit => |exit_index| {
-                const exit = self.state.layout.exits[exit_index.toInt()];
-                return text_mod.exitTooltip(self.state.layout.nodes[exit.from_index.toInt()].system, exit.destination);
-            },
-            .portal => |portal_index| {
-                const portal = self.state.layout.portals[portal_index.toInt()];
-                const from = self.state.layout.nodes[portal.from_index.toInt()].system;
-                switch (portal.target) {
-                    .hub => |hub| return text_mod.portalTooltip(scene.shownWormholes(self.config) orelse return null, from, hub),
-                    .system => |to| return text_mod.bridgeTooltip(scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
-                }
-            },
-            .node => |node| self.state.layout.nodes[node.toInt()].system,
-        };
-        var facts: text_mod.SystemFacts = .{
-            .system = system,
-            .stats = scene.stats,
-            .activity = self.spannedActivity(scene, self.config.map_panel.metric),
-            .avoided_area = if (self.has_eve_stars) avoidedArea(&scene.destinations.avoid, system) else null,
-            .reach = if (self.state.reach) |*reach| reach else null,
-            .storms = scene.shownStorms(self.config),
-            .incursions = scene.shownIncursions(self.config),
-            .campaigns = scene.shownCampaigns(self.config),
-            .wormholes = scene.shownWormholes(self.config),
-            .bridges = scene.shownBridges(self.config, self.has_eve_stars),
-            .now_seconds = scene.now_seconds,
-        };
-        var names: [marks.MAX_MARKS][]const u8 = undefined;
-        facts.characters = self.state.marks.namesAt(system, &names);
-        if (scene.pins.find(system, self.config.intel.shrinkMs(), now_ms)) |pin| {
-            facts.intel_message = pin.message();
-            facts.intel_age_ms = now_ms -| pin.seen_ms;
-            facts.is_intel_clear = pin.is_clear;
-        }
-        return text_mod.systemTooltip(facts);
-    }
-
-    fn drawTooltip(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, scene: Scene, fonts: MapFonts, now_ms: u64) void {
-        const tooltip = self.tooltipFor(scene, now_ms) orelse return;
-        if (tooltip.line_count == 0) return;
-        const shape = tooltipShape(bitmap.mem_dc, &tooltip, fonts);
-        const anchor = self.hoverAnchor();
-        drawTextBox(bitmap, &tooltip, popup_look.tooltipBox(self.areas.body, anchor.x, anchor.y, shape.size.x, shape.size.y), fonts, shape);
-    }
-
-    /// A menu's rows, or the search's results; `buffer` holds what's returned.
-    fn fillMainRows(self: *const Painter, buffer: *[menu_mod.MAX_ROWS]PopupRow) []const PopupRow {
-        if (self.menu) |open| return open.menu.fill(open.context, .main, buffer);
-        if (self.state.region_menu) |*region_menu| return region_menu.fill(buffer);
-        if (self.state.layers_menu) |*layers_menu| {
-            var shown: [look.LAYER_ORDER.len]bool = undefined;
-            for (&shown, look.LAYER_ORDER) |*is_shown, layer| is_shown.* = look.isLayerShown(&self.config.map_panel, layer);
-            return layers_menu.fill(shown, buffer);
-        }
-        const open = if (self.state.search) |*shown| shown else return buffer[0..0];
-        return open.fill(buffer[0..search.MAX_ROWS]);
-    }
-
-    fn litPopupRow(self: *const Painter) ?usize {
-        if (self.state.search) |*open| return open.litRow();
-        if (self.state.region_menu) |*region_menu| return region_menu.litRow(self.state.hoveredRow(.popup_row));
-        if (self.state.layers_menu != null) return self.state.hoveredRow(.popup_row);
-        const open = self.menu orelse return null;
-        return open.menu.litRow(self.has_eve_stars, self.state.hoveredRow(.popup_row));
-    }
-
-    fn drawPopup(self: *const Painter, bitmap: *const gdi_overlay.OverlayBitmap, fonts: popup_menu.Fonts, popup: *popup_menu.PopupMenu) void {
-        if (!self.state.isPopupOpen()) return;
-        const search_box = self.areas.search_box;
-        const is_searching = self.state.search != null;
-        var main_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        var options: popup_menu.DrawOptions = .{
-            .rows = self.fillMainRows(&main_rows),
-            .check_color = self.config.accent_color,
-            .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
-            .lit_row = self.litPopupRow(),
-            .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,
-            .row_height = if (is_searching) popup_look.rowHeightForBox(search_box.bottom - search_box.top) else null,
-        };
-        var submenu_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        var nested_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        if (self.menu) |open| {
-            const menu = open.menu;
-            const context = open.context;
-            if (menu.branch) |branch| options.submenu = .{
-                .rows = menu.fill(context, .{ .branch = branch }, &submenu_rows),
-                .parent_index = menu_mod.branchRowIndex(context.has_eve_stars, branch),
-                .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
-            };
-            if (menu.nested) |nested| {
-                // The characters can lose their last one while they're open.
-                if (menu.nestedParentRow(context.targets)) |parent_index| options.nested = .{
-                    .rows = menu.fill(context, .{ .nested = nested }, &nested_rows),
-                    .parent_index = parent_index,
-                    .lit_row = self.state.hoveredRow(.nested_row),
-                };
-            }
-        }
-        const area = self.areas.body;
-        // Offset by the gaps the grid leaves, so the results open flush with the box's right edge just below it.
-        const anchor: win32.POINT = if (self.state.menu) |menu| menu.anchor else if (self.state.region_menu) |region_menu| region_menu.anchor else if (self.state.layers_menu) |layers_menu| layers_menu.anchor else .{
-            .x = search_box.right + 2 * popup_look.TOOLTIP_PADDING,
-            .y = search_box.bottom + look.SEARCH_RESULTS_GAP - popup_look.TOOLTIP_PADDING,
-        };
-        popup.draw(bitmap, fonts, area, anchor, options);
-    }
-
-    fn hoverAnchor(self: *const Painter) win32.POINT {
-        return switch (self.state.hover) {
-            .node => |node| .{ .x = self.state.layout.nodes[node.toInt()].x, .y = self.state.layout.nodes[node.toInt()].y },
-            .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index.toInt()].x, .y = self.state.layout.exits[exit_index.toInt()].y },
-            .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index.toInt()].x, .y = self.state.layout.portals[portal_index.toInt()].y },
-            .region => |region| .{ .x = self.state.overview.bubbles[region.toInt()].x, .y = self.state.overview.bubbles[region.toInt()].y },
-            .map_control => |control| blk: {
-                const box = self.areas.mapControlBox(control);
-                // Up by the gap the grid leaves, so the tooltip sits level with the control.
-                break :blk .{ .x = box.left, .y = box.top - popup_look.TOOLTIP_PADDING };
-            },
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => .{ .x = 0, .y = 0 },
-        };
-    }
 };
-
-pub fn cardTabName(tab: look.CardTab) []const u8 {
-    return switch (tab) {
-        .intel => "Intel",
-        .kills => "zKillboard",
-    };
-}
 
 /// What's shown; New Eden while picking a region.
 pub fn titleText(state: *const MapState) FixedText {
@@ -1171,15 +838,6 @@ pub fn intelHaloRadius(intel_settings: *const config_mod.Intel, pin: *const inte
     return markers.intelHaloRadius(now_ms -| pin.seen_ms, intel_settings.shrinkMs()) * scale;
 }
 
-/// Empty when named on the list, else the area covering it; null when not avoided.
-fn avoidedArea(avoid: *const AvoidList, system: SystemIndex) ?[]const u8 {
-    return switch (avoid.avoidanceOf(system)) {
-        .none => null,
-        .listed => "",
-        .in_area => avoid.areaName(system) orelse "",
-    };
-}
-
 fn portalColor(target: layout_mod.PortalTarget) u32 {
     return switch (target) {
         .hub => look.WORMHOLE,
@@ -1187,238 +845,12 @@ fn portalColor(target: layout_mod.PortalTarget) u32 {
     };
 }
 
-/// Pixels written straight to the canvas skip GDI's batch, so call before writing over anything GDI drew.
-fn finishGdiDrawing() void {
-    _ = win32.GdiFlush();
-}
-
-/// Each legend as a section of one card, in the map's bottom left and above `avoid` where it would cover it.
-fn drawLegends(bitmap: *const gdi_overlay.OverlayBitmap, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Box) void {
-    const card = legendBox(bitmap.mem_dc, legends, areas, text, avoid) orelse return;
-    const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    finishGdiDrawing();
-    look.drawCard(bitmap.canvas(), card);
-    var y = card.top;
-    for (legends, 0..) |*legend, index| {
-        if (index > 0) look.drawLegendDivider(bitmap.canvas(), card, y);
-        drawLegendSection(bitmap, legend, text, card, y, row_height);
-        y += legendHeight(legend, text, row_height);
-    }
-}
-
-/// Bottom left, above `avoid` where they'd meet; null without legends, without room, or once `avoid` takes the bottom left itself.
-fn legendBox(dc: win32.HDC, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Box) ?Box {
-    const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    var box_height: i32 = 0;
-    for (legends) |*legend| box_height += legendHeight(legend, text, row_height);
-    const box_width = cardWidth(dc, legends, text);
-    const area = areas.body;
-    const left = area.left + look.CARD_MARGIN;
-    // A narrow window's toggle bar takes the corner, and stacking the legends above it would cover the map.
-    if (avoid.left <= left) return null;
-    var top = area.bottom - look.CARD_MARGIN - box_height;
-    if (left + box_width > avoid.left and top + box_height > avoid.top) top = @min(top, avoid.top - look.CARD_GAP - box_height);
-    if (legends.len == 0 or top < area.top or left + box_width > area.right) return null;
-    return .{ .left = left, .top = top, .right = left + box_width, .bottom = top + box_height };
-}
-
-/// Its uppercase heading, its ramp, then its rows: a swatch, a name, and any value flush right.
-fn drawLegendSection(bitmap: *const gdi_overlay.OverlayBitmap, legend: *const text_mod.Legend, text: panel_chrome.Text, card: Box, top: i32, row_height: i32) void {
-    const dc = bitmap.mem_dc;
-    const canvas = bitmap.canvas();
-    const left = card.left + look.LEGEND_PADDING_X;
-    const right = card.right - look.LEGEND_PADDING_X;
-    var y = top + look.LEGEND_PADDING_Y;
-
-    var heading_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-    _ = win32.SelectObject(dc, text.small_font);
-    _ = win32.SetTextCharacterExtra(dc, look.LEGEND_HEADING_SPACING);
-    panel_chrome.drawWideLine(dc, headingText(&heading_buffer, legend), left, y, look.CARD_MUTED);
-    _ = win32.SetTextCharacterExtra(dc, 0);
-    y += text.small_height + look.LEGEND_HEADING_GAP;
-
-    _ = win32.SelectObject(dc, text.name_font);
-    if (legend.ramp.len > 0) {
-        const low_width = panel_chrome.textWidth(dc, legend.ramp_low.slice());
-        panel_chrome.drawLine(dc, legend.ramp_low.slice(), left, y, look.CARD_MUTED);
-        look.drawRamp(canvas, left + low_width + look.LEGEND_SWATCH_GAP, y, text.name_height, legend.ramp);
-        panel_chrome.drawLine(dc, legend.ramp_high.slice(), left + low_width + 2 * look.LEGEND_SWATCH_GAP + look.LEGEND_RAMP_WIDTH, y, look.CARD_MUTED);
-        y += row_height;
-    }
-    for (legend.rows[0..legend.row_count]) |*row| {
-        look.drawLegendSwatch(canvas, left, y, text.name_height, row.swatch, row.is_area);
-        const name_left = left + look.LEGEND_SWATCH_SIZE + look.LEGEND_SWATCH_GAP;
-        var name_right = right;
-        if (row.value.length > 0) {
-            const value_width = panel_chrome.wideTextWidth(dc, row.value.slice());
-            panel_chrome.drawWideLine(dc, row.value.slice(), right - value_width, y, look.CARD_MUTED);
-            name_right = right - value_width - look.LEGEND_VALUE_GAP;
-        }
-        _ = panel_chrome.drawFitted(dc, row.text.slice(), name_left, y, list_look.NAME, name_right - name_left);
-        y += row_height;
-    }
-}
-
-/// The widest legend and the card's padding; leaves `dc` holding the name font.
-fn cardWidth(dc: win32.HDC, legends: []const text_mod.Legend, text: panel_chrome.Text) i32 {
-    var content_width: i32 = 0;
-    for (legends) |*legend| content_width = @max(content_width, legendWidth(dc, legend, text));
-    _ = win32.SelectObject(dc, text.name_font);
-    return content_width + 2 * look.LEGEND_PADDING_X;
-}
-
-/// Leaves `dc` holding the name font.
-fn legendWidth(dc: win32.HDC, legend: *const text_mod.Legend, text: panel_chrome.Text) i32 {
-    var heading_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-    _ = win32.SelectObject(dc, text.small_font);
-    _ = win32.SetTextCharacterExtra(dc, look.LEGEND_HEADING_SPACING);
-    var width = panel_chrome.wideTextWidth(dc, headingText(&heading_buffer, legend));
-    _ = win32.SetTextCharacterExtra(dc, 0);
-
-    _ = win32.SelectObject(dc, text.name_font);
-    if (legend.ramp.len > 0) {
-        const ramp_width = panel_chrome.textWidth(dc, legend.ramp_low.slice()) + panel_chrome.textWidth(dc, legend.ramp_high.slice()) + look.LEGEND_RAMP_WIDTH + 2 * look.LEGEND_SWATCH_GAP;
-        width = @max(width, ramp_width);
-    }
-    for (legend.rows[0..legend.row_count]) |*row| {
-        var row_width = look.LEGEND_SWATCH_SIZE + look.LEGEND_SWATCH_GAP + panel_chrome.wideTextWidth(dc, row.text.slice());
-        if (row.value.length > 0) row_width += look.LEGEND_VALUE_GAP + panel_chrome.wideTextWidth(dc, row.value.slice());
-        width = @max(width, row_width);
-    }
-    return width;
-}
-
-fn legendHeight(legend: *const text_mod.Legend, text: panel_chrome.Text, row_height: i32) i32 {
-    const line_count: i32 = @as(i32, @intFromBool(legend.ramp.len > 0)) + @as(i32, @intCast(legend.row_count));
-    const lines_height = if (line_count > 0) line_count * row_height - look.LEGEND_ROW_GAP else 0;
-    return 2 * look.LEGEND_PADDING_Y + text.small_height + look.LEGEND_HEADING_GAP + lines_height;
-}
-
-/// The legend's title in capitals, as the dialog's small headings are; borrows from `buffer`.
-fn headingText(buffer: *[panel_chrome.MAX_TEXT_LENGTH]u8, legend: *const text_mod.Legend) []const u8 {
-    const title = legend.title.slice();
-    const length = @min(title.len, buffer.len);
-    return std.ascii.upperString(buffer[0..length], title[0..length]);
-}
-
-/// Centred above `toggle_bar`.
-fn drawNotice(bitmap: *const gdi_overlay.OverlayBitmap, destinations: *const Destinations, areas: look.Areas, toggle_bar: Box, fonts: MapFonts) void {
-    const notice = if (destinations.notice) |*shown| shown else return;
-    const tooltip = text_mod.noticeTooltip(notice);
-    if (tooltip.line_count == 0) return;
-    const shape = tooltipShape(bitmap.mem_dc, &tooltip, fonts);
-    const size = shape.size;
-    const area = areas.body;
-    const middle = @divTrunc(toggle_bar.left + toggle_bar.right, 2);
-    const left = std.math.clamp(middle - @divTrunc(size.x, 2), area.left, @max(area.left, area.right - size.x));
-    const top = @max(area.top, toggle_bar.top - 2 * look.CARD_GAP - size.y);
-    drawTextBox(bitmap, &tooltip, .{ .left = left, .top = top, .right = left + size.x, .bottom = top + size.y }, fonts, shape);
-}
-
-/// A tooltip's title, its accent and aside, then each line, its label in a column of its own; `tooltip` has a title.
-fn tooltipShape(dc: win32.HDC, tooltip: *const text_mod.Tooltip, fonts: MapFonts) TooltipShape {
-    const text = fonts.chrome;
-    const is_detailed = tooltip.isDetailed();
-    const padding: win32.POINT = if (is_detailed) .{
-        .x = popup_look.TITLE_INSET_X,
-        .y = popup_look.titleInsetY(text.name_height),
-    } else .{ .x = popup_look.TOOLTIP_PADDING, .y = popup_look.TOOLTIP_PADDING };
-    _ = win32.SelectObject(dc, tooltipTitleFont(tooltip, fonts));
-    var header_width = panel_chrome.wideTextWidth(dc, tooltip.line(0));
-    if (tooltip.accent.length > 0) header_width += look.TOOLTIP_PART_GAP + panel_chrome.wideTextWidth(dc, tooltip.accent.slice());
-    if (tooltip.aside.length > 0) {
-        _ = win32.SelectObject(dc, text.small_font);
-        header_width += look.TOOLTIP_ASIDE_GAP + panel_chrome.wideTextWidth(dc, tooltip.aside.slice());
-    }
-
-    _ = win32.SelectObject(dc, text.name_font);
-    var label_column: i32 = 0;
-    for (1..tooltip.line_count) |index| {
-        const label = tooltip.label(index);
-        if (label.len > 0) label_column = @max(label_column, panel_chrome.wideTextWidth(dc, label) + look.TOOLTIP_LABEL_GAP);
-    }
-    var content_width = header_width;
-    for (1..tooltip.line_count) |index| {
-        const indent = if (tooltip.label(index).len > 0) label_column else 0;
-        content_width = @max(content_width, indent + panel_chrome.wideTextWidth(dc, tooltip.line(index)));
-    }
-
-    const row_gap: i32 = if (is_detailed) look.TOOLTIP_ROW_GAP else 0;
-    const row_count: i32 = @intCast(tooltip.line_count - 1);
-    const rule_room: i32 = if (is_detailed and row_count > 0) 2 * look.TOOLTIP_HEADER_GAP + 1 else 0;
-    const rows_top = padding.y + text.name_height + rule_room;
-    const rows_height = row_count * (text.name_height + row_gap) - if (row_count > 0) row_gap else 0;
-    return .{
-        .size = .{ .x = content_width + 2 * padding.x, .y = rows_top + rows_height + padding.y },
-        .padding = padding,
-        .rows_top = rows_top,
-        .row_height = text.name_height + row_gap,
-        .label_column = label_column,
-    };
-}
-
-fn drawTextBox(bitmap: *const gdi_overlay.OverlayBitmap, tooltip: *const text_mod.Tooltip, box: Box, fonts: MapFonts, shape: TooltipShape) void {
-    const dc = bitmap.mem_dc;
-    const text = fonts.chrome;
-    finishGdiDrawing();
-    const canvas = bitmap.canvas();
-    popup_look.drawPopupBox(canvas, box);
-    const left = box.left + shape.padding.x;
-    const right = box.right - shape.padding.x;
-    const top = box.top + shape.padding.y;
-    if (shape.rows_top > shape.padding.y + text.name_height) look.drawDivider(canvas, left, right, top + text.name_height + look.TOOLTIP_HEADER_GAP);
-
-    _ = win32.SelectObject(dc, tooltipTitleFont(tooltip, fonts));
-    const title_width = panel_chrome.drawFitted(dc, tooltip.line(0), left, top, tooltip.lineColor(0), right - left);
-    if (tooltip.accent.length > 0) {
-        const accent_left = left + title_width + look.TOOLTIP_PART_GAP;
-        _ = panel_chrome.drawFitted(dc, tooltip.accent.slice(), accent_left, top, tooltip.accent_color, right - accent_left);
-    }
-    if (tooltip.aside.length > 0) {
-        _ = win32.SelectObject(dc, text.small_font);
-        const aside = tooltip.aside.slice();
-        panel_chrome.drawWideLine(dc, aside, right - panel_chrome.wideTextWidth(dc, aside), centredTop(.{ .left = left, .top = top, .right = right, .bottom = top + text.name_height }, text.small_height), list_look.MUTED);
-    }
-
-    _ = win32.SelectObject(dc, text.name_font);
-    var y = box.top + shape.rows_top;
-    for (1..tooltip.line_count) |index| {
-        const label = tooltip.label(index);
-        if (label.len > 0) panel_chrome.drawWideLine(dc, label, left, y, list_look.MUTED);
-        const indent = if (label.len > 0) shape.label_column else 0;
-        panel_chrome.drawWideLine(dc, tooltip.line(index), left + indent, y, tooltip.lineColor(index));
-        y += shape.row_height;
-    }
-}
-
-fn tooltipTitleFont(tooltip: *const text_mod.Tooltip, fonts: MapFonts) win32.HFONT {
-    return if (tooltip.isDetailed()) fonts.semibold_font else fonts.chrome.name_font;
-}
-
-fn centredTop(box: Box, height: i32) i32 {
-    return box.top + @divTrunc(box.bottom - box.top - height, 2);
-}
-
 /// A dark outline, so a name stays readable across the gates running behind it; the systems' names come from LabelSprites, which draws them this way.
-fn drawHaloText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color: u32) void {
-    const buffer = gdi_overlay.terminatedCopy(panel_chrome.MAX_TEXT_LENGTH, text);
-    const length: c_int = @intCast(@min(text.len, panel_chrome.MAX_TEXT_LENGTH - 1));
-    _ = win32.SetBkMode(dc, win32.TRANSPARENT);
-    _ = win32.SetTextColor(dc, gdi_overlay.toColorRef(look.BACKGROUND));
-    for (HALO_OFFSETS) |offset| {
-        _ = win32.TextOutA(dc, x + offset[0], y + offset[1], &buffer, length);
+fn drawHaloText(writer: *Writer, text: []const u8, x: i32, y: i32, text_color: u32) void {
+    if (writer.font) |font| {
+        for (HALO_OFFSETS) |offset| writer.pen.draw(font, text, x + offset[0], y + offset[1], look.BACKGROUND);
     }
-    _ = win32.SetTextColor(dc, gdi_overlay.toColorRef(text_color));
-    _ = win32.TextOutA(dc, x, y, &buffer, length);
-    panel_chrome.recordText(dc, text, x, y, text_color);
-}
-
-/// UTF-8, as character names can be; slower than drawHaloText, so kept to the few client tags.
-fn drawHaloWideText(dc: win32.HDC, text: []const u8, x: i32, y: i32, text_color: u32) void {
-    for (HALO_OFFSETS) |offset| {
-        panel_chrome.drawWideLine(dc, text, x + offset[0], y + offset[1], look.BACKGROUND);
-    }
-    panel_chrome.drawWideLine(dc, text, x, y, text_color);
+    writer.draw(text, x, y, text_color);
 }
 
 /// `nodes` are the systems shown.

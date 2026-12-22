@@ -90,7 +90,7 @@ pub const PressFacts = struct {
 
 pub const Verdict = enum { run, toggle_suspend, ignore_repeat, ignore_suspended, ignore_recording, ignore_unfocused };
 
-/// Characters, or groups, sharing a combo cycle through one another, while their other combos stay their own.
+/// Characters, or groups, sharing a combo cycle through one another, while their other combos stay their own; Simple Mode plans only what its pages show.
 pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
     var plan: Plan = .{ .arena = .init(allocator) };
     errdefer plan.deinit();
@@ -109,20 +109,25 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
     plan.counts.groups = settings.groups.len;
     plan.counts.character_combos = character_combos.items.len;
 
+    const is_simple_mode = settings.global.simple_mode;
     inline for (bindings.GLOBAL_BINDINGS) |binding| {
-        if (globalEntry(settings, binding)) |entry| {
-            try plan.add(entry);
-            plan.counts.globals += 1;
+        if (binding.is_simple or !is_simple_mode) {
+            if (globalEntry(settings, binding)) |entry| {
+                try plan.add(entry);
+                plan.counts.globals += 1;
+            }
         }
     }
 
     try addGroupChains(&plan, settings.groups, forward_chains.items, true);
     try addGroupChains(&plan, settings.groups, backward_chains.items, false);
 
-    for (settings.groups, 0..) |*group, group_index| {
-        try addGroupKey(&plan, bindings.HOTKEY_ID_ASSIGN_GROUP_BASE, group, group_index, group.assign_key, .{ .assign_group = .{ .group_index = group_index } }, "assign");
-        try addGroupKey(&plan, bindings.HOTKEY_ID_MINIMIZE_GROUP_BASE, group, group_index, group.minimize_key, .{ .minimize_group = .{ .group_index = group_index } }, "minimize");
-        try addGroupKey(&plan, bindings.HOTKEY_ID_CLOSE_GROUP_BASE, group, group_index, group.close_key, .{ .close_group = .{ .group_index = group_index } }, "close");
+    if (!is_simple_mode) {
+        for (settings.groups, 0..) |*group, group_index| {
+            try addGroupKey(&plan, bindings.HOTKEY_ID_ASSIGN_GROUP_BASE, group, group_index, group.assign_key, .{ .assign_group = .{ .group_index = group_index } }, "assign");
+            try addGroupKey(&plan, bindings.HOTKEY_ID_MINIMIZE_GROUP_BASE, group, group_index, group.minimize_key, .{ .minimize_group = .{ .group_index = group_index } }, "minimize");
+            try addGroupKey(&plan, bindings.HOTKEY_ID_CLOSE_GROUP_BASE, group, group_index, group.close_key, .{ .close_group = .{ .group_index = group_index } }, "close");
+        }
     }
 
     for (character_combos.items, 0..) |combo, combo_index| {
@@ -138,6 +143,7 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
             .description = description,
         });
     }
+    if (is_simple_mode) return plan;
 
     for (settings.global.profile_switch_hotkeys.items, 0..) |profile_hotkey, index| {
         if (profile_hotkey.hotkey.isEmpty()) continue;
@@ -395,6 +401,23 @@ test "unbound group, profile, app and url hotkeys get no entry" {
 
     try testing.expect(plan.isEmpty());
     try testing.expectEqual(0, plan.counts.profile_switches);
+}
+
+test "Simple Mode plans only the hotkeys its pages show" {
+    var global: config_mod.Global = .{ .allocator = testing.allocator, .simple_mode = true };
+    defer global.profile_switch_hotkeys.deinit(testing.allocator);
+    try global.profile_switch_hotkeys.append(testing.allocator, .{ .target_profile = "Other", .hotkey = .one(F3) });
+    global.hotkey_cycle_all_clients_forward = .one(F1);
+    global.hotkey_next_profile = .one(F2);
+    const characters = [_]Character{.{ .name = "Alpha", .hotkey = .one(0x73) }};
+    const groups = [_]HotkeyGroup{.{ .name = "Miners", .forward_key = .one(0x74), .close_key = .one(0x75) }};
+    var plan = try build(testing.allocator, testSettings(&characters, &groups, &global));
+    defer plan.deinit();
+
+    try testing.expectEqual(3, plan.entries.items.len);
+    try testing.expect(findEntry(&plan, bindings.globalId(.next_all_clients)) != null);
+    try testing.expect(findEntry(&plan, bindings.HOTKEY_ID_CYCLE_GROUP_BASE) != null);
+    try testing.expect(findEntry(&plan, bindings.HOTKEY_ID_PER_CHARACTER_BASE) != null);
 }
 
 test "a repeat press is dropped unless auto-repeat is allowed" {

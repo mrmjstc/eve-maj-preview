@@ -25,6 +25,7 @@ pub const GlobalAction = enum {
     previous_notified,
     next_all_clients,
     previous_all_clients,
+    previous_client,
     next_not_logged_in,
     previous_not_logged_in,
     move_to_saved_positions,
@@ -76,7 +77,7 @@ pub const Command = union(enum) {
                 .close_all => .close_all,
                 .close_active => .close_active,
                 .exit_app => .exit_app,
-                .minimize_all, .toggle_visibility, .next_profile, .previous_profile, .toggle_exclusion, .next_excluded, .previous_excluded, .suspend_hotkeys, .toggle_auto_minimize, .toggle_alert_mute, .cycle_notified, .previous_notified, .next_all_clients, .previous_all_clients, .next_not_logged_in, .previous_not_logged_in, .move_to_saved_positions, .return_to_last_app, .next_app, .previous_app, .toggle_dragging, .toggle_travel_mode, .toggle_notification_history, .clear_notification_history, .toggle_map_panel, .toggle_intel_panel => null,
+                .minimize_all, .toggle_visibility, .next_profile, .previous_profile, .toggle_exclusion, .next_excluded, .previous_excluded, .suspend_hotkeys, .toggle_auto_minimize, .toggle_alert_mute, .cycle_notified, .previous_notified, .next_all_clients, .previous_all_clients, .previous_client, .next_not_logged_in, .previous_not_logged_in, .move_to_saved_positions, .return_to_last_app, .next_app, .previous_app, .toggle_dragging, .toggle_travel_mode, .toggle_notification_history, .clear_notification_history, .toggle_map_panel, .toggle_intel_panel => null,
             },
         };
     }
@@ -182,17 +183,17 @@ test "parse reads switch and profile commands and decodes their names" {
 }
 
 test "parse reads every hotkey action by name" {
-    var buf: [128]u8 = undefined;
+    var buffer: [128]u8 = undefined;
     for (std.enums.values(GlobalAction)) |action| {
-        const text = try std.mem.print(&buf, "evemajpreview://hotkey/{s}", .{@tagName(action)});
+        const text = try std.mem.print(&buffer, "evemajpreview://hotkey/{s}", .{@tagName(action)});
         try testing.expectEqual(action, (try parse(testing.allocator, text)).hotkey);
     }
 }
 
 test "parse reads every group action with its decoded group name" {
-    var buf: [128]u8 = undefined;
+    var buffer: [128]u8 = undefined;
     for (std.enums.values(GroupAction)) |action| {
-        const text = try std.mem.print(&buf, "evemajpreview://group/{s}/Mining%20Fleet", .{@tagName(action)});
+        const text = try std.mem.print(&buffer, "evemajpreview://group/{s}/Mining%20Fleet", .{@tagName(action)});
         const command = try parse(testing.allocator, text);
         defer command.deinit(testing.allocator);
         try testing.expectEqual(action, command.group.action);

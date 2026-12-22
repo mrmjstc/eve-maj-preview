@@ -320,9 +320,9 @@ const Fixture = struct {
         return out.written();
     }
 
-    fn names(self: *const Fixture, buf: [][]const u8) []const []const u8 {
-        for (self.document.items.items, 0..) |item, i| buf[i] = item.name;
-        return buf[0..self.document.items.items.len];
+    fn names(self: *const Fixture, buffer: [][]const u8) []const []const u8 {
+        for (self.document.items.items, 0..) |item, i| buffer[i] = item.name;
+        return buffer[0..self.document.items.items.len];
     }
 };
 
@@ -384,8 +384,8 @@ test "insert gives each item its own id, appending unless given an index" {
         \\{{"op":"insert","path":["items"],"value":{{"name":"B"}},"index":0}}
     , .{})).?;
     try testing.expect(first_id != 0 and second_id != 0 and first_id != second_id);
-    var buf: [2][]const u8 = undefined;
-    try testing.expectEqualDeep(&[_][]const u8{ "B", "A" }, fixture.names(&buf));
+    var buffer: [2][]const u8 = undefined;
+    try testing.expectEqualDeep(&[_][]const u8{ "B", "A" }, fixture.names(&buffer));
     try testing.expectEqual(first_id, fixture.document.items.items[1].id);
 }
 
@@ -404,8 +404,8 @@ test "an item is reached by its id, wherever it has moved" {
     _ = try fixture.edit(
         \\{{"op":"move","path":["items",{d}],"index":2}}
     , .{added});
-    var buf: [3][]const u8 = undefined;
-    try testing.expectEqualDeep(&[_][]const u8{ "B", "C", "A" }, fixture.names(&buf));
+    var buffer: [3][]const u8 = undefined;
+    try testing.expectEqualDeep(&[_][]const u8{ "B", "C", "A" }, fixture.names(&buffer));
 
     _ = try fixture.edit(
         \\{{"op":"set","path":["items",{d},"opacity"],"value":100}}

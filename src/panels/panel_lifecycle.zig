@@ -1,5 +1,5 @@
 //! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off, or hides the Map; main thread only.
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
 const log = @import("../log.zig");
@@ -27,6 +27,11 @@ pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) voi
 
 /// Turns the panel's `show` setting on and shows it past its auto-hide; `panel` as for toggle.
 pub fn show(panel: anytype, context: panel_host.Context) void {
+    // Simple Mode has no panels, and turning `show` on would open it once Simple Mode is off.
+    if (!context.store.live.allowsPanels()) {
+        slog.debug("Ignoring a panel toggle in Simple Mode", .{});
+        return;
+    }
     panel.setShown(context.store, true);
     panel.visibility.force();
     sync(panel, context);
@@ -55,6 +60,6 @@ pub fn install(comptime Window: type, slot: *?Window, created: anyerror!Window, 
 }
 
 /// Where a panel's settings section, with x, y, width and height, puts its window.
-pub fn windowRect(settings: anytype) win32.RECT {
-    return .{ .left = settings.x, .top = settings.y, .right = settings.x + settings.width, .bottom = settings.y + settings.height };
+pub fn windowRect(settings: anytype) geometry.Rect {
+    return .fromSized(.{ .left = settings.x, .top = settings.y, .width = settings.width, .height = settings.height });
 }

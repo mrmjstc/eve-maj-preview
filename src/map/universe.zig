@@ -198,19 +198,28 @@ pub fn neighbours(system: SystemIndex) Neighbours {
 
 /// `max_jumps` must be below UNREACHED.
 pub fn measureDistances(start: SystemIndex, max_jumps: u8, distances: *Distances) void {
+    measureDistancesFrom(&.{start}, max_jumps, &.empty, distances);
+}
+
+/// To the nearest of `starts`, never passing through `blocked`, which stays UNREACHED; `max_jumps` must be below UNREACHED.
+pub fn measureDistancesFrom(starts: []const SystemIndex, max_jumps: u8, blocked: *const SystemSet, distances: *Distances) void {
     @memset(distances, UNREACHED);
     var queue: [SYSTEM_COUNT]SystemIndex = undefined;
-    distances[start.toInt()] = 0;
-    queue[0] = start;
+    var tail: usize = 0;
+    for (starts) |start| {
+        if (distances[start.toInt()] == 0 or blocked.isSet(start.toInt())) continue;
+        distances[start.toInt()] = 0;
+        queue[tail] = start;
+        tail += 1;
+    }
     var head: usize = 0;
-    var tail: usize = 1;
     while (head < tail) : (head += 1) {
         const system = queue[head];
         const jumps = distances[system.toInt()];
         if (jumps >= max_jumps) break;
         var links = neighbours(system);
         while (links.next()) |neighbour| {
-            if (distances[neighbour.toInt()] != UNREACHED) continue;
+            if (distances[neighbour.toInt()] != UNREACHED or blocked.isSet(neighbour.toInt())) continue;
             distances[neighbour.toInt()] = jumps + 1;
             queue[tail] = neighbour;
             tail += 1;
@@ -304,4 +313,28 @@ test "measureDistances stops at max_jumps" {
     try testing.expectEqual(0, distances[jita.toInt()]);
     try testing.expectEqual(1, distances[findSystem("Perimeter").?.toInt()]);
     try testing.expectEqual(UNREACHED, distances[findSystem("Amarr").?.toInt()]);
+}
+
+test "measureDistancesFrom counts jumps to the nearest start" {
+    var distances: Distances = undefined;
+    const jita = findSystem("Jita").?;
+    const amarr = findSystem("Amarr").?;
+    measureDistancesFrom(&.{ jita, amarr, jita }, 1, &.empty, &distances);
+    try testing.expectEqual(0, distances[jita.toInt()]);
+    try testing.expectEqual(0, distances[amarr.toInt()]);
+    try testing.expectEqual(1, distances[findSystem("Perimeter").?.toInt()]);
+    try testing.expectEqual(1, distances[findSystem("Ashab").?.toInt()]);
+    try testing.expectEqual(UNREACHED, distances[findSystem("Dodixie").?.toInt()]);
+}
+
+test "measureDistancesFrom never starts from or enters a blocked system" {
+    var distances: Distances = undefined;
+    const jita = findSystem("Jita").?;
+    const perimeter = findSystem("Perimeter").?;
+    var blocked: SystemSet = .empty;
+    blocked.set(perimeter.toInt());
+    measureDistancesFrom(&.{ jita, perimeter }, 3, &blocked, &distances);
+    try testing.expectEqual(0, distances[jita.toInt()]);
+    try testing.expectEqual(UNREACHED, distances[perimeter.toInt()]);
+    try testing.expectEqual(1, distances[findSystem("Maurasi").?.toInt()]);
 }

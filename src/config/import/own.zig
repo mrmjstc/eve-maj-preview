@@ -12,7 +12,7 @@ const Draft = draft_mod.Draft;
 const Section = draft_mod.Section;
 
 /// Each saved section's name and hint in the import dialog, in English; {n} in a list's hint is its item count.
-const SECTIONS = std.StaticStringMap(SectionWords).initComptime(.{
+const SECTIONS: std.StaticStringMap(SectionWords) = .initComptime(.{
     .{ "autoMinimize", SectionWords{ .title = "Auto-Minimize", .hint = "Minimize inactive clients" } },
     .{ "bounty", SectionWords{ .title = "Bounty Tracker", .hint = "Bounty log parsing" } },
     .{ "characters", SectionWords{ .title = "Characters", .hint = "Positions, sizes, colors, hotkeys ({n})" } },
@@ -112,7 +112,7 @@ fn importChatlog(draft: *Draft, root: Value) !void {
     var section = config_mod.migrateProfileChatlog(root) orelse return;
     if (!readable.dropUnreadable(config_mod.Chatlog.Wire, draft.arena, &section, null)) return;
     const saved = try std.json.parseFromValueLeaky(config_mod.Chatlog.Wire, draft.arena, section, readable.PARSE_OPTIONS);
-    const chatlog = try config_mod.Chatlog.fromWire(saved, draft.arena);
+    const chatlog: config_mod.Chatlog = try .fromWire(saved, draft.arena);
     try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, config_mod.Chatlog, &chatlog, &.{}));
 }
 

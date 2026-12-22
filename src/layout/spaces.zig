@@ -1,6 +1,6 @@
 //! Which thumbnail space each character's thumbnail belongs to, and its cell within that space; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const scout = @import("../clients/scout.zig");
 const strings = @import("../util/strings.zig");
@@ -51,22 +51,23 @@ const RankContext = struct {
     }
 };
 
-pub fn rect(space: *const ThumbnailSpace) ?win32.RECT {
+pub fn rect(space: *const ThumbnailSpace) ?geometry.Rect {
     const x = space.x orelse return null;
     const y = space.y orelse return null;
     const width = space.width orelse return null;
     const height = space.height orelse return null;
-    return .{ .left = x, .top = y, .right = x + width, .bottom = y + height };
+    return .fromSized(.{ .left = x, .top = y, .width = width, .height = height });
 }
 
 /// The rectangle of a space that places thumbnails: enabled, with its region drawn.
-pub fn activeRect(space: *const ThumbnailSpace) ?win32.RECT {
+pub fn activeRect(space: *const ThumbnailSpace) ?geometry.Rect {
     if (!space.enabled) return null;
     return rect(space);
 }
 
-/// The spaces layout considers, in list order; none in Manual placement mode.
+/// The spaces layout considers, in list order; none in Manual placement mode or Simple Mode.
 pub fn listed(config: *const Config) []const ThumbnailSpace {
+    if (!config.allowsThumbnailSpaces()) return &.{};
     switch (config.display.placement_mode) {
         .manual => return &.{},
         .thumbnail_spaces => {},
@@ -253,6 +254,16 @@ test "in Manual placement mode every character is placed by hand" {
 
     try testing.expectEqual(null, spaceFor(&config, "Miner A"));
     try testing.expectEqual(null, spaceFor(&config, "Hauler"));
+    try testing.expect(!anyActive(&config));
+}
+
+test "Simple Mode places every character by hand, keeping its spaces" {
+    var spaces = [_]ThumbnailSpace{testSpace("Everyone", &.{})};
+    spaces[0].takes_unassigned = true;
+    var config = testConfig(&.{}, &spaces);
+    config.is_simple_mode = true;
+
+    try testing.expectEqual(null, spaceFor(&config, "Pilot"));
     try testing.expect(!anyActive(&config));
 }
 

@@ -8,7 +8,7 @@ Requires [Zig 0.17.1](https://ziglang.org/download/); [UPGRADING_ZIG.md](UPGRADI
 zig build
 ```
 
-This produces `eve-maj-preview.exe` in `zig-out\bin\`, which also hosts the configuration window and is the only file it needs. The exe embeds its icon (`src/assets/icon.ico`, via `app.rc`), which the tray uses too. The configuration window's favicon is `src/assets/icon.svg`.
+This produces `eve-maj-preview.exe` in `zig-out\bin\`, which also hosts the configuration window and is the only file it needs. The exe embeds its icon (`src/assets/icon.ico`, via `app.rc`), which the tray uses too, and its name and version, which `build.zig` reads from `VERSION`. The configuration window's favicon is `src/assets/icon.svg`.
 
 ## Run
 
@@ -42,9 +42,9 @@ To run the source checks (style, dead code, import cycles, stale comments, trans
 python tools/checks/run_all.py
 ```
 
-`cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
+It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request.
+GitHub Actions runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request (`.github/workflows/ci.yml`), and the unit tests and the Linux app build on Linux (`.github/workflows/linux.yml`).
 
 ## Version
 
@@ -52,15 +52,17 @@ The build reads the app version from the `VERSION` file at the repo root and emb
 
 ## Dependencies
 
-The configuration window is drawn with [knots](https://github.com/knots-ui/knots), vendored in `deps/knots` with local patches listed in `deps/knots/PATCHES.md`. It renders with Vulkan, so the window needs a graphics driver with Vulkan 1.3 support; without one it shows an error instead of opening. knots is MIT-licensed (`licenses/knots-LICENSE.txt`), which ships in release packages and the installer.
+The configuration window is drawn with [knots](https://github.com/knots-ui/knots), vendored in `deps/knots` with local patches listed in `deps/knots/PATCHES.md`. It renders with Vulkan, so the window needs a graphics driver with Vulkan 1.3 support; without one it doesn't open and says why: in a message box on Windows, and on Linux in a desktop notification naming the distribution's packages to install, which `install.sh` checks for too. knots is MIT-licensed (`licenses/knots-LICENSE.txt`), which ships in release packages and the installer.
 
-The fonts are bundled from `src/assets/fonts/`, since Windows doesn't ship them: [Geist](https://github.com/vercel/geist-font) Regular and SemiBold, which the configuration window, panels and thumbnail text use by default, and [Cascadia Code](https://github.com/microsoft/cascadia-code) (v2407.24) Regular, SemiBold and Mono. `eve-maj-preview.exe` embeds the TTFs and registers them process-privately at startup (`platform/fonts.zig`). Both are licensed under the SIL OFL 1.1 (`licenses/Geist-LICENSE.txt`, `licenses/CascadiaCode-LICENSE.txt`), which ship in release packages and the installer; unmodified files keep any Reserved Font Name.
+The fonts are bundled from `src/assets/fonts/`, since Windows doesn't ship them: [Geist](https://github.com/vercel/geist-font) Regular and SemiBold, which the configuration window, panels and thumbnail text use by default, and [Cascadia Code](https://github.com/microsoft/cascadia-code) (v2407.24) Regular, SemiBold and Mono. `eve-maj-preview.exe` embeds the TTFs (`platform/fonts.zig`), and draws a font setting naming one from its embedded bytes. Both are licensed under the SIL OFL 1.1 (`licenses/Geist-LICENSE.txt`, `licenses/CascadiaCode-LICENSE.txt`), which ship in release packages and the installer; unmodified files keep any Reserved Font Name.
+
+Overlay text is drawn with [FreeType](https://freetype.org). The Windows build compiles FreeType 2.15.0 from source, which `build.zig.zon` fetches from FreeType's GitHub mirror on the first build (pinned by hash); `deps/freetype/` holds the module list and options it's built with. Linux links the system's FreeType. FreeType is used under the FreeType License (`licenses/FreeType-LICENSE.txt`), which ships in release packages and the installer.
 
 The alert sounds in `sounds/` were made for this app by its author and are covered by its GPL-3.0 licence (`licenses/eve-maj-preview-LICENSE.txt`).
 
 ## Installer
 
-`installer\eve-maj-preview.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script that packages `zig-out\bin` into a Windows installer with Start Menu shortcuts, an optional desktop icon, and toggles on the finish page to launch the app and/or open its configuration window. Upgrades delete the separate `config.exe` and the `WebView2Loader.dll` older versions shipped. It always installs per-user under `%LocalAppData%\Programs` (no admin, never Program Files) since the app reads/writes its profiles, settings, and log file next to the exe. The app's Update Now runs it silently with `/relaunch=1`, then exits; Setup waits up to 30 s for the app to close, and starts it again once installed.
+`installer\eve-maj-preview.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script that packages `zig-out\bin` into a Windows installer with Start Menu shortcuts, an optional desktop icon, and toggles on the finish page to launch the app and/or open its configuration window. Upgrades delete the separate `config.exe` and the `WebView2Loader.dll` older versions shipped. It always installs per-user under `%LocalAppData%\Programs` (no admin, never Program Files) since the app reads/writes its profiles, settings, and log file next to the exe. Uninstalling asks whether to delete those too, keeping them unless told otherwise; a silent uninstall keeps them. The app's Update Now runs it silently with `/relaunch=1`, then exits; Setup waits up to 30 s for the app to close, and starts it again once installed.
 
 A release builds it automatically if `ISCC.exe` (the Inno Setup compiler) is on `PATH` or in its default install location, and attaches the resulting setup exe to the GitHub release alongside the zip. To build it manually:
 
@@ -68,24 +70,8 @@ A release builds it automatically if `ISCC.exe` (the Inno Setup compiler) is on 
 iscc /DMyAppVersion=0.95.0 installer\eve-maj-preview.iss
 ```
 
-## Releasing
+### Linux
 
-Releases are built in CI. `build-release.ps1` runs the unit tests, bumps the version, promotes the changelog's `[Unreleased]` section, commits, tags `vX.Y.Z` and pushes. `build-release-dev.ps1` tags the `dev` branch's head `vX.Y.Z-dev.N` and pushes. The tag starts the Release workflow (`.github/workflows/release.yml`), which runs the CI checks, then `tools/release/publish.ps1`: it builds, packages the zip and installer with a `SHA256SUMS.txt`, creates the GitHub release (a draft for `vX.Y.Z`, a prerelease for a dev tag) and announces it on Discord. Publish the draft on GitHub, then run `update-winget.ps1` to submit the winget manifest.
+`tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType, libcurl and libdbus development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases build it on GitHub Actions and publish it beside the Windows downloads.
 
-Both scripts take `-DryRun`, which builds and packages the next version locally and prints the release and announcement without changing or pushing anything. If the workflow fails, re-run it from the Actions tab, run it by hand there with the tag, or run `.\tools\release\publish.ps1 -Tag <tag>` locally; a tag that already has a release is skipped.
-
-The Discord webhook URLs aren't in the repo. The workflow reads them from the repository secrets `DISCORD_WEBHOOK_RELEASE` and `DISCORD_WEBHOOK_DEV`; a release without one skips the announcement. For local runs, save each once per machine (stored encrypted to your Windows account under `%LOCALAPPDATA%`), and copy a saved one into its secret with `-UploadToGitHub`:
-
-```powershell
-.\tools\discord-webhook.ps1 -Channel release
-.\tools\discord-webhook.ps1 -Channel dev
-.\tools\discord-webhook.ps1 -Channel release -UploadToGitHub
-.\tools\discord-webhook.ps1 -Channel dev -UploadToGitHub
-```
-
-The app's Update Now installs only what `SHA256SUMS.txt.sig` vouches for: an Ed25519 signature over `SHA256SUMS.txt`, made by `zig build sign-sums` with the key whose public half is `PUBLIC_KEY` in `src/update/signature.zig`. The workflow reads the private key from the repository secret `UPDATE_SIGNING_KEY` and fails without it. `tools\update-signing-key.ps1` keeps it like the webhooks; `-Generate` makes a new one and writes its public half into the source, which stops every installed copy from trusting releases signed with the old one:
-
-```powershell
-.\tools\update-signing-key.ps1 -CopyToClipboard   # back it up, e.g. in a password manager
-.\tools\update-signing-key.ps1 -UploadToGitHub
-```
+The archive holds `installer/linux/install.sh`, which installs per-user into `~/.local/share/eve-maj-preview` (no root) with a menu entry, icon and `~/.local/bin/eve-maj-preview` link, and upgrades an earlier install in place; `--dir`, `--no-menu` and `--no-command` change that. A fresh install first shows `PRIVACY.md` and asks the Windows installer's two update questions, saving the answers to `data/installer_settings.json` in the settings folder; `--yes` asks nothing, and `--check-updates` and `--auto-update` answer for it. It ends by naming the packages to install for anything missing: a library `ldd` reports, the Vulkan loader or a Vulkan driver, as a package-manager command on Arch, Debian and Ubuntu, Fedora and openSUSE (`PACKAGES` maps each library to its packages). The site's `install.sh` (on the `gh-pages` branch) downloads the latest archive, checks it against `SHA256SUMS.txt`, asks those questions and runs it, passing `--yes`, `--check-updates` and `--auto-update` through, and `--no-banner`, since it shows the logo first. The app keeps its profiles, logs and data in `$XDG_CONFIG_HOME/eve-maj-preview` (`~/.config/eve-maj-preview`), moving in what earlier builds kept next to the program, and `uninstall.sh` asks whether to delete them, keeping them when it can't ask; `--delete-settings` and `--keep-settings` answer for it. Both scripts refuse to run while the app is, and the archive's own `uninstall.sh` removes nothing while `install.sh` has put a copy elsewhere, naming that copy's instead.

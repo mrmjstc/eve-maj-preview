@@ -1,6 +1,7 @@
 //! The History Panel's look, shared by the panel and the config dialog's preview: its sizes, category chips, row text, and which entries share a row; no I/O.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
+const window_id = @import("../platform/window_id.zig");
+const geometry = @import("../util/geometry.zig");
 const notification = @import("../notifications/notification.zig");
 const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
@@ -8,10 +9,9 @@ const history = @import("../notifications/history.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
-const box = @import("../util/box.zig");
 const color = @import("../util/color.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 
 pub const HEADER_TEXT = "Alerts";
 /// Between a row's name and its message, and its message and timestamp.
@@ -73,13 +73,13 @@ pub const Metrics = struct {
 /// Where the category chips sit.
 pub const ChipLayout = struct {
     /// In CATEGORY_ORDER.
-    boxes: [CATEGORY_COUNT]Box,
+    boxes: [CATEGORY_COUNT]Rect,
     /// Below the bar's divider, where the rows start.
     bottom: i32,
 
     pub fn categoryAt(self: *const ChipLayout, x: i32, y: i32) ?notification.Category {
         for (self.boxes, CATEGORY_ORDER) |chip, category| {
-            if (chip.containsPoint(x, y)) return category;
+            if (chip.containsPoint(.{ .x = x, .y = y })) return category;
         }
         return null;
     }
@@ -95,7 +95,7 @@ pub const AfterSystem = struct {
 
 /// `first_index` and `last_index` are newest-first history indices, equal unless merged.
 pub const Row = struct {
-    hwnd: win32.HWND,
+    window: window_id.WindowId,
     count: usize,
     first_index: usize,
     last_index: usize,
@@ -142,7 +142,7 @@ pub fn layOutChips(widths: [CATEGORY_COUNT]i32, panel_width: i32, top: i32) Chip
             x = CHIPS_PADDING_X;
             y += CHIP_HEIGHT + CHIP_GAP;
         }
-        chip.* = .{ .left = x, .top = y, .right = x + width, .bottom = y + CHIP_HEIGHT };
+        chip.* = .fromSized(.{ .left = x, .top = y, .width = width, .height = CHIP_HEIGHT });
         x += width + CHIP_GAP;
     }
     layout.bottom = y + CHIP_HEIGHT + CHIPS_PADDING_BOTTOM + 1;
@@ -266,7 +266,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
         }
 
         if (shown_count >= row_limit) break;
-        rows[shown_count] = .{ .hwnd = entry.source_hwnd, .count = 1, .first_index = i, .last_index = i };
+        rows[shown_count] = .{ .window = entry.source_window, .count = 1, .first_index = i, .last_index = i };
         shown_count += 1;
     }
     return shown_count;
@@ -305,10 +305,10 @@ const testing = std.testing;
 
 /// Never passed to Win32.
 fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
-    var entry: history.Entry = .{ .source_hwnd = @ptrFromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
-    @memcpy(entry.character_name_buf[0..character_name.len], character_name);
+    var entry: history.Entry = .{ .source_window = .fromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
+    @memcpy(entry.character_name_buffer[0..character_name.len], character_name);
     entry.character_name_length = @intCast(character_name.len);
-    @memcpy(entry.text_buf[0..text.len], text);
+    @memcpy(entry.text_buffer[0..text.len], text);
     entry.text_length = @intCast(text.len);
     return entry;
 }
@@ -348,7 +348,7 @@ test "a merged row names each character once, newest first" {
         testEntry(.taking_damage, "Beta", "Under fire", 2_000),
         testEntry(.taking_damage, "Alpha", "Under fire", 1_000),
     };
-    const names = mergedNames(&entries, .{ .hwnd = @ptrFromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
+    const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
     try testing.expectEqual(2, names.count);
 }

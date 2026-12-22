@@ -23,14 +23,18 @@ const intel_mod = @import("config/intel.zig");
 const behavior = @import("config/behavior.zig");
 const profiles = @import("config/profiles.zig");
 const store = @import("config/store.zig");
+const name_book_mod = @import("clients/name_book.zig");
 const log = @import("log.zig");
 
 const slog = log.Scoped("config");
 
 pub const setEnvironMap = files.setEnvironMap;
 pub const environMap = files.environMap;
+pub const environmentVariable = files.environmentVariable;
 pub const DEFAULT_PROFILE = files.DEFAULT_PROFILE;
 pub const migrateLegacyLayout = files.migrateLegacyLayout;
+pub const FolderMove = files.FolderMove;
+pub const moveAppFolders = files.moveAppFolders;
 pub const sweepTempFiles = files.sweepTempFiles;
 pub const loadProfile = profiles.load;
 pub const loadExistingProfile = profiles.loadExisting;
@@ -51,7 +55,7 @@ pub const listProfileBackups = profiles.listBackups;
 pub const profileBackupDir = profiles.backupDir;
 pub const parseBackupName = profiles.parseBackupName;
 pub const profileFileName = profiles.fileNameFor;
-pub const profileDisplayName = profiles.displayName;
+pub const profileDisplayName = files.displayName;
 pub const ProfileStore = store.ProfileStore;
 pub const KeyList = key_list.KeyList;
 pub const parseHexColor = wire.parseHexColor;
@@ -130,6 +134,13 @@ pub const ShownColors = struct {
 /// Hidden after `delay_ms` without EVE focus, while enabled.
 pub const AutoHide = struct { is_enabled: bool, delay_ms: u32 };
 
+/// Where a move to a saved position puts a character's window, measured by its frame.
+pub const SavedWindow = struct {
+    position: Position,
+    /// Null unless restores_size is on and a size was saved with the position.
+    size: ?WindowSize,
+};
+
 pub const Config = struct {
     allocator: std.mem.Allocator,
     /// Owned; freed in deinit.
@@ -168,8 +179,12 @@ pub const Config = struct {
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
     chat_alerts: std.ArrayList(ChatAlert) = .empty,
     hotkeys: Hotkeys = .{},
+    /// Global.simple_mode, copied in by the app; features read it only through the methods below.
+    is_simple_mode: bool = false,
+    /// While Global.hide_character_names is on, the roster's stand-ins, set by the app; null shows names.
+    name_book: ?*const name_book_mod.NameBook = null,
 
-    pub const runtime_fields = .{ "allocator", "profile_name" };
+    pub const runtime_fields = .{ "allocator", "profile_name", "is_simple_mode", "name_book" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
@@ -214,12 +229,12 @@ pub const Config = struct {
         const parsed = try wire.parseMigrated(Config.Wire, allocator, json_text, migrate.profile);
         defer parsed.deinit();
 
-        var config = try Config.fromWire(parsed.value, allocator, profile_name);
+        var config: Config = try .fromWire(parsed.value, allocator, profile_name);
         config.validate();
         return config;
     }
 
-    pub fn getDefaultsWithProfile(allocator: std.mem.Allocator, profile_name: []const u8) !Config {
+    pub fn defaultsWithProfile(allocator: std.mem.Allocator, profile_name: []const u8) !Config {
         return fromWire(.{}, allocator, profile_name);
     }
 
@@ -243,7 +258,7 @@ pub const Config = struct {
         return @field(character, field);
     }
 
-    pub fn getOrCreateCharacter(self: *Config, name: []const u8) !*Character {
+    pub fn findOrCreateCharacter(self: *Config, name: []const u8) !*Character {
         if (self.findCharacter(name)) |character| {
             return character;
         }
@@ -280,21 +295,23 @@ pub const Config = struct {
         return false;
     }
 
-    pub fn getCharacterPosition(self: *const Config, character_name: []const u8) ?Position {
+    pub fn characterPosition(self: *const Config, character_name: []const u8) ?Position {
         return self.characterSetting(character_name, "position", null);
     }
 
-    pub fn getCharacterWindowPosition(self: *const Config, character_name: []const u8) ?Position {
-        return self.characterSetting(character_name, "window_position", null);
+    pub fn savedWindow(self: *const Config, character_name: []const u8) ?SavedWindow {
+        const character = self.findCharacterConst(character_name) orelse return null;
+        const position = character.window_position orelse return null;
+        return .{ .position = position, .size = if (self.auto_move_position.restores_size) character.window_size else null };
     }
 
-    pub fn getCharacterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
+    pub fn characterSize(self: *const Config, character_name: []const u8) ?CharacterThumbnailSize {
         return self.characterSetting(character_name, "thumbnail_size", null);
     }
 
     /// A hand-placed thumbnail's size before DPI scaling: its own if set, else the configured one.
     pub fn handPlacedSize(self: *const Config, character_name: []const u8) struct { width: i32, height: i32 } {
-        const own_size = self.getCharacterSize(character_name) orelse return .{ .width = self.thumbnail.width, .height = self.thumbnail.height };
+        const own_size = self.characterSize(character_name) orelse return .{ .width = self.thumbnail.width, .height = self.thumbnail.height };
         return .{
             .width = own_size.width orelse self.thumbnail.width,
             .height = own_size.height orelse self.thumbnail.height,
@@ -302,15 +319,15 @@ pub const Config = struct {
     }
 
     pub fn isExcludedFromMinimize(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_minimize", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_minimize", false);
     }
 
     pub fn isExcludedFromCpuPriority(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_cpu_priority", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_cpu_priority", false);
     }
 
     pub fn isExcludedFromCloseAll(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_close_all", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_close_all", false);
     }
 
     pub fn isThumbnailHidden(self: *const Config, character_name: []const u8) bool {
@@ -322,14 +339,56 @@ pub const Config = struct {
     }
 
     pub fn isExcludedFromAutoMove(self: *const Config, character_name: []const u8) bool {
-        return self.characterSetting(character_name, "exclude_from_auto_move", false);
+        return !self.is_simple_mode and self.characterSetting(character_name, "exclude_from_auto_move", false);
+    }
+
+    /// Exclusions and check marks; false in Simple Mode, as is each allows method here.
+    pub fn allowsClientMarks(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Auto-Minimize and Start Minimized.
+    pub fn allowsAutoMinimize(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Moving windows to their saved positions.
+    pub fn allowsAutoMove(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn allowsTravelMode(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// The Map, Intel and Alert History panels.
+    pub fn allowsPanels(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    /// Simple Mode can't turn the game logs on, which grouping needs.
+    pub fn allowsGroupBySystem(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn allowsThumbnailSpaces(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
+    pub fn groupsBySystem(self: *const Config) bool {
+        return self.list_view.group_by_system and self.allowsGroupBySystem();
+    }
+
+    /// Alerts for game events, which Simple Mode turns off; feedback for the user's own actions still shows.
+    pub fn showsGameAlerts(self: *const Config) bool {
+        return self.notifications.enabled and !self.is_simple_mode;
     }
 
     pub fn isNotificationMuted(self: *const Config, character_name: []const u8) bool {
         return self.characterSetting(character_name, "notifications_muted", false);
     }
 
-    pub fn getCharacterOpacity(self: *const Config, character_name: []const u8) u8 {
+    pub fn characterOpacity(self: *const Config, character_name: []const u8) u8 {
         return self.characterSetting(character_name, "opacity", null) orelse self.thumbnail.thumbnail_opacity;
     }
 
@@ -338,12 +397,28 @@ pub const Config = struct {
     }
 
     /// `active_border_color` is the character's focused border colour, which blank_dims_border dims.
-    pub fn getBlankThumbnailColor(self: *const Config, character_name: []const u8, active_border_color: u32) u32 {
+    pub fn blankThumbnailColor(self: *const Config, character_name: []const u8, active_border_color: u32) u32 {
         return self.characterSetting(character_name, "blank_thumbnail_color", null) orelse self.thumbnail.blankFill(active_border_color);
     }
 
-    pub fn getDisplayName(self: *const Config, character_name: []const u8) []const u8 {
+    /// The stand-in while names are hidden, which wins over the profile's display name.
+    pub fn displayName(self: *const Config, character_name: []const u8) []const u8 {
+        if (self.name_book) |book| {
+            if (book.labelFor(character_name)) |label| return label;
+        }
         return self.characterSetting(character_name, "display_name", null) orelse character_name;
+    }
+
+    /// The character's name, or its stand-in while names are hidden.
+    pub fn shownName(self: *const Config, character_name: []const u8) []const u8 {
+        const book = self.name_book orelse return character_name;
+        return book.labelFor(character_name) orelse character_name;
+    }
+
+    /// `text`, with the user's characters' names swapped for their stand-ins while names are hidden; see NameBook.redact.
+    pub fn withHiddenNames(self: *const Config, text: []const u8, buffer: []u8) []const u8 {
+        const book = self.name_book orelse return text;
+        return book.redact(text, buffer);
     }
 
     pub fn listActiveColor(self: *const Config) u32 {
@@ -385,8 +460,14 @@ pub const Config = struct {
         };
     }
 
-    /// The thumbnails' overlay or the shown client list wants damage, so its tracker runs.
+    /// Its DPS is shown, or Taking Damage, Attacked by Player or Stopped Shooting would fire.
     pub fn tracksCombat(self: *const Config) bool {
+        const notifications = &self.notifications;
+        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.taking_damage).enabled or notifications.alertFor(.attacked_by_player).enabled or notifications.alertFor(.stopped_shooting).enabled);
+        return has_alerts or self.showsDps();
+    }
+
+    pub fn showsDps(self: *const Config) bool {
         const list_view = &self.list_view;
         return self.thumbnail.combat_text.shown or (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
     }
@@ -394,7 +475,7 @@ pub const Config = struct {
     /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
-        const has_alerts = notifications.enabled and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
+        const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
         return has_alerts or self.showsMiningRate();
     }
 
@@ -427,6 +508,14 @@ pub const Config = struct {
     pub fn deinit(self: *Config) void {
         wire.deinit(Config, self, self.allocator);
         self.allocator.free(self.profile_name);
+    }
+
+    /// For Hide Names in Logs: its characters may not be running, so the scout hasn't hidden them yet.
+    pub fn hideCharacterNamesInLog(self: *const Config) void {
+        for (self.characters.items) |character| log.hideName(.character, character.name);
+        for (self.hotkey_groups.items) |group| {
+            for (group.characters.items) |name| log.hideName(.character, name);
+        }
     }
 
     pub fn logSettings(self: *const Config) void {
@@ -477,10 +566,10 @@ test "a character's own settings override the profile's, which apply to unknown 
     );
     defer config.deinit();
 
-    try testing.expectEqualStrings("Main", config.getDisplayName("Alpha"));
-    try testing.expectEqualStrings("Bravo", config.getDisplayName("Bravo"));
-    try testing.expectEqual(128, config.getCharacterOpacity("Alpha"));
-    try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.getCharacterOpacity("Bravo"));
+    try testing.expectEqualStrings("Main", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Bravo", config.displayName("Bravo"));
+    try testing.expectEqual(128, config.characterOpacity("Alpha"));
+    try testing.expectEqual(config.thumbnail.thumbnail_opacity, config.characterOpacity("Bravo"));
 
     const own_size = config.handPlacedSize("Alpha");
     try testing.expectEqual(300, own_size.width);
@@ -490,9 +579,24 @@ test "a character's own settings override the profile's, which apply to unknown 
     try testing.expectEqual(config.thumbnail.height, default_size.height);
 }
 
+test "a saved window carries its size only while restoresSize is on" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "windowPosition": {"x": -7, "y": 0}, "windowSize": {"width": 1294, "height": 727}},
+        \\ {"name": "Bravo", "windowPosition": {"x": 100, "y": 50}}, {"name": "Charlie", "windowSize": {"width": 800, "height": 600}}]}
+    );
+    defer config.deinit();
+
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = -7, .y = 0 }, .size = null }, config.savedWindow("Alpha"));
+    config.auto_move_position.restores_size = true;
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = -7, .y = 0 }, .size = .{ .width = 1294, .height = 727 } }, config.savedWindow("Alpha"));
+    try testing.expectEqual(SavedWindow{ .position = .{ .x = 100, .y = 50 }, .size = null }, config.savedWindow("Bravo"));
+    try testing.expectEqual(null, config.savedWindow("Charlie"));
+    try testing.expectEqual(null, config.savedWindow("Delta"));
+}
+
 test "a character's preview choice overrides the profile's, and Default follows it" {
     var config = try testConfig(
-        \\{"thumbnail": {"showLivePreview": false, "blankThumbnailColor": "0xFF102030"},
+        \\{"thumbnail": {"showLivePreview": false, "blankThumbnailColor": "0xFF102030", "blankDimsBorder": false},
         \\ "characters": [{"name": "Alpha", "preview": "Live"}, {"name": "Bravo", "blankThumbnailColor": "0xFF405060"}]}
     );
     defer config.deinit();
@@ -500,8 +604,23 @@ test "a character's preview choice overrides the profile's, and Default follows 
     try testing.expect(config.showsLivePreview("Alpha"));
     try testing.expect(!config.showsLivePreview("Bravo"));
     try testing.expect(!config.showsLivePreview("Charlie"));
-    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFFFFFF));
-    try testing.expectEqual(0xFF102030, config.getBlankThumbnailColor("Charlie", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFFFFFF));
+    try testing.expectEqual(0xFF102030, config.blankThumbnailColor("Charlie", 0xFFFFFFFF));
+}
+
+test "Simple Mode ignores per-character exclusions and turns game alerts off, keeping what's saved" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "excludeFromMinimize": true, "excludeFromCloseAll": true}]}
+    );
+    defer config.deinit();
+    try testing.expect(config.isExcludedFromMinimize("Alpha"));
+    try testing.expect(config.showsGameAlerts());
+
+    config.is_simple_mode = true;
+    try testing.expect(!config.isExcludedFromMinimize("Alpha"));
+    try testing.expect(!config.isExcludedFromCloseAll("Alpha"));
+    try testing.expect(!config.showsGameAlerts());
+    try testing.expect(config.characters.items[0].exclude_from_minimize);
 }
 
 test "a dimmed border fill darkens the border colour, but a character's own colour still wins" {
@@ -510,8 +629,8 @@ test "a dimmed border fill darkens the border colour, but a character's own colo
     );
     defer config.deinit();
 
-    try testing.expectEqual(0xFF3F2010, config.getBlankThumbnailColor("Alpha", 0xFFFF8040));
-    try testing.expectEqual(0xFF405060, config.getBlankThumbnailColor("Bravo", 0xFFFF8040));
+    try testing.expectEqual(0xFF3F2010, config.blankThumbnailColor("Alpha", 0xFFFF8040));
+    try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFF8040));
 }
 
 test "shownColors follows the client list's own settings in its view" {
@@ -569,6 +688,27 @@ test "the mining tracker runs for Laser Idle or Mining Stopped with no rate show
     try testing.expect(!config.tracksMining());
 }
 
+test "the combat tracker runs for Taking Damage, Attacked by Player or Stopped Shooting with no DPS shown" {
+    var config = try testConfig(
+        \\{"formatVersion": 9, "notifications": {"typeConfigs": {"TakingDamage": {"enabled": false}}}}
+    );
+    defer config.deinit();
+
+    config.thumbnail.combat_text.shown = false;
+    try testing.expect(!config.tracksCombat());
+    config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = true;
+    try testing.expect(config.tracksCombat());
+    try testing.expect(!config.showsDps());
+    config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = false;
+    config.notifications.type_configs.map.getPtr(.attacked_by_player).enabled = true;
+    try testing.expect(config.tracksCombat());
+    config.notifications.type_configs.map.getPtr(.attacked_by_player).enabled = false;
+    config.notifications.type_configs.map.getPtr(.taking_damage).enabled = true;
+    try testing.expect(config.tracksCombat());
+    config.notifications.enabled = false;
+    try testing.expect(!config.tracksCombat());
+}
+
 test "an alert type given in part keeps its own defaults for the fields left out" {
     var config = try testConfig(
         \\{"formatVersion": 9, "notifications": {"typeConfigs": {"CycleExclusion": {"customText": "Out"}}}}
@@ -589,7 +729,7 @@ test "a text style given in part keeps its own text's defaults for the fields le
 
     const outgoing = config.thumbnail.combat_text.outgoing;
     try testing.expectEqual(14, outgoing.style.font_size);
-    try testing.expectEqual(24, outgoing.style.offset_y);
+    try testing.expectEqual(29, outgoing.style.offset_y);
     try testing.expectEqual(activity.OUTGOING_COLOR, outgoing.color);
 }
 
@@ -609,12 +749,12 @@ test "a profile's saved names load and save back unchanged, the space direction'
     try testing.expect(std.mem.find(u8, json, "\"direction\": \"ColumnFirst_TTB_LTR\"") != null);
 }
 
-test "getOrCreateCharacter returns an existing character rather than adding another" {
-    var config = try Config.getDefaultsWithProfile(testing.allocator, "Test");
+test "findOrCreateCharacter returns an existing character rather than adding another" {
+    var config: Config = try .defaultsWithProfile(testing.allocator, "Test");
     defer config.deinit();
 
-    (try config.getOrCreateCharacter("Alpha")).opacity = 100;
-    const again = try config.getOrCreateCharacter("Alpha");
+    (try config.findOrCreateCharacter("Alpha")).opacity = 100;
+    const again = try config.findOrCreateCharacter("Alpha");
     try testing.expectEqual(100, again.opacity);
     try testing.expectEqual(1, config.characters.items.len);
 }
@@ -633,4 +773,23 @@ test "clone copies every setting into memory of its own" {
     defer testing.allocator.free(copy_json);
     try testing.expectEqualStrings(original_json, copy_json);
     try testing.expect(config.characters.items[0].name.ptr != copy.characters.items[0].name.ptr);
+}
+
+test "while names are hidden, a character shows its stand-in over its display name, in its labels and in text" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "displayName": "Main"}]}
+    );
+    defer config.deinit();
+    var book: name_book_mod.NameBook = .{};
+    defer book.deinit(testing.allocator);
+    try book.add(testing.allocator, "Alpha");
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("Main", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Invite from Alpha", config.withHiddenNames("Invite from Alpha", &buffer));
+
+    config.name_book = &book;
+    try testing.expectEqualStrings("Pilot 1", config.displayName("Alpha"));
+    try testing.expectEqualStrings("Pilot 1", config.shownName("Alpha"));
+    try testing.expectEqualStrings("Bravo", config.shownName("Bravo"));
+    try testing.expectEqualStrings("Invite from Pilot 1", config.withHiddenNames("Invite from Alpha", &buffer));
 }

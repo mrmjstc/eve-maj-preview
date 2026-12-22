@@ -1,4 +1,5 @@
 //! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion and check mark settings.
+const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
@@ -103,6 +104,8 @@ pub const AutoMinimize = struct {
 pub const AutoMovePosition = struct {
     enabled: bool = false,
     move_on_startup: bool = false,
+    /// Every move to a saved position also gives the window its saved size, where one was saved.
+    restores_size: bool = false,
     verify_interval_ms: u32 = 2000,
     verify_count: u8 = 6,
 
@@ -140,3 +143,13 @@ pub const CloseAll = struct {
 
     pub const Wire = wire.Wire(CloseAll);
 };
+
+const testing = std.testing;
+
+test "every behavior section's defaults sit inside its ranges" {
+    inline for (.{ Timer, Snapping, PanelSnapping, Interaction, AutoMinimize, AutoMovePosition }) |Section| {
+        var section: Section = .{};
+        section.validate();
+        try testing.expectEqualDeep(Section{}, section);
+    }
+}

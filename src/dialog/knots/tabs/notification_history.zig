@@ -66,7 +66,7 @@ const Look = struct {
     scale: f32,
 
     /// `pixels` real pixels at the preview's scale.
-    fn scaled(self: Look, pixels: i32) f32 {
+    fn scaled(self: *const Look, pixels: i32) f32 {
         return panel_preview.scaled(self.scale, pixels);
     }
 };
@@ -96,7 +96,7 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const profile = window.session.profile().ptr;
+    const profile = window.session.profile().target;
     const are_alerts_on = profile.notifications.enabled;
     if (!are_alerts_on) try window.widgets.noticeWithButton(context, .src(@src()), "Alert History requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
     const ref = window.session.profile().child("history_panel");
@@ -274,7 +274,7 @@ fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, loo
     });
     const frame = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try frame.open(context);
-    try window.notification_history.picker.header(context, .panel, .src(@src()), history_look.HEADER_TEXT, "", look.scale);
+    try window.notification_history.picker.header(window, context, .panel, .src(@src()), history_look.HEADER_TEXT, "", look.scale);
     try chips(window, context, history_settings, &chip_layout, look);
     try rows(window, context, profile, shown, look);
     try frame.close(context);
@@ -297,7 +297,7 @@ fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.Hi
     const bar = Rect{ .key = .src(@src()), .style = bar_style };
     _ = try bar.open(context);
     const is_shown = history_settings.show_category_filters;
-    const part = try window.notification_history.picker.openPart(context, .{
+    const part = try window.notification_history.picker.openPart(window, context, .{
         .width = .grow(),
         .padding = .all(padding),
         .background = color_convert.solid(list_look.PANEL),
@@ -458,7 +458,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
     try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = try widgets.fittedText(context, sample.text, message_style, try messageRoom(window, context, key, sample, look)), .style = message_style });
     if (sample.merged_count > 1) {
         const merges = history_settings.merge_enabled;
-        const part = try window.notification_history.picker.openPart(context, .{
+        const part = try window.notification_history.picker.openPart(window, context, .{
             .@"align" = .center,
             .padding = .xy(padding, 0),
             .background = color_convert.solid(list_look.PANEL),
@@ -484,7 +484,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
         const opacity: f32 = if (is_first) window.notification_history.picker.contentOpacity(.timestamp, shows_timestamp) else 1;
         const time = Text{ .selectable = false, .key = key.indexed(8), .content = time_text, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .opacity = opacity }) };
         if (is_first) {
-            const part = try window.notification_history.picker.openPart(context, .{
+            const part = try window.notification_history.picker.openPart(window, context, .{
                 .padding = .xy(padding, 0),
                 .background = color_convert.solid(list_look.PANEL),
             }, .{ padding, 0 }, .timestamp, shows_timestamp);

@@ -1,10 +1,10 @@
 //! The unique colours generated for systems and characters, kept in their own file.
 const std = @import("std");
+const atomic_file = @import("../platform/atomic_file.zig");
 const color_mod = @import("../util/color.zig");
 const config_mod = @import("../config.zig");
 const wire = @import("../config/wire.zig");
 const files = @import("../config/files.zig");
-const atomic_file = @import("../util/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("auto_colors");
@@ -81,12 +81,12 @@ pub const AutoColorStore = struct {
         return self.nameColor(config, character_name, config.list_view.use_unique_character_name_colors);
     }
 
-    /// The character's own active border colour, else the unique colour if enabled; the inactive one is left as set.
+    /// The character's own active border colour, else the unique colour if enabled; the others are left as set.
     pub fn characterBorderColors(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColors {
         const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
         if (!config.shownColors().uses_unique_border_colors) return configured;
 
-        var colors = configured orelse config_mod.CharacterBorderColors{};
+        var colors: config_mod.CharacterBorderColors = configured orelse .{};
         if (colors.active_border_color == null) colors.active_border_color = self.characterColor(config, character_name);
         return colors;
     }
@@ -156,7 +156,12 @@ pub const AutoColorStore = struct {
         }
     }
 
-    /// Deferred to when the last client leaves the roster, and deinit, so a session with EVE open never writes.
+    /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.
+    pub fn flushIfNoClients(self: *AutoColorStore, client_count: usize) void {
+        if (client_count == 0) self.flush();
+    }
+
+    /// Writes at once, for deinit and an exit that skips it.
     pub fn flush(self: *AutoColorStore) void {
         if (!self.system.is_dirty and !self.character.is_dirty) return;
         self.system.is_dirty = false;

@@ -8,11 +8,20 @@ pub const SUMS_NAME = "SHA256SUMS.txt";
 pub const SIGNATURE_NAME = SUMS_NAME ++ ".sig";
 /// Downloads are fetched and run, so only this repo's are trusted.
 const DOWNLOAD_PREFIX = RELEASES_URL ++ "/download/";
-const INSTALLER_SUFFIX = "-setup.exe";
-const PORTABLE_SUFFIX = "-portable.zip";
+/// tools/release names each package for its tag, e.g. "eve-maj-preview-v1.0.10-windows-x64-setup.exe".
+const PACKAGE_PREFIX = "eve-maj-preview-";
+const INSTALLER_SUFFIX = "-windows-x64-setup.exe";
+const PORTABLE_SUFFIX = "-windows-x64-portable.zip";
+/// tools/release/package-linux.sh's archive.
+const LINUX_ARCHIVE_SUFFIX = "-linux-x86_64.tar.gz";
 
 /// How this copy of the app was put on the PC, which decides the file an update installs from.
-pub const Kind = enum { installed, portable };
+pub const Kind = enum {
+    installed,
+    portable,
+    /// From the Linux archive, whether its install.sh copied it or it runs where it was unpacked.
+    linux_archive,
+};
 
 pub const Asset = struct {
     /// Borrows from Found's owner.
@@ -27,10 +36,11 @@ pub const Asset = struct {
     }
 };
 
-/// Each null when the release lacks it or its URL isn't this repo's.
+/// Each null when the release lacks it, its URL isn't this repo's, or a package isn't named for the release's tag.
 pub const Assets = struct {
     installer: ?Asset = null,
     portable: ?Asset = null,
+    linux_archive: ?Asset = null,
     sums: ?Asset = null,
     signature: ?Asset = null,
 };
@@ -53,6 +63,7 @@ pub const Found = struct {
             .assets = .{
                 .installer = try cloneAsset(self.assets.installer, arena),
                 .portable = try cloneAsset(self.assets.portable, arena),
+                .linux_archive = try cloneAsset(self.assets.linux_archive, arena),
                 .sums = try cloneAsset(self.assets.sums, arena),
                 .signature = try cloneAsset(self.assets.signature, arena),
             },
@@ -100,6 +111,7 @@ pub fn filesFor(found: Found, kind: Kind) ?Files {
     const asset = switch (kind) {
         .installed => found.assets.installer,
         .portable => found.assets.portable,
+        .linux_archive => found.assets.linux_archive,
     } orelse return null;
     return .{ .asset = asset, .sums = found.assets.sums orelse return null, .signature = found.assets.signature orelse return null };
 }
@@ -190,11 +202,14 @@ fn readAssets(release: *const Release) Assets {
     var assets: Assets = .{};
     for (release.assets) |shipped| {
         if (!std.mem.startsWith(u8, shipped.browser_download_url, DOWNLOAD_PREFIX)) continue;
+        if (!isPlainFileName(shipped.name)) continue;
         const asset: Asset = .{ .name = shipped.name, .url = shipped.browser_download_url, .size_bytes = shipped.size };
-        if (std.mem.endsWith(u8, shipped.name, INSTALLER_SUFFIX)) {
+        if (isPackageFor(shipped.name, release.tag_name, INSTALLER_SUFFIX)) {
             assets.installer = asset;
-        } else if (std.mem.endsWith(u8, shipped.name, PORTABLE_SUFFIX)) {
+        } else if (isPackageFor(shipped.name, release.tag_name, PORTABLE_SUFFIX)) {
             assets.portable = asset;
+        } else if (isPackageFor(shipped.name, release.tag_name, LINUX_ARCHIVE_SUFFIX)) {
+            assets.linux_archive = asset;
         } else if (std.mem.eql(u8, shipped.name, SUMS_NAME)) {
             assets.sums = asset;
         } else if (std.mem.eql(u8, shipped.name, SIGNATURE_NAME)) {
@@ -202,6 +217,19 @@ fn readAssets(release: *const Release) Assets {
         }
     }
     return assets;
+}
+
+/// The download is saved under its name, which the signature doesn't cover, so it mustn't reach outside the staging folder.
+fn isPlainFileName(name: []const u8) bool {
+    if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
+    return std.mem.findAny(u8, name, "/\\:") == null;
+}
+
+/// The signed checksums list packages by name, so this stops an older signed build being passed off under a newer tag.
+fn isPackageFor(name: []const u8, tag: []const u8, suffix: []const u8) bool {
+    const tagged = std.mem.cutPrefix(u8, name, PACKAGE_PREFIX) orelse return false;
+    const package_tag = std.mem.cutSuffix(u8, tagged, suffix) orelse return false;
+    return std.mem.eql(u8, package_tag, tag);
 }
 
 fn cloneAsset(asset: ?Asset, arena: std.mem.Allocator) !?Asset {
@@ -219,10 +247,12 @@ const TEST_RELEASES =
     \\  {"tag_name": "v1.0.10", "draft": false, "prerelease": false, "body": "1.0.10 notes",
     \\   "html_url": "https://github.com/mrmjstc/eve-maj-preview/releases/tag/v1.0.10",
     \\   "assets": [
-    \\     {"name": "eve-maj-preview-v1.0.10-setup.exe", "size": 6000000,
-    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-setup.exe"},
-    \\     {"name": "eve-maj-preview-v1.0.10-portable.zip", "size": 5900000,
-    \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-portable.zip"},
+    \\     {"name": "eve-maj-preview-v1.0.10-windows-x64-setup.exe", "size": 6000000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-windows-x64-setup.exe"},
+    \\     {"name": "eve-maj-preview-v1.0.10-windows-x64-portable.zip", "size": 5900000,
+    \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-windows-x64-portable.zip"},
+    \\     {"name": "eve-maj-preview-v1.0.10-linux-x86_64.tar.gz", "size": 4100000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-linux-x86_64.tar.gz"},
     \\     {"name": "SHA256SUMS.txt", "size": 200,
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/SHA256SUMS.txt"},
     \\     {"name": "SHA256SUMS.txt.sig", "size": 128,
@@ -243,7 +273,7 @@ test "pickNewest skips drafts and prereleases off the dev channel, leaving one r
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", false)) orelse return error.TestExpectedRelease;
     try testing.expectEqualStrings("v1.0.10", found.version);
-    try testing.expectEqualStrings("1.0.10 notes", found.notes.?);
+    try testing.expectEqualStrings("1.0.10 notes", found.notes orelse return error.TestExpectedNotes);
 }
 
 test "pickNewest on the dev channel takes the newest prerelease, keeping stable notes but only its own dev notes" {
@@ -251,7 +281,7 @@ test "pickNewest on the dev channel takes the newest prerelease, keeping stable 
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", true)) orelse return error.TestExpectedRelease;
     try testing.expectEqualStrings("v1.0.10-dev.2", found.version);
-    try testing.expectEqualStrings("v1.0.10-dev.2\n\ndev 2 notes\n\nv1.0.10\n\n1.0.10 notes", found.notes.?);
+    try testing.expectEqualStrings("v1.0.10-dev.2\n\ndev 2 notes\n\nv1.0.10\n\n1.0.10 notes", found.notes orelse return error.TestExpectedNotes);
 }
 
 test "pickNewest offers a dev build the next release" {
@@ -288,11 +318,66 @@ test "pickNewest keeps only this repo's downloads" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const found = (try testPick(arena.allocator(), "1.0.9", false)) orelse return error.TestExpectedRelease;
-    try testing.expectEqualStrings("eve-maj-preview-v1.0.10-setup.exe", found.assets.installer.?.name);
-    try testing.expectEqual(6000000, found.assets.installer.?.size_bytes);
+    const installer = found.assets.installer orelse return error.TestExpectedInstaller;
+    try testing.expectEqualStrings("eve-maj-preview-v1.0.10-windows-x64-setup.exe", installer.name);
+    try testing.expectEqual(6000000, installer.size_bytes);
     try testing.expectEqual(null, found.assets.portable);
+    const linux_archive = found.assets.linux_archive orelse return error.TestExpectedLinuxArchive;
+    try testing.expectEqual(4100000, linux_archive.size_bytes);
     try testing.expect(found.assets.sums != null);
     try testing.expect(found.assets.signature != null);
+}
+
+test "pickNewest ignores an asset whose name is a path" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const releases =
+        \\[{"tag_name": "v2.0.0", "prerelease": false, "assets": [
+        \\  {"name": "../../eve-maj-preview-v2.0.0-windows-x64-setup.exe", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-setup.exe"},
+        \\  {"name": "..\\\\eve-maj-preview-v2.0.0-linux-x86_64.tar.gz", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-linux-x86_64.tar.gz"}
+        \\]}]
+    ;
+    const found = (try pickNewest(arena.allocator(), releases, try parseTagVersion("1.0.0"), false)) orelse return error.TestExpectedRelease;
+    try testing.expectEqual(null, found.assets.installer);
+    try testing.expectEqual(null, found.assets.linux_archive);
+}
+
+test "pickNewest ignores packages named for another release" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const releases =
+        \\[{"tag_name": "v1.0.11", "prerelease": false, "assets": [
+        \\  {"name": "eve-maj-preview-v1.0.9-windows-x64-setup.exe", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.9-windows-x64-setup.exe"},
+        \\  {"name": "eve-maj-preview-v1.0.11-dev.1-windows-x64-portable.zip", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.11-dev.1-windows-x64-portable.zip"},
+        \\  {"name": "eve-maj-preview-v1.0.11-linux-x86_64.tar.gz", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.11-linux-x86_64.tar.gz"}
+        \\]}]
+    ;
+    const found = (try pickNewest(arena.allocator(), releases, try parseTagVersion("1.0.10"), false)) orelse return error.TestExpectedRelease;
+    try testing.expectEqual(null, found.assets.installer);
+    try testing.expectEqual(null, found.assets.portable);
+    const linux_archive = found.assets.linux_archive orelse return error.TestExpectedLinuxArchive;
+    try testing.expectEqualStrings("eve-maj-preview-v1.0.11-linux-x86_64.tar.gz", linux_archive.name);
+}
+
+test "isPackageFor needs the exact tag between the prefix and the suffix" {
+    try testing.expect(isPackageFor("eve-maj-preview-v1.0.10-windows-x64-setup.exe", "v1.0.10", INSTALLER_SUFFIX));
+    try testing.expect(!isPackageFor("eve-maj-preview-v1.0.10-windows-x64-setup.exe", "v1.0.1", INSTALLER_SUFFIX));
+    try testing.expect(!isPackageFor("eve-maj-preview-v1.0.10-dev.2-windows-x64-setup.exe", "v1.0.10", INSTALLER_SUFFIX));
+    try testing.expect(!isPackageFor("other-v1.0.10-windows-x64-setup.exe", "v1.0.10", INSTALLER_SUFFIX));
+}
+
+test "isPlainFileName refuses folders, drives and dot names" {
+    try testing.expect(isPlainFileName("eve-maj-preview-v2.0.0-windows-x64-portable.zip"));
+    try testing.expect(!isPlainFileName("sub/x.zip"));
+    try testing.expect(!isPlainFileName("sub\\x.zip"));
+    try testing.expect(!isPlainFileName("C:x.zip"));
+    try testing.expect(!isPlainFileName(".."));
+    try testing.expect(!isPlainFileName(""));
 }
 
 test "pickNewest opens the releases page in place of another site's" {
@@ -319,7 +404,8 @@ test "filesFor needs the copy's file, the checksums and their signature" {
     try testing.expectEqual(null, filesFor(found, .installed));
     found.assets.sums = .{ .name = SUMS_NAME, .url = "u", .size_bytes = 1 };
     found.assets.signature = .{ .name = SIGNATURE_NAME, .url = "u", .size_bytes = 1 };
-    try testing.expectEqualStrings("x-setup.exe", filesFor(found, .installed).?.asset.name);
+    const files = filesFor(found, .installed) orelse return error.TestExpectedFiles;
+    try testing.expectEqualStrings("x-setup.exe", files.asset.name);
     try testing.expectEqual(null, filesFor(found, .portable));
 }
 
@@ -336,5 +422,8 @@ test "Found.clone copies every string out of the reply" {
     defer copy_arena.deinit();
     const copy = try found.clone(copy_arena.allocator());
     try testing.expect(copy.version.ptr != found.version.ptr);
-    try testing.expectEqualStrings(found.assets.sums.?.url, copy.assets.sums.?.url);
+    const sums = found.assets.sums orelse return error.TestExpectedSums;
+    const copied_sums = copy.assets.sums orelse return error.TestExpectedSums;
+    try testing.expect(copied_sums.url.ptr != sums.url.ptr);
+    try testing.expectEqualStrings(sums.url, copied_sums.url);
 }

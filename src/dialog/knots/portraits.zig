@@ -1,16 +1,15 @@
 //! Character portraits from EVE's image server, kept on disk for good and in memory for the app's run; main thread only, bar the load threads.
 const std = @import("std");
 const ui = @import("ui");
-const win32 = @import("../../platform/win32.zig");
-const wic = @import("../../platform/wic.zig");
+const mailbox_mod = @import("../../platform/mailbox.zig");
+const image_mod = @import("../../platform/image.zig");
 const http_client = @import("../../platform/http_client.zig");
+const atomic_file = @import("../../platform/atomic_file.zig");
 const files = @import("../../config/files.zig");
 const dialog_host = @import("../dialog_host.zig");
 const rgba = @import("../../util/rgba.zig");
-const detached = @import("../../util/detached.zig");
-const handoff = @import("../../util/handoff.zig");
-const messages = @import("../../messages.zig");
-const atomic_file = @import("../../util/atomic_file.zig");
+const background = @import("../../util/background.zig");
+const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
 const Image = ui.component.Image;
@@ -34,8 +33,8 @@ pub const Loaded = struct {
     /// Owned; freed in deinit.
     id: []const u8,
     /// Null when it couldn't be read, fetched or decoded; owned, freed in deinit unless taken.
-    image: ?wic.Decoded,
-    /// The next result, linked by handoff.Stack.
+    image: ?image_mod.Decoded,
+    /// The next result, linked by the loads' queue.
     next: ?*Loaded = null,
 
     pub fn deinit(self: *Loaded) void {
@@ -46,26 +45,29 @@ pub const Loaded = struct {
 };
 
 const Entry = struct {
-    image: ?wic.Decoded = null,
+    image: ?image_mod.Decoded = null,
     is_loading: bool = true,
     /// Tells portraits' textures apart, since knots caches a texture by its key.
     serial: usize,
 };
 
+const LoadQueue = background.Queue(Loaded, destroyLoaded);
+
 pub const Portraits = struct {
-    /// Borrowed from App; its allocator is read by the load threads too.
+    /// Borrowed from App; the loads allocate their results from its allocator.
     context: dialog_host.Context,
-    timer_hwnd: ?win32.HWND = null,
+    mailbox: ?mailbox_mod.Mailbox = null,
     command: usize = 0,
     /// Keyed by character ID. Keys and images owned; freed in deinit.
     entries: std.StringHashMapUnmanaged(Entry) = .empty,
     next_serial: usize = 0,
-    /// Pushed by load threads, taken by the main thread.
-    results: handoff.Stack(Loaded) = .{},
+    loads: LoadQueue = .{},
+    /// Loads started and not yet stored; the queue's own count drops only after a load hands back its result.
+    loading_count: u32 = 0,
     /// IDs waiting for one of the MAX_LOADS, oldest first; each owned, freed in deinit.
     waiting: std.ArrayList([]const u8) = .empty,
-    /// Raised by the main thread as it starts a load, lowered by the load's thread before it hands back its result.
-    load_count: std.atomic.Value(u32) = .init(0),
+    /// The window's show_portraits, draft included; while false, nothing is fetched or shown.
+    is_shown: bool = false,
 
     pub fn init(app_context: dialog_host.Context) Portraits {
         return .{ .context = app_context };
@@ -73,12 +75,12 @@ pub const Portraits = struct {
 
     /// Main thread: the portraits loaded since the last call, oldest first through `next`; pass each to `store`.
     pub fn takeAll(self: *Portraits) ?*Loaded {
-        return self.results.takeAll();
+        return self.loads.takeAll();
     }
 
-    /// Each time the window opens: `timer_hwnd` receives `command` as each portrait loads, and portraits that failed are tried again.
-    pub fn begin(self: *Portraits, timer_hwnd: ?win32.HWND, command: usize) void {
-        self.timer_hwnd = timer_hwnd;
+    /// Each time the window opens: `mailbox` receives `command` as each portrait loads, and portraits that failed are tried again.
+    pub fn begin(self: *Portraits, mailbox: ?mailbox_mod.Mailbox, command: usize) void {
+        self.mailbox = mailbox;
         self.command = command;
         var it = self.entries.iterator();
         while (it.next()) |entry| {
@@ -90,8 +92,9 @@ pub const Portraits = struct {
         }
     }
 
-    /// At app exit; a load still running leaves a result nothing takes, which goes with the process.
+    /// At app exit; a load still going frees its result.
     pub fn deinit(self: *Portraits) void {
+        self.loads.deinit();
         var it = self.entries.iterator();
         while (it.next()) |entry| {
             if (entry.value_ptr.image) |decoded| decoded.deinit(self.context.allocator);
@@ -106,6 +109,7 @@ pub const Portraits = struct {
 
     /// Starts loading `name`'s portrait, if its ID is known, so it's ready before the roster is shown.
     pub fn preload(self: *Portraits, name: []const u8) void {
+        if (!self.is_shown) return;
         const id = self.lookUp(self.context.allocator, name) orelse return;
         defer self.context.allocator.free(id);
         if (!self.entries.contains(id)) self.request(id);
@@ -113,6 +117,7 @@ pub const Portraits = struct {
 
     /// Null until loaded or while its ID is unknown; the first call starts loading it.
     pub fn image(self: *Portraits, arena: std.mem.Allocator, key: ui.Key, name: []const u8, image_style: *const ui.Style) ?Image {
+        if (!self.is_shown) return null;
         const id = self.lookUp(arena, name) orelse return null;
         const entry = self.entries.getPtr(id) orelse {
             self.request(id);
@@ -135,6 +140,7 @@ pub const Portraits = struct {
 
     /// Takes ownership of `loaded`, then starts any loads waiting for its slot.
     pub fn store(self: *Portraits, loaded: *Loaded) void {
+        self.loading_count -|= 1;
         defer self.startWaiting();
         defer loaded.deinit();
         const entry = self.entries.getPtr(loaded.id) orelse return;
@@ -174,7 +180,7 @@ pub const Portraits = struct {
 
     /// One that can't start leaves its entry empty until the window reopens, as request does.
     fn startWaiting(self: *Portraits) void {
-        while (self.waiting.items.len > 0 and self.load_count.load(.acquire) < MAX_LOADS) {
+        while (self.waiting.items.len > 0 and self.loading_count < MAX_LOADS) {
             const id = self.waiting.orderedRemove(0);
             self.startLoad(id) catch |err| {
                 slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
@@ -193,82 +199,80 @@ pub const Portraits = struct {
         return slot.value_ptr;
     }
 
-    /// Takes ownership of `id` once the load has started; only the main thread raises the count, so its check can't be raced.
+    /// Takes ownership of `id` once the load has started; made here, so every load hands back a result for store to count.
     fn startLoad(self: *Portraits, id: []const u8) !void {
-        const timer_hwnd = self.timer_hwnd orelse return error.MissingTimerWindow;
-        _ = self.load_count.fetchAdd(1, .monotonic);
-        errdefer _ = self.load_count.fetchSub(1, .monotonic);
-        try detached.spawn(loadThread, .{ self, self.context.io, timer_hwnd, self.command, id });
-    }
-
-    /// Takes ownership of `id`; shares only the allocator, the load count, the results and the posted message with the main thread.
-    fn loadThread(self: *Portraits, io: std.Io, timer_hwnd: win32.HWND, command: usize, id: []const u8) void {
-        const loaded = self.context.allocator.create(Loaded) catch |err| {
-            _ = self.load_count.fetchSub(1, .release);
-            slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
-            self.context.allocator.free(id);
-            return;
-        };
-        loaded.* = .{ .allocator = self.context.allocator, .id = id, .image = self.load(io, id) catch |err| blk: {
-            slog.warn("Failed to load the portrait of character '{s}': {}", .{ id, err });
-            break :blk null;
-        } };
-        // Before the result goes, so the main thread taking it finds the slot free for the next.
-        _ = self.load_count.fetchSub(1, .release);
-        self.results.push(loaded);
-        // `id` belongs to the stack now, and the main thread may already have freed it.
-        if (!win32.toBool(win32.PostMessageA(timer_hwnd, messages.WM_KNOTS_COMMAND, command, 0))) {
-            slog.warn("Failed to pass on a character portrait, it waits for the next one: error {d}", .{win32.GetLastError()});
-        }
-    }
-
-    /// From the disk cache, or else fetched once and saved there; a cached file is never fetched again.
-    fn load(self: *const Portraits, io: std.Io, id: []const u8) !wic.Decoded {
-        var path_buf: [128]u8 = undefined;
-        const path = try std.mem.print(&path_buf, PATH_FORMAT, .{id});
-        if (self.readCached(io, path)) |cached| {
-            defer self.context.allocator.free(cached);
-            if (self.decode(cached)) |decoded| return decoded else |err| {
-                slog.warn("Failed to decode the cached portrait '{s}', fetching it again: {}", .{ path, err });
-            }
-        }
-
-        const body = try self.fetch(id);
-        defer self.context.allocator.free(body);
-        const decoded = try self.decode(body);
-        self.save(io, path, body);
-        return decoded;
-    }
-
-    fn decode(self: *const Portraits, encoded: []const u8) !wic.Decoded {
-        const decoded = try wic.decodeRgba(self.context.allocator, encoded);
-        rgba.roundCorners(decoded.pixels, decoded.width, decoded.height, CORNER_RADIUS);
-        return decoded;
-    }
-
-    /// Null when it isn't cached yet, or can't be read.
-    fn readCached(self: *const Portraits, io: std.Io, path: []const u8) ?[]u8 {
-        return std.Io.Dir.cwd().readFileAlloc(io, path, self.context.allocator, .limited(MAX_FILE_BYTES)) catch |err| {
-            if (err != error.FileNotFound) slog.warn("Failed to read the cached portrait '{s}', fetching it again: {}", .{ path, err });
-            return null;
-        };
-    }
-
-    /// Caller frees.
-    fn fetch(self: *const Portraits, id: []const u8) ![]u8 {
-        var http_session: http_client.Session = try .init();
-        defer http_session.deinit();
-        var url_buf: [128]u8 = undefined;
-        const url = try std.mem.print(&url_buf, URL_FORMAT, .{ id, FETCH_SIZE });
-        return http_session.fetch(self.context.allocator, url, .{});
-    }
-
-    /// A portrait that can't be saved still shows; it's fetched again next run.
-    fn save(self: *const Portraits, io: std.Io, path: []const u8, body: []const u8) void {
-        files.createDirIfMissing(io, files.PORTRAITS_DIR) catch |err| {
-            slog.warn("Failed to create folder '{s}': {}", .{ files.PORTRAITS_DIR, err });
-            return;
-        };
-        atomic_file.write(self.context.allocator, io, path, body) catch return;
+        const mailbox = self.mailbox orelse return error.MissingMailbox;
+        const allocator = self.context.allocator;
+        const loaded = try allocator.create(Loaded);
+        errdefer allocator.destroy(loaded);
+        loaded.* = .{ .allocator = allocator, .id = id, .image = null };
+        try self.loads.start(allocator, loadThread, .{ self.context.io, mailbox, self.command, loaded });
+        self.loading_count += 1;
     }
 };
+
+fn destroyLoaded(_: std.mem.Allocator, loaded: *Loaded) void {
+    loaded.deinit();
+}
+
+fn loadThread(run: LoadQueue.Run, io: std.Io, mailbox: mailbox_mod.Mailbox, command: usize, loaded: *Loaded) void {
+    loaded.image = load(run.allocator(), io, loaded.id) catch |err| blk: {
+        slog.warn("Failed to load the portrait of character '{s}': {}", .{ loaded.id, err });
+        break :blk null;
+    };
+    run.push(loaded);
+    // `loaded` belongs to the queue now, and the main thread may already have freed it.
+    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+        slog.warn("Failed to pass on a character portrait, it waits for the next one: {}", .{err});
+    };
+}
+
+/// From the disk cache, or else fetched once and saved there; a cached file is never fetched again.
+fn load(allocator: std.mem.Allocator, io: std.Io, id: []const u8) !image_mod.Decoded {
+    var path_buffer: [128]u8 = undefined;
+    const path = try std.mem.print(&path_buffer, PATH_FORMAT, .{id});
+    if (readCached(allocator, io, path)) |cached| {
+        defer allocator.free(cached);
+        if (decode(allocator, cached)) |decoded| return decoded else |err| {
+            slog.warn("Failed to decode the cached portrait '{s}', fetching it again: {}", .{ path, err });
+        }
+    }
+
+    const body = try fetch(allocator, id);
+    defer allocator.free(body);
+    const decoded = try decode(allocator, body);
+    save(allocator, io, path, body);
+    return decoded;
+}
+
+fn decode(allocator: std.mem.Allocator, encoded: []const u8) !image_mod.Decoded {
+    const decoded = try image_mod.decodeRgba(allocator, encoded);
+    rgba.roundCorners(decoded.pixels, decoded.width, decoded.height, CORNER_RADIUS);
+    return decoded;
+}
+
+/// Null when it isn't cached yet, or can't be read.
+fn readCached(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ?[]u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MAX_FILE_BYTES)) catch |err| {
+        if (err != error.FileNotFound) slog.warn("Failed to read the cached portrait '{s}', fetching it again: {}", .{ path, err });
+        return null;
+    };
+}
+
+/// Caller frees.
+fn fetch(allocator: std.mem.Allocator, id: []const u8) ![]u8 {
+    var http_session: http_client.Session = try .init();
+    defer http_session.deinit();
+    var url_buffer: [128]u8 = undefined;
+    const url = try std.mem.print(&url_buffer, URL_FORMAT, .{ id, FETCH_SIZE });
+    return http_session.fetch(allocator, url, .{});
+}
+
+/// A portrait that can't be saved still shows; it's fetched again next run.
+fn save(allocator: std.mem.Allocator, io: std.Io, path: []const u8, body: []const u8) void {
+    files.createDirIfMissing(io, files.PORTRAITS_DIR) catch |err| {
+        slog.warn("Failed to create folder '{s}': {}", .{ files.PORTRAITS_DIR, err });
+        return;
+    };
+    atomic_file.write(allocator, io, path, body) catch return;
+}

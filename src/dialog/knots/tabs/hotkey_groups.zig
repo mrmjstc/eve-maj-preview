@@ -1,4 +1,4 @@
-//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's keys, behaviour and members; main thread only.
+//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's keys, behaviour and members, only its cycle keys and members in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -12,7 +12,6 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Text = ui.component.Text;
 const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const ProfileRef = session.Ref(config.Config);
@@ -24,8 +23,20 @@ const MEMBER_ROW_KEY: ui.Key = .str("knots.groups.member");
 const MEMBERS_KEY: ui.Key = .str("knots.groups.members");
 const ADD_MEMBER_KEY: ui.Key = .str("knots.groups.add_member");
 const MEMBER_PORTRAIT_KEY: ui.Key = .str("knots.groups.member.portrait");
+const CYCLE_KEYS = [_]GroupKey{
+    .{ .field = "backward_key", .label = "Cycle Backward", .hint = "Switches to the previous character in this group." },
+    .{ .field = "forward_key", .label = "Cycle Forward", .hint = "Switches to the next character in this group." },
+};
+/// Left out in Simple Mode.
+const ACTION_KEYS = [_]GroupKey{
+    .{ .field = "assign_key", .label = "Assign Group", .hint = "Hover a thumbnail and press this to add or remove it." },
+    .{ .field = "minimize_key", .label = "Minimize Group", .hint = "Minimizes every open client in this group." },
+    .{ .field = "close_key", .label = "Close Group", .hint = "Closes every open client in this group." },
+};
 /// An unnamed group's name wherever the dialog shows it; English, for lang.format with `.n` counting from 1.
 pub const UNNAMED_GROUP_FORMAT = "Hotkey Group {n}";
+
+const GroupKey = struct { field: []const u8, label: []const u8, hint: []const u8 };
 
 /// One window's, reset as each opens.
 pub const State = struct {
@@ -44,7 +55,7 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const group_count = profile.ptr.hotkey_groups.items.len;
+    const group_count = profile.target.hotkey_groups.items.len;
     const section = try window.widgets.openSection(context, "Hotkey Groups", "Characters to cycle through with hotkeys. List them here or assign them live.", if (group_count == 0) &style.fill_section else &style.card_columns);
     if (group_count == 0) {
         const state = try window.widgets.openEmptyState(context, .str("knots.groups.empty"), "No hotkey groups yet", "A group gives a set of characters their own cycle hotkeys.");
@@ -59,6 +70,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try roster(window, context, profile);
     try detail(window, context, profile, window.kept.hotkey_groups.selected.index);
     try section.close(context);
+    if (window.session.global().get("simple_mode")) return;
 
     // Its own card, so it doesn't read as a setting of the selected group.
     const all = try window.widgets.openSection(context, "All Groups", "", &style.section);
@@ -73,7 +85,7 @@ fn groupName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const groups = profile.ptr.hotkey_groups.items;
+    const groups = profile.target.hotkey_groups.items;
     const list = try window.widgets.openCardRoster(context, .str("knots.groups.roster"), true);
     var order = widgets.ReorderList.begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
     for (groups, 0..) |*group, index| {
@@ -103,31 +115,12 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     carryToSpaces(profile, name_before, group.get("name"));
     try identity.close(context);
 
+    const is_simple_mode = window.session.global().get("simple_mode");
     const keys = try window.widgets.openSubsection(context, .str("knots.groups.keys"), "Hotkeys", "Keys that act on this group's characters.");
-    inline for (.{
-        .{ "backward_key", "Cycle Backward", "Switches to the previous character in this group." },
-        .{ "forward_key", "Cycle Forward", "Switches to the next character in this group." },
-        .{ "assign_key", "Assign Group", "Hover a thumbnail and press this to add or remove it." },
-        .{ "minimize_key", "Minimize Group", "Minimizes every open client in this group." },
-        .{ "close_key", "Close Group", "Closes every open client in this group." },
-    }) |key| {
-        const row = try window.widgets.openWrappingBinding(context, .str("knots.groups.key:" ++ key[0]), key[1]);
-        try window.hotkey.field(context, group, key[0]);
-        try row.close(context);
-        try window.widgets.hintText(context, .str("knots.groups.key.hint:" ++ key[0]), key[2]);
-    }
+    try keyRows(window, context, group, &CYCLE_KEYS);
+    if (!is_simple_mode) try keyRows(window, context, group, &ACTION_KEYS);
     try keys.close(context);
-
-    const behavior = try window.widgets.openSubsection(context, .str("knots.groups.behavior"), "Behavior", "How the group cycles, and how it shows on thumbnails.");
-    try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
-    try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
-    try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
-    try window.widgets.hintText(context, .src(@src()), "Pressing again at the end goes back to that character if you've switched away.");
-    try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
-    try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
-    try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
-    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
-    try behavior.close(context);
+    if (!is_simple_mode) try behavior(window, context, group);
 
     const characters = try window.widgets.openSubsection(context, .str("knots.groups.characters"), "Characters", "The characters this group cycles through, in order.");
     // Temporary members are assigned while the app runs, so there's no list to edit.
@@ -135,7 +128,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     if (has_member_list) {
         try members(window, context, group);
     } else {
-        try window.widgets.paragraph(context, .src(@src()), "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.");
+        // Simple Mode neither shows nor registers the Assign Group key.
+        const how = if (is_simple_mode) "Members are assigned while the app runs, with the Assign Group key. Switch to Standard to set it." else "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.";
+        try window.widgets.paragraph(context, .src(@src()), how);
     }
     if (has_member_list) try addMemberRow(window, context, group);
     try characters.close(context);
@@ -145,8 +140,32 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
         const name = try context.arena().dupe(u8, group.get("name"));
         profile.remove("hotkey_groups", index);
         carryToSpaces(profile, name, null);
-        window.kept.hotkey_groups.selected.afterRemove(index, profile.ptr.hotkey_groups.items.len);
+        window.kept.hotkey_groups.selected.afterRemove(index, profile.target.hotkey_groups.items.len);
     }
+}
+
+fn keyRows(window: *Window, context: *ui.Frame, group: GroupRef, comptime keys: []const GroupKey) !void {
+    inline for (keys) |key| {
+        const row = try window.widgets.openWrappingBinding(context, .str("knots.groups.key:" ++ key.field), key.label);
+        try window.hotkey.field(context, group, key.field);
+        try row.close(context);
+        try window.widgets.hintText(context, .str("knots.groups.key.hint:" ++ key.field), key.hint);
+    }
+}
+
+fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
+    const card = try window.widgets.openSubsection(context, .str("knots.groups.behavior"), "Behavior", "How the group cycles, and how it shows on thumbnails.");
+    try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
+    try window.widgets.hintText(context, .src(@src()), "Clients at the login screen come after the group's characters.");
+    try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
+    try window.widgets.hintText(context, .src(@src()), "Pressing again at the end goes back to that character if you've switched away.");
+    try window.bind.toggle(context, group, "same_system_first", "Same System First Cycling");
+    try window.widgets.hintText(context, .src(@src()), "Cycles through every character in one system before moving to the next. Needs Log Monitoring.");
+    try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
+    try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
+    try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
+    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
+    try card.close(context);
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
@@ -159,17 +178,17 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 
 /// Carries a group's rename to spaces holding it, or drops it (`new_name` null), unless another group shares the name.
 fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u8) void {
-    if (old_name.len == 0 or profile.ptr.hasHotkeyGroupNamed(old_name)) return;
+    if (old_name.len == 0 or profile.target.hasHotkeyGroupNamed(old_name)) return;
     // An emptied name box is mid-edit, not a removal.
     if (new_name) |name| if (name.len == 0) return;
-    for (0..profile.ptr.thumbnail_spaces.items.len) |space_index| {
+    for (0..profile.target.thumbnail_spaces.items.len) |space_index| {
         const space = profile.item("thumbnail_spaces", space_index);
-        const at = space.ptr.groupIndex(old_name) orelse continue;
+        const at = space.target.groupIndex(old_name) orelse continue;
         const renamed = new_name orelse {
             space.remove("groups", at);
             continue;
         };
-        if (space.ptr.groupIndex(renamed) != null) {
+        if (space.target.groupIndex(renamed) != null) {
             space.remove("groups", at);
         } else {
             space.setStringAt("groups", at, renamed);
@@ -179,7 +198,7 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
 
 fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     const list = try window.widgets.openScrollPane(context, MEMBERS_KEY, style.members_fit);
-    const names = group.ptr.characters.items;
+    const names = group.target.characters.items;
     if (names.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with Add Open Clients.");
     }
@@ -207,7 +226,7 @@ fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     if (is_add_clicked or (is_focused and context.ui().input.containsKey(.enter))) addMember(window, group);
     if (try window.widgets.addOpenClientsButton(context, .src(@src()), &style.plain_button)) fillFromClients(window, context, group);
     try add_row.close(context);
-    if (try window.suggest.openClients(window.session, context, ADD_MEMBER_KEY, window.hotkey_groups.new_member.items, group.ptr.characters.items)) |picked| {
+    if (try window.suggest.openClients(window.session, context, ADD_MEMBER_KEY, window.hotkey_groups.new_member.items, group.target.characters.items)) |picked| {
         window.hotkey_groups.new_member.clearRetainingCapacity();
         try window.hotkey_groups.new_member.appendSlice(window.allocator, picked);
     }
@@ -225,19 +244,15 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     const row = Rect{ .key = MEMBER_ROW_KEY.indexed(member_index), .style = row_style };
     _ = try row.open(context);
     try widgets.dragHandle(context, memberHandleKey(member_index));
-    const name = group.ptr.characters.items[member_index];
+    const name = group.target.characters.items[member_index];
     try memberPortrait(window, context, name, member_index);
     const name_key = ui.Key.str("knots.groups.member.name").indexed(member_index);
     if (try window.bind.stringBox(context, name_key, name, "Character Name", &style.text_input)) |typed| {
         group.setStringAt("characters", member_index, typed);
     }
-    // A typo matches no character, so the group would quietly skip it.
-    if (name.len > 0 and window.session.profile().ptr.findCharacterConst(name) == null) {
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.groups.member.unknown").indexed(member_index), .content = lang.text("Not in Character List"), .style = &style.roster_badge_warning });
-    }
     const is_removed = (try context.interact(Button{ .key = ui.Key.str("knots.groups.member.remove").indexed(member_index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked;
     try row.close(context);
-    if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.ptr.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
+    if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.target.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
     return is_removed;
 }
 
@@ -255,7 +270,7 @@ fn memberHandleKey(member_index: usize) ui.Key {
 
 /// Adds every logged-in client the group doesn't list yet.
 fn fillFromClients(window: *Window, context: *ui.Frame, group: GroupRef) void {
-    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), group.ptr.characters.items) orelse return;
+    const names = positions.clientsNotIn(window.session, &window.status, context.arena(), group.target.characters.items) orelse return;
     for (names) |name| group.appendString("characters", name);
     if (names.len > 0) {
         window.status.show(.success, "Added {n} character(s) to hotkey group", .{ .n = names.len });

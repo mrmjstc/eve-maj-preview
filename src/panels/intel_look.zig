@@ -1,13 +1,13 @@
 //! The detached Intel Panel's look: its range filter, distance pills, faded old reports and row sizes; no I/O.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
 const segmented = @import("segmented.zig");
-const box = @import("../util/box.zig");
 const color = @import("../util/color.zig");
 
-const Box = box.Box;
+const Rect = geometry.Rect;
 const IntelRange = types.IntelRange;
 
 pub const HEADER_TEXT = "Intel";
@@ -64,15 +64,15 @@ pub const Swatch = struct { text: u32, fill: u32 };
 /// Where the range filter's parts sit.
 pub const RangeLayout = struct {
     /// The segmented control's bar, round the segments.
-    bar: Box,
+    bar: Rect,
     /// In RANGE_ORDER.
-    segments: [RANGE_COUNT]Box,
+    segments: [RANGE_COUNT]Rect,
     /// Below the bar's divider, where the rows start.
     bottom: i32,
 
     pub fn rangeAt(self: *const RangeLayout, x: i32, y: i32) ?IntelRange {
         for (self.segments, RANGE_ORDER) |segment, range| {
-            if (segment.containsPoint(x, y)) return range;
+            if (segment.containsPoint(.{ .x = x, .y = y })) return range;
         }
         return null;
     }
@@ -89,12 +89,12 @@ pub fn layOutRange(label_widths: [RANGE_COUNT]i32, left: i32, top: i32) RangeLay
     var widths: [RANGE_COUNT]i32 = undefined;
     for (label_widths, &widths) |label_width, *width| width.* = segmented.buttonWidth(label_width);
     const bar_top = top + BAR_PADDING_Y;
-    layout.bar = .{
+    layout.bar = .fromSized(.{
         .left = left,
         .top = bar_top,
-        .right = left + segmented.barWidth(&widths, segmented.GAP, 0),
-        .bottom = bar_top + palette.CONTROL_HEIGHT,
-    };
+        .width = segmented.barWidth(&widths, segmented.GAP, 0),
+        .height = palette.CONTROL_HEIGHT,
+    });
     segmented.placeButtons(layout.bar, &widths, segmented.GAP, null, 0, &layout.segments);
     layout.bottom = layout.bar.bottom + BAR_PADDING_Y + 1;
     return layout;

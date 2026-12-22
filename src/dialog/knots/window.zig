@@ -15,6 +15,7 @@ const profiles_mod = @import("profiles.zig");
 const import_dialog_mod = @import("import_dialog.zig");
 const update_notice_mod = @import("update_notice.zig");
 const whats_new_mod = @import("whats_new.zig");
+const setup_mod = @import("setup.zig");
 const backups_mod = @import("backups.zig");
 const characters_mod = @import("tabs/characters.zig");
 const chat_alerts_mod = @import("tabs/chat_alerts.zig");
@@ -70,6 +71,7 @@ pub const Window = struct {
     import_dialog: import_dialog_mod.State,
     update_notice: update_notice_mod.State = .{},
     whats_new: whats_new_mod.State = .{},
+    setup: setup_mod.State = .{},
     backups: backups_mod.State = .{},
     client_list: client_list_mod.State = .{},
     client_windows: client_windows_mod.State = .{},
@@ -107,6 +109,7 @@ pub const Window = struct {
         self.backups.deinit();
         self.update_notice.deinit();
         self.whats_new.deinit();
+        self.setup.deinit(self.allocator);
         self.import_dialog.deinit(self.allocator);
         self.profiles.deinit(self.allocator);
         self.profile_menu.deinit(self.allocator);

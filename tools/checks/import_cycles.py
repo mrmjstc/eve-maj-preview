@@ -1,4 +1,5 @@
-"""Finds import cycles between src/ files, and fails on one that crosses features outside the top layer.
+"""Finds import cycles between src/ files, and fails on one that crosses features outside the top layer;
+also fails on an import from platform/ or util/ that reaches above its layer.
 
 Usage, from the repo root:
     python tools/checks/import_cycles.py [--list]
@@ -9,6 +10,7 @@ lists the top layer: app.zig, and the tray and window procs that reach back up t
 Each error shows one cycle through the file, so the import to cut is visible. --list prints every
 cycle, allowed or not. A root file counts as its folder's feature (config.zig with config/).
 An allowlist pattern that matches no file in a cross-feature cycle is an error too.
+platform/ may import only platform/, util/ and log.zig; util/ only util/ and log.zig.
 """
 import argparse
 import fnmatch
@@ -19,6 +21,11 @@ import sys
 from shared import SRC, Finding, allowlist, report, src_path, stale_allowlist, zig_files
 
 IMPORT = re.compile(r'@import\("([^"]+\.zig)"\)')
+# What each bottom layer may import, by top folder or root file.
+LAYERS = {
+    "platform": ("platform", "util", "log.zig"),
+    "util": ("util", "log.zig"),
+}
 
 
 def build_graph():
@@ -104,6 +111,19 @@ def cycle_through(graph, start, members):
     return [start]
 
 
+def layer_findings(graph):
+    """Each import from platform/ or util/ of a file above its layer."""
+    findings = []
+    for path, imports in sorted(graph.items()):
+        allowed = LAYERS.get(path.split("/")[0])
+        if allowed is None:
+            continue
+        for target in sorted(imports):
+            if target.split("/")[0] not in allowed:
+                findings.append(Finding(f"src/{path}", "layer-import", f"imports src/{target}, above its layer"))
+    return findings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--list", action="store_true", help="print every cycle, allowed or not")
@@ -128,6 +148,7 @@ def main():
                 continue
             findings.append(Finding(f"src/{path}", "cross-feature-cycle", " -> ".join(cycle_through(graph, path, members))))
     findings += stale_allowlist("import_cycles", used)
+    findings += layer_findings(graph)
     return report(findings)
 
 

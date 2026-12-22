@@ -34,10 +34,11 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 
 - `distributeGrow` works each pass's share out afresh from the children it clamps, then sizes every grow child from it. A grow child with a `min` starts at that min and was skipped, so it never grew past it; a child clamped in an earlier pass was subtracted from the free space again. Tested in `tests.zig`'s new `min/max` tests, and the gap `justify` tests guard upstream's own fix.
 
-## `src/ui/UI.zig`
+## `src/ui/UI.zig`, `src/ui/Context.zig`
 
 **Upstream:** worth offering; additive.
 
+- `popup_top_inset` (default 0): popups and tooltips are placed below this band at the window's top, so a title bar on the chrome layer, which draws over them, doesn't hide their first rows.
 - `inert_depth` (default 0): while above 0, `openWith` makes every element it opens non-interactive and non-focusable, so a disabled group of controls takes no clicks and drops out of Tab order.
 - `setAccessibilityName(id, name)`: renames a node drawn this frame and keeps its role and state, so a caller that draws a control's label itself (e.g. beside a text input) can still give the control that name. Does nothing for a node that isn't there, such as while accessibility is off.
 
@@ -72,3 +73,12 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 **Upstream:** local.
 
 - `minimum_zig_version` is 0.17.1, matching the app.
+
+## `build.zig`, `src/window/root.zig`, `src/window/backend/x11/root.zig`, `src/window/backend/x11/xlib.zig`
+
+**Upstream:** worth offering; an additive backend, Wayland staying the default.
+
+- `-Dlinux_window=x11` builds an X11 window backend, through Xlib, in place of Wayland's, for desktops without a Wayland session and apps on X11 themselves; `-Dx11_link=false` leaves libX11 unlinked, for type-checking a Linux app from another OS.
+- The backend reuses the Wayland backend's evdev keymap, as X11's keycodes are evdev's plus 8. Typed text is Latin-1 from `XLookupString`, without an input method; the clipboard is served and read as UTF-8; an undecorated window's caption and edges hand moves and resizes to the window manager through `_NET_WM_MOVERESIZE`. It takes no drag and drop.
+- `Config.external_wait` runs the host's own blocking wait in place of the backend's, watching the backend's fds, so a host with its own event loop keeps it running while a window is open.
+- `Config.event_filter` sees each X event before the backend, and takes it by returning true, so a host can, for one, ask before a close.

@@ -64,7 +64,8 @@ $installerUrl = $installerAsset.url
 Write-Host "Updating winget manifest $WingetPackageId to $Version" -ForegroundColor Green
 Write-Host "  Installer: $installerUrl" -ForegroundColor Cyan
 
-$wingetArgs = @("update", $WingetPackageId, "--version", $Version, "--urls", $installerUrl, "--submit")
+# Inno's setup stub is a 32-bit exe, so wingetcreate detects x86 and can't match the manifest's x64 node.
+$wingetArgs = @("update", $WingetPackageId, "--version", $Version, "--urls", "$installerUrl|x64", "--submit")
 if ($Token) {
     $wingetArgs += @("--token", $Token)
 }

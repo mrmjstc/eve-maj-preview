@@ -1,17 +1,17 @@
 //! The process environment and the on-disk layout of the app's profile and data files.
 const std = @import("std");
-const atomic_file = @import("../util/atomic_file.zig");
+const atomic_file = @import("../platform/atomic_file.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("config");
 
 pub const PROFILES_DIR = "profiles";
 pub const DEFAULT_PROFILE = "default.json";
-pub const GLOBAL_SETTINGS_FILE = "profiles/global.settings.json";
+pub const GLOBAL_SETTINGS_FILE = PROFILES_DIR ++ "/global.settings.json";
 /// The most readSettingsFile reads, so saves refuse anything this size or more, which wouldn't load again.
 pub const MAX_CONFIG_FILE_SIZE: u64 = 300 * 1024;
 /// A locked file is often freed within moments, e.g. once an antivirus scan or sync lets go of it.
-const READ_ATTEMPTS = 5;
+const READ_ATTEMPT_COUNT = 5;
 const READ_RETRY_MS = 100;
 
 /// App state that isn't a setting, kept out of PROFILES_DIR so copying profiles doesn't carry it along.
@@ -22,6 +22,8 @@ pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.
 pub const LOGO_COLORS_FILE = DATA_DIR ++ "/logo_colors.json";
+/// Global settings the installer chose, in GLOBAL_SETTINGS_FILE's format; read only while that file is missing.
+pub const INSTALLER_SETTINGS_FILE = DATA_DIR ++ "/installer_settings.json";
 /// The folders the app's own files are written into; their subfolders aren't swept.
 const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR };
 /// What the app writes in TEMP_FILE_DIRS, so a temp file for anything else isn't the app's.
@@ -33,6 +35,17 @@ const LEGACY_FILES = [_]struct { from: []const u8, to: []const u8 }{
     .{ .from = "eve-maj-crash.dmp", .to = log.MINIDUMP_FILE_NAME },
     .{ .from = "colors.json", .to = AUTO_COLORS_FILE },
     .{ .from = "character_ids.json", .to = CHARACTER_IDS_FILE },
+};
+
+/// What moveAppFolders did, for the caller to log once the working directory, and so the log's, is settled.
+pub const FolderMove = union(enum) {
+    /// The new folder already had profiles, or the old one had none.
+    none,
+    moved,
+    /// The profiles couldn't move, so nothing did.
+    failed: anyerror,
+    /// The profiles moved, but `folder` stayed behind.
+    partly_moved: struct { folder: []const u8, err: anyerror },
 };
 
 var g_environ_map: ?*const std.process.Environ.Map = null;
@@ -53,7 +66,7 @@ pub fn environmentVariable(name: []const u8) ?[]const u8 {
     return environ_map.get(name);
 }
 
-/// Into DATA_DIR and log.LOG_DIR, never replacing a file; call once the cwd is the exe folder, before anything logs.
+/// Into DATA_DIR and log.LOG_DIR, never replacing a file; call once the cwd is the app's folder, before anything logs.
 pub fn migrateLegacyLayout(io: std.Io) void {
     const cwd = std.Io.Dir.cwd();
     for ([_][]const u8{ DATA_DIR, log.LOG_DIR }) |dir| {
@@ -86,6 +99,17 @@ pub fn migrateLegacyLayout(io: std.Io) void {
         };
         slog.info("Moved '{s}' to '{s}'", .{ file.from, file.to });
     }
+}
+
+/// The profiles, data and logs from `from` into `to`, profiles first, unless `to` already has profiles; doesn't log.
+pub fn moveAppFolders(io: std.Io, from: std.Io.Dir, to: std.Io.Dir) FolderMove {
+    if (isPresent(io, to, PROFILES_DIR) or !isPresent(io, from, PROFILES_DIR)) return .none;
+    from.rename(PROFILES_DIR, to, PROFILES_DIR, io) catch |err| return .{ .failed = err };
+    for ([_][]const u8{ DATA_DIR, log.LOG_DIR }) |folder| {
+        if (!isPresent(io, from, folder)) continue;
+        from.rename(folder, to, folder, io) catch |err| return .{ .partly_moved = .{ .folder = folder, .err = err } };
+    }
+    return .moved;
 }
 
 /// Deletes the temp files a save cut short by the process ending left behind; call once this is the only instance, before anything saves.
@@ -129,7 +153,7 @@ pub fn readSettingsFile(allocator: std.mem.Allocator, io: std.Io, path: []const 
     var attempt: usize = 1;
     while (true) : (attempt += 1) {
         return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MAX_CONFIG_FILE_SIZE)) catch |err| {
-            if (err == error.FileNotFound or attempt == READ_ATTEMPTS) return err;
+            if (err == error.FileNotFound or attempt == READ_ATTEMPT_COUNT) return err;
             // The read's error is the one worth reporting, not the wait's.
             std.Io.sleep(io, .fromMilliseconds(READ_RETRY_MS), .awake) catch return err;
             continue;
@@ -182,6 +206,24 @@ pub fn expandEnvironmentVariables(allocator: std.mem.Allocator, path: []const u8
     return result.toOwnedSlice(allocator);
 }
 
+/// "Main" for "Main.json"; borrows from `file_name`.
+pub fn displayName(file_name: []const u8) []const u8 {
+    return if (std.mem.endsWith(u8, file_name, ".json")) file_name[0 .. file_name.len - ".json".len] else file_name;
+}
+
+/// The default profile's name is the app's own, not the user's, so it stays readable in the log.
+pub fn hideProfileName(file_name: []const u8) void {
+    const name = displayName(file_name);
+    if (std.mem.eql(u8, name, displayName(DEFAULT_PROFILE))) return;
+    log.hideName(.profile, name);
+}
+
+/// One that can't be checked counts as there, so nothing is moved over it.
+fn isPresent(io: std.Io, dir: std.Io.Dir, name: []const u8) bool {
+    dir.access(io, name, .{}) catch |err| return err != error.FileNotFound;
+    return true;
+}
+
 /// A temp file atomic_file.write left for one of the app's file types, so no file of anyone else's matches.
 fn isTempFileName(name: []const u8) bool {
     const target = atomic_file.tempTarget(name) orelse return false;
@@ -198,4 +240,10 @@ test "a temp file is swept only for the app's file types" {
     try std.testing.expect(!isTempFileName("default.9862892f.tmp"));
     try std.testing.expect(!isTempFileName(".json.9862892f.tmp"));
     try std.testing.expect(!isTempFileName("default.json.notahex.tmp"));
+}
+
+test "displayName drops only a trailing .json" {
+    try std.testing.expectEqualStrings("Main", displayName("Main.json"));
+    try std.testing.expectEqualStrings("My.json Alts", displayName("My.json Alts"));
+    try std.testing.expectEqualStrings("Main", displayName("Main"));
 }

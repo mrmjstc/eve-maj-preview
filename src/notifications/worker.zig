@@ -1,6 +1,5 @@
 //! A thread, started on demand and stopped when idle, that runs queued commands in order on an engine it owns; shared by speech and sound alerts.
 const std = @import("std");
-const win32 = @import("../platform/win32.zig");
 const threads = @import("../util/threads.zig");
 const log = @import("../log.zig");
 
@@ -26,12 +25,12 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         thread: ?std.Thread = null,
         /// Main thread only; set once the worker can't start, so it isn't retried.
         has_failed: bool = false,
-        /// Set by the main thread to stop the worker, read by the worker each time it wakes.
+        /// Set by the main thread under mutex to stop the worker, read by the worker each time it wakes.
         should_exit: std.atomic.Value(bool) = .init(false),
         /// Set by the worker when its engine fails to start.
         has_engine_failed: std.atomic.Value(bool) = .init(false),
-        /// Main thread only, the worker getting its own copy; auto-reset, signalled by each push and by stop.
-        wake_event: ?win32.HANDLE = null,
+        /// Signalled under mutex by each push and by stop, so the worker can't miss one between checking and waiting.
+        wake: std.Io.Condition = .init,
 
         const Self = @This();
 
@@ -41,22 +40,14 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
                 if (!self.has_engine_failed.load(.acquire)) return true;
                 thread.join();
                 self.thread = null;
-                self.closeWakeEvent();
                 self.has_failed = true;
                 return false;
             }
             if (self.has_failed) return false;
 
-            const wake_event = win32.CreateEventA(null, win32.FALSE, win32.FALSE, null) orelse {
-                slog.warn("Failed to create the {s} thread's wake event: error {d}", .{ description, win32.GetLastError() });
-                self.has_failed = true;
-                return false;
-            };
-            self.wake_event = wake_event;
             self.should_exit.store(false, .release);
-            self.thread = threads.spawn(run, .{ self, wake_event }) catch |err| {
+            self.thread = threads.spawn(run, .{self}) catch |err| {
                 slog.warn("Failed to start the {s} thread: {}", .{ description, err });
-                self.closeWakeEvent();
                 self.has_failed = true;
                 return false;
             };
@@ -83,6 +74,8 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         pub fn shutdown(self: *Self) void {
             self.stop();
             while (self.pop()) |command| command.deinit(self.allocator);
+            self.queue.deinit(self.allocator);
+            self.queue = .empty;
         }
 
         /// Ends the thread and its engine unless it has work the join would wait on; the next start runs it again.
@@ -104,28 +97,17 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
         fn stop(self: *Self) void {
             const thread = self.thread orelse return;
+            self.mutex.lockUncancelable(self.io);
             self.should_exit.store(true, .release);
-            self.wake();
+            self.wake.signal(self.io);
+            self.mutex.unlock(self.io);
             thread.join();
             self.thread = null;
-            self.closeWakeEvent();
         }
 
         fn append(self: *Self, command: Command, max_waiting_alerts: ?usize) !void {
             const dropped_count = try self.appendLocked(command, max_waiting_alerts);
-            self.wake();
             if (dropped_count > 0) slog.info("Dropped {d} waiting alert(s) for {s}, keeping the newest {d}", .{ dropped_count, description, max_waiting_alerts orelse 0 });
-        }
-
-        fn wake(self: *const Self) void {
-            const event = self.wake_event orelse return;
-            if (!win32.toBool(win32.SetEvent(event))) slog.warn("Failed to wake the {s} thread: error {d}", .{ description, win32.GetLastError() });
-        }
-
-        fn closeWakeEvent(self: *Self) void {
-            const event = self.wake_event orelse return;
-            _ = win32.CloseHandle(event);
-            self.wake_event = null;
         }
 
         /// How many alerts it dropped and freed, which the caller logs outside the lock.
@@ -133,6 +115,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
             try self.mutex.lock(self.io);
             defer self.mutex.unlock(self.io);
             try self.queue.append(self.allocator, command);
+            self.wake.signal(self.io);
             const max_waiting = max_waiting_alerts orelse return 0;
 
             var alert_count: usize = 0;
@@ -182,8 +165,14 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
             return self.queue.orderedRemove(0);
         }
 
-        /// `wake_event` stays open until this returns and is joined.
-        fn run(self: *Self, wake_event: win32.HANDLE) void {
+        /// Worker thread only: blocks until a command is queued or stop is called.
+        fn waitForWork(self: *Self) void {
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            while (self.queue.items.len == 0 and !self.should_exit.load(.acquire)) self.wake.waitUncancelable(self.io, &self.mutex);
+        }
+
+        fn run(self: *Self) void {
             var engine = Engine.init() catch |err| {
                 slog.warn("Failed to start {s}, so its alerts won't play: {}", .{ description, err });
                 self.has_engine_failed.store(true, .release);
@@ -195,12 +184,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
             while (!self.should_exit.load(.acquire)) {
                 const command = self.next() orelse {
-                    // A push between the empty pop and this wait leaves the event signalled, so it isn't missed.
-                    if (win32.WaitForSingleObject(wake_event, win32.INFINITE) == win32.WAIT_FAILED) {
-                        slog.err("Failed to wait for {s}, so its alerts won't play: error {d}", .{ description, win32.GetLastError() });
-                        self.has_engine_failed.store(true, .release);
-                        return;
-                    }
+                    self.waitForWork();
                     continue;
                 };
                 defer command.deinit(self.allocator);
@@ -337,6 +321,16 @@ test "the worker is busy from taking a command until it finds the queue empty" {
     try testing.expect(worker.isIdle());
     var buffer: [8]u8 = undefined;
     try testing.expectEqualSlices(u8, &.{}, drainIds(&worker, &buffer));
+}
+
+test "a started worker takes pushes and stops when shut down" {
+    var log_entries: FreedLog = .{};
+    var worker: TestWorker = .{ .io = testing.io, .allocator = testing.allocator };
+    try testing.expect(worker.start());
+    worker.push(.{ .id = 1, .is_alert = true, .freed_log = &log_entries });
+    worker.shutdown();
+    try testing.expectEqual(null, worker.thread);
+    try testing.expectEqualSlices(u8, &.{1}, log_entries.freed());
 }
 
 test "push keeps every alert" {

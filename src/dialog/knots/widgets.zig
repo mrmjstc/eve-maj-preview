@@ -3,6 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
 const glyphs = @import("glyphs.zig");
+const tab = @import("tab.zig");
 const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
 const reorder_math = @import("reorder_math.zig");
@@ -45,7 +46,7 @@ const MAX_PENDING_SCROLLS = 4;
 const SCROLL_TO_END: f32 = 1e9;
 /// Most sections the sidebar lists under the open tab; a tab's later ones go unlisted.
 const MAX_SECTION_LINKS = 16;
-/// How long a heading jumped to from the sidebar stays in the accent colour.
+/// How long a heading scrollTabToSection jumped to stays in the accent colour.
 const SECTION_FLASH_HOLD_MS = 500;
 /// How long it then takes to fade back to its own colour.
 const SECTION_FLASH_FADE_MS = 500;
@@ -67,11 +68,11 @@ pub const Box = @FieldType(ui.State.Measured, "box");
 /// What the dialog draws inside a knots component, keyed by partKey.
 pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
 
-/// A tab a notice's button or a link opens, named here since the tabs can't reach form's Tab.
-pub const TabTarget = enum { notifications, log_monitoring, characters };
-
 /// Whose settings a section holds.
 pub const SectionScope = enum { profile, all_profiles };
+
+/// Whether a segmented control's options are as wide as their labels or share the width it's given.
+const SegmentSizing = enum { natural, filling };
 
 /// A segmented control at the right of a section's heading, e.g. a filter for the whole tab.
 pub const HeadingPicker = struct {
@@ -468,8 +469,8 @@ const Pending = struct {
     scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined,
     scroll_to_end_count: usize = 0,
     reorder: ?Reorder = null,
-    /// Set by requestTab; see takeTabTarget.
-    tab_target: ?TabTarget = null,
+    /// Set by requestTab; see takeRequestedTab.
+    requested_tab: ?tab.Tab = null,
     /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
     flash_section: ?u64 = null,
     flash_start_ms: i64 = 0,
@@ -884,15 +885,12 @@ pub const Widgets = struct {
 
     /// Returns the index clicked, unless it's `selected`.
     pub fn segmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
-        const group = Rect{ .key = key, .style = &style.segmented };
-        _ = try group.open(context);
-        var clicked_index: ?usize = null;
-        for (options, 0..) |option, index| {
-            const is_selected = index == selected;
-            if (try self.segment(context, key.indexed(index + 1), option, is_selected) and !is_selected) clicked_index = index;
-        }
-        try group.close(context);
-        return clicked_index;
+        return self.sizedSegmented(context, key, options, selected, .natural);
+    }
+
+    /// segmented with its options sharing the width it's given, for a narrow column such as the sidebar.
+    pub fn fillingSegmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize) !?usize {
+        return self.sizedSegmented(context, key, options, selected, .filling);
     }
 
     /// segmented with each option on or off by itself; returns the index clicked, to flip.
@@ -902,7 +900,7 @@ pub const Widgets = struct {
         _ = try group.open(context);
         var clicked_index: ?usize = null;
         for (options, selected, 0..) |option, is_selected, index| {
-            if (try self.segment(context, key.indexed(index + 1), option, is_selected)) clicked_index = index;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected, .natural)) clicked_index = index;
         }
         try group.close(context);
         return clicked_index;
@@ -1074,7 +1072,7 @@ pub const Widgets = struct {
     }
 
     /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
-    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: TabTarget) !void {
+    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: tab.Tab) !void {
         self.open.last_labelled_row = null;
         const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
         if (self.open.is_in_filling_tab) _ = try inset.open(context);
@@ -1088,15 +1086,15 @@ pub const Widgets = struct {
     }
 
     /// Opens `target`'s tab once this frame's tab is drawn.
-    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: TabTarget) void {
-        self.pending.tab_target = target;
+    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: tab.Tab) void {
+        self.pending.requested_tab = target;
         context.requestRedraw();
     }
 
     /// The tab requestTab asked for since the last call, for form to open once the tab is drawn.
-    pub fn takeTabTarget(self: *Widgets) ?TabTarget {
-        defer self.pending.tab_target = null;
-        return self.pending.tab_target;
+    pub fn takeRequestedTab(self: *Widgets) ?tab.Tab {
+        defer self.pending.requested_tab = null;
+        return self.pending.requested_tab;
     }
 
     pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
@@ -1168,7 +1166,7 @@ pub const Widgets = struct {
     }
 
     fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        const key: ui.Key = .str("knots.section:" ++ name);
+        const key = sectionKey(name);
         const id = key.hash();
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
@@ -1263,14 +1261,32 @@ pub const Widgets = struct {
         return .{ .is_flipped = true, .is_action_clicked = false };
     }
 
+    fn sizedSegmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize, sizing: SegmentSizing) !?usize {
+        const group = Rect{ .key = key, .style = switch (sizing) {
+            .natural => &style.segmented,
+            .filling => &style.segmented_filling,
+        } };
+        _ = try group.open(context);
+        var clicked_index: ?usize = null;
+        for (options, 0..) |option, index| {
+            const is_selected = index == selected;
+            if (try self.segment(context, key.indexed(index + 1), option, is_selected, sizing) and !is_selected) clicked_index = index;
+        }
+        try group.close(context);
+        return clicked_index;
+    }
+
     /// One of segmented's buttons; returns whether it was clicked.
-    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool) !bool {
+    fn segment(self: *Widgets, context: *ui.Frame, key: ui.Key, option: []const u8, is_selected: bool, sizing: SegmentSizing) !bool {
         const shown = lang.text(option);
         self.search.captureText(shown);
         return (try context.interact(Button{
             .key = key,
             .label = shown,
-            .style = if (is_selected) &style.segment_selected else &style.segment,
+            .style = switch (sizing) {
+                .natural => if (is_selected) &style.segment_selected else &style.segment,
+                .filling => if (is_selected) &style.segment_filling_selected else &style.segment_filling,
+            },
             .parts = .{ .label = if (is_selected) &style.segment_label_selected else &style.segment_label },
         })).clicked;
     }
@@ -1448,6 +1464,11 @@ pub const Widgets = struct {
     }
 };
 
+/// The key of the section opened by `name`, its title unless opened with openNamedSection.
+pub fn sectionKey(comptime name: []const u8) ui.Key {
+    return .str("knots.section:" ++ name);
+}
+
 /// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
 pub fn partKey(key: ui.Key, part: Part) ui.Key {
     return key.indexed(PART_NAMESPACE).indexed(@backingInt(part));
@@ -1532,6 +1553,20 @@ pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Sty
     const font_size = if (text_style.font_size) |size| size.resolve(&ui_state.theme) else ui_state.theme.font_size[1];
     const layout = try ui_state.textLayout(text, font_size, text_style.font, 0);
     return layout.width / ui_state.content_scale;
+}
+
+/// How wide fillingSegmented needs to be to show each option in full.
+pub fn fillingSegmentedWidth(context: *ui.Frame, options: []const []const u8) !f32 {
+    const group = comptime style.segmented_filling;
+    const segment_padding = comptime style.segment_filling.padding.?;
+    // Top, right, bottom, left.
+    const border = comptime group.border_width.?.value;
+    var width = group.padding.?.left() + group.padding.?.right() + border[3] + border[1] + group.gap.? * @as(f32, @floatFromInt(options.len -| 1));
+    // Equal shares, so the widest option sets every segment's width.
+    var widest: f32 = 0;
+    for (options) |option| widest = @max(widest, try textWidth(context, lang.text(option), &style.segment_label_selected));
+    width += @as(f32, @floatFromInt(options.len)) * (segment_padding.left() + widest + segment_padding.right());
+    return width;
 }
 
 /// Ends in "..." to fit `max_width`, as knots only clips; `text` itself if it fits or the width's unknown, else in the frame's arena.
