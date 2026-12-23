@@ -846,7 +846,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 ]
 ```
 
-On macOS the default `executable_names` entry is `EVE.app/Contents/MacOS/EVE`, matched against the end of the path.
+On macOS the default `executable_names` entry is `EVE.app/Contents/Resources/build/bin64/exefile`, matched against the end of the path.
 
 ## Global settings
 
