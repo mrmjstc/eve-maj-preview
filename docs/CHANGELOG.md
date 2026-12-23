@@ -6,6 +6,7 @@
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 
 ### Changed
+- The settings window's sidebar marks the section you're reading
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 
 ## [1.0.12] - 2026-12-22

@@ -219,6 +219,8 @@ pub const tab_section: Style = .{
 };
 pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = MUTED } };
 pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
+/// The section being read, in the accent colour, as the open tab's glyph is.
+pub const tab_section_label_active: Style = .{ .font_size = .sm, .foreground = .primary };
 
 /// Pads the column's top and bottom, not the pane's, so the pane's height compares straight against it.
 pub const content_scroll: ScrollPane = .{
