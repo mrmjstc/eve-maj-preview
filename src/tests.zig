@@ -78,6 +78,7 @@ test {
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
     _ = @import("eve_settings/character_accounts.zig");
+    _ = @import("eve_settings/character_names.zig");
     _ = @import("eve_settings/layout.zig");
     _ = @import("eve_settings/marshal.zig");
     _ = @import("eve_settings/running_clients.zig");
