@@ -7,6 +7,7 @@
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
+- The map stays hidden after a restart once it's closed or hidden, as the other panels do
 
 ## [1.0.12] - 2026-12-22
 
