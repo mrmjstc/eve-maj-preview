@@ -13,6 +13,7 @@ const INSTALL_PATH_VALUE = "Inno Setup: App Path";
 
 pub const LEAVES_OUT_NEW_ENTRIES = false;
 pub const IS_BUNDLE = false;
+pub const IS_ZANREAL_RELEASE = false;
 pub const STAGING_DIR = "update";
 
 pub fn stagingParent(executable_path: []const u8) ?[]const u8 {

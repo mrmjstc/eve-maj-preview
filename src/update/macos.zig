@@ -17,6 +17,7 @@ const RELEASE_EXECUTABLE_PATH = RELEASE_BUNDLE_NAME ++ "/Contents/MacOS/eve-maj-
 
 pub const LEAVES_OUT_NEW_ENTRIES = false;
 pub const IS_BUNDLE = true;
+pub const IS_ZANREAL_RELEASE = true;
 /// Hidden and named for the app, as it sits beside other apps.
 pub const STAGING_DIR = ".eve-maj-preview-update";
 

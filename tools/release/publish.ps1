@@ -65,6 +65,7 @@ try {
 
     $notes = Get-ChangelogSection $(if ($isDev) { "Unreleased" } else { $version })
     if (-not $notes -and -not $isDev -and $DryRun) { $notes = Get-ChangelogSection "Unreleased" }
+    if ($notes -and $MacFiles) { $notes += "`n`n### macOS`n- The macOS version is released by ZanReal" }
 
     if ($isDev) {
         $title = "v$version (dev build)"

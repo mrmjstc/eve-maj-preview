@@ -86,29 +86,9 @@ With no environment variables the app is signed ad-hoc:
 tools/release/package-macos.sh
 ```
 
-An ad-hoc build runs on the Mac that made it, but Gatekeeper blocks a downloaded copy until it's allowed under Privacy & Security in System Settings. Its signature also changes with every build, so macOS may ask for Screen Recording and Accessibility again.
+An ad-hoc build runs on the Mac that made it, but Gatekeeper blocks a downloaded copy until it's allowed under Privacy & Security in System Settings. Its signature also changes with every build, so macOS may ask for Screen Recording and Accessibility again. `MACOS_SIGN_IDENTITY`, a certificate's name or hash as `security find-identity -v -p codesigning` lists it, signs with your own certificate instead, such as Apple Development, which keeps the permissions between builds.
 
-A release for others needs a Developer ID Application certificate and an App Store Connect API key for notarizing. The script signs with the hardened runtime and a secure timestamp (no entitlements are needed), then notarizes and staples both the app and the disk image:
+Releases are signed by ZanReal's signing service, so no Apple certificate or key is kept here. With `ZANREAL_SIGNING_KEY` set, the script sends the built app, zipped, to the service, which signs it with ZanReal's Developer ID, has Apple notarize it and staples the ticket. That usually takes a few minutes, and the script waits up to about two hours. It then checks that it got the same app back, signed and notarized, and packages that one. The disk image itself isn't signed; the app in it is what Gatekeeper checks. The service signs only the bundle ID `com.zanreal.evemaj`, so `Info.plist` must keep it. With `--require-signature` the script fails if there's no key.
 
-| Variable | Holds |
-|---|---|
-| `MACOS_SIGN_IDENTITY` | The certificate's name or hash, as `security find-identity -v -p codesigning` lists it |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID` | The API key's ID and its issuer's |
-| `ASC_KEY_PATH` or `ASC_KEY_P8_BASE64` | The key's `.p8` file, or its contents in base64 |
-
-```sh
-MACOS_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" ASC_KEY_ID=<id> ASC_ISSUER_ID=<id> ASC_KEY_PATH=<key.p8> tools/release/package-macos.sh --require-signature
-```
-
-A Developer ID identity without the key fails, and `--require-signature` fails rather than packaging anything that isn't notarized. Any other identity, such as Apple Development, signs without notarizing.
-
-The release workflow builds these on macOS runners, for both processors, and publishes them inside the signed checksums. It reads these repository secrets:
-
-| Secret | Holds |
-|---|---|
-| `MAC_CERT_P12_BASE64` | The Developer ID Application certificate and its private key, exported as `.p12`, in base64 |
-| `MAC_CERT_P12_PASSWORD` | The `.p12`'s password |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` | The API key, as above |
-
-Without `MAC_CERT_P12_BASE64` the release still happens, with an ad-hoc signed macOS app; with it, the job fails unless the app is signed and notarized.
+The release workflow builds these on macOS runners, for both processors, and publishes them inside the signed checksums. It reads the key from the repository secret `ZANREAL_SIGNING_KEY`, which ZanReal issues, and passes it on only for `v*` tags, never for pull requests. Without it the release still happens, with an ad-hoc signed macOS app; with it, the job fails unless the app is signed and notarized.
 

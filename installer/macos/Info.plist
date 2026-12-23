@@ -12,7 +12,7 @@
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.mrmjstc.eve-maj-preview</string>
+    <string>com.zanreal.evemaj</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -29,7 +29,7 @@
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>io.github.mrmjstc.eve-maj-preview</string>
+            <string>com.zanreal.evemaj</string>
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>evemajpreview</string>
@@ -46,5 +46,7 @@
     <string>EVE-Maj Preview reads EVE's game and chat logs in your Documents folder for alerts and system tracking.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Made by Mr Majestic, GPL-3.0. macOS version released by ZanReal.</string>
 </dict>
 </plist>

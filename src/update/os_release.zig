@@ -15,6 +15,8 @@ pub const LEAVES_OUT_NEW_ENTRIES: bool = impl.LEAVES_OUT_NEW_ENTRIES;
 
 /// Whether a release is one app bundle, exchanged whole so its signature stays valid, rather than files moved in one by one.
 pub const IS_BUNDLE: bool = impl.IS_BUNDLE;
+/// Whether ZanReal signs and releases this OS's version.
+pub const IS_ZANREAL_RELEASE: bool = impl.IS_ZANREAL_RELEASE;
 /// Where an update is unpacked, in stagingParent's folder; deleted at the next start.
 pub const STAGING_DIR: []const u8 = impl.STAGING_DIR;
 

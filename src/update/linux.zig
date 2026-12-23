@@ -6,6 +6,7 @@ const Dir = std.Io.Dir;
 
 pub const LEAVES_OUT_NEW_ENTRIES = true;
 pub const IS_BUNDLE = false;
+pub const IS_ZANREAL_RELEASE = false;
 pub const STAGING_DIR = "update";
 
 pub fn stagingParent(executable_path: []const u8) ?[]const u8 {

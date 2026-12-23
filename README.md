@@ -169,7 +169,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of how the source mod
 
 ## Code Signing Policy
 
-Only the Windows executable and installer built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, on GitHub's own build machines. Nothing built anywhere else is signed.
+Only the Windows executable and installer and the macOS app built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, built on GitHub's own machines. Nothing built anywhere else is signed.
+
+The macOS version is a ZanReal release: the workflow sends the built app to ZanReal's signing service, which signs it with ZanReal's Developer ID and has Apple notarize it.
 
 Committer, reviewer and approver: [mrmjstc](https://github.com/mrmjstc)
 

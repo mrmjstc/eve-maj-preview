@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds the macOS app as "EVE-Maj Preview.app" and packages it as dist/eve-maj-preview-vX.Y.Z-macos-<arch>.dmg,
 # and as .tar.gz for the app's updater. Run on macOS with Xcode or its command line tools. --arch=arm64 builds for
-# Apple silicon and --arch=x86_64 for Intel, on either; the default is this Mac's. docs/BUILDING.md lists the
-# environment variables that sign and notarize it; without them it's signed ad-hoc. --require-signature fails
-# rather than packaging anything but a notarized Developer ID build. Other arguments go to zig build.
+# Apple silicon and --arch=x86_64 for Intel, on either; the default is this Mac's. With ZANREAL_SIGNING_KEY set,
+# ZanReal's signing service signs and notarizes the app; without it it's signed ad-hoc, or with MACOS_SIGN_IDENTITY.
+# --require-signature fails rather than packaging anything but a notarized app. Other arguments go to zig build.
 set -eu
 
 require_signature=false
@@ -33,29 +33,12 @@ case $arch in
 esac
 
 # Kept out of the environment the build runs in.
-identity=${MACOS_SIGN_IDENTITY:-}
-[ "$identity" != - ] || identity=
-asc_key_id=${ASC_KEY_ID:-}
-asc_issuer_id=${ASC_ISSUER_ID:-}
-asc_key_path=${ASC_KEY_PATH:-}
-asc_key_base64=${ASC_KEY_P8_BASE64:-}
-unset MACOS_SIGN_IDENTITY ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH ASC_KEY_P8_BASE64
-
-has_notary_key=false
-if [ -n "$asc_key_id$asc_issuer_id$asc_key_path$asc_key_base64" ]; then
-    [ -n "$asc_key_id" ] && [ -n "$asc_issuer_id" ] && [ -n "$asc_key_path$asc_key_base64" ] ||
-        fail "notarizing needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8_BASE64 or ASC_KEY_PATH"
-    has_notary_key=true
+identity=${MACOS_SIGN_IDENTITY:--}
+signing_key=${ZANREAL_SIGNING_KEY:-}
+unset MACOS_SIGN_IDENTITY ZANREAL_SIGNING_KEY
+if [ "$require_signature" = true ] && [ -z "$signing_key" ]; then
+    fail "--require-signature: ZANREAL_SIGNING_KEY isn't set"
 fi
-if [ "$require_signature" = true ]; then
-    [ -n "$identity" ] || fail "--require-signature: MACOS_SIGN_IDENTITY isn't set"
-    [ "$has_notary_key" = true ] || fail "--require-signature: the App Store Connect key isn't set"
-fi
-case $identity in
-    "Developer ID Application"*)
-        [ "$has_notary_key" = true ] || fail "a Developer ID build must be notarized: set ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8_BASE64 or ASC_KEY_PATH"
-        ;;
-esac
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 version=$(tr -d '[:space:]' < "$root/VERSION")
@@ -64,6 +47,12 @@ package_name=eve-maj-preview-v$version-macos-$arch
 dist_dir=$root/dist
 # Must match LSMinimumSystemVersion in installer/macos/Info.plist.
 MACOS_VERSION=14.0
+# The service signs only the bundle ID in installer/macos/Info.plist.
+BUNDLE_ID=com.zanreal.evemaj
+SIGNING_URL=https://api.zanreal.com/signing/orgs/i1qD4K3SECoQMKx21xEUnY6T1YhVZqZr
+# The service itself waits up to about two hours for Apple.
+SIGNING_POLLS=260
+SIGNING_POLL_SECONDS=30
 
 cd "$root"
 work_dir=$(mktemp -d)
@@ -106,54 +95,57 @@ ln -s ../Resources/sounds "$contents/MacOS/sounds"
 # codesign refuses extended attributes such as quarantine flags.
 xattr -cr "$app"
 
+# Calls the service, writing its answer to the file $1; the key is in a file to stay out of the process list.
+call_service() {
+    answer=$1
+    shift
+    curl --config "$work_dir/curl.conf" --fail-with-body -sS --connect-timeout 30 -o "$answer" "$@" && return
+    if [ -s "$answer" ]; then echo "$(head -c 2000 "$answer")" >&2; fi
+    fail "the signing service refused or didn't answer"
+}
+
+# Replaces $app with the copy the service signed, notarized and stapled.
+sign_with_service() {
+    (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$signing_key" > "$work_dir/curl.conf")
+    result=$work_dir/signing.json
+    ditto -c -k --keepParent "$app" "$work_dir/unsigned.zip"
+    # Not retried, as that could sign it twice.
+    call_service "$result" -X POST -H "Content-Type: application/zip" --data-binary "@$work_dir/unsigned.zip" "$SIGNING_URL/apps/$BUNDLE_ID"
+    signing_id=$(plutil -extract id raw -o - "$result") || fail "the signing service gave no ID"
+    echo "Signing and notarizing as $signing_id..."
+    status=
+    poll=0
+    while [ "$status" != done ]; do
+        [ "$poll" -lt "$SIGNING_POLLS" ] || fail "signing didn't finish in time (last status: $status)"
+        poll=$((poll + 1))
+        sleep "$SIGNING_POLL_SECONDS"
+        call_service "$result" --retry 5 --retry-connrefused "$SIGNING_URL/signings/$signing_id"
+        status=$(plutil -extract status raw -o - "$result") || fail "the signing service gave no status"
+        [ "$status" != failed ] || fail "signing failed: $(plutil -extract error raw -o - "$result" || true)"
+    done
+    call_service "$work_dir/signed.zip" --retry 5 --retry-connrefused "$SIGNING_URL/signings/$signing_id/file"
+
+    mkdir "$work_dir/signed"
+    ditto -x -k "$work_dir/signed.zip" "$work_dir/signed"
+    signed_app=$work_dir/signed/$app_name.app
+    # That it's the app sent, not another build under the same ID.
+    cmp "$contents/Info.plist" "$signed_app/Contents/Info.plist" || fail "the signing service returned another app"
+    [ "$(lipo -archs "$signed_app/Contents/MacOS/eve-maj-preview")" = "$arch" ] || fail "the signing service returned another processor's app"
+    rm -rf "${app:?}"
+    mv "$signed_app" "$app"
+}
+
 # Hardened runtime needs no entitlements here: the app loads only the system's libraries and generates no code.
-sign_app() {
-    if [ -n "$identity" ]; then
-        codesign --force --options runtime --timestamp --sign "$identity" "$app"
-    else
-        codesign --force --options runtime --timestamp=none --sign - "$app"
-    fi
-}
-
-# notarytool exits 0 for a rejected submission too, so read its status.
-notarize() {
-    result=$work_dir/notary.json
-    xcrun notarytool submit "$1" --key "$asc_key_path" --key-id "$asc_key_id" --issuer "$asc_issuer_id" \
-        --wait --timeout 30m --output-format json > "$result" || true
-    cat "$result"
-    echo
-    status=$(plutil -extract status raw -o - "$result" 2> /dev/null) || status=
-    if [ "$status" != Accepted ]; then
-        if submission=$(plutil -extract id raw -o - "$result" 2> /dev/null); then
-            xcrun notarytool log "$submission" --key "$asc_key_path" --key-id "$asc_key_id" --issuer "$asc_issuer_id" >&2 || true
-        fi
-        fail "notarizing $(basename "$1") didn't end in Accepted"
-    fi
-}
-
-sign_app
+codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
+if [ -n "$signing_key" ]; then sign_with_service; fi
 codesign --verify --deep --strict --verbose=2 "$app"
-
-# Read back from the signature, as the identity may be given as a certificate hash.
-is_developer_id=false
-if codesign -dvv "$app" 2>&1 | grep -q '^Authority=Developer ID Application:'; then is_developer_id=true; fi
-if [ "$is_developer_id" = true ]; then
-    [ "$has_notary_key" = true ] || fail "a Developer ID build must be notarized: set ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8_BASE64 or ASC_KEY_PATH"
-    if [ -n "$asc_key_base64" ]; then
-        asc_key_path=$work_dir/AuthKey.p8
-        (umask 077 && printf '%s' "$asc_key_base64" | base64 --decode > "$asc_key_path")
-    fi
-    ditto -c -k --keepParent "$app" "$work_dir/notarize.zip"
-    notarize "$work_dir/notarize.zip"
-    xcrun stapler staple "$app"
+if [ -n "$signing_key" ]; then
     xcrun stapler validate "$app"
     spctl --assess --type execute -vv "$app"
-elif [ "$require_signature" = true ]; then
-    fail "--require-signature: MACOS_SIGN_IDENTITY isn't a Developer ID Application identity"
-elif [ -n "$identity" ]; then
-    echo "Signed with an identity other than Developer ID, so it isn't notarized."
-else
+elif [ "$identity" = - ]; then
     echo "Signed ad-hoc: Gatekeeper blocks a downloaded copy until it's allowed in System Settings."
+else
+    echo "Signed with '$identity' and not notarized."
 fi
 
 # The bundle alone, without macOS's metadata files, which the app's updater would unpack as files of their own.
@@ -172,16 +164,6 @@ until hdiutil create -volname "$app_name" -srcfolder "$dmg_root" -fs HFS+ -forma
     attempt=$((attempt + 1))
     sleep 5
 done
-if [ -n "$identity" ]; then
-    codesign --force --timestamp --sign "$identity" "$dmg"
-    codesign --verify --strict "$dmg"
-fi
-if [ "$is_developer_id" = true ]; then
-    notarize "$dmg"
-    xcrun stapler staple "$dmg"
-    xcrun stapler validate "$dmg"
-    spctl --assess --type open --context context:primary-signature -vv "$dmg"
-fi
 
 mkdir -p "$dist_dir"
 mv "$work_dir/$package_name.tar.gz" "$work_dir/$package_name.dmg" "$dist_dir/"

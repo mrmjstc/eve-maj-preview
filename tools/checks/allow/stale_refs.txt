@@ -69,6 +69,7 @@ ScreenCaptureKit  # its screen capture framework
 CoreText  # its font framework
 LaunchServices  # what opens links with their app
 TrueType  # the font format
+ZanReal  # the company that signs the macOS version
 kVK_  # Carbon's prefix for hardware key codes
 PROC_PIDPATHINFO_MAXSIZE  # libproc's longest path
 # D-Bus interfaces the Linux tray speaks.

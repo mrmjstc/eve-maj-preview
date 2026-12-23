@@ -3,6 +3,7 @@ const ui = @import("ui");
 const build_options = @import("build_options");
 const shell = @import("../../../platform/shell.zig");
 const update = @import("../../../update.zig");
+const os_release = @import("../../../update/os_release.zig");
 const update_notice = @import("../update_notice.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -102,6 +103,7 @@ fn credits(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Credits", "", &style.section);
     try window.widgets.paragraph(context, .str("knots.about.made_by"), "Made by Mr Majestic for the APM special interest group in Goonswarm.");
     try window.widgets.paragraph(context, .str("knots.about.inspired_by"), "Heavily inspired by the original EVE-O Preview and related tools.");
+    if (os_release.IS_ZANREAL_RELEASE) try window.widgets.paragraph(context, .str("knots.about.macos_release"), "The macOS version is released by ZanReal.");
     try section.close(context);
 }
 
