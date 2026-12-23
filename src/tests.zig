@@ -74,6 +74,8 @@ test {
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
+    _ = @import("eve_settings/layout.zig");
+    _ = @import("eve_settings/marshal.zig");
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
